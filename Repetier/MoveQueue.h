@@ -8,6 +8,7 @@
 // The foreground fills and publishes slots. The step timer activates and retires them.
 class MoveQueue {
 public:
+    static constexpr uint8_t capacity = 24;
     struct RemainingMotion {
         float xyzMm;
         float filamentMm;
@@ -62,17 +63,17 @@ public:
     }
 
     static void nextIndex(uint8_t& index) {
-        index = index >= MOVE_CACHE_SIZE - 1 ? 0 : index + 1;
+        index = index >= capacity - 1 ? 0 : index + 1;
     }
 
     static void previousIndex(uint8_t& index) {
-        index = index ? index - 1 : MOVE_CACHE_SIZE - 1;
+        index = index ? index - 1 : capacity - 1;
     }
 
 private:
     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
-    PrintLine slots_[MOVE_CACHE_SIZE];
+    PrintLine slots_[capacity];
     PrintLine* active_ = nullptr;
     uint8_t readIndex_ = 0;
     uint8_t writeIndex_ = 0;

@@ -15,17 +15,32 @@ public:
     bool commandsBlocked() const {
         const Phase phase = phase_;
         return phase == Phase::Draining || phase == Phase::WaitingToOutput
-            || phase == Phase::ThermalEmergency
+            || phase == Phase::ThermalEmergency || phase == Phase::TransportEmergency
             ;
     }
 
-    bool emergencyLocked() const { return phase_ == Phase::ThermalEmergency; }
+    // Common actuator/admission guard, not a thermal diagnostic predicate.
+    bool emergencyLocked() const {
+        const Phase phase=phase_;
+        return phase==Phase::ThermalEmergency || phase==Phase::TransportEmergency;
+    }
+    bool thermalEmergency() const { return phase_==Phase::ThermalEmergency; }
+    bool transportEmergency() const { return phase_==Phase::TransportEmergency; }
+    // Caller holds interrupt lock, publish terminal admission before power revoke.
+    bool beginTransportEmergency() {
+        if(emergencyLocked())return false;
+        phase_=Phase::TransportEmergency;
+        return true;
+    }
     // Caller holds the interrupt lock. Terminal for this boot, even if the
     // old job was idle or already waiting for its automatic output move.
     bool beginThermalEmergency() {
-        if(emergencyLocked()) return false;
+        // Promote a real subsequent thermal fault without repeating motion
+        // cleanup. The thermal caller already revoked duty and latched evidence.
+        if(thermalEmergency())return false;
+        const bool first=!emergencyLocked();
         phase_=Phase::ThermalEmergency;
-        return true;
+        return first;
     }
     void admitPrintMotion() {
         if (phase_ == Phase::Idle)
@@ -63,7 +78,7 @@ public:
 
 private:
     enum class Phase : uint8_t { Idle, Printing, FilamentService, Draining, WaitingToOutput
-        , ThermalEmergency
+        , ThermalEmergency, TransportEmergency
     };
 
     volatile Phase phase_ = Phase::Idle;

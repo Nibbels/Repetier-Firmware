@@ -1,5 +1,10 @@
 #include "Repetier.h"
 
+#ifdef __AVR__
+ComparePhaseClock ZMotion::physicalClock_;
+CmpCadence ZMotion::correctionCadence_;
+#endif
+
 void ZMotion::configureTravel(float stepsPerMm, float axisLengthMm) {
     const int32_t maximum = int32_t(stepsPerMm * axisLengthMm);
     const uint16_t overtravel = uint16_t(stepsPerMm * Z_ENDSTOP_DRIVE_OVER);
@@ -29,39 +34,51 @@ bool ZMotion::correctionCanMove() const {
     return pending && !correctionLimited(pending > 0);
 }
 
-bool ZMotion::correctionFollowsDirection() const {
-    const int32_t pending = pendingCorrection();
-    if (!pending || (pending > 0) != directionIsPositive())
-        return false;
-    return !correctionLimited(pending > 0);
-}
-
 bool ZMotion::correctionDelaysQueue(bool compensationEnabled) const {
     const int32_t target = correctionTarget_;
     const int32_t pending = target - appliedCorrection_;
     if (!pending)
         return false;
 
-    // Catch up when more than 0.25 mm behind. During switch-off, wait for the
-    // remaining correction when the motor already points in that direction.
-    if (!target || abs(pending) <= queueWaitSteps_) {
-        if (compensationEnabled || (pending > 0) != directionIsPositive())
-            return false;
-    }
+    // Preserve the enabled 0.25 mm queue catch-up policy. For explicit
+    // switch-off, unwind any feasible residual regardless of last DIR.
+    if (compensationEnabled && (!target || abs(pending) <= queueWaitSteps_))
+        return false;
     return !correctionLimited(pending > 0);
 }
 
 int32_t ZMotion::stepCorrection() {
     const int32_t pending = pendingCorrection();
-    if (!pending || correctionLimited(pending > 0))
+    if (!pending) {
+#ifdef __AVR__
+        correctionCadence_.reset();
+#endif
         return 0;
+    }
+#ifdef __AVR__
+    // Timer1 is excluded throughout, with IRQs closed during the coherent
+    // counter/flag read and the ensuing physical STEP transaction.
+    const uint16_t phase = TCNT1;
+    if (TIFR1 & _BV(OCF1A))
+        return 0;
+    const uint32_t elapsed = physicalClock_.elapsedLowerBound(phase, false);
+    const uint8_t level = correctionCadence_.level(pending, elapsed);
+    if (elapsed < CmpCadence::ticks(level))
+        return 0;
+#endif
+    if (correctionLimited(pending > 0)) {
+#ifdef __AVR__
+        correctionCadence_.reset();
+#endif
+        return 0;
+    }
 
-    const bool positive = pending > 0;
-    if (directionIsPositive() != positive)
-        setDirection(positive);
-    const int8_t direction = positive ? 1 : -1;
+    const int8_t direction = pending > 0 ? 1 : -1;
     startPulse(direction);
     appliedCorrection_ += direction;
+#ifdef __AVR__
+    correctionCadence_.emitted(pending, level);
+#endif
     return pending;
 }
 
@@ -135,16 +152,21 @@ ZMotion::Step ZMotion::checkDirectStep(int8_t direction, bool stopAtMinSwitch) {
 #if defined(__AVR__)
 __attribute__((always_inline))
 #endif
-bool ZMotion::stepPath(Path path) {
-    const int8_t direction = directionIsPositive() ? 1 : -1;
+bool ZMotion::stepPath(Path path, int8_t direction) {
+#ifdef __AVR__
+    // A nominal/scan path owns Z now, even if a geometric cancellation
+    // suppresses its physical edge. Resume autonomous CMP from rest.
+    correctionCadence_.reset();
+#endif
     if (path == Path::Scan) {
         // Scan travel uses the same physical pulse/position owner, but
         // must never balance compensation or consume direct/nominal debt.
         if (direction > 0 ? atUpperEndstop() : (!isHomed() || atMinOvertravel()))
             return false;
         HAL::allowInterrupts();
-        startPulse(direction);
+        asm volatile("nop" ::: "memory");
         HAL::forbidInterrupts();
+        startPulse(direction);
         scanSteps_ += direction;
         return true;
     }
@@ -152,13 +174,13 @@ bool ZMotion::stepPath(Path path) {
     Step result = Step::Suppressed;
     if (!balanceOpposingCorrection(direction)) {
         // Timer1 is disabled for this ISR. Other timers may run during the
-        // endstop check and pulse start, as they do for X and Y.
+        // endstop check. Close the window before physical DIR/STEP/ledger.
         HAL::allowInterrupts();
         result = queued ? checkQueuedStep(direction, path == Path::QueuedUntilEndstop)
                         : checkDirectStep(direction, path == Path::StoppableDirect);
+        HAL::forbidInterrupts();
         if (result == Step::Pulse)
             startPulse(direction);
-        HAL::forbidInterrupts();
     }
 
     if (queued) {

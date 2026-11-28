@@ -22,6 +22,8 @@ STUB = r'''
 using Event = std::array<int, 3>;
 using Trace = std::vector<Event>;
 static Trace actual;
+#include "MotorWake.h"
+MotorWake motorWake;
 enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
        DRV_RESET1, DRV_SCLK, DRV_SDATI, DRV_SDATO, DRV_FAULT,
        X_STALL_PIN, Y_STALL_PIN, Z_STALL_PIN, O0_STALL_PIN, O1_STALL_PIN };
@@ -142,7 +144,11 @@ int main() {
             assert(Drv8711::microstepMode(first)==next && Drv8711::microstepMode(first+1)==next);
         }
     }
+    motorWake.afterAsserted(0x1f,0);
+    motorWake.service(27);
+    assert(motorWake.readyFor(0x1f));
     drv8711Init();
+    assert(motorWake.awakeMask()==0 && motorWake.readyMask()==0);
     writePin(DRV_RESET1,0); output(DRV_RESET1); configureBus(); configureSelects();
     for (int p=DRV_SDATO;p<=O1_STALL_PIN;++p) writePin(p,1);
     writePin(DRV_RESET1,1); delay(5000); writePin(DRV_RESET1,0); delay(5000);

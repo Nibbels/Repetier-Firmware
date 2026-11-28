@@ -58,7 +58,7 @@ def main():
         pressure[pressure.index("static void serviceSenseOffset("):],
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
-        pause.removeprefix('#include "Repetier.h"\n'),
+        pause.removeprefix('#include "Repetier.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
         "namespace Printer {\n"
@@ -144,7 +144,7 @@ def main():
             + "\n" + section(executor_header, "    struct StepClock {", "    enum class DirectionOwner"), encoding="utf-8",
         )
         (build / "step-profile-firmware.inc").write_text(
-            section(motion, "    struct LookaheadData {", "    LookaheadData lookahead;"), encoding="utf-8",
+            section(motion, "    struct LookaheadData {", "    // Only ordinary direct moves replace"), encoding="utf-8",
         )
         (build / "lookahead-flags-firmware.inc").write_text(
             section(motion, "#define FLAG_WARMUP", "\nenum DirectMovePhase")
@@ -161,6 +161,7 @@ def main():
         )
         (build / "direct-control-firmware.inc").write_text(
             section(motion, "    QueueTask queueTaskId() const", "\n\npublic:") + "\n"
+            + section(motion, "    static bool directRunningStoppable(", "\n\n") + "\n"
             + section(motion, "    static bool directMovePreparing(", "\n\n")
             + section(motion, "    static void reserveDirectMove(", "    static void stopDirectMove()"),
             encoding="utf-8",

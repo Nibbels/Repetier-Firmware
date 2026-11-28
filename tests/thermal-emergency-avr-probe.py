@@ -47,7 +47,7 @@ extern "C" __attribute__((noinline,used,externally_visible)) void probeReport() 
     report.service(ledger,sink);
 }
 int main() {
-    UsbSerial::begin(115200);
+    UsbSerial::begin();
     sei();
     for(;;) {probeRecord();probeReport();}
 }

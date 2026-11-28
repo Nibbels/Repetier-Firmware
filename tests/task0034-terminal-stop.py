@@ -6,7 +6,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/Printer.cpp").read_text()
-body=src[src.index("void Printer::stopForThermalFault()"):src.index("void Printer::stopPrint()")]
+body=src[src.index("void Printer::stopTerminalMotionLocked()"):src.index("void Printer::stopPrint()")]
 assert "Printer::stopForThermalFault();" in (root/"Repetier/HAL.cpp").read_text()
 assert "Printer::stopPrint();" not in (root/"Repetier/TemperatureControl.cpp").read_text()
 
@@ -16,7 +16,8 @@ harness=r'''
 #include <initializer_list>
 #include "PrintJob.h"
 
-static bool irq, entryI, heatersOff, motorsEnabled;
+static bool irq, entryI, heatersOff, motorsEnabled, targetsCleared;
+static unsigned revokes, clears;
 static unsigned sequence;
 struct InterruptProtectedBlock {
     bool saved=irq;
@@ -42,12 +43,23 @@ namespace Printer {
         void inhibit(Inhibit){stage(3);}
     } extrusionOutput;
     struct Pause {void cancel(){stage(4);}} pause;
+    void stopTerminalMotionLocked();
     void stopForThermalFault();
+    void stopForTransportFault();
+    void revokeHeaterOutputsLocked(){
+        assert(!irq && printJob.transportEmergency() && !heatersOff && sequence==0);
+        heatersOff=true;++revokes;
+    }
+    void clearHeaterTargets(){
+        assert(irq==entryI && heatersOff && printJob.transportEmergency() && sequence==6);
+        targetsCleared=true;++clears;
+    }
 }
 using Printer::ExtrusionOutput;
 static void discardScans(){
     assert(irq==entryI && sequence==6 && heatersOff && motorsEnabled);
     assert(Printer::printJob.emergencyLocked());
+    if(Printer::printJob.transportEmergency())assert(targetsCleared);
     sequence=7;
 }
 ''' + body + r'''
@@ -58,13 +70,35 @@ int main(){
         if(phase==2)Printer::printJob.beginFilamentService();
         if(phase==3)assert(Printer::printJob.beginStop(1));
         Printer::blockAll=Printer::movementLocked=false;
-        irq=entryI=enabled;heatersOff=motorsEnabled=true;sequence=0;
+        irq=entryI=enabled;heatersOff=motorsEnabled=true;sequence=revokes=clears=0;
         Printer::stopForThermalFault();
         assert(sequence==7 && irq==enabled && motorsEnabled);
         assert(Printer::blockAll && Printer::movementLocked);
         assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
         Printer::stopForThermalFault();
         assert(sequence==7 && irq==enabled && motorsEnabled);
+        assert(Printer::printJob.thermalEmergency());
+        Printer::stopForTransportFault();
+        assert(sequence==7 && irq==enabled && !Printer::printJob.transportEmergency());
+
+        Printer::printJob=PrintJob{};
+        if(phase==1||phase==3)Printer::printJob.admitPrintMotion();
+        if(phase==2)Printer::printJob.beginFilamentService();
+        if(phase==3)assert(Printer::printJob.beginStop(1));
+        Printer::blockAll=Printer::movementLocked=false;
+        irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
+        sequence=revokes=clears=0;
+        Printer::stopForTransportFault();
+        assert(sequence==7 && irq==enabled && motorsEnabled && heatersOff && targetsCleared);
+        assert(revokes==1 && clears==1);
+        assert(Printer::blockAll && Printer::movementLocked);
+        assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
+        assert(Printer::printJob.transportEmergency());
+        Printer::stopForTransportFault();
+        assert(sequence==7 && revokes==1 && clears==1 && irq==enabled);
+        Printer::stopForThermalFault();
+        assert(Printer::printJob.thermalEmergency() && !Printer::printJob.transportEmergency());
+        assert(sequence==7 && revokes==1 && clears==1 && irq==enabled && motorsEnabled);
     }
 }
 '''
@@ -74,4 +108,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["g++","-std=c++11","-Wall","-Wextra","-Werror",
                     "-I",str(root/"Repetier"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-print("Task0034 terminal motion stop: four phases, both entry I states, repeat call PASS")
+print("Task0034 common terminal motion stop: four phases, both I states, transport, thermal and promotion PASS")

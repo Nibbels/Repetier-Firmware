@@ -489,7 +489,6 @@ we use blocks of 2 kByte size for the structure of our EEPROM
  * execution.
  */
 #define GCODE_BUFFER_SIZE                   2
-#define MOVE_CACHE_SIZE                     24 // Planned moves buffered for the stepper.
 
 /** \brief  Turn the case light on/off per default */
 #define CASE_LIGHTS_DEFAULT_ON              0

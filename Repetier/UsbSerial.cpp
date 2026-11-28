@@ -44,29 +44,58 @@
 
 UsbSerial::Ring<UsbSerial::receiveBufferSize> UsbSerial::rx_;
 UsbSerial::Ring<UsbSerial::transmitBufferSize> UsbSerial::tx_;
+bool UsbSerial::blockingTxFailed_ = false;
 
-void UsbSerial::begin(unsigned long baud) {
-    bool doubleSpeed = true;
-#if F_CPU == 16000000UL
-    // Preserve 57600 baud with the settings used by the USB bridge and bootloader.
-    doubleSpeed = baud != 57600;
-#endif
-
-    uint16_t divisor;
-    if (doubleSpeed) {
-        divisor = (F_CPU / 4 / baud - 1) / 2;
-        doubleSpeed = divisor <= 4095;
+volatile uint8_t UsbSerial::lossFlags_ = 0;
+uint16_t UsbSerial::txPublished_ = 0;
+volatile uint8_t UsbSerial::resyncTxMarker_ = 0;
+bool UsbSerial::tryWriteResendSpan(const char* bytes,uint8_t count,uint8_t prefix) {
+    if(!bytes || !prefix || prefix>count || count>transmitFree())return false;
+    const uint8_t previous=SREG;
+    cli();
+    if(lossFlags_ || blockingTxFailed_) {
+        asm volatile("" ::: "memory");
+        SREG=previous;
+        asm volatile("" ::: "memory");
+        return false;
     }
-    if (!doubleSpeed)
-        divisor = (F_CPU / 8 / baud - 1) / 2;
+    rx_.tail=rx_.head;
+    resyncTxMarker_=uint8_t(tx_.head+prefix)&(transmitBufferSize-1);
+    lossFlags_=0x80;
+    asm volatile("" ::: "memory");
+    SREG=previous;
+    asm volatile("" ::: "memory");
+    // ISR consumption can only increase space; sole foreground producer.
+    return tryWriteSpan(bytes,count);
+}
 
-    UCSR0A = doubleSpeed ? _BV(U2X0) : 0;
-    UBRR0H = divisor >> 8;
-    UBRR0L = divisor;
-    UCSR0B |= _BV(RXEN0);
-    UCSR0B |= _BV(TXEN0);
-    UCSR0B |= _BV(RXCIE0);
-    UCSR0B &= ~_BV(UDRIE0);
+uint16_t UsbSerial::transmitRetired() {
+    // Head/producer count are foreground-only; sample ISR tail once.
+    const uint8_t used = uint8_t(tx_.head-tx_.tail)&(transmitBufferSize-1);
+    return uint16_t(txPublished_-used);
+}
+
+
+// Foreground only; this reopens the byte ring, not command admission.
+// Any pending hardware byte/error remains for the real RX ISR to sample.
+// The parser still has to discard stale tails and prove the expected frame.
+
+
+void UsbSerial::begin() {
+    static_assert(F_CPU == 16000000UL, "RFx000 application UART clock");
+    UCSR0B = 0; // USART0 exclusively owned; disable receiver/TX and IRQs
+    UCSR0A = 0; // normal 16x sampling
+    UBRR0H = 0;
+    UBRR0L = 3; // fixed 250000 baud
+    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); // async, no parity, 1 stop, 8 bits
+    // Cold application start only, before any accepted command.
+    rx_.head = rx_.tail = 0;
+    tx_.head = tx_.tail = 0;
+    txPublished_ = 0;
+    lossFlags_ = 0;
+    blockingTxFailed_ = false;
+    asm volatile("" ::: "memory");
+    UCSR0B = _BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0);
 }
 
 bool UsbSerial::available() {
@@ -76,18 +105,30 @@ bool UsbSerial::available() {
 int UsbSerial::read() {
     if (!available())
         return -1;
-    const uint8_t byte = rx_.bytes[rx_.tail];
-    rx_.tail = rx_.next(rx_.tail);
+    asm volatile("" ::: "memory");
+    const uint8_t tail=rx_.tail;
+    const uint8_t byte=rx_.bytes[tail];
+    asm volatile("" ::: "memory");
+    rx_.tail=rx_.next(tail);
     return byte;
 }
 
 void UsbSerial::write(uint8_t byte) {
+    if(blockingTxFailed_)return;
     const uint8_t next = tx_.next(tx_.head);
-    while (next == tx_.tail) {
-        // The transmit interrupt makes room in the ring.
+    if(next==tx_.tail) {
+        uint16_t budget=4096;
+        while(next==tx_.tail) {
+        if(!(SREG & 0x80) || !--budget) {
+            blockingTxFailed_=true;
+            return;
+        }
+        }
     }
     tx_.bytes[tx_.head] = byte;
+    asm volatile("" ::: "memory");
     tx_.head = next;
+    ++txPublished_;
     UCSR0B |= _BV(UDRIE0);
 }
 
@@ -101,6 +142,7 @@ bool UsbSerial::tryWrite(uint8_t byte) {
     // Publish payload before the ISR can observe the new head, including LTO.
     asm volatile("" ::: "memory");
     tx_.head = next;
+    ++txPublished_;
     UCSR0B |= _BV(UDRIE0);
     return true;
 }
@@ -123,34 +165,53 @@ bool UsbSerial::tryWriteSpan(const char* bytes, uint8_t count) {
     } while (--count);
     // Publish exactly once so the ISR never observes an incomplete span.
     asm volatile("" ::: "memory");
+    txPublished_ += uint8_t(head-tx_.head)&(transmitBufferSize-1);
     tx_.head = head;
     UCSR0B |= _BV(UDRIE0);
     return true;
 }
 
 void UsbSerial::flush() {
-    while (tx_.head != tx_.tail) {
-        // Wait for the interrupt to hand the queued bytes to the UART.
+    if(blockingTxFailed_)return;
+    uint16_t budget=UINT16_MAX;
+    while(tx_.head!=tx_.tail) {
+        if(!(SREG & 0x80) || !--budget) {
+            blockingTxFailed_=true;
+            return;
+        }
     }
 }
 
 inline void UsbSerial::receiveInterrupt() {
+    const uint8_t status = UCSR0A;
     const uint8_t byte = UDR0;
-    const uint8_t next = rx_.next(rx_.head);
-    if (next != rx_.tail) {
-        rx_.bytes[rx_.head] = byte;
-        rx_.head = next;
+    const uint8_t state=lossFlags_;
+    const uint8_t loss=state | (status & (_BV(FE0) | _BV(DOR0) | _BV(UPE0)));
+    if(loss) {
+        if(loss!=state)lossFlags_=loss;
+        return;
     }
+    const uint8_t head = rx_.head;
+    const uint8_t next = rx_.next(head);
+    if (next == rx_.tail) {
+        lossFlags_ |= 1;
+        return;
+    }
+    rx_.bytes[head] = byte;
+    asm volatile("" ::: "memory");
+    rx_.head = next;
 }
 
 inline void UsbSerial::transmitInterrupt() {
-    if (tx_.head == tx_.tail) {
+    const uint8_t tail=tx_.tail;
+    if(tx_.head==tail) {
         UCSR0B &= ~_BV(UDRIE0);
         return;
     }
-    const uint8_t byte = tx_.bytes[tx_.tail];
-    tx_.tail = tx_.next(tx_.tail);
-    UDR0 = byte;
+    UDR0=tx_.bytes[tail];
+    const uint8_t next=tx_.next(tail);
+    tx_.tail=next;
+    if((lossFlags_&0x80) && next==resyncTxMarker_)lossFlags_ &= 0x7f;
 }
 
 ISR(USART0_RX_vect) {

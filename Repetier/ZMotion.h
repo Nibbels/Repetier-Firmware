@@ -2,6 +2,10 @@
 #define Z_MOTION_H
 
 #include "DirectPosition.h"
+#ifdef __AVR__
+#include "ComparePhaseClock.h"
+#include "CmpCadence.h"
+#endif
 
 // Execution and travel limits for the Z motor. The planner and bed/DMS
 // calculations supply movement and correction requests in integer motor steps.
@@ -21,8 +25,10 @@ public:
     }
     int32_t nominalSteps() const {
         InterruptProtectedBlock lock;
-        return nominalSteps_;
+        return nominalStepsLocked();
     }
+    // Caller holds the short XYZ snapshot transaction, not interpolation.
+    int32_t nominalStepsLocked() const { return nominalSteps_; }
     int32_t motorOffsetSteps() const {
         InterruptProtectedBlock lock;
         const int32_t motor = motorSteps_;
@@ -81,17 +87,30 @@ public:
         return steps < 0 && minSwitchHit() && motorSteps() + steps < -int32_t(minOvertravel_);
     }
 
-    static INLINE bool directionIsPositive() { return (READ(Z_DIR_PIN) != 0) ^ INVERT_Z_DIR; }
-    static INLINE void setDirection(bool positive) {
-        WRITE(Z_DIR_PIN, positive != INVERT_Z_DIR);
+#ifdef __AVR__
+    // Only Timer1, with IRQs closed. OCR/TIFR1 have a single owner.
+    static INLINE void accountCompare(uint16_t previousTop) {
+        physicalClock_.onCompare(previousTop);
     }
+    static INLINE void observeTopWrite() {
+        physicalClock_.afterTopWrite(TIFR1 & _BV(OCF1A));
+    }
+    // Zero = admitted. Otherwise return a compare-relative retry time.
+    // The sample precedes all logical mutations of a potentially Z slot.
+    static INLINE uint32_t physicalRetryAt(uint16_t minimumTicks) {
+        const uint16_t phase = TCNT1;
+        const bool pending = TIFR1 & _BV(OCF1A);
+        // If a match separated the first phase and flag observations,
+        // re-sample after that flag. Never credit a pending compare.
+        return physicalClock_.retryAt(pending ? uint16_t(TCNT1) : phase, pending, minimumTicks);
+    }
+#endif
     static INLINE void finishPulse() { WRITE(Z_STEP_PIN, LOW); }
 
     // Timer1 owns path steps. A false result terminates this axis of the segment.
-    bool stepPath(Path path);
+    bool stepPath(Path path, int8_t direction);
     int32_t stepCorrection();
     bool correctionCanMove() const;
-    bool correctionFollowsDirection() const;
     bool correctionDelaysQueue(bool compensationEnabled) const;
 
     bool scanInProgress() const { return scanInProgress_; }
@@ -99,6 +118,11 @@ public:
     void setScanInProgress(bool active) { scanInProgress_ = active; }
 
 private:
+    static INLINE bool directionIsPositive() { return (READ(Z_DIR_PIN) != 0) ^ INVERT_Z_DIR; }
+    static INLINE void setDirection(bool positive) {
+        WRITE(Z_DIR_PIN, positive != INVERT_Z_DIR);
+    }
+
     enum class Step : uint8_t { Pulse, Suppressed, Stop };
 
     INLINE bool atUpperEndstop() const {
@@ -117,11 +141,29 @@ private:
     Step recoverQueuedOvertravel();
 
     int32_t pendingCorrection() const { return correctionTarget_ - appliedCorrection_; }
+    // Timer1 is the sole physical pulse owner. Caller has closed the IRQ
+    // admission window; DIR, rise and applied motor ledger are one transaction.
     INLINE void startPulse(int8_t direction) {
+        if (directionIsPositive() != (direction > 0)) {
+            setDirection(direction > 0);
+#ifdef __AVR__
+            // Preserve the audited additional two cycles on a changed DIR.
+            __builtin_avr_delay_cycles(2);
+#endif
+        }
         WRITE(Z_STEP_PIN, HIGH);
         motorSteps_ += direction;
+#ifdef __AVR__
+        const uint16_t phase = TCNT1;
+        const bool pending = TIFR1 & _BV(OCF1A);
+        physicalClock_.afterPhysicalEdge(pending ? uint16_t(TCNT1) : phase, pending);
+#endif
     }
 
+#ifdef __AVR__
+    static ComparePhaseClock physicalClock_;
+    static CmpCadence correctionCadence_;
+#endif
     volatile int32_t motorSteps_ = 0;
     volatile int32_t nominalSteps_ = 0;
     volatile int32_t queuedOvertravel_ = 0;

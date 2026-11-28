@@ -54,24 +54,35 @@ long getZMatrixDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
     // We need to insert where the nozzle is, relative to 0 homing coordinates which are always min endstop because we dropped axis offsets.
     // Because our RF2000 Matrix is 180mm width. That is the center of the bed. left and right are spaces. -> Center buildarea starts at 0 gcode coordinates and thats what we want.
-    return getZMatrixDepth(
-        Printer::xyMotion.nominalSteps(X_AXIS),
-        Printer::xyMotion.nominalSteps(Y_AXIS));
+    int32_t x,y;
+    {
+        InterruptProtectedBlock lock;
+        x=Printer::xyMotion.nominalSteps(X_AXIS);
+        y=Printer::xyMotion.nominalSteps(Y_AXIS);
+    }
+    return getZMatrixDepth(x,y);
 }
 
 void recalculateZCompensation(void) {
     BedCompensation::Result result{0, 0.0f};
     if (Printer::doHeatBedZCompensation) {
+        int32_t x,y,z;
+        {
+            InterruptProtectedBlock lock;
+            x=Printer::xyMotion.nominalSteps(X_AXIS);
+            y=Printer::xyMotion.nominalSteps(Y_AXIS);
+            z=Printer::zMotion.nominalStepsLocked();
+        }
         const auto& layers = Printer::layers;
         const BedCompensation::Geometry geometry{
-            Printer::zMotion.nominalSteps(),
+            z,
             layers.fadeStartSteps(),
             layers.fadeEndSteps(),
             layers.previousLayerSteps(),
             layers.currentLayerSteps(),
             g_offsetZCompensationSteps,
         };
-        result = BedCompensation::calculate(geometry, [] { return getZMatrixDepth_CurrentXY(); });
+        result = BedCompensation::calculate(geometry, [x,y] { return getZMatrixDepth(x,y); });
         result.zCorrectionSteps += Printer::zOffset.effectiveSteps();
         if (Printer::digitCompensation.digitZEnabled())
             result.zCorrectionSteps += BedCompensation::digitZSteps(Printer::digitCompensation.filteredDigits(), Printer::stepsPerMm(Z_AXIS));

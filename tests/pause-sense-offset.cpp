@@ -441,8 +441,11 @@ void Extruder::setTemperatureForExtruder(float temperature, int tool) {
     extruder[tool].tempControl.paused = 0;
 }
 
+constexpr uint8_t fixtureQueueCapacity = 24;
+constexpr uint32_t fixtureWireBaudrate = 250000UL;
 class MoveQueue;
 #include "direct-phase-firmware.inc"
+#include "PreparedDirectProfile.h"
 struct PrintLine {
 #include "direct-control-firmware.inc"
 
@@ -466,9 +469,9 @@ struct PrintLine {
     int32_t stepsRemaining = 0;
 #include "step-profile-firmware.inc"
     LookaheadData lookahead{};
+    PreparedDirectProfile::Limits directProfile{};
     StepProfile stepProfile{};
     void fitRampToRemainingSteps();
-    void limitToStopTail(bool refitRamp);
     float fullSpeed = 0;
     int32_t timeInTicks = 0;
     uint8_t primaryAxis = 0;
@@ -520,7 +523,7 @@ struct PrintLine {
     static void stopDirectMove() { ++stopRequests; applyDirectStop(); }
     static void discardQueuedMoves() { linesCount = 0; queuedTask = QueueTask::None; }
     static void queueTask(QueueTask task) {
-        assert(!interruptsEnabled && linesCount < MOVE_CACHE_SIZE);
+        assert(!interruptsEnabled && linesCount < fixtureQueueCapacity);
         queuedTask = task;
         ++linesCount;
     }
@@ -735,7 +738,10 @@ static void leaseReplayWrite(int pin, bool level) {
         leaseReplayPins[NUM_EXTRUDER]=level;
     }
 }
+#include "MotorWake.h"
+MotorWake motorWake;
 #include "pause-sense-offset-firmware.inc"
+static_assert(MoveQueue::capacity == fixtureQueueCapacity, "production queue capacity");
 
 bool advanceTimerArmed() {
     assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE)) == otherTimer0Interrupts);
@@ -1506,10 +1512,10 @@ void queuedPause() {
     assert(!PrintLine::hasLines() && Printer::pause.resume());
     assert(Printer::pause.allowsQueueAdvance());
 
-    PrintLine::linesCount = MOVE_CACHE_SIZE;
+    PrintLine::linesCount = MoveQueue::capacity;
     pauseDuringQueueWait = true;
     Printer::pause.queueRequest(PrintPause::Destination::Park);
-    assert(Printer::pause.isSettled() && PrintLine::linesCount == MOVE_CACHE_SIZE);
+    assert(Printer::pause.isSettled() && PrintLine::linesCount == MoveQueue::capacity);
     assert(PrintLine::queuedTask == QueueTask::None);
 }
 
@@ -2231,7 +2237,9 @@ void advanceToolChange() {
     advance.setStepInterval(12);
     extruder[1].id = 1;
     extruder[1].offsetMM[X_AXIS] = 2.0f;
-    extruder[0].enabled = true;
+    motorWake.reset();
+    motorWake.afterAsserted(8,0);
+    motorWake.service(27);
 
     const auto tick = [] { fireAdvanceCompare(); };
     advance.addSteps(2);
@@ -2260,9 +2268,14 @@ void advanceToolChange() {
     assert(Extruder::selectExtruderById(1) && waits >= 4);
     duringMove = nullptr;
     duringPeriodicActions = nullptr;
-    assert(!extruder[0].enabled && extruder[0].deliveredSteps == 2);
+    assert(motorWake.readyFor(8) && !motorWake.readyFor(16) && extruder[0].deliveredSteps == 2);
     assert(Extruder::current == &extruder[1] && extruder[1].deliveredSteps == 0);
 
+    assert(advance.blocked());
+    motorWake.afterAsserted(16,27);
+    motorWake.service(54);
+    assert(motorWake.readyFor(16));
+    advance.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     advance.addSteps(-2);
     tick();
     tick();
@@ -2683,7 +2696,7 @@ void segmentGeometry() {
 void moveQueue() {
     auto& queue = PrintLine::queue;
     Printer::idleStatus.schedule(500);
-    for (int count = 1; count < MOVE_CACHE_SIZE; ++count) {
+    for (int count = 1; count < MoveQueue::capacity; ++count) {
         queue.writeSlot().setQueueTaskId(QueueTask::DisableZCompensation);
         queue.publish(false);
         assert(queue.count() == count && queue.active() == nullptr);
@@ -2701,7 +2714,7 @@ void moveQueue() {
     queue.clear();
     assert(PrintLine::activeMove().source == PrintLine::ActiveMove::Source::None && interruptsEnabled);
     assert(queue.count() == 0 && queue.active() == nullptr);
-    assert(queue.readIndex() == MOVE_CACHE_SIZE - 1 && queue.writeIndex() == queue.readIndex());
+    assert(queue.readIndex() == MoveQueue::capacity - 1 && queue.writeIndex() == queue.readIndex());
 
     assert(PrintLine::insertWaitMovesIfNeeded(1, 0) == 1);
     assert(queue.count() == 4 && Printer::idleStatus.poll(0, 500) == IdleStatus::Transition::Waiting);
@@ -2730,7 +2743,7 @@ void moveReserve() {
         assert(interruptsEnabled);
     };
     check(0, 0, 0);
-    for (int i = 0; i < MOVE_CACHE_SIZE - 1; ++i) {
+    for (int i = 0; i < MoveQueue::capacity - 1; ++i) {
         queue.publishTask(QueueTask::EnableZCompensation);
         queue.activateFront();
         queue.retireFront();
@@ -2743,7 +2756,7 @@ void moveReserve() {
     const float travelDistances[] = {100, 0, 0, 0};
     travel.setSegmentGeometry(travelDistances);
     travel.lookahead.speedX = 100;
-    travel.lookahead.invFullSpeed = 0.01f;
+    travel.fullSpeed = 100.0f;
     travel.lookahead.accelerationPrim = 100000;
     travel.stepProfile.vStart = 4000;
     travel.stepProfile.vEnd = 8000;
@@ -2766,7 +2779,7 @@ void moveReserve() {
     const float retractDistances[] = {0, 0, 0, 10};
     retract.setSegmentGeometry(retractDistances);
     retract.lookahead.speedE = -25;
-    retract.lookahead.invFullSpeed = 0.04f;
+    retract.fullSpeed = 25.0f;
     retract.stepProfile.vStart = retract.stepProfile.vEnd = retract.stepProfile.vMax = 7000;
     queue.publish(true);
 
@@ -2835,7 +2848,7 @@ void advanceProfileReport() {
 
 void lookaheadMoves() {
     MoveQueue& queue = PrintLine::queue;
-    for (int index = 0; index < MOVE_CACHE_SIZE - 2; ++index) {
+    for (int index = 0; index < MoveQueue::capacity - 2; ++index) {
         queue.publish(false);
         queue.activateFront();
         queue.retireFront();
@@ -2853,7 +2866,6 @@ void lookaheadMoves() {
         move.lookahead.distance = 0.3f;
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
-        move.lookahead.invFullSpeed = 1.0f / 32.0f;
         move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 4.0f;
         move.lookahead.accelerationDistance2 = 128.0f;
         move.stepsRemaining = 48;
@@ -2918,9 +2930,9 @@ void lookaheadMoves() {
             q.activateFront()->fixStartAndEndSpeed();
         HAL::allowInterrupts();
     };
-    for (unsigned origin = 0; origin < MOVE_CACHE_SIZE; ++origin) {
-        for (unsigned depth = 1; depth < MOVE_CACHE_SIZE; ++depth) {
-            PrintLine expected[MOVE_CACHE_SIZE];
+    for (unsigned origin = 0; origin < MoveQueue::capacity; ++origin) {
+        for (unsigned depth = 1; depth < MoveQueue::capacity; ++depth) {
+            PrintLine expected[MoveQueue::capacity];
             for (bool race : {false, true}) {
                 queue.clear();
                 while (queue.readIndex() != origin) {
@@ -3008,7 +3020,7 @@ void shortMovePacing() {
     constexpr unsigned prefill = 12, segmentCount = 300;
     constexpr uint32_t sendPeriod = F_CPU / 200;
     // Forty bytes per line with 8N1 framing at the configured UART rate.
-    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + firmwareSerialBaudrate - 1) / firmwareSerialBaudrate;
+    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + fixtureWireBaudrate - 1) / fixtureWireBaudrate;
     constexpr float radius = 1.35f, feedrate = 100.0f;
     for (const float chord : {0.2f, 0.6f}) {
         const double angle = 2 * std::asin(chord / (2 * radius));
@@ -3096,7 +3108,7 @@ void shortMovePacing() {
                     if (++retired == segmentCount)
                         break;
                 }
-                while (admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE && arrival(admitted) <= now) {
+                while (admitted < segmentCount && queue.count() < MoveQueue::capacity && arrival(admitted) <= now) {
                     deferred += arrival(admitted) < now;
                     admitMove();
                 }
@@ -3106,7 +3118,7 @@ void shortMovePacing() {
                     move.fixStartAndEndSpeed();
                     endOfMove = now + moveDuration(move);
                 }
-                const uint32_t input = admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE ? arrival(admitted) : UINT32_MAX;
+                const uint32_t input = admitted < segmentCount && queue.count() < MoveQueue::capacity ? arrival(admitted) : UINT32_MAX;
                 const uint32_t output = queue.active() ? endOfMove : UINT32_MAX;
                 const uint32_t next = std::min(input, output);
                 assert(next > now && next != UINT32_MAX);
@@ -3147,18 +3159,27 @@ void directRamp() {
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
-    assert(move.stepProfile.vStart == move.stepProfile.vEnd && move.stepProfile.accelSteps == move.stepProfile.decelSteps && move.stepProfile.accelSteps > 16);
+    assert(move.stepProfile.vStart == move.stepProfile.vEnd &&
+        move.stepProfile.accelSteps == move.stepProfile.decelSteps && move.stepProfile.accelSteps > 16);
+    const auto prepared=move.directProfile;
+    assert(prepared.valid && prepared.drop==2*move.lookahead.accelerationPrim);
+    assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
+    assert(prepared.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
 
+    // Keep generic planner's symmetric short-segment refit covered.
+    // The ordinary direct executor no longer uses that as its stop tail.
     PrintLine legacyStop = move;
     legacyStop.stepsRemaining = 32;
     legacyStop.invalidateStepProfile();
     MotionPlanner::prepareStepProfile(legacyStop);
+    assert(legacyStop.stepProfile.accelSteps==16 && legacyStop.stepProfile.decelSteps==16);
+    const auto initialRamp=move.stepProfile;
     {
         InterruptProtectedBlock lock;
         PrintLine::stopDirectMove();
     }
-    assert(move.stepsRemaining == 32);
-    assert(move.stepProfile.accelSteps == legacyStop.stepProfile.accelSteps && move.stepProfile.decelSteps == legacyStop.stepProfile.decelSteps);
+    assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
+    assert(move.stepProfile.accelSteps==initialRamp.accelSteps && move.stepProfile.decelSteps==initialRamp.decelSteps);
 
     reserve();
     interruptBeforeLock = 1;
@@ -3170,18 +3191,20 @@ void directRamp() {
     };
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptBeforeLock == 0 && interruptsEnabled);
-    assert(move.task == DIRECT_PREPARED_STOPPABLE && move.stepsRemaining == 32);
-    assert(move.stepProfile.accelSteps == legacyStop.stepProfile.accelSteps && move.stepProfile.decelSteps == legacyStop.stepProfile.decelSteps);
+    assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
+    assert(move.directProfile.drop==prepared.drop && move.directProfile.horizon==prepared.horizon);
 
     reserve();
     PrintLine::prepareDirectMove(steps, true, false);
-    const uint32_t initialRampSteps = move.stepProfile.accelSteps;
     {
         InterruptProtectedBlock lock;
         move.task = DIRECT_RUNNING_STOPPABLE;
         PrintLine::stopDirectMove();
+        assert(move.task==DIRECT_RUNNING_STOPPABLE_STOPPING && PrintLine::hasStoppableDirectMove());
+        assert(move.stepsRemaining==161 && move.directProfile.drop==prepared.drop);
+        PrintLine::stopDirectMove();
+        assert(move.stepsRemaining==161);
     }
-    assert(move.stepsRemaining == 32 && move.stepProfile.accelSteps == initialRampSteps);
 
     reserve();
     const int32_t noSteps[4] = {};

@@ -77,10 +77,14 @@ private:
     static int32_t directPrimarySteps;
     static volatile float nominalFeedrate_;
 
-    static void enableSteppers(PrintLine& move);
+    static bool ensureMotorsReady(uint8_t requested);
+    static bool enableSteppers(PrintLine& move);
     static void adjustDirections(PrintLine& move);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 
+    // Ordinary direct moves reuse StepClock::ticks as armed energy and
+    // peak as its floor root; queue/guarded use the original time clock.
+    static uint32_t armDirectStep(PrintLine& move);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.

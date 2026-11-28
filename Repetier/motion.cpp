@@ -57,9 +57,6 @@
 #error EXT0_DIR_PIN not set to a pin number.
 #endif // EXT0_DIR_PIN<0 && NUM_EXTRUDER>0
 
-#if MOVE_CACHE_SIZE < 5
-#error MOVE_CACHE_SIZE must be at least 5
-#endif // MOVE_CACHE_SIZE<5
 
 
 
@@ -71,7 +68,7 @@ PrintLine::ActiveMove PrintLine::activeMove() {
     if (!Printer::blockAll) {
         // Use Timer1's priority. Even a direct slot being prepared holds the queue.
         if (directMoveActive()) {
-            if (direct.task >= DIRECT_PREPARED && direct.stepsRemaining > 0)
+            if (direct.task >= DIRECT_PREPARED && direct.task != DIRECT_PREPARED_CANCELLED && direct.stepsRemaining > 0)
                 return {ActiveMove::Source::Direct, uint8_t(direct.dir >> 4)};
         } else if (Printer::pause.allowsQueueAdvance()) {
             const auto* move = queue.active();
@@ -359,6 +356,8 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         return;
     }
 
+    // Reactivate planner scratch after a previous ordinary direct profile.
+    direct.lookahead = {};
     direct.setSegmentGeometry(axisDistanceMM);
 
     float feedrate = (direct.isXOrYMove() ? STANDARD_POSITION_FEEDRATE_XY : direct.isZMove() ? STANDARD_POSITION_FEEDRATE_Z : STANDARD_POSITION_FEEDRATE_E);
@@ -374,6 +373,16 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         feedrate = explicitFeedrate;
     MotionPlanner::prepareMove(direct, axisDistanceMM, feedrate, queue);
     MotionPlanner::prepareStepProfile(direct);
+    if (guard == GuardedStop::Normal) {
+        const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+        direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
+        direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
+        direct.stepProfile.vMax = maximum;
+        // Compute exact stopping horizon before the publication mask.
+        const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
+                                                         direct.lookahead.accelerationPrim);
+        direct.directProfile=limits;
+    }
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll
@@ -387,9 +396,8 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         Printer::stopDirectAxis(E_AXIS);
         return;
     }
-    if (direct.task == DIRECT_PREPARING_STOPPED)
-        direct.limitToStopTail(true);
-    direct.task = stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED;
+    direct.task = direct.task == DIRECT_PREPARING_STOPPED ? DIRECT_PREPARED_CANCELLED :
+        (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
 }
 
 // Call with interrupts masked. During preparation only the phase is shared.
@@ -399,29 +407,14 @@ void PrintLine::stopDirectMove() {
         direct.task = DIRECT_PREPARING_STOPPED;
         return;
     }
-    direct.limitToStopTail(phase == DIRECT_PREPARED_STOPPABLE || phase == DIRECT_PREPARED);
-}
-
-void PrintLine::limitToStopTail(bool refitRamp) {
-    constexpr int32_t stopTailSteps = 32;
-    if (stepsRemaining <= stopTailSteps)
+    if(phase==DIRECT_RUNNING || phase==DIRECT_RUNNING_STOPPABLE) {
+        // Atomic byte publication. In-flight pulse/ledger transactions
+        // finish before Timer1 applies the cap. A repeated release is a no-op.
+        direct.task=phase==DIRECT_RUNNING ? DIRECT_RUNNING_STOPPING : DIRECT_RUNNING_STOPPABLE_STOPPING;
         return;
-    stepsRemaining = stopTailSteps;
-    if (refitRamp) {
-        // Direct profiles normally have equal entry and exit speeds.
-        // For a symmetric, non-overflowing profile, the generic reduction
-        // a - ((2*a - 32) >> 1) is exactly 16 for a > 16.
-        // Retain the general behavior for unexpected/asymmetric profiles.
-        const uint32_t a = stepProfile.accelSteps;
-        if (a == stepProfile.decelSteps && a <= 0x3fffffffUL) {
-            if (a > uint32_t(stopTailSteps / 2)) {
-                stepProfile.accelSteps = stopTailSteps / 2;
-                stepProfile.decelSteps = stopTailSteps / 2;
-            }
-        } else {
-            fitRampToRemainingSteps();
-        }
     }
+    if(phase==DIRECT_PREPARED || phase==DIRECT_PREPARED_STOPPABLE)
+        direct.task=DIRECT_PREPARED_CANCELLED;
 }
 
 void PrintLine::fitRampToRemainingSteps() {
@@ -459,7 +452,7 @@ uint8_t PrintLine::insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExt
 
 bool PrintLine::waitForXFreeLines(uint8_t slots) {
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
-        if (queue.count() + slots <= MOVE_CACHE_SIZE)
+        if (queue.count() + slots <= MoveQueue::capacity)
             return true;
         Commands::checkForPeriodicalActions(Processing);
     }

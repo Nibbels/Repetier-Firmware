@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 #include "QueueTask.h"
+#include "PreparedDirectProfile.h"
 
 /** Marks the first step of a new move */
 #define FLAG_WARMUP 1
@@ -51,6 +52,11 @@ enum DirectMovePhase : char {
     DIRECT_PREPARED_STOPPABLE,
     DIRECT_RUNNING,
     DIRECT_RUNNING_STOPPABLE,
+    // Same physical owner/path, but the foreground/PWM has requested
+    // a finite running tail. No 32-bit counter write by the requester.
+    DIRECT_RUNNING_STOPPING,
+    DIRECT_RUNNING_STOPPABLE_STOPPING,
+    DIRECT_PREPARED_CANCELLED,
 };
 
 enum class GuardedStop : uint8_t { Normal = 0, Closed = 32, Open = 64, Distance = 96 };
@@ -88,7 +94,12 @@ private:
     } // markStepProfileReady
 
     void fitRampToRemainingSteps();
-    void limitToStopTail(bool refitRamp);
+    static bool directStopping(char phase) {
+        return phase==DIRECT_RUNNING_STOPPING || phase==DIRECT_RUNNING_STOPPABLE_STOPPING;
+    }
+    static bool directRunningStoppable(char phase) {
+        return phase==DIRECT_RUNNING_STOPPABLE || phase==DIRECT_RUNNING_STOPPABLE_STOPPING;
+    }
 
     static bool directMovePreparing(char phase) {
         return phase >= DIRECT_PREPARING && phase <= DIRECT_PREPARING_STOPPED;
@@ -106,7 +117,6 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        float invFullSpeed;
         float accelerationDistance2;
         float maxJunctionSpeed;
         float startSpeed;
@@ -127,7 +137,14 @@ private:
         uint32_t advanceL;
     };
 
-    LookaheadData lookahead;
+    // Only ordinary direct moves replace planner scratch with immutable
+    // execution limits, after all planner reads and before publication.
+    // Queued and guarded moves retain the existing lookahead/profile ABI.
+    static_assert(sizeof(PreparedDirectProfile::Limits)<=sizeof(LookaheadData), "Direct profile must not enlarge queue slots");
+    union {
+        LookaheadData lookahead;
+        PreparedDirectProfile::Limits directProfile;
+    };
     StepProfile stepProfile;
 
     void setAxisSteps(uint8_t axis, int32_t steps);
@@ -143,14 +160,14 @@ public:
     static bool directMoveActive() { return direct.task != DIRECT_IDLE; }
     static bool mechanicalRetreatActive() {
         const char phase = direct.task;
-        return (phase == DIRECT_PREPARED || phase == DIRECT_RUNNING) &&
+        return (phase == DIRECT_PREPARED || phase == DIRECT_RUNNING || phase == DIRECT_RUNNING_STOPPING || phase == DIRECT_PREPARED_CANCELLED) &&
                (direct.flags & (FLAG_SCAN_PATH | FLAG_MECHANICAL_RETREAT)) ==
                    (FLAG_SCAN_PATH | FLAG_MECHANICAL_RETREAT) &&
                direct.isZPositiveMove() && !direct.isXOrYMove() && !direct.isEMove();
     }
     static bool hasStoppableDirectMove() {
         const char task = direct.task;
-        return task == DIRECT_PREPARING_STOPPABLE || task == DIRECT_PREPARED_STOPPABLE || task == DIRECT_RUNNING_STOPPABLE;
+        return task == DIRECT_PREPARING_STOPPABLE || task == DIRECT_PREPARED_STOPPABLE || directRunningStoppable(task);
     }
 
     inline void setStartSpeedFixed(bool newState) {

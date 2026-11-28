@@ -123,7 +123,6 @@ void MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
 
     // Bresenham phase is now initialized by the executor when the move starts.
 
-    lookahead.invFullSpeed = 1.0 / move.fullSpeed;
     lookahead.accelerationPrim = primaryAcceleration;
 
     // Scale the acceleration for the timer's fixed-point speed calculation.
@@ -155,8 +154,11 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     if (move.isStepProfileReady() || move.isWarmUp())
         return;
 
-    float startFactor = lookahead.startSpeed * lookahead.invFullSpeed;
-    float endFactor = lookahead.endSpeed * lookahead.invFullSpeed;
+    // Keep the original binary32 reciprocal and multiply rounding.
+    // Recompute only when a profile actually requires preparation.
+    const float invFullSpeed = 1.0 / move.fullSpeed;
+    float startFactor = lookahead.startSpeed * invFullSpeed;
+    float endFactor = lookahead.endSpeed * invFullSpeed;
     stepProfile.vStart = stepProfile.vMax * startFactor; // starting speed
     stepProfile.vEnd = stepProfile.vMax * endFactor;
 
@@ -283,7 +285,7 @@ inline void MotionPlanner::planAcceleration(MoveQueue& queue, uint8_t first, uin
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {
-    constexpr millis_t planningReserveTicks = MOVE_CACHE_SIZE < 10 ? 4500L * MOVE_CACHE_SIZE : 45000L;
+    constexpr millis_t planningReserveTicks = 45000L;
     const uint8_t end = queue.writeIndex();
     PrintLine& newest = queue.writeSlot();
 

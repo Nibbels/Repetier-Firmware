@@ -28,7 +28,11 @@ class UsbSerial {
 public:
     static constexpr uint8_t receiveCapacity = receiveBufferSize - 1;
 
-    static void begin(unsigned long baud);
+    static void begin();
+    static uint8_t lossFlags() { return lossFlags_ & 0x7f; }
+    static uint16_t transmitRetired();
+    static bool resyncPending() { return (lossFlags_ & 0x80)!=0; }
+    static bool tryWriteResendSpan(const char*,uint8_t,uint8_t);
     static bool available();
     static int read();
     static void write(uint8_t byte);
@@ -39,6 +43,8 @@ public:
     static bool tryWriteSpan(const char* bytes, uint8_t count);
     static uint8_t transmitFree(); // snapshot; only ISR consumes
     static void flush();
+    static bool blockingTxFailed(){return blockingTxFailed_;}
+    static bool transportFailed(){return blockingTxFailed() || lossFlags();}
 
     static void receiveInterrupt();
     static void transmitInterrupt();
@@ -55,8 +61,12 @@ private:
         }
     };
 
+    static uint16_t txPublished_;
+    static volatile uint8_t resyncTxMarker_;
+    static volatile uint8_t lossFlags_;
     static Ring<receiveBufferSize> rx_;
     static Ring<transmitBufferSize> tx_;
+    static bool blockingTxFailed_;
 };
 
 #endif

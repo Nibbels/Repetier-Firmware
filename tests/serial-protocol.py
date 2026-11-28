@@ -13,8 +13,19 @@ def main():
     firmware = tests.parent / "Repetier"
     commands = (firmware / "gcode.cpp").read_text(encoding="utf-8")
     receiver = (firmware / "GCodeInput.cpp").read_text(encoding="utf-8")
+    def inject(old,new):
+        nonlocal receiver
+        assert receiver.count(old)==1,old
+        receiver=receiver.replace(old,new)
+    # Inject before admission, including immediate M110/M112 handling.
+    signature="void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& evidence) {"
+    inject(signature,signature+"\n    researchBeforeCommit();")
+    # Inject after actual publication for both healthy and recovered streams.
+    inject("        commandQueue.publish();","        commandQueue.publish();\n        researchAfterCommit();")
+    inject("    if(admitted)commandQueue.publish();",
+           "    if(admitted){commandQueue.publish();researchAfterCommit();}")
     command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")
-    command_loop = command_loop[command_loop.index("void Commands::commandLoop()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
+    command_loop = command_loop[command_loop.index("static bool serviceTransportFailure()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
     system = (firmware / "GCodeSystem.cpp").read_text(encoding="utf-8")
     dispatch = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
     legacy = system[system.index("bool rejectLegacySimulation("):system.index("void reportPosition()")]
@@ -53,13 +64,19 @@ def main():
         ]
         replay = build / "serial-replay"
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
-        for scenario in ("numbered", "queue", "display", "idle", "binary", "overflow", "binary-text", "sustained", "bounded-receive", "emergency", "stopping", "internal-program-serial", "soft-filament", "hard-filament", "output-program", "post-stop-output", "legacy-ascii", "legacy-binary", "legacy-during-stop", "inch-ascii", "inch-binary"):
+        for scenario in ('decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'internal-program-serial', 'soft-filament', 'hard-filament', 'output-program', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
-        for scenario in ("thermal-emergency", "m206-syntax"):
-            subprocess.run([str(replay), scenario], check=True, timeout=10)
-        uart_replay = build / "uart-replay"
-        subprocess.run(compiler + [str(tests / "usb-serial.cpp"), "-o", str(uart_replay)], check=True)
-        subprocess.run([str(uart_replay)], check=True, timeout=10)
+        for scenario in ("stage-ring","stage-fe","stage-dor","stage-upe",
+                         "stage-before","stage-after","stage-m110","stage-m112",
+                         "stage-text","stage-full","stage-tx","stage-thermal-first",
+                         "replay-ascii","replay-gap","replay-binary","replay-retries",
+                         "replay-exhausted","replay-unidentified","replay-alias","replay-partial",
+                         "replay-ack","replay-ack-stall","replay-marker-loss","replay-thermal",
+                         "replay-dispatch-hold","replay-ack-hold"):
+            subprocess.run([str(replay),scenario],check=True,timeout=10)
+        uart_replay=build/"uart-replay"
+        subprocess.run(compiler+[str(tests/"usb-serial.cpp"),"-o",str(uart_replay)],check=True)
+        subprocess.run([str(uart_replay)],check=True,timeout=10)
 
 
 if __name__ == "__main__":

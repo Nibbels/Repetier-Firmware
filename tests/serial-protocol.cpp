@@ -1,8 +1,10 @@
+#define TASK0032_REJECT_UNSUPPORTED 1
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <initializer_list>
 #include <string>
@@ -23,8 +25,8 @@ std::deque<uint8_t> incoming;
 std::string replies;
 millis_t clockMs = 0;
 bool stopped = false;
-bool thermalLocked=false;
-uint8_t txFree=63;
+bool thermalLocked=false,transportLocked=false;
+unsigned transportStops=0;
 unsigned liveRequests=0,replayRequests=0,historyRequests=0;
 unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
@@ -41,13 +43,6 @@ bool injectNestedScript = false, stopDuringScript = false;
 struct EmergencyReached {};
 }
 
-uint8_t UsbSerial::transmitFree(){return txFree;}
-bool UsbSerial::tryWriteSpan(const char* bytes,uint8_t count) {
-    assert(count<=txFree);
-    replies.append(bytes,count);
-    txFree-=count;
-    return true;
-}
 namespace ThermalEmergency {
 void requestLiveReport(){++liveRequests;}
 void requestDiagnosticReplay(){++replayRequests;}
@@ -56,17 +51,38 @@ namespace DiagnosticHistory {
 void request(){++historyRequests;}
 void service(){}
 }
+
+#define F_CPU 16000000UL
+#define _BV(bit) (1U << (bit))
+#define ISR(vector) void vector()
+enum { U2X0 = 1, UPE0 = 2, DOR0 = 3, FE0 = 4,
+       UCSZ00=1, UCSZ01=2, TXEN0 = 3, RXEN0 = 4, UDRIE0 = 5, RXCIE0 = 7 };
+volatile uint8_t UCSR0A, UCSR0B, UCSR0C, UBRR0H, UBRR0L, UDR0;
+volatile uint8_t SREG=0x95;
+void cli(){SREG&=0x7f;}
+#include "usb-serial-firmware.inc"
+
+bool injectBefore=false,injectAfter=false;
+void researchBeforeCommit(){
+    if(injectBefore){injectBefore=false;UCSR0A=_BV(DOR0);UDR0=0;USART0_RX_vect();}
+}
+void researchAfterCommit(){
+    if(injectAfter){injectAfter=false;UCSR0A=_BV(DOR0);UDR0=0;USART0_RX_vect();}
+}
 namespace HAL {
 millis_t timeInMilliseconds() { return clockMs; }
-bool serialByteAvailable() { return !incoming.empty(); }
+bool serialByteAvailable() {
+    if(!UsbSerial::available() && !incoming.empty()){
+        UCSR0A=0;UDR0=incoming.front();incoming.pop_front();USART0_RX_vect();
+    }
+    return UsbSerial::available();
+}
 uint8_t serialReadByte() {
-    const auto byte = incoming.front();
-    incoming.pop_front();
-    return byte;
+    const int byte=UsbSerial::read();assert(byte>=0);return uint8_t(byte);
 }
 void serialFlush() {
     assert(!thermalLocked);
-    ++flushes;
+    ++flushes;UsbSerial::flush();
 }
 }
 
@@ -89,21 +105,24 @@ bool queueInternalAxisMove(uint8_t axis,float value,float feedrate){
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
 bool heatingInhibited() { return settingsBlocked || legacyRejected
-    || thermalLocked
+    || thermalLocked || transportLocked
     ; }
 void latchOutputInhibit(bool thermalFault) { assert(!thermalFault); legacyRejected = true; }
 void stopPrint() { ++stopRequests; }
+void stopForTransportFault(){assert(!thermalLocked&&!transportLocked);transportLocked=true;++transportStops;}
 void setFeedrate(float) { ++dispatchedCommands; }
 struct {
     void servicePendingOutput(millis_t) {
         assert(!GCodeInput::peekCurrentCommand());
-        assert(!thermalLocked);
+        assert(!thermalLocked && !transportLocked);
         ++pendingOutputVisits;
     }
     bool commandsBlocked() const { return stopped
-        ||thermalLocked
+        ||thermalLocked || transportLocked
         ; }
-    bool emergencyLocked() const {return thermalLocked;}
+    bool emergencyLocked() const {return thermalLocked||transportLocked;}
+    bool transportEmergency() const {return transportLocked;}
+    bool thermalEmergency() const {return thermalLocked;}
 } printJob;
 struct { bool isPaused() const { return false; } } pause;
 }
@@ -134,20 +153,21 @@ namespace RMath {
 int min(int a, int b) { return std::min(a, b); }
 }
 
+namespace { void drainCanonicalTx(); void canonicalRead(); void canonicalLoop(); }
 namespace Com {
 #include "gcode-replies.inc"
 void print(char value) {
     assert(!thermalLocked);
-    replies += value;
+    drainCanonicalTx();replies += value;
 }
 void print(const char* text) {
     assert(!thermalLocked);
-    replies += text;
+    drainCanonicalTx();replies += text;
 }
 void print(char* text) { print(static_cast<const char*>(text)); }
 template <class Number>
-void print(Number value) { replies += std::to_string(value); }
-void println() { replies += "\r\n"; }
+void print(Number value) { drainCanonicalTx();replies += std::to_string(value); }
+void println() { drainCanonicalTx();replies += "\r\n"; }
 void printF(const char* text) { print(text); }
 template <class Number>
 void printF(const char* prefix, Number value) { print(prefix); print(value); }
@@ -245,18 +265,504 @@ std::string panelPacket(uint8_t declaredLength, unsigned transmittedLength) {
 }
 
 void readReply(const std::string& expected) {
-    GCodeInput::readFromSerial();
+    canonicalRead();
     if (replies != expected)
         std::fprintf(stderr, "Expected [%s], received [%s]\n", expected.c_str(), replies.c_str());
     assert(replies == expected);
     replies.clear();
-    txFree=63;
 }
 
 void popM(unsigned number) {
     GCode* code = GCodeInput::peekCurrentCommand();
     assert(code && code->hasM() && code->M == number);
     GCodeInput::popCurrentCommand();
+}
+
+
+void appendU16(std::string& packet, uint16_t value) {
+    packet += static_cast<char>(value & 255);
+    packet += static_cast<char>(value >> 8);
+}
+void appendFloat(std::string& packet, float value) {
+    static_assert(sizeof(float) == 4, "binary wire uses float32");
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        packet += static_cast<char>((bits >> shift) & 255);
+}
+void wireMoves(const std::string& scenario) {
+    const bool ascii = scenario == "wire-ascii";
+    const bool mixed = scenario == "wire-mixed";
+    const unsigned start = 12345, count = 600;
+    unsigned wireBytes = 0, ackBytes = 0, minBytes = 1000, maxBytes = 0;
+    unsigned fragmented = 0;
+    feed("N12344 M110\n");
+    readReply("ok\r\n");
+    for (unsigned i = 0; i < count; ++i) {
+        const bool v2 = scenario == "wire-binary-v2" || (mixed && i % 2 == 1);
+        const unsigned n = start + i;
+        char xText[24], yText[24], eText[24];
+        std::snprintf(xText, sizeof(xText), "%.4f", 100.0 + .1 * (i + 1));
+        std::snprintf(yText, sizeof(yText), "%.4f", 95.456);
+        std::snprintf(eText, sizeof(eText), "%.5f", .004 * (i + 1));
+        const float x = std::strtof(xText, nullptr), y = std::strtof(yText, nullptr);
+        const float e = std::strtof(eText, nullptr);
+        const bool hasF = i == 0;
+        std::string frameBytes;
+        if (ascii) {
+            frameBytes = numbered("N" + std::to_string(n) + " G1 X" + xText + " Y" + yText + " E" + eText + (hasF ? " F3600" : ""));
+            frameBytes.insert(frameBytes.size() - 1, 1, '\r');
+        } else {
+            const uint16_t flags = 0x00dd | (hasF ? 256 : 0) | (v2 ? 4096 : 0);
+            appendU16(frameBytes, flags);
+            if (v2) appendU16(frameBytes, 0);
+            appendU16(frameBytes, static_cast<uint16_t>(n));
+            frameBytes += '\1';
+            if (v2) frameBytes += '\0';
+            appendFloat(frameBytes, x);
+            appendFloat(frameBytes, y);
+            appendFloat(frameBytes, e);
+            if (hasF) appendFloat(frameBytes, 3600.0f);
+            frameBytes = withBinaryChecksum(frameBytes);
+            assert(frameBytes.size() == (v2 ? 22u : 19u) + (hasF ? 4u : 0u));
+        }
+        wireBytes += frameBytes.size();
+        minBytes = std::min(minBytes, static_cast<unsigned>(frameBytes.size()));
+        maxBytes = std::max(maxBytes, static_cast<unsigned>(frameBytes.size()));
+        if (i % 3 == 0) {
+            const auto half = frameBytes.size() / 2;
+            feed(frameBytes.substr(0, half));
+            readReply("");
+            assert(!GCodeInput::peekCurrentCommand() && dispatchedCommands == i);
+            feed(frameBytes.substr(half));
+            ++fragmented;
+        } else {
+            feed(frameBytes);
+        }
+        canonicalRead();
+        assert(replies == "ok " + std::to_string(n) + "\r\n");
+        ackBytes += replies.size();
+        replies.clear();
+        GCode* cmd = GCodeInput::peekCurrentCommand();
+        assert(cmd && cmd->hasN() && cmd->N == n && cmd->hasG() && cmd->G == 1);
+        assert(cmd->hasX() && cmd->hasY() && cmd->hasE());
+        assert(cmd->X == x && cmd->Y == y && cmd->E == e);
+        assert(cmd->hasF() == hasF);
+        if (hasF) assert(cmd->F == 3600.0f);
+        // ACK already emitted before normal dispatch or retirement.
+        assert(dispatchedCommands == i);
+        Commands::executeGCode(cmd);
+        GCodeInput::popCurrentCommand();
+        assert(dispatchedCommands == i + 1);
+    }
+    readReply(""); // consume last CRLF's LF if present
+    assert(incoming.empty() && !GCodeInput::peekCurrentCommand());
+    assert(flushes == 0 && ackBytes == 10 * count);
+    if (mixed) assert(wireBytes == 300u * 19 + 300u * 22 + 4);
+    std::printf("TASK0032_WIRE {\"scenario\":\"%s\",\"moves\":%u,\"rxBytes\":%u,\"ackBytes\":%u,\"minFrame\":%u,\"maxFrame\":%u,\"fragmented\":%u}\n",
+                scenario.c_str(), count, wireBytes, ackBytes, minBytes, maxBytes, fragmented);
+}
+void unsupportedExtensionBaseline(unsigned bit) {
+#if TASK0032_REJECT_UNSUPPORTED
+    // Each unsupported second-word flag must fail before command admission.
+    // These are correctly sized/checksummed packets, not random corrupt bytes.
+    assert(bit>=11 && bit<=15);
+    {
+        std::string bytes;
+        appendU16(bytes,0x108d);
+        appendU16(bytes,static_cast<uint16_t>(1u<<bit));
+        appendU16(bytes,1);
+        appendU16(bytes,1);
+        appendFloat(bytes,10.0f);
+        appendFloat(bytes,5.0f);
+        feed(withBinaryChecksum(bytes));
+        readReply("");
+        assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand() && !dispatchedCommands);
+    }
+    canonicalLoop();
+    assert(flushes==0 && transportStops==1);
+    std::puts("TASK0032_UNSUPPORTED_REJECT extension rejected, zero admission and terminal");
+#else
+    // Characterization only: a protocol-4 U parameter is not supported
+    // by this RF protocol-3 parser. It currently accepts the G1 and
+    // ignores the unsupported field, which must not become a new contract.
+    std::string frameBytes;
+    appendU16(frameBytes, 0x108d); // V2 + N,G,X,binary
+    appendU16(frameBytes, 0x0800); // U (protocol 4)
+    appendU16(frameBytes, 1);
+    appendU16(frameBytes, 1);
+    appendFloat(frameBytes, 10.0f);
+    appendFloat(frameBytes, 5.0f);
+    feed(withBinaryChecksum(frameBytes));
+    readReply("ok 1\r\n");
+    auto* cmd = GCodeInput::peekCurrentCommand();
+    assert(cmd && cmd->hasG() && cmd->G == 1 && cmd->hasX() && cmd->X == 10.0f);
+    assert(cmd->isV2()); // public API; params2 itself is private
+    // Do not execute this packet, even in the stub.
+    GCodeInput::popCurrentCommand();
+    std::puts("TASK0032_UNSUPPORTED_EXTENSION baseline accepts unsupported U field; future positive rejection required");
+#endif
+}
+
+
+void integerWire() {
+    struct Sample {const char* token;int32_t expected;};
+    const Sample cases[]={
+        {"0",0},{"",0},{"+",0},{"-",0},{"  +42",42},{"\t-42",-42},
+        {"2147483647",INT32_MAX},{"2147483648",INT32_MAX},
+        {"4294967295",INT32_MAX},{"-2147483648",INT32_MIN},
+        {"-2147483649",INT32_MIN},{"00000000000000123",123},
+        {"99999999999999999999",INT32_MAX},
+        {"-99999999999999999999",INT32_MIN},
+        {"65536",65536},{"-65536",-65536},{"256",256},{"-256",-256},
+        {"12.5",12},{"0x12",0},{"- 42",0}
+    };
+    for(const auto& item:cases) {
+        const std::string token=item.token;
+        feed("N0 M110\n");readReply("ok\r\n");
+        const auto packet=numbered("M105 S"+token+" P"+token+" T"+token);
+        assert(packet.size()<=96);
+        feed(packet);
+        readReply("ok 0\r\n");
+        auto* c=GCodeInput::peekCurrentCommand();
+        assert(c&&c->hasM()&&c->M==105&&c->hasS()&&c->S==item.expected&&
+               c->hasP()&&c->P==item.expected&&c->hasT()&&c->T==uint8_t(item.expected));
+        GCodeInput::popCurrentCommand();
+        // G values are narrowed to 16-bit. No downstream dispatch.
+        feed(numbered("G"+token));
+        readReply("ok 0\r\n");
+        c=GCodeInput::peekCurrentCommand();
+        assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
+        GCodeInput::popCurrentCommand();
+        feed(numbered("M"+token));
+        readReply("ok 0\r\n");
+        c=GCodeInput::peekCurrentCommand();
+        assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
+        GCodeInput::popCurrentCommand();
+        // N with M110 is parsed as full 32-bit and admitted as a line
+        // reset, not a queued machine command. Check following numbered ACK.
+        feed("N"+token+" M110\n"); // numeric parsing, not checked-envelope policy
+        readReply("ok\r\n");
+        assert(!GCodeInput::peekCurrentCommand());
+        assert(serialReceive.lastLineNumber==uint32_t(item.expected));
+    }
+    // Ensure the next test starts from a known line after M110.
+    feed("N0 M110\n");readReply("ok\r\n");
+    // Checked numbered checksum aliases must no longer narrow modulo 256.
+    std::string body="N1 M105";
+    uint8_t sum=0;for(unsigned char ch:body)sum^=ch;
+    feed(body+"*"+std::to_string(unsigned(sum)+256)+"\n");
+    readReply("");
+    assert(GCodeInput::transportFailed() && incoming.empty() && !GCodeInput::peekCurrentCommand());
+    canonicalLoop();assert(transportStops==1);
+    puts("decimal32 wire: 84 actual field/reset cases plus strict checksum rejection PASS");
+}
+
+
+void rxByte(uint8_t byte,uint8_t status=0) {
+    UCSR0A=status;UDR0=byte;USART0_RX_vect();
+}
+void rxFeed(const std::string& data) {
+    for(unsigned char byte:data)rxByte(byte);
+}
+std::string txDrain() {
+    std::string wire;
+    while(UsbSerial::transmitFree()!=63){
+        USART0_UDRE_vect();wire+=char(UDR0);
+    }
+    USART0_UDRE_vect();
+    return wire;
+}
+void drainCanonicalTx(){replies+=txDrain();}
+void canonicalRead(){GCodeInput::readFromSerial();drainCanonicalTx();}
+void canonicalLoop(){Commands::commandLoop();drainCanonicalTx();}
+void assertQuiet() {
+    assert(replies.empty() && !GCodeInput::peekCurrentCommand());
+    assert(!dispatchedCommands && !heaterRequests && !extrusionRequests);
+    assert(txDrain().empty());
+}
+void promotedQuarantine() {
+    // Model actual PrintJob's one-way transport->thermal promotion.
+    assert(transportLocked && transportStops==1 && GCodeInput::transportFailed());
+    transportLocked=false;thermalLocked=true;
+    const auto live=liveRequests,replay=replayRequests;
+    rxFeed(numbered("N3 M105")+numbered("N4 M115")+numbered("N5 M110")+"M112\n");
+    for(unsigned n=0;n<8;++n){
+        GCodeInput::readFromSerial();
+        Commands::commandLoop();
+    }
+    assertQuiet();
+    assert(transportStops==1 && liveRequests==live && replayRequests==replay);
+}
+void stageLoss(const std::string& mode) {
+    if(mode=="stage-ring"){
+        rxFeed(std::string(127,'q'));rxByte('9');
+        assert(UsbSerial::lossFlags()&1);
+    }else{
+        rxFeed("G1 X");GCodeInput::readFromSerial();
+        assert(!GCodeInput::peekCurrentCommand() && replies.empty());
+        const uint8_t flag=mode=="stage-fe"?_BV(FE0):mode=="stage-dor"?_BV(DOR0):_BV(UPE0);
+        rxByte('9',flag);rxByte('\n');
+        assert(UsbSerial::lossFlags()==flag);
+    }
+    Commands::commandLoop();
+    assert(transportLocked && transportStops==1);
+    assertQuiet();promotedQuarantine();
+}
+void stageBoundary(const std::string& mode) {
+    const bool after=mode=="stage-after";
+    rxFeed(numbered(mode=="stage-m110"?"N1 M110":mode=="stage-m112"?"N1 M112":"N1 G1 X1"));
+    injectBefore=!after;injectAfter=after;
+    // Direct receiver call exercises the real final admission boundary;
+    // outer dispatch must then retire, not execute, the accepted frame.
+    GCodeInput::readFromSerial();
+    assert(UsbSerial::lossFlags()==_BV(DOR0));
+    if(after){
+        assert(GCodeInput::peekCurrentCommand() && serialReceive.lastLineNumber==1);
+        assert(replies.empty() && txDrain().empty());
+    }else{
+        assert(!GCodeInput::peekCurrentCommand() && serialReceive.lastLineNumber==0);
+        assert(replies.empty());
+    }
+    Commands::commandLoop();
+    assert(transportLocked && transportStops==1);
+    assertQuiet();promotedQuarantine();
+}
+void stageBorrowed(bool full) {
+    rxFeed("M117 retained message\n");GCodeInput::readFromSerial();
+    auto* msg=GCodeInput::peekCurrentCommand();
+    assert(msg && msg->text==std::string("retained message"));
+    assert(replies.empty() && txDrain()=="ok 0\r\n");
+    if(full){
+        // Use two ordinary commands in a fresh scenario instead of
+        // corrupting the borrowed frame: borrowed text prevents filling.
+        GCodeInput::popCurrentCommand();
+        rxFeed(numbered("N1 G1 X1"));GCodeInput::readFromSerial();
+        rxFeed(numbered("N2 G1 X2"));GCodeInput::readFromSerial();
+        assert(commandQueue.full() && txDrain()=="ok 1\r\nok 2\r\n");replies.clear();
+    }
+    rxByte('x',_BV(FE0));rxFeed("M112\n");
+    GCodeInput::readFromSerial();
+    assert(replies.empty());
+    if(!full)assert(msg->text==std::string("retained message"));
+    Commands::commandLoop();Commands::commandLoop();
+    assert(transportLocked && transportStops==1);
+    assertQuiet();promotedQuarantine();
+}
+void stageTx() {
+    for(unsigned n=0;n<63;++n)assert(UsbSerial::tryWrite(uint8_t(n)));
+    SREG=0x15;
+    UsbSerial::write(0x99); // real full-ring masked failure
+    assert(SREG==0x15 && UsbSerial::blockingTxFailed());
+    SREG=0x95;
+    rxFeed(numbered("N1 G1 X1")+"M112\n");
+    Commands::commandLoop();
+    assert(transportLocked && transportStops==1);
+    const auto wire=txDrain();assert(wire.size()==63);
+    for(unsigned n=0;n<63;++n)assert(uint8_t(wire[n])==n);
+    assertQuiet();promotedQuarantine();
+}
+void stageThermalFirst() {
+    thermalLocked=true;
+    rxFeed(numbered("N1 M105"));GCodeInput::readFromSerial();
+    assert(liveRequests==1 && txDrain()=="ok 1\r\n");
+    rxByte('x',_BV(FE0));rxFeed(numbered("N2 M105")+numbered("N3 M115"));
+    for(unsigned n=0;n<4;++n)Commands::commandLoop();
+    assertQuiet();
+    assert(thermalLocked && !transportStops && liveRequests==1 && !replayRequests);
+}
+
+
+const std::string resend2="\r\nResend:2\r\nok\r\n";
+std::string checkedPacket(unsigned line,bool binaryMode) {
+    if(binaryMode)
+        return line==2 ? binary({0x85,0x10,0,0,uint8_t(line),uint8_t(line>>8),1,0}) :
+                         binary({0x85,0,uint8_t(line),uint8_t(line>>8),1});
+    return numbered("N"+std::to_string(line)+" G1 X"+std::to_string(line));
+}
+std::string damagedPacket(unsigned line,bool binaryMode) {
+    auto packet=checkedPacket(line,binaryMode);
+    if(binaryMode)packet.back()^=1;
+    else packet[packet.find('X')+1]='9';
+    return packet;
+}
+void expectN(unsigned line) {
+    const auto* code=GCodeInput::peekCurrentCommand();
+    assert(code && code->N==uint16_t(line));
+    GCodeInput::popCurrentCommand();
+}
+void startChecked(bool binaryMode=false) {
+    rxFeed(checkedPacket(1,binaryMode));
+    GCodeInput::readFromSerial();
+    assert(txDrain()=="ok 1\r\n" && replies.empty());
+    expectN(1);
+    assert(checkedStream==(binaryMode?ReplayMode::Binary:ReplayMode::Ascii));
+}
+void visitAt(uint32_t now) {
+    clockMs=now;
+    GCodeInput::readFromSerial();
+}
+void startResend(bool binaryMode=false,bool gap=false) {
+    startChecked(binaryMode);
+    rxFeed(gap?checkedPacket(3,binaryMode):damagedPacket(2,binaryMode));
+    visitAt(1);
+    assert(!GCodeInput::peekCurrentCommand() && !transportStops);
+    assert(recovery.phase()==ReplayPhase::Sending && recovery.requests()==1);
+    assert(txDrain()==resend2);
+    assert(replies.find("ok")==std::string::npos);replies.clear();
+    visitAt(1);
+    assert(recovery.phase()==ReplayPhase::Waiting);
+}
+void rejectCandidate(const std::string& data) {
+    const auto oldLine=serialReceive.currentLineNumber;
+    const auto oldErrors=serialReceive.formatErrors;
+    rxFeed(data);GCodeInput::readFromSerial();
+    assert(!GCodeInput::peekCurrentCommand() && !frame.borrowedText);
+    assert(serialReceive.lastLineNumber==1 && serialReceive.currentLineNumber==oldLine);
+    assert(serialReceive.formatErrors==oldErrors);
+    assert(recovery.phase()==ReplayPhase::Waiting && txDrain().empty() && replies.empty());
+}
+void replayAscii(bool gap) {
+    startResend(false,gap);
+    rejectCandidate(numbered("N3 G1 X3"));
+    rejectCandidate(numbered("N65538 G1 X9"));
+    rejectCandidate(numbered("N2 M110"));
+    rejectCandidate(numbered("N2 M112"));
+    rejectCandidate(numbered("N2 N9 G1"));
+    rejectCandidate("N2 M117 unchecked text\n");
+    rejectCandidate("N2 M105*256\n");
+    rxFeed(numbered("N2 M117 retained message")+checkedPacket(3,false));
+    GCodeInput::readFromSerial();
+    assert(recovery.phase()==ReplayPhase::Healthy && !recovery.requests());
+    const auto* msg=GCodeInput::peekCurrentCommand();
+    assert(msg && msg->text==std::string("retained message"));
+    assert(txDrain()=="ok 2\r\n" && replies.empty());
+    GCodeInput::readFromSerial();
+    assert(msg->text==std::string("retained message") && txDrain().empty());
+    expectN(2);GCodeInput::readFromSerial();
+    assert(txDrain()=="ok 3\r\n");expectN(3);
+    assert(!GCodeInput::peekCurrentCommand() && !transportStops);
+}
+void replayBinary() {
+    startResend(true);
+    rxFeed(checkedPacket(2,true));GCodeInput::readFromSerial();
+    assert(!GCodeInput::peekCurrentCommand() && txDrain().empty());
+    rejectCandidate(std::string(31,'\0')+binary({0x83,0,2,0,110}));
+    rejectCandidate(std::string(31,'\0')+binary({0x83,0,2,0,112}));
+    rxFeed(std::string(31,'\0')+checkedPacket(2,true)+checkedPacket(3,true));
+    GCodeInput::readFromSerial();GCodeInput::readFromSerial();
+    assert(txDrain()=="ok 2\r\nok 3\r\n" && replies.empty());
+    expectN(2);expectN(3);
+    assert(recovery.phase()==ReplayPhase::Healthy && !transportStops);
+}
+void replayRetries(bool fatal) {
+    startResend();
+    uint32_t now=1;
+    for(unsigned attempt=1;attempt<3;++attempt){
+        rejectCandidate(damagedPacket(2,false));
+        visitAt(now+1999);assert(txDrain().empty() && recovery.requests()==attempt);
+        now+=2000;visitAt(now);
+        assert(txDrain()==resend2 && recovery.requests()==attempt+1);
+        visitAt(now);
+    }
+    if(fatal){
+        visitAt(now+2000);
+        assert(GCodeInput::transportFailed() && recovery.cause()==ResendPolicy::Cause::Exhausted);
+        Commands::commandLoop();
+        assert(transportLocked && transportStops==1 && txDrain().empty());
+        promotedQuarantine();
+    }else{
+        rxFeed(checkedPacket(2,false));visitAt(now+1);
+        assert(txDrain()=="ok 2\r\n" && recovery.phase()==ReplayPhase::Healthy);
+        expectN(2);
+        // A later independent episode has a fresh budget.
+        rxFeed(damagedPacket(3,false));visitAt(now+2);
+        assert(txDrain()=="\r\nResend:3\r\nok\r\n" && recovery.requests()==1);
+    }
+}
+void replayUnidentified(const std::string& mode) {
+    if(mode=="replay-unidentified")rxFeed("G1 X1*0\n");
+    else if(mode=="replay-alias")rxFeed(numbered("N1 F100 N2"));
+    else {
+        startChecked();
+        rxFeed("N2 G1 X");
+        visitAt(1);visitAt(202);
+        assert(GCodeInput::transportFailed() && !recovery.requests());
+        Commands::commandLoop();
+        assert(transportStops==1 && txDrain().empty());
+        return;
+    }
+    GCodeInput::readFromSerial();
+    assert(GCodeInput::transportFailed() && !recovery.requests());
+    Commands::commandLoop();
+    assert(transportStops==1 && !GCodeInput::peekCurrentCommand() && txDrain().empty());
+    assert(replies.find("ok")==std::string::npos);
+}
+void replayAck(bool fatal) {
+    for(unsigned n=0;n<63;++n)assert(UsbSerial::tryWrite(uint8_t(n)));
+    rxFeed(checkedPacket(1,false));visitAt(0);
+    assert(pendingAck.pending && GCodeInput::peekCurrentCommand());
+    rxFeed(checkedPacket(2,false));visitAt(1999);
+    assert(pendingAck.pending && serialReceive.lastLineNumber==1);
+    if(fatal){
+        visitAt(2000);assert(GCodeInput::transportFailed());
+        Commands::commandLoop();assert(transportStops==1);
+        assert(txDrain().size()==63);assertQuiet();
+    }else{
+        assert(txDrain().size()==63);visitAt(1999);
+        assert(txDrain()=="ok 1\r\nok 2\r\n");
+        expectN(1);expectN(2);
+        assert(!pendingAck.pending && !transportStops);
+    }
+}
+void replayMarkerLoss() {
+    startChecked();
+    rxFeed(damagedPacket(2,false));visitAt(1);
+    assert(recovery.phase()==ReplayPhase::Sending && UsbSerial::resyncPending());
+    rxByte('x',_BV(DOR0));
+    assert(txDrain()==resend2);
+    assert(UsbSerial::lossFlags()==_BV(DOR0) && !UsbSerial::resyncPending());
+    Commands::commandLoop();
+    assert(transportStops==1 && !GCodeInput::peekCurrentCommand());
+    promotedQuarantine();
+}
+void replayDispatchHold(bool ackOnly) {
+    if(ackOnly) {
+        for(unsigned n=0;n<63;++n)assert(UsbSerial::tryWrite(uint8_t(n)));
+        rxFeed(checkedPacket(1,false));
+        Commands::commandLoop();
+        assert(pendingAck.pending && GCodeInput::dispatchDeferred());
+        assert(GCodeInput::peekCurrentCommand() && !dispatchedCommands);
+        assert(txDrain().size()==63);
+        Commands::commandLoop();
+        assert(txDrain()=="ok 1\r\n" && dispatchedCommands==1);
+        assert(!GCodeInput::peekCurrentCommand() && !GCodeInput::dispatchDeferred());
+    }else{
+        rxFeed(checkedPacket(1,false));GCodeInput::readFromSerial();
+        assert(txDrain()=="ok 1\r\n" && GCodeInput::peekCurrentCommand());
+        rxFeed(damagedPacket(2,false));clockMs=1;
+        Commands::commandLoop();
+        assert(recovery.phase()==ReplayPhase::Sending && GCodeInput::dispatchDeferred());
+        assert(!dispatchedCommands && GCodeInput::peekCurrentCommand()->N==1);
+        assert(txDrain()==resend2);
+        // No new blocking machine command may start while the policy is
+        // waiting for an identifiable verified expected frame.
+        for(unsigned n=0;n<8;++n)Commands::commandLoop();
+        assert(recovery.phase()==ReplayPhase::Waiting && !dispatchedCommands);
+        rxFeed(checkedPacket(2,false));Commands::commandLoop();
+        assert(txDrain()=="ok 2\r\n" && dispatchedCommands==1);
+        assert(GCodeInput::peekCurrentCommand()->N==2);
+        Commands::commandLoop();
+        assert(dispatchedCommands==2 && !GCodeInput::peekCurrentCommand());
+    }
+    assert(!transportStops && replies.empty());
+}
+void replayThermal() {
+    startResend();thermalLocked=true;
+    rxFeed(numbered("N2 M105")+numbered("N3 M115"));
+    for(unsigned n=0;n<5;++n)Commands::commandLoop();
+    assert(!liveRequests && !replayRequests && !transportStops);
+    assertQuiet();
 }
 
 void numberedLines() {
@@ -278,14 +784,14 @@ void numberedLines() {
     readReply("skip 41\r\nok\r\n");
     assert(!GCodeInput::peekCurrentCommand());
     feed(numbered("N43 M105"));
-    readReply("Error:expected line 42 got 43\r\n\r\nResend:42\r\nok\r\n");
-    assert(flushes == 1);
+    readReply("\r\nResend:42\r\nok\r\n");
+    assert(flushes == 0);
     feed(numbered("N42 M105"));
     readReply("ok 42\r\n");
     popM(105);
 
     feed("N43 M105*0\n");
-    readReply("Error:Wrong checksum\r\nCorrupted: N43 M105*0\r\n\r\nResend:43\r\nok\r\n");
+    readReply("\r\nResend:43\r\nok\r\n");
     assert(!GCodeInput::peekCurrentCommand());
 }
 
@@ -327,9 +833,9 @@ void idleAndPartialLine() {
     clockMs += 200;
     readReply("");
     ++clockMs;
-    readReply("\r\nResend:1\r\nok\r\n");
-    assert(!GCodeInput::peekCurrentCommand());
-    assert(flushes == 1);
+    readReply("");
+    assert(!GCodeInput::peekCurrentCommand() && GCodeInput::transportFailed());
+    canonicalLoop();assert(transportStops==1 && flushes==0);
 }
 
 void binaryFrames() {
@@ -356,15 +862,14 @@ void binaryFrames() {
 
 void overflowAndRecovery() {
     feed(std::string(96, 'X'));
-    readReply("\r\nResend:1\r\nok\r\n");
-    assert(flushes == 1 && !GCodeInput::peekCurrentCommand());
-    feed(numbered("N1 M105"));
-    readReply("ok 1\r\n");
-    popM(105);
-
+    readReply("");
+    assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand());
+    canonicalLoop();assert(transportStops==1 && flushes==0);
+}
+void frameLimit() {
     // A terminator in byte 96 is still a complete ASCII frame.
     feed("M105" + std::string(91, ' ') + "\n");
-    readReply("ok 1\r\n");
+    readReply("ok 0\r\n");
     popM(105);
 }
 
@@ -384,23 +889,20 @@ void binaryText() {
     readReply("ok 0\r\n");
     popM(105);
 
-    // A clipped packet with a correct Fletcher checksum must not make the
-    // declared length escape the received payload or overwrite receiver state.
-    for (uint8_t badLength : {80, 255}) {
-        feed(panelPacket(badLength, 79));
-        readReply("\r\nResend:1\r\nok\r\n");
-        assert(!GCodeInput::peekCurrentCommand());
-        feed(std::string(31, '\0') + next);
-        readReply("ok 0\r\n");
-        popM(105);
-    }
-    assert(flushes == 2);
-
     // A binary text frame without any text is also valid.
     feed(panelPacket(0, 0));
     readReply("ok 0\r\n");
     assert(GCodeInput::peekCurrentCommand()->text == std::string());
     popM(117);
+}
+
+void binaryTextClipped(uint8_t badLength) {
+    // Valid Fletcher over clipped bytes cannot legitimize an unnumbered
+    // packet with an out-of-range declared payload.
+    feed(panelPacket(badLength,79));
+    readReply("");
+    assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand());
+    canonicalLoop();assert(transportStops==1 && flushes==0);
 }
 
 // Long discarded input must yield to foreground services even though it
@@ -410,28 +912,26 @@ void boundedReceive() {
     feed("M105;" + std::string(400, 'x') + "\nM114\n");
     for (unsigned i = 0; i < 3; ++i) {
         const auto before = incoming.size();
-        Commands::commandLoop();
+        canonicalLoop();
         assert(before - incoming.size() == 127);
         assert(periodicVisits == i + 1 && replies.empty());
         assert(!GCodeInput::peekCurrentCommand());
     }
-    Commands::commandLoop();
+    canonicalLoop();
     assert(periodicVisits == 4 && replies == "ok 0\r\n" && statusCommands == 1);
     replies.clear();
-    Commands::commandLoop();
+    canonicalLoop();
     assert(periodicVisits == 5 && replies == "ok 0\r\n" && statusCommands == 2);
     assert(incoming.empty());
     replies.clear();
 
-    auto packet = binary({0x82, 0x00, 105});
-    // Establish binary mode before exercising the binary resend handshake.
-    feed(packet);
-    readReply("ok 0\r\n");
-    popM(105);
-    auto bad = packet;
-    bad.back() ^= 1;
-    feed(bad);
-    readReply("Error:Wrong checksum\r\n\r\nResend:1\r\nok\r\n");
+    // Establish an actual checked numbered binary stream. Unnumbered
+    // traffic cannot prove which packet would need to be replayed.
+    feed(binary({0x83,0,1,0,105}));
+    readReply("ok 1\r\n");popM(105);
+    auto packet=binary({0x83,0,2,0,105});
+    auto bad=packet;bad.back()^=1;feed(bad);
+    readReply("Error:Wrong checksum\r\n\r\nResend:2\r\nok\r\n");
     feed(std::string(300, 'x') + std::string(31, '\0') + packet);
     for (unsigned i = 0; i < 2; ++i) {
         const auto before = incoming.size();
@@ -439,7 +939,7 @@ void boundedReceive() {
         assert(before - incoming.size() == 127);
         assert(!GCodeInput::peekCurrentCommand());
     }
-    readReply("ok 0\r\n");
+    readReply("ok 2\r\n");
     popM(105);
     assert(incoming.empty());
 }
@@ -468,7 +968,7 @@ void emergencyAdmission() {
     // M112 is handled before line-number validation and command blocking.
     feed("N99 M112\n");
     try {
-        GCodeInput::readFromSerial();
+        canonicalRead();
         assert(false && "Emergency stop must not return to admission");
     } catch (const EmergencyReached&) {
         assert(replies.empty() && !GCodeInput::peekCurrentCommand() && flushes == 0);
@@ -480,7 +980,7 @@ void stopDrainsInput() {
     readReply("ok 1\r\n");
     assert(GCodeInput::peekCurrentCommand());
     stopped = true;
-    Commands::commandLoop();
+    canonicalLoop();
     assert(!GCodeInput::peekCurrentCommand());
     feed("N2 M105\n");
     readReply("ok 2\r\n");
@@ -494,7 +994,7 @@ void stopDrainsInput() {
 void legacyStream(const std::string& scenario) {
     // Positive control: retired M111 S7 is harmless; ordinary commands still run.
     feed("M111 S7\nM104 S100\nM140 S40\nG1 E1\n");
-    while (!incoming.empty()) Commands::commandLoop();
+    while (!incoming.empty()) canonicalLoop();
     assert(!legacyRejected && heaterRequests == 2 && extrusionRequests == 1);
     replies.clear();
     const unsigned normalDispatches = dispatchedCommands;
@@ -510,13 +1010,9 @@ void legacyStream(const std::string& scenario) {
         // Binary V1 M111 S15 (M and 32-bit S).
         feed(binary({0x82, 0x04, 111, 15, 0, 0, 0}));
     } else {
-        feed("N1 M111 S8*0\n");
-        Commands::commandLoop();
-        assert(!legacyRejected && stopRequests == 0);
-        replies.clear();
         feed(numbered("N1 M111 S" + std::to_string(legacyMask)));
     }
-    Commands::commandLoop();
+    canonicalLoop();
     assert(legacyRejected && stopRequests == 1);
     assert(replies.find(inch ? "G20 unsupported" : "M111 bit 8 unsupported") != std::string::npos);
     assert(replies.find("ok ") != std::string::npos);
@@ -526,7 +1022,7 @@ void legacyStream(const std::string& scenario) {
     replies.clear();
     if (scenario == "legacy-binary") {
         feed(binary({0x82, 0x04, 104, 200, 0, 0, 0}));
-        Commands::commandLoop();
+        canonicalLoop();
         assert(heaterRequests == 2 && dispatchedCommands == normalDispatches);
     }
     // Switching from binary to ASCII requires a checksummed frame.
@@ -537,7 +1033,7 @@ void legacyStream(const std::string& scenario) {
     unsigned loops = 0;
     while (!incoming.empty() || GCodeInput::peekCurrentCommand()) {
         assert(++loops < 100);
-        Commands::commandLoop();
+        canonicalLoop();
     }
     assert(legacyRejected && stopRequests == 1);
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
@@ -546,8 +1042,16 @@ void legacyStream(const std::string& scenario) {
     assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
     feed("M111 S8\n");
-    Commands::commandLoop();
+    canonicalLoop();
     assert(legacyRejected && stopRequests == 1);
+}
+
+void legacyCorrupt() {
+    feed("N1 M111 S8*0\n");
+    canonicalLoop();
+    assert(!legacyRejected && !stopRequests && transportStops==1 &&
+           !GCodeInput::peekCurrentCommand() && !dispatchedCommands);
+    assert(replies.find("ok")==std::string::npos);
 }
 
 void strictEepromSyntax() {
@@ -575,7 +1079,7 @@ void strictEepromSyntax() {
     // Ordinary unnumbered commands use the existing numbered-style ACK (current N=0).
     feed("M206 T0 P2307 S80\n");readReply("ok 0\r\n");popM(206);
     feed("M206 T256 P2307 S80\n");
-    for(unsigned i=0;i<8;++i)GCodeInput::readFromSerial();
+    for(unsigned i=0;i<8;++i)canonicalRead();
     assert(!GCodeInput::peekCurrentCommand());
     assert(replies.find("Invalid M206 syntax")!=std::string::npos);
 }
@@ -584,13 +1088,13 @@ void thermalEmergency() {
     readReply("ok 1\r\n");
     assert(GCodeInput::peekCurrentCommand());
     thermalLocked=true;
-    Commands::commandLoop(); // old admitted command is retired without execution/echo
+    canonicalLoop(); // old admitted command is retired without execution/echo
     assert(!GCodeInput::peekCurrentCommand()&&dispatchedCommands==0&&replies.empty());
     feed(numbered("N2 M105"));
-    txFree=0;
-    for(unsigned n=0;n<1000;++n)Commands::commandLoop();
+    for(unsigned n=0;n<63;++n)assert(UsbSerial::tryWrite(0x55));
+    for(unsigned n=0;n<1000;++n)Commands::commandLoop(); // deliberately no TX progress
     assert(!incoming.empty()&&replies.empty()&&liveRequests==0&&periodicVisits==1001);
-    txFree=63;
+    assert(txDrain()==std::string(63,'U'));
     readReply("ok 2\r\n");
     assert(liveRequests==1&&!GCodeInput::peekCurrentCommand());
     feed(numbered("N2 M105"));readReply("skip 2\r\nok\r\n");
@@ -614,17 +1118,17 @@ void thermalEmergency() {
 
 void postStopOutputBoundary() {
     feed("G1 X1\nG1 X2\n");
-    GCodeInput::readFromSerial();
-    GCodeInput::readFromSerial();
+    canonicalRead();
+    canonicalRead();
     assert(GCodeInput::peekCurrentCommand());
     stopped = true;
-    Commands::commandLoop();
+    canonicalLoop();
     assert(GCodeInput::peekCurrentCommand() && !pendingOutputVisits);
-    Commands::commandLoop();
+    canonicalLoop();
     assert(!GCodeInput::peekCurrentCommand() && pendingOutputVisits == 1);
     assert(!dispatchedCommands);
     thermalLocked = true;
-    Commands::commandLoop();
+    canonicalLoop();
     assert(pendingOutputVisits == 1);
 }
 
@@ -718,12 +1222,36 @@ void softFilament() {
 int main(int argc, char** argv) {
     assert(argc == 2);
     const std::string scenario = argv[1];
-    if (scenario == "numbered") numberedLines();
+    UsbSerial::begin();
+    if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
+    else if(scenario=="stage-before"||scenario=="stage-after"||scenario=="stage-m110"||scenario=="stage-m112")stageBoundary(scenario);
+    else if(scenario=="stage-text"||scenario=="stage-full")stageBorrowed(scenario=="stage-full");
+    else if(scenario=="stage-tx")stageTx();
+    else if(scenario=="stage-thermal-first")stageThermalFirst();
+    else if(scenario=="replay-ascii"||scenario=="replay-gap")replayAscii(scenario=="replay-gap");
+    else if(scenario=="replay-binary")replayBinary();
+    else if(scenario=="replay-retries"||scenario=="replay-exhausted")replayRetries(scenario=="replay-exhausted");
+    else if(scenario=="replay-unidentified"||scenario=="replay-alias"||scenario=="replay-partial")replayUnidentified(scenario);
+    else if(scenario=="replay-ack"||scenario=="replay-ack-stall")replayAck(scenario=="replay-ack-stall");
+    else if(scenario=="replay-marker-loss")replayMarkerLoss();
+    else if(scenario=="replay-thermal")replayThermal();
+    else if(scenario=="replay-dispatch-hold"||scenario=="replay-ack-hold")replayDispatchHold(scenario=="replay-ack-hold");
+    else goto legacy;
+    std::printf("Stage2 receiver: %s PASS\n",argv[1]);return 0;
+legacy:
+    if (scenario == "wire-ascii" || scenario == "wire-binary-v1" || scenario == "wire-binary-v2" || scenario == "wire-mixed") wireMoves(scenario);
+    else if (scenario.rfind("wire-unsupported-",0)==0) unsupportedExtensionBaseline(unsigned(std::stoi(scenario.substr(17))));
+    else if (scenario == "decimal32-wire") integerWire();
+    else if (scenario == "numbered") numberedLines();
     else if (scenario == "queue") queueBackpressure();
     else if (scenario == "display") displayText();
     else if (scenario == "idle") idleAndPartialLine();
     else if (scenario == "binary") binaryFrames();
     else if (scenario == "overflow") overflowAndRecovery();
+    else if (scenario == "frame-limit") frameLimit();
+    else if (scenario == "binary-text-clipped-80") binaryTextClipped(80);
+    else if (scenario == "binary-text-clipped-255") binaryTextClipped(255);
+    else if (scenario == "legacy-corrupt") legacyCorrupt();
     else if (scenario == "binary-text") binaryText();
     else if (scenario == "sustained") sustainedAdmission();
     else if (scenario == "bounded-receive") boundedReceive();

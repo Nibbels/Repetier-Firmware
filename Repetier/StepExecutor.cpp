@@ -45,27 +45,48 @@ static inline bool hasQueuedOvertravel() {
     return Printer::xyMotion.hasQueuedOvertravel() || Printer::zMotion.hasQueuedOvertravel();
 }
 
-inline void StepExecutor::enableSteppers(PrintLine& move) {
-    if (Printer::blockAll) {
-        // do not enable anything in case everything is blocked
-        return;
-    }
+MotorWake motorWake;
+static_assert(MotorWake::settleTicks >= stepperEnableDelayMs + 2, "retain physical wake margin");
 
-    if (move.isXMove()) {
-        Printer::enableXStepper();
+bool StepExecutor::ensureMotorsReady(uint8_t requested) {
+    // All readiness and enable transitions use the same short IRQ
+    // transaction. No delay or nested service while the lock is held.
+    InterruptProtectedBlock wakeLock;
+    if (Printer::blockAll)
+        return false;
+    if (Printer::printJob.emergencyLocked())
+        return false;
+    if (motorWake.readyFor(requested))
+        return true;
+    const uint8_t newly = motorWake.newChannels(requested);
+    if (newly) {
+        Printer::unmarkAllSteppersDisabled();
+        if (newly & 1) Printer::assertXStepper();
+        if (newly & 2) Printer::assertYStepper();
+        if (newly & 4) Printer::assertZStepper();
+        if (newly & 0x18) Extruder::assertEnable();
+        motorWake.afterAsserted(newly, HAL::timeInMilliseconds());
+        return false;
     }
-    if (move.isYMove()) {
-        Printer::enableYStepper();
-    }
-    if (move.isZMove()) {
-        Printer::enableZStepper();
-    }
+    motorWake.service(HAL::timeInMilliseconds());
+    return motorWake.readyFor(requested);
+}
+
+inline bool StepExecutor::enableSteppers(PrintLine& move) {
+    const uint8_t requested = (move.isXMove() ? 1 : 0)
+        | (move.isYMove() ? 2 : 0) | (move.isZMove() ? 4 : 0)
+        | (move.isEMove() ? uint8_t(8U << Extruder::current->id) : 0);
+    if (!ensureMotorsReady(requested))
+        return false;
     if (move.isEMove()) {
-        Printer::unmarkAllSteppersDisabled(); // Doesnt fit into Extruder::enable() because of forward declare -> TODO
-        Extruder::enable();
         InterruptProtectedBlock lock;
+        if (Printer::blockAll)
+            return false;
+        if (Printer::printJob.emergencyLocked())
+            return false;
         Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     }
+    return true;
 }
 
 inline void StepExecutor::adjustDirections(PrintLine& move) {
@@ -79,9 +100,6 @@ inline void StepExecutor::adjustDirections(PrintLine& move) {
     }
     if (move.isYMove()) {
         Printer::setYDirection(move.isYPositiveMove());
-    }
-    if (move.isZMove()) {
-        ZMotion::setDirection(move.isZPositiveMove());
     }
     if (move.isEMove()) {
         if (!Printer::extrusionOutput.advanceEnabled())
@@ -104,35 +122,15 @@ void StepExecutor::stepSlowedZCompensation() {
         return;
     }
 
-    // We do not want the zCMP to have a total axis dependand constant speed.
-    // Constant jerky speedup and speeddowns sound awfull and we suspect that to cause the z-lift problematic.
-
-    // So we start slowly and get faster with outputting steps by subtracting future wait steps from "mass".
-    // When we reach a small amount of leftover todo steps we add something to "mass" to slowdown.
-    // Idle zCmp adds to "mass" so we have a slow next start.
-
-    constexpr uint8_t massWeight = 15;
-    static uint8_t waitSteps = 0;
-    static uint8_t mass = massWeight;
-    if (waitSteps) {
-        waitSteps--;
-        return;
+    if (!motorWake.readyFor(4)) {
+        if (!Printer::isAxisHomed(Z_AXIS) || !Printer::zMotion.correctionCanMove()
+            || !ensureMotorsReady(4))
+            return;
     }
-
-    const int32_t cmpDiff = Printer::zMotion.stepCorrection();
-    if (cmpDiff) {
-        if (mass < massWeight && abs(cmpDiff) < massWeight)
-            mass++;
-        else if (mass)
-            mass--;
-
+    // Time and ramp eligibility now live in the sole physical Z owner.
+    // No work/callback credits and no catch-up burst on a late service.
+    if (Printer::zMotion.stepCorrection())
         ZMotion::finishPulse();
-    } else if (mass < massWeight) {
-        mass++;
-    }
-
-    // Do not calculate this work more often then needed.
-    waitSteps = mass + stepsPerTimerCall;
 }
 
 bool StepExecutor::needCmpWait() {
@@ -140,6 +138,8 @@ bool StepExecutor::needCmpWait() {
         return false;
     }
 
+    if (!motorWake.readyFor(4) && !Printer::isAxisHomed(Z_AXIS))
+        return false;
     return Printer::zMotion.correctionDelaysQueue(Printer::doHeatBedZCompensation);
 }
 
@@ -223,7 +223,11 @@ long StepExecutor::performQueueMove() {
             return (wait); // waste some time for path optimization to fill up
         }
 
-        enableSteppers(*move); // Set Z direction etc.
+        if (!enableSteppers(*move)) {
+            HAL::forbidInterrupts();
+            queue.releaseFront(); // still not executing; lookahead may replan
+            return 2000;
+        }
         adjustDirections(*move);
         directionOwner = DirectionOwner::Queued;
         move->fixStartAndEndSpeed();
@@ -232,6 +236,17 @@ long StepExecutor::performQueueMove() {
         stepErrors[FOR_QUEUE].start(queuedPrimarySteps);
         stepClocks[FOR_QUEUE].start(move->stepProfile.vStart);
         nominalFeedrate_ = move->fullSpeed;
+
+        // A Z-primary move is not a legacy burst: its next physical
+        // rising edge has its own compare opportunity. Do not inherit
+        // the previous XY group's base period at fresh activation.
+        if (move->primaryAxis == Z_AXIS) {
+            const speed_t start = move->stepProfile.vStart ? move->stepProfile.vStart : 1;
+            stepIntervalTicks = HAL::CPUDivU2(start);
+            if (stepIntervalTicks < minimumStepIntervalTicks)
+                stepIntervalTicks = minimumStepIntervalTicks;
+            stepsPerTimerCall = 1;
+        }
 
         HAL::forbidInterrupts();
 
@@ -298,31 +313,54 @@ static inline __attribute__((always_inline)) bool canStepXY(PrintLine* move) {
   The function must be called from a timer loop. It returns the time for the next call. */
 long StepExecutor::performDirectMove() {
     auto& direct = PrintLine::direct;
+    if (direct.task==DIRECT_PREPARED_CANCELLED) {
+        HAL::allowInterrupts();
+        finishMove(direct,false);
+        return 1000;
+    }
     if (PrintLine::directMovePreparing(direct.task)) {
         return 2000;
     }
     if (direct.task == DIRECT_PREPARED_STOPPABLE || direct.task == DIRECT_PREPARED) {
-        direct.task = (direct.task == DIRECT_PREPARED_STOPPABLE ? DIRECT_RUNNING_STOPPABLE : DIRECT_RUNNING);
-
-        // Timer1 has masked its own compare before entering this path.
-        // A newly enabled driver waits on Arduino's interrupt-driven
-        // timebase, just as on queued-move startup. Never wait with I=0.
-        if (direct.flags & FLAG_SCAN_PATH) {
-            // Scan admission requires the Z driver to be already enabled.
-            // A mechanical retreat must not wake a disabled motor.
-            ZMotion::setDirection(direct.isZPositiveMove());
-        } else {
+        // Cancellation is also a startup gate. A guarded request can lose
+        // its reference or command admission while waiting for motor wake.
+        // Never energize a stale request just to cancel it at the next pulse.
+        const bool guardedStartup = direct.flags & FLAG_GUARDED_STOP_MASK;
+        if (guardedStartup)
+            stepsPerTimerCall = 1;
+        if (!guardedStartup && !direct.directProfile.valid) {
             HAL::allowInterrupts();
-            enableSteppers(direct);
-            HAL::forbidInterrupts();
+            finishMove(direct,false);
+            return 1000;
+        }
+        if (!(direct.flags & FLAG_SCAN_PATH) &&
+            (Printer::blockAll || (guardedStartup &&
+             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis))))) {
+            finishMove(direct, false);
+            return 1000;
+        }
+        if (direct.flags & FLAG_SCAN_PATH) {
+            // Scan/retreat may never wake a motor. A pending ordinary wake
+            // is not a settled driver, even though its pin is already high.
+            if (!Printer::zStepperEnabled()) {
+                finishMove(direct, false);
+                return 1000;
+            }
+        } else {
+            if (!enableSteppers(direct))
+                return 2000;
             adjustDirections(direct);
         }
+        direct.task = (direct.task == DIRECT_PREPARED_STOPPABLE ? DIRECT_RUNNING_STOPPABLE : DIRECT_RUNNING);
         directionOwner = DirectionOwner::Direct;
 
+        // Publish the phase and the multibyte feedrate coherently; the
+        // remaining clock/error initialization is exclusively Timer1-owned.
+        nominalFeedrate_ = direct.fullSpeed;
+        if (!guardedStartup) HAL::allowInterrupts();
         directPrimarySteps = direct.delta[direct.primaryAxis];
         stepErrors[FOR_DIRECT].start(directPrimarySteps);
         stepClocks[FOR_DIRECT].start(direct.stepProfile.vStart);
-        nominalFeedrate_ = direct.fullSpeed;
         if (direct.flags & FLAG_GUARDED_STOP_MASK) {
             // Do not inherit the previous move's packing or step clock.
             stepsPerTimerCall = 1;
@@ -337,6 +375,19 @@ long StepExecutor::performDirectMove() {
             stepIntervalTicks = interval < minimumStepIntervalTicks ? minimumStepIntervalTicks : interval;
         }
 
+        if (!guardedStartup) {
+            auto& clock=stepClocks[FOR_DIRECT];
+            clock.ticks=uint32_t(clock.peak)*clock.peak;
+            HAL::allowInterrupts();
+            const uint32_t delay=armDirectStep(direct);
+            if (!delay) {
+                finishMove(direct,false);
+                return 1000;
+            }
+            // No Advance lead before a cancellable first nominal step.
+            // The first completed boundary publishes its actual rate.
+            return delay;
+        }
         updateAdvanceSteps(direct, direct.stepProfile.vStart);
 
         return (stepIntervalTicks >> 1); // Wait 50% to next interrupt.
@@ -351,6 +402,63 @@ long StepExecutor::performDirectMove() {
 
     return performMove<FOR_DIRECT>(&direct);
 } // performDirectMove
+
+// Called with I=1 and OCIE1A excluded. All mutable execution data is
+// Timer1-owned. Only the stop-phase byte can change while calculating.
+
+uint32_t StepExecutor::armDirectStep(PrintLine& move) {
+    auto& clock=stepClocks[FOR_DIRECT];
+    const auto& limits=move.directProfile;
+    if (!limits.valid || move.stepsRemaining<=0) return 0;
+    const auto root=[](uint32_t energy) -> uint16_t {
+        if (!energy) return 0;
+        const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
+        return uint32_t(r)*r>energy ? uint16_t(r-1) : r;
+    };
+    const auto plan=[&](bool stopping) -> StopTailEnergy::Group {
+        const uint32_t before=clock.ticks;
+        uint32_t end=before;
+        if (stopping) {
+            if (!clock.steps || before<=limits.exitEnergy)
+                return {before,0,clock.peak,0};
+            const uint32_t diff=before-limits.exitEnergy;
+            end=diff<=limits.drop?limits.exitEnergy:before-limits.drop;
+        } else {
+            // Derive both boundary checks from the next remaining-distance
+            // cap: no duplicate multiplication of the braking horizon.
+            const uint32_t cap=PreparedDirectProfile::cap(limits,uint32_t(move.stepsRemaining-1));
+            if (before>limits.ceiling || (before>cap && before-cap>limits.drop))
+                return {before,0,clock.peak,0};
+            if(before>cap)end=cap;
+            else {
+                const uint32_t diff=cap-before;
+                end=diff<=limits.drop?cap:before+limits.drop;
+            }
+        }
+        // The current root is already exact. Endpoint roots are prepared
+        // speed fields, so no expensive sqrt on plateaux or endpoints.
+        const uint16_t nextRoot=end==before?clock.peak:
+            end==limits.ceiling?move.stepProfile.vMax:
+            end==limits.exitEnergy?move.stepProfile.vEnd:root(end);
+        uint16_t denom=uint16_t(clock.peak+nextRoot);
+        if(!denom) {
+            // Same rest-to-rest triangular one-step case as the reference.
+            const uint32_t halfDrop=limits.drop/2;
+            denom=root(limits.ceiling<halfDrop?limits.ceiling:halfDrop);
+            if(!denom)return {before,0,clock.peak,0};
+        }
+        const uint32_t ticks=before==limits.ceiling && end==before
+            ? limits.plateauTicks : PreparedDirectProfile::ceilEnergyPeriod(denom);
+        return {end,ticks,nextRoot,1};
+    };
+    const bool stopping=PrintLine::directStopping(move.task);
+    auto group=plan(stopping);
+    if (!stopping && PrintLine::directStopping(move.task)) group=plan(true);
+    if (!group.steps || !group.ticks || group.ticks>0xffffffUL) return 0;
+    clock.ticks=group.energy;
+    clock.peak=group.root;
+    return group.ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : group.ticks;
+}
 
 // Keep the ramp update in the specialized executor, as in the original AVR build.
 inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
@@ -409,6 +517,7 @@ long StepExecutor::performMove(PrintLine* move) {
     const auto guard = forQueue ? GuardedStop::Normal :
         static_cast<GuardedStop>(move->flags & FLAG_GUARDED_STOP_MASK);
     const bool guarded = guard != GuardedStop::Normal;
+    const bool energyDirect = !forQueue && !guarded;
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
@@ -423,7 +532,7 @@ long StepExecutor::performMove(PrintLine* move) {
                            Calibration::scanSession.aborting())))
             : (Printer::blockAll || Printer::printJob.commandsBlocked() ||
                !Printer::isAxisHomed(move->primaryAxis));
-        if (cancelled) {
+        if (cancelled || PrintLine::directStopping(move->task)) {
             finishMove(*move, false);
             return 1000;
         }
@@ -445,12 +554,41 @@ long StepExecutor::performMove(PrintLine* move) {
             return 1000;
         }
     }
+    // Retain a real nested IRQ admission window, but observe the
+    // counter only at the subsequent closed transaction boundary.
     HAL::allowInterrupts();
-    fast8_t max_loops = guarded ? 1 : stepsPerTimerCall;
+    asm volatile("nop" ::: "memory");
+    HAL::forbidInterrupts();
+    if (energyDirect && !stepClocks[FOR_DIRECT].steps && PrintLine::directStopping(move->task)) {
+        HAL::allowInterrupts();
+        finishMove(*move,false);
+        return 1000;
+    }
+    const bool zPrimary = forQueue && move->primaryAxis == Z_AXIS;
+    fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;
     if (move->stepsRemaining < max_loops)
         max_loops = move->stepsRemaining;
-    for (fast8_t loop = 0; loop < max_loops; loop++) {
+
+    fast8_t completed = 0;
+#ifdef __AVR__
+    uint16_t primaryAnchor=0;
+#endif
+    for (; completed < max_loops;) {
         HAL::forbidInterrupts();
+#ifdef __AVR__
+        // Admission before any E/XYZ Bresenham, Advance or ledger change.
+        // A later opposite-correction cancellation is deliberately not
+        // predicted in this first timing-floor experiment.
+        if (move->isZMove() && errors.value[Z_AXIS] < move->delta[Z_AXIS]) {
+            const uint32_t retry = ZMotion::physicalRetryAt(minimumStepIntervalTicks);
+            if (retry) {
+                if (!completed)
+                    return retry; // preserve the armed profile and all slot state
+                break; // account only the completed prefix, never the rejected slot
+            }
+        }
+#endif
+
 
         if (move->isEMove()) {
             HAL::allowInterrupts();
@@ -503,6 +641,11 @@ long StepExecutor::performMove(PrintLine* move) {
                     Printer::startXStep(dir);
                 }
                 HAL::forbidInterrupts();
+#ifdef __AVR__
+                // Sample after the physical edge and its motor ledger.
+                // A nested IRQ before this sample can only delay the next edge.
+                if (energyDirect && move->primaryAxis==X_AXIS) primaryAnchor=TCNT1;
+#endif
 
                 if (forQueue) {
                     errors.account(X_AXIS, queuedPrimarySteps);
@@ -523,6 +666,11 @@ long StepExecutor::performMove(PrintLine* move) {
                     Printer::startYStep(dir);
                 }
                 HAL::forbidInterrupts();
+#ifdef __AVR__
+                // Sample after the physical edge and its motor ledger.
+                // A nested IRQ before this sample can only delay the next edge.
+                if (energyDirect && move->primaryAxis==Y_AXIS) primaryAnchor=TCNT1;
+#endif
 
                 if (forQueue) {
                     errors.account(Y_AXIS, queuedPrimarySteps);
@@ -539,8 +687,11 @@ long StepExecutor::performMove(PrintLine* move) {
                 const auto path = forQueue
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)
                     : (scan ? ZMotion::Path::Scan :
-                       (guarded || move->task == DIRECT_RUNNING_STOPPABLE ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
-                const bool continuing = Printer::zMotion.stepPath(path);
+                       (guarded || PrintLine::directRunningStoppable(move->task) ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
+                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
+#ifdef __AVR__
+                if (energyDirect && move->primaryAxis==Z_AXIS) primaryAnchor=TCNT1;
+#endif
                 if (!continuing)
                     move->setMoveOfAxisFinished(Z_AXIS);
 
@@ -561,6 +712,7 @@ long StepExecutor::performMove(PrintLine* move) {
             Extruder::unstep();
 
         Printer::endXYZSteps();
+        ++completed;
 
         // All base STEP outputs and their position accounting are settled.
         // Timer1's own compare stays masked, but other pending IRQs must
@@ -571,7 +723,58 @@ long StepExecutor::performMove(PrintLine* move) {
         asm volatile("nop" ::: "memory");
     }
 
-    const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], max_loops, stepIntervalTicks);
+    // TCNT1 uses AVR's shared temporary high-byte latch. Read it while
+    // the pulse transaction is still closed, then do all ramp math open.
+    // Requires the existing Timer1 service to finish before its temporary
+    // 61000-tick compare wraps; global admission remains a separate gate.
+    uint16_t directAnchor=0;
+#ifdef __AVR__
+    if (energyDirect) {
+        HAL::forbidInterrupts();
+        directAnchor=primaryAnchor?primaryAnchor:TCNT1;
+    }
+#endif
+    HAL::allowInterrupts(); // Allow interrupts for other types, timer1 is still disabled
+
+    if (energyDirect) {
+        auto& clock=stepClocks[FOR_DIRECT];
+        clock.steps+=completed;
+        // This is the completed armed boundary, not the next planned one.
+        updateAdvanceSteps(*move,clock.peak);
+        uint32_t delay=0;
+        if (!move->isNoMove() && move->stepsRemaining>0) {
+            const auto& limits=move->directProfile;
+            // Both the current and next distance-domain boundary are
+            // exactly at the prepared ceiling. No root, divide, horizon
+            // multiplication or generic planner call on this path.
+            if (limits.valid && clock.ticks==limits.ceiling &&
+                uint32_t(move->stepsRemaining)>limits.horizon &&
+                limits.plateauTicks && limits.plateauTicks<=0xffffffUL &&
+                !PrintLine::directStopping(move->task)) {
+                delay=limits.plateauTicks<minimumStepIntervalTicks
+                    ? minimumStepIntervalTicks : limits.plateauTicks;
+            } else {
+                delay=armDirectStep(*move);
+            }
+        }
+        if (!delay) {
+            finishMove(*move,false);
+            return 1000;
+        }
+        // The next Timer1 rising edge cannot precede the unconditional
+        // interrupt prologue. A linked check on all four final images must
+        // establish at least this many cycles before any branch or GPIO.
+        // Never repay lateness beyond that proven minimum. The existing
+        // compare clamp adds time if ramp calculation has overrun.
+        // E/Advance has a different physical owner, retain its old anchor.
+#ifdef __AVR__
+        constexpr uint16_t primaryEntryPrefix = 51;
+        static_assert(minimumStepIntervalTicks > primaryEntryPrefix, "positive delay");
+        if (move->primaryAxis<=Z_AXIS) return delay+directAnchor-primaryEntryPrefix;
+#endif
+        return delay+directAnchor;
+    }
+    const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, stepIntervalTicks);
     updateAdvanceSteps(*move, v);
 
     stepIntervalTicks = HAL::CPUDivU2(v);
@@ -597,7 +800,10 @@ long StepExecutor::performMove(PrintLine* move) {
                   "Packed interval must fit in uint16_t");
     stepsPerTimerCall = 1;
     const uint16_t packingInterval = packingInterval_;
-    if (!guarded && interval < packingInterval) {
+    // A group cannot be considered delivered merely because its
+        // intended duration was scheduled. Z-primary paths are deliberately
+        // single-slot here; mixed-axis selection remains under investigation.
+    if (!guarded && !zPrimary && interval < packingInterval) {
         const uint16_t oneInterval = static_cast<uint16_t>(interval);
         uint16_t packedInterval = oneInterval;
         uint8_t pulses = 1;

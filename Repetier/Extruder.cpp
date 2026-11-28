@@ -40,6 +40,7 @@ for temperature reading.
 void Extruder::initExtruder() {
     uint8_t i;
     Extruder::current = &extruder[0];
+    Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
 
 
 
@@ -85,8 +86,9 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
 
     {
         InterruptProtectedBlock lock;
-        current->enabled = 0;
         current = &extruder[extruderId];
+        if (!motorWake.readyFor(uint8_t(8U << current->id)))
+            Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::extrusionOutput.resetDirection();
     }
     applyCurrentSettings();
@@ -207,6 +209,7 @@ float Extruder::getHeatedBedTemperature() {
 void Extruder::disableAllExtruders() {
     {
         InterruptProtectedBlock lock;
+        motorWake.beforeDisable(0x18);
         const int16_t discarded = Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::pause.discardPendingExtrusion(discarded);
         for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
@@ -214,7 +217,6 @@ void Extruder::disableAllExtruders() {
             if (tool.enablePin > -1)
                 HAL::digitalWrite(tool.enablePin, !tool.enableOn);
 
-            tool.enabled = 0;
         }
     }
 
@@ -255,7 +257,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0 //uint8_t paused
       },
       EXT0_EXTRUDER_COOLER_SPEED,
-      0,
       0
     }
 
@@ -292,7 +293,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0 //uint8_t paused
       },
       EXT1_EXTRUDER_COOLER_SPEED,
-      0,
       0
     }
 #endif // NUM_EXTRUDER>1

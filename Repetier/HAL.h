@@ -468,10 +468,9 @@ public:
 
     } // readFlashByte
 
-    static inline void serialSetBaudrate(long baud) {
-        UsbSerial::begin(baud);
-
-    } // serialSetBaudrate
+    static inline void initializeSerial() {
+        UsbSerial::begin();
+    }
 
     static inline bool serialByteAvailable() {
         return UsbSerial::available();

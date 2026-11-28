@@ -376,9 +376,9 @@ uint16_t HAL::integerSqrt(int32_t a) {
         "adc   R27, R19 \n\t" // Round up if C (R19=0)
         "mov   %B0, R27 \n\t" // return in R25:R24 for avr-gcc ABI compliance
         "mov   %A0, R26 \n\t"
-        : "=r"(b)
-        : "r"(a)
-        : "r18", "r19", "r27", "r26");
+        : "=r"(b), "+r"(a)
+        :
+        : "r18", "r19", "r27", "r26", "cc");
     return b;
 } // integerSqrt
 
@@ -828,7 +828,7 @@ inline void setTimer(uint32_t delay) {
         "end%=: \n\t"
         : [ delay ] "=&d"(delay)                                                            // Output
         : "0"(delay), [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A)), [ time ] "i"(_SFR_MEM_ADDR(TCNT1)) // Input
-        : "r18");                                                                           // Clobber
+        : "r18", "cc", "memory");                                                           // Clobber
 
     /* // Assembler above replaced this code
       if(delay<65280) {
@@ -843,6 +843,7 @@ inline void setTimer(uint32_t delay) {
         OCR1A = 32768;
       }*/
 
+    ZMotion::observeTopWrite();
 } // setTimer
 
 volatile long __attribute__((used)) stepperWait = 0;
@@ -859,11 +860,15 @@ ISR(TIMER1_COMPA_vect) {
         cbi(TIMSK1,OCIE1A);
         return;
     }
+    // Account before every possible OCR1A rewrite. The terminal thermal
+    // guard above remains prior to motion accounting.
+    ZMotion::accountCompare(OCR1A);
     // Mechanical block is also a motion fence. No stale queued, direct,
     // compensation or control task may run while the foreground unwinds.
     if (Printer::blockAll && !PrintLine::mechanicalRetreatActive()) {
         stepperWait = 0;
         OCR1A = 3000;
+        ZMotion::observeTopWrite();
         return;
     }
     uint8_t doExit;
@@ -891,12 +896,15 @@ ISR(TIMER1_COMPA_vect) {
         : [ ex ] "=&d"(doExit)
         : [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A))
         : "r22", "r23", "cc", "memory");
-    if (doExit)
+    if (doExit) {
+        ZMotion::observeTopWrite();
         return;
+    }
 
     cbi(TIMSK1, OCIE1A); // prevent retrigger timer by disabling timer interrupt. Should be faster than guarding with insideTimer1.
 
     OCR1A = 61000;
+    ZMotion::observeTopWrite();
 
     if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
         StepExecutor::stepSlowedZCompensation(); // Z is free here.
@@ -928,6 +936,7 @@ ISR(TIMER1_COMPA_vect) {
 
     stepperWait = 0; // Important because of optimization in asm at begin
     OCR1A = 3000;
+    ZMotion::observeTopWrite();
 
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)

@@ -88,7 +88,6 @@ volatile char Printer::blockAll = 0;
 
 DirectPosition Printer::extruderDirect;
 
-volatile char Printer::enabledStepper[3] = { 0, 0, 0 };
 
 
 
@@ -445,7 +444,7 @@ void Printer::setup() {
     TwiTransfer::beginBus();
 
     if (!hardwareTypeMatches()) {
-        HAL::serialSetBaudrate(firmwareSerialBaudrate);
+        HAL::initializeSerial();
         Com::printErrorFLN(PSTR(UI_TEXT_WRONG_FIRMWARE));
 
         // Halt before initializing hardware outputs for a different board.
@@ -588,7 +587,7 @@ void Printer::setup() {
 
     uid.initialize();
 
-    HAL::serialSetBaudrate(firmwareSerialBaudrate);
+    HAL::initializeSerial();
 
     // sending of this information tells the Repetier-Host that the firmware has restarted - never delete or change this to-be-sent information
     Com::println();
@@ -639,19 +638,16 @@ void Printer::enableCMPnow(void) {
 
 bool Printer::needsCMPwait(void) {
     InterruptProtectedBlock noInts;
-    return !blockAll && zMotion.correctionFollowsDirection();
+    return !blockAll && !zMotion.scanInProgress() &&
+        (motorWake.readyFor(4) || zMotion.isHomed()) && zMotion.correctionCanMove();
 }
 
 void Printer::disableCMPnow(bool wait) {
     disableCMPnow();
 
     while (wait) {
-        {
-            InterruptProtectedBlock noInts;
-            if (blockAll || !zMotion.correctionCanMove()) {
-                break;
-            }
-        }
+        if (!needsCMPwait())
+            break;
         HAL::delayMilliseconds(1);
         //checkforperiodical .. possible loop inside scans and homing.
     }
@@ -659,11 +655,7 @@ void Printer::disableCMPnow(bool wait) {
 
 // The thermal caller has already revoked heater duty and latched the
 // output inhibit. Keep terminal motion cleanup out of normal stop reporting.
-void Printer::stopForThermalFault() {
-    InterruptProtectedBlock noInts;
-    if(!printJob.beginThermalEmergency())return;
-    // Heater revoke and SafetyLock precede this entry. Also handle
-    // idle/jog/scan and normal stop's delayed output phase.
+void Printer::stopTerminalMotionLocked() {
     blockAll=1;
     lockMovement();
     idleStatus.cancel();
@@ -673,6 +665,23 @@ void Printer::stopForThermalFault() {
     PrintLine::discardQueuedMoves();
     // Keep existing motor enable state: dropping Z holding torque may
     // create a separate mechanical hazard. No new STEP admission.
+}
+void Printer::stopForTransportFault() {
+    InterruptProtectedBlock noInts;
+    if(!printJob.beginTransportEmergency())return;
+    revokeHeaterOutputsLocked();
+    stopTerminalMotionLocked();
+    noInts.unprotect();
+    clearHeaterTargets();
+    discardScans();
+}
+
+void Printer::stopForThermalFault() {
+    InterruptProtectedBlock noInts;
+    if(!printJob.beginThermalEmergency())return;
+    // Heater revoke and SafetyLock precede this entry. Also handle
+    // idle/jog/scan and normal stop's delayed output phase.
+    stopTerminalMotionLocked();
     noInts.unprotect();
     discardScans();
 }
@@ -730,7 +739,7 @@ void Printer::stopPrint() {
     Com::printF(Com::tExtrDot, i + 1); \
     Com::print(':');
 void Printer::showConfiguration() {
-    Com::config(PSTR("Baudrate:"), firmwareSerialBaudrate);
+    Com::config(PSTR("Baudrate:"), 250000UL);
     Com::config(PSTR("InputBuffer:"), UsbSerial::receiveCapacity);
     Com::config(PSTR("NumExtruder:"), NUM_EXTRUDER);
     Com::config(PSTR("MixingExtruder:"), 0);
@@ -751,7 +760,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("SupportLocalFilamentchange:"), 0);
     Com::config(PSTR("CaseLights:"), 0);
     Com::config(PSTR("EEPROM:"), 1);
-    Com::config(PSTR("PrintlineCache:"), MOVE_CACHE_SIZE);
+    Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);
     Com::config(PSTR("JerkXY:"), Printer::xyJerkLimit());
     Com::config(PSTR("JerkZ:"), Printer::zJerkLimit());
     Com::config(PSTR("KeepAliveInterval:"), GCodeInput::keepAliveIntervalMs);

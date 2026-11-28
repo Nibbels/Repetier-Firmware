@@ -22,7 +22,7 @@ void PrintPause::request(Destination destination) {
 }
 
 void PrintPause::queueRequest(Destination destination) {
-    while (PrintLine::queuedMoveCount() >= MOVE_CACHE_SIZE) {
+    while (PrintLine::queuedMoveCount() >= MoveQueue::capacity) {
         if (!acceptsPauseRequest())
             return;
         Commands::checkForPeriodicalActions(Processing);

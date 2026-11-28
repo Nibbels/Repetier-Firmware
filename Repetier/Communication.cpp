@@ -387,16 +387,22 @@ void Com::print(int32_t value) {
 } // print
 
 void Com::printNumber(uint32_t n) {
-    char buf[11]; // Assumes 8-bit chars plus zero byte.
+    char buf[11];
     char* str = &buf[10];
-
     *str = '\0';
+    // Consume only the necessary low digits using 32-bit division.
+    while (n > UINT16_MAX) {
+        const uint32_t q = n / 10;
+        *--str = '0' + (n - 10 * q);
+        n = q;
+    }
+    // Binary line numbers and most ordinary values fit in 16 bits.
+    uint16_t value = static_cast<uint16_t>(n);
     do {
-        unsigned long m = n;
-        n /= 10;
-        *--str = '0' + (m - 10 * n);
-    } while (n);
-
+        const uint16_t q = value / 10;
+        *--str = '0' + (value - 10 * q);
+        value = q;
+    } while (value);
     print(str);
 } // printNumber
 

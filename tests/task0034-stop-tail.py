@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compare the actual optimized direct-stop refit to the historical formula."""
+"""Compare the retained generic ramp refit to its historical formula."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/motion.cpp").read_text()
-body=src[src.index("void PrintLine::limitToStopTail("):src.index("/** \\brief Check if move is new.")]
+body=src[src.index("void PrintLine::fitRampToRemainingSteps("):src.index("/** \\brief Check if move is new.")]
 harness=r'''
 #include <algorithm>
 #include <cassert>
@@ -16,7 +16,6 @@ namespace RMath { using std::min; }
 struct PrintLine {
     int32_t stepsRemaining;
     struct {uint32_t accelSteps,decelSteps;} stepProfile;
-    void limitToStopTail(bool);
     void fitRampToRemainingSteps();
 };
 ''' + body + r'''
@@ -32,7 +31,10 @@ static void check(uint32_t a,uint32_t d,int32_t remaining,bool refit){
             expected.stepProfile.decelSteps-=std::min(static_cast<int32_t>(d),static_cast<int32_t>(reduction));
         }
     }
-    p.limitToStopTail(refit);
+    if(p.stepsRemaining>32){
+        p.stepsRemaining=32;
+        if(refit)p.fitRampToRemainingSteps();
+    }
     assert(p.stepsRemaining==expected.stepsRemaining);
     assert(p.stepProfile.accelSteps==expected.stepProfile.accelSteps);
     assert(p.stepProfile.decelSteps==expected.stepProfile.decelSteps);

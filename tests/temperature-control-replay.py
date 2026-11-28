@@ -183,7 +183,7 @@ namespace EepromZones { bool machineSettingsReady(){return true;} }
 namespace Printer {
     static uint8_t flag0;
     static ExtrusionOutput extrusionOutput;
-    #include "printer-safety.inc"
+    static bool isAnyTempsensorDefect();
     static unsigned stops;
     static struct {
         bool busy = false;
@@ -191,8 +191,13 @@ namespace Printer {
         bool isIdle() const { return !busy; }
 #ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
+        bool transportEmergency() const { return false; } // thermal-only fixture
 #endif
     } printJob;
+    #include "printer-safety.inc"
+    void clearHeaterTargets();
+    void revokeHeaterOutputsLocked();
+    static void stopForTransportFault(){ assert(false); }
     static unsigned flag2, debugLevel;
     static void markTemperatureReadingsAvailable() { flag2 |= PRINTER_FLAG2_GOT_TEMPS; }
     static void stopForThermalFault() {
@@ -269,6 +274,8 @@ enum class Injection { None, Reach, LateUnsupported, LateLow, Transient, High, T
 static Injection injection;
 static bool postTemperature = true;
 namespace GCodeInput {
+    void serviceTransportTx() {}
+    bool transportFailed() { return false; }
     bool scriptActive = false;
     bool flashScriptActive() { return scriptActive; }
     void keepAlive(FirmwareState) {
@@ -1034,7 +1041,8 @@ def main():
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),
-        "scheduler.inc": section(commands, "static void serviceThermalEmergency()", "bool Commands::waitForMotion("),
+        "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
+            + section(commands, "static void serviceThermalEmergency()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join("constexpr int " + n + " = 0;" for n in sorted(set(re.findall(r"Com::(t[A-Z]\w*)", control)))),
         "hal.inc": (
             "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "HAL::HAL()")

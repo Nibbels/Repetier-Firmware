@@ -19,6 +19,7 @@
 #define EXTRUDER_H
 
 #include "HAL.h"
+#include "MotorWake.h"
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
@@ -220,7 +221,6 @@ public:
     uint8_t coolerSpeed; ///< Speed to use when enabled
     uint8_t coolerPWM;   ///< current PWM setting
 
-    char enabled;
 
     /** \brief Sends the high-signal to the stepper for next extruder step.
     Call this function only, if interrupts are disabled.
@@ -331,7 +331,7 @@ public:
 
     } // setDirection
 
-    static inline void enable() {
+    static inline void assertEnable() {
 #if NUM_EXTRUDER == 1
 #if EXT0_ENABLE_PIN > -1
         WRITE(EXT0_ENABLE_PIN, EXT0_ENABLE_ON);
@@ -342,12 +342,7 @@ public:
 
 #endif // NUM_EXTRUDER==1
 
-        if (!Extruder::current->enabled) {
-            Extruder::current->enabled = 1;
-            HAL::delayMilliseconds(stepperEnableDelayMs);
-        }
-
-    } // enable
+    } // assertEnable
     static bool allHeatersCalibrated();
     static void manageTemperatures();
     static bool hasActiveHotendTarget();

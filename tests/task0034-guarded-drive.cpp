@@ -4,6 +4,8 @@
 #include <math.h>
 #include <initializer_list>
 #include "Constants.h"
+#include <algorithm>
+namespace RMath { using std::min; }
 
 #define INLINE inline
 using flag8_t = uint8_t;
@@ -77,6 +79,10 @@ void delayMicroseconds(int) { assert(false); }
 uint32_t timeInMilliseconds() { return 0; }
 uint32_t CPUDivU2(uint16_t v) { assert(v && interruptsEnabled); return 16000000UL / v; }
 uint16_t ComputeV(uint32_t, uint32_t) { return 0; }
+uint16_t integerSqrt(int32_t x) {
+    assert(interruptsEnabled && x>0);
+    return uint16_t(sqrt(double(x))+0.5);
+}
 }
 
 #include "XYMotion.h"
@@ -158,9 +164,11 @@ bool hasQueuedOvertravel() { return Printer::xyMotion.hasQueuedOvertravel() || P
 // Match the production blockAll early return: the isolated executor
 // replay deliberately exercises its defensive cancellation even when
 // Timer1's outer mechanical fence would suppress the dispatch entirely.
-void StepExecutor::enableSteppers(PrintLine&) {
+bool StepExecutor::enableSteppers(PrintLine&) {
+    // This pulse/ledger fixture supplies an already-settled normal motor.
+    // The independent wake fixture covers GPIO and readiness timing.
     assert(!scanRunning);
-    if (Printer::blockAll) return;
+    return !Printer::blockAll && !Printer::printJob.thermal;
 }
 void StepExecutor::adjustDirections(PrintLine& m) {
     if (Printer::blockAll) return;
@@ -251,6 +259,10 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     m.primaryAxis = axis;
     m.stepProfile = {};
     m.stepProfile.vStart = m.stepProfile.vEnd = m.stepProfile.vMax = 5000;
+    if (guard == GuardedStop::Normal) {
+        m.directProfile = PreparedDirectProfile::prepare(5000,5000,128000);
+        assert(m.directProfile.valid);
+    }
     m.task = DIRECT_PREPARED;
     if (axis == Z_AXIS) Printer::zMotion.requestDirectMove(distance);
     else Printer::xyMotion.requestDirect(axis,distance);
@@ -360,7 +372,7 @@ void scanReplay() {
 }
 int main() {
     scanReplay();
-    // Normal direct movement retains the legacy packing count; each
+    // Ordinary direct energy profile emits one slot per compare; each
     // completed pulse slot opens the non-Timer1 IRQ boundary.
     reset(Z_AXIS,100);
     assert(run(Z_AXIS,20,GuardedStop::Normal)==20);

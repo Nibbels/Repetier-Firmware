@@ -27,7 +27,7 @@ harness = r"""
 #include <cassert>
 #define MAX_STEP_PACKING_MIN_INTERVAL 5000
 
-static uint32_t pack(uint32_t interval, uint16_t packingInterval_, uint8_t& stepsPerTimerCall, bool guarded = false) {
+static uint32_t pack(uint32_t interval, uint16_t packingInterval_, uint8_t& stepsPerTimerCall, bool guarded = false, bool zPrimary = false) {
 """ + block + r"""
     return interval;
 }
@@ -42,6 +42,8 @@ int main() {
             ++count;
             assert(pack(single, threshold, pulses, true) == single && pulses == 1);
             ++count;
+            assert(pack(single, threshold, pulses, false, true) == single && pulses == 1);
+            ++count;
         }
         for (uint32_t single : {65535u, 65536u, 1600000u, 0x3fffffu, UINT32_MAX}) {
             uint8_t pulses = 0;
@@ -49,6 +51,8 @@ int main() {
             assert(pulses == 1 && result == single);
             ++count;
             assert(pack(single, threshold, pulses, true) == single && pulses == 1);
+            ++count;
+            assert(pack(single, threshold, pulses, false, true) == single && pulses == 1);
             ++count;
         }
     }
