@@ -2129,7 +2129,7 @@ jobs:
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct qualified #266 elapsed CMP candidate"
           python3 tools/task0032/current-z-single-slot.py --root "$source" | tee "$out/prepare.log"
           python3 tools/task0032/current-direct-energy-replay.py --source "$source/Repetier" --candidate "$source/Repetier" --out "$out/replay" | tee "$out/replay.log"
-          git -C "$source" add Repetier
+          git -C "$source" add Repetier tests/task0027-packing.py
           git -C "$source" diff --cached --check
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Isolate Z-primary single slot"
           git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
@@ -2155,9 +2155,9 @@ jobs:
           out="$RUNNER_TEMP/z-single-slot"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
+          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
           python3 tools/task0032/current-z-elapsed-cmp-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-cmp.json" | tee "$out/linked-cmp.log"
-          python3 tools/task0032/current-z-compare-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-z-chain.json" | tee "$out/linked-z-chain.log"
+          python3 tools/task0032/current-z-compare-linked.py --z-single --evidence "$out/candidate-evidence" --out "$out/linked-z-chain.json" | tee "$out/linked-z-chain.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
