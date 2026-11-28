@@ -82,9 +82,22 @@ def verify(board, ins, labels, symbols, target, cost):
     pc=addr["Commands::emergencyStop()"]
     cycles=0
     _,a,_=take("lds")
-    reg=a.split(", ")[0]
-    take("cpi",reg+", 0x05")
-    _,_,arg=take("breq");normal_return=target(arg)
+    reg,adr=a.split(", ")
+    # Phase is the first byte of the five-byte PrintJob object. A change
+    # in compiler layout or in the loaded object must not silently pass.
+    assert int(adr,0)==symbol(symbols,"Printer::printJob",5)
+    if ins[pc][1]=="subi":
+        # Task0032 adds the terminal transport phase immediately after
+        # ThermalEmergency. Unsigned (phase - 5) < 2 selects exactly
+        # phases 5 and 6, including byte wraparound for 0..4.
+        take("subi",reg+", 0x05")
+        take("cpi",reg+", 0x02")
+        _,_,arg=take("brcs")
+    else:
+        # Keep the original thermal-only instruction contract for P0.
+        take("cpi",reg+", 0x05")
+        _,_,arg=take("breq")
+    normal_return=target(arg)
     prefix=[]
     prefix.append(pc);take("cli")
     prefix.append(pc);direct("sts",active,"r1")
