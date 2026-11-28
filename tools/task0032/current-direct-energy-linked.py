@@ -39,6 +39,22 @@ def load_interpreter(evidence):
             ratio=kw['ratio'];units=round(ratio*(1<<23))
             assert 0<=units<=1<<23 and units/(1<<23)==ratio
             c.symput('Printer::extrusionCompensation',units,4)
+        # A warm cruise owner has already published the exact *legacy*
+        # reciprocal, not 16 MHz/rate (above 8192 the original interval
+        # was interpolated). Seed coherent state before testing cache reuse.
+        if kw.get("owner") == 1 and kw.get("phase") == "cruise" and "StepExecutor::queuedRate" in img.sizes:
+            rate=kw["rate"]
+            assert 0<rate<=65535
+            if rate<512:
+                period=16000000//max(rate,10)
+            else:
+                width=32 if rate<8192 else 4096
+                base=rate//width*width
+                upper=16000000//base
+                lower=16000000//(base+width)
+                period=upper-(upper-lower)*(rate%width)//width
+            c.symput("StepExecutor::queuedRate",rate,2)
+            c.symput("StepExecutor::stepIntervalTicks",max(512,period),4)
         return c,pc,move,errors,o
     mod.setup=setup
     return mod
