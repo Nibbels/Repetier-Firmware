@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Actual-source Advance event potential and compare-distance replay.
+
+This is an isolated host replay, not an AVR timing or GPIO proof. The
+potential bound assumes atomic external publications and representable
+signed additions; it counts timer services, not delivered physical steps.
+"""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+HARNESS = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#define INLINE inline
+#define _BV(n) (1U << (n))
+static uint8_t EXTRUDER_TIMSK, EXTRUDER_OCR, TCNT0, TIFR0;
+constexpr uint8_t EXTRUDER_OCIE=1, OCF0A=1;
+#define private public
+#include "ExtrusionOutput.h"
+#undef private
+struct Extruder {
+    static void timedStep(volatile int16_t& pending, int16_t remaining) { pending=remaining; }
+    static void setDirection(bool) {}
+};
+'''
+TEST = r'''
+static uint32_t potential(const ExtrusionOutput& e) {
+    const int32_t p=e.pendingSteps_;
+    return uint32_t(p<0?-p:p) + (p!=0 && e.direction_!=(p>0?1:-1))
+        + bool(EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE));
+}
+int main() {
+    unsigned long count=0;
+    for (int32_t pending=INT16_MIN; pending<=INT16_MAX; ++pending)
+        for (int8_t direction=-1; direction<=1; ++direction)
+            for (bool drain : {false,true}) {
+                ExtrusionOutput e;
+                e.pendingSteps_=pending;e.direction_=direction;e.draining_=drain;
+                e.advanceEnabled_=true;e.stepInterval_=3;
+                EXTRUDER_TIMSK=7;EXTRUDER_OCR=250;TCNT0=1;TIFR0=0;
+                const uint32_t before=potential(e);
+                e.serviceTimerCompare();
+                assert(potential(e)<before);
+                assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE))==5);
+                ++count;
+            }
+    // All possible sampled Timer0 phases, both branches of the cadence
+    // choice and every fitted interval including startup's zero value.
+    unsigned long timing=0;
+    for (unsigned due=0; due<256; ++due)
+        for (unsigned now=0; now<256; ++now)
+            for (unsigned interval=0; interval<=15; ++interval) {
+                TCNT0=now;EXTRUDER_OCR=due;
+                const uint8_t delay=advanceStepDelay(interval);
+                scheduleAdvanceCompare(delay, delay-advanceCompareGuard);
+                assert(uint8_t(EXTRUDER_OCR-TCNT0)>=advanceCompareGuard);
+                EXTRUDER_OCR=due;
+                scheduleAdvanceCompare(interval+advanceDirectionDelay,interval);
+                assert(uint8_t(EXTRUDER_OCR-TCNT0)>=advanceDirectionDelay);
+                timing+=2;
+            }
+    printf("%lu complete signed-pending/direction/drain service states; %lu phase/cadence cases PASS\n", count,timing);
+}
+'''
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--source', type=Path, required=True)
+    a=p.parse_args()
+    hal=(a.source/'HAL.cpp').read_text()
+    start=hal.index('namespace {\nconstexpr uint8_t advanceCompareGuard = 2;')
+    end=hal.index('// Inline the direction path',start)
+    assert 'void ExtrusionOutput::serviceTimerCompare()' in hal[start:end]
+    with tempfile.TemporaryDirectory() as d:
+        f=Path(d)/'advance.cpp'
+        f.write_text('#include <initializer_list>\n'+HARNESS+hal[start:end]+TEST)
+        exe=Path(d)/'advance'
+        subprocess.run(['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-I',str(a.source),str(f),'-o',str(exe)],check=True)
+        subprocess.run([str(exe)],check=True)
+
+if __name__=='__main__':main()
