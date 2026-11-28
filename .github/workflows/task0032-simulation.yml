@@ -2429,55 +2429,41 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: task0032-z-single-slot-53dc88803dbb926ed92740d1df9c9dd1a4d14095
-          run-id: 46178315681
+          name: task0032-joint-timing-dc6b21cacb7ceca73025ca51384293fedb58624d
+          run-id: 46184678978
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/joint-base-input
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: task0032-p0-motion-compose-51328a0ef698f4b1a128b6689905890389a42a7d
-          run-id: 46183702704
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/joint-p0-input
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: task0032-period-owner-51328a0ef698f4b1a128b6689905890389a42a7d
-          run-id: 46183702704
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/joint-period-input
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: task0032-cmp-deadline-51328a0ef698f4b1a128b6689905890389a42a7d
-          run-id: 46183702704
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/joint-cmp-input
-      - name: Reconstruct exact trees and compose incremental timing changes
+          path: ${{ runner.temp }}/joint-335-input
+      - name: Reconstruct joint tree, fix ECMP electrical gap, forward compose onto qualified P0
         shell: bash
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/joint-timing"
           source="$RUNNER_TEMP/joint-source"
-          old=c31b4d391cc4d2b9cca9ab3f8e236bed805716d9
-          p0=17c8c7861ad4a5b25f2d85dd89a6255a6828f637
+          oldsource="$RUNNER_TEMP/joint-1279"
+          input="$RUNNER_TEMP/joint-335-input"
+          oldp0=17c8c7861ad4a5b25f2d85dd89a6255a6828f637
+          p0=1897054a6b62d474ba76700f6576f4bfead61c89
           mkdir -p "$out"
           git rev-parse HEAD > "$out/checkout-sha.txt"
-          sha256sum tools/task0032/{current-joint-timing.py,current-p0-reconcile.py,current-compare-tail-linked.py,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-direct-energy-linked.py,current-queue-pack-linked.py,current-transport-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
-          git fetch --no-tags --depth=1 origin "$old" "$p0"
-          reconstruct() {
-            local dir="$1" parent="$2" patch="$3" hash="$4" tree="$5"
-            echo "$hash  $patch" | sha256sum -c
-            git worktree add --detach "$dir" "$parent"
-            git -C "$dir" apply --index "$patch"
-            test "$(git -C "$dir" write-tree)" = "$tree"
-            git -C "$dir" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct immutable qualified tree"
-          }
-          reconstruct "$RUNNER_TEMP/joint-base" "$old" "$RUNNER_TEMP/joint-base-input/z-single-slot.diff" 23fe62bb141770316627a09dd02597a29bce2740815393c76764f43c1ab91289 7a479e80d69dcdbb7bd979d6c8c9d8143d30a899
-          reconstruct "$source" "$p0" "$RUNNER_TEMP/joint-p0-input/p0-motion-combined.diff" ac447c830d64b7bb9c5048d6a0cc8c8d5afb3c5b0d5697b4b39b0ff3647f2db8 694a43968f6b58d737bd3545a61b2ef78dd9adf5
-          reconstruct "$RUNNER_TEMP/joint-period" "$old" "$RUNNER_TEMP/joint-period-input/period-owner.diff" 2544a1f71815e17c435a58aa8552ab5a28dd4556c564be160f81ae016341cf5f 35641566eb9d7806eebe69cbd3716208d1f48eb2
-          reconstruct "$RUNNER_TEMP/joint-cmp" "$old" "$RUNNER_TEMP/joint-cmp-input/cmp-deadline.diff" 614b72d62dbc477ee8d01f95fd2f5557cd7e1ab66847fd59c3281a168ca99fe0 08289f86b117dc0d0051475f0b46a0bd7636cdda
-          python3 tools/task0032/current-joint-timing.py --source "$source" --base "$RUNNER_TEMP/joint-base" --period "$RUNNER_TEMP/joint-period" --cmp "$RUNNER_TEMP/joint-cmp" --out "$out"
+          sha256sum tools/task0032/{current-joint-ecmp-gap.py,current-compare-tail-linked.py,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-direct-energy-linked.py,current-queue-pack-linked.py,current-transport-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
+          echo "9fa0cde9e83ad303b86020807f767efa3c7a17279aea946febcff6d13fdfd947  $input/joint-timing.diff" | sha256sum -c
+          git fetch --no-tags --depth=1 origin "$oldp0" "$p0"
+          git worktree add --detach "$oldsource" "$oldp0"
+          git -C "$oldsource" apply --index "$input/joint-timing.diff"
+          test "$(git -C "$oldsource" write-tree)" = eae2cbd753c736d35c807d726ebb8b70d0907ab6
+          git -C "$oldsource" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct exact joint #335 candidate"
+          python3 tools/task0032/current-joint-ecmp-gap.py --root "$oldsource"
+          git -C "$oldsource" add Repetier/StepExecutor.cpp
+          git -C "$oldsource" diff --cached --check
+          git -C "$oldsource" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Guarantee ECMP extra pulse low interval"
+          git -C "$oldsource" diff --binary "$oldp0" HEAD > "$out/joint-fixed-1279.diff"
+          git worktree add --detach "$source" "$p0"
+          git -C "$source" apply --3way --index "$out/joint-fixed-1279.diff"
+          git -C "$source" diff --cached --check
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Compose joint timing on qualified P0 #1321"
           git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
+          printf '%s\n' "$p0" > "$out/p0-sha.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/joint-timing.diff"
           (cd "$out"; sha256sum joint-timing.diff > joint-timing.diff.sha256)
       - uses: arduino/setup-arduino-cli@v2.1.0
