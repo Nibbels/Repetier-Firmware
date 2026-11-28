@@ -20,7 +20,7 @@ def expected(delta, total):
             for axis, d in enumerate(delta)]
 
 
-def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False):
+def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
         rate=rate, n=pack, phase="cruise", advance=advance,
@@ -35,7 +35,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     sign = -1 if negative else 1
     epoch=0
     done=0
-    calls=deferred=truncated=0
+    calls=deferred=truncated=service_only=0
     max_cycles=max_mask=0
     last_dir=last_z=last_fall=None
     z_direction=1 if c.mem[0x10b]&2 else -1
@@ -49,9 +49,11 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     high=[]
     low=[]
     while done < remaining:
-        assert calls < remaining*4+32, (img.board,name,done,calls)
+        limit=remaining*(64 if cmp_deadline and rate<=1000 else 4)+128
+        assert calls < limit, (img.board,name,done,calls)
         before=el.sl.lt.snapshot(c,move,errors,o)
         old_remaining=before["remaining"]
+        nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         requested=c.symget("StepExecutor::stepsPerTimerCall")
         top=c.get(0x88,2)
         c.cy=5
@@ -69,7 +71,13 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         if z_single and primary_pin=="Z":
             assert completed<=1 and c.symget("StepExecutor::stepsPerTimerCall")==1
         done+=completed
-        if not completed:
+        if nominal_wait:
+            service_only+=1
+            assert not completed and all(pin in ("Z","DIR_Z") for pin,state,t in c.edges)
+            # The physical correction ledger alone may change; nominal
+            # geometry, Bresenham, E debt/lead, ECMP and profile are frozen.
+            assert {k:v for k,v in before.items() if k!="z_bytes"}=={k:v for k,v in after.items() if k!="z_bytes"}, (img.board,name,"CMP subevent mutation")
+        elif not completed:
             deferred+=1
             assert not c.edges, (img.board,name,"zero-slot GPIO")
             assert before==after, (img.board,name,"zero-slot state mutation",before,after)
@@ -143,6 +151,11 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         assert c.cy<top+1, (img.board,name,"compare before vector return",c.cy,top)
         max_cycles=max(max_cycles,c.cy)
         max_mask=max(max_mask,max((b-a for a,b in el.sl.lt.windows(c.timeline,c.cy)),default=0))
+        if nominal_wait:
+            next_wait=c.symget("stepperWait",4)
+            assert top+1+next_wait>=nominal_wait
+            if next_wait:
+                assert top+1+next_wait==nominal_wait
         epoch+=top+1
     assert done==remaining
     primary_gaps=[b-a for a,b in zip(primary_edges,primary_edges[1:])]
@@ -152,7 +165,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         primary_gap_span_ticks=(primary_edges[-1]-primary_edges[0] if len(primary_edges)>1 else None),
         name=name,delta=delta,rate=rate,initial_pack=pack,negative=negative,
         ratio=ratio,correction=correction,advance=advance,calls=calls,
-        zero_slot_deferrals=deferred,truncated_packs=truncated,elapsed_ticks=epoch,
+        zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
         counts=counts,z_net=z_net,z_min_gap=min(z_gaps,default=None),
         z_min_high=min(high,default=None),z_min_low=min(low,default=None),
@@ -164,6 +177,7 @@ def main():
     p.add_argument("--evidence",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--z-single",action="store_true")
+    p.add_argument("--cmp-deadline",action="store_true")
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
@@ -177,15 +191,22 @@ def main():
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
             rows=[]
-            for name,delta,rate,ratio,correction in (
+            cases=[(
                 ("Z",(0,0,100,0),11520,0,0),
                 ("Z-floor-stress",(0,0,100,0),31250,0,0),
                 ("XYZ",(100,61,73,0),15238,0,0),
                 ("XYZE",(100,61,73,23),15238,0.25,4),
-                ("XYE-CMP",(100,61,0,23),15238,0.25,4)):
-                for pack,negative,advance in itertools.product((1,2,5,10),(False,True),
+                ("XYE-CMP",(100,61,0,23),15238,0.25,4))]
+            # Flatten original case list and add genuinely slow XY profiles.
+            cases=list(cases[0])
+            if a.cmp_deadline:
+                cases += [("XYE-slow",(100,61,0,23),1000,0.25,64),
+                          ("XYE-long",(100,61,0,23),200,0.25,64),
+                          ("XYE-long-reference",(100,61,0,23),200,0.25,0)]
+            for name,delta,rate,ratio,correction in cases:
+                for pack,negative,advance in itertools.product((1,) if rate<=1000 else (1,2,5,10),(False,True),
                     (False,True) if delta[3] else (False,)):
-                    rows.append(chain(mod,el,img,name,delta,rate,pack,negative,ratio,correction,advance,a.z_single))
+                    rows.append(chain(mod,el,img,name,delta,rate,pack,negative,ratio,correction,advance,a.z_single,a.cmp_deadline))
             result["boards"][board]=rows
             print(board,len(rows),"chained profiles",sum(r["calls"] for r in rows),"vectors",
                   sum(r["truncated_packs"] for r in rows),"truncated packs",
