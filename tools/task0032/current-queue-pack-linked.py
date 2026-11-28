@@ -22,7 +22,7 @@ def main():
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
     el.FAST_PROFILE=el.COMPACT=True
-    mod=el.sl.lt.load_interpreter()
+    mod=el.load_interpreter(a.evidence)
     result={"scope":__doc__,"extended":a.extended,"z_admission":a.z_admission,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/"firmware.zip"
@@ -105,6 +105,10 @@ def main():
                             # Primary-only comparison; secondary axes have
                             # their own Bresenham pattern, not this period.
                             if axis==primary:short_gap[pin]=sum(g*rate<16000000 for g in gaps)
+                    # Electrical timing is an acceptance criterion, not
+                    # just a diagnostic count. All fitted STEP outputs.
+                    assert all(v>=31 for v in min_high.values()),(board,name,n,phase,"STEP HIGH",min_high)
+                    assert all(v>=31 for v in min_low.values()),(board,name,n,phase,"STEP LOW",min_low)
                     if advance:
                         pending=c.symget("Printer::extrusionOutput",2,0,signed=True)
                         lead=c.symget("Printer::extrusionOutput",2,2,signed=True)
