@@ -17,6 +17,7 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--extended",action="store_true",help="Include ramp phases, reverse motion and compensation; isolated admitted packs, not a planner trace")
     p.add_argument("--z-admission",action="store_true",help="Require physical Z floor and allow a whole-slot truncated admitted pack")
+    p.add_argument("--z-single",action="store_true",help="Require exactly one delivered slot and one next slot for Z-primary execution")
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
@@ -60,7 +61,10 @@ def main():
                     c.run(17*4)
                     assert c.sp==0x21ff and not c.return_stack
                     done=100-c.get(addr+98+o,4,signed=True)
-                    if a.z_admission and delta[2]:
+                    if a.z_single and primary==2:
+                        assert done==1,(board,name,rate,n,done)
+                        assert c.symget("StepExecutor::stepsPerTimerCall")==1
+                    elif a.z_admission and delta[2]:
                         assert 1<=done<=n,(board,name,rate,n,done)
                     else:
                         assert done==n,(board,name,rate,n,done)
