@@ -27,6 +27,11 @@ public:
             skipCompare_ = false;
             return;
         }
+        // Once saturated, no elapsed-time arithmetic or stores are
+        // needed until another physical pulse. This is the common case
+        // during long XY-only paths and idle with no correction.
+        if (ageAtEpoch_ == maxAge)
+            return;
         const int32_t next = ageAtEpoch_ + int32_t(previousTop) + 1;
         ageAtEpoch_ = next > maxAge ? maxAge : next;
     }
@@ -49,6 +54,20 @@ public:
         if (age <= 0)
             return 0;
         return uint32_t(age > maxAge ? maxAge : age);
+    }
+
+    // Earliest compare-relative phase that can be admitted using the
+    // same lower bound, without a clamp/add/subtract round trip.
+    // In the ambiguous negative-age case this includes the outstanding
+    // epoch debt instead of waking again before the lower bound is due.
+    // Callers request a nonzero interval (uint16_t scheduling domain).
+    uint32_t retryAt(uint16_t phase, bool comparePending, uint16_t minimumTicks) const {
+        if (comparePending)
+            return uint32_t(phase) + minimumTicks;
+        if (!minimumTicks)
+            return 0;
+        const int32_t deadline = int32_t(minimumTicks) - ageAtEpoch_;
+        return deadline <= int32_t(phase) ? 0 : uint32_t(deadline);
     }
 
     bool admits(uint16_t phase, bool comparePending, uint32_t minimumTicks) const {
