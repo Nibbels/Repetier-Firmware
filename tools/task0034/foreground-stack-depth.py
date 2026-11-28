@@ -190,7 +190,12 @@ def inventory(z,board,canonical=False,trace=None):
                 for t in tables[pc]:add((t,d,y,pair))
                 continue
             if op in ("icall","eicall","ijmp","eijmp"):
-                if terminal_reset_site(ins,pc,physical_name(pc)):continue
+                if terminal_reset_site(ins,pc,physical_name(pc)):
+                    # EICALL pushes a three-byte return PC even when its
+                    # target is the non-returning recovery/CRT entry.
+                    # Charge it before CRT resets SP; no returning edge.
+                    peak=max(peak,d+3)
+                    continue
                 if name(root).startswith("loadCompensationMatrix(") and op in ("icall","eicall"):
                     t=boot
                 else:errors.add((name(root),hex(pc),"indirect",op));continue
@@ -204,6 +209,7 @@ def inventory(z,board,canonical=False,trace=None):
                         continue
                     if not name(root).startswith(("Commands::emergencyStop","HAL::resetHardware")):
                         errors.add((name(root),hex(pc),"unexpected reset call"))
+                    peak=max(peak,d+3) # CALL 0 still pushes a return PC
                     continue
                 pending.append(t)
                 edges[root,t][pc]=max(d,edges[root,t].get(pc,0))
