@@ -180,6 +180,27 @@ def main():
             assert later.is_file(),("P0 removed candidate source",name)
             base=normalize(proc.stdout.decode(),retired).encode()
             rc,merged=merge(later.read_bytes(),base,normalized)
+        if rc and a.resolve_reviewed_slots and name=="Repetier/TemperatureControl.cpp":
+            # P0 #1279 replaced the generic per-channel duty loop with a
+            # dedicated fixed-channel revoke. Keep that implementation
+            # inside the candidate's shared locked terminal-stop helper.
+            pattern=re.compile(r'^<<<<<<<[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>>[^\n]*\n', re.M|re.S)
+            body=merged.decode()
+            hunks=list(pattern.finditer(body))
+            assert len(hunks)==1
+            p0_hunk,task_hunk=hunks[0].groups()
+            assert p0_hunk.strip()=="HAL::revokeAllHeaters();"
+            old_loop=("        for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; ++controller)\n"
+                      "            HAL::setHeaterDuty(tempController[controller]->pwmIndex, 0);\n")
+            assert task_hunk.startswith(old_loop)
+            assert "void Printer::latchOutputInhibit(bool thermalFault)" in task_hunk
+            assert "revokeHeaterOutputsLocked();" in task_hunk
+            body=body[:hunks[0].start()]+p0_hunk+task_hunk[len(old_loop):]+body[hunks[0].end():]
+            assert body.count("void Printer::revokeHeaterOutputsLocked()")==1
+            assert body.count("void Printer::latchOutputInhibit(bool thermalFault)")==1
+            merged=body.encode()
+            resolved.append(name)
+            rc=0
         if rc and a.resolve_reviewed_slots and name=="Repetier/StepExecutor.cpp":
             merged=resolve_slots(merged.decode()).encode()
             resolved.append(name)
