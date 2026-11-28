@@ -2908,6 +2908,70 @@ void lookaheadMoves() {
     run(retract, false, 4.0f);
     run(retract, true, 4.0f);
     assert(trace == 0x670f3ba6U); // Step intervals captured before extracting the planner.
+    // Compare retirement before the scan against retirement immediately
+    // before publication. Exercise every ring origin and queue occupancy.
+    const auto retireAndActivate = [] {
+        auto& q = PrintLine::queue;
+        assert(interruptsEnabled && q.count() > 0 && q.active());
+        q.retireFront();
+        if (q.count())
+            q.activateFront()->fixStartAndEndSpeed();
+        HAL::allowInterrupts();
+    };
+    for (unsigned origin = 0; origin < MOVE_CACHE_SIZE; ++origin) {
+        for (unsigned depth = 1; depth < MOVE_CACHE_SIZE; ++depth) {
+            PrintLine expected[MOVE_CACHE_SIZE];
+            for (bool race : {false, true}) {
+                queue.clear();
+                while (queue.readIndex() != origin) {
+                    queue.publish(false);
+                    queue.activateFront();
+                    queue.retireFront();
+                    HAL::allowInterrupts();
+                }
+                for (unsigned n = 0; n < depth; ++n) {
+                    prepare(n % 3 ? printX : printY);
+                    MotionPlanner::updateLookahead(queue);
+                    queue.publish(true);
+                }
+                queue.activateFront()->fixStartAndEndSpeed();
+                prepare(printX);
+                if (race) {
+                    interruptBeforeLock = 2;
+                    onInterrupt = retireAndActivate;
+                } else {
+                    retireAndActivate();
+                }
+                MotionPlanner::updateLookahead(queue);
+                assert(!interruptBeforeLock && interruptsEnabled);
+                assert(queue.count() == depth - 1);
+                unsigned index = queue.readIndex();
+                for (unsigned n = 0; n < depth; ++n) {
+                    auto& move = queue.slot(index);
+                    assert(move.isStepProfileReady() && !move.isBlocked());
+                    if (!race) {
+                        expected[n] = move;
+                    } else {
+                        const auto& e = expected[n];
+                        assert(move.flags == e.flags && move.joinFlags == e.joinFlags);
+                        assert(move.lookahead.startSpeed == e.lookahead.startSpeed);
+                        assert(move.lookahead.endSpeed == e.lookahead.endSpeed);
+                        assert(move.stepProfile.vStart == e.stepProfile.vStart);
+                        assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
+                        assert(move.stepProfile.vMax == e.stepProfile.vMax);
+                        assert(move.stepProfile.accelSteps == e.stepProfile.accelSteps);
+                        assert(move.stepProfile.decelSteps == e.stepProfile.decelSteps);
+                        assert(move.stepProfile.fAcceleration == e.stepProfile.fAcceleration);
+                        assert(move.stepProfile.advanceL == e.stepProfile.advanceL);
+                    }
+                    uint8_t next = index;
+                    MoveQueue::nextIndex(next);
+                    index = next;
+                }
+            }
+        }
+    }
+    onInterrupt = nullptr;
 }
 
 void plannerAccelerationLimits() {
