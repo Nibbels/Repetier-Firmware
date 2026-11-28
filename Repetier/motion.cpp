@@ -378,8 +378,11 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         || Printer::printJob.emergencyLocked()
     ) {
         abortDirectMoveForEmergency();
-        for (uint8_t axis = X_AXIS; axis <= E_AXIS; ++axis)
-            Printer::stopDirectAxis(axis);
+        // Fixed physical axes: no variable index/stride calculation under IRQ mask.
+        Printer::stopDirectAxis(X_AXIS);
+        Printer::stopDirectAxis(Y_AXIS);
+        Printer::stopDirectAxis(Z_AXIS);
+        Printer::stopDirectAxis(E_AXIS);
         return;
     }
     if (direct.task == DIRECT_PREPARING_STOPPED)

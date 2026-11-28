@@ -386,8 +386,11 @@ void doEmergencyStop(StopReason reason) {
         Printer::idleStatus.cancel();
         PrintLine::abortDirectMoveForEmergency();
         PrintLine::discardQueuedMoves();
-        for (uint8_t axis = X_AXIS; axis <= E_AXIS; ++axis)
-            Printer::stopDirectAxis(axis);
+        // Fixed physical axes: no variable index/stride calculation under IRQ mask.
+        Printer::stopDirectAxis(X_AXIS);
+        Printer::stopDirectAxis(Y_AXIS);
+        Printer::stopDirectAxis(Z_AXIS);
+        Printer::stopDirectAxis(E_AXIS);
     }
 
     showError((void*)ui_text_emergency_stop);
