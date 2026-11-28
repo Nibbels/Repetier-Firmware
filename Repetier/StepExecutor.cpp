@@ -815,14 +815,24 @@ long StepExecutor::performMove(PrintLine* move) {
     }
     const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;
     const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, previousPeriod);
-    if (forQueue) queuedRate = v;
+    // The queued rate and *unscaled* nominal period have the same sole
+    // Timer1 owner, including across guarded/direct suspension. Activation
+    // initializes both; neither DigitFlow nor CMP writes the cached period.
+    // Retain every Advance publication and every ramp update. Only the
+    // immutable reciprocal lookup and redundant period store are skipped.
     updateAdvanceSteps(*move, v);
-
-    const uint32_t rawPeriod = HAL::CPUDivU2(v);
-    const uint32_t period = rawPeriod < minimumStepIntervalTicks
-        ? minimumStepIntervalTicks : rawPeriod;
-    if (forQueue) stepIntervalTicks = period;
-    else guardedIntervalTicks = period;
+    uint32_t period = previousPeriod;
+    if (!forQueue || v != queuedRate || !v) {
+        const uint32_t rawPeriod = HAL::CPUDivU2(v);
+        period = rawPeriod < minimumStepIntervalTicks
+            ? minimumStepIntervalTicks : rawPeriod;
+        if (forQueue) {
+            queuedRate = v;
+            stepIntervalTicks = period;
+        } else {
+            guardedIntervalTicks = period;
+        }
+    }
 
     unsigned long interval = period;
 
