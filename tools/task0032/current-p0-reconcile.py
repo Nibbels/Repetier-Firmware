@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from p0_slot_resolution import resolve_slots
 
 OLD="c31b4d391cc4d2b9cca9ab3f8e236bed805716d9"
 SELECTORS={"RF_THERMAL_EMERGENCY_EXPERIMENT","RF_EEPROM_ZONE_EXPERIMENT",
@@ -101,6 +102,8 @@ def main():
     p.add_argument("--old-tree",required=True)
     p.add_argument("--p0",required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--resolve-reviewed-slots",action="store_true")
+    p.add_argument("--migrate-tests",action="store_true",help="Three-way migrate actual changed fixtures; reject all unresolved conflicts")
     a=p.parse_args()
     source=a.source.resolve();candidate=a.old_candidate.resolve();out=a.out.resolve()
     assert len({source,candidate,out})==3 and source not in out.parents and candidate not in out.parents
@@ -126,6 +129,7 @@ def main():
             "old_p0":OLD,"old_candidate_tree":a.old_tree,"new_p0":a.p0,
             "retired_selectors":sorted(retired),"files":{},"tests":{},"conflicts":[]}
     pending={}
+    resolved=[]
     for name in paths:
         path=Path(name)
         assert not path.is_absolute() and ".." not in path.parts
@@ -143,6 +147,22 @@ def main():
                 "candidate":digest(prior.read_bytes()) if prior.is_file() else None,
                 "p0":digest(later.read_bytes()) if later.is_file() else None,
                 "status":"explicit migration required"}
+            if a.migrate_tests:
+                assert prior.is_file(),("unexpected test deletion",name)
+                if data is None:
+                    assert not later.exists(),("new test collision",name)
+                    rc,merged=0,prior.read_bytes()
+                else:
+                    assert later.is_file(),("P0 removed test",name)
+                    rc,merged=merge(later.read_bytes(),data,prior.read_bytes())
+                if rc:
+                    result["conflicts"].append(name)
+                    conflict=out/"conflicts"/name;conflict.parent.mkdir(parents=True,exist_ok=True)
+                    conflict.write_bytes(merged)
+                else:
+                    result["tests"][name]["status"]="three-way migrated; canonical test required"
+                    result["tests"][name]["merged_sha256"]=digest(merged)
+                    pending[name]=merged
             continue
         assert prior.is_file(),("unexpected candidate source deletion",name)
         raw=prior.read_bytes()
@@ -155,6 +175,10 @@ def main():
             assert later.is_file(),("P0 removed candidate source",name)
             base=normalize(proc.stdout.decode(),retired).encode()
             rc,merged=merge(later.read_bytes(),base,normalized)
+        if rc and a.resolve_reviewed_slots and name=="Repetier/StepExecutor.cpp":
+            merged=resolve_slots(merged.decode()).encode()
+            resolved.append(name)
+            rc=0
         if rc:
             result["conflicts"].append(name)
             conflict=out/"conflicts"/name;conflict.parent.mkdir(parents=True,exist_ok=True)
@@ -166,10 +190,14 @@ def main():
         result["files"][name]={"status":"clean three-way merge",
             "candidate_sha256":digest(raw),"merged_sha256":digest(merged)}
         pending[name]=merged
+    result["explicitly_resolved"]=resolved
+    if a.migrate_tests:
+        result["scope"]="source and fixture composition; canonical qualification required"
     (out/"reconcile.json").write_text(json.dumps(result,indent=2)+"\n")
     assert not result["conflicts"],result["conflicts"]
     for name,data in pending.items():
         path=source/name
+        path.parent.mkdir(parents=True,exist_ok=True)
         path.write_bytes(data)
     assert digest((source/"Repetier/WobbleCorrection.h").read_bytes())==before_wobble
     subprocess.run(["git","-C",str(source),"diff","--check"],check=True)
