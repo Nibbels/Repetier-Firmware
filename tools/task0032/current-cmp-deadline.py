@@ -107,7 +107,9 @@ inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool s
     # remains subject to the actual linked strict chronology gate.
     text=text[:begin]+'''static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
     HAL::forbidInterrupts();
-    const uint16_t earliest = TCNT1 + 100U;
+    // Linked #310 compare-tail bound: 128 cycles, including RETI.
+    // Recheck the bound on each recovery image after every change.
+    const uint16_t earliest = TCNT1 + 128U;
     if (top < earliest) top = earliest;
     OCR1A = top;
     ZMotion::observeTopWrite();
@@ -121,25 +123,30 @@ inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool s
     cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
     OCR1A = 61000;
     ZMotion::observeTopWrite();
+    uint32_t delay = 3000U;
     if (remaining) {
-        // Subevent: do not activate/advance/retire a nominal move and do
-        // not call extrusionOutput.onIdleTick(). Keep the original deadline.
+        // A CMP subevent must never consume the nominal slot.
         StepExecutor::serviceCorrectionBetweenSlots();
-        setMotionTimer(remaining - 1U, true);
-        sbi(TIMSK1, OCIE1A);
-        return;
+        delay = remaining - 1U;
+    } else {
+        bool cmpWait = false;
+        if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
+            StepExecutor::stepSlowedZCompensation();
+            cmpWait = StepExecutor::needCmpWait();
+        }
+        if (!cmpWait) {
+            if (PrintLine::directMoveActive())
+                delay = StepExecutor::performDirectMove();
+            else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())
+                delay = StepExecutor::performQueueMove();
+            else
+                Printer::extrusionOutput.onIdleTick();
+        }
     }
-
-'''+text[end:]
-    for old,new in [
-        ('            setTimer(3000);','            setMotionTimer(3000, true);'),
-        ('        setTimer(StepExecutor::performDirectMove());','        setMotionTimer(StepExecutor::performDirectMove());'),
-        ('        setTimer(StepExecutor::performQueueMove());','        setMotionTimer(StepExecutor::performQueueMove());'),
-        ('''    stepperWait = 0; // Important because of optimization in asm at begin
-    OCR1A = 3000;
-    ZMotion::observeTopWrite();''','''    setMotionTimer(3000, true);''')]:
-        assert text.count(old)==1,old
-        text=text.replace(old,new)
+    // One final compare commit for all nonterminal owners.
+    setMotionTimer(delay, remaining != 0);
+    sbi(TIMSK1, OCIE1A);
+'''+text[text.index('} // ISR(TIMER1_COMPA_vect)',end):]
     h.write_text(text)
     # The old test interpreted a now-removed 24-bit assembly block.
     # Exercise the actual replacement helper over every 16-bit delay,
@@ -156,7 +163,7 @@ inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool s
                 uint16_t top=CompareDeadline::firstTop(left-1,correction);
                 // A correction opportunity below the service floor must
                 // be clamped just as the real setTimer path does.
-                if (top<100) top=100;
+                if (top<128) top=128;
                 uint32_t next=CompareDeadline::remaining(left-1,top,false);
                 assert(next==0 || uint32_t(top)+1+next==left);
                 assert(CompareDeadline::remaining(left-1,top,true)==left);
@@ -177,10 +184,11 @@ import tempfile
 root=Path(__file__).resolve().parents[1]
 src=(root/'Repetier/HAL.cpp').read_text()
 vector=src.split('ISR(TIMER1_COMPA_vect) {',1)[1].split('} // ISR(TIMER1_COMPA_vect)',1)[0]
-body=vector.split('if (remaining) {',1)[1].split('if (!PrintLine::hasActiveQueuedMove()',1)[0]
+body=vector.split('if (remaining) {',1)[1].split('} else {',1)[0]
 assert 'StepExecutor::serviceCorrectionBetweenSlots();' in body
-assert 'setMotionTimer(remaining - 1U, true);' in body
-assert 'sbi(TIMSK1, OCIE1A);' in body and 'return;' in body
+assert 'delay = remaining - 1U;' in body
+assert vector.count('setMotionTimer(delay, remaining != 0);') == 1
+assert vector.index('setMotionTimer(delay, remaining != 0);') < vector.rindex('sbi(TIMSK1, OCIE1A);')
 assert 'performQueueMove(' not in body and 'performDirectMove(' not in body
 assert 'Printer::extrusionOutput.onIdleTick();' not in body
 assert 'CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A))' in src
