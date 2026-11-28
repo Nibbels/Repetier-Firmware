@@ -20,7 +20,7 @@ def expected(delta, total):
             for axis, d in enumerate(delta)]
 
 
-def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance):
+def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
         rate=rate, n=pack, phase="cruise", advance=advance,
@@ -42,6 +42,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     z_net=0
     counts={pin:0 for pin in ("X","Y","Z","E0")}
     z_gaps=[]
+    primary_edges=[]
+    primary_pin=("X","Y","Z","E0")[max(range(4),key=lambda i:delta[i])]
     dir_setup=[]
     dir_hold=[]
     high=[]
@@ -64,6 +66,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         after=el.sl.lt.snapshot(c,move,errors,o)
         completed=old_remaining-after["remaining"]
         assert 0<=completed<=min(requested,old_remaining), (img.board,name,calls,completed,requested)
+        if z_single and primary_pin=="Z":
+            assert completed<=1 and c.symget("StepExecutor::stepsPerTimerCall")==1
         done+=completed
         if not completed:
             deferred+=1
@@ -81,6 +85,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             counts[pin]+=len(edges)//2
         for pin,state,t in c.edges:
             t+=epoch
+            if pin==primary_pin and state:
+                primary_edges.append(t)
             if pin=="DIR_Z":
                 if last_z is not None:
                     dir_hold.append(t-last_z)
@@ -139,7 +145,12 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         max_mask=max(max_mask,max((b-a for a,b in el.sl.lt.windows(c.timeline,c.cy)),default=0))
         epoch+=top+1
     assert done==remaining
-    return dict(name=name,delta=delta,rate=rate,initial_pack=pack,negative=negative,
+    primary_gaps=[b-a for a,b in zip(primary_edges,primary_edges[1:])]
+    return dict(primary_rise_count=len(primary_edges),primary_min_gap=min(primary_gaps,default=None),
+        primary_max_gap=max(primary_gaps,default=None),
+        primary_steps_per_second=(16000000*(len(primary_edges)-1)/(primary_edges[-1]-primary_edges[0]) if len(primary_edges)>1 else None),
+        primary_gap_span_ticks=(primary_edges[-1]-primary_edges[0] if len(primary_edges)>1 else None),
+        name=name,delta=delta,rate=rate,initial_pack=pack,negative=negative,
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
@@ -152,6 +163,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--z-single",action="store_true")
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
@@ -173,7 +185,7 @@ def main():
                 ("XYE-CMP",(100,61,0,23),15238,0.25,4)):
                 for pack,negative,advance in itertools.product((1,2,5,10),(False,True),
                     (False,True) if delta[3] else (False,)):
-                    rows.append(chain(mod,el,img,name,delta,rate,pack,negative,ratio,correction,advance))
+                    rows.append(chain(mod,el,img,name,delta,rate,pack,negative,ratio,correction,advance,a.z_single))
             result["boards"][board]=rows
             print(board,len(rows),"chained profiles",sum(r["calls"] for r in rows),"vectors",
                   sum(r["truncated_packs"] for r in rows),"truncated packs",
