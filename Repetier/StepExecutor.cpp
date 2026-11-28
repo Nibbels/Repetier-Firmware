@@ -846,11 +846,18 @@ long StepExecutor::performMove(PrintLine* move) {
 
     const uint16_t digitFlowScale = Printer::digitCompensation.intervalScale();
     if (digitFlowScale && forQueue && move->primaryAxis <= Y_AXIS) {
-        interval *= digitFlowScale; // 1024 == 100%
+        // Split the nominal period at bit 16. The low product fits
+        // uint32_t even for a full uint16_t scale; the upper product
+        // contributes exactly at bit 6 after Q10 scaling. This avoids
+        // wraparound at slow feedrates without a hot-path 64-bit multiply.
+        const uint16_t upperPeriod = uint16_t(period >> 16);
+        interval = uint32_t(uint16_t(period)) * digitFlowScale;
+        static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
+                      "scaled legacy period fits timer return type");
 #if defined(__AVR__)
         // AVR-GCC -Os emits ten iterations of a 32-bit shift.
         // Discard the low byte, then shift the remaining 24 bits twice.
-        // Exactly the original unsigned 32-bit product >> 10.
+        // Exactly the low unsigned 32-bit product >> 10.
         static_assert(sizeof(interval) == 4, "AVR interval width");
         __asm__ volatile(
             "mov %A[value],%B[value] \n\t"
@@ -869,6 +876,8 @@ long StepExecutor::performMove(PrintLine* move) {
 #else
         interval >>= 10;
 #endif
+        if (upperPeriod)
+            interval += (uint32_t(upperPeriod) * digitFlowScale) << 6;
     }
 
     // Packing keeps the legacy threshold and pulse count. The configured
