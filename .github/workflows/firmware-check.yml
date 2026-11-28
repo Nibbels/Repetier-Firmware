@@ -69,6 +69,7 @@ jobs:
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
           python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
+          python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
           python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
           python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
       - uses: actions/upload-artifact@v7.0.2
