@@ -595,8 +595,7 @@ void HAL::resetHardware() {
     // This legacy jump to address zero is not a peripheral hardware reset.
     // Remove heater power before restarting, even if the PWM ISR was pending.
     forbidInterrupts();
-    for (uint8_t channel = 0; channel <= NUM_EXTRUDER; ++channel)
-        setHeaterDuty(channel, 0);
+    revokeAllHeaters();
     PWM_TIMSK &= ~_BV(PWM_OCIE);
     TIMSK3 = 0;
     TCCR3B = 0;
@@ -776,7 +775,7 @@ void HAL::stopWatchdog() {
     if(watchdogStarted) {
         InterruptProtectedBlock lock;
         watchdogActive=false;
-        for(uint8_t c=0;c<=NUM_EXTRUDER;++c) setHeaterDuty(c,0);
+        revokeAllHeaters();
         return;
     }
     watchdogActive = false;
