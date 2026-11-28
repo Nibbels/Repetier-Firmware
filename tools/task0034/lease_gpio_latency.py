@@ -2,10 +2,20 @@
 import re
 
 
+def fail_leaf(labels):
+    # GCC may move an out-of-line function between LTO partitions and
+    # append a private clone suffix. Require exactly one actual body;
+    # every call target and physical instruction is still checked.
+    candidates=[pc for pc,name in labels.items() if re.fullmatch(
+        r"\(anonymous namespace\)::failHeaterLease\(\)(?: \[clone \.lto_priv\.\d+\])?", name)]
+    assert len(candidates)==1, ("unexpected heater cut bodies",candidates)
+    return candidates[0]
+
+
 def gpio_latency(board, ins, labels, branch_target, require_priority_fallback=False):
     address = {name:pc for pc,name in labels.items()}
     vector = address["__vector_32"]
-    leaf = address["(anonymous namespace)::failHeaterLease()"]
+    leaf = fail_leaf(labels)
     channels = (32,33,34) if board in ("RF2000","RF2000v2") else (32,33)
     for v in channels:
         _,op,args = ins[4*v]

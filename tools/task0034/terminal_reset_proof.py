@@ -6,6 +6,7 @@ is not exempted. The two terminal endpoints are classified only when the
 foreground CFG establishes dominance of the complete shutdown prefix.
 """
 import re
+from lease_gpio_latency import fail_leaf
 
 
 def symbol(symbols, name, size):
@@ -25,7 +26,7 @@ def verify(board, ins, labels, symbols, target, cost):
     duty = symbol(symbols, "requestedDuty", n+2)
     active = symbol(symbols, "watchdogActive", 1)
     started = symbol(symbols, "watchdogStarted", 1)
-    leaf = addr["(anonymous namespace)::failHeaterLease()"]
+    leaf = fail_leaf(labels)
     pc = leaf
     cycles = 0
 
