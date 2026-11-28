@@ -300,8 +300,11 @@ long StepExecutor::performQueueMove() {
     return performMove<FOR_QUEUE>(move);
 } // performQueueMove
 
+// Every caller has a fixed XY axis and motion owner. Retain the shared
+// semantics, but propagate those constants through masks and array indices
+// instead of doing variable shifts and pointer multiplication per limit hit.
 template <int8_t limitDirection>
-static bool canStepAtXYLimit(uint8_t axis, PrintLine* move, uint8_t forQueue) {
+static inline __attribute__((always_inline)) bool canStepAtXYLimit(uint8_t axis, PrintLine* move, uint8_t forQueue) {
     auto& xy = Printer::xyMotion;
     const bool towardLimit = limitDirection > 0 ? move->isPositiveMoveOfAxis(axis) : move->isNegativeMoveOfAxis(axis);
     if (!towardLimit)
