@@ -175,7 +175,7 @@ def main():
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
     el.FAST_PROFILE=el.COMPACT=True
-    mod=el.sl.lt.load_interpreter()
+    mod=el.load_interpreter(a.evidence)
     result={"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/"firmware.zip"
