@@ -15,6 +15,7 @@ import re
 import subprocess
 import tempfile
 from p0_slot_resolution import resolve_slots
+from p0_test_resolution import resolve_test
 
 OLD="c31b4d391cc4d2b9cca9ab3f8e236bed805716d9"
 SELECTORS={"RF_THERMAL_EMERGENCY_EXPERIMENT","RF_EEPROM_ZONE_EXPERIMENT",
@@ -155,6 +156,10 @@ def main():
                 else:
                     assert later.is_file(),("P0 removed test",name)
                     rc,merged=merge(later.read_bytes(),data,prior.read_bytes())
+                if rc and a.resolve_reviewed_slots and name in {"tests/pause-sense-offset.cpp", "tests/serial-protocol.cpp", "tests/serial-protocol.py", "tests/task0034-g28.py", "tests/temperature-control-replay.py"}:
+                    merged=resolve_test(name,merged.decode(),retired,normalize).encode()
+                    resolved.append(name)
+                    rc=0
                 if rc:
                     result["conflicts"].append(name)
                     conflict=out/"conflicts"/name;conflict.parent.mkdir(parents=True,exist_ok=True)
