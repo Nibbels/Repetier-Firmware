@@ -14,6 +14,7 @@ import bisect
 import collections
 import re
 import networkx as nx
+from terminal_reset_proof import classify_graph, verify as verify_terminal_reset
 
 
 
@@ -201,13 +202,26 @@ def blocked(state):
     return not state[1] or state[2]
 
 
-def analyze(ins, labels, contexts, cost):
+def analyze(ins, labels, contexts, cost, terminal=None):
     addresses=sorted(labels)
     def name(pc):
         a=addresses[bisect.bisect_right(addresses,pc)-1]
         return labels[a]+"+"+hex(pc-a)
     def context_name(ctx):
         return {"function":name(ctx[0]),"entryI":ctx[1]}
+
+    # Only for the heater-response proof: classify the exact terminal
+    # endpoints after verifying linked shutdown and dominance in each
+    # reachable context. The unbounded CPU wait itself is not made finite.
+    terminal_contexts = []
+    if terminal is not None:
+        contexts = {k:dict(v) for k,v in contexts.items()}
+        for k,v in contexts.items():
+            g,sites=classify_graph(v["graph"],v["calls"],v["entry"],terminal)
+            if sites:
+                terminal_contexts.append({**context_name(k),"sites":sorted(set(sites))})
+                v["graph"]=g
+        assert terminal_contexts, "no verified terminal reset endpoints reached"
 
     # First close full, never-opening masked callees in bottom-up order.
     # Recursion and any local CFG loop remain unresolved, not assigned a
@@ -255,16 +269,36 @@ def analyze(ins, labels, contexts, cost):
                          "fullyMaskedAcyclicCalleeCycles":closed.get(k)})
     unresolved=[r for r in rows if r["localPlusClosedCalleeCycles"] is None]
     changed=[r for r in rows if any(i!=r["entryI"] for i in r["returnI"])]
+    # Interprocedural continuity: a call entered with I=0 must be
+    # wholly masked and charged in its caller. For I=1 the boundary
+    # after CALL is an admission opportunity, even when CALL was the
+    # mandatory instruction after SEI/SREG restore. A RET with I=1
+    # likewise ends any enabling delay. Changed return I, unknown
+    # restores or a masked call not fully closed invalidate this bound.
+    unknown_count=sum(len(v["unknown"]) for v in contexts.values())
+    masked_callees={c for v in contexts.values() for s,c in v["calls"].items() if s[1]==0}
+    max_instruction=max(cost(ins[s[0][0]][1]) for v in contexts.values() for s in v["graph"])
+    local_max=max((r["localPlusClosedCalleeCycles"] or 0 for r in rows),default=0)
+    continuous=None
+    if terminal is not None and not unresolved and not changed and not unknown_count and masked_callees<=closed.keys():
+        # Include the in-flight instruction immediately preceding the
+        # first blocked boundary (e.g. CLI or a saved-SREG write).
+        continuous=local_max+max_instruction
     return {"contexts":len(contexts),"states":sum(len(v["graph"]) for v in contexts.values()),
             "closedMaskedCallees":len(closed),"maskedContexts":len(rows),
             "unresolvedContexts":len(unresolved),"changedReturnIContexts":len(changed),
-            "largestClosedLocalCycles":max((r["localPlusClosedCalleeCycles"] or 0 for r in rows),default=0),
+            "largestClosedLocalCycles":local_max,
+            "terminalHeaterOffContexts":terminal_contexts,
+            "terminalHeaterOffProof":terminal,
+            "maskedCalleesAllClosed":masked_callees<=closed.keys(),
+            "maxInFlightInstructionCycles":max_instruction,
+            "continuousForegroundHeaterResponseCycles":continuous,
             "rows":rows,"releaseProof":False,
             "limitations":["valid AVR ABI, compiler spill and device/SRAM ownership assumed",
                            "ordinary data branches overapproximated; loops not bounded by guess",
-                           "non-returning startup/reset paths retained; heater-off classification separate",
-                           "local bounds do not include call-crossing suffix of a callee returning with changed I",
-                           "in-flight instruction, interrupt nesting, priority and restart not yet composed"]}
+                           "terminal wait remains unbounded in CPU time; only its proven heater-off suffix is truncated",
+                           "continuous foreground bound requires all masked callees closed and unchanged return I",
+                           "interrupt nesting, priority and RETI restart not yet composed"]}
 
 
 def inventory(z,board,fg,irq):
@@ -273,10 +307,13 @@ def inventory(z,board,fg,irq):
     assert not frame["errors"],frame["errors"]
     ins,_,labels=fg.decode_linked(z.read(board+"/disassembly.txt").decode(),board)
     contexts=discover(ins,trace,int(frame["main"],16),irq["WRITES"],irq["NO_WRITE"])
-    return analyze(ins,labels,contexts,irq["cost"])
+    terminal=verify_terminal_reset(board,ins,labels,z.read(board+"/symbols.txt").decode(),fg.target,irq["cost"])
+    return analyze(ins,labels,contexts,irq["cost"],terminal)
 
 
 def self_test(irq):
+    from terminal_reset_proof import self_test as terminal_test
+    terminal_test()
     # Synthetic linked CFGs use the same local graph contract as the
     # foreground walker. All calls are actual callsite boundaries, not
     # arbitrary function-name reachability.
