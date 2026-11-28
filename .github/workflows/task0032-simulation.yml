@@ -2167,7 +2167,7 @@ jobs:
           if-no-files-found: error
 
   current-cmp-deadline:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
+    if: github.head_ref == 'task/Task0032-resend-preflight'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -2191,7 +2191,7 @@ jobs:
           p0=c31b4d391cc4d2b9cca9ab3f8e236bed805716d9
           mkdir -p "$out"
           git rev-parse HEAD > "$out/checkout-sha.txt"
-          sha256sum tools/task0032/{current-cmp-deadline.py,compare-deadline.h,compare-deadline-replay.cpp,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-queue-pack-linked.py,current-direct-energy-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
+          sha256sum tools/task0032/{current-cmp-deadline.py,current-compare-tail-linked.py,compare-deadline.h,compare-deadline-replay.cpp,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-queue-pack-linked.py,current-direct-energy-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
           test "$(cat "$input/local-candidate-sha.txt")" = 8e81e25e314a708d3e6563dc3cac50f981a2e9d0
           echo "23fe62bb141770316627a09dd02597a29bce2740815393c76764f43c1ab91289  $input/z-single-slot.diff" | sha256sum -c
           git fetch --no-tags --depth=1 origin "$p0"
@@ -2227,6 +2227,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/cmp-deadline"
+          python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out/candidate-evidence" --out "$out/compare-tail.json" | tee "$out/compare-tail.log"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
           python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
@@ -2341,7 +2342,7 @@ jobs:
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct qualified #279 Z single-slot candidate"
           python3 tools/task0032/current-period-owner.py --root "$source" | tee "$out/prepare.log"
           python3 tools/task0032/current-direct-energy-replay.py --source "$source/Repetier" --candidate "$source/Repetier" --out "$out/replay" | tee "$out/replay.log"
-          git -C "$source" add Repetier tests/task0027-packing.py tests/task0034-direct-enable.py tests/task0034-guarded-drive.cpp tests/task0034-guarded-drive.py
+          git -C "$source" add Repetier tests/task0027-packing.py tests/task0034-direct-enable.py tests/task0034-guarded-drive.cpp tests/task0034-guarded-drive.py tests/task0024-step-errors.py
           git -C "$source" diff --cached --check
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Separate queue and guarded direct periods"
           git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
@@ -2380,7 +2381,7 @@ jobs:
 
 
   current-cmp-chronology:
-    if: github.head_ref == 'task/Task0032-resend-preflight'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
