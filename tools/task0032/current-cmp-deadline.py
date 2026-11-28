@@ -52,7 +52,7 @@ int32_t ZMotion::stepCorrection() {''')
     replace_once(e,'bool StepExecutor::needCmpWait() {','''#ifdef __AVR__
 // Only the existing idle and queued XY-only correction owners may get
 // an earlier compare. Direct/scan and nominal Z keep their own deadlines.
-static bool cmpBetweenSlotsAllowed(const PrintLine* move) {
+static bool cmpBetweenSlotsAllowed(PrintLine* move) {
     if (Printer::blockAll || Printer::zMotion.scanInProgress() || PrintLine::directMoveActive())
         return false;
     return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
@@ -81,6 +81,9 @@ inline void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
     // new motion rate/packing threshold. Idle explicitly uses this path.
     if (!serviceContinuation && delay < 3000U) {
         setTimer(delay);
+        // Legacy short-interval assembly clears only the low three bytes.
+        // The reused scheduler remainder is now a full-width value.
+        stepperWait = 0;
         return;
     }
     HAL::forbidInterrupts();
