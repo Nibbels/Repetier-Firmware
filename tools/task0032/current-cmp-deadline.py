@@ -124,6 +124,58 @@ inline void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
         assert text.count(old)==1,old
         text=text.replace(old,new)
     h.write_text(text)
+    # The old test interpreted a now-removed 24-bit assembly block.
+    # Exercise the actual replacement helper over every 16-bit delay,
+    # randomized 24-bit values, and complete split chains instead.
+    tests=src.parent/'tests'
+    replay=Path(__file__).with_name('compare-deadline-replay.cpp').read_text()
+    replay=replay.replace('#include "compare-deadline.h"', '#include "CompareDeadline.h"')
+    replay=replay.replace('    uint64_t vectors=0', '''    uint64_t exhaustive=0;
+    for (uint32_t t=0;t<=65535UL;++t) {
+        for (uint32_t correction : {0UL, 1UL, 3000UL}) {
+            uint32_t left=t+1UL;
+            uint64_t elapsed=0;
+            while(left) {
+                uint16_t top=CompareDeadline::firstTop(left-1,correction);
+                // A correction opportunity below the service floor must
+                // be clamped just as the real setTimer path does.
+                if (top<100) top=100;
+                uint32_t next=CompareDeadline::remaining(left-1,top,false);
+                assert(next==0 || uint32_t(top)+1+next==left);
+                assert(CompareDeadline::remaining(left-1,top,true)==left);
+                elapsed+=uint32_t(top)+1;
+                left=next;
+            }
+            assert(elapsed>=uint64_t(t)+1);
+            ++exhaustive;
+        }
+    }
+    assert(exhaustive==196608);
+    uint64_t vectors=0''')
+    # Preserve the canonical replay entry point and explicitly check the
+    # actual ISR's scheduling contract before compiling the actual header.
+    (tests/'task0027-timer-wait.py').write_text("""from pathlib import Path
+import subprocess
+import tempfile
+root=Path(__file__).resolve().parents[1]
+src=(root/'Repetier/HAL.cpp').read_text()
+vector=src.split('ISR(TIMER1_COMPA_vect) {',1)[1].split('} // ISR(TIMER1_COMPA_vect)',1)[0]
+body=vector.split('if (remaining) {',1)[1].split('if (!PrintLine::hasActiveQueuedMove()',1)[0]
+assert 'StepExecutor::serviceCorrectionBetweenSlots();' in body
+assert 'setMotionTimer(remaining - 1U, true);' in body
+assert 'sbi(TIMSK1, OCIE1A);' in body and 'return;' in body
+assert 'performQueueMove(' not in body and 'performDirectMove(' not in body
+assert 'Printer::extrusionOutput.onIdleTick();' not in body
+assert 'CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A))' in src
+with tempfile.TemporaryDirectory() as d:
+    p=Path(d)/'wait.cpp'; exe=Path(d)/'wait'
+    p.write_text("""+repr(replay)+""")
+    subprocess.run(['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-I',str(root/'Repetier'),str(p),'-o',str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+""")
+    emergency=tests/'task0034-mechanical-emergency.py'
+    replace_once(emergency,'vector.index("uint8_t doExit;")',
+        'min(vector.index("const uint32_t remaining = stepperWait;"), vector.index("StepExecutor::serviceCorrectionBetweenSlots()"), vector.index("StepExecutor::performDirectMove()"), vector.index("StepExecutor::performQueueMove()"))')
     print('shared Timer1 nominal/CMP deadlines prepared; nominal and idle work preserved')
 
 
