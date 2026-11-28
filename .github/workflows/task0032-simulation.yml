@@ -2203,7 +2203,7 @@ jobs:
           g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/compare-deadline-replay.cpp -o "$out/deadline-replay"
           "$out/deadline-replay" | tee "$out/deadline-replay.log"
           python3 tools/task0032/current-direct-energy-replay.py --source "$source/Repetier" --candidate "$source/Repetier" --out "$out/replay" | tee "$out/replay.log"
-          git -C "$source" add Repetier tests/task0027-packing.py
+          git -C "$source" add Repetier tests/task0027-packing.py tests/task0027-timer-wait.py tests/task0034-mechanical-emergency.py
           git -C "$source" diff --cached --check
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Share Timer1 nominal and CMP deadlines"
           git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
@@ -2256,7 +2256,7 @@ jobs:
           run-id: 46178315681
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/p0-motion-input
-      - name: Reconcile exact #279 with qualified P0 #1257
+      - name: Reconcile exact #279 with qualified P0 #1279
         shell: bash
         run: |
           set -euo pipefail
@@ -2265,11 +2265,11 @@ jobs:
           candidate="$RUNNER_TEMP/p0-motion-old"
           out="$RUNNER_TEMP/p0-motion-compose"
           old=c31b4d391cc4d2b9cca9ab3f8e236bed805716d9
-          p0=e5e29aea1463c08d9a427de972266f0d5ddc72eb
+          p0=17c8c7861ad4a5b25f2d85dd89a6255a6828f637
           tree=7a479e80d69dcdbb7bd979d6c8c9d8143d30a899
           mkdir -p "$out"
           git rev-parse HEAD > "$out/checkout-sha.txt"
-          sha256sum tools/task0032/{current-p0-reconcile.py,p0_slot_resolution.py} > "$out/tool-sha256.txt"
+          sha256sum tools/task0032/{current-p0-reconcile.py,p0_slot_resolution.py,p0_test_resolution.py} > "$out/tool-sha256.txt"
           echo "23fe62bb141770316627a09dd02597a29bce2740815393c76764f43c1ab91289  $input/z-single-slot.diff" | sha256sum -c
           git fetch --no-tags --depth=1 origin "$old" "$p0"
           git worktree add --detach "$candidate" "$old"
@@ -2280,7 +2280,7 @@ jobs:
           python3 tools/task0032/current-p0-reconcile.py --source "$source" --old-candidate "$candidate" --old-tree "$tree" --p0 "$p0" --out "$out" --resolve-reviewed-slots --migrate-tests
           git -C "$source" add Repetier tests
           git -C "$source" diff --cached --check
-          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Forward compose qualified Task0032 #279 with P0 #1257"
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Forward compose qualified Task0032 #279 with P0 #1279"
           git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/p0-motion-combined.diff"
