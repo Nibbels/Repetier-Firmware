@@ -25,6 +25,14 @@ static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
 // Q10-scaled period fits the signed Timer1 return/storage contract.
 static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
               "scaled legacy period fits timer return type");
+// All nonzero pressure scales are bounded at their sole publisher.
+// The unscaled period is at least minimumStepIntervalTicks. Therefore
+// the packed interval is positive and the group count fits fast8_t.
+constexpr uint16_t minimumScaledPeriodTicks =
+    uint32_t(StepExecutor::minimumStepIntervalTicks) * DigitCompensation::minimumIntervalScale / 1024;
+static_assert(minimumScaledPeriodTicks == 250, "requalify packing bound");
+static_assert((MAX_STEP_PACKING_MIN_INTERVAL + minimumScaledPeriodTicks - 1) /
+                  minimumScaledPeriodTicks <= 20, "maximum group of twenty");
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
@@ -34,8 +42,12 @@ uint16_t StepExecutor::queuedRate = 0;
 volatile uint16_t StepExecutor::packingInterval_ = STEP_PACKING_MIN_INTERVAL;
 
 void StepExecutor::setPackingInterval(uint16_t interval) {
+    // Both EEPROM validation and the UI already enforce these bounds.
+    // The publication owner also enforces them for any future caller.
+    const uint16_t bounded = interval < MIN_STEP_PACKING_MIN_INTERVAL ? MIN_STEP_PACKING_MIN_INTERVAL
+        : interval > MAX_STEP_PACKING_MIN_INTERVAL ? MAX_STEP_PACKING_MIN_INTERVAL : interval;
     InterruptProtectedBlock lock;
-    packingInterval_ = interval;
+    packingInterval_ = bounded;
 }
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 
