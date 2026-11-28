@@ -48,8 +48,7 @@ void Printer::latchOutputInhibit(bool thermalFault) {
         extrusionOutput.inhibit(ExtrusionOutput::Inhibit::SafetyLock);
         // Revoke every physical heater output before releasing the safety lock.
         // Target and controller cleanup below may run with interrupts enabled.
-        for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; ++controller)
-            HAL::setHeaterDuty(tempController[controller]->pwmIndex, 0);
+        HAL::revokeAllHeaters();
     }
     stopAllHeaters();
 }

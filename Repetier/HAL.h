@@ -516,6 +516,7 @@ public:
         bool consume(uint8_t channel);
     };
     static void setHeaterDuty(uint8_t channel, uint8_t duty, HeaterSample* sample = nullptr);
+    static void revokeAllHeaters(); // atomic physical revocation, no grant path
     static bool heaterLeaseFault();
     static void setBoardFan(bool enabled);
     static uint8_t partFanSpeed();

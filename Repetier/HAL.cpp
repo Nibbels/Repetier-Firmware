@@ -1129,38 +1129,12 @@ void HAL::resetPwmOutputs() {
 }
 
 uint8_t HAL::outputDuty(uint8_t channel) { return requestedDuty[channel]; }
-void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
-    , HeaterSample* sample
-) {
-    if (channel > NUM_EXTRUDER)
-        return;
+// Valid heater channel, IRQs masked by caller. Preserve the lease check
+// even on zero duty: an expired peer must still latch the global fault.
+static void revokeHeaterLocked(uint8_t channel) {
     const uint8_t compareBit=leaseMask(channel);
     const uint8_t grantBit=compareBit >> OCIE3A;
-    InterruptProtectedBlock lock;
-    const bool allowed=checkHeaterLeases();
-    if (duty) {
-        // No positive grant after the progress clock has expired, even if
-        // an old heater deadline still happens to be live.
-        if(!watchdogActive || !watchdogProgressLive()) { failHeaterLease(); return; }
-        if (!allowed || Printer::heatingInhibited()) return;
-        // No new grant from a diagnostic read, expired or consumed reservation.
-        // Existing power can only survive until its previous deadline.
-        if(!sample || !sample->consume(channel)) return;
-        const bool active=requestedDuty[channel]!=0;
-        const uint16_t now=TCNT3;
-        if(active && !leaseLive(channel,now)) { failHeaterLease(); return; }
-        writeLeaseDeadline(channel,uint16_t(now+heaterLeaseDuration));
-        // W1C only while previously inactive.
-        if(!active) TIFR3=compareBit;
-        if(!leaseLive(channel,TCNT3)) { failHeaterLease(); return; }
-        // Retain interruption evidence before publishing any positive duty.
-        // This is diagnostic redundancy, not the sole reset protection.
-        heaterResetCookie=heaterLiveCookie;
-        heaterGrantProgress |= grantBit;
-        requestedDuty[channel]=duty;
-        TIMSK3 |= compareBit;
-        return;
-    }
+    checkHeaterLeases();
     // A pending decision made before this revoke cannot rearm the heater.
     if(heaterSampleState[channel]&SampleMatch)
         heaterSampleState[channel] &= uint8_t(~SampleFresh);
@@ -1180,6 +1154,53 @@ void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
 #endif
         case NUM_EXTRUDER: WRITE(HEATED_BED_HEATER_PIN, LOW); break;
     }
+}
+
+void HAL::revokeAllHeaters() {
+    InterruptProtectedBlock lock;
+    // The fitted physical outputs are fixed, independent of controller
+    // pointers. Retain the expiry check before each channel cancellation.
+    revokeHeaterLocked(0);
+    revokeHeaterLocked(1);
+#if NUM_EXTRUDER > 1
+    revokeHeaterLocked(2);
+#endif
+}
+
+void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
+    , HeaterSample* sample
+) {
+    if (channel > NUM_EXTRUDER)
+        return;
+    if (!duty) {
+        InterruptProtectedBlock lock;
+        revokeHeaterLocked(channel);
+        return;
+    }
+    const uint8_t compareBit=leaseMask(channel);
+    const uint8_t grantBit=compareBit >> OCIE3A;
+    InterruptProtectedBlock lock;
+    const bool allowed=checkHeaterLeases();
+    // No positive grant after the progress clock has expired, even if
+    // an old heater deadline still happens to be live.
+    if(!watchdogActive || !watchdogProgressLive()) { failHeaterLease(); return; }
+    if (!allowed || Printer::heatingInhibited()) return;
+    // No new grant from a diagnostic read, expired or consumed reservation.
+    // Existing power can only survive until its previous deadline.
+    if(!sample || !sample->consume(channel)) return;
+    const bool active=requestedDuty[channel]!=0;
+    const uint16_t now=TCNT3;
+    if(active && !leaseLive(channel,now)) { failHeaterLease(); return; }
+    writeLeaseDeadline(channel,uint16_t(now+heaterLeaseDuration));
+    // W1C only while previously inactive.
+    if(!active) TIFR3=compareBit;
+    if(!leaseLive(channel,TCNT3)) { failHeaterLease(); return; }
+    // Retain interruption evidence before publishing any positive duty.
+    // This is diagnostic redundancy, not the sole reset protection.
+    heaterResetCookie=heaterLiveCookie;
+    heaterGrantProgress |= grantBit;
+    requestedDuty[channel]=duty;
+    TIMSK3 |= compareBit;
 }
 void HAL::setBoardFan(bool enabled) { requestedDuty[boardFanChannel] = enabled ? 255 : 0; }
 uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }

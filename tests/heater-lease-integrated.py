@@ -29,7 +29,7 @@ ticket=hal[start:hal.index("\nvoid HAL::analogStart(",start)]
 header=(root/"Repetier/HAL.h").read_text()
 start=header.index("    class HeaterSample {")
 ticket_decl=header[start:header.index("    static bool heaterLeaseFault();",start)]
-start=hal.index("void HAL::setHeaterDuty(")
+start=hal.index("static void revokeHeaterLocked(")
 setter=hal[start:hal.index("\nvoid HAL::setBoardFan",start)]
 reset=hal[hal.index("void HAL::resetHardware()"):hal.index("} // resetHardware")+1]
 start=hal.index("    if (pwm_count_heater == 0) {",hal.index("ISR(PWM_TIMER_VECTOR)"))
