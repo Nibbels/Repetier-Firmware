@@ -499,6 +499,26 @@ inline uint16_t periodIndex16(uint16_t divisor) {
 #endif
 }
 
+// AVR-GCC emits a counted loop for >> 3 at -Os. Six straight-line
+// single-cycle shifts are faster and have no cyclic CFG component.
+inline uint16_t periodIndex8(uint16_t divisor) {
+#if defined(__AVR__)
+    __asm__ volatile(
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value]"
+        : [value] "+r"(divisor)
+        :
+        : "cc");
+    return divisor;
+#else
+    return divisor >> 3;
+#endif
+}
+
 inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
     const uint8_t threshold = packed >> 12;
     uint16_t period = packed & 0x0fffU;
@@ -524,7 +544,7 @@ int32_t HAL::CPUDivU2(unsigned int divisor) {
     if (divisor >= 16384)
         return unpackPeriod(pgm_read_word(&high16Periods[periodIndex16(divisor) - 1024]), divisor & 15);
     if (divisor >= 12288)
-        return unpackPeriod(pgm_read_word(&high8Periods[(divisor >> 3) - 1536]), divisor & 7);
+        return unpackPeriod(pgm_read_word(&high8Periods[periodIndex8(divisor) - 1536]), divisor & 7);
     if (divisor >= 8192)
         return unpackPeriod(pgm_read_word(&high4Periods[(divisor >> 2) - 2048]), divisor & 3);
     if (divisor >= 512)
