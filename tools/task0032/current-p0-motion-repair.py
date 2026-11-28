@@ -60,6 +60,19 @@ def main():
     inject("    if(admitted)commandQueue.publish();",
            "    if(admitted){commandQueue.publish();researchAfterCommit();}")
     command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")''')
+    # Stage2 tests inspect the hardware TX ring themselves. The legacy
+    # wrappers intentionally drain TX into replies and must not be used here.
+    # Preserve the individual wire, pending-ACK and terminal assertions.
+    fixture=root/"tests/serial-protocol.cpp"
+    source=fixture.read_text()
+    start=source.index("void promotedQuarantine() {")
+    end=source.index("void numberedLines() {",start)
+    raw=source[start:end]
+    assert "void stageLoss(" in raw and "void replayDispatchHold(" in raw
+    assert raw.count("canonicalRead();")>5 and raw.count("canonicalLoop();")>5
+    raw=raw.replace("canonicalRead();","GCodeInput::readFromSerial();")
+    raw=raw.replace("canonicalLoop();","Commands::commandLoop();")
+    fixture.write_text(source[:start]+raw+source[end:])
     print("Forward composition repairs: terminal dispatch, actual queue capacity, prepared normal-direct profile, retired test anchor")
 
 
