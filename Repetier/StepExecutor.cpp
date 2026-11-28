@@ -878,8 +878,36 @@ long StepExecutor::performMove(PrintLine* move) {
 #else
         interval >>= 10;
 #endif
-        if (upperPeriod)
-            interval += (uint32_t(upperPeriod) * digitFlowScale) << 6;
+        if (upperPeriod) {
+            uint32_t upperProduct = uint32_t(upperPeriod) * digitFlowScale;
+#if defined(__AVR__)
+            // The product is at most (1600000 >> 16) * 65535,
+            // so shifting left by a byte cannot discard any live bit.
+            // Byte shift then two right shifts: 12 straight instructions
+            // instead of the compiler's six 32-bit shift iterations.
+            static_assert((uint64_t(F_CPU) / 10 >> 16) * UINT16_MAX <= 0xffffff,
+                          "upper Q10 product fits three bytes");
+            __asm__ volatile(
+                "mov %D[value],%C[value] \n\t"
+                "mov %C[value],%B[value] \n\t"
+                "mov %B[value],%A[value] \n\t"
+                "clr %A[value] \n\t"
+                "lsr %D[value] \n\t"
+                "ror %C[value] \n\t"
+                "ror %B[value] \n\t"
+                "ror %A[value] \n\t"
+                "lsr %D[value] \n\t"
+                "ror %C[value] \n\t"
+                "ror %B[value] \n\t"
+                "ror %A[value]"
+                : [value] "+r"(upperProduct)
+                :
+                : "cc");
+#else
+            upperProduct <<= 6;
+#endif
+            interval += upperProduct;
+        }
     }
 
     // Packing keeps the legacy threshold and pulse count. The configured
