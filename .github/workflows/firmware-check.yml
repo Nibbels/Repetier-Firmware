@@ -26,6 +26,7 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install arduino:avr@1.8.6
       - name: Verify merge candidate
+        id: build
         run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/firmware-evidence"
       - name: Install linked-audit dependency
         run: |
@@ -39,6 +40,7 @@ jobs:
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" --linked > "$RUNNER_TEMP/firmware-evidence/a73-linked.json"
       - name: Linked production motion and transport replays on the same four images
+        if: always() && steps.build.outcome == 'success'
         run: |
           set -euo pipefail
           export PYTHONDONTWRITEBYTECODE=1
