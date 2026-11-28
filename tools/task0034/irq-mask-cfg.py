@@ -25,6 +25,7 @@ SKIP = ("sbrc", "sbrs", "sbic", "sbis", "cpse")
 
 
 from system_register_sites import register_site
+from pwm_event_cost import event_costs
 
 
 def target(arg):
@@ -394,6 +395,8 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                       "admissionBoundaries":admission_boundaries}
         if v == 17:
             results[v]["selfMask"] = timer1_exclusion(g, root, ins)
+        if v == 22 and constant_pwm and not timer3_wrap:
+            results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
     return results
 
 
