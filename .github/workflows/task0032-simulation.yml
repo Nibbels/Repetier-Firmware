@@ -2558,8 +2558,10 @@ jobs:
             git checkout --ours .github/workflows/task0032-simulation.yml
             git add .github/workflows/task0032-simulation.yml
           fi
-          # Check new changes relative to the already accepted target, not historical whitespace imported by the merge.
-          git diff --cached --check "$target"
+          # This merge selects existing blobs only. Historical whitespace on both parents is not a new edit.
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --exit-code "$target" -- Repetier tests tools/task0034 .github/workflows/firmware-check.yml
+          git diff --cached --exit-code "$EXPECTED_HEAD" -- .github/workflows/task0032-simulation.yml coordination/tasks/Task0032.md
           git commit -m "Task0032: refresh production branch on released P0 d1b19b58"
           git diff --exit-code "$target" HEAD -- Repetier tests tools/task0034 .github/workflows/firmware-check.yml
           git rev-parse HEAD > "$out/refreshed-sha.txt"
