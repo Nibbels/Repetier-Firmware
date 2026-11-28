@@ -2304,3 +2304,77 @@ jobs:
           path: ${{ runner.temp }}/p0-motion-compose
           retention-days: 7
           if-no-files-found: error
+
+  current-period-owner:
+    if: github.head_ref == 'task/Task0032-resend-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: task0032-z-single-slot-53dc88803dbb926ed92740d1df9c9dd1a4d14095
+          run-id: 46178315681
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/period-owner-input
+      - name: Prepare separate nominal period owners
+        shell: bash
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/period-owner-input"
+          source="$RUNNER_TEMP/period-owner-source"
+          out="$RUNNER_TEMP/period-owner"
+          p0=c31b4d391cc4d2b9cca9ab3f8e236bed805716d9
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/checkout-sha.txt"
+          sha256sum tools/task0032/{current-period-owner.py,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-queue-pack-linked.py,current-direct-energy-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
+          test "$(cat "$input/local-candidate-sha.txt")" = 8e81e25e314a708d3e6563dc3cac50f981a2e9d0
+          echo "23fe62bb141770316627a09dd02597a29bce2740815393c76764f43c1ab91289  $input/z-single-slot.diff" | sha256sum -c
+          git fetch --no-tags --depth=1 origin "$p0"
+          git worktree add --detach "$source" "$p0"
+          git -C "$source" apply --index "$input/z-single-slot.diff"
+          test "$(git -C "$source" write-tree)" = 7a479e80d69dcdbb7bd979d6c8c9d8143d30a899
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct qualified #279 Z single-slot candidate"
+          python3 tools/task0032/current-period-owner.py --root "$source" | tee "$out/prepare.log"
+          python3 tools/task0032/current-direct-energy-replay.py --source "$source/Repetier" --candidate "$source/Repetier" --out "$out/replay" | tee "$out/replay.log"
+          git -C "$source" add Repetier tests/task0027-packing.py tests/task0034-direct-enable.py tests/task0034-guarded-drive.cpp tests/task0034-guarded-drive.py
+          git -C "$source" diff --cached --check
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Separate queue and guarded direct periods"
+          git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
+          git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
+          git -C "$source" diff --binary "$p0" HEAD > "$out/period-owner.diff"
+          (cd "$out"; sha256sum period-owner.diff > period-owner.diff.sha256)
+      - uses: arduino/setup-arduino-cli@v2.1.0
+      - name: Canonical host and four AVR recovery links
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/period-owner"
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libsimavr-dev libelf-dev
+          cd "$RUNNER_TEMP/period-owner-source"
+          python3 tools/task0003-baseline.py "$out/candidate-evidence" | tee "$out/canonical.log"
+      - name: Verify actual Z spacing, direct ramp and UART on all linked images
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/period-owner"
+          python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
+          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
+          python3 tools/task0032/current-z-elapsed-cmp-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-cmp.json" | tee "$out/linked-cmp.log"
+          python3 tools/task0032/current-z-compare-linked.py --z-single --evidence "$out/candidate-evidence" --out "$out/linked-z-chain.json" | tee "$out/linked-z-chain.log"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: task0032-period-owner-${{ github.sha }}
+          path: ${{ runner.temp }}/period-owner
+          retention-days: 7
+          if-no-files-found: error
+
+
