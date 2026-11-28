@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22.23.0'
       - name: Run task-private self-tests and reproduce evidence
@@ -71,7 +71,7 @@ jobs:
           for test in queue-estimate governor-preview rx-blackout-model rx-service-window; do
             node "tools/task0032/$test.cjs" > "$out/$test.json"
           done
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Measure isolated actual AVR parser and ACK cycles
@@ -99,7 +99,7 @@ jobs:
           git show "$planner:research/task0032-planner-queue/REPORT.md" > "$out/planner-report.md"
           node tools/task0032/measured-cost-sweep.cjs "$out/transport-contract-input.json" "$out/planner-report.md" "$out/parser-avr/parser-results.json" > "$out/measured-cost-sweep.json"
           node -e 'const r=require(process.argv[1]); console.log(JSON.stringify({plannerCosts:r.plannerCosts,receiverCosts:r.receiverCosts,cases:r.rows.length,summary:Object.keys(r.plannerCosts).map(k=>{const a=r.rows.filter(x=>x.plannerCase===k&&x.frameWindow===32);return {case:k,n:a.length,localCpuFeasible:a.filter(x=>x.localCpuFeasible).length,zeroGaps:a.filter(x=>x.gaps===0).length}})},null,2))' "$out/measured-cost-sweep.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-simulation-${{ github.sha }}
@@ -111,8 +111,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22.23.0'
       - name: Validate immutable archived cost evidence and shared model
@@ -128,7 +128,7 @@ jobs:
           node tools/task0032/linked-cost-sweep.cjs > "$out/linked-cost-sweep.json"
           node -e 'const r=require(process.argv[1]); console.log(JSON.stringify({cases:r.rows.length,summary:r.summary},null,2))' "$out/linked-cost-sweep.json"
           sha256sum tools/task0032/*.cjs > "$out/source-sha256.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: task0032-linked-costs-${{ github.sha }}
           path: ${{ runner.temp }}/task0032-linked-costs
@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay small deltas against exact P0 snapshot
         shell: bash
         run: |
@@ -153,7 +153,7 @@ jobs:
           git rev-parse HEAD > "$out/checkout-sha.txt"
           sha256sum tools/task0032/{small-cleanup-preflight,integer-sqrt-preflight,fixed-uart-init,fixed-queue-capacity,parser-avr-bench,parser-wire-replay}.py > "$out/source-sha256.txt"
           python3 tools/task0032/small-cleanup-preflight.py --source "$RUNNER_TEMP/task0032-p0" --out "$out" | tee "$out/preflight.log"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Check corrected integer sqrt with actual AVR assembly
@@ -186,7 +186,7 @@ jobs:
           # verification. No change to the actual standard workflow.
           cd "$candidate"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" | tee "$out/canonical-preflight.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-p0-preflight-${{ github.sha }}
@@ -200,7 +200,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay bounded LCD byte service and exhaustive dirty masks
         shell: bash
         run: |
@@ -213,7 +213,7 @@ jobs:
           "$out/replay" | tee "$out/replay.log"
           c++ -std=c++11 -O1 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/lcd-byte-service.cpp -o "$out/ubsan"
           "$out/ubsan" | tee "$out/ubsan.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-lcd-service-${{ github.sha }}
@@ -227,7 +227,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Compare exact UI byte traces on pinned P0 source
         shell: bash
         run: |
@@ -240,7 +240,7 @@ jobs:
           git rev-parse HEAD > "$out/checkout-sha.txt"
           sha256sum tools/task0032/lcd-row-stream-preflight.py > "$out/source-sha256.txt"
           python3 tools/task0032/lcd-row-stream-preflight.py --source "$RUNNER_TEMP/task0032-lcd-p0" --out "$out"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Verify the independent row-stream candidate with the pinned P0 canonical harness
@@ -259,7 +259,7 @@ jobs:
           git -C "$candidate" rev-parse HEAD > "$out/local-candidate-sha.txt"
           cd "$candidate"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate | tee "$out/canonical-preflight.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-lcd-row-${{ github.sha }}
@@ -273,7 +273,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay single-frame dirty transport
         shell: bash
         run: |
@@ -306,7 +306,7 @@ jobs:
           python3 tools/task0032/lcd-emergency-integration.py --source "$candidate" 2>&1 | tee "$out/emergency-integration.log"
           git -C "$candidate" -c user.name="Task0032 isolated preflight" -c user.email="preflight@invalid.example" commit -m "Disposable integrated LCD counterfactual"
           git -C "$candidate" rev-parse HEAD > "$out/local-candidate-sha.txt"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Run existing canonical four-board recovery harness
@@ -327,7 +327,7 @@ jobs:
           git worktree add --detach "$base" 9072d65121bc2086522ea6b837ca3804ec80faa5
           (cd "$base" && python3 tools/task0003-baseline.py "$out/baseline-evidence" --avr-only --p0-candidate) | tee "$out/baseline.log"
           python3 tools/task0032/lcd-resource-delta.py "$out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-lcd-integrated-${{ github.sha }}
@@ -341,8 +341,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/checkout@v7.0.1
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Compare exact AVR-libc integer semantics and serial replays
@@ -375,7 +375,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable decimal parser candidate"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-decimal32-${{ github.sha }}
@@ -389,7 +389,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Compose qualified small changes against current exact P0 snapshot
         shell: bash
         run: |
@@ -402,7 +402,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$p0" 9072d65121bc2086522ea6b837ca3804ec80faa5 9345d9f52f9428be0f920e6777c1e50286c42d71
           git worktree add --detach "$RUNNER_TEMP/combined-core-p0" "$p0"
           python3 tools/task0032/combined-core-preflight.py --source "$RUNNER_TEMP/combined-core-p0" --out "$out" | tee "$out/replay.log"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Canonical recovery builds for disposable combined candidate
@@ -421,7 +421,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable combined print core candidate"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-combined-core-${{ github.sha }}
@@ -435,7 +435,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay actual P0 USART with bounded resend candidate
         shell: bash
         run: |
@@ -459,7 +459,7 @@ jobs:
           python3 tools/task0032/resend-host-contract.py --out "$out/host-contract" | tee "$out/host-contract.log"
           sha256sum tools/task0032/tx-blocking-preflight.py >> "$out/source-sha256.txt"
           python3 tools/task0032/tx-blocking-preflight.py --source "$RUNNER_TEMP/resend-p0" --out "$out/blocking-tx" | tee "$out/blocking-tx.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-resend-ring-${{ github.sha }}
@@ -473,8 +473,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/checkout@v7.0.1
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Compare isolated exact-source ISR path costs
@@ -492,7 +492,7 @@ jobs:
           compiler="$HOME/.arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++"
           sha256sum tools/task0032/{resend-isr-preflight,resend-ring-preflight,loss-gate-replay}.py tools/task0033/isr-candidates.py > "$out/source-sha256.txt"
           python3 tools/task0032/resend-isr-preflight.py --source "$RUNNER_TEMP/resend-isr-p0" --compiler "$compiler" --out "$out" | tee "$out/replay.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-resend-isr-${{ github.sha }}
@@ -506,7 +506,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay pinned P0 terminal transition and shared cleanup
         shell: bash
         run: |
@@ -523,7 +523,7 @@ jobs:
           python3 tools/task0032/transport-terminal-dispatch.py --source "$RUNNER_TEMP/transport-terminal-p0" --out "$out/dispatch" | tee "$out/dispatch.log"
           sha256sum tools/task0032/{transport-terminal-trigger,tx-blocking-preflight}.py >> "$out/source-sha256.txt"
           python3 tools/task0032/transport-terminal-trigger.py --source "$RUNNER_TEMP/transport-terminal-p0" --out "$out/trigger" | tee "$out/trigger.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-transport-terminal-${{ github.sha }}
@@ -537,8 +537,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/checkout@v7.0.1
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Materialize and link disposable terminal-only candidate
@@ -561,7 +561,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable terminal-only candidate"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate --avr-only | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-terminal-link-${{ github.sha }}
@@ -575,7 +575,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Apply exact archived small-core transformations without replacing P0 Drive
         shell: bash
         run: |
@@ -588,7 +588,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/current-core-p0" "$p0"
           sha256sum tools/task0032/{current-core-preflight,combined-core-preflight,small-cleanup-preflight,fixed-uart-init,fixed-queue-capacity,decimal32-preflight,parser-avr-bench,parser-wire-replay}.py tools/task0032/decimal32-candidate.h > "$out/source-sha256.txt"
           python3 tools/task0032/current-core-preflight.py --source "$RUNNER_TEMP/current-core-p0" --out "$out" | tee "$out/replay.log"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Run existing canonical full host and four-board recovery checks
@@ -607,7 +607,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable small core on central Drive candidate"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-core-${{ github.sha }}
@@ -621,7 +621,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay exact guarded Drive startup with nonblocking motor readiness
         shell: bash
         run: |
@@ -635,7 +635,7 @@ jobs:
           sha256sum tools/task0032/current-drive-wake*.py research/task0032-step-output/motor-wake.h > "$out/source-sha256.txt"
           python3 tools/task0032/current-drive-wake-replay.py --source "$RUNNER_TEMP/current-wake-p0" --out "$out" | tee "$out/replay.log"
           python3 tools/task0032/current-drive-wake.py --source "$RUNNER_TEMP/current-wake-p0" --out "$out"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
       - name: Link current wake candidate with existing canonical recovery builder
@@ -652,7 +652,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Disposable nonblocking Drive motor wake"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --p0-candidate --avr-only | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-wake-${{ github.sha }}
@@ -667,12 +667,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-core-${{ github.sha }}
           path: ${{ runner.temp }}/core-input
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-wake-${{ github.sha }}
           path: ${{ runner.temp }}/wake-input
@@ -688,7 +688,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/current-combined-p0" "$p0"
           sha256sum tools/task0032/current-drive-combined.py > "$out/source-sha256.txt"
           python3 tools/task0032/current-drive-combined.py --source "$RUNNER_TEMP/current-combined-p0" --core "$RUNNER_TEMP/core-input/candidate.diff" --wake "$RUNNER_TEMP/wake-input/wake.diff" --out "$out"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Requalify combined actual source with all canonical replays and four AVR recovery images
         shell: bash
         run: |
@@ -703,7 +703,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Disposable combined current Drive core and wake"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-combined-${{ github.sha }}
@@ -718,8 +718,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-combined-${{ github.sha }}
           path: ${{ runner.temp }}/combined-input
@@ -735,7 +735,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/current-transport-p0" "$p0"
           sha256sum tools/task0032/{current-transport-preflight,current-transport-receiver-replay,current-drive-combined,transport-terminal-preflight,transport-terminal-dispatch,transport-terminal-trigger,resend-ring-preflight,loss-gate-replay,tx-blocking-preflight}.py tools/task0032/resend-policy.h tools/task0033/loss-replay.py > "$out/source-sha256.txt"
           python3 tools/task0032/current-transport-preflight.py --source "$RUNNER_TEMP/current-transport-p0" --combined "$RUNNER_TEMP/combined-input/combined.diff" --out "$out" | tee "$out/replay.log"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Four recovery links of stage 1 only
         shell: bash
         run: |
@@ -750,7 +750,7 @@ jobs:
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Disposable combined Drive and terminal transport stage 1"
           git rev-parse HEAD > "$out/local-candidate-sha.txt"
           python3 tools/task0003-baseline.py "$out/candidate-evidence" --avr-only | tee "$out/canonical.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-transport-${{ github.sha }}
@@ -764,7 +764,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: python3 tools/task0032/current-resend-envelope.py
 
   current-resend-stage2:
@@ -773,12 +773,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-combined-${{ github.sha }}
           path: ${{ runner.temp }}/combined-input
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-transport-${{ github.sha }}
           path: ${{ runner.temp }}/terminal-input
@@ -796,7 +796,7 @@ jobs:
           python3 tools/task0032/current-resend-preflight.py --source "$RUNNER_TEMP/current-resend-p0" --combined "$RUNNER_TEMP/combined-input/combined.diff" --stage1 "$RUNNER_TEMP/terminal-input" --out "$out"
           python3 tools/task0032/current-resend-receiver-replay.py --source "$RUNNER_TEMP/current-resend-p0" --out "$out/receiver" | tee "$out/replay.log"
           python3 tools/task0032/current-resend-canonical-replay.py --source "$RUNNER_TEMP/current-resend-p0" --fixture "$out/receiver" --out "$out/canonical-serial" --install-fixtures | tee "$out/canonical-serial.log"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Run full canonical host and four recovery image checks with bounded receiver
         shell: bash
         run: |
@@ -820,7 +820,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/task0032-current-resend"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-resend-${{ github.sha }}
@@ -839,8 +839,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-combined-4e62ea72e6eebf6c264a0aca1c3276f8490a38bf
           run-id: 46154086451
@@ -869,7 +869,7 @@ jobs:
           tail -8 "$out/temperature-control-replay.log"
           sha256sum tools/task0032/current-stop-tail-replay.cpp >> "$out/source-sha256.txt"
           python3 tools/task0032/current-stop-tail-preflight.py --source "$RUNNER_TEMP/fast-resend-p0/Repetier" --out "$out/stop-tail" | tee "$out/stop-tail.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-resend-fast-${{ github.sha }}
@@ -886,8 +886,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-resend-${{ github.sha }}
           path: ${{ runner.temp }}/stop-tail-input
@@ -925,7 +925,7 @@ jobs:
           git -C "$source" diff --check
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable single-writer direct stop tail"
           git -C "$source" rev-parse HEAD > "$out/stop-tail-candidate-sha.txt"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links with stop-tail ownership
         shell: bash
         run: |
@@ -943,7 +943,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/task0032-current-stop-tail"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-stop-tail-${{ github.sha }}
@@ -961,8 +961,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-resend-29b9eb79434c5cfbf245e947373c9b5d38c2be48
           run-id: 46162946647
@@ -1007,7 +1007,7 @@ jobs:
           python3 "$source/tests/task0034-guarded-drive.py"
           git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -am "Disposable single-writer direct stop tail"
           git -C "$source" rev-parse HEAD > "$out/stop-tail-candidate-sha.txt"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links with stop-tail ownership
         shell: bash
         run: |
@@ -1028,7 +1028,7 @@ jobs:
       - name: Measure linked Timer1 stop publication and completed pulse ledgers
         run: |
           python3 tools/task0032/current-stop-tail-linked.py --prior-evidence "$RUNNER_TEMP/stop-tail-input/candidate-evidence" --evidence "$RUNNER_TEMP/task0032-current-stop-tail/candidate-evidence" --out "$RUNNER_TEMP/task0032-current-stop-tail/linked-stop-tail.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-current-stop-tail-${{ github.sha }}
@@ -1041,7 +1041,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: |
           set -euo pipefail
           for name in current-stop-brake-replay current-prepared-direct-replay; do
@@ -1057,8 +1057,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-resend-29b9eb79434c5cfbf245e947373c9b5d38c2be48
           run-id: 46162946647
@@ -1081,7 +1081,7 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/forward-old" write-tree)" = "$tree"
           git -C "$RUNNER_TEMP/forward-old" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct qualified old-pin UART"
           python3 tools/task0032/current-p0-reconcile.py --source "$RUNNER_TEMP/forward-p0" --old-candidate "$RUNNER_TEMP/forward-old" --old-tree "$tree" --p0 "$p0" --out "$out"
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Diagnostic four recovery links (not host or P0 gate)
         run: |
           set -euo pipefail
@@ -1093,7 +1093,7 @@ jobs:
           git add Repetier
           git -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Diagnostic forward UART composition"
           python3 tools/task0003-baseline.py "$RUNNER_TEMP/forward-evidence/avr" --avr-only
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-forward-reconcile-${{ github.sha }}
@@ -1111,14 +1111,14 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-resend-29b9eb79434c5cfbf245e947373c9b5d38c2be48
           run-id: 46162946647
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/energy-uart-input
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-current-stop-tail-916fda446f1abdcd9de7b92fa32e79b941427145
           run-id: 46164958583
@@ -1181,7 +1181,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/energy.diff"
           (cd "$out"; sha256sum energy.diff > energy.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1202,7 +1202,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/task0032-direct-energy"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-direct-energy-${{ github.sha }}
@@ -1219,8 +1219,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-direct-energy-aa0dbcfbe82843cbd40c355938a402359dabd796
           run-id: 46166854550
@@ -1236,7 +1236,7 @@ jobs:
           test "$(cat "$input/local-candidate-tree.txt")" = 659ce1fa2bbee26dcb6f0ffb03405383127deb4c
           test "$(cat "$input/local-candidate-sha.txt")" = fb643e0dadd2ead20619ead2d22daec51a4bada9
           python3 tools/task0032/current-direct-energy-linked.py --evidence "$input/candidate-evidence" --out "$out/linked-energy.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-direct-energy-measure-${{ github.sha }}
@@ -1252,8 +1252,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-direct-energy-aa0dbcfbe82843cbd40c355938a402359dabd796
           run-id: 46166854550
@@ -1280,7 +1280,7 @@ jobs:
               assert hashlib.sha256((out/name).read_bytes()).hexdigest()==digest,name
           PY
           python3 tools/task0032/current-z-owner.py --source "$RUNNER_TEMP/z-owner-source" --out "$out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-z-owner-reference-${{ github.sha }}
@@ -1297,8 +1297,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-direct-energy-aa0dbcfbe82843cbd40c355938a402359dabd796
           run-id: 46166854550
@@ -1331,7 +1331,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/fast-energy.diff"
           (cd "$out"; sha256sum fast-energy.diff > fast-energy.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1353,7 +1353,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/fast-energy"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-fast-energy-${{ github.sha }}
@@ -1371,8 +1371,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-fast-energy-0413e175148eb592a9b99b752017a1001fd4ea9f
           run-id: 46169622834
@@ -1392,7 +1392,7 @@ jobs:
           test "$(cat "$input/local-candidate-tree.txt")" = c8c6cd0df52986cc21c07241f37109b4758995c7
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --evidence "$input/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$input/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-fast-energy-measure-${{ github.sha }}
@@ -1409,8 +1409,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-fast-energy-0413e175148eb592a9b99b752017a1001fd4ea9f
           run-id: 46169622834
@@ -1452,7 +1452,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/energy-z.diff"
           (cd "$out"; sha256sum energy-z.diff > energy-z.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1470,7 +1470,7 @@ jobs:
           out="$RUNNER_TEMP/energy-z"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-energy-z-compose-${{ github.sha }}
@@ -1487,8 +1487,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-energy-z-compose-d131b30c416bc3a1fcd4bf6d355c09845fc23191
           run-id: 46170438722
@@ -1521,7 +1521,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/primary-anchor.diff"
           (cd "$out"; sha256sum primary-anchor.diff > primary-anchor.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1539,7 +1539,7 @@ jobs:
           out="$RUNNER_TEMP/primary-anchor"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-primary-anchor-${{ github.sha }}
@@ -1555,8 +1555,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-primary-anchor-7db57d62080558961320e161958d07b29b5f4c66
           run-id: 46171578435
@@ -1588,7 +1588,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/compact-printline.diff"
           (cd "$out"; sha256sum compact-printline.diff > compact-printline.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1606,7 +1606,7 @@ jobs:
           out="$RUNNER_TEMP/compact-printline"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-compact-printline-${{ github.sha }}
@@ -1622,8 +1622,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-compact-printline-4b1bc9848033ee5fd9fb82368736c0b3dcf5adfe
           run-id: 46172073412
@@ -1655,7 +1655,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/z-direction-barriers.diff"
           (cd "$out"; sha256sum z-direction-barriers.diff > z-direction-barriers.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1673,7 +1673,7 @@ jobs:
           out="$RUNNER_TEMP/z-direction-barriers"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-z-direction-barriers-${{ github.sha }}
@@ -1689,8 +1689,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-compact-printline-4b1bc9848033ee5fd9fb82368736c0b3dcf5adfe
           run-id: 46172073412
@@ -1722,7 +1722,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/prepared-plateau.diff"
           (cd "$out"; sha256sum prepared-plateau.diff > prepared-plateau.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1740,7 +1740,7 @@ jobs:
           out="$RUNNER_TEMP/prepared-plateau"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-prepared-plateau-${{ github.sha }}
@@ -1756,14 +1756,14 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-primary-anchor-7db57d62080558961320e161958d07b29b5f4c66
           run-id: 46171578435
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/planner-before
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-compact-printline-4b1bc9848033ee5fd9fb82368736c0b3dcf5adfe
           run-id: 46172073412
@@ -1779,7 +1779,7 @@ jobs:
           test "$(cat "$RUNNER_TEMP/planner-before/local-candidate-sha.txt")" = 629f21dc00dc40aa8ddb06c69fe91b24c3e08e4e
           test "$(cat "$RUNNER_TEMP/planner-after/local-candidate-sha.txt")" = f0870fb62d598c2508f482b544bad63cb7cd470f
           python3 tools/task0032/current-compact-planner-linked.py --baseline "$RUNNER_TEMP/planner-before/candidate-evidence" --compact "$RUNNER_TEMP/planner-after/candidate-evidence" --out "$out/linked-planner.json" | tee "$out/linked-planner.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-compact-planner-cost-${{ github.sha }}
@@ -1795,8 +1795,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-z-direction-barriers-6a907123aefeab0f71405f5321a3fba9ff111379
           run-id: 46172742678
@@ -1828,7 +1828,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/z-plateau-combined.diff"
           (cd "$out"; sha256sum z-plateau-combined.diff > z-plateau-combined.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -1846,7 +1846,7 @@ jobs:
           out="$RUNNER_TEMP/z-plateau-combined"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-z-plateau-combined-${{ github.sha }}
@@ -1862,8 +1862,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-compact-printline-4b1bc9848033ee5fd9fb82368736c0b3dcf5adfe
           run-id: 46172073412
@@ -1880,7 +1880,7 @@ jobs:
           sha256sum tools/task0032/current-queue-pack-linked.py tools/task0032/current-direct-energy-linked.py research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
           test "$(cat "$input/local-candidate-sha.txt")" = f0870fb62d598c2508f482b544bad63cb7cd470f
           python3 tools/task0032/current-queue-pack-linked.py --evidence "$input/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-queue-pack-cost-${{ github.sha }}
@@ -1896,8 +1896,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-z-plateau-combined-b9967118620356f4f8e9648b60225fc9a2692462
           run-id: 46173302272
@@ -1916,7 +1916,7 @@ jobs:
           test "$(cat "$input/local-candidate-tree.txt")" = 7c1f398bb77c156f91cfd688c04e434cd3aa2ad0
           echo "ce1a650a49f9e8db7a8bc58edbacb4866623900bc2aa403a51f202fe075977c3  $input/z-plateau-combined.diff" | sha256sum -c
           python3 tools/task0032/current-queue-pack-linked.py --extended --evidence "$input/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-combined-queue-pack-cost-${{ github.sha }}
@@ -1929,7 +1929,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Replay CTC phase accounting against independent elapsed time
         shell: bash
         run: |
@@ -1940,7 +1940,7 @@ jobs:
           sha256sum tools/task0032/compare-phase-clock{.h,-replay.cpp} > "$out/tool-sha256.txt"
           g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/compare-phase-clock-replay.cpp -o "$out/replay"
           "$out/replay" | tee "$out/replay.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-compare-phase-clock-${{ github.sha }}
@@ -1956,8 +1956,8 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: task0032-z-plateau-combined-b9967118620356f4f8e9648b60225fc9a2692462
           run-id: 46173302272
@@ -1990,7 +1990,7 @@ jobs:
           git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
           git -C "$source" diff --binary "$p0" HEAD > "$out/z-compare-admission.diff"
           (cd "$out"; sha256sum z-compare-admission.diff > z-compare-admission.diff.sha256)
-      - uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2.1.0
       - name: Canonical host and four AVR recovery links
         shell: bash
         run: |
@@ -2011,7 +2011,7 @@ jobs:
           python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
           python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
           python3 tools/task0032/current-z-compare-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-z-chain.json" | tee "$out/linked-z-chain.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: task0032-z-compare-admission-${{ github.sha }}
