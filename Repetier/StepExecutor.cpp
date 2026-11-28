@@ -21,6 +21,10 @@
 
 static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
               "StepErrors initialization requires the established axis order");
+// CPUDivU2 clamps the legacy divisor to at least ten. The complete
+// Q10-scaled period fits the signed Timer1 return/storage contract.
+static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
+              "scaled legacy period fits timer return type");
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
@@ -852,8 +856,6 @@ long StepExecutor::performMove(PrintLine* move) {
         // wraparound at slow feedrates without a hot-path 64-bit multiply.
         const uint16_t upperPeriod = uint16_t(period >> 16);
         interval = uint32_t(uint16_t(period)) * digitFlowScale;
-        static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
-                      "scaled legacy period fits timer return type");
 #if defined(__AVR__)
         // AVR-GCC -Os emits ten iterations of a 32-bit shift.
         // Discard the low byte, then shift the remaining 24 bits twice.
