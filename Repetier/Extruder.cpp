@@ -84,10 +84,14 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     if (Printer::isAxisHomed(Y_AXIS))
         dy = (extruder[extruderId].offsetMM[Y_AXIS] - current->offsetMM[Y_AXIS]) * Printer::stepsPerMm(Y_AXIS);
 
+    // The requested tool index was checked above. Compute its fixed
+    // motor channel before the coherent pointer/inhibit publication.
+    static_assert(NUM_EXTRUDER == 2, "fitted extruder channels");
+    const uint8_t wakeChannel = extruderId == 0 ? 8U : 16U;
     {
         InterruptProtectedBlock lock;
         current = &extruder[extruderId];
-        if (!motorWake.readyFor(uint8_t(8U << current->id)))
+        if (!motorWake.readyFor(wakeChannel))
             Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::extrusionOutput.resetDirection();
     }
