@@ -847,7 +847,28 @@ long StepExecutor::performMove(PrintLine* move) {
     const uint16_t digitFlowScale = Printer::digitCompensation.intervalScale();
     if (digitFlowScale && forQueue && move->primaryAxis <= Y_AXIS) {
         interval *= digitFlowScale; // 1024 == 100%
+#if defined(__AVR__)
+        // AVR-GCC -Os emits ten iterations of a 32-bit shift.
+        // Discard the low byte, then shift the remaining 24 bits twice.
+        // Exactly the original unsigned 32-bit product >> 10.
+        static_assert(sizeof(interval) == 4, "AVR interval width");
+        __asm__ volatile(
+            "mov %A[value],%B[value] \n\t"
+            "mov %B[value],%C[value] \n\t"
+            "mov %C[value],%D[value] \n\t"
+            "clr %D[value] \n\t"
+            "lsr %C[value] \n\t"
+            "ror %B[value] \n\t"
+            "ror %A[value] \n\t"
+            "lsr %C[value] \n\t"
+            "ror %B[value] \n\t"
+            "ror %A[value]"
+            : [value] "+r"(interval)
+            :
+            : "cc");
+#else
         interval >>= 10;
+#endif
     }
 
     // Packing keeps the legacy threshold and pulse count. The configured
