@@ -8,6 +8,7 @@ import argparse
 import importlib.util
 import itertools
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -30,6 +31,14 @@ def main():
         result["metadata"]=meta
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
+            # Locate the explicit completed-slot admission NOP. The
+            # source annotation locates it; actual traces must confirm
+            # opcode, SEI predecessor, count, and self exclusion.
+            listing=(a.evidence/board/"disassembly.txt").read_text()
+            markers={int(pc,16) for pc in re.findall(
+                r'independent of LTO\.\s*\n\s*HAL::allowInterrupts\(\);\s*\n\s*asm volatile\("nop" ::: "memory"\);\s*\n\s*([0-9a-f]+):[^\n]*\bnop\b',listing)}
+            assert len(markers)==2,(board,markers)
+            assert all(img.code[pc][1]=="nop" and img.code[pc-2][1]=="sei" for pc in markers)
             rows=[]
             for name,delta,rates in (
                 ("X",(100,0,0,0),(5000,10000,15238)),
@@ -113,6 +122,20 @@ def main():
                         pending=c.symget("Printer::extrusionOutput",2,0,signed=True)
                         lead=c.symget("Printer::extrusionOutput",2,2,signed=True)
                         assert pending-lead==sign*(nominal_expected[3]+extra),(board,name,phase,n,pending,lead)
+                    # Charge actual execution from entry through the first
+                    # slot, each additional complete slot, and the tail.
+                    # If a pack truncates, the failed admission work is
+                    # charged to its tail, not counted as a delivered slot.
+                    slot_ends=[]
+                    for i,(t,pc,I,ocie,sp,depth) in enumerate(c.timeline):
+                        if pc in markers:
+                            assert I and not ocie and i>0 and c.timeline[i-1][1]==pc-2
+                            slot_ends.append(t+1) # one-cycle NOP
+                    assert len(slot_ends)==done,(board,name,n,done,slot_ends)
+                    first=slot_ends[0]
+                    subsequent=[b-a for a,b in zip(slot_ends,slot_ends[1:])]
+                    tail=c.cy-slot_ends[-1]
+                    assert first+sum(subsequent)+tail==c.cy and tail>=0
                     windows=el.sl.lt.windows(c.timeline,c.cy)
                     rows.append(dict(move=name,delta=delta,rate=rate,pack=n,completed=done,advance=advance,
                         phase=phase,negative=negative,ecmp_ratio=ratio,zcor_target=zcor,
@@ -120,6 +143,7 @@ def main():
                         z_applied_delta=zapplied,advance_pending=c.symget("Printer::extrusionOutput",2,0,signed=True),
                         advance_lead=c.symget("Printer::extrusionOutput",2,2,signed=True),
                         cycles=c.cy,stack=0x21ff-c.minsp,
+                        firstCompletedSlotCycles=first,additionalCompletedSlotCycles=subsequent,groupTailCycles=tail,
                         mask=max((b-a for a,b in windows),default=0),
                         next_top=c.get(0x88,2),next_pack=c.symget("StepExecutor::stepsPerTimerCall"),
                         counts=counts,min_high=min_high,min_low=min_low,min_gap=min_gap,
