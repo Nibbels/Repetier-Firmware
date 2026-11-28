@@ -49,6 +49,7 @@ def measure(mod, el, img, negative, cmp_deadline=False):
         nonlocal epoch, applied, calls, pulses, max_cycles, max_mask, service_only
         nonlocal last_dir, last_rise, last_fall, direction, next_level, last_cmp_direction
         top=c.get(0x88,2)
+        original_top=top
         nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         old_relax=c.symget("Printer::extrusionOutput",1,4)
         c.cy=5;c.sreg=0;c.mem[0x6f]=2;c.timer_live=True
@@ -69,7 +70,22 @@ def measure(mod, el, img, negative, cmp_deadline=False):
                 assert t<top+1
                 top=(high_byte<<8)|value
                 assert t<=top
-        assert top==c.get(0x88,2) and c.cy<top+1
+        # Fail closed with the exact executed tail and register writes.
+        # The archived CPU does not synthesize CTC flags; a match during
+        # this invocation is outside its isolated chronology contract.
+        if top!=c.get(0x88,2) or c.cy>=top+1:
+            last_write=max(t for t,a,v in c.timer_writes if a==0x88)
+            witness={"board":img.board,"negative":negative,"call":calls,
+                "target":target,"applied":applied,"pending":pending,
+                "epoch":epoch,"entry_top":original_top,"entry_remainder":nominal_wait,
+                "expected_top":top,"register_top":c.get(0x88,2),
+                "return_cycle":c.cy,"new_remainder":c.symget("stepperWait",4) if cmp_deadline else None,
+                "writes":c.timer_writes,"edges":c.edges,
+                "tail":[(t,hex(pc),img.labels.get(pc,""),str(img.code.get(pc)),i,ocie,sp,depth)
+                    for t,pc,i,ocie,sp,depth in c.timeline if t>=last_write-32]}
+            print("CMP chronology witness "+json.dumps(witness),flush=True)
+            assert top==c.get(0x88,2),("OCR1A register mismatch",witness)
+            assert c.cy<top+1,("CTC before vector return",witness)
         max_cycles=max(max_cycles,c.cy)
         max_mask=max(max_mask,max((b-a for a,b in el.sl.lt.windows(c.timeline,c.cy)),default=0))
         states=[s for pin,s,t in c.edges if pin=="Z"]
