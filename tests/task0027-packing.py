@@ -27,7 +27,7 @@ harness = r"""
 #include <cassert>
 #define MAX_STEP_PACKING_MIN_INTERVAL 5000
 
-static uint32_t pack(uint32_t interval, uint16_t packingInterval_, uint8_t& stepsPerTimerCall, bool guarded = false, bool zPrimary = false) {
+static uint32_t pack(uint32_t interval, uint16_t packingInterval_, uint8_t& stepsPerTimerCall, bool guarded = false, bool zPrimary = false, bool forQueue = true) {
 """ + block + r"""
     return interval;
 }
@@ -55,6 +55,11 @@ int main() {
             assert(pack(single, threshold, pulses, false, true) == single && pulses == 1);
             ++count;
         }
+    }
+    // Direct slot may not change the suspended queue's grouping.
+    for (uint32_t single=40;single<=5001;++single) {
+        uint8_t group=7;
+        assert(pack(single,3300,group,true,false,false)==single && group==7);
     }
     std::printf("Packing: %lu exact group/interval comparisons passed\n", count);
 }

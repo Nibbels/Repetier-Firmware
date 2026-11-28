@@ -55,7 +55,7 @@ struct StepExecutor {
     static Error stepErrors[1];
     static Clock stepClocks[1];
     static float nominalFeedrate_;
-    static uint32_t stepIntervalTicks;
+    static uint32_t stepIntervalTicks, guardedIntervalTicks;
     static uint8_t stepsPerTimerCall;
     static constexpr uint16_t minimumStepIntervalTicks=512;
     static bool enableSteppers(PrintLine& d) {
@@ -78,6 +78,7 @@ StepExecutor::Error StepExecutor::stepErrors[1];
 StepExecutor::Clock StepExecutor::stepClocks[1];
 float StepExecutor::nominalFeedrate_=0;
 uint32_t StepExecutor::stepIntervalTicks=10000;
+uint32_t StepExecutor::guardedIntervalTicks=10000;
 uint8_t StepExecutor::stepsPerTimerCall=4;
 ''' + body + r'''
 static void settle(int task) {
@@ -116,7 +117,9 @@ int main() {
         StepExecutor::stepsPerTimerCall=4;
         settle(DIRECT_PREPARED);
         assert(StepExecutor::performDirectMove()==long((16000000UL/42)/2));
-        assert(StepExecutor::stepsPerTimerCall==1 && !pulses && ticks==27);
+        assert(StepExecutor::stepsPerTimerCall==4 && !pulses && ticks==27);
+        assert(StepExecutor::stepIntervalTicks==10000);
+        assert(StepExecutor::guardedIntervalTicks==16000000UL/42);
         assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
     }
     PrintLine::direct.task=DIRECT_PREPARING;

@@ -17,6 +17,7 @@ with TemporaryDirectory(prefix="rfx-guarded-") as directory:
     build = Path(directory)
     (build / "guarded-firmware.inc").write_text(
         z.removeprefix('#include "Repetier.h"\n') + "\n" +
+        executor[executor.index("uint8_t StepExecutor::stepsPerInterrupt()"):executor.index("volatile int32_t StepExecutor::queuedPrimarySteps")] + "\n" +
         executor[executor.index("template <int8_t limitDirection>"):] + "\n" +
         motion[motion.index("void PrintLine::setAxisSteps("):motion.index("void PrintLine::setSegmentGeometry(")] + "\n" +
         motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\n" +

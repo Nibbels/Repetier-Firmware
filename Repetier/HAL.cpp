@@ -793,60 +793,43 @@ void HAL::stopWatchdog() {
 /** \brief Sets the timer 1 compare value to delay ticks.
 This function sets the OCR1A compare counter to get the next interrupt
 at delay ticks measured from the last interrupt. delay must be << 2^24 */
-inline void setTimer(uint32_t delay) {
-    __asm volatile(
-        "cli \n\t"
-        "tst %C[delay] \n\t" //if(delay<65536) {
-        "brne else%= \n\t"   // Still > 65535
-        "cpi %B[delay],255 \n\t"
-        "breq else%= \n\t"        // delay <65280
-        "sts stepperWait,r1 \n\t" // stepperWait = 0;
-        "sts stepperWait+1,r1 \n\t"
-        "sts stepperWait+2,r1 \n\t"
-        "lds %C[delay],%[time] \n\t" // Read TCNT1
-        "lds %D[delay],%[time]+1 \n\t"
-        "ldi r18,100 \n\t" // Add 100 to TCNT1
-        "add %C[delay],r18 \n\t"
-        "adc %D[delay],r1 \n\t"
-        "cp %A[delay],%C[delay] \n\t" // delay<TCNT1+1
-        "cpc %B[delay],%D[delay] \n\t"
-        "brcc exact%= \n\t"
-        "sts %[ocr]+1,%D[delay] \n\t" //  OCR1A = TCNT1+100;
-        "sts %[ocr],%C[delay] \n\t"
-        "rjmp end%= \n\t"
-        "exact%=: sts %[ocr]+1,%B[delay] \n\t" //  OCR1A = delay;
-        "sts %[ocr],%A[delay] \n\t"
-        "rjmp end%= \n\t"
-        "else%=: subi   %B[delay], 0x80 \n\t" //} else { stepperWait = delay-32768;
-        "sbci   %C[delay], 0x00 \n\t"
-        "sts stepperWait,%A[delay] \n\t"
-        "sts stepperWait+1,%B[delay] \n\t"
-        "sts stepperWait+2,%C[delay] \n\t"
-        "ldi    %D[delay], 0x80 \n\t" //OCR1A = 32768;
-        "sts    %[ocr]+1, %D[delay] \n\t"
-        "sts    %[ocr], r1 \n\t"
-        "end%=: \n\t"
-        : [ delay ] "=&d"(delay)                                                            // Output
-        : "0"(delay), [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A)), [ time ] "i"(_SFR_MEM_ADDR(TCNT1)) // Input
-        : "r18", "cc", "memory");                                                           // Clobber
-
-    /* // Assembler above replaced this code
-      if(delay<65280) {
-        stepperWait = 0;
-        unsigned int count = TCNT1+100;
-        if(delay<count)
-          OCR1A = count;
-        else
-          OCR1A = delay;
-      } else {
-        stepperWait = delay-32768;
-        OCR1A = 32768;
-      }*/
-
+static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
+    HAL::forbidInterrupts();
+    // Linked #310 compare-tail bound: 128 cycles, including RETI.
+    // Recheck the bound on each recovery image after every change.
+    const uint16_t earliest = TCNT1 + 128U;
+    if (top < earliest) top = earliest;
+    OCR1A = top;
     ZMotion::observeTopWrite();
+    return top;
 } // setTimer
 
+// Reuse the legacy long-delay storage; positive means the next vector
+// services a subevent and the nominal event still has this many ticks left.
 volatile long __attribute__((used)) stepperWait = 0;
+#include "CompareDeadline.h"
+
+inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
+    // Fast ordinary intervals already offer frequent CMP opportunities.
+    // Use the existing idle service cadence as the split boundary, not a
+    // new motion rate/packing threshold. Idle explicitly uses this path.
+    if (!serviceContinuation && delay < 3000U) {
+        // A normal vector is admitted only with zero remainder. Avoid
+        // redundant four-byte stores on every physical step. Retain the
+        // whole delay if a sticky compare predates the new TOP.
+        setTimer(uint16_t(delay));
+        if (TIFR1 & _BV(OCF1A))
+            stepperWait = delay + 1U;
+        return;
+    }
+    HAL::forbidInterrupts();
+    const uint32_t correction = StepExecutor::correctionDeadline();
+    const uint16_t first = CompareDeadline::firstTop(delay, correction);
+    const uint16_t actual = setTimer(first);
+    // Account the actual programmed TOP (including lateness clamp).
+    // A sticky flag may refer to a preceding TOP; retain the whole wait.
+    stepperWait = CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A));
+}
 
 /** \brief Timer interrupt routine to drive the stepper motors.
 */
@@ -871,73 +854,32 @@ ISR(TIMER1_COMPA_vect) {
         ZMotion::observeTopWrite();
         return;
     }
-    uint8_t doExit;
-    __asm volatile(
-        "lds r23,stepperWait+2 \n\t"
-        "tst r23 \n\t"
-        "brne else%= \n\t" // At least 65536 ticks remain.
-        "lds r23,stepperWait+1 \n\t"
-        "lds r22,stepperWait \n\t" // Always load BOTH bytes of the final interval.
-        "mov %[ex],r22 \n\t"
-        "or %[ex],r23 \n\t"
-        "breq end%= \n\t" // Both bytes zero: execute the move.
-        "sts %[ocr]+1,r23 \n\t" //  OCR1A = stepper wait;
-        "sts %[ocr],r22 \n\t"
-        "sts stepperWait,r1 \n\t"
-        "sts stepperWait+1,r1 \n\t"
-        "rjmp end1%= \n\t"
-        "else%=: lds r22,stepperWait+1 \n\t" //} else { stepperWait = stepperWait-32768;
-        "subi   r22, 0x80 \n\t"
-        "sbci   r23, 0x00 \n\t"
-        "sts stepperWait+1,r22 \n\t" // ocr1a stays 32768
-        "sts stepperWait+2,r23 \n\t"
-        "end1%=: ldi %[ex],1 \n\t"
-        "end%=: \n\t"
-        : [ ex ] "=&d"(doExit)
-        : [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A))
-        : "r22", "r23", "cc", "memory");
-    if (doExit) {
-        ZMotion::observeTopWrite();
-        return;
-    }
-
-    cbi(TIMSK1, OCIE1A); // prevent retrigger timer by disabling timer interrupt. Should be faster than guarding with insideTimer1.
-
+    const uint32_t remaining = stepperWait;
+    cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
     OCR1A = 61000;
     ZMotion::observeTopWrite();
-
-    if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
-        StepExecutor::stepSlowedZCompensation(); // Z is free here.
-        // Wait if the z-CMP is under heavy workload
-        if (StepExecutor::needCmpWait()) {
-            HAL::forbidInterrupts();
-            setTimer(3000);
-            sbi(TIMSK1, OCIE1A);
-
-            return;
+    uint32_t delay = 3000U;
+    if (remaining) {
+        // A CMP subevent must never consume the nominal slot.
+        StepExecutor::serviceCorrectionBetweenSlots();
+        delay = remaining - 1U;
+    } else {
+        bool cmpWait = false;
+        if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
+            StepExecutor::stepSlowedZCompensation();
+            cmpWait = StepExecutor::needCmpWait();
+        }
+        if (!cmpWait) {
+            if (PrintLine::directMoveActive())
+                delay = StepExecutor::performDirectMove();
+            else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())
+                delay = StepExecutor::performQueueMove();
+            else
+                Printer::extrusionOutput.onIdleTick();
         }
     }
-
-    if (PrintLine::directMoveActive()) {
-        setTimer(StepExecutor::performDirectMove());
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-    if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance()) {
-        setTimer(StepExecutor::performQueueMove());
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-    Printer::extrusionOutput.onIdleTick();
-
-    stepperWait = 0; // Important because of optimization in asm at begin
-    OCR1A = 3000;
-    ZMotion::observeTopWrite();
-
+    // One final compare commit for all nonterminal owners.
+    setMotionTimer(delay, remaining != 0);
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)
 

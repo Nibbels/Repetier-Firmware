@@ -47,6 +47,21 @@ bool ZMotion::correctionDelaysQueue(bool compensationEnabled) const {
     return !correctionLimited(pending > 0);
 }
 
+#ifdef __AVR__
+uint32_t ZMotion::correctionRetryAt() const {
+    const int32_t pending = pendingCorrection();
+    if (!pending || correctionLimited(pending > 0))
+        return 0;
+    const uint16_t phase = TCNT1;
+    if (TIFR1 & _BV(OCF1A))
+        return 0; // no speculative credit for an ambiguous compare
+    const uint32_t elapsed = physicalClock_.elapsedLowerBound(phase, false);
+    const uint8_t level = correctionCadence_.level(pending, elapsed);
+    const uint32_t retry = physicalClock_.retryAt(phase, false, CmpCadence::ticks(level));
+    return retry ? retry : uint32_t(phase) + 1U;
+}
+#endif
+
 int32_t ZMotion::stepCorrection() {
     const int32_t pending = pendingCorrection();
     if (!pending) {

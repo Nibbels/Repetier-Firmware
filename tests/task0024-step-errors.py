@@ -27,7 +27,8 @@ assert executor.count("errors.account(") == 8
 # not on the direction-owner switch/resume path.
 for source, target in (("FOR_QUEUE", "queued"), ("FOR_DIRECT", "direct")):
     init = executor.index(f"stepErrors[{source}].start({target}PrimarySteps);")
-    assert init < executor.index("return (stepIntervalTicks >> 1);", init)
+    period = "stepIntervalTicks" if source == "FOR_QUEUE" else "guardedIntervalTicks"
+    assert init < executor.index(f"return ({period} >> 1);", init)
     assert init < executor.index("if (directionOwner !=", init)
 
 program = r'''

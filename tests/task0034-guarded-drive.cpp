@@ -105,6 +105,8 @@ StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
+uint32_t StepExecutor::guardedIntervalTicks = 10000;
+uint16_t StepExecutor::queuedRate = 0;
 volatile uint16_t StepExecutor::packingInterval_ = 5000;
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 volatile int32_t StepExecutor::queuedPrimarySteps;
@@ -205,7 +207,7 @@ void Commands::checkForPeriodicalActions(int state) {
     }
     assert(pulses-before<=1 && !high[Z_AXIS] && !high[X_AXIS] && !high[Y_AXIS]);
     assert(Printer::zMotion.motorSteps()==physical[Z_AXIS]);
-    assert(StepExecutor::stepsPerInterrupt()==1);
+    if (PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt()==1);
 }
 
 int32_t motor(uint8_t a) {
@@ -287,7 +289,9 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         assert(motor(axis) == physical[axis]);
         assert(nominal(axis) == oldNominal);
         assert(ledger(axis).steps() - oldLedger == motor(axis) - origin);
-        if(guarded)assert(StepExecutor::stepsPerInterrupt() == 1);
+        if (guarded || PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt() == 1);
+        assert(StepExecutor::stepsPerTimerCall==4);
+        assert(StepExecutor::stepIntervalTicks==10000);
     }
     assert(ledger(axis).steps() == ledger(axis).target());
     return pulses-before;

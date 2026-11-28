@@ -25,6 +25,8 @@ StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
+uint32_t StepExecutor::guardedIntervalTicks = 10000;
+uint16_t StepExecutor::queuedRate = 0;
 volatile uint16_t StepExecutor::packingInterval_ = STEP_PACKING_MIN_INTERVAL;
 
 void StepExecutor::setPackingInterval(uint16_t interval) {
@@ -32,6 +34,11 @@ void StepExecutor::setPackingInterval(uint16_t interval) {
     packingInterval_ = interval;
 }
 uint8_t StepExecutor::stepsPerTimerCall = 1;
+
+uint8_t StepExecutor::stepsPerInterrupt() {
+    return PrintLine::directMoveActive() || directionOwner == DirectionOwner::Direct
+        ? 1 : stepsPerTimerCall;
+}
 volatile int32_t StepExecutor::queuedPrimarySteps;
 int32_t StepExecutor::directPrimarySteps;
 volatile float StepExecutor::nominalFeedrate_ = 0;
@@ -132,6 +139,25 @@ void StepExecutor::stepSlowedZCompensation() {
     if (Printer::zMotion.stepCorrection())
         ZMotion::finishPulse();
 }
+
+#ifdef __AVR__
+// Only the existing idle and queued XY-only correction owners may get
+// an earlier compare. Direct/scan and nominal Z keep their own deadlines.
+static bool cmpBetweenSlotsAllowed(PrintLine* move) {
+    if (Printer::blockAll || Printer::zMotion.scanInProgress() || PrintLine::directMoveActive())
+        return false;
+    return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
+}
+uint32_t __attribute__((noinline)) StepExecutor::correctionDeadline() {
+    if (!cmpBetweenSlotsAllowed(PrintLine::queue.active()) || !motorWake.readyFor(4))
+        return 0;
+    return Printer::zMotion.correctionRetryAt();
+}
+void StepExecutor::serviceCorrectionBetweenSlots() {
+    if (cmpBetweenSlotsAllowed(PrintLine::queue.active()) && motorWake.readyFor(4))
+        stepSlowedZCompensation();
+}
+#endif
 
 bool StepExecutor::needCmpWait() {
     if (Printer::blockAll || Printer::zMotion.scanInProgress()) {
@@ -237,20 +263,17 @@ long StepExecutor::performQueueMove() {
         stepClocks[FOR_QUEUE].start(move->stepProfile.vStart);
         nominalFeedrate_ = move->fullSpeed;
 
-        // A Z-primary move is not a legacy burst: its next physical
-        // rising edge has its own compare opportunity. Do not inherit
-        // the previous XY group's base period at fresh activation.
-        if (move->primaryAxis == Z_AXIS) {
-            const speed_t start = move->stepProfile.vStart ? move->stepProfile.vStart : 1;
-            stepIntervalTicks = HAL::CPUDivU2(start);
-            if (stepIntervalTicks < minimumStepIntervalTicks)
-                stepIntervalTicks = minimumStepIntervalTicks;
-            stepsPerTimerCall = 1;
-        }
+        // A new segment owns its first period and starts with one slot.
+        // Do not advance its ramp using the previous segment's speed.
+        queuedRate = move->stepProfile.vStart;
+        const uint32_t startPeriod = HAL::CPUDivU2(queuedRate ? queuedRate : 1);
+        stepIntervalTicks = startPeriod < minimumStepIntervalTicks
+            ? minimumStepIntervalTicks : startPeriod;
+        stepsPerTimerCall = 1;
 
         HAL::forbidInterrupts();
 
-        updateAdvanceSteps(*move, move->stepProfile.vStart);
+        updateAdvanceSteps(*move, queuedRate);
 
         return (stepIntervalTicks >> 1); // Wait 50% to next interrupt.
     }
@@ -259,7 +282,7 @@ long StepExecutor::performQueueMove() {
         directionOwner = DirectionOwner::Queued;
         nominalFeedrate_ = move->fullSpeed;
         adjustDirections(*move);
-        updateAdvanceSteps(*move, stepClocks[FOR_QUEUE].peak);
+        updateAdvanceSteps(*move, queuedRate);
     }
 
     return performMove<FOR_QUEUE>(move);
@@ -326,8 +349,6 @@ long StepExecutor::performDirectMove() {
         // its reference or command admission while waiting for motor wake.
         // Never energize a stale request just to cancel it at the next pulse.
         const bool guardedStartup = direct.flags & FLAG_GUARDED_STOP_MASK;
-        if (guardedStartup)
-            stepsPerTimerCall = 1;
         if (!guardedStartup && !direct.directProfile.valid) {
             HAL::allowInterrupts();
             finishMove(direct,false);
@@ -362,8 +383,8 @@ long StepExecutor::performDirectMove() {
         stepErrors[FOR_DIRECT].start(directPrimarySteps);
         stepClocks[FOR_DIRECT].start(direct.stepProfile.vStart);
         if (direct.flags & FLAG_GUARDED_STOP_MASK) {
-            // Do not inherit the previous move's packing or step clock.
-            stepsPerTimerCall = 1;
+            // Guarded direct moves have their own time clock; never
+            // overwrite the suspended queued period or selected group.
             const speed_t start = direct.stepProfile.vStart ? direct.stepProfile.vStart : 1;
             // The interval lookup reads immutable Flash only. Timer1's own
             // vector is already excluded; neither Advance nor thermal/UART
@@ -372,7 +393,7 @@ long StepExecutor::performDirectMove() {
             const uint32_t interval = HAL::CPUDivU2(start);
             asm volatile("" : : "g"(interval) : "memory");
             HAL::forbidInterrupts();
-            stepIntervalTicks = interval < minimumStepIntervalTicks ? minimumStepIntervalTicks : interval;
+            guardedIntervalTicks = interval < minimumStepIntervalTicks ? minimumStepIntervalTicks : interval;
         }
 
         if (!guardedStartup) {
@@ -390,7 +411,7 @@ long StepExecutor::performDirectMove() {
         }
         updateAdvanceSteps(direct, direct.stepProfile.vStart);
 
-        return (stepIntervalTicks >> 1); // Wait 50% to next interrupt.
+        return (guardedIntervalTicks >> 1); // Wait 50% to next interrupt.
     }
 
     if (directionOwner != DirectionOwner::Direct) {
@@ -624,8 +645,13 @@ long StepExecutor::performMove(PrintLine* move) {
                         Printer::extrusionOutput.addSteps(dir);
                         Printer::extrusionCompensation.consumeExtraStep(forward);
                     } else {
-                        // Normalize the remainder between the two step pulses.
+                        // The fixed-point normalization is not a timing guarantee.
                         Extruder::unstep();
+#ifdef __AVR__
+                        static_assert(F_CPU == 16000000UL, "requalify ECMP pulse timing for another clock");
+                        // Minimum 31 CPU cycles (1.9375 us), independent of optimizer.
+                        asm volatile(".rept 31\n\tnop\n\t.endr" ::: "memory");
+#endif
                         Printer::extrusionCompensation.consumeExtraStep(forward);
                         Extruder::step();
                     }
@@ -774,17 +800,18 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
         return delay+directAnchor;
     }
-    const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, stepIntervalTicks);
+    const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;
+    const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, previousPeriod);
+    if (forQueue) queuedRate = v;
     updateAdvanceSteps(*move, v);
 
-    stepIntervalTicks = HAL::CPUDivU2(v);
+    const uint32_t rawPeriod = HAL::CPUDivU2(v);
+    const uint32_t period = rawPeriod < minimumStepIntervalTicks
+        ? minimumStepIntervalTicks : rawPeriod;
+    if (forQueue) stepIntervalTicks = period;
+    else guardedIntervalTicks = period;
 
-    // Dieses Limit bedeutet max. 31250 steps/s bei 16mhz.
-    if (stepIntervalTicks < minimumStepIntervalTicks)
-        stepIntervalTicks = minimumStepIntervalTicks;
-
-    //RETURN manipulated value:
-    unsigned long interval = stepIntervalTicks;
+    unsigned long interval = period;
 
     const uint16_t digitFlowScale = Printer::digitCompensation.intervalScale();
     if (digitFlowScale && forQueue && move->primaryAxis <= Y_AXIS) {
@@ -798,12 +825,12 @@ long StepExecutor::performMove(PrintLine* move) {
     // within the loop, while preserving the full-width slow-move interval.
     static_assert(MAX_STEP_PACKING_MIN_INTERVAL <= UINT16_MAX / 2,
                   "Packed interval must fit in uint16_t");
-    stepsPerTimerCall = 1;
+    if (forQueue) stepsPerTimerCall = 1;
     const uint16_t packingInterval = packingInterval_;
     // A group cannot be considered delivered merely because its
         // intended duration was scheduled. Z-primary paths are deliberately
         // single-slot here; mixed-axis selection remains under investigation.
-    if (!guarded && !zPrimary && interval < packingInterval) {
+    if (forQueue && !guarded && !zPrimary && interval < packingInterval) {
         const uint16_t oneInterval = static_cast<uint16_t>(interval);
         uint16_t packedInterval = oneInterval;
         uint8_t pulses = 1;

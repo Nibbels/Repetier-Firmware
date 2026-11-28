@@ -89,6 +89,7 @@ public:
 
 #ifdef __AVR__
     // Only Timer1, with IRQs closed. OCR/TIFR1 have a single owner.
+    uint32_t correctionRetryAt() const;
     static INLINE void accountCompare(uint16_t previousTop) {
         physicalClock_.onCompare(previousTop);
     }
