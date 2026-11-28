@@ -20,6 +20,21 @@ def main():
         m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
+    # Use the actual storage definitions when the candidate separates
+    # guarded direct cadence. No fabricated period/rate values.
+    import re
+    definitions=[]
+    for symbol in ("guardedIntervalTicks","queuedRate"):
+        matches=re.findall(r"^uint(?:16|32)_t StepExecutor::"+symbol+r"\s*=\s*[^;]+;",e,re.M)
+        if symbol in (candidate/'StepExecutor.h').read_text():
+            assert len(matches)==1,(symbol,matches)
+            definitions.extend(matches)
+        else:
+            assert not matches
+    if definitions:
+        anchor='volatile uint32_t StepExecutor::stepIntervalTicks=10000;'
+        assert base.count(anchor)==1
+        base=base.replace(anchor,anchor+'\n'+'\n'.join(definitions))
     base=base.replace('constexpr int32_t upper=1000;','constexpr int32_t upper=10000;')
     base=base.replace('z.configureTravel(100,10);','z.configureTravel(100,100);')
     base=base.replace('uint16_t ComputeV(uint32_t,uint32_t){return 0;}','''uint16_t ComputeV(uint32_t,uint32_t){return 0;}
