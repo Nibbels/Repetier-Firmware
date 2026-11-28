@@ -287,27 +287,44 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
     const uint8_t end = queue.writeIndex();
     PrintLine& newest = queue.writeSlot();
 
-    InterruptProtectedBlock lock;
-    // Keep the front and enough following motion available while lookahead runs.
-    uint8_t limit = queue.readIndex();
-    if (limit != end)
-        MoveQueue::nextIndex(limit);
-    millis_t reservedTicks = 0;
-    while (reservedTicks < planningReserveTicks && limit != end) {
-        reservedTicks += queue.slot(limit).timeInTicks;
-        MoveQueue::nextIndex(limit);
+    // The foreground is the sole producer. Timer1 may retire existing slots,
+    // but cannot wrap readIndex back to its snapshot while end is unpublished.
+    // Scan speculatively without masking IRQs; exclude the current front,
+    // whose join flags may be fixed even without a retirement.
+    uint8_t first;
+    for (;;) {
+        uint8_t read;
+        {
+            InterruptProtectedBlock lock;
+            read = queue.readIndex();
+        }
+        // Keep the front and enough following motion available while lookahead runs.
+        uint8_t limit = read;
+        if (limit != end)
+            MoveQueue::nextIndex(limit);
+        millis_t reservedTicks = 0;
+        while (reservedTicks < planningReserveTicks && limit != end) {
+            reservedTicks += queue.slot(limit).timeInTicks;
+            MoveQueue::nextIndex(limit);
+        }
+
+        first = end;
+        while (first != limit && !queue.slot(first).isEndSpeedFixed())
+            MoveQueue::previousIndex(first);
+        if (first != end && queue.slot(first).isEndSpeedFixed())
+            MoveQueue::nextIndex(first);
+
+        // Only a retirement could have made a scanned slot active. Retry
+        // without publishing anything if that happened. At most the existing
+        // queued slots can retire; no new slot is published during this scan.
+        InterruptProtectedBlock lock;
+        if (queue.readIndex() != read)
+            continue;
+        queue.slot(first).block();
+        break;
     }
-
-    uint8_t first = end;
-    while (first != limit && !queue.slot(first).isEndSpeedFixed())
-        MoveQueue::previousIndex(first);
-    if (first != end && queue.slot(first).isEndSpeedFixed())
-        MoveQueue::nextIndex(first);
-
     // Timer1 can continue up to the first move whose profile may be rewritten.
     PrintLine& firstMove = queue.slot(first);
-    firstMove.block();
-    lock.unprotect();
 
     if (first == end) {
         newest.setStartSpeedFixed(true);
