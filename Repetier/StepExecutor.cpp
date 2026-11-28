@@ -650,7 +650,11 @@ long StepExecutor::performMove(PrintLine* move) {
 #ifdef __AVR__
                         static_assert(F_CPU == 16000000UL, "requalify ECMP pulse timing for another clock");
                         // Minimum 31 CPU cycles (1.9375 us), independent of optimizer.
-                        asm volatile(".rept 31\n\tnop\n\t.endr" ::: "memory");
+                        // GCC knows the instruction size of its fixed-cycle delay.
+                        // A hidden .rept expansion can defeat AVR short-branch sizing.
+                        asm volatile("" ::: "memory");
+                        __builtin_avr_delay_cycles(31);
+                        asm volatile("" ::: "memory");
 #endif
                         Printer::extrusionCompensation.consumeExtraStep(forward);
                         Extruder::step();
