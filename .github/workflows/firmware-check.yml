@@ -15,7 +15,7 @@ jobs:
   verify:
     name: Host replays and four AVR builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: arduino/setup-arduino-cli@v2.1.0
@@ -38,6 +38,18 @@ jobs:
           python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" --linked > "$RUNNER_TEMP/firmware-evidence/a73-linked.json"
+      - name: Linked production motion and transport replays on the same four images
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/firmware-evidence"
+          mkdir -p "$out/task0032"
+          python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out" --out "$out/task0032/compare-tail.json" | tee "$out/task0032/compare-tail.log"
+          python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
+          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
+          python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
+          python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
