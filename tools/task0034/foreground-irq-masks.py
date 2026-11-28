@@ -308,7 +308,9 @@ def inventory(z,board,fg,irq):
     ins,_,labels=fg.decode_linked(z.read(board+"/disassembly.txt").decode(),board)
     contexts=discover(ins,trace,int(frame["main"],16),irq["WRITES"],irq["NO_WRITE"])
     terminal=verify_terminal_reset(board,ins,labels,z.read(board+"/symbols.txt").decode(),fg.target,irq["cost"])
-    return analyze(ins,labels,contexts,irq["cost"],terminal)
+    result=analyze(ins,labels,contexts,irq["cost"],terminal)
+    result["explicitSystemRegisterSites"]=frame["explicitSystemRegisterSites"]
+    return result
 
 
 def self_test(irq):
