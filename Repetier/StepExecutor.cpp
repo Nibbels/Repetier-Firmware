@@ -436,49 +436,58 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
         const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
         return uint32_t(r)*r>energy ? uint16_t(r-1) : r;
     };
-    const auto plan=[&](bool stopping) -> StopTailEnergy::Group {
-        const uint32_t before=clock.ticks;
+    // Scalar candidate, not an address-taken lambda and eleven-byte
+    // aggregate result. The stopped-state recheck can cause at most one
+    // recalculation; no clock publication before the final admission.
+    const uint32_t before=clock.ticks;
+    bool stopping=PrintLine::directStopping(move.task);
+    for (uint8_t attempt=0;attempt<2;++attempt) {
         uint32_t end=before;
+        bool valid=true;
         if (stopping) {
             if (!clock.steps || before<=limits.exitEnergy)
-                return {before,0,clock.peak,0};
-            const uint32_t diff=before-limits.exitEnergy;
-            end=diff<=limits.drop?limits.exitEnergy:before-limits.drop;
+                valid=false;
+            else {
+                const uint32_t diff=before-limits.exitEnergy;
+                end=diff<=limits.drop?limits.exitEnergy:before-limits.drop;
+            }
         } else {
-            // Derive both boundary checks from the next remaining-distance
-            // cap: no duplicate multiplication of the braking horizon.
             const uint32_t cap=PreparedDirectProfile::cap(limits,uint32_t(move.stepsRemaining-1));
             if (before>limits.ceiling || (before>cap && before-cap>limits.drop))
-                return {before,0,clock.peak,0};
-            if(before>cap)end=cap;
+                valid=false;
+            else if (before>cap) end=cap;
             else {
                 const uint32_t diff=cap-before;
                 end=diff<=limits.drop?cap:before+limits.drop;
             }
         }
-        // The current root is already exact. Endpoint roots are prepared
-        // speed fields, so no expensive sqrt on plateaux or endpoints.
-        const uint16_t nextRoot=end==before?clock.peak:
-            end==limits.ceiling?move.stepProfile.vMax:
-            end==limits.exitEnergy?move.stepProfile.vEnd:root(end);
-        uint16_t denom=uint16_t(clock.peak+nextRoot);
-        if(!denom) {
-            // Same rest-to-rest triangular one-step case as the reference.
-            const uint32_t halfDrop=limits.drop/2;
-            denom=root(limits.ceiling<halfDrop?limits.ceiling:halfDrop);
-            if(!denom)return {before,0,clock.peak,0};
+        uint16_t nextRoot=clock.peak;
+        uint32_t ticks=0;
+        if (valid) {
+            nextRoot=end==before?clock.peak:
+                end==limits.ceiling?move.stepProfile.vMax:
+                end==limits.exitEnergy?move.stepProfile.vEnd:root(end);
+            uint16_t denom=uint16_t(clock.peak+nextRoot);
+            if (!denom) {
+                const uint32_t halfDrop=limits.drop/2;
+                denom=root(limits.ceiling<halfDrop?limits.ceiling:halfDrop);
+            }
+            if (denom)
+                ticks=before==limits.ceiling && end==before
+                    ? limits.plateauTicks : PreparedDirectProfile::ceilEnergyPeriod(denom);
         }
-        const uint32_t ticks=before==limits.ceiling && end==before
-            ? limits.plateauTicks : PreparedDirectProfile::ceilEnergyPeriod(denom);
-        return {end,ticks,nextRoot,1};
-    };
-    const bool stopping=PrintLine::directStopping(move.task);
-    auto group=plan(stopping);
-    if (!stopping && PrintLine::directStopping(move.task)) group=plan(true);
-    if (!group.steps || !group.ticks || group.ticks>0xffffffUL) return 0;
-    clock.ticks=group.energy;
-    clock.peak=group.root;
-    return group.ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : group.ticks;
+        // Even a rejected normal plan must observe a concurrent stop
+        // before returning, exactly as with the previous aggregate plan.
+        if (!stopping && PrintLine::directStopping(move.task)) {
+            stopping=true;
+            continue;
+        }
+        if (!ticks || ticks>0xffffffUL) return 0;
+        clock.ticks=end;
+        clock.peak=nextRoot;
+        return ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : ticks;
+    }
+    return 0; // the second iteration is always stopping
 }
 
 // Keep the ramp update in the specialized executor, as in the original AVR build.
