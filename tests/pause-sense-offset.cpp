@@ -346,9 +346,9 @@ bool queueRelativeMMCoordinates(float, float, float z, float, float, bool, bool 
     zMotion.setMotorReference(checkEndstop ? std::max(int32_t(0), steps) : steps);
     return true;
 }
-void setXAxisSteps(long) {}
-void setYAxisSteps(long) {}
-void setZAxisSteps(long steps) { zMotion.setNominalSteps(steps); }
+void setXAxisSteps(int32_t steps, float mm);
+void setYAxisSteps(int32_t steps, float mm);
+void setZAxisSteps(int32_t steps, float mm);
 void setEPositionMM(float value, float remainder = 0.0f);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);

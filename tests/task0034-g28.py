@@ -65,7 +65,10 @@ struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob
 struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
 int32_t maxSoftEndstopSteps_[3]={10000,10000,10000};
-float homingFeedrate_[3]={50,50,5},axisStepsPerMM_[3]={100,100,100},axisMMPerSteps_[3]={0.01f,0.01f,0.01f};
+float homingFeedrate_[3]={50,50,5},axisStepsPerMM_[3]={100,100,100};
+// Catch a coordinate conversion read performed under the publication mask.
+struct StepScale { float value; operator float() const { assert(!masked);return value; } };
+StepScale axisMMPerSteps_[3]={{0.01f},{0.01f},{0.01f}};
 float stepsPerMm(int a){return axisStepsPerMM_[a];}
 char anyHomeDir(uint8_t){return -1;}
 void resetDirectAxis(int){}
@@ -83,10 +86,10 @@ void setHomed(int x,int y,int z) {
 }
 void allowMovement(){movementLocked=false;}
 void lockMovement(){movementLocked=true;}
-void setAxis(int a,int32_t s){assert(masked);nominal[a]=s;++refs[a];}
-void setXAxisSteps(int32_t s){setAxis(X_AXIS,s);}
-void setYAxisSteps(int32_t s){setAxis(Y_AXIS,s);}
-void setZAxisSteps(int32_t s){setAxis(Z_AXIS,s);}
+void setAxis(int a,int32_t s,float mm){assert(masked&&mm==s*0.01f);nominal[a]=s;++refs[a];}
+void setXAxisSteps(int32_t s,float mm){setAxis(X_AXIS,s,mm);}
+void setYAxisSteps(int32_t s,float mm){setAxis(Y_AXIS,s,mm);}
+void setZAxisSteps(int32_t s,float mm){setAxis(Z_AXIS,s,mm);}
 struct { void setMotorSteps(int a,int32_t s){assert(masked);motor[a]=s;} } xyMotion;
 struct {
     int32_t maxSteps(){return 10000;}

@@ -218,7 +218,7 @@ public:
         setHomed(false, -1, -1);
         InterruptProtectedBlock noInts; //HAL::forbidInterrupts();
 
-        Printer::setXAxisSteps(0);
+        Printer::setXAxisSteps(0, 0.0f);
         Printer::xyMotion.setMotorSteps(X_AXIS, 0);
         Printer::resetDirectAxis(X_AXIS);
 
@@ -242,7 +242,7 @@ public:
 
         InterruptProtectedBlock noInts; //HAL::forbidInterrupts();
 
-        Printer::setYAxisSteps(0);
+        Printer::setYAxisSteps(0, 0.0f);
         Printer::xyMotion.setMotorSteps(Y_AXIS, 0);
         Printer::resetDirectAxis(Y_AXIS);
 
@@ -269,7 +269,7 @@ public:
         Printer::enabledStepper[Z_AXIS] = 0;
 
         noInts.protect();
-        Printer::setZAxisSteps(0);
+        Printer::setZAxisSteps(0, 0.0f);
         zMotion.setMotorReference(0);
         zMotion.resetDirectPosition();
 
@@ -593,28 +593,24 @@ public:
     static void switchEverythingOff();
     static void applyAdvanceSettings();
 
-    static INLINE void setXAxisSteps(int32_t x) {
-        InterruptProtectedBlock noInts;
+    // Reference publication: caller holds the IRQ lock and has prepared mm.
+    // Never convert steps or change calibration inside this transaction.
+    static INLINE void setXAxisSteps(int32_t x, float mm) {
         cartesianPlanner.setAxisSteps(X_AXIS, x);
         xyMotion.setNominalSteps(X_AXIS, x);
-        moveTarget.setMachineMM(X_AXIS, x * axisMMPerSteps_[X_AXIS]);
+        moveTarget.setMachineMM(X_AXIS, mm);
         wobbleCorrection.clearAxis(X_AXIS);
-        noInts.unprotect();
     }
-    static INLINE void setYAxisSteps(int32_t y) {
-        InterruptProtectedBlock noInts;
+    static INLINE void setYAxisSteps(int32_t y, float mm) {
         cartesianPlanner.setAxisSteps(Y_AXIS, y);
         xyMotion.setNominalSteps(Y_AXIS, y);
-        moveTarget.setMachineMM(Y_AXIS, y * axisMMPerSteps_[Y_AXIS]);
+        moveTarget.setMachineMM(Y_AXIS, mm);
         wobbleCorrection.clearAxis(Y_AXIS);
-        noInts.unprotect();
     }
-    static INLINE void setZAxisSteps(int32_t z) {
-        InterruptProtectedBlock noInts;
+    static INLINE void setZAxisSteps(int32_t z, float mm) {
         zMotion.setNominalSteps(z);
         cartesianPlanner.setAxisSteps(Z_AXIS, z);
-        moveTarget.setMachineMM(Z_AXIS, z * axisMMPerSteps_[Z_AXIS]);
-        noInts.unprotect();
+        moveTarget.setMachineMM(Z_AXIS, mm);
     }
     static INLINE void setEPositionMM(float e, float remainder = 0.0f) {
         moveTarget.setMachineMM(E_AXIS, e, remainder);

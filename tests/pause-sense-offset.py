@@ -62,7 +62,7 @@ def main():
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
         "namespace Printer {\n"
-        + section(printer_header, "    static INLINE void setEPositionMM(", "\n    static INLINE void stopDirectAxis(")
+        + section(printer_header, "    static INLINE void setXAxisSteps(", "\n    static INLINE void stopDirectAxis(")
         .replace("static INLINE void ", "void ")
         .replace("float remainder = 0.0f", "float remainder")
         + "\n}",

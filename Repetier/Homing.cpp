@@ -119,12 +119,15 @@ void Printer::homeXAxis() {
         }
 
         const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[X_AXIS];
+        const float homeMM = homeSteps * axisMMPerSteps_[X_AXIS];
+        // Force conversion before the admission/publication lock on AVR.
+        asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock lock;
             if (blockAll || printJob.commandsBlocked() || !enabledStepper[X_AXIS] || !Printer::isXMinEndstopHit())
                 return;
             xyMotion.setMotorSteps(X_AXIS, homeSteps);
-            setXAxisSteps(homeSteps);
+            setXAxisSteps(homeSteps, homeMM);
         }
 
 #if NUM_EXTRUDER > 1
@@ -176,12 +179,15 @@ void Printer::homeYAxis() {
         }
 
         const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[Y_AXIS];
+        const float homeMM = homeSteps * axisMMPerSteps_[Y_AXIS];
+        // Force conversion before the admission/publication lock on AVR.
+        asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock lock;
             if (blockAll || printJob.commandsBlocked() || !enabledStepper[Y_AXIS] || !Printer::isYMinEndstopHit())
                 return;
             xyMotion.setMotorSteps(Y_AXIS, homeSteps);
-            setYAxisSteps(homeSteps);
+            setYAxisSteps(homeSteps, homeMM);
         }
 #if NUM_EXTRUDER > 1
         if (offY) {
@@ -262,12 +268,15 @@ void Printer::homeZAxis() {
 
         // Set the motor position and the nominal axis origin to the switch coordinate.
         const int32_t homeSteps = nHomeDir < 0 ? 0 : zMotion.maxSteps();
+        const float homeMM = homeSteps * axisMMPerSteps_[Z_AXIS];
+        // Force conversion before the admission/publication lock on AVR.
+        asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock noInts;
             if (blockAll || printJob.commandsBlocked() || !zStepperEnabled() || !Printer::isZMinEndstopHit())
                 return;
             zMotion.setMotorReference(homeSteps);
-            setZAxisSteps(homeSteps);
+            setZAxisSteps(homeSteps, homeMM);
             // Publish the homed bit in the same verified reference transaction.
             zMotion.setHomed(true);
         }
