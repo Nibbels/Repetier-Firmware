@@ -7,6 +7,11 @@
 // only the published interval scale.
 class DigitCompensation {
 public:
+    // A configured maximum of +99% and the 0.01 regulator increment
+    // keep the valid speed factor at about 2 or less. Guard the published
+    // nonzero scale below that range, in the foreground rather than Timer1.
+    static constexpr uint16_t minimumIntervalScale = 500;
+
     struct FlowProfile {
         int16_t minDigits;
         int16_t maxDigits;
@@ -92,6 +97,8 @@ private:
     }
 
     void publishIntervalScale(uint16_t scale) {
+        if (scale && scale < minimumIntervalScale)
+            scale = minimumIntervalScale;
         // AVR stores the two bytes separately. Mask interrupts only when the
         // foreground actually changes the value consumed by the step timer.
         if (intervalScale_ != scale) {
