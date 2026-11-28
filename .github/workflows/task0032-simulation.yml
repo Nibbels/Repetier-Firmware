@@ -2419,7 +2419,7 @@ jobs:
 
 
   current-joint-timing:
-    if: github.head_ref == 'task/Task0032-resend-preflight'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2496,3 +2496,106 @@ jobs:
           path: ${{ runner.temp }}/joint-timing
           retention-days: 7
           if-no-files-found: error
+
+
+  materialize-released-production:
+    # One-shot task-branch integration following explicit #117 comment 7245228799.
+    # Never writes ai-firmware-review, never runs for forks, never force pushes.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 117 && github.head_ref == 'task/Task0032-resend-preflight' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: task0032-p0-motion-compose-51328a0ef698f4b1a128b6689905890389a42a7d
+          run-id: 46183702704
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prod-motion
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: task0032-joint-timing-0ac7f633420274bd19e453535c80a9014f28937d
+          run-id: 46185544852
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prod-joint
+      - name: Materialize reviewed source deltas on released task branch
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=task/Task0032-resend-preflight
+          target=d1b19b5893d934051acaf11470e8ced30d320a50
+          oldp0=17c8c7861ad4a5b25f2d85dd89a6255a6828f637
+          newp0=1897054a6b62d474ba76700f6576f4bfead61c89
+          motion="$RUNNER_TEMP/prod-motion/p0-motion-combined.diff"
+          joint="$RUNNER_TEMP/prod-joint/joint-timing.diff"
+          out="$RUNNER_TEMP/production-materialization"
+          mkdir -p "$out"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$EXPECTED_HEAD"
+          test "$(git ls-remote origin refs/heads/ai-firmware-review | cut -f1)" = "$target"
+          # Idempotent: the subsequent production branch already contains the target.
+          if git merge-base --is-ancestor "$target" HEAD; then
+            echo "Production baseline already present; no branch write" | tee "$out/result.txt"
+            exit 0
+          fi
+          echo "ac447c830d64b7bb9c5048d6a0cc8c8d5afb3c5b0d5697b4b39b0ff3647f2db8  $motion" | sha256sum -c
+          echo "d64e84e792b4569604955ebe37702f43958a87f191f0d260b3f3af5cab4da25b  $joint" | sha256sum -c
+          git config user.name Task0032
+          git config user.email task0032@localhost
+          git fetch origin "$target" "$oldp0" "$newp0"
+          git switch -c production-materialization
+          if ! git merge --no-ff --no-commit "$target"; then
+            test "$(git diff --name-only --diff-filter=U)" = ".github/workflows/task0032-simulation.yml"
+            # Both versions retain read-only historical jobs; keep task's active tooling.
+            git checkout --ours .github/workflows/task0032-simulation.yml
+            git add .github/workflows/task0032-simulation.yml
+          fi
+          git diff --cached --check
+          git commit -m "Task0032: refresh production branch on released P0 d1b19b58"
+          git diff --exit-code "$target" HEAD -- Repetier tests tools/task0034 .github/workflows/firmware-check.yml
+          git rev-parse HEAD > "$out/refreshed-sha.txt"
+          # Reconstruct each input tree first. No reliance on detached CI commit availability.
+          git worktree add --detach "$RUNNER_TEMP/verify-motion" "$oldp0"
+          git -C "$RUNNER_TEMP/verify-motion" apply --index "$motion"
+          test "$(git -C "$RUNNER_TEMP/verify-motion" write-tree)" = 694a43968f6b58d737bd3545a61b2ef78dd9adf5
+          git worktree add --detach "$RUNNER_TEMP/verify-joint" "$newp0"
+          git -C "$RUNNER_TEMP/verify-joint" apply --index "$joint"
+          test "$(git -C "$RUNNER_TEMP/verify-joint" write-tree)" = 944ea35063cc4a258b691c37b37f6b3b35ab1fea
+          # Actual production source/tests of #1321 and final P0 are identical.
+          git diff --exit-code "$newp0" "$target" -- Repetier tests
+          git apply --3way --index "$motion"
+          git diff --cached --check
+          git commit -m "Task0032: integrate qualified UART, transport, compact queue, braking and Z owner (#328)"
+          git rev-parse HEAD > "$out/motion-sha.txt"
+          # The full #342 tree differs only by the already reviewed joint timing
+          # and ECMP guard delta. Preserve final P0 files and test updates.
+          git -C "$RUNNER_TEMP/verify-joint" commit -m "Reconstruct exact #342 source and fixtures"
+          jointsha=$(git -C "$RUNNER_TEMP/verify-joint" rev-parse HEAD)
+          git diff --binary HEAD "$jointsha" -- Repetier tests > "$out/incremental-timing.diff"
+          git apply --index "$out/incremental-timing.diff"
+          git diff --cached --check
+          git commit -m "Task0032: integrate qualified period and CMP deadline owners plus ECMP low guard"
+          git diff --exit-code "$jointsha" HEAD -- Repetier tests
+          git rev-parse HEAD > "$out/production-sha.txt"
+          git log --format='%H %s' -3 > "$out/commits.txt"
+          git diff --stat "$target" HEAD > "$out/production-stat.txt"
+          # Explicit remote guards; normal fast-forward only. No target/PR merge.
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$EXPECTED_HEAD"
+          test "$(git ls-remote origin refs/heads/ai-firmware-review | cut -f1)" = "$target"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "Task branch updated; canonical and linked qualification still required" | tee "$out/result.txt"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: task0032-production-materialization-${{ github.sha }}
+          path: ${{ runner.temp }}/production-materialization
+          retention-days: 7
+          if-no-files-found: warn
