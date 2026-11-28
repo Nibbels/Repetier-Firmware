@@ -1,0 +1,218 @@
+"""Conditional linked loop-budget diagnostic; not an ownership or release proof.
+
+Use the actual context-sensitive ISR CFG. A reviewed source/ABI contract
+bounds each feedback edge. Cut outer pulse/retry loops before inner arithmetic,
+collapse residual SCCs and overcharge each possible acyclic segment. Unknown
+cycles, mismatched witnesses or mixed invocation contexts fail closed.
+"""
+import hashlib
+import re
+import networkx as nx
+
+
+def witnesses(dump, ins, labels, name, target):
+    cuts = {}
+    def op(pc): return ins[pc][1]
+    def arg(pc): return ins[pc][2].split(';')[0].strip()
+    def dest(pc): return target(ins[pc][2])
+    def sequence(start, ops):
+        pcs=[]; pc=start
+        for expected in ops.split():
+            assert op(pc)==expected,(hex(pc),op(pc),expected)
+            pcs.append(pc);pc+=ins[pc][0]
+        return pcs
+    def add(a,b,role,limit,priority,**contract):
+        assert (a,b) not in cuts and limit>=0
+        cuts[a,b]={"role":role,"backedgeBudget":limit,"priority":priority,
+                   "from":hex(a),"to":hex(b),"instruction":name(a),**contract}
+    # Completed-slot NOPs are located by source annotations, then require
+    # actual SEI/NOP and an unconditional transfer to the signed loop test.
+    markers=[int(m[1],16) for m in re.finditer(
+        r'independent of LTO\.\s*\n\s*HAL::allowInterrupts\(\);\s*\n\s*asm volatile\("nop" ::: "memory"\);\s*\n\s*([0-9a-f]+):[^\n]*\bnop\b',dump)]
+    assert len(markers)==2
+    for pc in markers:
+        assert op(pc-2)=='sei' and op(pc)=='nop' and op(pc+2)=='rjmp'
+        d=dest(pc+2);sequence(d,'cp brge cli')
+        counter,limit_reg=arg(d).split(', ')
+        increment=pc-4
+        assert (op(increment),arg(increment)) in (('inc',counter),('subi',counter+', 0xFF'))
+        assert 2<=int(counter[1:])<=17 and 2<=int(limit_reg[1:])<=17
+        owner=1 if 'performMove<(unsigned char)1>' in name(pc) else 0
+        assert 'performMove<(unsigned char)'+str(owner)+'>' in name(d)
+        add(pc+2,d,'queuePulse' if owner else 'directPulse',20 if owner else 1,0,
+            counter=counter,limitRegister=limit_reg,increment=hex(increment))
+    assert {v['role'] for v in cuts.values()}=={'queuePulse','directPulse'}
+    # Packing adds one positive bounded interval, increments count, tests
+    # unsigned accumulated interval against the configured threshold.
+    candidates=[]
+    for pc in ins:
+        if 'performMove<(unsigned char)1>' not in name(pc) or op(pc)!='brcs':continue
+        d=dest(pc)
+        if pc-d==10 and [ins.get(d+2*k,(0,'',''))[1] for k in range(6)]==['add','adc','subi','cp','cpc','brcs']:
+            candidates.append((pc,d))
+    assert len(candidates)==1,candidates
+    a,d=candidates[0]
+    counter=arg(d+4).split(', ')[0]
+    assert arg(d+4)==counter+', 0xFF' and op(d-2)=='ldi' and arg(d-2)==counter+', 0x01'
+    assert op(d-4)=='movw'
+    lo,addlo=arg(d).split(', ');hi,addhi=arg(d+2).split(', ')
+    assert int(hi[1:])==int(lo[1:])+1 and int(addhi[1:])==int(addlo[1:])+1
+    assert arg(d-4)==addlo+', '+lo and arg(d+6).startswith(lo+', ') and arg(d+8).startswith(hi+', ')
+    # At most 19 additions (start at one), hence <=18 taken edges.
+    add(a,d,'packCount',18,1,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)])
+    root,= [a for n,a in labels.items() if n.startswith('StepExecutor::armDirectStep(')]
+    end=min(a for a in labels.values() if a>root)
+    retry=[];div=[]
+    for pc in range(root,end,2):
+        if pc not in ins:continue
+        if op(pc)=='inc' and [ins.get(pc+2*k,(0,'',''))[1] for k in range(6)]==['inc','ldi','cp','brne','rjmp','rjmp']:
+            if arg(pc+2).endswith(', 0x02') and dest(pc+6)==pc+10:
+                assert arg(pc+4)==arg(pc)+', '+arg(pc+2).split(',')[0]
+                retry.append((pc+10,dest(pc+10),arg(pc),pc))
+        if op(pc)=='brne' and ins.get(pc-2,(0,'',''))[1]=='dec':
+            d=dest(pc)
+            if d<pc and ins.get(d-2,(0,'',''))[1]=='ldi' and arg(d-2)==arg(pc-2)+', 0x10':
+                sequence(d,'add adc adc adc brcs cp cpc brcs sub sbc ori dec brne')
+                div.append((pc,d))
+    assert len(retry)==len(div)==1,(retry,div)
+    a,b,counter,inc=retry[0]
+    assert 2<=int(counter[1:])<=17 and op(b-2)=='mov' and arg(b-2)==counter+', r1'
+    add(a,b,'directRetry',1,0,counter=counter,increment=hex(inc))
+    a,b=div[0]
+    add(a,b,'division16',15,2,entry=hex(b-2),body=[hex(x) for x in range(b,a+2,2)])
+    # libgcc's counter is initialized to 33, the first decrement occurs
+    # before the first loop-body visit; precisely 32 taken backedges.
+    lib=labels['__udivmodsi4'];loop=labels['__udivmodsi4_loop'];ep=labels['__udivmodsi4_ep']
+    init=sequence(lib,'ldi mov sub sub movw rjmp')
+    assert arg(init[0])=='r26, 0x21' and arg(init[1])=='r1, r26' and dest(init[-1])==ep
+    seq=sequence(loop,'adc adc adc adc cp cpc cpc cpc brcs sub sbc sbc sbc adc adc adc adc dec brne')
+    assert arg(seq[-2])=='r1' and dest(seq[-1])==loop and seq[-6]==ep
+    assert dest(seq[8])==ep
+    assert all(not re.search(r'^r1(?:,|$)',arg(p)) for p in seq[:-2])
+    add(seq[-1],loop,'division32',32,2,entry=hex(init[-1]),body=[hex(x) for x in seq])
+    # Sqrt's 0xc000 mask shifts one bit per iteration. ROR of its low
+    # byte supplies C; EOR/EOR preserve C, ROL inserts C into argument
+    # bit0, which SBRS then tests. First set bit after 15 iterations.
+    sqrt=labels['HAL::integerSqrt(long)']
+    candidates=[pc for pc in range(sqrt,sqrt+20,2) if ins.get(pc,(0,'',''))[1]=='ldi' and arg(pc)=='r19, 0xC0']
+    assert len(candidates)==1
+    p=candidates[0];initial=sequence(p,'ldi eor ldi sub')
+    assert arg(initial[1])=='r18, r18' and arg(initial[2])=='r27, 0x40' and arg(initial[3])=='r26, r26'
+    loop=initial[-1]+2
+    sq=sequence(loop,'brcs cp cpc brcs sub sbc or or lsr ror eor eor adc adc adc adc sbrs rjmp')
+    assert arg(sq[8])=='r19' and arg(sq[9])=='r18' and arg(sq[10])=='r27, r19' and arg(sq[11])=='r26, r18'
+    low=arg(sq[12]).split(',')[0]
+    assert arg(sq[12])==low+', '+low and arg(sq[-2])==low+', 0' and dest(sq[-1])==loop
+    assert dest(sq[0])==sq[4] and dest(sq[3])==sq[8]
+    add(sq[-1],loop,'sqrt15',14,2,entry=hex(initial[-1]),body=[hex(x) for x in sq])
+    # Recognize the independent fixed-cycle ECMP pulse delay. Additional
+    # unmatched cycles are never assigned a default budget.
+    for pc in ins:
+        if op(pc)!='brne' or ins.get(pc-2,(0,'',''))[1]!='dec' or dest(pc)!=pc-2:continue
+        if ins.get(pc-4,(0,'',''))[1]!='ldi':continue
+        m=re.fullmatch(r'(r\d+), 0x([0-9a-fA-F]+)',arg(pc-4))
+        if m and m[1]==arg(pc-2):add(pc,pc-2,'constantDelay', (int(m[2],16) or 256)-1,3,
+                                     entry=hex(pc-4),body=[hex(pc-2),hex(pc)])
+    return cuts
+
+
+def bound(graph, instructions, costs, cuts, queue_group):
+    used=[]
+    # Check every actual entry to the fixed arithmetic loop bodies. No
+    # alternative entry may skip the initial counter/mask setup.
+    for (a,b),w in cuts.items():
+        if 'body' not in w:continue
+        body={int(x,16) for x in w['body']};entry=int(w['entry'],16)
+        reached=[x for x in graph if x[0] in body]
+        if not reached:continue
+        incoming={(x[0],y[0]) for y in reached for x in graph.predecessors(y) if x[0] not in body}
+        assert incoming and all(x==entry for x,y in incoming),('alternate arithmetic loop entry',w,incoming)
+
+    def written_registers(pc):
+        _,op,arg=instructions[pc];arg=arg.split(';')[0].strip()
+        writes=set('adc add and andi asr bld com dec eor inc in ld ldd ldi lds lsl lsr neg or ori ror sbc sbci ser sub subi swap clr rol mov pop'.split())
+        out=set()
+        if op in writes|{'movw','adiw','sbiw'}:
+            r=int(arg.split(',')[0][1:]);out.add('r'+str(r))
+            if op in ('movw','adiw','sbiw'):out.add('r'+str(r+1))
+        if op in ('mul','muls','mulsu','fmul','fmuls','fmulsu'):out.update(('r0','r1'))
+        if op in ('ld','st','lpm','elpm'):
+            for i,rs in enumerate('XYZ'):
+                if re.search(r'(?:^|, )(?:'+rs+r'\+|-'+rs+r')(?:,|$)',arg):out.update(('r'+str(26+2*i),'r'+str(27+2*i)))
+        return out
+    def dag_bound(g):
+        # Condensation graph. A real execution can visit each SCC at most
+        # once, but may repeat internal segments via reviewed feedback edges.
+        components=list(nx.strongly_connected_components(g))
+        condensed=nx.condensation(g,components)
+        weights={}
+        for k,c in enumerate(components):
+            if len(c)==1 and not g.has_edge(next(iter(c)),next(iter(c))):
+                weights[k]=costs(instructions[next(iter(c))[0]][1]);continue
+            sub=g.subgraph(c)
+            options=[(x,y,cuts[x[0],y[0]]) for x,y in sub.edges if (x[0],y[0]) in cuts]
+            assert options,('unresolved loop',len(c),[hex(p) for p in sorted({x[0] for x in c})[:12]])
+            priority=min(row[2]['priority'] for row in options)
+            selected=[(x,y,w) for x,y,w in options if w['priority']==priority]
+            physical={(x[0],y[0]):w for x,y,w in selected}
+            assert len(physical)==1,('multiple feedback witnesses in SCC',physical)
+            # State variants of the same physical loop share one local
+            # counter only when their call-return context is identical.
+            assert len({x[1] for x,y,w in selected})==1,('mixed loop invocations',physical)
+            w=next(iter(physical.values()));limit=queue_group if w['role']=='queuePulse' else w['backedgeBudget']
+            if 'counter' in w:
+                context=selected[0][0][1]
+                pcs={x[0] for x in c if x[1]==context}
+                actual={pc for pc in pcs if w['counter'] in written_registers(pc)}
+                assert actual=={int(w['increment'],16)},('counter writes',w,actual)
+                if 'limitRegister' in w:
+                    assert not any(w['limitRegister'] in written_registers(pc) for pc in pcs),('limit writes',w)
+            # Remove exact feedback edges, recursively bound inner loops.
+            reduced=sub.copy();reduced.remove_edges_from((x,y) for x,y,w in selected)
+            segment=dag_bound(reduced)
+            weights[k]=(limit+1)*segment
+            used.append({**w,'states':len(c),'cutStateEdges':len(selected),
+                         'appliedBackedgeBudget':limit,'maxSegmentCycles':segment,'componentCycles':weights[k]})
+        longest={}
+        for k in nx.topological_sort(condensed):
+            longest[k]=weights[k]+max((longest[p] for p in condensed.predecessors(k)),default=0)
+        return max(longest.values(),default=0)
+    result=dag_bound(graph)
+    return result,used
+
+
+def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
+    # Anchors document the conditional source contracts. They are not a
+    # substitute for exact final-image review or an object/ABI proof.
+    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h')}
+    s={f:v.decode() for f,v in sources.items()}
+    contracts={
+        'StepExecutor.cpp':('minimumScaledPeriodTicks == 250','minimumScaledPeriodTicks <= 20','packingInterval_ = bounded;',
+            'fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;',
+            'for (; completed < max_loops;) {','++completed;',
+            'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
+            'while (packedInterval < packingInterval);'),
+        'StepExecutor.h':('minimumStepIntervalTicks = 512',),
+        'DigitCompensation.h':('minimumIntervalScale = 500','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
+        'HAL.h':('typedef int8_t fast8_t;',),
+        'PreparedDirectProfile.h':('uint8_t rounds=16;',),
+    }
+    try:
+        for f,anchors in contracts.items():
+            for anchor in anchors:assert anchor in s[f],(f,anchor)
+        cuts=witnesses(dump,ins,labels,name,target)
+        by_group={}
+        for n in (1,2,3,4,5,8,10,20):
+            cycles,used=bound(graph,ins,cost,cuts,n)
+            assert {'queuePulse','directPulse','packCount','directRetry','division16','division32','sqrt15','constantDelay'} <= {w['role'] for w in used}
+            by_group[str(n)]=cycles
+        return {'closedConditionalGraph':True,'bodyUpperCyclesByAssumedMaxGroup':by_group,
+                'loopComponentsAtGroup20':used,'sourceSha256':{f:hashlib.sha256(v).hexdigest() for f,v in sources.items()},
+                'elfSha256':hashlib.sha256(z.read(p+'build/Repetier.ino.elf')).hexdigest(),
+                'includesNestedIrqTime':False,'releaseProof':False,
+                'premises':['source loop counters and atomic publications reviewed on exact image',
+                    'group bound is assumed per invocation; production maximum is twenty, not a chosen policy',
+                    'valid C++ objects and AVR ABI, no external register/stack corruption',
+                    'SCC segment overcharge; not a tight per-motion WCET or scheduling capacity']}
+    except (AssertionError,KeyError,ValueError) as error:
+        return {'closedConditionalGraph':False,'error':repr(error),'releaseProof':False}
