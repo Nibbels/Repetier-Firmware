@@ -94,8 +94,19 @@ def linked_analysis(archive, report, reviewed_owners):
             row["conditionalLeaseResponse"] = compose(row)
             row["reviewedImageOwnership"] = review["verify"](board, row, image, symbols)
             row["renewBound"] = renewal["audit"](listing)
-            if row["reviewedImageOwnership"]["reviewedImageMatched"]:
-                row["progressGrantBound"] = progress["verify"](instructions, labels, fg.target, irq["cost"], row["foregroundMask"])
+            # Recompute structural progress/positive-publication timing even
+            # when the semantic image ownership review is stale. An exact
+            # ownership match remains mandatory for the release-grade field.
+            try:
+                diagnostic = progress["verify"](instructions, labels, fg.target, irq["cost"], row["foregroundMask"])
+            except (AssertionError, KeyError, ValueError) as error:
+                if row["reviewedImageOwnership"]["reviewedImageMatched"]:
+                    raise
+                row["progressGrantDiagnostic"] = {"verified": False, "error": repr(error)}
+            else:
+                row["progressGrantDiagnostic"] = {"verified": True, **diagnostic}
+                if row["reviewedImageOwnership"]["reviewedImageMatched"]:
+                    row["progressGrantBound"] = diagnostic
             timer = row["interrupts"][17]
             envelope = timer["stackBytesIncludingPc"] + max(
                 item["stackBytesIncludingPc"] for v,item in row["interrupts"].items() if v != 17)
