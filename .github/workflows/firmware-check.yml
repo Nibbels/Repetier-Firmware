@@ -39,6 +39,16 @@ jobs:
           python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" --linked > "$RUNNER_TEMP/firmware-evidence/a73-linked.json"
+      - name: Independent linked IRQ CPU inventory and conditional demand ledger
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/firmware-evidence/task0032"
+          mkdir -p "$out"
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm > "$out/irq-cpu.json"
+          python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 > "$out/finite-window-demand.json"
       - name: Actual-source queue period and direct-energy host replays
         if: always() && steps.build.outcome == 'success'
         run: |
