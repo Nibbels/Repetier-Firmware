@@ -44,6 +44,22 @@ def main():
     # transport terminal routines and all ordering/idempotence assertions.
     fixture=root/"tests/task0034-terminal-stop.py"
     replace(fixture,'body="#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT\\n"+src[','body=src[')
+    # Reinstate test-only UART fault injection from the historical actual-source
+    # receiver replay. No production hook and no mocked safety decision.
+    fixture=root/"tests/serial-protocol.py"
+    replace(fixture,'    command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")',
+        '''    def inject(old,new):
+        nonlocal receiver
+        assert receiver.count(old)==1,old
+        receiver=receiver.replace(old,new)
+    # Inject before admission, including immediate M110/M112 handling.
+    signature="void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& evidence) {"
+    inject(signature,signature+"\\n    researchBeforeCommit();")
+    # Inject after actual publication for both healthy and recovered streams.
+    inject("        commandQueue.publish();","        commandQueue.publish();\\n        researchAfterCommit();")
+    inject("    if(admitted)commandQueue.publish();",
+           "    if(admitted){commandQueue.publish();researchAfterCommit();}")
+    command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")''')
     print("Forward composition repairs: terminal dispatch, actual queue capacity, prepared normal-direct profile, retired test anchor")
 
 
