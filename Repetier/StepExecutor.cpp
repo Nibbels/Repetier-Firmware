@@ -80,9 +80,17 @@ bool StepExecutor::ensureMotorsReady(uint8_t requested) {
 }
 
 inline bool StepExecutor::enableSteppers(PrintLine& move) {
-    const uint8_t requested = (move.isXMove() ? 1 : 0)
-        | (move.isYMove() ? 2 : 0) | (move.isZMove() ? 4 : 0)
-        | (move.isEMove() ? uint8_t(8U << Extruder::current->id) : 0);
+    uint8_t requested = (move.isXMove() ? 1 : 0)
+        | (move.isYMove() ? 2 : 0) | (move.isZMove() ? 4 : 0);
+    // Only the two fitted extruder channels exist. Do not generate a
+    // variable-count shift while entering from the closed Timer1 path.
+    static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted motor wake channels");
+    if (move.isEMove()) {
+        const uint8_t id = Extruder::current->id;
+        if (id >= NUM_EXTRUDER)
+            return false;
+        requested |= id == 0 ? 8U : 16U;
+    }
     if (!ensureMotorsReady(requested))
         return false;
     if (move.isEMove()) {
