@@ -694,12 +694,25 @@ void Printer::stopPrint() {
     // Erase the coordinates and kill the current taskplaner:
     PrintLine::discardQueuedMoves();
 
-    setXAxisSteps(xyMotion.nominalSteps(X_AXIS));
-    setYAxisSteps(xyMotion.nominalSteps(Y_AXIS));
-    setZAxisSteps(zMotion.nominalSteps());
-    Printer::setEPositionMM(0); // G92 E0
-
+    // Queue discard prevents any further nominal path steps. Direct moves
+    // and Z correction have separate execution coordinates.
+    const int32_t x = xyMotion.nominalSteps(X_AXIS);
+    const int32_t y = xyMotion.nominalSteps(Y_AXIS);
+    const int32_t z = zMotion.nominalSteps();
     noInts.unprotect();
+
+    // Only the foreground owns the planner, retained target and wobble
+    // offset. Resynchronize them from the stopped nominal position without
+    // rewriting the ISR's unchanged nominal counters or masking float math.
+    cartesianPlanner.setAxisSteps(X_AXIS, x);
+    cartesianPlanner.setAxisSteps(Y_AXIS, y);
+    cartesianPlanner.setAxisSteps(Z_AXIS, z);
+    moveTarget.setMachineMM(X_AXIS, x * axisMMPerSteps_[X_AXIS]);
+    moveTarget.setMachineMM(Y_AXIS, y * axisMMPerSteps_[Y_AXIS]);
+    moveTarget.setMachineMM(Z_AXIS, z * axisMMPerSteps_[Z_AXIS]);
+    wobbleCorrection.clearAxis(X_AXIS);
+    wobbleCorrection.clearAxis(Y_AXIS);
+    Printer::setEPositionMM(0); // G92 E0
 
     // Emergency cancellation/reporting has its own nonblocking cursor.
     // All existing stop-state cleanup above still runs.
