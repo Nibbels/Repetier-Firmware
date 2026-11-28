@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Share Timer1 between nominal deadlines and independent Z correction.
+
+Preserve nominal and idle housekeeping events; subevents never consume a
+logical slot, alter Advance lead, or retire a queue entry. The existing
+stepperWait storage becomes remaining physical ticks, inclusive-TOP aware.
+Initially allow early correction only in idle or queued XY (no Z/direct).
+No new timer, persistent RAM, or wait loop.
+"""
+import argparse
+from pathlib import Path
+
+
+def replace_once(path, old, new):
+    s=path.read_text()
+    assert s.count(old)==1,(str(path),old)
+    path.write_text(s.replace(old,new))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--root',type=Path,required=True)
+    src=p.parse_args().root/'Repetier'
+    (src/'CompareDeadline.h').write_bytes(Path(__file__).with_name('compare-deadline.h').read_bytes())
+    z=src/'ZMotion.h'
+    replace_once(z,'    static INLINE void accountCompare(uint16_t previousTop) {',
+        '    uint32_t correctionRetryAt() const;\n    static INLINE void accountCompare(uint16_t previousTop) {')
+    z=src/'ZMotion.cpp'
+    replace_once(z,'int32_t ZMotion::stepCorrection() {', '''#ifdef __AVR__
+uint32_t ZMotion::correctionRetryAt() const {
+    const int32_t pending = pendingCorrection();
+    if (!pending || correctionLimited(pending > 0))
+        return 0;
+    const uint16_t phase = TCNT1;
+    if (TIFR1 & _BV(OCF1A))
+        return 0; // no speculative credit for an ambiguous compare
+    const uint32_t elapsed = physicalClock_.elapsedLowerBound(phase, false);
+    const uint8_t level = correctionCadence_.level(pending, elapsed);
+    const uint32_t retry = physicalClock_.retryAt(phase, false, CmpCadence::ticks(level));
+    return retry ? retry : uint32_t(phase) + 1U;
+}
+#endif
+
+int32_t ZMotion::stepCorrection() {''')
+    h=src/'StepExecutor.h'
+    replace_once(h,'    static bool needCmpWait();','''    static bool needCmpWait();
+#ifdef __AVR__
+    static uint32_t correctionDeadline();
+    static void serviceCorrectionBetweenSlots();
+#endif''')
+    e=src/'StepExecutor.cpp'
+    replace_once(e,'bool StepExecutor::needCmpWait() {','''#ifdef __AVR__
+// Only the existing idle and queued XY-only correction owners may get
+// an earlier compare. Direct/scan and nominal Z keep their own deadlines.
+static bool cmpBetweenSlotsAllowed(const PrintLine* move) {
+    if (Printer::blockAll || Printer::zMotion.scanInProgress() || PrintLine::directMoveActive())
+        return false;
+    return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
+}
+uint32_t StepExecutor::correctionDeadline() {
+    if (!cmpBetweenSlotsAllowed(PrintLine::queue.active()) || !motorWake.readyFor(4))
+        return 0;
+    return Printer::zMotion.correctionRetryAt();
+}
+void StepExecutor::serviceCorrectionBetweenSlots() {
+    if (cmpBetweenSlotsAllowed(PrintLine::queue.active()) && motorWake.readyFor(4))
+        stepSlowedZCompensation();
+}
+#endif
+
+bool StepExecutor::needCmpWait() {''')
+    h=src/'HAL.cpp'
+    replace_once(h,'volatile long __attribute__((used)) stepperWait = 0;', '''// Reuse the legacy long-delay storage; positive means the next vector
+// services a subevent and the nominal event still has this many ticks left.
+volatile long __attribute__((used)) stepperWait = 0;
+#include "CompareDeadline.h"
+
+inline void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
+    // Fast ordinary intervals already offer frequent CMP opportunities.
+    // Use the existing idle service cadence as the split boundary, not a
+    // new motion rate/packing threshold. Idle explicitly uses this path.
+    if (!serviceContinuation && delay < 3000U) {
+        setTimer(delay);
+        return;
+    }
+    HAL::forbidInterrupts();
+    const uint32_t correction = StepExecutor::correctionDeadline();
+    const uint16_t first = CompareDeadline::firstTop(delay, correction);
+    setTimer(first);
+    // Account the actual programmed TOP (including lateness clamp).
+    // A sticky flag may refer to a preceding TOP; retain the whole wait.
+    const uint16_t actual = OCR1A;
+    stepperWait = CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A));
+}''')
+    text=h.read_text()
+    start=text.index('    uint8_t doExit;\n',text.index('ISR(TIMER1_COMPA_vect)'))
+    end=text.index('    if (!PrintLine::hasActiveQueuedMove()',start)
+    old=text[start:end]
+    assert 'stepperWait+2' in old and 'OCR1A = 61000;' in old
+    text=text[:start]+'''    const uint32_t remaining = stepperWait;
+    cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
+    OCR1A = 61000;
+    ZMotion::observeTopWrite();
+    if (remaining) {
+        // Subevent: do not activate/advance/retire a nominal move and do
+        // not call extrusionOutput.onIdleTick(). Keep the original deadline.
+        StepExecutor::serviceCorrectionBetweenSlots();
+        setMotionTimer(remaining - 1U, true);
+        sbi(TIMSK1, OCIE1A);
+        return;
+    }
+
+'''+text[end:]
+    for old,new in [
+        ('            setTimer(3000);','            setMotionTimer(3000, true);'),
+        ('        setTimer(StepExecutor::performDirectMove());','        setMotionTimer(StepExecutor::performDirectMove());'),
+        ('        setTimer(StepExecutor::performQueueMove());','        setMotionTimer(StepExecutor::performQueueMove());'),
+        ('''    stepperWait = 0; // Important because of optimization in asm at begin
+    OCR1A = 3000;
+    ZMotion::observeTopWrite();''','''    setMotionTimer(3000, true);''')]:
+        assert text.count(old)==1,old
+        text=text.replace(old,new)
+    h.write_text(text)
+    print('shared Timer1 nominal/CMP deadlines prepared; nominal and idle work preserved')
+
+
+if __name__=='__main__':main()
