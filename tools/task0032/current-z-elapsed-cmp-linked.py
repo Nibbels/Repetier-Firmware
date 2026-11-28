@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Actual linked idle Z-CMP ramp, reversals and settled restart.
+
+Timer1 CTC isolated chronology is checked at each vector. No nested ISR
+simulation, motor dynamics, or physical printer qualification.
+"""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+
+
+def measure(mod, el, img, negative):
+    c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
+        rate=10000, n=1, phase="cruise", advance=False,
+        ratio=0, zcor=0, negative=negative, remaining=100)
+    assert o == -4 and img.sizes["PrintLine::queue"] == 2381
+    assert [s for n,s in img.sizes.items() if "ZMotion::correctionCadence_" in n] == [1]
+    assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
+    c.put(img.addr("PrintLine::queue")+24*99,0,5)
+    assert c.symget("PrintLine::direct",1,98)==0
+    c.symput("motorWake",31,1,4)
+    c.symput("motorWake",31,1,5)
+    c.put(0x88,3000,2)
+    c.mem[0x36]=0
+    img.step_pins[(0x10b,1)]="DIR_Z"
+    direction=1 if c.mem[0x10b]&2 else -1
+    last_dir=last_rise=last_fall=None
+    last_cmp_direction=0
+    next_level=15
+    epoch=0
+    applied=0
+    max_cycles=max_mask=0
+    pulses=0
+    calls=0
+    intervals=[]
+    highs=[]
+    lows=[]
+    setups=[]
+    holds=[]
+    sign=-1 if negative else 1
+
+    def publish(target):
+        c.symput("Printer::zMotion",target,4,12)
+
+    def invoke(target):
+        nonlocal epoch, applied, calls, pulses, max_cycles, max_mask
+        nonlocal last_dir, last_rise, last_fall, direction, next_level, last_cmp_direction
+        top=c.get(0x88,2)
+        c.cy=5;c.sreg=0;c.mem[0x6f]=2;c.timer_live=True
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        pending=target-applied
+        c.run(17*4);calls+=1
+        assert c.sp==0x21ff and not c.return_stack
+        high_byte=top>>8
+        for t,addr,value in c.timer_writes:
+            if addr==0x89:
+                assert t<top+1
+                high_byte=value
+            elif addr==0x88:
+                assert t<top+1
+                top=(high_byte<<8)|value
+                assert t<=top
+        assert top==c.get(0x88,2) and c.cy<top+1
+        max_cycles=max(max_cycles,c.cy)
+        max_mask=max(max_mask,max((b-a for a,b in el.sl.lt.windows(c.timeline,c.cy)),default=0))
+        states=[s for pin,s,t in c.edges if pin=="Z"]
+        assert states in ([],[1,0]), (img.board,target,applied,states)
+        assert not any(pin in ("X","Y","E0","E1") for pin,s,t in c.edges)
+        for pin,state,t in c.edges:
+            t+=epoch
+            if pin=="DIR_Z":
+                if last_rise is not None:
+                    holds.append(t-last_rise)
+                    assert t-last_rise>=4
+                last_dir=t
+                direction=1 if state else -1
+            elif pin=="Z" and state:
+                assert pending and direction==(1 if pending>0 else -1)
+                level=next_level if direction==last_cmp_direction else 15
+                level=max(level,16-abs(pending))
+                if last_rise is not None:
+                    gap=t-last_rise
+                    assert gap>=(level+2)*3001, (img.board,pending,level,gap)
+                    intervals.append(dict(level=level,gap=gap,pending=pending,direction=direction))
+                if last_fall is not None:
+                    lows.append(t-last_fall)
+                    assert t-last_fall>=31
+                if last_dir is not None:
+                    setups.append(t-last_dir)
+                    assert t-last_dir>=4
+                last_rise=t
+                next_level=max(0,level-1)
+                last_cmp_direction=direction
+                applied+=direction;pulses+=1
+            elif pin=="Z":
+                highs.append(t-last_rise)
+                assert t-last_rise>=31
+                last_fall=t
+        if not pending:
+            assert not states
+            next_level=15;last_cmp_direction=0
+        assert c.symget("Printer::zMotion",4,0,signed=True)==1000+applied
+        assert c.symget("Printer::zMotion",4,4,signed=True)==1000
+        assert c.symget("Printer::zMotion",4,16,signed=True)==applied
+        epoch+=top+1
+        assert calls<15000
+
+    target=sign*100
+    publish(target)
+    while pulses<40:
+        invoke(target)
+    assert next_level==0
+    target=applied-sign*80
+    publish(target)
+    while applied!=target:
+        invoke(target)
+    assert intervals[-1]["level"]==15
+    for _ in range(50):
+        invoke(target)
+    # Restart after a true idle, then return to the nominal origin.
+    target=0
+    publish(target)
+    while applied!=target:
+        invoke(target)
+    assert intervals[-1]["level"]==15
+    for _ in range(10):
+        invoke(target)
+    assert applied==0
+    return dict(negative=negative,calls=calls,pulses=pulses,elapsed_ticks=epoch,
+        max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
+        min_gap=min(x["gap"] for x in intervals),
+        max_lateness=max(x["gap"]-(x["level"]+2)*3001 for x in intervals),
+        min_high=min(highs),min_low=min(lows),min_dir_setup=min(setups),
+        min_dir_hold=min(holds),intervals=intervals)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
+    el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
+    el.FAST_PROFILE=el.COMPACT=True
+    mod=el.sl.lt.load_interpreter()
+    result={"scope":__doc__,"boards":{}}
+    with tempfile.TemporaryDirectory() as d:
+        archive=Path(d)/"firmware.zip"
+        result["candidate_sha"],meta=el.sl.evidence(a.evidence,archive)
+        result["metadata"]=meta
+        for board in el.sl.lt.BOARDS:
+            img=mod.Image(archive,board)
+            rows=[measure(mod,el,img,negative) for negative in (False,True)]
+            result["boards"][board]=rows
+            print(board,"CMP pulses",sum(x["pulses"] for x in rows),
+                "vectors",sum(x["calls"] for x in rows),
+                "min gap",min(x["min_gap"] for x in rows),
+                "max cycles",max(x["max_cycles"] for x in rows),flush=True)
+            a.out.write_text(json.dumps(result,indent=2)+"\n")
+
+
+if __name__=="__main__":
+    main()
