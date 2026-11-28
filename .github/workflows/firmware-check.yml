@@ -60,6 +60,7 @@ jobs:
           mkdir -p "$out"
           python3 tools/task0032/queued-period-replay.py --source Repetier | tee "$out/queued-period-replay.log"
           python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
+          python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
           python3 tools/task0032/current-direct-energy-replay.py --source Repetier --candidate Repetier --out "$out/direct-energy-host" | tee "$out/direct-energy-host.log"
       - name: Linked production motion and transport replays on the same four images
         if: always() && steps.build.outcome == 'success'
