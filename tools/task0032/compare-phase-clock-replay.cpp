@@ -55,7 +55,9 @@ struct Timer {
         advance(readDelay);
         const uint16_t sampledPhase = phase;
         advance(flagDelay);
-        clock.afterPhysicalEdge(sampledPhase, pending);
+        // Match between phase and flag: re-sample after the sticky flag,
+        // never credit its prior compare period.
+        clock.afterPhysicalEdge(pending ? phase : sampledPhase, pending);
         if (pending)
             ++ambiguous;
         check();
