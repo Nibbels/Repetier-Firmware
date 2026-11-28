@@ -66,7 +66,7 @@ def admission_blocked_states(graph, instructions):
     return {x for x in graph if not x[-1]} | delayed
 
 
-def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False):
+def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False, timer1_budget=False):
     p = board + "/"
     assert json.loads(z.read(p + "verification.json"))["status"] == "verified"
     if timer3_wrap:
@@ -421,6 +421,10 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             results[v]["txEventBodyCycles"] = {"emptyRing": ends[False], "byteDelivered": ends[True]}
         if v == 17:
             results[v]["selfMask"] = timer1_exclusion(g, root, ins)
+            if timer1_budget:
+                from timer1_own_budget import diagnostic
+                results[v]["conditionalOwnCpuBudget"] = diagnostic(
+                    z,p,g,ins,labels,name,target,cost,dump)
         if v == 22 and constant_pwm and not timer3_wrap:
             results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
     return results
@@ -435,6 +439,8 @@ if __name__ == "__main__":
                         help="also propagate byte/flag constants in non-nesting PWM vector 22")
     parser.add_argument("--timer3-wrap", action="store_true", help="refine PWM using reviewed Timer3 ownership and one possible new wrap")
     parser.add_argument("--pwm-owned-memory", action="store_true", help="diagnostic private-scalar correlations; requires reviewed source ownership")
+    parser.add_argument("--timer1-own-budget", action="store_true",
+                        help="require closed conditional Timer1 feedback-edge diagnostic; not release proof")
     args = parser.parse_args()
     assert not args.timer3_wrap or args.constant_pwm
     assert not args.pwm_owned_memory or args.timer3_wrap
@@ -443,7 +449,7 @@ if __name__ == "__main__":
     with zipfile.ZipFile(args.archive) as z:
         summary = json.loads(z.read("summary.json"))
         assert not summary["failures"]
-        result = {board: inventory(z,board,args.constant_pwm) for board in BOARDS}
+        result = {board: inventory(z,board,args.constant_pwm,timer1_budget=args.timer1_own_budget) for board in BOARDS}
         if args.timer3_wrap:
             for board in BOARDS:
                 upper = result[board][22]["acyclicMaskedBodyCycles"]
@@ -457,5 +463,8 @@ if __name__ == "__main__":
                     owned["withoutOwnedMemoryBodyCycles"]=refined[22]["acyclicMaskedBodyCycles"]
                     result[board][22]=owned
     print(json.dumps({"testedMerge":summary["sha"],"sha256":args.sha256,"boards":result},indent=2))
+    if args.timer1_own_budget and not all(
+            b[17]["conditionalOwnCpuBudget"]["closedConditionalGraph"] for b in result.values()):
+        raise SystemExit(1)
     if args.reject_masked_delay and any(v["maskedDelayReturnChains"] for b in result.values() for v in b.values()):
         raise SystemExit(1)
