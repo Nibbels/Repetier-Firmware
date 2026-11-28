@@ -85,6 +85,7 @@ void heaterWatchdogEarlyInit() {
 
 namespace {
 void beginHeaterLease();
+__attribute__((noinline)) void failHeaterLease();
 inline __attribute__((always_inline)) void expirePendingHeaterLease();
 const uint8_t temperatureAdcChannels[TemperatureAdcCount] PROGMEM = {
     EXT0_TEMPSENSOR_PIN,
@@ -595,7 +596,11 @@ void HAL::resetHardware() {
     // This legacy jump to address zero is not a peripheral hardware reset.
     // Remove heater power before restarting, even if the PWM ISR was pending.
     forbidInterrupts();
-    revokeAllHeaters();
+    // Terminal transition: neither this invocation nor an interrupted
+    // caller may resume. Use the same fixed all-pin cut as lease expiry,
+    // not the reversible per-channel cancellation/renewal checks.
+    watchdogActive=false;
+    failHeaterLease();
     PWM_TIMSK &= ~_BV(PWM_OCIE);
     TIMSK3 = 0;
     TCCR3B = 0;

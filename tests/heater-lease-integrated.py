@@ -32,6 +32,11 @@ ticket_decl=header[start:header.index("    static bool heaterLeaseFault();",star
 start=hal.index("static void revokeHeaterLocked(")
 setter=hal[start:hal.index("\nvoid HAL::setBoardFan",start)]
 reset=hal[hal.index("void HAL::resetHardware()"):hal.index("} // resetHardware")+1]
+# Observe entry to the non-returning wait without executing a host hang.
+# Keep the real condition and every preceding store; only replace the
+# witnessed terminal loop with a throwing observation in the fixture.
+assert reset.count("if(watchdogStarted) for(;;) {}")==1
+reset=reset.replace("if(watchdogStarted) for(;;) {}", "if(watchdogStarted) { observeTerminalWait(); for(;;) {} }")
 start=hal.index("    if (pwm_count_heater == 0) {",hal.index("ISR(PWM_TIMER_VECTOR)"))
 frame=hal[start:hal.index("    if (pwm_count_cooler == 0)",start)]
 prelude=r"""
@@ -375,10 +380,21 @@ static void checkAllHeaterRevocation(){
     std::printf("all-heater revoke: %lu mask/deadline/sample/IRQ cases PASS\n",cases);
 }
 struct Restart {};
-static void restart(){
+struct TerminalWait {};
+static void assertTerminalCut(){
     assert(!irq&&!(PWM_TIMSK&_BV(PWM_OCIE))&&TIMSK3==0&&TCCR3B==0);
+    assert(!watchdogActive&&heaterLeaseFailed&&!heaterGrantProgress);
     for(uint8_t c=0;c<=NUM_EXTRUDER;++c)
         assert(!requestedDuty[c]&&!pins[pin(c)]);
+}
+static void observeTerminalWait(){
+    assert(watchdogStarted);
+    assertTerminalCut();
+    throw TerminalWait{};
+}
+static void restart(){
+    assert(!watchdogStarted);
+    assertTerminalCut();
     throw Restart{};
 }
 static void (*resetFunc)()=restart;
@@ -397,6 +413,31 @@ static void checkPreWatchdogReset(){
         for(uint8_t c=0;c<=NUM_EXTRUDER;++c)assert(!pins[pin(c)]);
     }
     std::puts("pre-watchdog reset: two saved-I cases, PWM and Timer3 disabled");
+    constexpr unsigned combinations=1u<<(NUM_EXTRUDER+1);
+    for(unsigned active=0;active<combinations;++active)
+      for(unsigned flags=0;flags<combinations;++flags)
+       for(bool enabled:{false,true}){
+        resetFixture(65530);
+        for(uint8_t c=0;c<=NUM_EXTRUDER;++c){
+            if(active&_BV(c))grant(c,255);
+            pins[pin(c)]=true; // even inconsistent latched-high state
+        }
+        const uint8_t sticky=uint8_t(flags<<OCF3A)|_BV(TOV3);
+        TIFR3.bits=sticky;
+        const auto cookie=heaterResetCookie;
+        const auto feeds=watchdogFeeds;
+        const bool wdi=pins[WATCHDOG_PIN];
+        PWM_TIMSK=255;irq=enabled;
+        try{HAL::resetHardware();assert(false);}catch(const TerminalWait&){}
+        assertTerminalCut();
+        assert(TIFR3.bits==sticky&&heaterResetCookie==cookie);
+        assert(watchdogFeeds==feeds&&pins[WATCHDOG_PIN]==wdi);
+        // No subsequent positive setter or PWM frame may rearm even if
+        // incorrectly invoked by this host fixture after the terminal cut.
+        grant(0,255);startFrame(0);
+        assertTerminalCut();
+      }
+    std::puts("runtime terminal reset: all active/flag/saved-I states PASS");
 }
 int main(){
     checkFeedMaskEquivalence();
