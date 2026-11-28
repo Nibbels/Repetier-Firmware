@@ -11,7 +11,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
-from current_p0_reconcile import git, merge, digest
+import importlib.util
+spec=importlib.util.spec_from_file_location("p0_reconcile",Path(__file__).with_name("current-p0-reconcile.py"))
+reconcile=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reconcile)
+git,merge,digest=reconcile.git,reconcile.merge,reconcile.digest
 
 
 def resolve(name, data):
