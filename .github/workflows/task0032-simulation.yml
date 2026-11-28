@@ -2020,7 +2020,7 @@ jobs:
           if-no-files-found: error
 
   current-z-elapsed-cmp:
-    if: github.head_ref == 'task/Task0032-resend-preflight'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -2091,5 +2091,77 @@ jobs:
         with:
           name: task0032-z-elapsed-cmp-${{ github.sha }}
           path: ${{ runner.temp }}/z-elapsed-cmp
+          retention-days: 7
+          if-no-files-found: error
+
+  current-z-single-slot:
+    if: github.head_ref == 'task/Task0032-resend-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: task0032-z-elapsed-cmp-7d02f85a48a5d6dc58f612f1d96ee3b035408e5e
+          run-id: 46176908222
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/z-single-input
+      - name: Prepare isolated Z-primary single-slot candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/z-single-input"
+          source="$RUNNER_TEMP/z-single-source"
+          out="$RUNNER_TEMP/z-single-slot"
+          p0=c31b4d391cc4d2b9cca9ab3f8e236bed805716d9
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/checkout-sha.txt"
+          sha256sum tools/task0032/{current-z-single-slot.py,current-z-elapsed-cmp-linked.py,current-z-compare-linked.py,current-queue-pack-linked.py,current-direct-energy-linked.py} research/task0032-step-output/linked_timer1.py > "$out/tool-sha256.txt"
+          test "$(cat "$input/local-candidate-sha.txt")" = 5ab37214bf9c2f317c35a5b75125829dad58ae87
+          echo "7da0271fb127d735976a3048a1e883c144d09cc0bde3ceb9b5e0a7481133d1c2  $input/z-elapsed-cmp.diff" | sha256sum -c
+          git fetch --no-tags --depth=1 origin "$p0"
+          git worktree add --detach "$source" "$p0"
+          git -C "$source" apply --index "$input/z-elapsed-cmp.diff"
+          test "$(git -C "$source" write-tree)" = 1197de1a15d08335cf04d6ae106a46f83ba71345
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Reconstruct qualified #266 elapsed CMP candidate"
+          python3 tools/task0032/current-z-single-slot.py --root "$source" | tee "$out/prepare.log"
+          python3 tools/task0032/current-direct-energy-replay.py --source "$source/Repetier" --candidate "$source/Repetier" --out "$out/replay" | tee "$out/replay.log"
+          git -C "$source" add Repetier
+          git -C "$source" diff --cached --check
+          git -C "$source" -c user.name=Task0032 -c user.email=task0032@localhost commit -m "Isolate Z-primary single slot"
+          git -C "$source" rev-parse HEAD > "$out/local-candidate-sha.txt"
+          git -C "$source" rev-parse 'HEAD^{tree}' > "$out/local-candidate-tree.txt"
+          git -C "$source" diff --binary "$p0" HEAD > "$out/z-single-slot.diff"
+          (cd "$out"; sha256sum z-single-slot.diff > z-single-slot.diff.sha256)
+      - uses: arduino/setup-arduino-cli@v2.1.0
+      - name: Canonical host and four AVR recovery links
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/z-single-slot"
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libsimavr-dev libelf-dev
+          cd "$RUNNER_TEMP/z-single-source"
+          python3 tools/task0003-baseline.py "$out/candidate-evidence" | tee "$out/canonical.log"
+      - name: Verify actual Z spacing, direct ramp and UART on all linked images
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/z-single-slot"
+          python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out/candidate-evidence" --out "$out/linked-energy.json" | tee "$out/linked-energy.log"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-transport.json" | tee "$out/linked-transport.log"
+          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --evidence "$out/candidate-evidence" --out "$out/linked-queue-packs.json" | tee "$out/linked-queue-packs.log"
+          python3 tools/task0032/current-z-elapsed-cmp-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-cmp.json" | tee "$out/linked-cmp.log"
+          python3 tools/task0032/current-z-compare-linked.py --evidence "$out/candidate-evidence" --out "$out/linked-z-chain.json" | tee "$out/linked-z-chain.log"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: task0032-z-single-slot-${{ github.sha }}
+          path: ${{ runner.temp }}/z-single-slot
           retention-days: 7
           if-no-files-found: error
