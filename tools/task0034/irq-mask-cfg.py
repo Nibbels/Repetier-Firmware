@@ -393,6 +393,32 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                       "admissionMaskedCycles":admission_cycles, "unresolvedAdmissionMaskedCycles":admission_unresolved,
                       "acyclicAdmissionMaskedBodyCycles":admission_bound,
                       "admissionBoundaries":admission_boundaries}
+        # Own CPU execution excludes time consumed by nested vectors.  A
+        # mask blackout bound is not the invocation's own CPU demand.
+        own_cycles, own_unresolved, own_bound, _ = masked_bound(g)
+        results[v]["ownCpuBodyCycles"] = own_bound
+        results[v]["unresolvedOwnCpuCycles"] = own_unresolved
+        results[v]["ownCpuCyclesComponents"] = own_cycles
+        if v == 26:
+            # Empty-ring service does not put a byte on the wire. Account
+            # for it independently of the nonempty UART transmission path.
+            assert nx.is_directed_acyclic_graph(g)
+            paths = {root: {False: 0}}
+            ends = {}
+            for x in nx.topological_sort(g):
+                op, arg = ins[x[0]][1:]
+                sends = op == "sts" and arg.split(";")[0].strip().lower().startswith("0x00c6,")
+                for delivered, elapsed in paths.get(x, {}).items():
+                    event = delivered or sends
+                    value = elapsed + cost(op)
+                    if g.out_degree(x) == 0:
+                        assert op == "reti"
+                        ends[event] = max(ends.get(event, 0), value)
+                    for y in g.successors(x):
+                        dest = paths.setdefault(y, {})
+                        dest[event] = max(dest.get(event, 0), value)
+            assert set(ends) == {False, True}
+            results[v]["txEventBodyCycles"] = {"emptyRing": ends[False], "byteDelivered": ends[True]}
         if v == 17:
             results[v]["selfMask"] = timer1_exclusion(g, root, ins)
         if v == 22 and constant_pwm and not timer3_wrap:
