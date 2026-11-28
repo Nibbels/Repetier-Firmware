@@ -66,6 +66,12 @@ struct Timer {
         const uint16_t sampledPhase = phase;
         advance(flagDelay);
         const bool admitted = clock.admits(sampledPhase, pending, minimum);
+        assert(minimum > 0 && minimum <= UINT16_MAX);
+        const uint32_t retry = clock.retryAt(sampledPhase, pending, uint16_t(minimum));
+        assert((retry == 0) == admitted);
+        if (!admitted && !pending)
+            assert(retry > sampledPhase);
+
         if (admitted) {
             assert(!pending);
             advance(edgeDelay);
