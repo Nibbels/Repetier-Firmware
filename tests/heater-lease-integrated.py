@@ -320,6 +320,60 @@ static void checkZeroRevocation(){
     }
     std::printf("zero revoke: %lu duty/phase/IRQ cases; invalid channels rejected\\n",cases);
 }
+static void checkAllHeaterRevocation(){
+    unsigned long cases=0;
+    constexpr unsigned combinations=1u<<(NUM_EXTRUDER+1);
+    for (unsigned active=0;active<combinations;++active)
+      for (unsigned flags=0;flags<combinations;++flags)
+       for (uint16_t left:{uint16_t(0),heaterLeaseGuard,heaterLeaseDuration})
+        for (bool enabled:{false,true})
+         for (unsigned state=0;state<256;++state) {
+            resetFixture(65530);
+            const uint8_t sticky=uint8_t((flags<<OCF3A)|_BV(TOV3));
+            TIFR3.bits=sticky;
+            TIMSK3=uint8_t(active<<OCIE3A);
+            heaterGrantProgress=thermalPassComplete|(combinations-1);
+            heaterResetCookie=heaterLiveCookie;
+            uint8_t before[TemperatureAdcCount];
+            for(uint8_t c=0;c<=NUM_EXTRUDER;++c) {
+                requestedDuty[c]=(active&_BV(c))?255:0;
+                pins[pin(c)]=true; // also exercise stale latched HIGH
+                writeLeaseDeadline(c,uint16_t(TCNT3+left));
+                before[c]=heaterSampleState[c]=uint8_t(state+61*c);
+            }
+            requestedDuty[NUM_EXTRUDER+1]=73;
+            requestedDuty[NUM_EXTRUDER+2]=149;
+            irq=enabled;
+            HAL::revokeAllHeaters();
+            const bool expired=(active&flags)||(active&&left<=heaterLeaseGuard);
+            assert(irq==enabled && heaterLeaseFailed==expired);
+            assert(TIMSK3==0 && TIFR3.bits==sticky);
+            assert(heaterGrantProgress==(expired?0:thermalPassComplete));
+            assert(heaterResetCookie==heaterLiveCookie);
+            assert(requestedDuty[NUM_EXTRUDER+1]==73 && requestedDuty[NUM_EXTRUDER+2]==149);
+            for(uint8_t c=0;c<=NUM_EXTRUDER;++c) {
+                assert(!requestedDuty[c]&&!pins[pin(c)]);
+                assert(leaseDeadline(c)==uint16_t(TCNT3+left));
+                uint8_t expected=before[c];
+                if(expected&SampleMatch) expected &= uint8_t(~SampleFresh);
+                expected &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+                assert(heaterSampleState[c]==expected);
+            }
+            ++cases;
+         }
+    // A real pre-revoke reservation cannot start a pulse after the cut;
+    // a new ADC publication may grant again only in an uninhibited context.
+    resetFixture(0);grant(0,255);publish(0);
+    {
+        HAL::HeaterSample pending;uint16_t raw;
+        assert(pending.read(0,raw));
+        HAL::revokeAllHeaters();
+        HAL::setHeaterDuty(0,255,&pending);
+        assert(!requestedDuty[0]&&!pins[0]&&TIMSK3==0);
+    }
+    grant(0,255);assert(requestedDuty[0]==255);
+    std::printf("all-heater revoke: %lu mask/deadline/sample/IRQ cases PASS\n",cases);
+}
 struct Restart {};
 static void restart(){
     assert(!irq&&!(PWM_TIMSK&_BV(PWM_OCIE))&&TIMSK3==0&&TCCR3B==0);
@@ -347,6 +401,7 @@ static void checkPreWatchdogReset(){
 int main(){
     checkFeedMaskEquivalence();
     checkZeroRevocation();
+    checkAllHeaterRevocation();
     checkPreWatchdogReset();
     checkSampleWrapEquivalence();
     checkPriorityIndependentExpiry();
