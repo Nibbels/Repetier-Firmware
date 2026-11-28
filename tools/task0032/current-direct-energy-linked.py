@@ -21,6 +21,29 @@ FAST_PROFILE=False
 COMPACT=False
 Z_DIR_OWNER=False
 
+def load_interpreter(evidence):
+    """Use the actual archived ECMP representation, not historical float bits."""
+    mod=sl.lt.load_interpreter()
+    original=mod.setup
+    q23={}
+    for board in sl.lt.BOARDS:
+        h=(evidence/board/'build/sketch/ExtrusionCompensation.h').read_text()
+        integer='using Units = int32_t;' in h and 'unitsPerStep = INT32_C(8388608)' in h
+        floating='volatile float ratio_' in h
+        assert integer != floating,(board,'unknown ECMP representation')
+        q23[board]=integer
+    def setup(img,**kw):
+        c,pc,move,errors,o=original(img,**kw)
+        if q23[img.board]:
+            assert img.sizes['Printer::extrusionCompensation']==8
+            ratio=kw['ratio'];units=round(ratio*(1<<23))
+            assert 0<=units<=1<<23 and units/(1<<23)==ratio
+            c.symput('Printer::extrusionCompensation',units,4)
+        return c,pc,move,errors,o
+    mod.setup=setup
+    return mod
+
+
 def checked_layout(elf):
     # The old validator returns its own mutable member dictionary. Never
     # rename a key through that alias (it poisoned the next board in #229).
@@ -265,7 +288,7 @@ def main():
     COMPACT=a.compact
     Z_DIR_OWNER=a.z_dir_owner
     FAST_PROFILE=a.optimized
-    mod=sl.lt.load_interpreter()
+    mod=load_interpreter(a.evidence)
     result={"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/"energy.zip"
