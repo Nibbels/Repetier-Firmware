@@ -11,7 +11,7 @@ from pathlib import Path
 import tempfile
 
 
-def measure(mod, el, img, negative):
+def measure(mod, el, img, negative, cmp_deadline=False):
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
         rate=10000, n=1, phase="cruise", advance=False,
         ratio=0, zcor=0, negative=negative, remaining=100)
@@ -34,6 +34,7 @@ def measure(mod, el, img, negative):
     max_cycles=max_mask=0
     pulses=0
     calls=0
+    service_only=0
     intervals=[]
     highs=[]
     lows=[]
@@ -45,15 +46,20 @@ def measure(mod, el, img, negative):
         c.symput("Printer::zMotion",target,4,12)
 
     def invoke(target):
-        nonlocal epoch, applied, calls, pulses, max_cycles, max_mask
+        nonlocal epoch, applied, calls, pulses, max_cycles, max_mask, service_only
         nonlocal last_dir, last_rise, last_fall, direction, next_level, last_cmp_direction
         top=c.get(0x88,2)
+        nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
+        old_relax=c.symget("Printer::extrusionOutput",1,4)
         c.cy=5;c.sreg=0;c.mem[0x6f]=2;c.timer_live=True
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
         pending=target-applied
         c.run(17*4);calls+=1
         assert c.sp==0x21ff and not c.return_stack
+        if nominal_wait:
+            service_only+=1
+            assert c.symget("Printer::extrusionOutput",1,4)==old_relax
         high_byte=top>>8
         for t,addr,value in c.timer_writes:
             if addr==0x89:
@@ -105,6 +111,11 @@ def measure(mod, el, img, negative):
         assert c.symget("Printer::zMotion",4,0,signed=True)==1000+applied
         assert c.symget("Printer::zMotion",4,4,signed=True)==1000
         assert c.symget("Printer::zMotion",4,16,signed=True)==applied
+        if nominal_wait:
+            next_wait=c.symget("stepperWait",4)
+            assert top+1+next_wait>=nominal_wait
+            if next_wait:
+                assert top+1+next_wait==nominal_wait
         epoch+=top+1
         assert calls<15000
 
@@ -129,7 +140,9 @@ def measure(mod, el, img, negative):
     for _ in range(10):
         invoke(target)
     assert applied==0
-    return dict(negative=negative,calls=calls,pulses=pulses,elapsed_ticks=epoch,
+    if cmp_deadline:
+        assert service_only>0
+    return dict(negative=negative,calls=calls,pulses=pulses,service_only=service_only,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
         min_gap=min(x["gap"] for x in intervals),
         max_lateness=max(x["gap"]-(x["level"]+2)*3001 for x in intervals),
@@ -141,6 +154,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--cmp-deadline",action="store_true")
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
@@ -153,7 +167,7 @@ def main():
         result["metadata"]=meta
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
-            rows=[measure(mod,el,img,negative) for negative in (False,True)]
+            rows=[measure(mod,el,img,negative,a.cmp_deadline) for negative in (False,True)]
             result["boards"][board]=rows
             print(board,"CMP pulses",sum(x["pulses"] for x in rows),
                 "vectors",sum(x["calls"] for x in rows),
