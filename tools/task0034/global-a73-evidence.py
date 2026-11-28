@@ -65,6 +65,8 @@ def linked_analysis(archive, report, reviewed_owners):
     switches = runpy.run_path(str(directory / "switch-table-guards.py"))
     review = runpy.run_path(str(directory / "reviewed-image-ownership.py"))
     renewal = runpy.run_path(str(directory / "renew-bound.py"))
+    progress = runpy.run_path(str(directory / "progress-grant-bound.py"))
+    gate = runpy.run_path(str(directory / "p0-release-gate.py"))
     foreground_masks = runpy.run_path(str(directory / "foreground-irq-masks.py"))
     foreground_masks["self_test"](irq)
     fg = context["fg"]
@@ -92,6 +94,8 @@ def linked_analysis(archive, report, reviewed_owners):
             row["conditionalLeaseResponse"] = compose(row)
             row["reviewedImageOwnership"] = review["verify"](board, row, image, symbols)
             row["renewBound"] = renewal["audit"](listing)
+            if row["reviewedImageOwnership"]["reviewedImageMatched"]:
+                row["progressGrantBound"] = progress["verify"](instructions, labels, fg.target, irq["cost"], row["foregroundMask"])
             timer = row["interrupts"][17]
             envelope = timer["stackBytesIncludingPc"] + max(
                 item["stackBytesIncludingPc"] for v,item in row["interrupts"].items() if v != 17)
@@ -100,7 +104,10 @@ def linked_analysis(archive, report, reviewed_owners):
             row["reviewedConditionalFreeBytes"] = (None if row["reviewedForeground"] is None else
                 row["staticFree"] - envelope - row["reviewedForeground"]["diagnosticBytes"])
     report["reviewedOwners"] = reviewed_owners
-    report["releaseProof"] = False
+    with zipfile.ZipFile(archive) as z:
+        report["p0SoftwareGate"] = gate["qualify"](z,report)
+        report["p0SoftwareGate"]["negativeMutationCases"] = gate["self_test"](z,report)
+    report["releaseProof"] = report["p0SoftwareGate"]["releaseProof"]
 
 
 if __name__ == "__main__":
@@ -110,6 +117,7 @@ if __name__ == "__main__":
     p.add_argument("tested_merge")
     p.add_argument("--allow-failed-replays", action="store_true", help="identify verified images for diagnosis and retain every archive failure")
     p.add_argument("--linked", action="store_true", help="run startup, switch, foreground and ISR analyses")
+    p.add_argument("--require-p0-proof", action="store_true", help="require the exact reviewed Task0034 P0 gate (not a general firmware release)")
     p.add_argument("--reviewed-owners", action="store_true", help="apply source-pinned foreground ownership exclusions")
     args = p.parse_args()
     if args.reviewed_owners and not args.linked:
@@ -118,3 +126,5 @@ if __name__ == "__main__":
     if args.linked:
         linked_analysis(args.archive, report, args.reviewed_owners)
     print(json.dumps(report, indent=2))
+    if args.require_p0_proof and not report.get("releaseProof",False):
+        raise SystemExit(1)

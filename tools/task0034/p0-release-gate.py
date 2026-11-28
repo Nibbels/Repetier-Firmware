@@ -80,6 +80,10 @@ def board_checks(board, row, target, sections, recovery):
         "renewalGuard": renewal == target["renewal_bound"]
             and renewal["clock_hz"] == 16000000 and renewal["guard_cycles"] == 1024
             and 0 < max(renewal["timer3_cycles"],renewal["timer5_cycles"]) < renewal["guard_cycles"],
+        "progressCheckToPublication": row["progressGrantBound"]["guardSatisfied"]
+            and row["progressGrantBound"]["guardCycles"] == renewal["guard_cycles"]
+            and 0 < max(row["progressGrantBound"]["progressCheckToGrantCycles"],
+                        row["progressGrantBound"]["progressCheckToWdiCycles"]) < renewal["guard_cycles"],
         "physicalGpioCutAndComposedResponse": actual_response == row["conditionalLeaseResponse"]
             and actual_response["fromCompareEqualityCycles"] == response
             and all(len(d["cyclesFromFirstHandlerInstruction"]) == (3 if board in ("RF2000","RF2000v2") else 2)
@@ -146,3 +150,36 @@ def qualify(z, report):
         "timer1FullInvocationWcet":None,
         "task0036StillMandatory":True,
     }
+
+
+def self_test(z, report):
+    """Fail closed on deliberately invalidated evidence, not just green CI."""
+    from copy import deepcopy
+    if not qualify(z,report)["releaseProof"]:
+        return 0  # changed images remain diagnostic; no positive fixture
+    mutations = [
+        lambda r:r["boards"]["RF2000v2"]["reviewedImageOwnership"].update(reviewedImageMatched=False),
+        lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(unresolvedContexts=1),
+        lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(terminalHeaterOffContexts=[]),
+        lambda r:r["boards"]["RF2000v2"]["foreground"].update(phaseHypothesesApplied=True),
+        lambda r:r["boards"]["RF2000v2"].update(conditionalFreeBytes=0),
+        lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==17)["selfMask"].update(statePairs=0),
+        lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==22).update(interruptOpenSites=1),
+        lambda r:r["boards"]["RF2000v2"]["renewBound"].update(timer3_cycles=1024),
+        lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(progressCheckToGrantCycles=1024),
+        lambda r:r["boards"]["RF2000v2"]["conditionalLeaseResponse"].update(fromCompareEqualityCycles=1),
+        lambda r:r["boards"].pop("RF1000"),
+        lambda r:r.update(archiveFailures=["failed required replay"]),
+    ]
+    for mutate in mutations:
+        candidate=deepcopy(report)
+        mutate(candidate)
+        assert not qualify(z,candidate)["releaseProof"], "P0 mutation accepted"
+
+    class MissingHost:
+        def namelist(self):
+            return [n for n in z.namelist() if n!="host/heater-lease-integrated.txt"]
+        def read(self,name):
+            return z.read(name)
+    assert not qualify(MissingHost(),report)["releaseProof"], "missing heater replay accepted"
+    return len(mutations)+1

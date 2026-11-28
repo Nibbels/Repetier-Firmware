@@ -106,7 +106,7 @@ def verify(ins, labels, target, cost, mask):
         assert (op(pc),arg(pc))==(opcode,operand)
         pc=nxt(pc)
     assert pc==bad and (op(pc),arg(pc))==("ldi","r24, 0x00") and op(nxt(pc))=="ret"
-    assert len(pg)==17
+    assert len(pg)==18
 
     sg=graph(snapshot)
     success,=(pc for pc in sg if (op(pc),arg(pc))==("ldi","r24, 0x01"))
