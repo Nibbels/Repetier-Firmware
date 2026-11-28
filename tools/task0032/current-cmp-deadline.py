@@ -57,7 +57,7 @@ static bool cmpBetweenSlotsAllowed(PrintLine* move) {
         return false;
     return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
 }
-uint32_t StepExecutor::correctionDeadline() {
+uint32_t __attribute__((noinline)) StepExecutor::correctionDeadline() {
     if (!cmpBetweenSlotsAllowed(PrintLine::queue.active()) || !motorWake.readyFor(4))
         return 0;
     return Printer::zMotion.correctionRetryAt();
@@ -75,27 +75,44 @@ bool StepExecutor::needCmpWait() {''')
 volatile long __attribute__((used)) stepperWait = 0;
 #include "CompareDeadline.h"
 
-inline void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
+inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
     // Fast ordinary intervals already offer frequent CMP opportunities.
     // Use the existing idle service cadence as the split boundary, not a
     // new motion rate/packing threshold. Idle explicitly uses this path.
     if (!serviceContinuation && delay < 3000U) {
-        setTimer(delay);
-        // Legacy short-interval assembly clears only the low three bytes.
-        // The reused scheduler remainder is now a full-width value.
-        stepperWait = 0;
+        // A normal vector is admitted only with zero remainder. Avoid
+        // redundant four-byte stores on every physical step. Retain the
+        // whole delay if a sticky compare predates the new TOP.
+        setTimer(uint16_t(delay));
+        if (TIFR1 & _BV(OCF1A))
+            stepperWait = delay + 1U;
         return;
     }
     HAL::forbidInterrupts();
     const uint32_t correction = StepExecutor::correctionDeadline();
     const uint16_t first = CompareDeadline::firstTop(delay, correction);
-    setTimer(first);
+    const uint16_t actual = setTimer(first);
     // Account the actual programmed TOP (including lateness clamp).
     // A sticky flag may refer to a preceding TOP; retain the whole wait.
-    const uint16_t actual = OCR1A;
     stepperWait = CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A));
 }''')
     text=h.read_text()
+    begin=text.index('inline void setTimer(uint32_t delay) {')
+    finish=text.index('} // setTimer',begin)+len('} // setTimer')
+    old_timer=text[begin:finish]
+    assert 'sts stepperWait+2,r1' in old_timer and 'ZMotion::observeTopWrite();' in old_timer
+    # The scheduler now splits long intervals before reaching this leaf.
+    # No long-branch register spills or old 24-bit remainder stores.
+    # Keep the existing clamp and clock flag observation. The short tail
+    # remains subject to the actual linked strict chronology gate.
+    text=text[:begin]+'''static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
+    HAL::forbidInterrupts();
+    const uint16_t earliest = TCNT1 + 100U;
+    if (top < earliest) top = earliest;
+    OCR1A = top;
+    ZMotion::observeTopWrite();
+    return top;
+} // setTimer'''+text[finish:]
     start=text.index('    uint8_t doExit;\n',text.index('ISR(TIMER1_COMPA_vect)'))
     end=text.index('    if (!PrintLine::hasActiveQueuedMove()',start)
     old=text[start:end]
