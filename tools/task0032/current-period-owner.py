@@ -145,6 +145,13 @@ uint16_t StepExecutor::queuedRate = 0;''')
     }
     std::printf("Packing:''')
     t.write_text(s)
+    # Retain the original ordering assertions, but match each real owner.
+    t=root/'tests/task0024-step-errors.py'
+    s=t.read_text()
+    s=once(s,'    assert init < executor.index("return (stepIntervalTicks >> 1);", init)',
+        '''    period = "stepIntervalTicks" if source == "FOR_QUEUE" else "guardedIntervalTicks"
+    assert init < executor.index(f"return ({period} >> 1);", init)''')
+    t.write_text(s)
     print('separate queue rate/period/group and guarded-direct period; no profile ABI change')
 
 
