@@ -297,7 +297,10 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
         {
             InterruptProtectedBlock lock;
             read = queue.readIndex();
+            asm volatile("" ::: "memory");
         }
+        // The SREG restore is not a general compiler memory barrier.
+        asm volatile("" ::: "memory");
         // Keep the front and enough following motion available while lookahead runs.
         uint8_t limit = read;
         if (limit != end)
@@ -321,8 +324,10 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
         if (queue.readIndex() != read)
             continue;
         queue.slot(first).block();
+        asm volatile("" ::: "memory");
         break;
     }
+    asm volatile("" ::: "memory");
     // Timer1 can continue up to the first move whose profile may be rewritten.
     PrintLine& firstMove = queue.slot(first);
 
