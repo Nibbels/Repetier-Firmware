@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Conservative linked TCNT snapshot -> OCR commit bounds, not system WCET.
-All instructions charged five cycles (ATmega2560 3-byte PC); the one
-variable mask shift in leaseLive is bounded by validated channels 0..2.
+All instructions charged five cycles (ATmega2560 3-byte PC); the legacy
+variable mask shift in leaseLive is bounded by validated channels 0..2;
+fixed-mask images must have an acyclic reachable leaf.
 """
 import json
 import re
@@ -76,15 +77,32 @@ def audit(dump):
     # Only the compiler-generated channel mask shift ADD/DEC/BRPL is
     # bounded manually. Reject another loop in the linked commit paths.
     loops=[(a,target(arg)) for a,(_,op,arg) in lease.items() if op=='brpl' and target(arg)<a]
-    assert len(loops)==1,loops
-    a,b=loops[0]
-    assert [lease[p][1] for p in sorted(lease) if b<=p<=a]==['add','dec','brpl']
-    g[a].remove(b)
+    assert len(loops)<=1,loops
+    extra_shift=0
+    if loops:
+        a,b=loops[0]
+        assert [lease[p][1] for p in sorted(lease) if b<=p<=a]==['add','dec','brpl']
+        g[a].remove(b)
+        extra_shift=2*3*5
+    # Fixed-mask selection removes this legacy loop. In either case,
+    # check every reachable edge, including paths not leading to a return.
+    # No new cyclic or escaping path may be silently dropped.
+    active=set()
+    done=set()
+    def verify_lease(a):
+        assert a in g and a not in active,("unbounded/escaping lease path",hex(a))
+        if a in done:return
+        active.add(a)
+        assert a in ret or g[a],("non-returning lease exit",hex(a))
+        for p in g[a]:verify_lease(p)
+        active.remove(a)
+        done.add(a)
+    verify_lease(min(lease))
     def no_call(op,arg):
         assert op not in calls,(op,arg)
         return 0
-    leaf=longest(lease,g,min(lease),ret,no_call)+2*3*5
-    leaf=max(leaf,5*(len(lease)+6))
+    leaf=longest(lease,g,min(lease),ret,no_call)+extra_shift
+    leaf=max(leaf,5*len(lease)+extra_shift)
     def interval(block,read,write,extra):
         starts=[a for a,(_,op,t) in block.items() if op=='lds' and read in t]
         assert starts
