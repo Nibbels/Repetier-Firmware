@@ -22,7 +22,19 @@ def resolve(name, data):
     text=data.decode()
     pattern=re.compile(r'^<<<<<<<[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>>[^\n]*\n', re.M|re.S)
     matches=list(pattern.finditer(text))
-    assert name=="Repetier/StepExecutor.cpp" and len(matches)==1,(name,text)
+    assert len(matches)==1,(name,text)
+    if name=="tests/task0034-guarded-drive.cpp":
+        m=matches[0]
+        p0,period=m.groups()
+        assert p0.strip()=="if(guarded)assert(StepExecutor::stepsPerInterrupt() == 1);"
+        assert period.strip()=="""if (PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt() == 1);
+        assert(StepExecutor::stepsPerTimerCall==4);
+        assert(StepExecutor::stepIntervalTicks==10000);"""
+        # P0 checks guarded retirement as well, and the added owner
+        # assertions cover the suspended queue for normal and guarded.
+        resolved=period.replace("if (PrintLine::directMoveActive())","if (guarded || PrintLine::directMoveActive())")
+        return (text[:m.start()]+resolved+text[m.end():]).encode()
+    assert name=="Repetier/StepExecutor.cpp",name
     m=matches[0]
     p0,period=m.groups()
     assert p0.count("HAL::allowInterrupts();")==1
@@ -77,7 +89,7 @@ def main():
             resolved=False
             if rc:
                 conflict=out/"conflicts"/kind/name;conflict.parent.mkdir(parents=True,exist_ok=True);conflict.write_bytes(data)
-                if kind=="period" and name=="Repetier/StepExecutor.cpp":
+                if kind=="period" and name in {"Repetier/StepExecutor.cpp","tests/task0034-guarded-drive.cpp"}:
                     data=resolve(name,data);resolved=True
                 else:
                     stage["conflicts"].append(name);continue
