@@ -83,7 +83,9 @@ def board_checks(board, row, target, sections, recovery):
         "progressCheckToPublication": row["progressGrantBound"]["guardSatisfied"]
             and row["progressGrantBound"]["guardCycles"] == renewal["guard_cycles"]
             and 0 < max(row["progressGrantBound"]["progressCheckToGrantCycles"],
-                        row["progressGrantBound"]["progressCheckToWdiCycles"]) < renewal["guard_cycles"],
+                        row["progressGrantBound"]["progressCheckToWdiCycles"],
+                        row["progressGrantBound"]["pwmProgressToLastHighCycles"]) < renewal["guard_cycles"]
+            and len(row["progressGrantBound"]["pwmHighSites"]) == (3 if board in ("RF2000","RF2000v2") else 2),
         "physicalGpioCutAndComposedResponse": actual_response == row["conditionalLeaseResponse"]
             and actual_response["fromCompareEqualityCycles"] == response
             and all(len(d["cyclesFromFirstHandlerInstruction"]) == (3 if board in ("RF2000","RF2000v2") else 2)
@@ -167,6 +169,7 @@ def self_test(z, report):
         lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==22).update(interruptOpenSites=1),
         lambda r:r["boards"]["RF2000v2"]["renewBound"].update(timer3_cycles=1024),
         lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(progressCheckToGrantCycles=1024),
+        lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(pwmProgressToLastHighCycles=1024),
         lambda r:r["boards"]["RF2000v2"]["conditionalLeaseResponse"].update(fromCompareEqualityCycles=1),
         lambda r:r["boards"].pop("RF1000"),
         lambda r:r.update(archiveFailures=["failed required replay"]),

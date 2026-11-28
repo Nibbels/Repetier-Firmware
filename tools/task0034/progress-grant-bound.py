@@ -30,7 +30,7 @@ def verify(ins, labels, target, cost, mask):
     def dest(pc):
         return target(ins[pc][2])
 
-    def graph(root):
+    def graph(root, isr=False):
         limit = ordered[ordered.index(root)+1]
         g = nx.DiGraph()
         todo = [root]
@@ -43,7 +43,7 @@ def verify(ins, labels, target, cost, mask):
             seen.add(pc)
             g.add_node(pc)
             opcode = op(pc)
-            if opcode == "ret":
+            if opcode == ("reti" if isr else "ret"):
                 children = []
             elif opcode in ("rjmp","jmp"):
                 children = [dest(pc)]
@@ -56,7 +56,7 @@ def verify(ins, labels, target, cost, mask):
                 children = [nxt(pc)]
             g.add_edges_from((pc,q) for q in children)
             todo.extend(children)
-        assert nx.is_directed_acyclic_graph(g)
+        assert isr or nx.is_directed_acyclic_graph(g)
         return g
 
     def segment(g, start, end):
@@ -157,9 +157,42 @@ def verify(ins, labels, target, cost, mask):
     # non-nesting PWM ISR. The leaf itself has no SREG changes or calls
     # except the checked progress leaf.
     wdi=max(longest(wg,ws,e) for e in edges)
-    return {"guardCycles":1024,"coarseGrantCycles":coarse,
+    # PWM's only positive heater writes are in its frame-start block.
+    # Prove linked return-value dominance and bound the whole successful
+    # interval (including conservative costs for all reached masked calls).
+    pwm = names["__vector_22"]
+    vg = graph(pwm, isr=True)
+    vp = call_site(vg,progress)
+    check = names["(anonymous namespace)::checkHeaterLeases()"]
+    vc = call_site(vg,check)
+    pc=nxt(vp)
+    assert (op(pc),arg(pc))==("cpse","r24, r1")
+    assert op(nxt(pc))=="rjmp" and dest(nxt(pc))==vc
+    fail=nxt(nxt(pc))
+    assert op(fail)=="call" and "failHeaterLease()" in labels[dest(fail)] and nxt(fail)==vc
+    pc=nxt(vc)
+    assert (op(pc),arg(pc))==("and","r24, r24") and op(nxt(pc))=="brne"
+    rejected=nxt(nxt(pc))
+    assert op(rejected)=="rjmp" and dest(nxt(pc))==nxt(rejected)
+    high=[]
+    for site in vg:
+        if op(site)=="sbi" and arg(site) in ("0x05, 4","0x0e, 2"):
+            high.append(site)
+        if op(site)=="sts" and arg(site)=="0x0102, r24" and site-2 in ins:
+            if (op(site-2),arg(site-2)) in (("ori","r24, 0x20"),("ori","r24, 0x40")):
+                high.append(site)
+    assert len(high) in (2,3)
+    for site in high:
+        dominates(vg,pwm,vc,site)
+        assert not nx.has_path(vg,dest(rejected),site)
+    # watchdogActive=false cannot have live demands: startup/stop ownership
+    # reviewed on the same source+ELF pin. Active progress failure latches
+    # heaterLeaseFailed, making checkHeaterLeases return false.
+    rise=max(longest(vg,vp,site) for site in high)
+    return {"pwmProgressToLastHighCycles":rise,"pwmHighSites":[hex(pc) for pc in sorted(high)],
+            "guardCycles":1024,"coarseGrantCycles":coarse,
             "successfulSnapshotCycles":success_cycles,"unrestrictedSnapshotCycles":full_snapshot,
             "progressCheckToGrantCycles":bound,"progressCheckToWdiCycles":wdi,
             "progressCallSite":hex(start),"grantCommitSite":hex(end),
             "snapshotCallSite":hex(sc),"wdiEdgeSites":[hex(pc) for pc in sorted(edges)],
-            "guardSatisfied":0<max(bound,wdi)<1024}
+            "guardSatisfied":0<max(bound,wdi,rise)<1024}
