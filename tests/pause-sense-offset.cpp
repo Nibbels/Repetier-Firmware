@@ -2378,7 +2378,31 @@ void advanceCancel() {
     output.setStepInterval(15);
     output.setLeadSteps(3);
     output.addSteps(2);
+    // Stopping discards the queued target, not the executed nominal XYZ.
+    // The logical planner and retained millimetres must restart at that point.
+    Printer::xyMotion.setNominalSteps(X_AXIS, -123);
+    Printer::xyMotion.setNominalSteps(Y_AXIS, 456);
+    Printer::zMotion.setNominalSteps(789);
+    Printer::cartesianPlanner.setAxisSteps(X_AXIS, 1000);
+    Printer::cartesianPlanner.setAxisSteps(Y_AXIS, 2000);
+    Printer::cartesianPlanner.setAxisSteps(Z_AXIS, 3000);
+    Printer::moveTarget.setMachineMM(X_AXIS, 10.0f, 0.001f);
+    Printer::moveTarget.setMachineMM(Y_AXIS, 20.0f, 0.001f);
+    Printer::moveTarget.setMachineMM(Z_AXIS, 30.0f, 0.001f);
+    Printer::setEPositionMM(17.0f, 0.001f);
     Printer::stopPrint();
+    assert(interruptsEnabled);
+    assert(Printer::xyMotion.nominalSteps(X_AXIS) == -123);
+    assert(Printer::xyMotion.nominalSteps(Y_AXIS) == 456);
+    assert(Printer::zMotion.nominalSteps() == 789);
+    const int32_t stopped[3] = {-123, 456, 789};
+    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis) {
+        assert(Printer::cartesianPlanner.lastQueuedSteps(axis) == stopped[axis]);
+        assert(Printer::moveTarget.machineMM(axis) == stopped[axis] * Printer::mmPerStep(axis));
+        assert(Printer::moveTarget.remainderMM(axis) == 0.0f);
+    }
+    assert(Printer::moveTarget.machineMM(E_AXIS) == 0.0f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.0f);
     assert(output.blocked() && output.pendingSteps() == 0);
     assert(Printer::printJob.commandsBlocked() && !PrintLine::hasLines());
     assert(!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume));
