@@ -47,6 +47,21 @@ def main():
         // single-slot here; mixed-axis selection remains under investigation.
     if (!guarded && !zPrimary && interval < packingInterval) {""")
     path.write_text(text)
+
+    # Canonical extraction must know the new path parameter. Preserve
+    # every old assertion and exercise the additional path over exactly
+    # the same thresholds and all tested 32-bit periods.
+    test = args.root / "tests" / "task0027-packing.py"
+    replay = test.read_text()
+    replay = replace_once(replay,
+        "bool guarded = false) {",
+        "bool guarded = false, bool zPrimary = false) {")
+    old = "            assert(pack(single, threshold, pulses, true) == single && pulses == 1);"
+    assert replay.count(old) == 2
+    replay = replay.replace(old, old + """
+            ++count;
+            assert(pack(single, threshold, pulses, false, true) == single && pulses == 1);""")
+    test.write_text(replay)
     print("Z-primary single-slot experiment prepared; no adaptive or concurrent budget claim")
 
 
