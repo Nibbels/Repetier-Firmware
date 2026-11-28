@@ -56,6 +56,8 @@ def generate(archive, archive_hash, merge, allow_failed_replays=False):
 def linked_analysis(archive, report, reviewed_owners):
     import runpy
     from lease_gpio_latency import gpio_latency
+    from lease_response_bound import compose, self_test
+    self_test()
     directory = Path(__file__).resolve().parent
     context = runpy.run_path(str(directory / "contextual-stack-diagnostic.py"))
     irq = runpy.run_path(str(directory / "irq-mask-cfg.py"))
@@ -85,6 +87,7 @@ def linked_analysis(archive, report, reviewed_owners):
                 row["reviewedForeground"] = None  # Requires new source review; never silently prune.
             row["interrupts"] = irq["inventory"](z, board, True)
             row["foregroundMask"] = foreground_masks["inventory"](z, board, fg, irq)
+            row["conditionalLeaseResponse"] = compose(row)
             timer = row["interrupts"][17]
             envelope = timer["stackBytesIncludingPc"] + max(
                 item["stackBytesIncludingPc"] for v,item in row["interrupts"].items() if v != 17)
