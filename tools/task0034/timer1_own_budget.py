@@ -47,7 +47,7 @@ def witnesses(dump, ins, labels, name, target):
     # unsigned accumulated interval against the configured threshold.
     candidates=[]
     for pc in ins:
-        if 'performMove<(unsigned char)1>' not in name(pc) or op(pc)!='brcs':continue
+        if 'scheduleAfterSlots<(unsigned char)1>' not in name(pc) or op(pc)!='brcs':continue
         d=dest(pc)
         if pc-d==10 and [ins.get(d+2*k,(0,'',''))[1] for k in range(6)]==['add','adc','subi','cp','cpc','brcs']:
             candidates.append((pc,d))
