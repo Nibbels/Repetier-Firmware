@@ -221,7 +221,7 @@ inline bool isExtrusionAllowed(float e) {
         de = (e - Printer::moveTarget.machineMM(E_AXIS)) - Printer::moveTarget.remainderMM(E_AXIS);
     }
 
-    if (fabs(de) * Printer::flowMultiplier() * Printer::digitCompensation.extrusionFactor() > EXTRUDE_MAXLENGTH) {
+    if (!(fabs(de) * Printer::flowMultiplier() * Printer::digitCompensation.extrusionFactor() <= EXTRUDE_MAXLENGTH)) {
         return false;
     }
 
@@ -257,10 +257,13 @@ static bool gcodeExtrusionCalibrated() {
 static bool applyGCodeExtrusion(float e) {
     if (!isExtrusionAllowed(e))
         return false;
-    if (Printer::gcodeModes.relativeE())
-        Printer::moveTarget.addMM(E_AXIS, e);
-    else
-        Printer::moveTarget.setMachineMM(E_AXIS, e);
+    const bool relative = Printer::gcodeModes.relativeE();
+    const auto target = relative ? Printer::moveTarget.previewRelative(E_AXIS, e)
+                                 : MoveTarget::Coordinate{e, 0.0f};
+    if (!isfinite(target.mm) || !isfinite(target.remainder))
+        return false;
+    if (!relative || e != 0.0f)
+        Printer::moveTarget.setMachineMM(E_AXIS, target.mm, target.remainder);
     return true;
 }
 
@@ -289,14 +292,36 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
     if (com->hasE() && !gcodeExtrusionCalibrated())
         return false;
     const bool isXYZMove = !com->hasNoXYZ();
-    if (com->hasX())
-        moveTarget.setFromGCodeMM(X_AXIS, com->X, gcodeModes.relativeXYZ());
-    if (com->hasY())
-        moveTarget.setFromGCodeMM(Y_AXIS, com->Y, gcodeModes.relativeXYZ());
-    if (com->hasZ())
-        moveTarget.setFromGCodeMM(Z_AXIS, com->Z, gcodeModes.relativeXYZ());
-
-    const bool isEMove = com->hasE() && applyGCodeExtrusion(com->E);
+    const bool relative = gcodeModes.relativeXYZ();
+    // Prepare all transformed modal coordinates without touching the
+    // retained target. Absolute offsets and compensated relative sums
+    // can overflow even when every supplied wire value is finite.
+    const auto x = com->hasX() ? moveTarget.previewGCodeMM(X_AXIS, com->X, relative)
+                              : MoveTarget::Coordinate{moveTarget.machineMM(X_AXIS), moveTarget.remainderMM(X_AXIS)};
+    const auto y = com->hasY() ? moveTarget.previewGCodeMM(Y_AXIS, com->Y, relative)
+                              : MoveTarget::Coordinate{moveTarget.machineMM(Y_AXIS), moveTarget.remainderMM(Y_AXIS)};
+    const auto z = com->hasZ() ? moveTarget.previewGCodeMM(Z_AXIS, com->Z, relative)
+                              : MoveTarget::Coordinate{moveTarget.machineMM(Z_AXIS), moveTarget.remainderMM(Z_AXIS)};
+    const bool isEMove = com->hasE() && isExtrusionAllowed(com->E);
+    const auto e = isEMove ? (gcodeModes.relativeE()
+                        ? moveTarget.previewRelative(E_AXIS, com->E)
+                        : MoveTarget::Coordinate{com->E, 0.0f})
+                         : MoveTarget::Coordinate{moveTarget.machineMM(E_AXIS), moveTarget.remainderMM(E_AXIS)};
+    if (!isfinite(x.mm) || !isfinite(x.remainder) ||
+        !isfinite(y.mm) || !isfinite(y.remainder) ||
+        !isfinite(z.mm) || !isfinite(z.remainder) ||
+        !isfinite(e.mm) || !isfinite(e.remainder)) {
+        Com::printErrorFLN(PSTR("G0/1: invalid transformed position"));
+        return false;
+    }
+    if (com->hasX() && (!relative || com->X != 0.0f))
+        moveTarget.setMachineMM(X_AXIS, x.mm, x.remainder);
+    if (com->hasY() && (!relative || com->Y != 0.0f))
+        moveTarget.setMachineMM(Y_AXIS, y.mm, y.remainder);
+    if (com->hasZ() && (!relative || com->Z != 0.0f))
+        moveTarget.setMachineMM(Z_AXIS, z.mm, z.remainder);
+    if (isEMove && (!gcodeModes.relativeE() || com->E != 0.0f))
+        moveTarget.setMachineMM(E_AXIS, e.mm, e.remainder);
     if (com->hasF())
         Printer::setFeedrate(com->F);
     return publishGCodeMove(isXYZMove, isEMove, com->internalCommand);
@@ -309,9 +334,14 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
     if (!xyz && !gcodeExtrusionCalibrated())
         return false;
     bool e = false;
-    if (xyz)
-        moveTarget.setFromGCodeMM(axis, value, gcodeModes.relativeXYZ());
-    else
+    if (xyz) {
+        const bool relative = gcodeModes.relativeXYZ();
+        const auto target = moveTarget.previewGCodeMM(axis, value, relative);
+        if (!isfinite(target.mm) || !isfinite(target.remainder))
+            return false;
+        if (!relative || value != 0.0f)
+            moveTarget.setMachineMM(axis, target.mm, target.remainder);
+    } else
         e = applyGCodeExtrusion(value);
     // Zero means retain the modal feedrate, just like omitted F.
     Printer::setFeedrate(feedrateMmMin);
