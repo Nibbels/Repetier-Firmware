@@ -6,6 +6,7 @@ on:
       - 'Repetier/**'
       - 'tools/task0039-native-build.py'
       - 'tools/task0039-math-candidates.py'
+      - 'tools/task0039-ascii-candidates.py'
       - 'tools/task0039-linked-inventory.py'
       - 'tools/task0039-compare-builds.py'
       - 'tests/task0039-*.py'
@@ -48,6 +49,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libsimavr-dev libelf-dev
           python3 tools/task0039-math-candidates.py --out "$RUNNER_TEMP/native-evidence/math-research" \
+            --compiler "$RUNNER_TEMP/avr-toolchain/bin/avr-g++"
+          python3 tools/task0039-ascii-candidates.py --out "$RUNNER_TEMP/native-evidence/ascii-research" \
             --compiler "$RUNNER_TEMP/avr-toolchain/bin/avr-g++"
       - name: Verify actual CMake recovery build for every board
         run: |
