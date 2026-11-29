@@ -213,19 +213,14 @@ static float lowerByte%s(float input) {
 }
 """ % (suffix,step.bit_length()-1,suffix,suffix,step.bit_length()-1-8)
 
+SHARED_SOURCE = ROOT / "research/task0039/FastRoot98.h"
+
 def generated_shared():
-    # Keep one 98-byte table and one body. The only caller-selectable
-    # directions are lower (pad=0) and upper (pad=6); no generic API.
-    source=generated_byte(1024)
-    source=source.replace("static float lowerByte1024(float input)",
-        "static __attribute__((noinline,noclone)) float shared98(float input, bool upper)")
-    source=source.replace("const uint16_t r=a+uint16_t", "uint16_t r=a+uint16_t")
-    source=source.replace("const uint8_t outE=(e>>1)+63+(e&1);", """uint8_t outE=(e>>1)+63+(e&1);
-    if (upper) {
-        r+=6;
-        if (r>=32768U) { r=16384U; ++outE; }
-    }""")
-    return source
+    source=SHARED_SOURCE.read_text()
+    m=re.search(r"roots1024\[\] PROGMEM = \{([^}]+)\}",source)
+    assert m and [int(v) for v in m[1].split(",")]==table(1024)
+    # Pinned candidate is exactly what the shared fixture executes.
+    return source.replace("#pragma once","")
 
 PREFIX = r"""
 #include <stdint.h>
@@ -383,7 +378,7 @@ def shared_fixture():
     normals=sorted({bits(x) for x in (1e-8,1e-6,0.01,0.1,0.25,0.5,1,1.1,2,3,4,10,100,10000,1e9)}
         | {(e<<23)|m for e in (1,2,63,126,127,128,149,150,253,254)
            for m in (0,1,0x123456,0x7fffff)})
-    return PREFIX+generated(1024)+generated_shared()+"""
+    return PREFIX+generated_shared()+"""
 static const uint16_t expected[] PROGMEM={%s};
 static const uint32_t samples[] PROGMEM={%s};
 """ % (",".join(map(str,expected)),",".join(hex(b)+"UL" for b in normals))+r"""
@@ -444,6 +439,7 @@ def run_shared(cc,out,runner):
     body_symbols=[l for l in nm.splitlines() if "shared98" in l]
     assert len(table_symbols)==len(body_symbols)==1,(table_symbols,body_symbols)
     assert int(table_symbols[0].split()[1],16)==98
+    assert int(table_symbols[0].split()[0],16)+98<=0x10000
     trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
     events=[list(map(int,l.split(",")[1:])) for l in trace.splitlines() if l.startswith("E,")]
     assert [r[-1] for r in events[-3:]]==[3,131,255]
@@ -460,6 +456,8 @@ def run_shared(cc,out,runner):
     return dict(bucketEndpointInputs=98304,allExponentInputs=2286,
                 checkedRootResults=201180,exceptionalInputs=7,tableBytes=98,
                 sharedBodyBytes=int(body_symbols[0].split()[1],16),
+                candidateSourceSha256=hashlib.sha256(SHARED_SOURCE.read_bytes()).hexdigest(),
+                tableAddress=hex(int(table_symbols[0].split()[0],16)),
                 cycles={name:dict(n=len(v),minimum=min(v),median=statistics.median(v),maximum=max(v))
                         for name,v in zip(("lower","upper"),stats.values())},
                 elfSha256=hashlib.sha256(elf.read_bytes()).hexdigest(),

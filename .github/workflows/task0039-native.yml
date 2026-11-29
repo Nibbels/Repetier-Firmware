@@ -6,6 +6,7 @@ on:
       - 'Repetier/**'
       - 'tools/task0039-native-build.py'
       - 'tools/task0039-math-candidates.py'
+      - 'research/task0039/**'
       - 'tools/task0039-ascii-candidates.py'
       - 'tools/task0039-matrix-cost.py'
       - 'tools/task0039-overflow-readiness.py'
