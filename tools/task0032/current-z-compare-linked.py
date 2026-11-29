@@ -20,12 +20,21 @@ def expected(delta, total):
             for axis, d in enumerate(delta)]
 
 
-def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False):
+def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False,
+          packing_override=None, distribution_expected=False):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
         rate=rate, n=pack, phase="cruise", advance=advance,
         ratio=ratio, zcor=correction, negative=negative, remaining=remaining)
     assert o == -4 and img.sizes["PrintLine::queue"] == 2381
+    if packing_override is not None:
+        # Experimental control only: zero disables the legacy threshold
+        # in the interpreter, not an accepted production configuration.
+        assert packing_override in (0,3300,5000)
+        c.symput("StepExecutor::packingInterval_",packing_override,2)
+    if distribution_expected:
+        assert img.sizes["StepExecutor::distributedRemaining"] == 1
+        assert img.sizes["StepExecutor::distributedPeriod"] == 2
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
@@ -36,7 +45,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     epoch=0
     done=0
     calls=deferred=truncated=service_only=0
-    max_cycles=max_mask=0
+    max_cycles=max_mask=own_cycles=split_slots=0
     last_dir=last_z=last_fall=None
     z_direction=1 if c.mem[0x10b]&2 else -1
     z_net=0
@@ -55,6 +64,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         old_remaining=before["remaining"]
         nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         requested=c.symget("StepExecutor::stepsPerTimerCall")
+        split_before=(c.symget("StepExecutor::distributedRemaining") if distribution_expected else 0)
         top=c.get(0x88,2)
         c.cy=5
         c.sreg=0
@@ -65,11 +75,24 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         c.run(17*4)
         assert c.sp==0x21ff and not c.return_stack
         calls+=1
+        own_cycles+=c.cy
         after=el.sl.lt.snapshot(c,move,errors,o)
         completed=old_remaining-after["remaining"]
         assert 0<=completed<=min(requested,old_remaining), (img.board,name,calls,completed,requested)
         if z_single and primary_pin=="Z":
             assert completed<=1 and c.symget("StepExecutor::stepsPerTimerCall")==1
+        if split_before and not nominal_wait:
+            assert completed==1,(img.board,name,split_before,completed)
+            split_slots+=1
+            split_after=c.symget("StepExecutor::distributedRemaining")
+            if split_before>1 and after["remaining"]>0:
+                assert split_after==split_before-1,(img.board,name,split_before,split_after)
+                # No logical-clock publication on a physical continuation.
+                for key in ("stepClocks","queuedRate","stepIntervalTicks"):
+                    if key in before:
+                        assert before[key]==after[key],(img.board,name,key)
+        if nominal_wait and distribution_expected:
+            assert c.symget("StepExecutor::distributedRemaining")==split_before
         done+=completed
         if nominal_wait:
             service_only+=1
@@ -167,6 +190,9 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
+        own_cycles=own_cycles,split_slots=split_slots,
+        own_fraction=own_cycles/epoch,requested_interval_ticks=16000000/rate,
+        primary_gap_mean_abs_error=(sum(abs(g-16000000/rate) for g in primary_gaps)/len(primary_gaps) if primary_gaps else None),
         counts=counts,z_net=z_net,z_min_gap=min(z_gaps,default=None),
         z_min_high=min(high,default=None),z_min_low=min(low,default=None),
         z_min_dir_setup=min(dir_setup,default=None),z_min_dir_hold=min(dir_hold,default=None))
