@@ -78,17 +78,17 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     successor=[]
     if prepared_cadence is not None:
         watched={pc:"queueDelay",img.find("StepExecutor::correctionDeadline()"):"correctionTop"}
-        pending=[];returned={}
+        observedCalls=[];returned={}
         previous_boundary=c.boundary
         def boundary(pc_now):
             previous_boundary(pc_now)
-            if pending and pending[-1][1]==pc_now and pending[-1][2]==len(c.return_stack):
-                key,_,_=pending.pop()
+            if observedCalls and observedCalls[-1][1]==pc_now and observedCalls[-1][2]==len(c.return_stack):
+                key,_,_=observedCalls.pop()
                 assert key not in returned,(img.board,key,returned)
                 returned[key]=int.from_bytes(c.r[22:26],"little")
             if pc_now in watched:
                 assert c.return_stack
-                pending.append((watched[pc_now],c.return_stack[-1],len(c.return_stack)-1))
+                observedCalls.append((watched[pc_now],c.return_stack[-1],len(c.return_stack)-1))
         c.boundary=boundary
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
@@ -139,7 +139,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
         if prepared_cadence is not None:
-            assert not pending
+            assert not observedCalls
             returned.clear()
         c.run(17*4)
         assert c.sp==0x21ff and not c.return_stack
@@ -303,7 +303,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         assert top==c.get(0x88,2)
         assert c.cy<top+1, (img.board,name,"compare before vector return",c.cy,top)
         if prepared_cadence is not None:
-            assert not pending,(img.board,name,pending)
+            assert not observedCalls,(img.board,name,observedCalls)
             if nominal_wait:
                 assert "queueDelay" not in returned
                 nominal_top=nominal_wait-1
