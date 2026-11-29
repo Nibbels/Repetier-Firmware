@@ -32,7 +32,7 @@ def map_spans(text):
         m=re.match(r"^(\.[\w.]+)(?:\s|$)",line)
         if m:section=m[1]
         if section not in (".text",".data",".bss",".noinit",".eeprom"):continue
-        m=re.search(r"^\s+(?:\.[\w.$]+\s+)?(0x[0-9a-f]+)\s+(0x[0-9a-f]+)\s+(\S+\.a\([^)]+\))\s*$",line)
+        m=re.search(r"^\s+(?:(?:\.[\w.$]+|COMMON)\s+)?(0x[0-9a-f]+)\s+(0x[0-9a-f]+)\s+(\S+\.a\([^)]+\))\s*$",line)
         if not m:continue
         addr,size=int(m[1],16),int(m[2],16)
         if not size:continue
