@@ -9,7 +9,7 @@ constexpr uint8_t TW_MR_DATA_ACK = 0x50, TW_MR_DATA_NACK = 0x58;
 #define _BV(bit) (1 << (bit))
 #define TW_STATUS (TWSR & 0xf8)
 constexpr uint32_t F_CPU = 16000000;
-constexpr uint8_t SDA = 20, SCL = 21, INPUT_PULLUP = 2;
+uint8_t DDRD = 0xff, PORTD = 0;
 
 uint8_t TWSR = 0xff, TWBR = 0, TWDR = 0;
 struct ControlRegister {
@@ -21,9 +21,18 @@ struct ControlRegister {
     }
 } TWCR;
 
-void pinMode(uint8_t pin, uint8_t mode) {
-    assert((pin == SDA || pin == SCL) && mode == INPUT_PULLUP);
+void setInput(uint8_t pin) {
+    assert(pin == 20 || pin == 21);
+    DDRD &= static_cast<uint8_t>(~_BV(21 - pin));
 }
+void pullup(uint8_t pin, bool enabled) {
+    assert((pin == 20 || pin == 21) && enabled);
+    const uint8_t bit = _BV(21 - pin);
+    assert(!(DDRD & bit)); // release the output before enabling its pull-up
+    PORTD |= bit;
+}
+#define SET_INPUT(pin) setInput(pin)
+#define PULLUP(pin, value) pullup(pin, value)
 uint32_t millis() { return 0; }
 
 #include "twi-transfer-firmware.inc"
@@ -43,8 +52,16 @@ void stopComplete(TwiTransfer& transfer) {
 }
 
 int main() {
-    TwiTransfer::beginBus();
-    assert(TWSR == 0 && TWBR == 72 && TWCR == _BV(TWEN));
+    // Exhaust every initial DDR/latch combination; never touch other pins.
+    for (unsigned ddr = 0; ddr < 256; ++ddr) {
+        for (unsigned port = 0; port < 256; ++port) {
+            DDRD = ddr;
+            PORTD = port;
+            TwiTransfer::beginBus();
+            assert(DDRD == (ddr & 0xfc) && PORTD == (port | 3));
+            assert(TWSR == 0 && TWBR == 72 && TWCR == _BV(TWEN));
+        }
+    }
     TwiTransfer adc, eeprom;
     assert(adc.read(0x49, 3, 0) && adc.busy());
     assert(!eeprom.read(0x50, 1, 0));

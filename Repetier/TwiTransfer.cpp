@@ -1,5 +1,6 @@
 #include "TwiTransfer.h"
-#include <Arduino.h>
+#include <Arduino.h> // millis() until the owned clock migration
+#include "fastio.h"
 #include <util/twi.h>
 
 namespace {
@@ -11,8 +12,12 @@ constexpr uint32_t twiTimeoutMs = 3;
 TwiTransfer* TwiTransfer::active_ = nullptr;
 
 void TwiTransfer::beginBus() {
-    pinMode(SDA, INPUT_PULLUP);
-    pinMode(SCL, INPUT_PULLUP);
+    // ATmega2560 hardware TWI: D20/PD1 (SDA), D21/PD0 (SCL).
+    // Both are low-I/O bits; native single-bit writes preserve other port pins.
+    SET_INPUT(20);
+    PULLUP(20, true);
+    SET_INPUT(21);
+    PULLUP(21, true);
     TWSR = 0;
     TWBR = (F_CPU / twiClockHz - 16) / 2;
     TWCR = _BV(TWEN);
