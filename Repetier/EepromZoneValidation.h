@@ -211,6 +211,17 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
 // planner consumes their product. Validate the actual six products;
 // individual field bounds are not a proof of the derived Q18 domain.
 constexpr uint32_t AxisCalibrationPair=blockBit(Geometry)|blockBit(Acceleration);
+constexpr uint8_t GeometryPartners=blockBit(Acceleration)
+#if NUM_EXTRUDER > 1
+    |blockBit(Extruder0Motion)|blockBit(Extruder1Motion)
+#endif
+    ;
+constexpr uint8_t GeometryGroup=blockBit(Geometry)|GeometryPartners;
+static_assert(Extruder1Motion<8,"compact geometry dependency mask");
+inline uint8_t geometryCounterparts(uint8_t id) {
+    return id==Geometry?GeometryPartners:
+        (blockBit(id)&GeometryPartners?blockBit(Geometry):0);
+}
 inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* accel) {
     // Internal fixed-layout arrays only; both full payloads have been
     // individually checked before this function. Avoid repeated general
@@ -235,10 +246,37 @@ inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* acc
     return true;
 }
 
+// All offset-dependent geometry uses the same contract as live
+// microstep/offset changes. Checking each actual tool separately
+// suffices: the maximum absolute offset is one of these values.
+inline bool validGeometryPartner(const uint8_t* geometry,uint8_t id,const uint8_t* partner) {
+#if NUM_EXTRUDER > 1
+    if(id!=Acceleration) {
+        static_assert(address(Field::F_X_LENGTH)==address(Geometry)+PayloadOffset+12 &&
+                      address(Field::F_E0_X_OFFSET)==address(Extruder0Motion)+PayloadOffset+20 &&
+                      address(Field::F_E1_X_OFFSET)==address(Extruder1Motion)+PayloadOffset+20 &&
+                      address(Field::F_E1_Y_OFFSET)==address(Field::F_E1_X_OFFSET)+4,
+                      "geometry/tool payload layout");
+        for(uint8_t axis=0;axis<2;++axis) {
+            float steps,travel,offset;
+            memcpy(&steps,geometry+4*axis,4);
+            memcpy(&travel,geometry+12+4*axis,4);
+            memcpy(&offset,partner+20+4*axis,4);
+            if(!MotionNumericDomain::cartesianGeometry(steps,travel,fabsf(offset),
+                      axis==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,0)) return false;
+        }
+        return true;
+    }
+#else
+    (void)id;
+#endif
+    return validAxisAccelerationPair(geometry,partner);
+}
+
 // Only CRC-valid blocks are considered for semantic failure classification.
 // Do not count the same corrupt block twice, or trust a partial read.
-template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state,bool* axisMismatch=nullptr) {
-    if(axisMismatch) *axisMismatch=false;
+template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state,uint8_t* coupled=nullptr) {
+    if(coupled) *coupled=0;
     uint32_t mask=0;
     if(!state.headerValid) return mask;
     uint8_t data[MaxPayload];
@@ -247,13 +285,19 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
         const uint8_t n=length(id);
         if(!store.readBlock(id,data,n) || !validBlock(id,data,n)) mask|=blockBit(id);
     }
-    if(!((mask|state.invalid|state.uncertain)&AxisCalibrationPair)) {
-        uint8_t accel[MaxPayload];
+    const uint8_t unavailable=uint8_t(mask|state.invalid|state.uncertain);
+    if(!(unavailable&blockBit(Geometry))) {
+        uint8_t partner[MaxPayload];
         if(!store.readBlock(Geometry,data,length(Geometry))) mask|=blockBit(Geometry);
-        else if(!store.readBlock(Acceleration,accel,length(Acceleration))) mask|=blockBit(Acceleration);
-        else if(!validAxisAccelerationPair(data,accel)) {
-            mask|=AxisCalibrationPair;
-            if(axisMismatch) *axisMismatch=true;
+        else for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+            const uint8_t bit=blockBit(id);
+            if(!(GeometryPartners&bit) || (unavailable&bit)) continue;
+            if(!store.readBlock(id,partner,length(id))) mask|=bit;
+            else if(!validGeometryPartner(data,id,partner)) {
+                const uint8_t pair=bit|blockBit(Geometry);
+                mask|=pair;
+                if(coupled) *coupled|=pair;
+            }
         }
     }
     return mask;

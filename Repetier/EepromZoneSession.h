@@ -31,42 +31,55 @@ public:
         :busy_(busy),profile_(profile),device_(device) {}
 
 private:
-    // Share the counterpart read across host admission and both save
-    // providers. The caller has already checked the complete new block;
-    // no mutation or admission side effects happen here.
-    __attribute__((noinline)) static Result validateAxisWithStored(IO& io,Store& store,uint8_t id,const uint8_t* data) {
-        const uint8_t other=id==Geometry?Acceleration:Geometry;
+    // Only the three fixed geometry dependencies can cross block
+    // boundaries. Reuse this checked read in saves, admission and repair.
+    __attribute__((noinline)) static Result validateStoredPartner(IO& io,Store& store,
+        uint8_t id,uint8_t other,const uint8_t* data) {
         uint8_t counterpart[MaxPayload];
         const uint8_t n=length(other);
         if(!store.readBlock(other,counterpart,n) || !validBlock(other,counterpart,n) || !io.good())
             return io.good()?Result::NeedsRecovery:Result::TransportFault;
-        return validAxisAccelerationPair(id==Geometry?data:counterpart,
-                                         id==Geometry?counterpart:data)?Result::Ok:Result::Invalid;
+        return validGeometryPartner(id==Geometry?data:counterpart,
+            id==Geometry?other:id,id==Geometry?counterpart:data)?Result::Ok:Result::Invalid;
+    }
+    __attribute__((noinline)) static Result validateStoredRelations(IO& io,Store& store,
+        uint8_t id,const uint8_t* data,uint8_t proposed) {
+        const uint8_t retained=geometryCounterparts(id)&~proposed;
+        for(uint8_t other=Geometry;other<=Extruder1Motion;++other) {
+            if(!(retained&blockBit(other))) continue;
+            const auto result=validateStoredPartner(io,store,id,other,data);
+            if(result!=Result::Ok) return result;
+        }
+        return Result::Ok;
     }
 
     template<class Provider> Result saveChecked(IO& io,Store& store,uint32_t mask,Provider& provider) {
         CheckedProvider<Provider> checked{provider};
         if(!mask || (mask & ~Active) || (mask & blockBit(BedSafety))) return Result::Invalid;
         uint8_t data[MaxPayload];
-        const uint32_t pair=mask&AxisCalibrationPair;
+        const uint8_t proposed=uint8_t(mask)&GeometryGroup;
         for(uint8_t id=1;id<=Last;++id) {
             const uint32_t bit=blockBit(id);
             if(!(mask&bit)) continue;
             if(!checked(id,data,length(id)))
                 return io.good()?Result::Invalid:Result::TransportFault;
-            if(pair==bit && (bit&AxisCalibrationPair)) {
-                const auto result=validateAxisWithStored(io,store,id,data);
+            if(proposed&bit) {
+                const auto result=validateStoredRelations(io,store,id,data,proposed);
                 if(result!=Result::Ok) return result;
             }
         }
-        // Both proposed blocks must be checked together, not against an
-        // old counterpart. No additional buffer for ordinary saves.
-        if(pair==AxisCalibrationPair) {
-            uint8_t accel[MaxPayload];
-            if(!checked(Geometry,data,length(Geometry)) ||
-               !checked(Acceleration,accel,length(Acceleration)) ||
-               !validAxisAccelerationPair(data,accel))
+        // Check any jointly proposed pairs using the proposed payloads,
+        // never the old member of a pair. Ordinary single-block saves
+        // do not need an additional buffer in this frame.
+        if((proposed&blockBit(Geometry)) && (proposed&GeometryPartners)) {
+            uint8_t partner[MaxPayload];
+            if(!checked(Geometry,data,length(Geometry)))
                 return io.good()?Result::Invalid:Result::TransportFault;
+            for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+                if(!(proposed&GeometryPartners&blockBit(id))) continue;
+                if(!checked(id,partner,length(id)) || !validGeometryPartner(data,id,partner))
+                    return io.good()?Result::Invalid:Result::TransportFault;
+            }
         }
         const bool ok=store.commit(mask,checked);
         if(!io.good()) return Result::TransportFault;
@@ -168,8 +181,8 @@ public:
         if(!patchMask(edits,count) || !validBlock(id,data,n)) return Result::Invalid;
         // The global commit state/directory were already verified by
         // readCommittedBlock above, under this same exclusive guard.
-        if(blockBit(id)&AxisCalibrationPair) {
-            const auto result=validateAxisWithStored(io,store,id,data);
+        if(blockBit(id)&GeometryGroup) {
+            const auto result=validateStoredRelations(io,store,id,data,0);
             if(result!=Result::Ok) return result;
         }
         if(!admit(id,alerts,edits,count)) return Result::AdmissionRejected;
@@ -183,22 +196,38 @@ public:
         CheckedProvider<Defaults> checked{defaults};
         state=store.inspect();
         if(!io.good()) return Result::TransportFault;
-        bool axisMismatch;
-        const uint32_t invalid=semanticInvalid(store,state,&axisMismatch);
+        uint8_t coupled;
+        const uint32_t invalid=semanticInvalid(store,state,&coupled);
         if(!io.good()) return Result::TransportFault;
         auto plan=fullReset?RecoveryPlan{RecoveryKind::Reset,Active}:
-            recoveryPlan(state,invalid,axisMismatch?AxisCalibrationPair:0);
-        // Repair of only one member may make the restored pair invalid.
-        // Test that actual proposed default against the retained member
-        // before any write. Expand only this dependency when necessary.
-        const uint32_t pair=plan.mask&AxisCalibrationPair;
-        if(plan.kind==RecoveryKind::Repair && pair && pair!=AxisCalibrationPair) {
-            const uint8_t id=pair==blockBit(Geometry)?Geometry:Acceleration;
+            recoveryPlan(state,invalid,coupled);
+        // Preflight default/retained combinations before writing. The
+        // dependency graph is a star: a repaired partner may require
+        // Geometry; if so, check every retained partner against default
+        // Geometry. Only incompatible neighbors are added to the repair.
+        if(plan.kind==RecoveryKind::Repair && (plan.mask&GeometryGroup)) {
             uint8_t data[MaxPayload];
-            if(!checked(id,data,length(id))) return Result::Invalid;
-            const auto result=validateAxisWithStored(io,store,id,data);
-            if(result==Result::TransportFault) return result;
-            if(result!=Result::Ok) plan.mask|=AxisCalibrationPair;
+            if(!(plan.mask&blockBit(Geometry))) {
+                for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+                    if(!(plan.mask&GeometryPartners&blockBit(id))) continue;
+                    if(!checked(id,data,length(id))) return Result::Invalid;
+                    const auto result=validateStoredPartner(io,store,id,Geometry,data);
+                    if(result==Result::TransportFault) return result;
+                    if(result!=Result::Ok) {
+                        plan.mask|=blockBit(Geometry);
+                        break;
+                    }
+                }
+            }
+            if(plan.mask&blockBit(Geometry)) {
+                if(!checked(Geometry,data,length(Geometry))) return Result::Invalid;
+                for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+                    if(!(GeometryPartners&blockBit(id)) || (plan.mask&blockBit(id))) continue;
+                    const auto result=validateStoredPartner(io,store,Geometry,id,data);
+                    if(result==Result::TransportFault) return result;
+                    if(result!=Result::Ok) plan.mask|=blockBit(id);
+                }
+            }
         }
         const bool ok=applyRecoveryPlan(store,checked,plan);
         if(!io.good()) return Result::TransportFault;

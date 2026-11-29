@@ -186,9 +186,9 @@ static void sessionReplay(FactoryDefaults& defaults) {
         SessionGuard guard(busy);
         PatchProvider<decltype(raw)> provider{raw,&badAxis,1};
         assert(raw.commit(blockBit(Geometry),provider));
-        bool coupled=false;
+        uint8_t coupled=0;
         const auto before=raw.inspect();
-        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==AxisCalibrationPair && coupled);
+        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==AxisCalibrationPair && coupled==AxisCalibrationPair);
         auto plan=recoveryPlan(before,AxisCalibrationPair,AxisCalibrationPair);
         assert(plan.kind==RecoveryKind::Repair && plan.mask==AxisCalibrationPair);
         plan=recoveryPlan(before,AxisCalibrationPair|blockBit(Panel),AxisCalibrationPair);
@@ -208,6 +208,31 @@ static void sessionReplay(FactoryDefaults& defaults) {
         BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z));
     assert(session.patch(&resetPreference,1)==Result::Ok);
     writes=dev.programs;
+#if NUM_EXTRUDER > 1
+    // An individually finite offset can make the homing expression
+    // unrepresentable with the actual persisted geometry.
+    const Patch badOffset=Patch::real(Field::F_E1_X_OFFSET,1e9f);
+    assert(session.patch(&badOffset,1)==Result::Invalid && dev.programs==writes);
+    assert(session.hostEdit(address(Field::F_E1_X_OFFSET),3,0,1e9f,noAdmission,noPublish)==Result::Invalid);
+    assert(dev.programs==writes&&!busy);
+    {
+        ReadyByteIO<BusyDevice> io(dev);
+        Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+        SessionGuard guard(busy);
+        PatchProvider<decltype(raw)> provider{raw,&badOffset,1};
+        assert(raw.commit(blockBit(Extruder1Motion),provider));
+        uint8_t related=0;
+        const uint32_t expected=blockBit(Geometry)|blockBit(Extruder1Motion);
+        const auto before=raw.inspect();
+        assert(!before.invalid && semanticInvalid(raw,before,&related)==expected && related==expected);
+        const auto plan=recoveryPlan(before,expected,related);
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==expected);
+    }
+    count=0;
+    assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
+    assert(session.restore(defaults,state)==Result::Ok);
+    writes=dev.programs;
+#endif
     struct Edit {
         FactoryDefaults& base;
         uint8_t mode;
