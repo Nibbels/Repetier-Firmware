@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Actual linked ramp preparation and saturating time-gain replay.
+
+Checks exact representation and elapsed-phase arithmetic. An infeasible
+entry/exit pair is reported, not silently counted as a valid motion plan.
+No concurrent peripheral timing or global release claim.
+"""
+import argparse
+import importlib.util
+import itertools
+import json
+import math
+import random
+import struct
+import tempfile
+from pathlib import Path
+
+def f32(x):
+    try:
+        return struct.unpack("<f",struct.pack("<f",x))[0]
+    except OverflowError:
+        return math.copysign(math.inf,x)
+
+def prepared(full,start,end,maximum,accel,remaining):
+    inv=f32(1.0/full)
+    def rate(x):
+        r=f32(maximum*f32(x*inv))
+        return 0 if not math.isfinite(r) or r<=0 else min(maximum,int(r))
+    s,e=rate(start),rate(end)
+    a=0 if s==maximum else (maximum*maximum-s*s)//(2*accel)+1
+    d=0 if e==maximum else (maximum*maximum-e*e)//(2*accel)+1
+    excess=max(0,a+d-remaining)
+    ra=max(excess-d,min(a,(excess+1)//2))
+    return (s,e,a-ra,d-(excess-ra)),abs(s*s-e*e)<=2*accel*remaining
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    args=p.parse_args()
+    spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
+    el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
+    el.COMPACT=el.FAST_PROFILE=True
+    mod=el.load_interpreter(args.evidence)
+    result={"scope":__doc__,"boards":{}}
+    with tempfile.TemporaryDirectory() as tmp:
+        archive=Path(tmp)/"firmware.zip"
+        result["candidate_sha"],result["metadata"]=el.sl.evidence(args.evidence,archive)
+        for board in el.sl.lt.BOARDS:
+            img=mod.Image(archive,board)
+            assert img.sizes["PrintLine::direct"]==99
+            assert img.sizes["StepExecutor::stepClocks"]==22
+            planner=img.find("MotionPlanner::prepareStepProfile(PrintLine&)")
+            rows=[]
+            for full,start,end in ((32.,4.,12.),(32.,12.,4.),(.3,.3,.3),
+                (1.,0.,1.),(1.,1.5,-1.),(1.,float("nan"),float("inf")),
+                (1.,.00001,.99999),(.125,.125,.0625)):
+                full,start,end=map(f32,(full,start,end))
+                for maximum,accel,remaining in itertools.product((10,15238,31250,65535),
+                    (61,40000,228570,1023999000),(1,32,161,2147483647)):
+                    expected,feasible=prepared(full,start,end,maximum,accel,remaining)
+                    c=mod.CPU(img);addr=img.addr("PrintLine::direct")
+                    c.mem[addr:addr+99]=bytes(99)
+                    c.put(addr+2,0);c.put(addr+7,17)
+                    for off,value in ((24,full),(52,start),(56,end)):
+                        c.mem[addr+off:addr+off+4]=struct.pack("<f",value)
+                    c.put(addr+68,accel,4)
+                    c.put(addr+84,maximum,2);c.put(addr+94,remaining,4)
+                    c.setpair(24,addr);c.sreg=128;c.run(planner)
+                    actual=(c.get(addr+86,2),c.get(addr+88,2),c.get(addr+72,4),c.get(addr+76,4))
+                    assert actual==expected,(board,full,start,end,maximum,accel,remaining,actual,expected)
+                    assert actual[2]+actual[3]<=remaining and c.get(addr)&1
+                    assert c.flag(7) and not c.edges and c.sp==0x21ff
+                    assert not any(not i for _,_,i,_,_,_ in c.timeline)
+                    rows.append(dict(input=[str(full),str(start),str(end),maximum,accel,remaining],
+                        profile=actual,energyReachable=feasible,cycles=c.cy,stack=0x21ff-c.minsp))
+            # Exercise the actual Timer1 publication including its wrap
+            # update, clamped output, period cache and physical delivery.
+            ramp=[]
+            for acceleration,epoch,low,braking,n in itertools.product(
+                (0,1,3,4,65535,65536,228570,0xffffff),(0,1,3,4),
+                (0,0xffffff00,0xffffffff),(False,True),(1,20)):
+                c,pc,addr,errors,o=mod.setup(img,owner=1,delta=(100,0,0,0),
+                    rate=10,n=n,phase="decel" if braking else "accel",
+                    advance=False,ratio=0,zcor=0,remaining=100)
+                assert o==-4
+                c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+                for off,val,size in ((72,0 if braking else 100,4),(76,100 if braking else 0,4),
+                    (80,acceleration,4),(84,31250,2),(86,10,2),(88,10,2)):
+                    c.put(addr+off,val,size)
+                c.symput("StepExecutor::stepClocks",low,4,11)
+                c.symput("StepExecutor::stepClocks",0,4,15)
+                c.symput("StepExecutor::stepClocks",31250 if braking else 10,2,19)
+                c.symput("StepExecutor::stepClocks",epoch,1,21)
+                c.symput("StepExecutor::queuedRate",10,2)
+                c.mem[0x6f]=2;c.cy=5;c.timer_live=True;c.sreg=0
+                c.run(17*4)
+                elapsed=(epoch<<32)+low+n*1600000
+                gain=(elapsed>>8)*acceleration>>10
+                expected=max(10,31250-gain) if braking else min(31250,10+gain)
+                assert c.symget("StepExecutor::queuedRate",2)==expected,(board,acceleration,epoch,low,braking,n,expected)
+                assert c.symget("StepExecutor::stepClocks",4,11)==elapsed&0xffffffff
+                assert c.symget("StepExecutor::stepClocks",1,21)==min(4,elapsed>>32)
+                assert c.symget("StepExecutor::stepClocks",4,15)==n
+                assert c.get(addr+94,4,signed=True)==100-n
+                assert [v for pin,v,t in c.edges if pin=="X"]==[1,0]*n
+                assert not any("di3" in name for name,_ in c.calls),c.calls
+                ramp.append(dict(acceleration=acceleration,epoch=epoch,low=low,braking=braking,n=n,
+                    rate=expected,cycles=c.cy,stack=0x21ff-c.minsp,
+                    nextTop=c.get(0x88,2),calls=[name for name,_ in c.calls]))
+            # Directly invoke the unique linked leaf only with its actual
+            # ABI; no recompilation or host replacement of the AVR body.
+            gain_pc=img.find("RampArithmetic::gain(")
+            gain_rows=[]
+            rng=random.Random(3201546)
+            values=(0,1,2,3,4,255,256,1023,1024,65535,65536,0xffffff,0x1000000,0x80000000,0xffffffff)
+            cases=list(itertools.product(values,values,range(5)))
+            cases += [(rng.getrandbits(32)>>rng.randrange(32),rng.getrandbits(32)>>rng.randrange(32),rng.randrange(5)) for _ in range(1024)]
+            for low,a,epoch in cases:
+                c=mod.CPU(img)
+                c.r[22:26]=low.to_bytes(4,"little")
+                c.r[18:22]=a.to_bytes(4,"little")
+                c.r[16]=epoch;c.sreg=128
+                saved=bytes(c.r[2:18])+bytes(c.r[28:30])
+                c.run(gain_pc)
+                expected=min(65535,((((epoch<<32)|low)>>8)*a)>>10)
+                assert int.from_bytes(c.r[24:26],"little")==expected,(board,low,a,epoch,expected)
+                assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
+                assert c.flag(7) and not c.edges and not any("di3" in name for name,_ in c.calls)
+                gain_rows.append(dict(low=low,acceleration=a,epoch=epoch,gain=expected,cycles=c.cy,stack=0x21ff-c.minsp))
+            result["boards"][board]=dict(planner=rows,ramp=ramp,gain=gain_rows)
+            print(board,len(rows),"exact linked preparations;",sum(not x["energyReachable"] for x in rows),
+                "infeasible endpoint probes;",len(ramp),"linked ramp publications;",len(gain_rows),"gain calls;",
+                "gain cycles",min(x["cycles"] for x in gain_rows),max(x["cycles"] for x in gain_rows),
+                "max gain stack",max(x["stack"] for x in gain_rows),flush=True)
+            args.out.write_text(json.dumps(result,indent=2)+"\n")
+if __name__=="__main__":
+    main()
