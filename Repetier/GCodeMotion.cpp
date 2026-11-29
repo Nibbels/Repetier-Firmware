@@ -127,13 +127,14 @@ void configureStepperShutdown(GCode* com) {
     }
 }
 
-// Validate the actual proposed clamped value for every supplied axis
-// before publishing any member of M201/M202, not just finite input.
+// The admitted XYZ resolutions guarantee every value within the
+// existing clamp ranges. Reject nonfinite commands before any mutation;
+// E is not clamped to those ranges and still needs its actual product.
 static bool validAccelerationCommand(GCode* com) {
     using namespace MotionNumericDomain;
-    return (!com->hasX() || clampedAcceleration(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY, Printer::stepsPerMm(X_AXIS))) &&
-           (!com->hasY() || clampedAcceleration(com->Y, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY, Printer::stepsPerMm(Y_AXIS))) &&
-           (!com->hasZ() || clampedAcceleration(com->Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z, Printer::stepsPerMm(Z_AXIS))) &&
+    return (!com->hasX() || finite(com->X)) &&
+           (!com->hasY() || finite(com->Y)) &&
+           (!com->hasZ() || finite(com->Z)) &&
            (!com->hasE() || acceleration(com->E, Printer::stepsPerMm(E_AXIS)));
 }
 

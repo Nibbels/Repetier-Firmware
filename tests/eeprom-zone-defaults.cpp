@@ -163,21 +163,18 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.load(consumer,state)==Result::Ok && count==Last && !busy);
     unsigned writes=dev.programs;
     assert(session.save(blockBit(Feedrates),defaults)==Result::Ok && dev.programs==writes);
-    // A positive geometry with a representable Z overtravel can still
-    // be incompatible with a low, individually valid acceleration.
-    // Keep an actual coupled case, not an already invalid geometry.
-    const Patch slowZ=Patch::real(Field::F_Z_MAX_ACCEL,ACCELERATION_MIN_Z);
-    assert(session.patch(&slowZ,1)==Result::Ok);
-    writes=dev.programs;
+    // The complete selectable acceleration range is now guaranteed
+    // by the resolution domain. A previously possible incompatible
+    // pair is rejected at Geometry ingress, not at a later command.
     const Patch badAxis=Patch::real(Field::F_ZAXIS_STEPS_PER_MM,2.0f);
     assert(session.patch(&badAxis,1)==Result::Invalid && dev.programs==writes);
     auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
-    // Construct an old CRC-correct pair with a resolution too small
-    // for the actual acceleration. Only this coupled dependency is
-    // repaired; a previously saved independent preference survives.
+    // Construct an old CRC-correct geometry with resolution too small
+    // for the full advertised acceleration range. Repair only Geometry;
+    // a previously saved independent preference survives.
     const Patch preference=Patch::byte(Field::F_RF_MOVE_MODE_Z,MOVE_MODE_1_MM);
     assert(session.patch(&preference,1)==Result::Ok);
     {
@@ -188,10 +185,10 @@ static void sessionReplay(FactoryDefaults& defaults) {
         assert(raw.commit(blockBit(Geometry),provider));
         uint8_t coupled=0;
         const auto before=raw.inspect();
-        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==AxisCalibrationPair && coupled==AxisCalibrationPair);
-        auto plan=recoveryPlan(before,AxisCalibrationPair,AxisCalibrationPair);
-        assert(plan.kind==RecoveryKind::Repair && plan.mask==AxisCalibrationPair);
-        plan=recoveryPlan(before,AxisCalibrationPair|blockBit(Panel),AxisCalibrationPair);
+        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==blockBit(Geometry) && !coupled);
+        auto plan=recoveryPlan(before,blockBit(Geometry),0);
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Geometry));
+        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Panel),0);
         assert(plan.kind==RecoveryKind::Reset);
     }
     count=0;

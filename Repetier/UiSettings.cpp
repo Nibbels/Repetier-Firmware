@@ -534,8 +534,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),offset,
                         axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
                         axis==Z_AXIS?Z_ENDSTOP_DRIVE_OVER:0) ||
-                   !acceleration(Printer::printAcceleration(axis),steps) ||
-                   !acceleration(Printer::travelAcceleration(axis),steps) ||
+                   !axisResolution(steps,axis==Z_AXIS?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
+                        axis==Z_AXIS?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY) ||
                    !signedStepFits(Printer::pause.parkSteps(axis)*factor))
                     return;
                 if(axis==Z_AXIS) {
@@ -632,7 +632,7 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         } else {
             INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
         }
-        if(!MotionNumericDomain::acceleration(value,Printer::stepsPerMm(axis))) break;
+        // The admitted resolution covers the complete menu range.
         if(travel) Printer::setTravelAcceleration(axis,value);
         else Printer::setPrintAcceleration(axis,value);
         Printer::updateDerivedParameter();

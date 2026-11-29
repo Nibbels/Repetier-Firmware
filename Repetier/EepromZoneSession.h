@@ -31,7 +31,7 @@ public:
         :busy_(busy),profile_(profile),device_(device) {}
 
 private:
-    // Only the three fixed geometry dependencies can cross block
+    // Only the fixed geometry/tool dependencies can cross block
     // boundaries. Reuse this checked read in saves, admission and repair.
     __attribute__((noinline)) static Result validateStoredPartner(IO& io,Store& store,
         uint8_t id,uint8_t other,const uint8_t* data) {
@@ -75,7 +75,7 @@ private:
             uint8_t partner[MaxPayload];
             if(!checked(Geometry,data,length(Geometry)))
                 return io.good()?Result::Invalid:Result::TransportFault;
-            for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+            for(uint8_t id=Extruder0Motion;id<=Extruder1Motion;++id) {
                 if(!(proposed&GeometryPartners&blockBit(id))) continue;
                 if(!checked(id,partner,length(id)) || !validGeometryPartner(data,id,partner))
                     return io.good()?Result::Invalid:Result::TransportFault;
@@ -208,7 +208,7 @@ public:
         if(plan.kind==RecoveryKind::Repair && (plan.mask&GeometryGroup)) {
             uint8_t data[MaxPayload];
             if(!(plan.mask&blockBit(Geometry))) {
-                for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+                for(uint8_t id=Extruder0Motion;id<=Extruder1Motion;++id) {
                     if(!(plan.mask&GeometryPartners&blockBit(id))) continue;
                     if(!checked(id,data,length(id))) return Result::Invalid;
                     const auto result=validateStoredPartner(io,store,id,Geometry,data);
@@ -221,7 +221,7 @@ public:
             }
             if(plan.mask&blockBit(Geometry)) {
                 if(!checked(Geometry,data,length(Geometry))) return Result::Invalid;
-                for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+                for(uint8_t id=Extruder0Motion;id<=Extruder1Motion;++id) {
                     if(!(GeometryPartners&blockBit(id)) || (plan.mask&blockBit(id))) continue;
                     const auto result=validateStoredPartner(io,store,Geometry,id,data);
                     if(result==Result::TransportFault) return result;

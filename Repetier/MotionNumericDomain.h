@@ -144,6 +144,14 @@ inline bool acceleration(float unitsPerSecond2, float stepsPerMM) {
     const float steps = unitsPerSecond2 * stepsPerMM;
     return steps >= 62.0f && steps < 1024000000.0f;
 }
+// Admit a Cartesian resolution only if *every* existing acceleration
+// selection in [lo,hi] has a nonzero, representable Q18 coefficient.
+// Positive binary32 multiplication is monotone. This removes a cross-
+// block dependency and allows normal menu/G-code changes without
+// multiplying the calibration again merely to validate it.
+inline bool axisResolution(float steps,float lo,float hi) {
+    return normalPositive(steps) && steps*lo>=62.0f && steps*hi<1024000000.0f;
+}
 inline bool clampedAcceleration(float request, float lo, float hi, float stepsPerMM) {
     if (!finite(request)) return false;
     return acceleration(request<lo?lo:request>hi?hi:request, stepsPerMM);

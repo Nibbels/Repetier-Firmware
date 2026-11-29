@@ -90,6 +90,22 @@ int main() {
     assert(!acceleration(61,1) && acceleration(62,1));
     assert(!acceleration(1024000000.0f,1) && acceleration(1023999936.0f,1));
     assert(!normalPositive(std::numeric_limits<float>::denorm_min()));
+    assert(axisResolution(152.38f,100,6000));
+    assert(axisResolution(1280,5,100));
+    assert(!axisResolution(2,5,100));
+    assert(axisResolution(170666.0f,100,6000));
+    assert(!axisResolution(170667.0f,100,6000));
+    // Check the whole selectable range from the independent ingress
+    // guarantee, including random actual binary32 acceleration values.
+    for(unsigned i=0;i<1000000;++i) {
+        const float steps=(rng()%20000000)*.01f;
+        const bool z=i&1;
+        const float lo=z?5:100, hi=z?100:6000;
+        const bool expected=acceleration(lo,steps)&&acceleration(hi,steps);
+        assert(axisResolution(steps,lo,hi)==expected);
+        if(expected)assert(acceleration(lo+(hi-lo)*(rng()%10001)*.0001f,steps));
+    }
+    puts("1000000 independently selectable resolution/acceleration domains PASS");
     assert(cartesianGeometry(80,230,36,.1f,0));
     assert(cartesianGeometry(2560,200,0,0,1.3f));
     assert(!cartesianGeometry(4.99f,230,0,.1f,0)); // zero manual jog

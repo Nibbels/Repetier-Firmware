@@ -58,11 +58,12 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             const float steps=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
             const float travel=d.f32(shifted(Field::F_X_LENGTH,4*a));
             const uint8_t mode=d.u8(shifted(Field::F_RF_MICRO_STEPS_X,a));
-            // The six actual acceleration products are checked by the
-            // coupled calibration preflight, not a second unrelated
-            // worst-case multiplication here. Tool offsets require their
-            // actual paired check, independently of this base geometry.
+            // Resolution admits the full independently selectable
+            // acceleration range, not just the current stored values.
             ok &= mode<=8 && positive(travel,a==0?245.0f:2147483520.0f)
+                && MotionNumericDomain::axisResolution(steps,
+                    a==2?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
+                    a==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY)
                 && MotionNumericDomain::cartesianGeometry(steps,travel,0,
                     a==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,a==2?Z_ENDSTOP_DRIVE_OVER:0);
         }
@@ -207,71 +208,45 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     return ok && d.good();
 }
 
-// Geometry and acceleration are stored in separate blocks, but the
-// planner consumes their product. Validate the actual six products;
-// individual field bounds are not a proof of the derived Q18 domain.
-constexpr uint32_t AxisCalibrationPair=blockBit(Geometry)|blockBit(Acceleration);
-constexpr uint8_t GeometryPartners=blockBit(Acceleration)
+// Cartesian resolution and acceleration are independently valid by
+// construction. Only the actual fitted tool offsets depend on Geometry.
 #if NUM_EXTRUDER > 1
-    |blockBit(Extruder0Motion)|blockBit(Extruder1Motion)
-#endif
-    ;
+constexpr uint8_t GeometryPartners=blockBit(Extruder0Motion)|blockBit(Extruder1Motion);
 constexpr uint8_t GeometryGroup=blockBit(Geometry)|GeometryPartners;
+#else
+constexpr uint8_t GeometryPartners=0,GeometryGroup=0;
+#endif
 static_assert(Extruder1Motion<8,"compact geometry dependency mask");
 inline uint8_t geometryCounterparts(uint8_t id) {
     return id==Geometry?GeometryPartners:
         (blockBit(id)&GeometryPartners?blockBit(Geometry):0);
 }
-inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* accel) {
-    // Internal fixed-layout arrays only; both full payloads have been
-    // individually checked before this function. Avoid repeated general
-    // Field/address decoding for these adjacent fixed-width values.
-    static_assert(address(Field::F_XAXIS_STEPS_PER_MM)==address(Geometry)+PayloadOffset &&
-                  address(Field::F_ZAXIS_STEPS_PER_MM)==address(Field::F_XAXIS_STEPS_PER_MM)+8 &&
-                  address(Field::F_X_MAX_ACCEL)==address(Acceleration)+PayloadOffset &&
-                  address(Field::F_X_MAX_TRAVEL_ACCEL)==address(Field::F_X_MAX_ACCEL)+12 &&
-                  address(Field::F_Z_MAX_TRAVEL_ACCEL)==address(Field::F_X_MAX_ACCEL)+20,
-                  "axis calibration payload layout");
-#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "axis calibration payload requires a little endian target"
-#endif
-    for(uint8_t axis=0;axis<3;++axis) {
-        float steps, print, travel;
-        memcpy(&steps,geometry+4*axis,4);
-        memcpy(&print,accel+4*axis,4);
-        memcpy(&travel,accel+12+4*axis,4);
-        if(!MotionNumericDomain::acceleration(print,steps) ||
-           !MotionNumericDomain::acceleration(travel,steps)) return false;
-    }
-    return true;
-}
 
-// All offset-dependent geometry uses the same contract as live
-// microstep/offset changes. Checking each actual tool separately
-// suffices: the maximum absolute offset is one of these values.
 inline bool validGeometryPartner(const uint8_t* geometry,uint8_t id,const uint8_t* partner) {
 #if NUM_EXTRUDER > 1
-    if(id!=Acceleration) {
-        static_assert(address(Field::F_X_LENGTH)==address(Geometry)+PayloadOffset+12 &&
-                      address(Field::F_E0_X_OFFSET)==address(Extruder0Motion)+PayloadOffset+20 &&
-                      address(Field::F_E1_X_OFFSET)==address(Extruder1Motion)+PayloadOffset+20 &&
-                      address(Field::F_E1_Y_OFFSET)==address(Field::F_E1_X_OFFSET)+4,
-                      "geometry/tool payload layout");
-        for(uint8_t axis=0;axis<2;++axis) {
-            float steps,travel,offset;
-            memcpy(&steps,geometry+4*axis,4);
-            memcpy(&travel,geometry+12+4*axis,4);
-            memcpy(&offset,partner+20+4*axis,4);
-            // Base geometry already guarantees resolution, jog and
-            // length. Only the additional tool-dependent sum remains.
-            if(!MotionNumericDomain::xyHomingFits(steps,travel,fabsf(offset))) return false;
-        }
-        return true;
-    }
-#else
-    (void)id;
+    if(id!=Extruder0Motion && id!=Extruder1Motion) return false;
+    static_assert(address(Field::F_XAXIS_STEPS_PER_MM)==address(Geometry)+PayloadOffset &&
+                  address(Field::F_X_LENGTH)==address(Geometry)+PayloadOffset+12 &&
+                  address(Field::F_E0_X_OFFSET)==address(Extruder0Motion)+PayloadOffset+20 &&
+                  address(Field::F_E1_X_OFFSET)==address(Extruder1Motion)+PayloadOffset+20 &&
+                  address(Field::F_E1_Y_OFFSET)==address(Field::F_E1_X_OFFSET)+4,
+                  "geometry/tool payload layout");
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "geometry payload requires a little endian target"
 #endif
-    return validAxisAccelerationPair(geometry,partner);
+    for(uint8_t axis=0;axis<2;++axis) {
+        float steps,travel,offset;
+        memcpy(&steps,geometry+4*axis,4);
+        memcpy(&travel,geometry+12+4*axis,4);
+        memcpy(&offset,partner+20+4*axis,4);
+        // Base geometry already guarantees resolution, jog and length.
+        if(!MotionNumericDomain::xyHomingFits(steps,travel,fabsf(offset))) return false;
+    }
+    return true;
+#else
+    (void)geometry;(void)id;(void)partner;
+    return false;
+#endif
 }
 
 // Only CRC-valid blocks are considered for semantic failure classification.
@@ -287,10 +262,10 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
         if(!store.readBlock(id,data,n) || !validBlock(id,data,n)) mask|=blockBit(id);
     }
     const uint8_t unavailable=uint8_t(mask|state.invalid|state.uncertain);
-    if(!(unavailable&blockBit(Geometry))) {
+    if(GeometryPartners && !(unavailable&blockBit(Geometry))) {
         uint8_t partner[MaxPayload];
         if(!store.readBlock(Geometry,data,length(Geometry))) mask|=blockBit(Geometry);
-        else for(uint8_t id=Acceleration;id<=Extruder1Motion;++id) {
+        else for(uint8_t id=Extruder0Motion;id<=Extruder1Motion;++id) {
             const uint8_t bit=blockBit(id);
             if(!(GeometryPartners&bit) || (unavailable&bit)) continue;
             if(!store.readBlock(id,partner,length(id))) mask|=bit;
