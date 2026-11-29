@@ -72,7 +72,10 @@ def witnesses(dump, ins, labels, name, target):
         if op(pc)=='brne' and ins.get(pc-2,(0,'',''))[1]=='dec':
             d=dest(pc)
             if d<pc and ins.get(d-2,(0,'',''))[1]=='ldi' and arg(d-2)==arg(pc-2)+', 0x10':
-                sequence(d,'add adc adc adc brcs cp cpc brcs sub sbc ori dec brne')
+                seq=sequence(d,'add adc adc adc brcs cp cpc brcs sub sbc ori dec brne')
+                counter=arg(pc-2)
+                assert seq[-1]==pc and dest(seq[4])==seq[8] and dest(seq[7])==seq[11]
+                assert all(arg(x).split(',')[0]!=counter for x in seq[:-2])
                 div.append((pc,d))
     assert len(retry)==len(div)==1,(retry,div)
     a,b,counter,inc=retry[0]
@@ -103,6 +106,11 @@ def witnesses(dump, ins, labels, name, target):
     assert arg(sq[8])=='r19' and arg(sq[9])=='r18' and arg(sq[10])=='r27, r19' and arg(sq[11])=='r26, r18'
     low=arg(sq[12]).split(',')[0]
     assert arg(sq[12])==low+', '+low and arg(sq[-2])==low+', 0' and dest(sq[-1])==loop
+    argument_registers=['r'+str(int(low[1:])+i) for i in range(4)]
+    assert not set(argument_registers)&{'r18','r19','r26','r27'}
+    assert [arg(x) for x in sq[12:16]]==[r+', '+r for r in argument_registers]
+    assert [arg(x) for x in sq[4:8]]==[argument_registers[2]+', r26',
+        argument_registers[3]+', r27','r26, r18','r27, r19']
     assert dest(sq[0])==sq[4] and dest(sq[3])==sq[8]
     add(sq[-1],loop,'sqrt15',14,2,entry=hex(initial[-1]),body=[hex(x) for x in sq])
     # Recognize the independent fixed-cycle ECMP pulse delay. Additional
