@@ -160,8 +160,6 @@ def landmarks(graph, ins, labels, name, dump):
                 and pc in reached]
     add("queueExecutor",entries("long StepExecutor::performMove<(unsigned char)1>"))
     add("directExecutor",entries("long StepExecutor::performMove<(unsigned char)0>"))
-    add("queuedProfileScheduler",entries("long StepExecutor::scheduleAfterSlots<(unsigned char)1>"))
-    add("guardedProfileScheduler",entries("long StepExecutor::scheduleAfterSlots<(unsigned char)0>"))
     add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
     add("directionUpdate",entries("StepExecutor::adjustDirections("))
     add("motorWake",entries("StepExecutor::enableSteppers("))
@@ -179,7 +177,7 @@ def landmarks(graph, ins, labels, name, dump):
                         ("acceleration",r"const speed_t speed = stepProfile\.vStart \+ HAL::ComputeV\(clock\.ticks, stepProfile\.fAcceleration\);"),
                         ("braking",r"const speed_t slowdown = HAL::ComputeV\(clock\.ticks, stepProfile\.fAcceleration\);")):
         found = [pc for pc in annotated(pattern) if pc in reached and
-                 "StepExecutor::scheduleAfterSlots<" in name(pc)]
+                 "StepExecutor::performMove<" in name(pc)]
         # Debug annotations can be repeated around an inlined expression.
         # For acceleration/braking count only actual ComputeV call sites
         # within the straight-line sequence, never a later function.
