@@ -856,7 +856,7 @@ long StepExecutor::performMove(PrintLine* move) {
     // Only an actual completed physical prefix may advance a logical
     // horizon. A zero-progress admission retry returned above without
     // changing the cursor. Suspension keeps the old rate and cursor.
-    if (forQueue && queuedCadence.armed()) {
+    if (forQueue && queuedCadence.active()) {
         const bool finished = move->isNoMove() || move->stepsRemaining <= 0;
         const uint8_t publication = queuedCadence.consume(completed, finished);
         if (!publication && !finished) {
