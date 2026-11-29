@@ -523,11 +523,9 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
+    clock.ticks += interval * pulses;
 
-    // Cruise elapsed time is discarded at deceleration entry. Accumulate
-    // only while the current ramp actually consumes the elapsed time.
     if (clock.steps <= stepProfile.accelSteps) {
-        clock.ticks += interval * pulses;
         const speed_t speed = stepProfile.vStart + HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
         clock.peak = speed > stepProfile.vMax ? stepProfile.vMax : speed;
         return clock.peak;
@@ -539,8 +537,6 @@ inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintL
     if (!(move.flags & FLAG_DECELERATING)) {
         clock.ticks = 0;
         move.flags |= FLAG_DECELERATING;
-    } else {
-        clock.ticks += interval * pulses;
     }
 
     const speed_t slowdown = HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
