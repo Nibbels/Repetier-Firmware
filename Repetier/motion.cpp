@@ -364,6 +364,21 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
 
 void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
                                   float explicitFeedrate, GuardedStop guard) {
+    // The magnitude of INT32_MIN cannot be represented in a slot.
+    // Reject before setAxisSteps could negate it. Cancel the reservation
+    // and all requested direct targets using the existing owner lock.
+    for (uint8_t axis=0; axis<4; ++axis) {
+        if (steps[axis] == INT32_MIN) {
+            InterruptProtectedBlock publish;
+            Printer::stopDirectAxis(X_AXIS);
+            Printer::stopDirectAxis(Y_AXIS);
+            Printer::stopDirectAxis(Z_AXIS);
+            Printer::stopDirectAxis(E_AXIS);
+            direct.stepsRemaining=0;
+            direct.task=DIRECT_IDLE;
+            return;
+        }
+    }
     direct.flags = FLAG_ABORT_AT_ENDSTOPS | static_cast<uint8_t>(guard);
     direct.joinFlags = 0;
     direct.fixStartAndEndSpeed();

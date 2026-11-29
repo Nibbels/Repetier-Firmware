@@ -95,10 +95,10 @@ def main():
           .replace("return QueueMoveResult::Rejected;", "assert(false);")
         + "\nPrinter::cartesianPlanner.setAxisSteps(axis,targetSteps[axis]);return steps;\n}",
         section(move_planner, "void PrintLine::setAxisSteps(", "\n/** \\brief Put a move"),
-        section(move_planner, "QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
-          .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
         section(move_queue, "class MoveQueue {", "\ninline const MoveQueue& PrintLine::queuedMoves"),
         "MoveQueue PrintLine::queue;",
+        section(move_planner, "QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
+          .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
         move_reserve[move_reserve.index("MoveQueue::RemainingMotion"):],
         section(move_planner, "PrintLine::ActiveMove PrintLine::activeMove()", "\nvoid PrintLine::setAxisSteps("),
         section(executor, "speed_t StepExecutor::nextStepSpeed(", "\n// Isolate completion"),
