@@ -167,11 +167,11 @@ ZOffsetResult applyZOffset(long nZ, ZOffsetScanPoint point, float gradient, long
                 // sqrt(sqrt(dx2)^2 + sqrt(dy2)^2) = sqrt(dx2 + dy2).
                 // Avoid two redundant roots and two squares; only the
                 // floating-point rounding can differ from the old formula.
-                float xy_weight = 1.0f - sqrtf(dx2 + dy2);
-                if (xy_weight < 0.0f)
-                    xy_weight = 0.0f;
-                if (xy_weight > 1.0f)
-                    xy_weight = 1.0f;
+                const float squared = dx2 + dy2;
+                // Nonnegative finite squared distances from the validated
+                // matrix indices. Beyond radius one the old weight was
+                // clamped to zero anyway; do not calculate that root.
+                const float xy_weight = squared >= 1.0f ? 0.0f : 1.0f - sqrtf(squared);
                 weighted_nZ = long(gradient * xy_weight * correction + (1.0f - gradient) * correction);
             }
             const long newValue = long(g_ZCompensationMatrix[x][y]) + weighted_nZ;

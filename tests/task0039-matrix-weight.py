@@ -22,8 +22,12 @@ enum { X_AXIS, Y_AXIS };
 uint8_t g_uZMatrixMax[2];
 int16_t g_ZCompensationMatrix[32][32];
 namespace RMath { using std::max; }
+static unsigned long rootCalls;
+static float countedRoot(float x) { ++rootCalls; return sqrtf(x); }
 namespace BedMatrix {
+#define sqrtf countedRoot
 """ + src[start:end] + r"""
+#undef sqrtf
 }
 static float oldWeight(int x, int y, int nx, int ny) {
     const float dx = sqrtf(float(x*x) / float(nx*nx));
@@ -53,6 +57,7 @@ int main() {
     // Flags must describe the actual candidate values (not the reference
     // value when the two round to neighboring Z steps).
     unsigned cases=0, changed=0;
+    unsigned long totalRoots=0, oldRoots=0;
     for(int nx : {2,3,7,13,26,31})
         for(int ny : {2,3,6,14,29,31})
             for(int ax : {1,(nx+1)/2,nx})
@@ -63,13 +68,18 @@ int main() {
                             for(int x=1;x<=nx;++x)
                                 for(int y=1;y<=ny;++y)
                                     g_ZCompensationMatrix[x][y] = int16_t((x*313+y*127)%65536-32768);
+                            rootCalls=0;
                             const auto result=BedMatrix::applyZOffset(dz,{uint8_t(ax),uint8_t(ay)},g,-100);
+                            unsigned expectedRoots=0;
                             bool overflow=false, above=false, high=false;
                             for(int x=1;x<=nx;++x)
                                 for(int y=1;y<=ny;++y) {
                                     const long initial=(x*313+y*127)%65536-32768;
                                     const float old=oldWeight(ax-x,ay-y,std::max(1,nx-2),std::max(1,ny-2));
                                     const float now=newWeight(ax-x,ay-y,std::max(1,nx-2),std::max(1,ny-2));
+                                    const float dx=float((ax-x)*(ax-x))/float(std::max(1,nx-2)*std::max(1,nx-2));
+                                    const float dy=float((ay-y)*(ay-y))/float(std::max(1,ny-2)*std::max(1,ny-2));
+                                    expectedRoots+=g!=0.0f && dx+dy<1.0f;
                                     const long expected=initial+long(g*now*float(dz)+(1.0f-g)*float(dz));
                                     const long baseline=initial+long(g*old*float(dz)+(1.0f-g)*float(dz));
                                     assert(std::labs(expected-baseline)<=(g==0.0f?0:1));
@@ -80,9 +90,13 @@ int main() {
                                     high|=expected>-100;
                                 }
                             assert(result.overflow==overflow && result.aboveZero==above && result.tooHigh==high);
+                            assert(rootCalls==expectedRoots);
+                            oldRoots+=g!=0.0f ? nx*ny : 0;
+                            totalRoots+=rootCalls;
                             ++cases;
                         }
-    std::printf("Matrix weighting: %lu distance combinations, %u actual-source cases, max weight difference %.9g, changed cells %u\n",count,cases,double(maxError),changed);
+    assert(totalRoots<oldRoots);
+    std::printf("Matrix weighting: %lu distance combinations, %u actual-source cases, max weight difference %.9g, changed cells %u; roots %lu -> %lu\n",count,cases,double(maxError),changed,oldRoots,totalRoots);
 }
 """
 with TemporaryDirectory(prefix="rfx-matrix-weight-") as directory:
