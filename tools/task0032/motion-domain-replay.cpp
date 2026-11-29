@@ -106,52 +106,61 @@ int main() {
         if(expected)assert(acceleration(lo+(hi-lo)*(rng()%10001)*.0001f,steps));
     }
     puts("1000000 independently selectable resolution/acceleration domains PASS");
-    assert(cartesianGeometry(80,230,36,.1f,0));
-    assert(cartesianGeometry(2560,200,0,0,1.3f));
-    assert(!cartesianGeometry(4.99f,230,0,.1f,0)); // zero manual jog
-    assert(!cartesianGeometry(80,0.001f,0,.1f,0)); // zero travel steps
-    assert(!cartesianGeometry(80,230,NAN,.1f,0));
-    assert(!cartesianGeometry(80,230,-1,.1f,0));
-    assert(!cartesianGeometry(65536,200,0,0,1));
-    assert(!cartesianGeometry(1,200,0,0,.5f)); // zero overtravel
-    // Check near homing and overtravel boundaries using independently
-    // widened arithmetic of the actual narrowed derived values.
+    assert(cartesianGeometry(80,230,.1f,0));
+    assert(cartesianGeometry(2560,200,0,1.3f));
+    assert(!cartesianGeometry(4.99f,230,.1f,0)); // zero manual jog
+    assert(!cartesianGeometry(80,0.001f,.1f,0)); // zero travel steps
+    assert(!cartesianGeometry(80,NAN,.1f,0));
+    assert(!cartesianGeometry(80,-1,.1f,0));
+    assert(!cartesianGeometry(65536,200,0,1));
+    assert(!cartesianGeometry(1,200,0,.5f)); // zero overtravel
+    assert(xyToolOffset(36,6000) && xyToolOffset(-2,6000));
+    assert(!xyToolOffset(INFINITY,6000) && !xyToolOffset(NAN,6000));
+    assert(!xyToolOffset(1e9f,6000));
+    assert(cartesianGeometry(1,2147483392.0f,0,1.3f));
+    assert(!cartesianGeometry(1,2147483648.0f,0,1.3f));
+    // Prove the independent domains compose, including the actual
+    // float expression and signed integer narrowing in Homing.cpp.
+    // Exercise both signs of both tool offsets, tool switch and home
+    // delta, with a widened oracle (never convert an invalid product).
     unsigned acceptedGeometry=0;
+    const auto checkComposition=[&](float steps,float length,float offset0,float offset1) {
+        if(!axisResolution(steps,100,6000) || !cartesianGeometry(steps,length,.1f,0) ||
+           !xyToolOffset(offset0,6000) || !xyToolOffset(offset1,6000)) return;
+        ++acceptedGeometry;
+        const float maximumOffset=std::max(fabsf(offset0),fabsf(offset1));
+        const float maximum=steps*(length+maximumOffset);
+        const float tool0=steps*offset0,tool1=steps*offset1;
+        assert(maximum>=1 && double(maximum)<2147483648.0);
+        assert(double(fabsf(tool0))<2147483648.0 && double(fabsf(tool1))<2147483648.0);
+        const int64_t maxSteps=int64_t(maximum);
+        const int64_t off=std::max(std::abs(int64_t(tool0)),std::abs(int64_t(tool1)));
+        assert(2*(maxSteps+2*off)<=INT32_MAX);
+        assert(double(fabsf((offset1-offset0)*steps))<2147483648.0);
+        const float mmPerStep=1.0f/steps;
+        for(float tool:{offset0,offset1}) {
+            const float delta=(float(off)*mmPerStep-tool)*steps;
+            assert(double(fabsf(delta))<2147483648.0);
+            assert(maxSteps+std::abs(int64_t(delta))<=INT32_MAX);
+        }
+    };
     for(unsigned i=0;i<1000000;++i) {
-        const float steps=1+(rng()%655350);
-        const float length=.01f+(rng()%10000000)*.01f;
-        const float offset=(rng()%10000000)*.01f;
-        const bool z=i&1;
-        const float jog=steps*.1f,over=steps*1.3f;
-        const float maximum=steps*(length+(z?0:offset));
-        const float off=steps*offset;
-        bool expected=maximum>=1 && double(maximum)<2147483648.0;
-        if(z) {
-            expected=expected && steps<65536 && over>=1 && over<65536;
-            if(expected)expected=int64_t(maximum)+2*int64_t(over)<=INT32_MAX;
-        } else {
-            expected=expected && jog>=.5f && jog<65535.5f && double(off)<2147483648.0;
-            if(expected)expected=2*(int64_t(maximum)+2*int64_t(off))<=INT32_MAX;
-        }
-        const bool actual=cartesianGeometry(steps,length,z?0:offset,.1f,z?1.3f:0);
-        // All admitted values must satisfy the exact integer oracle.
-        // A conservative rejection is legal only within half an ULP
-        // of the positive power-of-two sum boundary.
-        assert(!actual || expected);
-        if(expected && !actual) {
-            const double exact=double(maximum)+2*double(z?over:off);
-            assert(exact>=(z?2147483648.0-64:1073741824.0-32));
-        }
-        if(actual)++acceptedGeometry;
+        const float steps=1+(rng()%200000);
+        const float length=.01f+(rng()%2000000)*.01f;
+        const float offset0=(int32_t(rng()%200001)-100000)*.01f;
+        const float offset1=(int32_t(rng()%200001)-100000)*.01f;
+        checkComposition(steps,length,offset0,offset1);
     }
-    assert(acceptedGeometry);
-    // Exact neighbors and the half-ULP rounding boundary.
-    assert(xyHomingFits(1,1073741760.0f,0));
-    assert(!xyHomingFits(1,1073741824.0f,0));
-    assert(!xyHomingFits(1,1073741760.0f,32));
-    assert(cartesianGeometry(1,2147483392.0f,0,0,1.3f));
-    assert(!cartesianGeometry(1,2147483648.0f,0,0,1.3f));
-    puts("1000000 Cartesian geometry and homing-domain cases PASS");
+    // Adjacent floats at the resolution, offset and travel boundaries.
+    const float offsetLimit=xyOffsetMmLimit(6000);
+    for(float steps:{170666.0f,nextafterf(1024000000.0f/6000.0f,0),152.38f,5.0f}) {
+        for(float length:{xyTravelStepsLimit/steps,nextafterf(xyTravelStepsLimit/steps,0),245.0f}) {
+            checkComposition(steps,length,offsetLimit,-offsetLimit);
+            checkComposition(steps,length,-offsetLimit,offsetLimit);
+        }
+    }
+    assert(acceptedGeometry>1000);
+    puts("1000000 independent Cartesian geometry/tool composition cases PASS");
     assert(!toolCalibration(1,1000,.25f,1));
     assert(toolCalibration(2,1000,.25f,1));
     assert(toolCalibration(9999,1000,.25f,1));

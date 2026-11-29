@@ -183,12 +183,11 @@ static void sessionReplay(FactoryDefaults& defaults) {
         SessionGuard guard(busy);
         PatchProvider<decltype(raw)> provider{raw,&badAxis,1};
         assert(raw.commit(blockBit(Geometry),provider));
-        uint8_t coupled=0;
         const auto before=raw.inspect();
-        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==blockBit(Geometry) && !coupled);
-        auto plan=recoveryPlan(before,blockBit(Geometry),0);
+        assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
+        auto plan=recoveryPlan(before,blockBit(Geometry));
         assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Geometry));
-        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Panel),0);
+        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Panel));
         assert(plan.kind==RecoveryKind::Reset);
     }
     count=0;
@@ -206,28 +205,33 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.patch(&resetPreference,1)==Result::Ok);
     writes=dev.programs;
 #if NUM_EXTRUDER > 1
-    // An individually finite offset can make the homing expression
-    // unrepresentable with the actual persisted geometry.
+    // Independently admitted geometry and offsets compose safely.
+    // An out-of-envelope offset is rejected before admission, and its
+    // isolated repair must preserve a valid non-default geometry.
     const Patch badOffset=Patch::real(Field::F_E1_X_OFFSET,1e9f);
     assert(session.patch(&badOffset,1)==Result::Invalid && dev.programs==writes);
     assert(session.hostEdit(address(Field::F_E1_X_OFFSET),3,0,1e9f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
+    const Patch customGeometry=Patch::real(Field::F_X_LENGTH,180.0f);
+    assert(session.patch(&customGeometry,1)==Result::Ok);
     {
         ReadyByteIO<BusyDevice> io(dev);
         Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
         SessionGuard guard(busy);
         PatchProvider<decltype(raw)> provider{raw,&badOffset,1};
         assert(raw.commit(blockBit(Extruder1Motion),provider));
-        uint8_t related=0;
-        const uint32_t expected=blockBit(Geometry)|blockBit(Extruder1Motion);
         const auto before=raw.inspect();
-        assert(!before.invalid && semanticInvalid(raw,before,&related)==expected && related==expected);
-        const auto plan=recoveryPlan(before,expected,related);
-        assert(plan.kind==RecoveryKind::Repair && plan.mask==expected);
+        assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Extruder1Motion));
+        const auto plan=recoveryPlan(before,blockBit(Extruder1Motion));
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Extruder1Motion));
     }
     count=0;
     assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
     assert(session.restore(defaults,state)==Result::Ok);
+    uint8_t retainedGeometry[MaxPayload]; uint32_t retainedAlerts=0;
+    assert(session.read(Geometry,retainedGeometry,length(Geometry),retainedAlerts)==Result::Ok);
+    assert(BlockDecoder(Geometry,retainedGeometry,length(Geometry)).f32(Field::F_X_LENGTH)==180.0f);
+    assert(session.save(blockBit(Geometry),defaults)==Result::Ok);
     writes=dev.programs;
 #endif
     struct Edit {

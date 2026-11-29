@@ -64,7 +64,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
                 && MotionNumericDomain::axisResolution(steps,
                     a==2?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
                     a==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY)
-                && MotionNumericDomain::cartesianGeometry(steps,travel,0,
+                && MotionNumericDomain::cartesianGeometry(steps,travel,
                     a==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,a==2?Z_ENDSTOP_DRIVE_OVER:0);
         }
         break;
@@ -113,8 +113,8 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && MotionNumericDomain::toolCalibration(steps,accel,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)
             && positive(feed,99.99999f) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
             && (advance==0 || inRange(advance,20,250)) && micro<=8
-            && isfinite(d.f32(shifted(Field::F_E0_X_OFFSET,delta)))
-            && isfinite(d.f32(shifted(Field::F_E0_Y_OFFSET,delta)));
+            && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_X_OFFSET,delta)),ACCELERATION_MAX_XY)
+            && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_Y_OFFSET,delta)),ACCELERATION_MAX_XY);
         break;
     }
     case Hotend0: case Hotend1: {
@@ -208,51 +208,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     return ok && d.good();
 }
 
-// Cartesian resolution and acceleration are independently valid by
-// construction. Only the actual fitted tool offsets depend on Geometry.
-#if NUM_EXTRUDER > 1
-constexpr uint8_t GeometryPartners=blockBit(Extruder0Motion)|blockBit(Extruder1Motion);
-constexpr uint8_t GeometryGroup=blockBit(Geometry)|GeometryPartners;
-#else
-constexpr uint8_t GeometryPartners=0,GeometryGroup=0;
-#endif
-static_assert(Extruder1Motion<8,"compact geometry dependency mask");
-inline uint8_t geometryCounterparts(uint8_t id) {
-    return id==Geometry?GeometryPartners:
-        (blockBit(id)&GeometryPartners?blockBit(Geometry):0);
-}
-
-inline bool validGeometryPartner(const uint8_t* geometry,uint8_t id,const uint8_t* partner) {
-#if NUM_EXTRUDER > 1
-    if(id!=Extruder0Motion && id!=Extruder1Motion) return false;
-    static_assert(address(Field::F_XAXIS_STEPS_PER_MM)==address(Geometry)+PayloadOffset &&
-                  address(Field::F_X_LENGTH)==address(Geometry)+PayloadOffset+12 &&
-                  address(Field::F_E0_X_OFFSET)==address(Extruder0Motion)+PayloadOffset+20 &&
-                  address(Field::F_E1_X_OFFSET)==address(Extruder1Motion)+PayloadOffset+20 &&
-                  address(Field::F_E1_Y_OFFSET)==address(Field::F_E1_X_OFFSET)+4,
-                  "geometry/tool payload layout");
-#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "geometry payload requires a little endian target"
-#endif
-    for(uint8_t axis=0;axis<2;++axis) {
-        float steps,travel,offset;
-        memcpy(&steps,geometry+4*axis,4);
-        memcpy(&travel,geometry+12+4*axis,4);
-        memcpy(&offset,partner+20+4*axis,4);
-        // Base geometry already guarantees resolution, jog and length.
-        if(!MotionNumericDomain::xyHomingFits(steps,travel,fabsf(offset))) return false;
-    }
-    return true;
-#else
-    (void)geometry;(void)id;(void)partner;
-    return false;
-#endif
-}
-
 // Only CRC-valid blocks are considered for semantic failure classification.
 // Do not count the same corrupt block twice, or trust a partial read.
-template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state,uint8_t* coupled=nullptr) {
-    if(coupled) *coupled=0;
+template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state) {
     uint32_t mask=0;
     if(!state.headerValid) return mask;
     uint8_t data[MaxPayload];
@@ -260,21 +218,6 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
         if((state.invalid|state.uncertain)&blockBit(id)) continue;
         const uint8_t n=length(id);
         if(!store.readBlock(id,data,n) || !validBlock(id,data,n)) mask|=blockBit(id);
-    }
-    const uint8_t unavailable=uint8_t(mask|state.invalid|state.uncertain);
-    if(GeometryPartners && !(unavailable&blockBit(Geometry))) {
-        uint8_t partner[MaxPayload];
-        if(!store.readBlock(Geometry,data,length(Geometry))) mask|=blockBit(Geometry);
-        else for(uint8_t id=Extruder0Motion;id<=Extruder1Motion;++id) {
-            const uint8_t bit=blockBit(id);
-            if(!(GeometryPartners&bit) || (unavailable&bit)) continue;
-            if(!store.readBlock(id,partner,length(id))) mask|=bit;
-            else if(!validGeometryPartner(data,id,partner)) {
-                const uint8_t pair=bit|blockBit(Geometry);
-                mask|=pair;
-                if(coupled) *coupled|=pair;
-            }
-        }
     }
     return mask;
 }

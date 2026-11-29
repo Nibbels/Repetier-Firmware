@@ -527,11 +527,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                              /drv8711ModeValue_2_MicroSteps(previous);
             if(axis<E_AXIS) {
                 const float steps=Printer::stepsPerMm(axis)*factor;
-                float offset=0;
-#if NUM_EXTRUDER > 1
-                if(axis!=Z_AXIS) offset=Printer::getMaxExtruderOffsetMM(axis);
-#endif
-                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),offset,
+                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),
                         axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
                         axis==Z_AXIS?Z_ENDSTOP_DRIVE_OVER:0) ||
                    !axisResolution(steps,axis==Z_AXIS?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,

@@ -106,30 +106,32 @@ inline bool normalPositive(float v) {
     const uint32_t raw=bits(v);
     return raw>=0x00800000UL && raw<0x7f800000UL;
 }
-// The same geometry contract is used for persisted and proposed live
-// calibration. Products use the same binary32 operations as Printer,
-// ZMotion and Homing. maxOffset is the maximum absolute fitted tool
-// offset on an XY axis (zero for a single tool or Z).
-// For positive operands, rounding their sum to a binary32 value
-// strictly below the power-of-two limit proves that the exact sum
-// of their truncated integer values also fits. This excludes only
-// the last half-ULP at the representation boundary and avoids
-// converting any possibly out-of-range value during preflight.
-inline __attribute__((noinline)) bool xyHomingFits(float steps,float length,float maxOffset) {
-    const float maximum=steps*(length+maxOffset);
-    return maxOffset>=0 && maximum>=1.0f &&
-           maximum+2.0f*(steps*maxOffset)<1073741824.0f;
+// Independent XY representation domain. Reserve 2^29 nominal
+// travel steps and 2^27 steps per absolute tool offset. Homing's
+// worst sum before doubling is travel+3*offset <= 7*2^27,
+// leaving 2^27 steps for binary32 rounding. The same envelope
+// bounds the difference of any two tool offsets and home+delta.
+// Offset in mm must work at the largest independently admitted
+// Cartesian resolution, which is strictly below 1024000000/maxAccel.
+constexpr float xyTravelStepsLimit=536870912.0f;
+constexpr float xyOffsetStepsLimit=134217728.0f;
+constexpr float accelerationStepsLimit=1024000000.0f;
+constexpr float xyOffsetMmLimit(float maximumAcceleration) {
+    return (xyOffsetStepsLimit/accelerationStepsLimit)*maximumAcceleration;
 }
-inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length,float maxOffset,float jogMM,float zOvertravelMM) {
+inline bool xyToolOffset(float offset,float maximumAcceleration) {
+    return fabsf(offset)<=xyOffsetMmLimit(maximumAcceleration);
+}
+inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length,float jogMM,float zOvertravelMM) {
     if(!normalPositive(steps) || !normalPositive(length)) return false;
+    const float maximum=steps*length;
     if(zOvertravelMM>0) {
         const float over=steps*zOvertravelMM;
-        const float maximum=steps*length;
         return steps>=1.0f && steps<65536.0f && over>=1.0f && over<65536.0f &&
             maximum>=1.0f && maximum+2.0f*over<2147483648.0f;
     }
     const float jog=steps*jogMM;
-    return jog>=0.5f && jog<65535.5f && xyHomingFits(steps,length,maxOffset);
+    return jog>=0.5f && jog<65535.5f && maximum>=1.0f && maximum<=xyTravelStepsLimit;
 }
 
 // Exact binary32 preflight of the *derived* step acceleration before any
@@ -150,7 +152,7 @@ inline bool acceleration(float unitsPerSecond2, float stepsPerMM) {
 // block dependency and allows normal menu/G-code changes without
 // multiplying the calibration again merely to validate it.
 inline bool axisResolution(float steps,float lo,float hi) {
-    return normalPositive(steps) && steps*lo>=62.0f && steps*hi<1024000000.0f;
+    return normalPositive(steps) && steps*lo>=62.0f && steps*hi<accelerationStepsLimit;
 }
 inline bool clampedAcceleration(float request, float lo, float hi, float stepsPerMM) {
     if (!finite(request)) return false;
