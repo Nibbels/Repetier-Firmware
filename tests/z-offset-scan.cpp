@@ -163,7 +163,7 @@ uint16_t readWord(int address, unsigned int offset) {
     return 9;
 }
 }
-long random(long min, long max) {
+long scanRandomRange(long min, long max) {
     assert(min == -3 && max == 3);
     return 0;
 }
