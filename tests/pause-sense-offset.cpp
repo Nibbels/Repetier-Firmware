@@ -3201,6 +3201,56 @@ void lookaheadMoves() {
         }
     }
     onInterrupt = nullptr;
+
+    // Diagnostic witness for the legacy Float lookahead. This proves an
+    // unmet gate, NOT an admissible ramp or a successful release proof.
+    // The following production fix must replace the exact failure witness
+    // with an unconditional two-sided quantized energy assertion.
+    queue.clear();
+    Printer::extrusionOutput.setAdvanceEnabled(false);
+    const auto preparePhysicalX = [&](int32_t steps, float feedrate) -> PrintLine& {
+        PrintLine& move = queue.writeSlot();
+        move = PrintLine{};
+        move.setAxisSteps(X_AXIS, steps);
+        const float distances[] = {steps * Printer::mmPerStep(X_AXIS), 0, 0, 0};
+        move.setSegmentGeometry(distances);
+        assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
+        return move;
+    };
+    PrintLine* predecessor = nullptr;
+    for (unsigned n = 0; n < 10; ++n) {
+        predecessor = &preparePhysicalX(1600, 8.0f);
+        MotionPlanner::updateLookahead(queue);
+        queue.publish(true);
+    }
+    assert(queue.count() == 10);
+    // Represent the already fixed join preceding the mutable window.
+    predecessor->setEndSpeedFixed(true);
+    const auto fixedEnd = predecessor->stepProfile.vEnd;
+    PrintLine& shortMove = preparePhysicalX(1, 72 * 0.1f);
+    assert(shortMove.lookahead.accelerationPrim == 100000);
+    assert(!shortMove.isNominalMove());
+    MotionPlanner::updateLookahead(queue);
+    queue.publish(true);
+    PrintLine& successor = preparePhysicalX(1600, 8.0f);
+    MotionPlanner::updateLookahead(queue);
+    assert(predecessor->stepProfile.vEnd == fixedEnd);
+    assert(shortMove.isStepProfileReady() && !shortMove.isBlocked());
+    assert(successor.isStepProfileReady() && !successor.isBlocked());
+    assert(shortMove.lookahead.endSpeed == successor.lookahead.startSpeed);
+    const auto& quantized = shortMove.stepProfile;
+    const uint64_t required = uint64_t(quantized.vEnd) * quantized.vEnd -
+                              uint64_t(quantized.vStart) * quantized.vStart;
+    const uint64_t available = 2ULL * shortMove.lookahead.accelerationPrim *
+                               uint32_t(shortMove.stepsRemaining);
+    // Pin the actual legacy counterexample, including both endpoint rates,
+    // instead of treating passing continuous Float math as quantized reach.
+    assert(quantized.vStart == 639 && quantized.vEnd == 780);
+    assert(required == 200079 && available == 200000);
+    std::printf("lookahead energy witness (UNQUALIFIED): %lu > %lu, start=%u end=%u\n",
+                static_cast<unsigned long>(required), static_cast<unsigned long>(available),
+                unsigned(quantized.vStart), unsigned(quantized.vEnd));
+    queue.clear();
 }
 
 void plannerAccelerationLimits() {
