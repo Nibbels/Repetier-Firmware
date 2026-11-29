@@ -94,6 +94,18 @@ def witnesses(dump, ins, labels, name, target):
     assert dest(seq[8])==ep
     assert all(not re.search(r'^r1(?:,|$)',arg(p)) for p in seq[:-2])
     add(seq[-1],loop,'division32',32,2,entry=hex(init[-1]),body=[hex(x) for x in seq])
+    # Prepared cadence's real phase tail can use the byte-sized
+    # libgcc division. Require the exact counter initialization, entry,
+    # feedback and counter preservation; no inferred default loop cost.
+    if '__udivmodqi4' in labels:
+        lib8=labels['__udivmodqi4']; loop8=labels['__udivmodqi4_loop']; ep8=labels['__udivmodqi4_ep']
+        init8=sequence(lib8,'sub ldi rjmp')
+        assert arg(init8[0])=='r25, r25' and arg(init8[1])=='r23, 0x09' and dest(init8[-1])==ep8
+        seq8=sequence(loop8,'adc cp brcs sub adc dec brne')
+        assert seq8[4]==ep8 and dest(seq8[2])==ep8 and dest(seq8[-1])==loop8
+        assert [arg(x) for x in seq8[:2]]==['r25, r25','r25, r22']
+        assert arg(seq8[3])=='r25, r22' and arg(seq8[4])=='r24, r24' and arg(seq8[5])=='r23'
+        add(seq8[-1],loop8,'division8',8,2,entry=hex(init8[-1]),body=[hex(x) for x in seq8])
     # Sqrt's 0xc000 mask shifts one bit per iteration. ROR of its low
     # byte supplies C; EOR/EOR preserve C, ROL inserts C into argument
     # bit0, which SBRS then tests. First set bit after 15 iterations.
