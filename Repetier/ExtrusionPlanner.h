@@ -22,7 +22,7 @@ public:
     // Preview the exact historical quantization including its fractional
     // motor-step carry. The caller publishes this result only together
     // with an admitted geometry/profile, or a valid zero-step command.
-    bool prepareSteps(LogicalPosition target, float flow, float stepsPerMm,
+    __attribute__((noinline)) bool prepareSteps(LogicalPosition target, float flow, float stepsPerMm,
                       Prepared& result) const {
         using namespace MotionNumericDomain;
         if (!finite(target.mm) || !finite(target.remainderMM) ||

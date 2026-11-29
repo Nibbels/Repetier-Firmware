@@ -60,7 +60,7 @@ bool MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     return prepareCheckedMove(move,axisDistanceMM,feedrate,queue.count());
 }
 
-bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries) {
+__attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))

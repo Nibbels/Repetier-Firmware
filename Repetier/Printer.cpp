@@ -222,7 +222,7 @@ int32_t Printer::prepareDestinationSteps(uint8_t axis) {
 // Only draft state is passed to the checked variant. Clamp nominal and
 // lateral correction exactly as before; reject invalid transformed operands
 // before invoking lroundf or changing the caller's live coordinate owners.
-bool Printer::prepareDestinationSteps(uint8_t axis, MoveTarget& target,
+__attribute__((noinline)) bool Printer::prepareDestinationSteps(uint8_t axis, MoveTarget& target,
                                       WobbleCorrection& correction, int32_t& result) {
     using namespace MotionNumericDomain;
     if (axis >= E_AXIS || !positive(axisMMPerSteps_[axis]) ||
@@ -287,7 +287,7 @@ static bool gcodeExtrusionCalibrated() {
     return true;
 }
 
-static bool stageModalCoordinate(MoveTarget& draft, uint8_t axis, float value, bool relative) {
+static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, uint8_t axis, float value, bool relative) {
     // Absolute E does not use a work offset; relative XYZ/E use the same
     // compensated TwoSum and retain a zero increment's exact state.
     const auto target = axis == E_AXIS

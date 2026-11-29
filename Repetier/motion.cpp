@@ -120,7 +120,7 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
    Otherwise the endstop causes an ignore of moving that axis but coordinates will move
   @param updateWobble Recalculate the XY correction for a G-code XYZ move.
  */
-QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
                                             uint8_t pathOptimize, float feedrate,
                                             bool updateWobble, uint8_t clearWobbleAxes) {
     // All callers wait before taking their modal snapshot. No periodic
