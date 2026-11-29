@@ -214,7 +214,13 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
             cycles,used=bound(graph,ins,cost,cuts,n)
             assert {'queuePulse','directPulse','packCount','directRetry','division16','division32','sqrt15','constantDelay'} <= {w['role'] for w in used}
             by_group[str(n)]=cycles
+        # The coarse SCC envelope and its witness checks remain intact.
+        # Independently refine it using connected entry/exit paths only.
+        from timer1_path_budget import analyze
+        path_budget=analyze(graph,ins,labels,name,dump,cuts,cost,by_group)
+        assert path_budget['closedConditionalPaths']
         return {'closedConditionalGraph':True,'bodyUpperCyclesByAssumedMaxGroup':by_group,
+                'pathBudget':path_budget,
                 'loopComponentsAtGroup20':used,'sourceSha256':{f:hashlib.sha256(v).hexdigest() for f,v in sources.items()},
                 'elfSha256':hashlib.sha256(z.read(p+'build/Repetier.ino.elf')).hexdigest(),
                 'includesNestedIrqTime':False,'releaseProof':False,
