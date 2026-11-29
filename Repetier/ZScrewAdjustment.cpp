@@ -25,7 +25,7 @@ const Advice& current() { return advice; }
 
 void calculate() {
     Com::printFLN(PSTR(" "));
-    Com::printFLN(PSTR("Z-Schrauben-Helper: "));
+    Com::printFLN(PSTR("Z-Schraube:"));
 
     /*IDEAL ist es, wenn mand den Drucker "kalt" und frisch aufgeheizt einstellt.*/
 
@@ -60,12 +60,12 @@ void calculate() {
         + (maxBedTemperature - BedTemperature) * BedThermalExplansionInMikrons;
     float MinDistanceInMikronsWarm = MinDistanceInMikronsKalt + maxNachdehnungInMikrons;
 
-    Com::printFLN(PSTR("- Alle Werte in Mikrometern / Einheit [um] -"));
+    Com::printFLN(PSTR("Werte [um]:"));
     Com::printFLN(PSTR("Matrix-Minimum: "), MatrixMaximumInMikrons);
-    Com::printFLN(PSTR("Weitere Extruderausdehnung maximal: "), (maxExtruderTemperature - ExtruderTemperature) * ExtruderThermalExpansionInMikrons);
-    Com::printFLN(PSTR("Weitere Heizbettausdehnung maximal: "), (maxBedTemperature - BedTemperature) * BedThermalExplansionInMikrons);
-    Com::printFLN(PSTR("Maximalwert-zMatrix bei Maximaltemperaturen (kalter Drucker): "), MinDistanceInMikronsKalt);
-    Com::printFLN(PSTR("Maximalwert-zMatrix bei Maximaltemperaturen (durchgewaermter Drucker): "), MinDistanceInMikronsWarm);
+    Com::printFLN(PSTR("Max. Extruderdehnung: "), (maxExtruderTemperature - ExtruderTemperature) * ExtruderThermalExpansionInMikrons);
+    Com::printFLN(PSTR("Max. Bettdehnung: "), (maxBedTemperature - BedTemperature) * BedThermalExplansionInMikrons);
+    Com::printFLN(PSTR("Matrix max. bei Tmax (kalt): "), MinDistanceInMikronsKalt);
+    Com::printFLN(PSTR("Matrix max. bei Tmax (warm): "), MinDistanceInMikronsWarm);
 
     //z.B. -200 <-- um diesen Wert dürfte man korrigieren, wenn der Drucker zum Messzeitpunkt voll durchgewärmt wäre. Weiß er aber nicht!
     // Ein vorgewärmter Drucker justiert das Heizbett eher auf -0.2, ein kalter Drucker justiert es eher auf -0.05 bei Spitzentemperaturen. Beides ist ok.
@@ -100,28 +100,28 @@ void calculate() {
     advice.turns = ZSchraubenDrehungenWarm;
 
     if (ZSchraubenDrehungenWarm > 0)
-        Com::printFLN(PSTR(" (+ heisst rausdrehen/linksrum/gegen die Uhr)")); // Bett wird nach unten justiert
+        Com::printFLN(PSTR(" (+ raus/links, Bett runter)")); // Bett wird nach unten justiert
     else
-        Com::printFLN(PSTR(" (- heisst reindrehen/rechtsrum/im Uhrzeigersinn)")); // Bett wird nach oben justiert
+        Com::printFLN(PSTR(" (- rein/rechts, Bett hoch)")); // Bett wird nach oben justiert
 
-    Com::printFLN(PSTR("Je kaelter der Gesamtdrucker aktuell ist (nach langer Pause frisch angeschaltet), desto besser der Korrekturwert."));
+    Com::printFLN(PSTR("Kalt starten, frisch aufgeheizt einstellen."));
     advice.status = Status::Ok;                                                             // Neg -> Matrix negativ -> ok. ausser, wenn:
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2        // TODO: Prüfen ob das beim RF2000v2 stimmen wird.
     if (-0.5f <= ZSchraubenDrehungenWarm && SollkorrekturWarm < 40.0f /* [um] */) { // < 0.25mm = 0.5Umdrehungen ist mit dem RF2000 nicht machbar.
-        Com::printFLN(PSTR(" (Die Z-Schraube ist ok!)"));                           // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
+        Com::printFLN(PSTR(" (Z-Schraube OK)"));                           // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
         // Meldung:
         advice.status = Status::Ok;                                                                        //neg
     } else if (SollkorrekturWarm >= 40.0f /* [um] */) {                                            // Dann bin ich rechnerisch um Z = 0 (50um mit 10um toleranz, die ich fordere.)
                                                                                                    // Eine korrektur von mehr als +40um heißt, ich bin gerade vermutlich im Z>0
-        Com::printFLN(PSTR(" (Die Z-Schraube weiter raus! Das Bett scheint zu hoch zu liegen.)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
+        Com::printFLN(PSTR(" (Bett zu hoch: Schraube raus!)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
         // Meldung:
         advice.status = Status::BedTooHigh; //pos
     }
-    Com::printFLN(PSTR(" (RF2000: Minimal eine halbe Schraubendrehung (dZ=0.25mm-Schritte) einstellbar.)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
+    Com::printFLN(PSTR(" (RF2000: min. 0.5 U = 0.25 mm)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
 #else                                                                                                        //if MOTHERBOARD == DEVICE_TYPE_RF1000
     if (SollkorrekturWarm >= 40.0f /* [um] */) { // Dann bin ich rechnerisch um Z = 0 (50um mit 10um toleranz, die ich fordere.)
         // Eine korrektur von mehr als +40um heißt, ich bin gerade vermutlich im Z>0
-        Com::printFLN(PSTR(" (Die Z-Schraube weiter raus! Das Bett scheint zu hoch zu liegen.)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
+        Com::printFLN(PSTR(" (Bett zu hoch: Schraube raus!)")); // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen
         // Meldung:
         advice.status = Status::BedTooHigh; //pos
     }
