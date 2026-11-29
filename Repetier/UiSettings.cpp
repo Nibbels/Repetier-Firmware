@@ -574,70 +574,30 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
 
 __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t increment) {
     switch (action) {
-    case UI_ACTION_PRINT_ACCEL_X: {
-        float value = Printer::printAcceleration(X_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(X_AXIS)))
-            break;
-        Printer::setPrintAcceleration(X_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(X_AXIS,false,Printer::printAcceleration(X_AXIS));
-        break;
-    }
-    case UI_ACTION_PRINT_ACCEL_Y: {
-        float value = Printer::printAcceleration(Y_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Y_AXIS)))
-            break;
-        Printer::setPrintAcceleration(Y_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Y_AXIS,false,Printer::printAcceleration(Y_AXIS));
-        break;
-    }
-    case UI_ACTION_PRINT_ACCEL_Z: {
-        float value = Printer::printAcceleration(Z_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Z_AXIS)))
-            break;
-        Printer::setPrintAcceleration(Z_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Z_AXIS,false,Printer::printAcceleration(Z_AXIS));
-        break;
-    }
-    case UI_ACTION_MOVE_ACCEL_X: {
-        float value = Printer::travelAcceleration(X_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(X_AXIS)))
-            break;
-        Printer::setTravelAcceleration(X_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(X_AXIS,true,Printer::travelAcceleration(X_AXIS));
-        break;
-    }
-    case UI_ACTION_MOVE_ACCEL_Y: {
-        float value = Printer::travelAcceleration(Y_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Y_AXIS)))
-            break;
-        Printer::setTravelAcceleration(Y_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Y_AXIS,true,Printer::travelAcceleration(Y_AXIS));
-        break;
-    }
+    case UI_ACTION_PRINT_ACCEL_X:
+    case UI_ACTION_PRINT_ACCEL_Y:
+    case UI_ACTION_PRINT_ACCEL_Z:
+    case UI_ACTION_MOVE_ACCEL_X:
+    case UI_ACTION_MOVE_ACCEL_Y:
     case UI_ACTION_MOVE_ACCEL_Z: {
-        float value = Printer::travelAcceleration(Z_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
-        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Z_AXIS)))
-            break;
-        Printer::setTravelAcceleration(Z_AXIS, value);
+        static_assert(UI_ACTION_PRINT_ACCEL_Y==UI_ACTION_PRINT_ACCEL_X+1 &&
+                      UI_ACTION_PRINT_ACCEL_Z==UI_ACTION_PRINT_ACCEL_X+2 &&
+                      UI_ACTION_MOVE_ACCEL_Y==UI_ACTION_MOVE_ACCEL_X+1 &&
+                      UI_ACTION_MOVE_ACCEL_Z==UI_ACTION_MOVE_ACCEL_X+2,
+                      "axis acceleration action layout");
+        const bool travel=action>=UI_ACTION_MOVE_ACCEL_X;
+        const uint8_t axis=action-(travel?UI_ACTION_MOVE_ACCEL_X:UI_ACTION_PRINT_ACCEL_X);
+        float value=travel?Printer::travelAcceleration(axis):Printer::printAcceleration(axis);
+        if(axis==Z_AXIS) {
+            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+        } else {
+            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        }
+        if(!MotionNumericDomain::acceleration(value,Printer::stepsPerMm(axis))) break;
+        if(travel) Printer::setTravelAcceleration(axis,value);
+        else Printer::setPrintAcceleration(axis,value);
         Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Z_AXIS,true,Printer::travelAcceleration(Z_AXIS));
+        EEPROM::storeAxisAcceleration(axis,travel,value);
         break;
     }
     case UI_ACTION_MAX_JERK: {
@@ -656,52 +616,26 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         EEPROM::storeAxisJerk(true,Printer::zJerkLimit());
         break;
     }
-    case UI_ACTION_HOMING_FEEDRATE_X: {
-        float value = Printer::axisHomingFeedrate(X_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 5, MAX_FEEDRATE_X);
-        Printer::setAxisHomingFeedrate(X_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(X_AXIS,true,Printer::axisHomingFeedrate(X_AXIS));
-        break;
-    }
-    case UI_ACTION_HOMING_FEEDRATE_Y: {
-        float value = Printer::axisHomingFeedrate(Y_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 5, MAX_FEEDRATE_Y);
-        Printer::setAxisHomingFeedrate(Y_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Y_AXIS,true,Printer::axisHomingFeedrate(Y_AXIS));
-        break;
-    }
-    case UI_ACTION_HOMING_FEEDRATE_Z: {
-        float value = Printer::axisHomingFeedrate(Z_AXIS);
-        INCREMENT_MIN_MAX(value, 1, 1, MAX_FEEDRATE_Z);
-        Printer::setAxisHomingFeedrate(Z_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Z_AXIS,true,Printer::axisHomingFeedrate(Z_AXIS));
-        break;
-    }
-    case UI_ACTION_MAX_FEEDRATE_X: {
-        float value = Printer::axisMaxFeedrate(X_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 1, MAX_FEEDRATE_X);
-        Printer::setAxisMaxFeedrate(X_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(X_AXIS,false,Printer::axisMaxFeedrate(X_AXIS));
-        break;
-    }
-    case UI_ACTION_MAX_FEEDRATE_Y: {
-        float value = Printer::axisMaxFeedrate(Y_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 1, MAX_FEEDRATE_Y);
-        Printer::setAxisMaxFeedrate(Y_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Y_AXIS,false,Printer::axisMaxFeedrate(Y_AXIS));
-        break;
-    }
+    case UI_ACTION_HOMING_FEEDRATE_X:
+    case UI_ACTION_HOMING_FEEDRATE_Y:
+    case UI_ACTION_HOMING_FEEDRATE_Z:
+    case UI_ACTION_MAX_FEEDRATE_X:
+    case UI_ACTION_MAX_FEEDRATE_Y:
     case UI_ACTION_MAX_FEEDRATE_Z: {
-        float value = Printer::axisMaxFeedrate(Z_AXIS);
-        INCREMENT_MIN_MAX(value, 1, 1, MAX_FEEDRATE_Z);
-        Printer::setAxisMaxFeedrate(Z_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Z_AXIS,false,Printer::axisMaxFeedrate(Z_AXIS));
+        static_assert(UI_ACTION_HOMING_FEEDRATE_Y==UI_ACTION_HOMING_FEEDRATE_X+1 &&
+                      UI_ACTION_HOMING_FEEDRATE_Z==UI_ACTION_HOMING_FEEDRATE_X+2 &&
+                      UI_ACTION_MAX_FEEDRATE_Y==UI_ACTION_MAX_FEEDRATE_X+1 &&
+                      UI_ACTION_MAX_FEEDRATE_Z==UI_ACTION_MAX_FEEDRATE_X+2,
+                      "axis feedrate action layout");
+        const bool home=action<UI_ACTION_MAX_FEEDRATE_X;
+        const uint8_t axis=action-(home?UI_ACTION_HOMING_FEEDRATE_X:UI_ACTION_MAX_FEEDRATE_X);
+        float value=home?Printer::axisHomingFeedrate(axis):Printer::axisMaxFeedrate(axis);
+        const float maximum=axis==X_AXIS?MAX_FEEDRATE_X:axis==Y_AXIS?MAX_FEEDRATE_Y:MAX_FEEDRATE_Z;
+        const float change=axis==Z_AXIS?1:5;
+        INCREMENT_MIN_MAX(value,change,home?change:1,maximum);
+        if(home) Printer::setAxisHomingFeedrate(axis,value);
+        else Printer::setAxisMaxFeedrate(axis,value);
+        EEPROM::storeAxisFeedrate(axis,home,value);
         break;
     }
     }
