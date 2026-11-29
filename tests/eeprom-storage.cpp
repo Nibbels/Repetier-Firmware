@@ -117,11 +117,6 @@ namespace Printer {
     float xyJerkLimit(){return xy;} void setXYJerkLimit(float v){xy=v;} float zJerkLimit(){return z;} void setZJerkLimit(float v){z=v;}
     void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
 }
-namespace StepExecutor {
-    uint16_t interval=0;
-    uint16_t packingInterval(){return interval;}
-    void setPackingInterval(uint16_t v){interval=v;}
-}
 namespace AccessoryOutputs {
     enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
     char states[5]{};

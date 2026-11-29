@@ -117,7 +117,7 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
  * Note that high MICRO_STEPS limit your speed because of the limit in 8bit-CPU calculation power.
  * See "configuration of the speed vs. cpu usage" within RF1000.h / RF2000.h
  * 
- * Your way to high microsteps is dual-stepping, quadstepping, octostepping. On high speeds that packs steps together to save CPU. Read rf1000.de for the downside. Menu->Stepper->DblFQ: is the setting for the shifting speed.
+ * Physical microsteps are retained. The executor temporarily groups high-rate steps with a fixed internal threshold.
  * High microstepping make your speed low. Dont use 256, avoid 128.
  * 256 Microsteps sound very bad and is slower 30mm/s in X and Y. Avoid it! 128 is not much better. 64 might be ok for XY.
  * Better dont rise Z because it is already slow with 2560steps/mm @32 Microsteps.

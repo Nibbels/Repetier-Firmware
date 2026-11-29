@@ -43,6 +43,10 @@ def load_interpreter():
     change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
     change("o=0 if new else 16", "o=size-103 if new else 16")
     change("move+24+o,struct.pack", "move+24+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+24+(0 if new else 16),struct.unpack")
+    # The archived setup seeded the old mutable threshold. Never invent
+    # a symbol in a fixed-policy image, but retain historical seeding.
+    change("    c.symput('StepExecutor::packingInterval_',3300,2)",
+           "    if 'StepExecutor::packingInterval_' in img.sizes:c.symput('StepExecutor::packingInterval_',3300,2)")
     module = types.ModuleType("step_output_archived")
     exec(compile(source,"linked_motion.instrumented.py","exec"),module.__dict__)
     parent=module.CPU

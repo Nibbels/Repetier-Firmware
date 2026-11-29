@@ -21,6 +21,12 @@ def main():
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    if "legacyPackingIntervalTicks" in (candidate/'StepExecutor.h').read_text():
+        # Keep the archived fixture source intact; the current fixed
+        # production configuration has no mutable packing symbol.
+        old='volatile uint16_t StepExecutor::packingInterval_=5000;\n'
+        assert base.count(old)==1
+        base=base.replace(old,'')
     # Use the actual storage definitions when the candidate separates
     # guarded direct cadence. No fabricated period/rate values.
     import re

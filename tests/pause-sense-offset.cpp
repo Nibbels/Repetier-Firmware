@@ -3306,7 +3306,7 @@ void shortMovePacing() {
                     const speed_t speed = StepExecutor::nextStepSpeed(move, clock, steps, interval);
                     assert(speed);
                     interval = std::max<uint32_t>(512, F_CPU / speed);
-                    batchSteps = (STEP_PACKING_MIN_INTERVAL + interval - 1) / interval;
+                    batchSteps = (StepExecutor::legacyPackingIntervalTicks + interval - 1) / interval;
                     const uint32_t packed = interval * batchSteps;
                     duration += move.stepsRemaining ? packed : packed >> 1;
                     if (move.stepsRemaining)

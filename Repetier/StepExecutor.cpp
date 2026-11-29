@@ -31,24 +31,14 @@ static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
 constexpr uint16_t minimumScaledPeriodTicks =
     uint32_t(StepExecutor::minimumStepIntervalTicks) * DigitCompensation::minimumIntervalScale / 1024;
 static_assert(minimumScaledPeriodTicks == 250, "requalify packing bound");
-static_assert((MAX_STEP_PACKING_MIN_INTERVAL + minimumScaledPeriodTicks - 1) /
-                  minimumScaledPeriodTicks <= 20, "maximum group of twenty");
+static_assert((StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1) /
+                  minimumScaledPeriodTicks == 14, "fixed fallback has at most fourteen slots");
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
-volatile uint16_t StepExecutor::packingInterval_ = STEP_PACKING_MIN_INTERVAL;
-
-void StepExecutor::setPackingInterval(uint16_t interval) {
-    // Both EEPROM validation and the UI already enforce these bounds.
-    // The publication owner also enforces them for any future caller.
-    const uint16_t bounded = interval < MIN_STEP_PACKING_MIN_INTERVAL ? MIN_STEP_PACKING_MIN_INTERVAL
-        : interval > MAX_STEP_PACKING_MIN_INTERVAL ? MAX_STEP_PACKING_MIN_INTERVAL : interval;
-    InterruptProtectedBlock lock;
-    packingInterval_ = bounded;
-}
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod = 0;
@@ -995,25 +985,22 @@ long StepExecutor::performMove(PrintLine* move) {
     if (forQueue && move->stepProfile.cadence.enabled() && !move->isZMove())
         return armQueuedCadence(move, interval);
 
-    // Packing keeps the legacy threshold and pulse count. The configured
-    // threshold is at most 5000 ticks; when the loop is entered, its last
-    // addition cannot reach twice that threshold. Use 16-bit arithmetic
-    // within the loop, while preserving the full-width slow-move interval.
-    static_assert(MAX_STEP_PACKING_MIN_INTERVAL <= UINT16_MAX / 2,
+    // Packing keeps the legacy threshold and pulse count at the former
+    // factory default. The last addition cannot reach twice the threshold.
+    static_assert(legacyPackingIntervalTicks <= UINT16_MAX / 2,
                   "Packed interval must fit in uint16_t");
     if (forQueue) stepsPerTimerCall = 1;
-    const uint16_t packingInterval = packingInterval_;
     // A group cannot be considered delivered merely because its
         // intended duration was scheduled. Z-primary paths are deliberately
         // single-slot here; mixed-axis selection remains under investigation.
-    if (forQueue && !guarded && !zPrimary && interval < packingInterval) {
+    if (forQueue && !guarded && !zPrimary && interval < legacyPackingIntervalTicks) {
         const uint16_t oneInterval = static_cast<uint16_t>(interval);
         uint16_t packedInterval = oneInterval;
         uint8_t pulses = 1;
         do {
             packedInterval += oneInterval;
             ++pulses;
-        } while (packedInterval < packingInterval);
+        } while (packedInterval < legacyPackingIntervalTicks);
         interval = packedInterval;
         stepsPerTimerCall = pulses;
     }

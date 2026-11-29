@@ -27,12 +27,12 @@ class PrintLine;
 class StepExecutor {
 public:
     static constexpr uint16_t minimumStepIntervalTicks = 512;
+    // Temporary fixed legacy execution threshold; not automatic admission.
+    // Historical default, pending final joint deadline/service qualification.
+    static constexpr uint16_t legacyPackingIntervalTicks = 3300;
 
     static float nominalFeedrate();
     static uint8_t stepsPerInterrupt();
-    // Foreground configuration; the timer reads the published 16-bit value.
-    static uint16_t packingInterval() { return packingInterval_; }
-    static void setPackingInterval(uint16_t interval);
     static void stepSlowedZCompensation();
     static bool needCmpWait();
 #ifdef __AVR__
@@ -95,7 +95,6 @@ private:
     static volatile uint32_t stepIntervalTicks;
     static uint32_t guardedIntervalTicks;
     static uint16_t queuedRate;
-    static volatile uint16_t packingInterval_;
     static uint8_t stepsPerTimerCall;
     // Suspended queued motion retains its armed profile horizon; direct
     // motion and CMP-only compares never consume this cursor.

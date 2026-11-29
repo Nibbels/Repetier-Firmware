@@ -62,14 +62,19 @@ def main():
             assert img.sizes["Printer::digitCompensation"] == offset+2
             assert img.sizes["PrintLine::queue"] == 2381
             rows = []
-            for name, rate, scale, threshold in itertools.product(moves, rates, scales, (3300,5000)):
+            fixed="StepExecutor::packingInterval_" not in img.sizes
+            thresholds=(3300,) if fixed else (3300,5000)
+            if fixed:
+                assert "legacyPackingIntervalTicks = 3300" in (a.evidence/board/"build/sketch/StepExecutor.h").read_text()
+            for name, rate, scale, threshold in itertools.product(moves, rates, scales, thresholds):
                 c,pc,move,errors,o = mod.setup(img,owner=1,delta=moves[name],rate=rate,n=1,
                     phase="cruise",advance=False,ratio=0,zcor=0,remaining=100)
                 assert o == -4
                 period = max(512,legacy_period(rate))
                 assert c.symget("StepExecutor::stepIntervalTicks",4) == period
                 c.symput("Printer::digitCompensation",scale,2,offset)
-                c.symput("StepExecutor::packingInterval_",threshold,2)
+                if not fixed:
+                    c.symput("StepExecutor::packingInterval_",threshold,2)
                 c.symput("motorWake",31,1,4)
                 c.symput("motorWake",31,1,5)
                 c.mem[0x6f] = 2

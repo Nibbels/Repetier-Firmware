@@ -15,9 +15,6 @@ enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };
 constexpr bool INVERT_Z_DIR = false, LOW = false, HIGH = true;
 constexpr float Z_ENDSTOP_DRIVE_OVER = 0.25f;
 constexpr uint16_t XYZ_STEPPER_HIGH_DELAY = 100, XYZ_STEPPER_LOW_DELAY = 100;
-#ifndef MAX_STEP_PACKING_MIN_INTERVAL
-#define MAX_STEP_PACKING_MIN_INTERVAL 5000
-#endif
 
 bool interruptsEnabled = true, high[3] = {}, positive[3] = {};
 bool closed[3] = {}, forceMin[3] = {};
@@ -108,7 +105,6 @@ StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
-volatile uint16_t StepExecutor::packingInterval_ = 5000;
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod=0;

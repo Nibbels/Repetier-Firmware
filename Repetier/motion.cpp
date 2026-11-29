@@ -23,14 +23,6 @@
 #include "MotionPlanner.h"
 
 // ================ Sanity checks ================
-#ifndef STEP_PACKING_MIN_INTERVAL
-#error Please add new parameter STEP_PACKING_MIN_INTERVAL to your configuration.
-#else
-#if STEP_PACKING_MIN_INTERVAL < MIN_STEP_PACKING_MIN_INTERVAL || STEP_PACKING_MIN_INTERVAL > MAX_STEP_PACKING_MIN_INTERVAL
-#error STEP_PACKING_MIN_INTERVAL should be in range of MIN_STEP_PACKING_MIN_INTERVAL .. MAX_STEP_PACKING_MIN_INTERVAL
-#endif // STEP_PACKING_MIN_INTERVAL<MIN_STEP_PACKING_MIN_INTERVAL || STEP_PACKING_MIN_INTERVAL>MAX_STEP_PACKING_MIN_INTERVAL
-#endif // STEP_PACKING_MIN_INTERVAL
-
 #ifdef EXTRUDER_SPEED
 #error EXTRUDER_SPEED is not used any more. Values are now taken from extruder definition.
 #endif // EXTRUDER_SPEED
