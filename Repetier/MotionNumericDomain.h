@@ -103,6 +103,32 @@ inline bool normalPositive(float v) {
     const uint32_t raw=bits(v);
     return raw>=0x00800000UL && raw<0x7f800000UL;
 }
+// The same geometry contract is used for persisted and proposed live
+// calibration. Products use the same binary32 operations as Printer,
+// ZMotion and Homing. maxOffset is the maximum absolute fitted tool
+// offset on an XY axis (zero for a single tool or Z).
+inline bool cartesianGeometry(float steps,float length,float maxOffset,float jogMM,float zOvertravelMM) {
+    if(!normalPositive(steps) || !normalPositive(length)) return false;
+    int32_t maximum;
+    if(zOvertravelMM>0) {
+        const float over=steps*zOvertravelMM;
+        if(!(steps>=1.0f && steps<65536.0f && over>=1.0f && over<65536.0f) ||
+           !timerTicks(steps*length,maximum) || !maximum) return false;
+        // Homing queues maxSteps + 2*overtravel. Use the actual narrowed
+        // operands, not a binary32-rounded INT32_MAX limit.
+        return maximum<=INT32_MAX-2*int32_t(uint16_t(over));
+    }
+    const float jog=steps*jogMM;
+    int32_t offset;
+    if(!(jog>=0.5f && jog<65535.5f) ||
+       !timerTicks(steps*(length+maxOffset),maximum) || !maximum ||
+       !timerTicks(steps*maxOffset,offset)) return false;
+    // 2*abs(maximum+2*off) must fit even for the worst signed tool.
+    // The bound also leaves room for the tool-switch delta and home
+    // position addition (including binary32 rounding of the difference).
+    return maximum<=INT32_MAX/2 && offset<=(INT32_MAX/2-maximum)/2;
+}
+
 // Exact binary32 preflight of the *derived* step acceleration before any
 // settings publication. The Q18 numerator is 2^18 and F_CPU is 16 MHz.
 // After truncation to integer steps/s^2 the minimum is 62 (61 produces

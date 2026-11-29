@@ -58,19 +58,13 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             const float steps=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
             const float travel=d.f32(shifted(Field::F_X_LENGTH,4*a));
             const uint8_t mode=d.u8(shifted(Field::F_RF_MICRO_STEPS_X,a));
-            // Guard numeric conversions and arithmetic; retain retrofit
-            // travel flexibility for Y/Z pending mechanical qualification.
-            const float maxAccel=a==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY;
-            // Check the actual products before conversion. ZMotion casts
-            // steps/mm and overtravel to uint16_t; X/Y default jog uses
-            // lroundf then uint16_t. Positive subnormal steps/mm can also
-            // overflow the reciprocal used by updateDerivedParameter().
-            const bool narrowSafe=a==2
-                ? steps<65536.0f && steps*Z_ENDSTOP_DRIVE_OVER<65536.0f
-                : steps*(a==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y)<65535.5f;
-            ok &= steps>=FLT_MIN && steps*maxAccel<=4294967040.0f
-                && positive(travel,a==0?245.0f:2147483520.0f)
-                && steps*travel<=2147483520.0f && mode<=8 && narrowSafe;
+            // The six actual acceleration products are checked by the
+            // coupled calibration preflight, not a second unrelated
+            // worst-case multiplication here. Tool offsets require their
+            // actual paired check, independently of this base geometry.
+            ok &= mode<=8 && positive(travel,a==0?245.0f:2147483520.0f)
+                && MotionNumericDomain::cartesianGeometry(steps,travel,0,
+                    a==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,a==2?Z_ENDSTOP_DRIVE_OVER:0);
         }
         break;
     }

@@ -90,6 +90,38 @@ int main() {
     assert(!acceleration(61,1) && acceleration(62,1));
     assert(!acceleration(1024000000.0f,1) && acceleration(1023999936.0f,1));
     assert(!normalPositive(std::numeric_limits<float>::denorm_min()));
+    assert(cartesianGeometry(80,230,36,.1f,0));
+    assert(cartesianGeometry(2560,200,0,0,1.3f));
+    assert(!cartesianGeometry(4.99f,230,0,.1f,0)); // zero manual jog
+    assert(!cartesianGeometry(80,0.001f,0,.1f,0)); // zero travel steps
+    assert(!cartesianGeometry(80,230,NAN,.1f,0));
+    assert(!cartesianGeometry(80,230,-1,.1f,0));
+    assert(!cartesianGeometry(65536,200,0,0,1));
+    assert(!cartesianGeometry(1,200,0,0,.5f)); // zero overtravel
+    // Check near homing and overtravel boundaries using independently
+    // widened arithmetic of the actual narrowed derived values.
+    unsigned acceptedGeometry=0;
+    for(unsigned i=0;i<1000000;++i) {
+        const float steps=1+(rng()%655350);
+        const float length=.01f+(rng()%10000000)*.01f;
+        const float offset=(rng()%10000000)*.01f;
+        const bool z=i&1;
+        const float jog=steps*.1f,over=steps*1.3f;
+        const float maximum=steps*(length+(z?0:offset));
+        const float off=steps*offset;
+        bool expected=maximum>=1 && double(maximum)<2147483648.0;
+        if(z) {
+            expected=expected && steps<65536 && over>=1 && over<65536;
+            if(expected)expected=int64_t(maximum)+2*int64_t(over)<=INT32_MAX;
+        } else {
+            expected=expected && jog>=.5f && jog<65535.5f && double(off)<2147483648.0;
+            if(expected)expected=2*(int64_t(maximum)+2*int64_t(off))<=INT32_MAX;
+        }
+        assert(cartesianGeometry(steps,length,z?0:offset,.1f,z?1.3f:0)==expected);
+        if(expected)++acceptedGeometry;
+    }
+    assert(acceptedGeometry);
+    puts("1000000 Cartesian geometry and homing-domain cases PASS");
     assert(!toolCalibration(1,1000,.25f,1));
     assert(toolCalibration(2,1000,.25f,1));
     assert(toolCalibration(9999,1000,.25f,1));
