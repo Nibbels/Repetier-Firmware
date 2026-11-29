@@ -82,25 +82,36 @@ int main() {
     }
     elapsedMs = UINT32_MAX;
     remainder = 124;
+    const uint32_t before = uint32_t(uint64_t(UINT32_MAX)*1000 + 124*8);
     clockOverflow();
     assert(millis() == 1 && remainder == 2);
-    // Atomic snapshots must preserve both initially enabled and disabled IRQs.
+    assert(micros() == uint32_t(before+1024));
+    // Seed valid clock phases directly from an independent 64-bit time
+    // reference, including both 32-bit wraps and arbitrary high words.
     for (uint8_t state : {uint8_t(0), uint8_t(0x80)}) {
         SREG = state;
-        overflows = 0;
-        TCNT0.ticks = 255;
-        TIFR0 = 0;
-        assert(micros() == 1020 && SREG == state);
-        TCNT0.wrapAfterRead = true;
-        assert(micros() == 1024 && SREG == state);
-        TCNT0.ticks = 255;
-        assert(micros() == 2044);
-        TIFR0 = 0;
-        overflows = (1UL << 22) - 1;
-        assert(micros() == UINT32_MAX - 3);
-        TCNT0.wrapAfterRead = true;
-        assert(micros() == 0 && SREG == state);
-        assert(millis() == 1 && SREG == state);
+        for (uint64_t base : {uint64_t(0), uint64_t(1)<<22, uint64_t(4194304000ULL), uint64_t(1)<<32, uint64_t(9876543210ULL)}) {
+            for (uint64_t i=base > 128 ? base-128 : 0; i<=base+128; ++i) {
+                const uint64_t us=i*1024;
+                elapsedMs=uint32_t(us/1000);
+                remainder=uint8_t((us%1000)/8);
+                TIFR0=0;
+                for (unsigned tick=0;tick<256;++tick) {
+                    TCNT0.ticks=uint8_t(tick);
+                    assert(micros()==uint32_t(us+tick*4) && SREG==state);
+                }
+                TCNT0.wrapAfterRead=true;
+                assert(micros()==uint32_t(us+1024) && SREG==state);
+                TCNT0.ticks=255;
+                assert(micros()==uint32_t(us+2044));
+                assert(millis()==uint32_t(us/1000) && SREG==state);
+                TIFR0=0;
+                TCNT0.ticks=0;
+                clockOverflow();
+                assert(micros()==uint32_t(us+1024));
+                assert(millis()==uint32_t((us+1024)/1000));
+            }
+        }
     }
     for (unsigned us : {0u, 1u, 10u, 150u, 320u, 5000u, 16383u, 16384u, 65535u}) {
         loopIterations = 0;

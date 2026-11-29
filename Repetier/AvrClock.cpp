@@ -11,12 +11,10 @@ namespace {
 // Timer0 /64: 4 us per count, 1024 us per overflow.
 // Store the sub-millisecond remainder in units of 8 us (0..124).
 volatile uint32_t elapsedMs;
-volatile uint32_t overflows;
-uint8_t remainder;
+volatile uint8_t remainder;
 }
 
 ISR(TIMER0_OVF_vect) {
-    ++overflows;
     uint32_t ms = elapsedMs + 1;
     uint8_t f = remainder + 3;
     if (f >= 125) {
@@ -36,22 +34,28 @@ unsigned long millis() {
 }
 
 unsigned long micros() {
-    uint32_t count;
-    uint8_t ticks;
+    uint32_t ms;
+    uint8_t fraction, ticks;
+    bool pending;
     ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
-        count = overflows;
+        ms = elapsedMs;
+        fraction = remainder;
         ticks = TCNT0;
-        if (TIFR0 & _BV(TOV0)) {
+        pending = TIFR0 & _BV(TOV0);
+        if (pending) {
             // Resample after seeing the pending flag. This covers a wrap
             // between the first counter read and flag read, including 255.
             // More than one unserviced overflow cannot be reconstructed.
-            ++count;
             ticks = TCNT0;
         }
     }
-    // Assemble the tick counter first. AVR GCC7 can implement the byte
-    // shift with register moves, instead of a ten-iteration 32-bit shift.
-    return uint32_t(((count << 8) | ticks) << 2);
+    // Move work from the always-active overflow ISR to this rare foreground
+    // query. Each serviced overflow preserves ms*1000 + fraction*8 modulo
+    // 2^32, including millis rollover. Add hardware ticks and at most one
+    // pending overflow. No separate overflow count is needed.
+    const uint16_t extra = uint16_t(fraction) * 8u + uint16_t(ticks) * 4u
+                         + (pending ? 1024u : 0u);
+    return uint32_t(ms * uint32_t(1000) + extra);
 }
 
 void delay(unsigned long milliseconds) {
