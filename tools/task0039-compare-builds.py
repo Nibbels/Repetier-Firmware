@@ -78,6 +78,113 @@ def ldi(image, pc, reg):
     return ((op >> 4) & 0xf0) | (op & 15)
 
 
+def cold_startup(board, image, dump, symbols, ins, crt, recovery):
+    """Cold reset/verified recovery only, not arbitrary inherited peripherals.
+
+    Reuse the exact CRT proof, then inspect the linked, actually executed
+    main prefix. All used disassembly bytes must match the application.
+    """
+    raw={int(m[1],16):bytes.fromhex(m[2]) for m in re.finditer(
+        r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t",dump,re.M)}
+    def read(pc):
+        w,op,arg=ins[pc]
+        assert len(raw[pc])==w and raw[pc]==bytes(image[pc+i] for i in range(w))
+        return w,op,arg.split(";")[0].strip()
+    def symbol(pattern):
+        rows=[(int(m[1],16),int(m[2],16) if m[2] else None)
+              for m in re.finditer(r"^([0-9a-f]+) (?:([0-9a-f]+) )?\w (.*)$",symbols,re.M)
+              if re.fullmatch(pattern,m[3])]
+        assert len(rows)==1,(board,pattern,rows)
+        return rows[0]
+    bs,be=(symbol(n)[0]-0x800000 for n in ("__bss_start","__bss_end"))
+    def bss(pattern,size=None):
+        a,n=symbol(pattern);a-=0x800000
+        assert n and bs<=a<a+n<=be and (size is None or n==size)
+        return a,n
+    started,_=bss(r"\(anonymous namespace\)::watchdogStarted",1)
+    active,_=bss(r".*watchdogActiveE(?:\.lto_priv\.\d+)?",1)
+    duty,n=bss(r".*requestedDutyE(?:\.lto_priv\.\d+)?",4 if board in ("RF1000","RF2000-X44") else 5)
+    elapsed,ne=bss(r"\(anonymous namespace\)::elapsedMs",4)
+    fraction,_=bss(r"\(anonymous namespace\)::remainder",1)
+    watched={started,active,fraction,*range(duty,duty+n),*range(elapsed,elapsed+ne)}
+    # The validated CRT clears BSS and executes exactly one straight-line
+    # constructor. Establish that this constructor cannot set watched state.
+    reg={"r1":0};pc=int(crt["constructor"],16)
+    while True:
+        w,op,arg=read(pc);pc+=w
+        if op=="ret":break
+        if op=="ldi":
+            r,v=arg.split(", ");reg[r]=int(v,16);continue
+        dst,src=arg.split(", ")
+        if op=="sts":a=int(dst,16)
+        else:
+            assert op in ("st","std")
+            m=re.fullmatch(r"Z(?:\+(\d+))?",dst);assert m
+            a=reg["r30"]+256*reg["r31"]+int(m[1] or 0)
+        if a in watched:assert reg[src]==0,(board,hex(a),reg[src])
+
+    # The verified reset JMP, eight .init2 one-cycle instructions and
+    # .init3 sequence put the second WDTCSR write 23 CPU cycles after
+    # application address zero. STS writes finish two cycles apart.
+    assert not crt["interruptsEnabledBeforeMain"]
+    assert recovery["entry_byte_address"]=="0x20000"
+    assert recovery["bootloader_hex_sha256"]=="081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+    assert recovery["boot_replay"]["cases"]==36
+    entry=bytes.fromhex(recovery["entry_bytes"])
+    assert entry==bytes(image[0x20000+i] for i in range(len(entry)))
+    assert len(entry)==30 and entry[:2]==b"\xf8\x94" and entry[-4:]==b"\x0c\x94\x00\x00"
+    # Exact expected peripheral write order from the owned initializer.
+    # Convert I/O-space OUT addresses to data-space addresses.
+    expected=[(0x6e,0),(0x45,0),(0x44,0),(0x46,0),(0x35,7)]
+    for mask,a,b,c,hi,lo,flag in (
+        (0x6f,0x80,0x81,0x82,0x85,0x84,0x36),
+        (0x71,0x90,0x91,0x92,0x95,0x94,0x38),
+        (0x72,0xa0,0xa1,0xa2,0xa5,0xa4,0x39),
+        (0x73,0x120,0x121,0x122,0x125,0x124,0x3a)):
+        if mask==0x71:
+            expected.extend([(0x70,0),(0xb1,0),(0xb0,0),(0xb2,0),(0x37,7),(0xb0,1),(0xb1,4)])
+        expected.extend([(mask,0),(b,0),(a,0),(c,0),(hi,0),(lo,0),(flag,47),(a,1),(b,3)])
+    expected.extend([(0x7a,0x97),(0xc1,0),(0x45,3),(0x6e,1)])
+    pc=symbol("main")[0];main=pc;cycles=0;clock=None;reg={"r1":0};writes=[]
+    w,op,arg=read(pc);assert (op,arg)==("cli","");pc+=w;cycles+=1
+    while len(writes)<len(expected):
+        w,op,arg=read(pc);pc+=w
+        dst,src=arg.split(", ")
+        if op=="ldi":
+            reg[dst]=int(src,16);cycles+=1;continue
+        assert op in ("sts","out"),(board,hex(pc-w),op)
+        addr=int(dst,16)+(0x20 if op=="out" else 0)
+        value=reg[src];cycles+=2 if op=="sts" else 1
+        assert (addr,value)==expected[len(writes)],(board,hex(pc-w),addr,value,expected[len(writes)])
+        writes.append((addr,value))
+        if (addr,value)==(0x45,3):clock=cycles
+    assert clock is not None
+    # Proven BSS-zero branch: watchdogStarted cannot be true on this path.
+    w,op,arg=read(pc);assert (op,arg)==("lds",f"r24, 0x{started:04X}");pc+=w;cycles+=2
+    w,op,arg=read(pc);assert (op,arg)==("and","r24, r24");pc+=w;cycles+=1
+    w,op,arg=read(pc);assert op=="brne";pc+=w;cycles+=1
+    assert fg.target(ins[pc-w][2])==pc+ins[pc][0]
+    w,op,arg=read(pc);assert op=="rjmp";pc=fg.target(ins[pc][2]);cycles+=2
+    w,op,arg=read(pc);assert (op,arg)==("sts",f"0x{active:04X}, r1");pc+=w;cycles+=2
+    gpio=("0x08, 0","0x07, 0") if board=="RF1000" else ("0x02, 7","0x01, 7")
+    for args in gpio:
+        w,op,arg=read(pc);assert (op,arg)==("cbi",args);pc+=w;cycles+=2
+    w,op,arg=read(pc);assert op=="rjmp";pc=fg.target(ins[pc][2]);cycles+=2
+    for a in range(duty,duty+n):
+        w,op,arg=read(pc);assert (op,arg)==("sts",f"0x{a:04X}, r1");pc+=w;cycles+=2
+    sei=pc;w,op,arg=read(pc);assert (op,arg)==("sei","");pc+=w;cycles+=1
+    w,op,arg=read(pc);assert (op,arg)==("cbi","0x0a, 1");cycles+=2
+    assert cycles-clock<16320 # even earliest prescaler phase cannot wrap
+    return dict(mainAddress=hex(main),firstSeiAddress=hex(sei),
+                applicationZeroToWdtDisableCycles=23,
+                recoveryEntryToWdtDisableCycles=39,
+                wdtTimedWriteCompletionSeparationCycles=2,
+                mainToFirstAdmissionCycles=cycles,
+                timer0StartToFirstAdmissionCycles=cycles-clock,
+                soleTimerIrqAtAdmission=23,requestedDutyBytesZeroed=n,
+                scope="verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound")
+
+
 def board_image(z, board, stats, native):
     prefix = board + "/"
     def read(name):
@@ -125,6 +232,7 @@ def board_image(z, board, stats, native):
     ins, tables, labels = fg.decode_linked(dump, board)
     verified = switches.prove_tables(ins, tables, labels, fg.target)
     crt = startup.verify(board, text, dump, symbols, fg)
+    boot = cold_startup(board, image, dump, symbols, ins, crt, stats["recovery_verification"])
     def sym(name):
         m = re.search(r"^([0-9a-f]+) (?:[0-9a-f]+ )?\w " + re.escape(name) + "$", symbols, re.M)
         assert m, name
@@ -135,7 +243,7 @@ def board_image(z, board, stats, native):
     assert all(t in ins and not lo <= t < hi for t in stubs.values())
     return dict(image=image, stubs=stubs, lo=lo, hi=hi, ins=ins, labels=labels,
                 tables=verified["tables"], ctor=(sym("__ctors_start"), sym("__ctors_end")),
-                crt=crt, deps=len(deps), eep=read("build/Repetier.ino.eep"))
+                crt=crt, boot=boot, deps=len(deps), eep=read("build/Repetier.ino.eep"))
 
 
 def compare(a, n):
@@ -266,7 +374,7 @@ def main():
             report["boards"][board] = dict(compare(left, right),
                 flashBytes=x["flash_bytes"], staticSramBytes=x["global_sram_bytes"],
                 arduinoCoreExtractedMembers=0, firmwareTranslationUnits=right["deps"],
-                generatedArduinoWrapperOnly=True)
+                generatedArduinoWrapperOnly=True, startupArduino=left["boot"], startupNative=right["boot"])
             if board == BOARDS[0]:
                 report["negativeChecks"] = negative_checks(arduino, native, board, x, y, left, right)
         print(json.dumps(report, indent=2))
