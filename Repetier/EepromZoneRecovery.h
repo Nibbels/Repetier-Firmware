@@ -12,10 +12,16 @@ struct RecoveryPlan {
     RecoveryKind kind;
     uint32_t mask;
 };
-inline RecoveryPlan recoveryPlan(const Inspection& state, uint32_t semanticInvalid=0) {
+inline RecoveryPlan recoveryPlan(const Inspection& state, uint32_t semanticInvalid=0,
+                                 uint32_t coupledRepair=0) {
     if(!state.headerValid) return {RecoveryKind::Reset, Active};
     const uint32_t invalid=(state.invalid | semanticInvalid) & Active;
-    const uint32_t independent=invalid & ~state.uncertain;
+    // A semantic incompatibility of individually valid blocks is one
+    // cause, not independent corruption of each block. Keep one bit in
+    // the independent count and repair the entire reported group.
+    uint32_t independent=invalid & ~state.uncertain;
+    const uint32_t coupled=independent&coupledRepair;
+    if(coupled) independent=(independent&~coupled)|(coupled&(~coupled+1));
     if(independent & (independent-1)) return {RecoveryKind::Reset, Active};
     const uint32_t repair=invalid | state.uncertain;
     if(repair || !state.masterValid || !state.clean || !state.alertsValid)
@@ -23,14 +29,17 @@ inline RecoveryPlan recoveryPlan(const Inspection& state, uint32_t semanticInval
     return {RecoveryKind::None, 0};
 }
 template<class Store,class Defaults>
-bool recover(Store& store,Defaults& defaults,uint32_t semanticInvalid=0) {
-    const auto plan=recoveryPlan(store.inspect(),semanticInvalid);
+bool applyRecoveryPlan(Store& store,Defaults& defaults,const RecoveryPlan& plan) {
     switch(plan.kind) {
     case RecoveryKind::None: return true;
     case RecoveryKind::Repair: return store.repair(plan.mask,defaults);
     case RecoveryKind::Reset: return store.initialize(defaults,AllAlerts);
     }
     return false;
+}
+template<class Store,class Defaults>
+bool recover(Store& store,Defaults& defaults,uint32_t semanticInvalid=0) {
+    return applyRecoveryPlan(store,defaults,recoveryPlan(store.inspect(),semanticInvalid));
 }
 // Generic Alert+OK is never bed commissioning, even if the UI passes all
 // bits. The caller must separately validate each other safety dependency.

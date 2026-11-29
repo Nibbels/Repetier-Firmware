@@ -243,7 +243,8 @@ inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* acc
 
 // Only CRC-valid blocks are considered for semantic failure classification.
 // Do not count the same corrupt block twice, or trust a partial read.
-template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state) {
+template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state,bool* axisMismatch=nullptr) {
+    if(axisMismatch) *axisMismatch=false;
     uint32_t mask=0;
     if(!state.headerValid) return mask;
     uint8_t data[MaxPayload];
@@ -254,10 +255,12 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
     }
     if(!((mask|state.invalid|state.uncertain)&AxisCalibrationPair)) {
         uint8_t accel[MaxPayload];
-        if(!store.readBlock(Geometry,data,length(Geometry)) ||
-           !store.readBlock(Acceleration,accel,length(Acceleration)) ||
-           !validAxisAccelerationPair(data,accel))
+        if(!store.readBlock(Geometry,data,length(Geometry))) mask|=blockBit(Geometry);
+        else if(!store.readBlock(Acceleration,accel,length(Acceleration))) mask|=blockBit(Acceleration);
+        else if(!validAxisAccelerationPair(data,accel)) {
             mask|=AxisCalibrationPair;
+            if(axisMismatch) *axisMismatch=true;
+        }
     }
     return mask;
 }

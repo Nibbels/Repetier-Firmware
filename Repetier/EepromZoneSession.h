@@ -183,9 +183,24 @@ public:
         CheckedProvider<Defaults> checked{defaults};
         state=store.inspect();
         if(!io.good()) return Result::TransportFault;
-        const uint32_t invalid=semanticInvalid(store,state);
+        bool axisMismatch;
+        const uint32_t invalid=semanticInvalid(store,state,&axisMismatch);
         if(!io.good()) return Result::TransportFault;
-        const bool ok=fullReset?store.initialize(checked,AllAlerts):recover(store,checked,invalid);
+        auto plan=fullReset?RecoveryPlan{RecoveryKind::Reset,Active}:
+            recoveryPlan(state,invalid,axisMismatch?AxisCalibrationPair:0);
+        // Repair of only one member may make the restored pair invalid.
+        // Test that actual proposed default against the retained member
+        // before any write. Expand only this dependency when necessary.
+        const uint32_t pair=plan.mask&AxisCalibrationPair;
+        if(plan.kind==RecoveryKind::Repair && pair && pair!=AxisCalibrationPair) {
+            const uint8_t id=pair==blockBit(Geometry)?Geometry:Acceleration;
+            uint8_t data[MaxPayload];
+            if(!checked(id,data,length(id))) return Result::Invalid;
+            const auto result=validateAxisWithStored(io,store,id,data);
+            if(result==Result::TransportFault) return result;
+            if(result!=Result::Ok) plan.mask|=AxisCalibrationPair;
+        }
+        const bool ok=applyRecoveryPlan(store,checked,plan);
         if(!io.good()) return Result::TransportFault;
         if(!ok) return Result::NeedsRecovery;
         state=store.inspect();

@@ -171,6 +171,39 @@ static void sessionReplay(FactoryDefaults& defaults) {
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_XAXIS_STEPS_PER_MM),3,0,FLT_MIN,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
+    // Construct an old CRC-correct pair with a resolution too small
+    // for the actual acceleration. Only this coupled dependency is
+    // repaired; a previously saved independent preference survives.
+    const Patch preference=Patch::byte(Field::F_RF_MOVE_MODE_Z,MOVE_MODE_1_MM);
+    assert(session.patch(&preference,1)==Result::Ok);
+    {
+        ReadyByteIO<BusyDevice> io(dev);
+        Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+        SessionGuard guard(busy);
+        PatchProvider<decltype(raw)> provider{raw,&badAxis,1};
+        assert(raw.commit(blockBit(Geometry),provider));
+        bool coupled=false;
+        const auto before=raw.inspect();
+        assert(!before.invalid && semanticInvalid(raw,before,&coupled)==AxisCalibrationPair && coupled);
+        auto plan=recoveryPlan(before,AxisCalibrationPair,AxisCalibrationPair);
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==AxisCalibrationPair);
+        plan=recoveryPlan(before,AxisCalibrationPair|blockBit(Panel),AxisCalibrationPair);
+        assert(plan.kind==RecoveryKind::Reset);
+    }
+    count=0;
+    assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
+    assert(session.restore(defaults,state)==Result::Ok);
+    {
+        uint8_t panel[MaxPayload];uint32_t alerts=0;
+        assert(session.read(Panel,panel,length(Panel),alerts)==Result::Ok);
+        assert(BlockDecoder(Panel,panel,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z)==MOVE_MODE_1_MM);
+    }
+    // Restore exact factory preference for the existing replay below.
+    uint8_t panelDefault[MaxPayload];assert(defaults(Panel,panelDefault,length(Panel)));
+    const Patch resetPreference=Patch::byte(Field::F_RF_MOVE_MODE_Z,
+        BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z));
+    assert(session.patch(&resetPreference,1)==Result::Ok);
+    writes=dev.programs;
     struct Edit {
         FactoryDefaults& base;
         uint8_t mode;
