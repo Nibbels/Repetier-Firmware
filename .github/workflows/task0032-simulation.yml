@@ -135,6 +135,65 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  distributed-queue-counterfactual:
+    # Same compiler/core/standard recovery harness as production, but a
+    # disposable, never-pushed worktree. Not a production release gate.
+    if: github.head_ref == 'task/Task0032-resend-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: firmware-evidence-3f90fae574cb96c4bdb8a464c1e496f4721bd5a0
+          run-id: 46204470655
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/distributed-reference
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Build exact disposable distributed-slot candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/task0032-distributed"
+          candidate="$RUNNER_TEMP/task0032-distributed-tree"
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/checkout-sha.txt"
+          # The last fully qualified production source, not a mutable branch.
+          base=504158ac921a2196246673822679777e1c0a9426
+          git fetch --no-tags --depth=1 origin "$base"
+          git worktree add --detach "$candidate" "$base"
+          python3 tools/task0032/distributed-queue-preflight.py --source "$candidate"
+          git -C "$candidate" diff --check
+          git -C "$candidate" diff > "$out/candidate.diff"
+          sha256sum "$out/candidate.diff" tools/task0032/{distributed-queue-preflight,distributed-queue-linked,current-z-compare-linked}.py > "$out/source-sha256.txt"
+          git -C "$candidate" add Repetier tests
+          git -C "$candidate" -c user.name="Task0032 isolated preflight" -c user.email="preflight@invalid.example" commit -m "Disposable split-slot counterfactual"
+          git -C "$candidate" rev-parse HEAD > "$out/local-candidate-sha.txt"
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libsimavr-dev libelf-dev
+          cd "$candidate"
+          python3 tools/task0003-baseline.py "$out/candidate-evidence" | tee "$out/canonical-preflight.log"
+      - name: Compare linked physical slots and amortized ramp costs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/task0032-distributed"
+          python3 tools/task0032/distributed-queue-linked.py --baseline "$RUNNER_TEMP/distributed-reference" --candidate "$out/candidate-evidence" --out "$out/comparison.json" | tee "$out/comparison.log"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: task0032-distributed-${{ github.sha }}
+          path: ${{ runner.temp }}/task0032-distributed
+          retention-days: 7
+          if-no-files-found: error
+
   p0-small-cleanup-preflight:
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'task/Task0032-integration-preflight'
     runs-on: ubuntu-latest
