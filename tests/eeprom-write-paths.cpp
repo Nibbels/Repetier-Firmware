@@ -25,7 +25,12 @@ struct GCode;
 #define EEPROM_OFFSET 0
 #define DRV8711_NUM_CHANNELS 5
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
-enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_Z, UI_ACTION_MICROSTEPS_E };
+enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_Z, UI_ACTION_MICROSTEPS_E,
+       UI_ACTION_HOMING_FEEDRATE_X, UI_ACTION_HOMING_FEEDRATE_Y, UI_ACTION_HOMING_FEEDRATE_Z,
+       UI_ACTION_MAX_FEEDRATE_X, UI_ACTION_MAX_FEEDRATE_Y, UI_ACTION_MAX_FEEDRATE_Z };
+#define MAX_FEEDRATE_X 150
+#define MAX_FEEDRATE_Y 150
+#define MAX_FEEDRATE_Z 15
 static bool masked = false, driveDisabled = false, panelExcluded = false;
 static bool queued = false, direct = false, scanning = false, script = false, drainOk = true;
 static unsigned drains = 0, reports = 0;
@@ -130,6 +135,46 @@ struct UIDisplay {
     };
 #include "microstep-ui.inc"
 };
+// Replay the actual axis-feedrate cases. The stub persistence asserts
+// the same coupled invariant as the production EEPROM validator.
+namespace Printer {
+    float maxRates[3]={100,100,10},homeRates[3]={20,20,5};
+    float axisMaxFeedrate(int axis){return maxRates[axis];}
+    float axisHomingFeedrate(int axis){return homeRates[axis];}
+    void setAxisMaxFeedrate(int axis,float v){maxRates[axis]=v;}
+    void setAxisHomingFeedrate(int axis,float v){homeRates[axis]=v;}
+}
+static unsigned feedrateWrites=0;
+void EEPROM::storeAxisFeedrate(uint8_t axis,bool home,float v){
+    assert(!masked && Printer::homeRates[axis]>0 &&
+           Printer::homeRates[axis]<=Printer::maxRates[axis]);
+    assert(v==(home?Printer::homeRates[axis]:Printer::maxRates[axis]));
+    ++feedrateWrites;
+}
+#undef INCREMENT_MIN_MAX
+#define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<float>(hi,std::max<float>(lo,(a + increment * steps)))
+static void editFeedrate(int action,int8_t increment){
+    switch(action) {
+#include "feedrate-ui.inc"
+    }
+}
+static void feedrateAdmission(){
+    for(uint8_t a=0;a<3;++a){
+        const int home=UI_ACTION_HOMING_FEEDRATE_X+a;
+        const int maximum=UI_ACTION_MAX_FEEDRATE_X+a;
+        const float initial=a==2?10:100, step=a==2?1:5;
+        Printer::maxRates[a]=Printer::homeRates[a]=initial;
+        const unsigned before=feedrateWrites;
+        editFeedrate(home,1);
+        assert(Printer::homeRates[a]==initial && feedrateWrites==before);
+        editFeedrate(maximum,-1);
+        assert(Printer::maxRates[a]==initial && feedrateWrites==before);
+        editFeedrate(home,-1);
+        assert(Printer::homeRates[a]==initial-step && feedrateWrites==before+1);
+        editFeedrate(maximum,-1);
+        assert(Printer::maxRates[a]==initial-step && feedrateWrites==before+2);
+    }
+}
 static UIDisplay display;
 static void edit(int action, int8_t increment){display.edit(action,increment);}
 static void setup() {
@@ -146,6 +191,7 @@ static void setup() {
     drainOk=true; drains=reports=0;
 }
 int main() {
+    feedrateAdmission();
     setup();
     HAL::eprSetInt32(500,100); writes=0;
     HAL::eprSetInt32(500,101); assert(writes==1);

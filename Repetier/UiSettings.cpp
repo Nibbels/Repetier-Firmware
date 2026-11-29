@@ -668,6 +668,10 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         const float maximum=axis==X_AXIS?MAX_FEEDRATE_X:axis==Y_AXIS?MAX_FEEDRATE_Y:MAX_FEEDRATE_Z;
         const float change=axis==Z_AXIS?1:5;
         INCREMENT_MIN_MAX(value,change,home?change:1,maximum);
+        // The Feedrates block requires home <= maximum. Reject an
+        // inadmissible edit before touching live state or persistence.
+        if(home ? value>Printer::axisMaxFeedrate(axis) :
+                  value<Printer::axisHomingFeedrate(axis)) return;
         if(home) Printer::setAxisHomingFeedrate(axis,value);
         else Printer::setAxisMaxFeedrate(axis,value);
         EEPROM::storeAxisFeedrate(axis,home,value);

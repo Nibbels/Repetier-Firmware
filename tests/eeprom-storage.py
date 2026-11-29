@@ -40,6 +40,11 @@ def main():
         end = ui.index("\n__attribute__((noinline)) void UIDisplay::changeMotionSetting", start)
         micro = ui[start:end].replace("UIDisplay::changeMicrostepSetting", "edit", 1)
         (work / "microstep-ui.inc").write_text(micro, encoding="utf-8")
+        # Extract the real grouped feedrate cases, not a copied policy.
+        motion = ui[ui.index("void UIDisplay::changeMotionSetting("):ui.index("void UIDisplay::changeExtruderSetting(")]
+        start = motion.index("    case UI_ACTION_HOMING_FEEDRATE_X:")
+        end = motion.index("\n    }\n}", start)
+        (work / "feedrate-ui.inc").write_text(motion[start:end], encoding="utf-8")
         persist = section("void EEPROM::storeMicrostepConfiguration(", "void EEPROM::storeCaseLight(")
         (work / "microstep-persist.inc").write_text(persist, encoding="utf-8")
         for tools in (1, 2):
