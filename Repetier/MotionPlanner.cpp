@@ -141,8 +141,12 @@ void MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     if (!move.isXYZMove() || !move.isEPositiveMove()) { // No head move or E move only or sucking filament back
         stepProfile.advanceL = 0;
     } else {
-        float advlin = fabs(lookahead.speedE) * Extruder::current->advanceL * 0.001 * Printer::stepsPerMm(E_AXIS);
-        stepProfile.advanceL = ((65536L * advlin) / stepProfile.vMax);
+        // Q16 lead per primary step/s = E-step fraction * lead time in seconds.
+        // Derive from the frozen physical geometry, not a rounded (possibly
+        // zero) vMax. With 0..250 ms and E <= primary, gain <= 16384;
+        // every uint16_t execution rate then yields at most 16383 lead steps.
+        stepProfile.advanceL = (float(move.delta[E_AXIS]) / float(primarySteps))
+            * (Extruder::current->advanceL * 65.536f);
     }
 
 }

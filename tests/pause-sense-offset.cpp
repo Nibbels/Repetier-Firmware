@@ -2861,8 +2861,21 @@ void advanceProfileReport() {
 
     // Verify the actual planned pressure advance, not removed telemetry.
     assert(move.stepProfile.vMax > 0);
-    const uint32_t expected = uint32_t(65536.0f * 140.0f / move.stepProfile.vMax);
-    assert(move.stepProfile.advanceL == expected);
+    // 5600/16000 * 100 ms * 65536/1000, independent of rounded vMax.
+    assert(move.stepProfile.advanceL == 2293);
+    for (float time : {0.0f, 10.0f, 20.0f, 250.0f}) {
+        for (float rate : {0.25f, 25.0f, 100.0f}) {
+            PrintLine equal;
+            equal.setAxisSteps(X_AXIS, 16000);
+            equal.setAxisSteps(E_AXIS, 16000);
+            const float equalDistances[] = {100, 0, 0, 16000.0f / Printer::stepsPerMm(E_AXIS)};
+            equal.setSegmentGeometry(equalDistances);
+            Extruder::current->advanceL = time;
+            MotionPlanner::prepareMove(equal, equalDistances, rate, PrintLine::queue);
+            assert(equal.stepProfile.advanceL == uint32_t(time * 65.536f));
+            assert(equal.stepProfile.advanceL <= 16384);
+        }
+    }
 }
 
 void lookaheadMoves() {
