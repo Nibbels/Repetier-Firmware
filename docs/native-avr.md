@@ -1,0 +1,71 @@
+# Native AVR candidate (Task0039)
+
+This is a candidate build path, not production or flash authorization. The
+ATmega2560 application uses GCC 7.3.0 (Atmel 3.6.1, Arduino package revision 7),
+16 MHz and the existing verified recovery link, with the reserved application
+entry at 0x20000 and the bootloader boundary at 0x3e000.
+
+The native compiler invocation requires the standalone AVR toolchain and the
+repository, not Arduino headers, libraries, source or Arduino CLI. Python 3 and
+Node are used for the existing linked recovery verification. Supply the original
+qualified STK500v2 Mega2560 bootloader HEX as **replay data only**. Its SHA-256
+must be 081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b.
+The bootloader file is not compiled or linked into the application.
+
+Use an external output directory and a clean source checkout:
+
+```sh
+python3 tools/task0039-native-build.py /tmp/rfx-native \
+  --avr-bin /path/to/avr-gcc/bin \
+  --bootloader /path/to/stk500boot_v2_mega2560.hex
+```
+
+All four variants are built by default. Use `--board RF2000v2` for one.
+The results include application ELF/HEX/EEP, disassembly, map, dependency
+files, compiler commands and the native-input-audit JSON. Only verified final
+images go into the board evidence directory; sizing-probe/failure records are
+not candidates. The toolchain provenance is recorded in summary.json.
+
+The same implementation is compiled in the Arduino IDE/CLI path, where
+Repetier.ino is just the sketch marker and FirmwareMain.cpp owns main().
+For the repository's standard checked Arduino route:
+
+```sh
+python3 tools/task0003-baseline.py /tmp/rfx-arduino --avr-only
+```
+
+For CMake (same board flags as before, plus RF2000_X44):
+
+```sh
+cmake -S Repetier -B /tmp/rfx-cmake -DRF2000v2=ON \
+  -DAVR_BIN_DIR=/path/to/avr-gcc/bin \
+  -DRFX_BOOTLOADER_HEX=/path/to/stk500boot_v2_mega2560.hex
+cmake --build /tmp/rfx-cmake
+```
+
+CMake invokes the same native verifier and produces Repetier.hex, rather than
+using the old Arduino SDK discovery module. No upload target is invoked. The
+Arduino-compatible application HEX is suitable for the existing upload
+workflow only after the project's separate qualification and authorization.
+
+The candidate CI provisions the exact compiler package and copies the
+bootloader fixture, then removes the Arduino hardware platform before running
+the native build. No Arduino command runs during native compilation. The
+Arduino-compatible and native binaries may have different LTO partition
+layouts; each linked image must pass its own verification.
+
+## Ownership and provenance
+
+The new clock implementation derives 1024 us per overflow from a 16 MHz,
+divide-by-64, 8-bit hardware counter. It retains the historical millisecond
+fraction and modulo-32-bit time behavior. The historical comparison reference
+is ArduinoCore-avr 1.8.6, wiring.c (David A. Mellis, 2005–2006, LGPL-2.1-or-later)
+and WMath.cpp (Hernando Barragan, 2004–2006; LGPL-2.1-or-later).
+The new source is an implementation of the RF-specific hardware/time contract;
+the actual busy loop uses AVR-libc, and the scan generator remains AVR-libc's
+random(). No Arduino source file is vendored.
+
+The pending overflow bit can account for one unserviced hardware overflow,
+not multiple coalesced events. A host arithmetic test is not a bound on
+interrupt starvation. The actual merged motion, thermal and UART timing
+proof must establish that bound; this candidate does not assume it.
