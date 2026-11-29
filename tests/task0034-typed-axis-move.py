@@ -10,6 +10,7 @@ body=source[source.index("inline bool isExtrusionAllowed("):source.index("/** Mo
 harness=r'''
 #include <cassert>
 #include <cmath>
+using std::isfinite;
 #include <cstdio>
 #include <initializer_list>
 #include <cstdint>
@@ -36,7 +37,7 @@ namespace Printer {
     void setFeedrate(float);bool queueGCodeCoordinates(GCode*);
     bool oldQueueGCodeCoordinates(GCode*);bool queueInternalAxisMove(uint8_t,float,float=0);
 }
-namespace Com {void printFLN(const char*){++diagnostics;}}
+namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
 namespace PrintLine {
     bool prepareQueueMove(bool a,bool b,float f,bool xyz){
