@@ -521,20 +521,25 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
-    clock.ticks += interval * pulses;
 
     if (clock.steps <= stepProfile.accelSteps) {
+        clock.ticks += interval * pulses;
         const speed_t speed = stepProfile.vStart + HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
         clock.peak = speed > stepProfile.vMax ? stepProfile.vMax : speed;
         return clock.peak;
     }
 
+    // The executing profile is frozen and remaining distance only
+    // decreases. Cruise never returns to acceleration. Its elapsed tick
+    // accumulator has no consumer: the first braking boundary resets it.
     if (move.stepsRemaining > static_cast<int32_t>(stepProfile.decelSteps))
         return stepProfile.accelSteps ? clock.peak : stepProfile.vMax;
 
     if (!(move.flags & FLAG_DECELERATING)) {
         clock.ticks = 0;
         move.flags |= FLAG_DECELERATING;
+    } else {
+        clock.ticks += interval * pulses;
     }
 
     const speed_t slowdown = HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
