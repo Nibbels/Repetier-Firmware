@@ -154,7 +154,7 @@ void adjustBedMatrix(GCode* pCommand) {
     if (pCommand->hasZ()) {
         if (g_ZCompensationMatrix[0][0] != EEPROM_FORMAT) {
             // we load the z compensation matrix before its first usage because this can take some time
-            Com::printFLN(PSTR("M3901: INFO Die Z-Matrix wurde aus dem EEPROM gelesen."));
+            Com::printFLN(PSTR("M3902: loading matrix"));
             prepareZCompensation();
         }
         if (g_ZCompensationMatrix[0][0] == EEPROM_FORMAT) {
@@ -167,41 +167,35 @@ void adjustBedMatrix(GCode* pCommand) {
 
             Com::printSharpLine();
 
-            if (hochrunter < 0.0f) {
-                Com::printFLN(PSTR("M3902: Duese-Bett-Abstand wird kleiner gemacht. "), hochrunter);
-            } else if (hochrunter > 0.0f) {
-                Com::printFLN(PSTR("M3902: Duese-Bett-Abstand wird groesser gemacht. "), hochrunter);
-            } else {
-                Com::printFLN(PSTR("M3902: Duese-Bett-Abstand bleibt gleich. Das Offset wird in die Matrix verrechnet und genullt."), hochrunter);
-            }
-            Com::printFLN(PSTR("M3902: -Z heisst Bett hoch/weniger Abstand, +Z heisst Bett runter/mehr Abstand. "));
-            Com::printFLN(PSTR("M3902: Bei Z=0 ändert sich nichts, doch es wird das aktuelle Offset in die Matrix verrechnet. "));
+            Com::printFLN(PSTR("M3902: -Z Bett hoch/Abstand kleiner; +Z Bett runter/Abstand groesser."));
+            if (hochrunter == 0.0f)
+                Com::printFLN(PSTR("M3902: Z=0 Abstand bleibt; Offset in Matrix, dann Offset=0."));
 
             Com::printSharpLine();
 
             // determine the minimal distance between extruder and heat bed
             determineCompensationOffsetZ(); // -> schreibt kleinsten abstand in g_offsetZCompensationSteps, sollte schon drin sein, aber man weiß nie.
-            Com::printFLN(PSTR("M3902: Alt::Min. Bett-Hotend Abstand [Steps] = "), -1 * (int)g_offsetZCompensationSteps);
+            Com::printFLN(PSTR("M3902: Alt min. Abstand [Steps]="), -1 * (int)g_offsetZCompensationSteps);
 
             long hochrunterSteps = long(hochrunter * Printer::stepsPerMm(Z_AXIS)); // axissteps ist auch float
 
-            Com::printFLN(PSTR("M3902: Veraenderung Z [mm] = "), hochrunter);
-            Com::printFLN(PSTR("M3902: Veraenderung Z [Steps] = "), hochrunterSteps);
+            Com::printFLN(PSTR("M3902: Delta Z [mm]="), hochrunter);
+            Com::printFLN(PSTR("M3902: Delta Z [Steps]="), hochrunterSteps);
 
             if (hochrunter == 0.00f) {
                 // Wenn Z=0.0 soll alles so bleibenk aber das Offset ins Matrix-Offset reingerechnet und genullt werden.
                 // Das Offset muss negativ eingehen, denn wenn die Matrix "weniger tief" ist, bleibt die Düse weiter weg vom Bett.
                 hochrunterSteps = Printer::zOffset.manualSteps(Printer::stepsPerMm(Z_AXIS));
-                Com::printFLN(PSTR("M3902: Veraenderung = zOffset --> zMatrix; Offset = 0;"));
+                Com::printFLN(PSTR("M3902: manual offset -> matrix"));
             }
 
             // Das ist ein negativer wert! Je mehr Abstand, desto negativer. Positiv verboten.
             if (g_offsetZCompensationSteps + hochrunterSteps > (long(Printer::stepsPerMm(Z_AXIS) * ::Calibration::probeSettings().startLiftMm) - -1 * ::Calibration::probeSettings().fastApproachSteps)) {
-                Com::printF(PSTR("M3902: Fehler::Z-Matrix wuerde positiv werden. Das waere eine Kollision um "), (int)(g_offsetZCompensationSteps + hochrunterSteps));
+                Com::printF(PSTR("M3902: ERROR Kollision, Matrix positiv: "), (int)(g_offsetZCompensationSteps + hochrunterSteps));
                 Com::printFLN(PSTR(" [Steps] bzw. "), Printer::mmPerStep(Z_AXIS) * (float)(g_offsetZCompensationSteps + hochrunterSteps), 2);
                 Com::printFLN(PSTR(" [mm]"));
             } else {
-                Com::printFLN(PSTR("M3902: Neu::Min. Bett-Extruder Restabstand = "), -1 * (int)(g_offsetZCompensationSteps));
+                Com::printFLN(PSTR("M3902: min. Abstand vor Aenderung="), -1 * (int)(g_offsetZCompensationSteps));
 
                 short x;
                 short y;
@@ -224,16 +218,16 @@ void adjustBedMatrix(GCode* pCommand) {
                     }
                 }
                 if (overnull) {
-                    Com::printFLN(PSTR("M3901: WARNING::positive Matrix::Please fix Z-Screw"));
+                    Com::printFLN(PSTR("M3902: WARNING positive matrix; Z-screw!"));
                 }
                 if (overH) {
-                    Com::printFLN(PSTR("M3901: ERROR::sehr positive Matrix::ReLoading zMatrix from EEPROM to RAM"));
+                    Com::printFLN(PSTR("M3902: ERROR collision risk; reload matrix"));
                     if (loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed))) {
                         // Error: there is no valid compensation matrix available
                         initCompensationMatrix();
                     }
                 } else if (overflow) {
-                    Com::printFLN(PSTR("M3901: ERROR::Overflow in Matrix::ReLoading zMatrix from EEPROM to RAM"));
+                    Com::printFLN(PSTR("M3902: ERROR overflow; reload matrix"));
                     if (loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed))) {
                         // Error: there is no valid compensation matrix available
                         initCompensationMatrix();
@@ -249,12 +243,10 @@ void adjustBedMatrix(GCode* pCommand) {
 
             // determine the minimal distance between extruder and heat bed
             determineCompensationOffsetZ();
-            Com::printFLN(PSTR("M3902: Neu::Min. Bett-Extruder Restabstand [Steps] = "), -1 * (int)g_offsetZCompensationSteps);
-            Com::printFLN(PSTR("M3902: Neu::Min. Bett-Extruder Restabstand [mm] = "), -1 * Printer::mmPerStep(Z_AXIS) * (float)g_offsetZCompensationSteps, 2);
+            Com::printFLN(PSTR("M3902: Neu min. Abstand [Steps]="), -1 * (int)g_offsetZCompensationSteps);
+            Com::printFLN(PSTR("M3902: Neu min. Abstand [mm]="), -1 * Printer::mmPerStep(Z_AXIS) * (float)g_offsetZCompensationSteps, 2);
         } else {
-            Com::printFLN(PSTR("M3902: ERROR::Matrix Initialisation Error!"));
-            Com::printFLN(PSTR("M3902: INFO Die Z-Matrix konnte nicht aus dem EEPROM gelesen werden."));
-            Com::printFLN(PSTR("M3902: INFO Vermutlich nie einen Heat-Bed-Scan gemacht."));
+            Com::printFLN(PSTR("M3902: ERROR matrix unavailable; run bed scan"));
         }
     }
 
@@ -264,11 +256,11 @@ void adjustBedMatrix(GCode* pCommand) {
             // save the determined values to the EEPROM @ savepoint "pCommand->S" Standard: 1..9
             unsigned int savepoint = (unsigned int)pCommand->S;
             if (saveCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * savepoint)))
-                Com::printFLN(PSTR("M3902: Save the Matrix::OK"));
+                Com::printFLN(PSTR("M3902: Save OK"));
             else
-                Com::printFLN(PSTR("M3902: Save the Matrix::ERROR"));
+                Com::printFLN(PSTR("M3902: Save ERROR"));
         } else {
-            Com::printFLN(PSTR("M3902: Save the Matrix::ERROR::invalid savepoint, invalid active heatbedmatrix"));
+            Com::printFLN(PSTR("M3902: Save ERROR invalid slot/matrix"));
         }
     }
 }
