@@ -663,8 +663,14 @@ public:
                                         WobbleCorrection& correction, int32_t& result);
 
     static INLINE float getDirectMM(uint8_t axis) {
+        const DirectPosition* position = &directPosition(axis);
+#ifdef __AVR__
+        // Complete address selection before the mask. Only the four
+        // shared target bytes require coherent access.
+        asm volatile("" : "+r"(position) :: "memory");
+#endif
         InterruptProtectedBlock lock;
-        const int32_t target = directPosition(axis).target();
+        const int32_t target = position->target();
         lock.unprotect();
         return target * Printer::mmPerStep(axis);
     } // getDirectMM
