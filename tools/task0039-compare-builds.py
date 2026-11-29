@@ -188,6 +188,60 @@ def compare(a, n):
             "allDifferencesResolved": True, "byteIdentical": not changed}
 
 
+def negative_checks(arduino, native, board, x, y, a, n):
+    """Exercise the real positive audit against isolated, intentional corruption."""
+    checked = []
+    def reject(name, fn):
+        try:
+            fn()
+        except AssertionError:
+            checked.append(name)
+        else:
+            raise AssertionError(("mutation not rejected", name))
+    class Mutation:
+        def __init__(self, base, path, replacement):
+            self.base, self.path, self.replacement = base, path, replacement
+        def read(self, path):
+            return self.replacement if path == self.path else self.base.read(path)
+        def namelist(self):
+            return self.base.namelist()
+    path = board + "/build/firmware.map"
+    raw = arduino.read(path) + b"\nforeign/core.a(hidden.o)\n"
+    reject("core archive member even with recomputed map digest",
+           lambda: board_image(Mutation(arduino, path, raw), board,
+                               dict(x, map_sha256=digest(raw)), False))
+    dep = next(p for p in native.namelist() if p.startswith(board+"/build/sketch/") and p.endswith(".d"))
+    reject("native Arduino header dependency",
+           lambda: board_image(Mutation(native, dep, native.read(dep)+b" /foreign/cores/arduino/Arduino.h\n"),
+                               board, y, True))
+    obj = next(p for p in native.namelist() if p.startswith(board+"/build/sketch/") and p.endswith(".o"))
+    reject("native object hash mismatch",
+           lambda: board_image(Mutation(native, obj, native.read(obj)+b"corruption"), board, y, True))
+    # Mutations of the validated byte/relocation model exercise the second
+    # audit stage, not only the archive's cryptographic integrity checks.
+    main = next(pc for pc, name in n["labels"].items() if name == "main")
+    bad = dict(n, image=n["image"].copy())
+    bad["image"][main] ^= 1
+    reject("unexpected executable byte", lambda: compare(a, bad))
+    bad = dict(n, stubs=n["stubs"].copy())
+    first = next(iter(bad["stubs"]))
+    other = next(t for t in bad["stubs"].values() if t != bad["stubs"][first])
+    bad["stubs"][first] = other
+    reject("changed far-jump destination multiset", lambda: compare(a, bad))
+    # A pointer-shaped changed word is not accepted unless the actual
+    # verified table/constructor destination is unchanged.
+    pos = n["ctor"][0]
+    assert pos < n["ctor"][1]
+    old = 2*word(n["image"], pos)
+    old = n["stubs"].get(old, old)
+    different = next(pc for pc,t in n["stubs"].items() if t != old)
+    bad = dict(n, image=n["image"].copy())
+    bad["image"][pos] = (different//2)&255
+    bad["image"][pos+1] = (different//2)>>8
+    reject("changed constructor destination", lambda: compare(a, bad))
+    return checked
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arduino", type=Path)
@@ -213,6 +267,8 @@ def main():
                 flashBytes=x["flash_bytes"], staticSramBytes=x["global_sram_bytes"],
                 arduinoCoreExtractedMembers=0, firmwareTranslationUnits=right["deps"],
                 generatedArduinoWrapperOnly=True)
+            if board == BOARDS[0]:
+                report["negativeChecks"] = negative_checks(arduino, native, board, x, y, left, right)
         print(json.dumps(report, indent=2))
 
 
