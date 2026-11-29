@@ -546,6 +546,21 @@ int main(){
     }
     rejected(MotorCurrent,Field::F_RF_MOTOR_CURRENT,255,1);
     rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,1,4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
+    rejected(Extruder0Motion,Field::F_E0_MAX_ACCELERATION,1,4);
+    // 9999 steps/mm was already offered by the old UI. Verify that a
+    // representable retrofit no longer conflicts with EEPROM policy.
+    {
+        uint8_t data[MaxPayload];
+        const uint8_t n=length(Extruder0Motion);
+        assert(defaults(Extruder0Motion,data,n));
+        const uint32_t raw=floatBits(9999.0f);
+        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(Extruder0Motion)-PayloadOffset;
+        for(uint8_t i=0;i<4;++i)data[off+i]=uint8_t(raw>>(8*i));
+        assert(validBlock(Extruder0Motion,data,n));
+    }
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);
     rejected(Hotend0,Field::F_E0_SENSOR_TYPE,255,1);
     rejected(Hotend0,Field::F_E0_PID_IGAIN,0,4);

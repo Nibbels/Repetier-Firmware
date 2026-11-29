@@ -118,5 +118,14 @@ inline bool clampedAcceleration(float request, float lo, float hi, float stepsPe
     if (!finite(request)) return false;
     return acceleration(request<lo?lo:request>hi?hi:request, stepsPerMM);
 }
+// Extruder calibration is coupled: the persisted pair must produce a
+// usable 16-bit manual jog, a representable park displacement and a
+// valid scaled acceleration. Do not invent a steps/mm ceiling.
+inline bool toolCalibration(float steps, float accel, float jogMM, float retractMM) {
+    if (!acceleration(accel, steps)) return false;
+    const float jog=steps*jogMM;
+    const float retract=steps*retractMM;
+    return jog>=0.5f && jog<65535.5f && retract>=0.0f && retract<2147483648.0f;
+}
 } // namespace MotionNumericDomain
 #endif

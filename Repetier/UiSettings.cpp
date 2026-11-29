@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
+#include "MotionNumericDomain.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -704,7 +705,16 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
             uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-            INCREMENT_MIN_MAX(extruder[eNr].stepsPerMM, 1, 1, 9999);
+            // No live calibration mutation while a direct/queued owner
+            // could still use the old resolution.
+            if (Printer::blockAll || PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning())
+                break;
+            auto& tool = extruder[eNr];
+            float value=tool.stepsPerMM;
+            INCREMENT_MIN_MAX(value, 1, 0.5f/DEFAULT_MANUAL_MM_E, 65535.0f/DEFAULT_MANUAL_MM_E);
+            if (!MotionNumericDomain::toolCalibration(value,tool.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
+                break;
+            tool.stepsPerMM=value;
             if (eNr == Extruder::current->id)
                 Extruder::applyCurrentSettings();
 
@@ -746,7 +756,12 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-        INCREMENT_MIN_MAX(extruder[eNr].maxAcceleration, 200, 200, 10000);
+        auto& tool = extruder[eNr];
+        float value=tool.maxAcceleration;
+        INCREMENT_MIN_MAX(value, 200, 200, 10000);
+        if (!MotionNumericDomain::toolCalibration(tool.stepsPerMM,value,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
+            break;
+        tool.maxAcceleration=value;
         if (eNr == Extruder::current->id)
             Extruder::applyCurrentSettings();
 

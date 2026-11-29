@@ -90,6 +90,13 @@ int main() {
     assert(!acceleration(61,1) && acceleration(62,1));
     assert(!acceleration(1024000000.0f,1) && acceleration(1023999936.0f,1));
     assert(!normalPositive(std::numeric_limits<float>::denorm_min()));
+    assert(!toolCalibration(1,1000,.25f,1));
+    assert(toolCalibration(2,1000,.25f,1));
+    assert(toolCalibration(9999,1000,.25f,1));
+    assert(toolCalibration(262141.0f,1000,.25f,1));
+    assert(!toolCalibration(262142.0f,1000,.25f,1));
+    assert(!toolCalibration(262141.0f,10000,.25f,1));
+    assert(!toolCalibration(1000,1e-10f,.25f,1));
     assert(!clampedAcceleration(NAN,5,100,100));
     assert(!clampedAcceleration(0,5,100,10));
     assert(clampedAcceleration(1000,5,100,10));

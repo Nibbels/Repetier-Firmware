@@ -8,6 +8,7 @@
 #include "EepromZoneStorage.h"
 #include "ManualMotion.h"
 #include "DisplayModes.h"
+#include "MotionNumericDomain.h"
 #include <math.h>
 #include <float.h>
 
@@ -108,11 +109,14 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         }
         const float feed=d.f32(shifted(Field::F_E0_MAX_FEEDRATE,delta));
         const float advance=d.f32(shifted(Field::F_E0_ADVANCE_L,delta));
-        // Historical loader/host allowed <5540 steps/mm, <100 mm/s
-        // and <10000 acceleration. Use the same envelope on new writes.
-        ok=positive(d.f32(shifted(Field::F_E0_STEPS_PER_MM,delta)),5539.999f)
+        // Preserve the established speed and acceleration policy. The
+        // old steps/mm ceiling was not a representation constraint;
+        // validate the actual paired acceleration and jog/park products.
+        const float steps=d.f32(shifted(Field::F_E0_STEPS_PER_MM,delta));
+        const float accel=d.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta));
+        ok=positive(accel,10000)
+            && MotionNumericDomain::toolCalibration(steps,accel,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)
             && positive(feed,99.99999f) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
-            && positive(d.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta)),10000)
             && (advance==0 || inRange(advance,20,250)) && micro<=8
             && isfinite(d.f32(shifted(Field::F_E0_X_OFFSET,delta)))
             && isfinite(d.f32(shifted(Field::F_E0_Y_OFFSET,delta)));
