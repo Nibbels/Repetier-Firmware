@@ -50,13 +50,21 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 
 #define ANALOG_PRESCALER _BV(ADPS0) | _BV(ADPS1) | _BV(ADPS2)
 
-#undef HardwareSerial_h
-#define HardwareSerial_h // Don't use standard serial console
-
 #include <inttypes.h>
-
-#include "Arduino.h"
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <avr/interrupt.h>
+#include "AvrClock.h"
 #include "fastio.h"
+
+// Firmware GPIO levels and legacy numeric expression semantics. Retain
+// integer promotions and floating-point handling of existing call sites.
+constexpr uint8_t LOW = 0;
+constexpr uint8_t HIGH = 1;
+#undef abs
+#define abs(x) ((x) > 0 ? (x) : -(x))
+#define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 #define _STEP_WITH_COUNT(IO, pending, remaining) \
     HAL::stepWithCount(_SFR_IO_ADDR(DIO ## IO ## _WPORT), DIO ## IO ## _PIN, pending, remaining)
