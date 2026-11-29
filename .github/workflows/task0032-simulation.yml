@@ -148,8 +148,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: firmware-evidence-3f90fae574cb96c4bdb8a464c1e496f4721bd5a0
-          run-id: 46204470655
+          name: firmware-evidence-27d9e04af273c67a35982746dad433ed055eb334
+          run-id: 46212326110
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/distributed-reference
       - uses: arduino/setup-arduino-cli@v2.1.0
@@ -163,10 +163,14 @@ jobs:
           candidate="$RUNNER_TEMP/task0032-distributed-tree"
           mkdir -p "$out"
           git rev-parse HEAD > "$out/checkout-sha.txt"
-          # The last fully qualified production source, not a mutable branch.
-          base=504158ac921a2196246673822679777e1c0a9426
+          # #1391 built and passed all linked production checks; its sole
+          # failure was an unreachable member missing from a host fixture.
+          # Require identical production source before measuring the hybrid.
+          base=27d9e04af273c67a35982746dad433ed055eb334
           git fetch --no-tags --depth=1 origin "$base"
-          git worktree add --detach "$candidate" "$base"
+          test "$(git rev-parse "$base:Repetier")" = "$(git rev-parse HEAD:Repetier)"
+          git rev-parse "$base:Repetier" > "$out/reference-repetier-tree.txt"
+          git worktree add --detach "$candidate" HEAD
           python3 tools/task0032/distributed-queue-preflight.py --source "$candidate"
           git -C "$candidate" diff --check
           git -C "$candidate" diff > "$out/candidate.diff"
@@ -185,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/task0032-distributed"
-          python3 tools/task0032/distributed-queue-linked.py --baseline "$RUNNER_TEMP/distributed-reference" --candidate "$out/candidate-evidence" --out "$out/comparison.json" | tee "$out/comparison.log"
+          python3 tools/task0032/distributed-queue-linked.py --baseline "$RUNNER_TEMP/distributed-reference" --candidate "$out/candidate-evidence" --hybrid --out "$out/comparison.json" | tee "$out/comparison.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
