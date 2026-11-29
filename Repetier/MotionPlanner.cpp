@@ -56,8 +56,8 @@ static float paceShortMove(float ticks, uint8_t queuedEntries) {
     return ticks;
 }
 
-void MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, const MoveQueue& queue) {
-    prepareCheckedMove(move,axisDistanceMM,feedrate,queue.count());
+bool MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, const MoveQueue& queue) {
+    return prepareCheckedMove(move,axisDistanceMM,feedrate,queue.count());
 }
 
 bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries) {

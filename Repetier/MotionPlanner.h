@@ -25,7 +25,7 @@ class PrintLine;
 
 class MotionPlanner {
 public:
-    static void prepareMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, const MoveQueue& queue);
+    static bool prepareMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, const MoveQueue& queue);
     // Checked preparation is for unpublished slots only.
     static bool prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries);
     static void prepareStepProfile(PrintLine& move);

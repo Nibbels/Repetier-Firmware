@@ -67,10 +67,11 @@ struct GuardedMoveResult {
     int32_t positionSteps;
 };
 
+enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
+
 #define FOR_DIRECT 0
 #define FOR_QUEUE 1
 
-enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 class MoveTarget;
 class MoveQueue;
 class PrintLine {

@@ -2902,7 +2902,7 @@ void moveReserve() {
     mixed.setAxisSteps(E_AXIS, 2800);
     const float mixedDistances[] = {3, 4, 0, 10};
     mixed.setSegmentGeometry(mixedDistances);
-    MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue);
+    assert(MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue));
     MotionPlanner::prepareStepProfile(mixed);
     queue.publish(true);
     const auto reserve = queue.remainingMotion();
@@ -2940,7 +2940,7 @@ void advanceProfileReport() {
     const float axisDistances[] = {100, 0, 0, 20};
     move.setSegmentGeometry(axisDistances);
     Extruder::current->advanceL = 100.0f;
-    MotionPlanner::prepareMove(move, axisDistances, 25, PrintLine::queue);
+    assert(MotionPlanner::prepareMove(move, axisDistances, 25, PrintLine::queue));
 
     // Verify the actual planned pressure advance, not removed telemetry.
     assert(move.stepProfile.vMax > 0);
@@ -2954,7 +2954,7 @@ void advanceProfileReport() {
             const float equalDistances[] = {100, 0, 0, 16000.0f / Printer::stepsPerMm(E_AXIS)};
             equal.setSegmentGeometry(equalDistances);
             Extruder::current->advanceL = time;
-            MotionPlanner::prepareMove(equal, equalDistances, rate, PrintLine::queue);
+            assert(MotionPlanner::prepareMove(equal, equalDistances, rate, PrintLine::queue));
             assert(equal.stepProfile.advanceL == uint32_t(time * 65.536f));
             assert(equal.stepProfile.advanceL <= 16384);
         }
@@ -3113,7 +3113,7 @@ void plannerAccelerationLimits() {
         };
         move.setSegmentGeometry(distances);
         const float feedrate = F_CPU * move.lookahead.distance / requestedTicks;
-        MotionPlanner::prepareMove(move, distances, feedrate, queue);
+        assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
         assert(move.primaryAxis == X_AXIS);
         return move.lookahead.accelerationPrim;
     };
@@ -3176,7 +3176,7 @@ void shortMovePacing() {
                 move.setSegmentGeometry(distances);
                 assert(move.isEPositiveMove() && move.isXOrYMove() && move.stepsRemaining);
                 distance += move.lookahead.distance;
-                MotionPlanner::prepareMove(move, distances, feedrate, queue);
+                assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
                 const float requestedTicks = float(F_CPU) * move.lookahead.distance / feedrate;
                 stretched += move.timeInTicks > requestedTicks + 1;
                 if (admitted < prefill)
