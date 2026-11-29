@@ -23,7 +23,7 @@ def expected(delta, total):
 
 
 def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False,
-          packing_override=None, distribution_expected=False, batch_limit=1, profile="cruise"):
+          packing_override=None, distribution_expected=False, batch_limit=1, profile="cruise", prepared_cadence=None):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
         rate=rate, n=pack, phase="accel" if profile=="ramp" else "cruise", advance=advance,
@@ -54,6 +54,20 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         assert img.sizes["StepExecutor::distributedBatchLimit"] == 1
         assert 1<=batch_limit<=20
         c.symput("StepExecutor::distributedBatchLimit",batch_limit,1)
+    if prepared_cadence is not None:
+        physical, groups = prepared_cadence
+        assert not distribution_expected and not delta[2] and pack==1
+        assert 1<=physical and 1<=groups and physical*groups<=20
+        assert img.sizes["StepExecutor::queuedCadence"]==4
+        assert img.sizes["StepExecutor::queuedCadencePeriod"]==2
+        # The four-byte legacy gain at StepProfile+18 has two zero high
+        # bytes for every valid gain. Actual DWARF verifies the replacement.
+        assert c.get(move+96+o,2)==0
+        c.put(move+96+o,physical)
+        c.put(move+97+o,groups)
+        c.symput("StepExecutor::queuedCadence",0,4)
+    initial_clock_steps=c.symget("StepExecutor::stepClocks",4,14)
+    cadence_costs={}
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
@@ -88,6 +102,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         requested=c.symget("StepExecutor::stepsPerTimerCall")
         split_before=(c.symget("StepExecutor::distributedRemaining") if distribution_expected else 0)
+        cursor_before=c.symget("StepExecutor::queuedCadence",4) if prepared_cadence else None
+        clock_before=c.symget("StepExecutor::stepClocks",4,14)
         rate_before=c.symget("StepExecutor::queuedRate",2)
         top=c.get(0x88,2)
         c.cy=5
@@ -119,6 +135,39 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         if nominal_wait and distribution_expected:
             assert c.symget("StepExecutor::distributedRemaining")==split_before
         done+=completed
+        if prepared_cadence is not None:
+            cursor_after=c.symget("StepExecutor::queuedCadence",4)
+            small, small_left, large_left, pending=cursor_after.to_bytes(4,"little")
+            clock_after=c.symget("StepExecutor::stepClocks",4,14)
+            published=clock_after-clock_before
+            assert clock_after-initial_clock_steps+pending==done,(img.board,name,done,cursor_after,clock_after)
+            assert not pending or small_left or large_left
+            assert requested<=physical and completed<=physical
+            assert not completed or published or pending
+            if nominal_wait or not completed:
+                assert cursor_before==cursor_after
+            if completed and not nominal_wait:
+                kind="publication" if published else "regular"
+                k=f"{kind}:{requested}"
+                row=cadence_costs.setdefault(k,{"calls":0,"maxOwnCycles":0,"minOwnCycles":1<<31})
+                row["calls"]+=1
+                row["maxOwnCycles"]=max(row["maxOwnCycles"],c.cy)
+                row["minOwnCycles"]=min(row["minOwnCycles"],c.cy)
+                if not published:
+                    assert before["step_clocks_bytes"]==after["step_clocks_bytes"]
+                    assert before["base_interval"]==after["base_interval"]
+                    assert rate_before==c.symget("StepExecutor::queuedRate",2)
+            if published and after["remaining"]>0 and (small_left or large_left):
+                # Newly armed horizon is bounded by the actual next phase.
+                accel=c.get(move+76+o,4)
+                decel=c.get(move+80+o,4)
+                left=after["remaining"]
+                if clock_after<accel: left=min(left,accel-clock_after)
+                elif left>decel: left-=decel
+                planned=small*small_left+(small+1)*large_left
+                assert planned==min(left,physical*groups)
+                assert small+(large_left!=0)<=physical
+                assert after["next_group"]==(small if small_left else small+1)
         if before["step_clocks_bytes"]!=after["step_clocks_bytes"]:
             profile_publications.append([done,after["step_clocks_bytes"],after["base_interval"],after["next_group"],c.symget("StepExecutor::queuedRate",2),c.symget("Printer::extrusionOutput",2,2,signed=True)])
         if nominal_wait:
@@ -232,6 +281,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         split_batches=split_batches,physical_batch_limit=batch_limit if distribution_expected else None,
         advanceArrival=ordered_budget(advance_publications,carry_pending) if advance else None,
         armed_gap_mean_abs_error=(sum(abs(g-p) for g,p in zip(primary_gaps,armed_periods[1:]))/len(primary_gaps) if primary_gaps else None),
+        preparedCadence=prepared_cadence, cadenceCostSamples=cadence_costs,
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
