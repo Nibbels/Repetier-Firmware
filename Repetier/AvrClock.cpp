@@ -49,7 +49,9 @@ unsigned long micros() {
             ticks = TCNT0;
         }
     }
-    return uint32_t((count << 10) + (uint32_t(ticks) << 2));
+    // Assemble the tick counter first. AVR GCC7 can implement the byte
+    // shift with register moves, instead of a ten-iteration 32-bit shift.
+    return uint32_t(((count << 8) | ticks) << 2);
 }
 
 void delay(unsigned long milliseconds) {
