@@ -4,6 +4,10 @@ Baseline audit: 2026-11-24, `3a27bd83dfc4711fa2694d18b311b67426f91936` on `ai-fi
 This index and the per-task files are the durable coordination state, following the Gamemation Manager/Worker pattern with **worker self-merge**. All tasks initially OPEN; only wave 1 READY. A later wave is ready when every prior wave task is merged and verified; derive status from its task file and GitHub history, not edits to this index.
 
 
+## CURRENT owner direction — post-Task0032 toolchain comparison (2026-11-29)
+
+[Task0038](tasks/Task0038.md) is scheduled after the qualified production merge of Task0032 and before mandatory Task0036. Current sequence: Task0034 (merged) → Task0032 (exclusive production) → Task0038 (exclusive compiler comparison and selection) → Task0036 (global qualification on selected toolchain) → independent final audit. This supersedes older immediate-0032-to-0036 sequencing only; no existing safety gate is waived. Task0038 is WAITING, no branch/worker/toolchain change during active Task0032. Compare the pinned Arduino AVR GCC7 baseline against verified available newer AVR-GCC candidates and optimization options on identical integrated source; retain the old toolchain if no better qualified candidate exists. Requalify all changed binary and timing contracts before selection and preserve rollback. Task0036 remains mandatory; optional Task0035/0037 not activated.
+
 ## CURRENT owner direction — targeted SRAM assistance for P0 (2026-11-28)
 
 Owner confirms two additional isolated candidate chats have started and Task0034 has been informed; Task0034 concentrates on P0 safety and final integration. This is a narrow exception to earlier no-new-research-worker wording and historical two-worker snapshots, NOT a change to exclusive production ownership.
@@ -89,7 +93,8 @@ For each task, identify the concrete benefit and the smallest change that delive
 | P0 | 0034 | Exclusive heater fail-off and interrupt optimization; before 0032/0033 production |
 | 20 | 0032 | Exclusive print core: quality-first packing and real-time maintenance budget |
 | 20a | 0033 | UART 500 kbaud and loss-aware transport; read-only prep in parallel, serialized production window with 0032 |
-| 21 | 0036 | Mandatory final global IRQ-mask minimization, after 0034 and 0032; exclusive production ownership |
+| 20b | 0038 | Exclusive AVR toolchain comparison and qualified selection after 0032 | 
+| 21 | 0036 | Mandatory final global IRQ-mask minimization, after 0034, 0032 and 0038; exclusive production ownership |
 
 ## ATmega2560 native optimization
 
@@ -140,7 +145,8 @@ Production edits still start in their assigned wave. A worker can implement and 
 | [Task0034](tasks/Task0034.md) | P0 | Expiring heater authorization and bounded power-off | READY / highest priority |
 | [Task0032](tasks/Task0032.md) | 20 | Quality-first automatic step packing and maintenance budget | READY |
 | [Task0033](tasks/Task0033.md) | 20a | 500 kbaud UART and loss-aware serial input | READY for research; production serialized |
-| [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034 and 0032 |
+| [Task0038](tasks/Task0038.md) | 20b | AVR toolchain comparison and qualified compiler selection | WAITING; after qualified 0032 merge, before 0036 |
+| [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032 and 0038 |
 | Task0037 (reserved; file to be created after removal) | Deferred | Optional clean-sheet remote panel / hardware-harness interface review | WAITING; explicit owner activation after 0036 |
 
 ## Audit coverage
