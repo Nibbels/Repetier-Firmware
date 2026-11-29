@@ -60,11 +60,13 @@ public:
         armTimer(pending);
     }
 
-    void setLeadSteps(int32_t steps) {
-        const int32_t difference = steps - leadSteps_;
+    // Both the old and new lead are in 0..16383; their difference
+    // fits signed16. The debt admission invariant reserves this range.
+    void setLeadSteps(int16_t steps) {
+        const int16_t difference = steps - leadSteps_;
         if (difference) {
             leadSteps_ = steps;
-            addSteps(static_cast<int16_t>(difference));
+            addSteps(difference);
         }
     }
 

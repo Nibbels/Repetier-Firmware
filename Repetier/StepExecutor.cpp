@@ -142,7 +142,9 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
     if (!Printer::extrusionOutput.advanceEnabled() || Printer::extrusionOutput.blocked())
         return;
 
-    const int32_t leadSteps = (speed * move.stepProfile.advanceL) >> 16;
+    // The planner publishes Q16 gain <= 16384; both operands fit uint16_t.
+    // The full product fits uint32_t and the extracted lead <= 16383.
+    const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;
     HAL::forbidInterrupts();
     Printer::extrusionOutput.setLeadSteps(leadSteps);
     HAL::allowInterrupts();
