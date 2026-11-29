@@ -6,6 +6,7 @@ on:
       - 'Repetier/**'
       - 'tools/task0039-native-build.py'
       - 'tools/task0039-math-candidates.py'
+      - 'tools/task0039-linked-inventory.py'
       - 'tools/task0039-compare-builds.py'
       - 'tests/task0039-*.py'
       - 'tools/task0034/**'
@@ -86,6 +87,10 @@ jobs:
           python3 tools/task0039-compare-builds.py "$RUNNER_TEMP/canonical.zip" "$actual" \
             "$RUNNER_TEMP/native-pair.zip" "$native" > "$RUNNER_TEMP/native-evidence/build-comparison.json"
           cat "$RUNNER_TEMP/native-evidence/build-comparison.json"
+          python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            > "$RUNNER_TEMP/native-evidence/canonical-library-inventory.json"
+          python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/native-pair.zip" "$native" \
+            > "$RUNNER_TEMP/native-evidence/native-library-inventory.json"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
