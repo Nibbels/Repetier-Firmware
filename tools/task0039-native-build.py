@@ -74,36 +74,69 @@ def environment(tmp):
     return env
 
 
+def permitted_load(record, bin_dir, directory, known_objects):
+    if record.strip() == "linker stubs":
+        return True
+    p = Path(record.strip()).resolve()
+    if p in known_objects:
+        return True
+    # Toolchain trust is explicit, not a blanket allowance for any
+    # arbitrary archive or object placed below its installation directory.
+    gcc_lib = bin_dir.parent / "lib/gcc/avr/7.3.0/avr6"
+    avr_lib = bin_dir.parent / "avr/lib/avr6"
+    allowed = {gcc_lib / "libgcc.a", *(avr_lib / n for n in
+               ("libm.a", "libc.a", "libatmega2560.a", "crtatmega2560.o"))}
+    if p in allowed:
+        return p.is_file()
+    # LTO transient objects are emitted by the compiler during this
+    # invocation; ld removes them after linking. Reject other temp inputs.
+    return p.parent == (directory / "tmp").resolve() and bool(
+        re.fullmatch(r"cc[A-Za-z0-9]+\.ltrans[0-9]+\.ltrans\.o", p.name))
+
+
+def permitted_dependency(p, bin_dir):
+    if under(p, FIRMWARE):
+        return True
+    roots = (bin_dir.parent / "avr/include",
+             bin_dir.parent / "lib/gcc/avr/7.3.0/include",
+             bin_dir.parent / "lib/gcc/avr/7.3.0/include-fixed")
+    return any(under(p, root) for root in roots)
+
+
 def audit_inputs(directory, bin_dir, objects):
     build = directory / "build"
     deps = sorted(build.rglob("*.d"))
     assert len(deps) == len(objects), (len(deps), len(objects))
     dependency_hashes = {}
+    seen_objects = set()
+    known_objects = {p.resolve() for p in objects}
     for dep in deps:
         raw = dep.read_text()
         assert not CORE_PATH.search(raw), dep
         words = shlex.split(raw.replace("\\\n", " "))
         assert words and words[0].endswith(":"), dep
+        obj = Path(words[0][:-1]).resolve()
+        assert obj in known_objects and obj not in seen_objects, (dep, obj)
+        seen_objects.add(obj)
         for word in words[1:]:
             p = Path(word)
             if not p.is_absolute():
                 p = ROOT / p
-            assert p.is_file() and (under(p, FIRMWARE) or under(p, bin_dir.parent)), p
+            assert p.is_file() and permitted_dependency(p, bin_dir), p
             dependency_hashes[str(p)] = digest(p)
+    assert seen_objects == known_objects
     map_path = build / "firmware.map"
     map_text = map_path.read_text()
     assert not CORE_PATH.search(map_text), "Unexpected Arduino/library path in native map"
     loads = re.findall(r"^LOAD\s+([^\n]+)$", map_text, re.M)
     assert loads, "No linker input records"
-    known_objects = {p.resolve() for p in objects}
     for record in loads:
-        # AVR ld synthesizes trampolines/stubs internally; this is not an
-        # object input path. Permit only this exact GNU ld pseudo-record.
-        if record.strip() == "linker stubs":
-            continue
-        p = Path(record.strip())
-        assert (p.resolve() in known_objects or under(p, bin_dir.parent)
-                or under(p, directory / "tmp")), ("unexpected link input", record)
+        assert permitted_load(record, bin_dir, directory, known_objects), ("unexpected link input", record)
+    actual_objects = {Path(x.strip()).resolve() for x in loads if x.strip() != "linker stubs"}
+    assert known_objects <= actual_objects, ("missing application inputs", known_objects - actual_objects)
+    library_paths = {Path(x.strip()).resolve() for x in loads
+                     if x.strip().endswith((".a", "crtatmega2560.o"))}
+    library_hashes = {str(p): digest(p) for p in sorted(library_paths)}
     assert any("crtatmega2560.o" in x for x in loads), "Missing device CRT"
     assert any("libgcc.a" in x for x in loads), "Missing libgcc"
     assert any("libc.a" in x for x in loads), "Missing AVR-libc"
@@ -111,6 +144,7 @@ def audit_inputs(directory, bin_dir, objects):
         "compiler_bin": str(bin_dir), "link_inputs": loads,
         "objects": {str(p.relative_to(directory)): digest(p) for p in objects},
         "dependencies": dependency_hashes,
+        "librariesAndCrt": library_hashes,
         "map_sha256": digest(map_path),
         "arduino_core_input": False,
     }
