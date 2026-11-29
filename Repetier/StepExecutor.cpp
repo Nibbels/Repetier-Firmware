@@ -648,6 +648,17 @@ long StepExecutor::performMove(PrintLine* move) {
 
 
         if (move->isEMove()) {
+            // Do not partially execute an overflowing E/XYZ transaction.
+            // A nested Advance service can only move debt toward zero;
+            // it cannot consume the reserved two-step capacity.
+            if (Printer::extrusionOutput.advanceEnabled() &&
+                !Printer::extrusionOutput.blocked() &&
+                !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove()) &&
+                errors.value[E_AXIS] < move->delta[E_AXIS]) {
+                if (!completed)
+                    return minimumStepIntervalTicks;
+                break;
+            }
             HAL::allowInterrupts();
             bool doESteps = errors.advance(E_AXIS, move->delta[E_AXIS]);
             if (doESteps) {

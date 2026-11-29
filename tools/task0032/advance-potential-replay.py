@@ -47,6 +47,41 @@ int main() {
                 assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE))==5);
                 ++count;
             }
+    // Entire invariant interval, with lead endpoints and interior samples.
+    // Exercise actual admission, two-step publication, lead transitions,
+    // service and drain. Compare against a wide independent debt ledger.
+    unsigned long debtCases=0;
+    for (int32_t q=-32767; q<=16384; ++q)
+        for (int16_t lead : {0, 1, 8191, 16383})
+            for (int8_t dir : {-1, 1}) {
+                ExtrusionOutput e;
+                e.advanceEnabled_=true;
+                e.leadSteps_=lead;
+                e.pendingSteps_=q+lead;
+                e.direction_=dir;
+                e.stepInterval_=3;
+                EXTRUDER_TIMSK=5;
+                const bool admitted=e.canAcceptBaseSteps(dir>0);
+                assert(admitted==(q+2*dir>=-32767 && q+2*dir<=16384));
+                const int32_t debt=q+(admitted?2*dir:0);
+                if (admitted) { e.addSteps(dir); e.addSteps(dir); }
+                assert(int32_t(e.pendingSteps())==debt+lead);
+                for (int16_t next : {0, 16383, 1, 8191, 0}) {
+                    e.setLeadSteps(next);
+                    assert(int32_t(e.pendingSteps())==debt+next);
+                    assert(e.leadSteps_==next);
+                }
+                e.drain();
+                assert(int32_t(e.pendingSteps())==debt);
+                if (debt) {
+                    const uint32_t before=potential(e);
+                    e.serviceTimerCompare();
+                    assert(potential(e)<before);
+                }
+                assert(int32_t(e.pendingSteps())>=-32767 && int32_t(e.pendingSteps())<=16384);
+                ++debtCases;
+            }
+    printf("%lu bounded base/lead/debt cases PASS\\n",debtCases);
     // All possible sampled Timer0 phases, both branches of the cadence
     // choice and every fitted interval including startup's zero value.
     unsigned long timing=0;

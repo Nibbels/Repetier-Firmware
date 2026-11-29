@@ -44,6 +44,16 @@ public:
     }
 
     int16_t pendingSteps() const { return pendingSteps_; }
+
+    // Admission under the same interrupt lock as the slot transaction.
+    // q = pending - lead is invariant under lead publication. Reserve the
+    // complete 0..16383 lead range and up to two base/ECMP steps per slot.
+    // Timer service moves q toward -lead, so it cannot leave this interval.
+    // From reset, q in [-32767,16384] implies pending fits int16_t.
+    INLINE bool canAcceptBaseSteps(bool forward) const {
+        const int16_t q = pendingSteps_ - leadSteps_;
+        return forward ? q <= 16382 : q >= -32765;
+    }
     INLINE void addSteps(int16_t steps) {
         const int16_t pending = pendingSteps_ + steps;
         pendingSteps_ = pending;
