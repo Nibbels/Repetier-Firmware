@@ -133,7 +133,7 @@ def snapshot(cpu,move,errors,o):
         "ecmp_bytes":cpu.mem[img.addr("Printer::extrusionCompensation"):img.addr("Printer::extrusionCompensation")+8].hex(),
         "xy_bytes":cpu.mem[img.addr("Printer::xyMotion"):img.addr("Printer::xyMotion")+36].hex(),
         "z_bytes":cpu.mem[img.addr("Printer::zMotion"):img.addr("Printer::zMotion")+42].hex(),
-        "step_clocks_bytes":cpu.mem[img.addr("StepExecutor::stepClocks"):img.addr("StepExecutor::stepClocks")+20].hex(),
+        "step_clocks_bytes":cpu.mem[img.addr("StepExecutor::stepClocks"):img.addr("StepExecutor::stepClocks")+img.sizes["StepExecutor::stepClocks"]].hex(),
     }
 
 def execute(mod,img,kw,mode,case):

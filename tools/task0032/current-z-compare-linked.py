@@ -72,6 +72,24 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     scale_closes=0
     initial_clock_steps=c.symget("StepExecutor::stepClocks",4,img.sizes["StepExecutor::stepClocks"]//2+4)
     cadence_costs={}
+    # Read the actual returned nominal delay and correction deadline from
+    # the linked call/return ABI. A reconstructed period*group alone would
+    # miss a truncated/retry/finish path or compare splitting.
+    successor=[]
+    if prepared_cadence is not None:
+        watched={pc:"queueDelay",img.find("StepExecutor::correctionDeadline()"):"correctionTop"}
+        pending=[];returned={}
+        previous_boundary=c.boundary
+        def boundary(pc_now):
+            previous_boundary(pc_now)
+            if pending and pending[-1][1]==pc_now and pending[-1][2]==len(c.return_stack):
+                key,_,_=pending.pop()
+                assert key not in returned,(img.board,key,returned)
+                returned[key]=int.from_bytes(c.r[22:26],"little")
+            if pc_now in watched:
+                assert c.return_stack
+                pending.append((watched[pc_now],c.return_stack[-1],len(c.return_stack)-1))
+        c.boundary=boundary
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
@@ -120,6 +138,9 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         c.timer_live=True
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        if prepared_cadence is not None:
+            assert not pending
+            returned.clear()
         c.run(17*4)
         assert c.sp==0x21ff and not c.return_stack
         calls+=1
@@ -281,6 +302,34 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
                 assert t<=top, (img.board,name,"TOP below current phase",top,t)
         assert top==c.get(0x88,2)
         assert c.cy<top+1, (img.board,name,"compare before vector return",c.cy,top)
+        if prepared_cadence is not None:
+            assert not pending,(img.board,name,pending)
+            if nominal_wait:
+                assert "queueDelay" not in returned
+                nominal_top=nominal_wait-1
+                role="cmp-only"
+            else:
+                assert "queueDelay" in returned,(img.board,name,calls,returned)
+                nominal_top=returned["queueDelay"]
+                role=("retry" if not completed else "publication" if published else "regular")
+            correction=returned.get("correctionTop",0)
+            if nominal_wait or nominal_top>=3000:
+                assert "correctionTop" in returned,(img.board,name,nominal_top,returned)
+                requested_top=nominal_top if nominal_top<65280 else 32768
+                if correction and correction<requested_top:requested_top=correction
+            else:
+                assert "correctionTop" not in returned
+                requested_top=nominal_top
+            next_wait=c.symget("stepperWait",4)
+            assert top>=requested_top,(img.board,name,top,requested_top,returned)
+            assert next_wait==max(0,nominal_top-top),(img.board,name,nominal_top,top,next_wait)
+            successor.append(dict(role=role,requestedGroup=requested,completedGroup=completed,
+                publishedSlots=published,rateBefore=rate_before,
+                nextRate=c.symget("StepExecutor::queuedRate",2),nextGroup=after["next_group"],
+                nextBasePeriod=after["base_interval"],nextArmedPeriod=c.symget("StepExecutor::queuedCadencePeriod",2),
+                requestedNominalTop=nominal_top,correctionTop=correction,requestedFirstTop=requested_top,
+                programmedTop=top,compareClamp=top-requested_top,nextWait=next_wait,ownCycles=c.cy,
+                nominalSuccessorSlack=requested_top+1-c.cy,programmedSuccessorSlack=top+1-c.cy))
         max_cycles=max(max_cycles,c.cy)
         max_mask=max(max_mask,max((b-a for a,b in el.sl.lt.windows(c.timeline,c.cy)),default=0))
         if nominal_wait:
@@ -290,6 +339,9 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
                 assert top+1+next_wait==nominal_wait
         epoch+=top+1
     assert done==remaining
+    for current,following in zip(successor,successor[1:]):
+        current["successorRole"]=following["role"]
+        current["successorActualGroup"]=following["completedGroup"]
     primary_gaps=[b-a for a,b in zip(primary_edges,primary_edges[1:])]
     return dict(primary_rise_count=len(primary_edges),primary_min_gap=min(primary_gaps,default=None),
         primary_max_gap=max(primary_gaps,default=None),
@@ -302,6 +354,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         advanceArrival=ordered_budget(advance_publications,carry_pending) if advance else None,
         armed_gap_mean_abs_error=(sum(abs(g-p) for g,p in zip(primary_gaps,armed_periods[1:]))/len(primary_gaps) if primary_gaps else None),
         preparedCadence=prepared_cadence, cadenceCostSamples=cadence_costs,
+        successorDeadlines=successor,
         dynamicScale=dynamic_scale, scalePrefixCloses=scale_closes,
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
