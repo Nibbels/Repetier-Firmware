@@ -61,6 +61,18 @@ int main() {
             }
         }
     }
+    // Representative fixed print/scan cadences: illustrate coverage over
+    // many starts, not a guarantee of stochastic independence or uniqueness.
+    for (uint32_t interval : {60000u, 120000u, 300000u, 600000u, 1800000u, 3600000u}) {
+        bool pairs[6][6] = {};
+        for (uint32_t n = 0; n < 1000; ++n) {
+            auto s = ScanPointSpread::fromMillis(n*interval);
+            pairs[ScanPointSpread::inRange(s.x, -3, 3)+3][ScanPointSpread::inRange(s.y, -3, 3)+3] = true;
+        }
+        for (auto& row : pairs)
+            for (bool used : row)
+                assert(used);
+    }
     // Exact rollover behavior is deterministic, not a random guarantee.
     auto last = ScanPointSpread::fromMillis(UINT32_MAX);
     auto zero = ScanPointSpread::fromMillis(0);

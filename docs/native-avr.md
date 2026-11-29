@@ -62,8 +62,16 @@ fraction and modulo-32-bit time behavior. The historical comparison reference
 is ArduinoCore-avr 1.8.6, wiring.c (David A. Mellis, 2005–2006, LGPL-2.1-or-later)
 and WMath.cpp (Hernando Barragan, 2004–2006; LGPL-2.1-or-later).
 The new source is an implementation of the RF-specific hardware/time contract;
-the actual busy loop uses AVR-libc, and the scan generator remains AVR-libc's
-random(). No Arduino source file is vendored.
+the actual busy loop uses AVR-libc. No Arduino source file is vendored.
+
+Scan point wear spreading is deliberately not general-purpose randomness.
+A single 32-bit uptime sample is folded by XOR of its two 16-bit halves;
+even bits supply X and odd bits Y. Multiply-high maps each byte to the
+historical half-open jitter or matrix-index range. No PRNG state, seed,
+libc random() or modulo division is needed. A repeated timing pattern can
+still repeat positions. Do not use this mapping for security or safety
+choices. The mechanical scan area is unchanged; any enlargement needs
+separate geometric and travel-limit review.
 
 The pending overflow bit can account for one unserviced hardware overflow,
 not multiple coalesced events. A host arithmetic test is not a bound on

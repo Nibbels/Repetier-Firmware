@@ -92,6 +92,8 @@ def board_image(z, board, stats, native):
     # member must first satisfy a symbol reference and be extracted.
     assert not re.search(r"\bcore\.a\s*\(", map_text), (board, "core archive extraction")
     assert not CORE.search(map_text), (board, "core/platform path in linked map")
+    # The scan wear-spreading mapping owns no PRNG or libc random state.
+    assert not re.search(r"\b(?:libc|libm)\.a\s*\((?:s?random|s?rand)(?:_r)?\.o\)", map_text), (board, "unexpected PRNG archive member")
     core_loads = re.findall(r"^LOAD .*[/\\]core\.a\s*$", map_text, re.M)
     assert len(core_loads) == (0 if native else 1)
     deps = [n for n in z.namelist() if n.startswith(prefix + "build/sketch/") and n.endswith(".d")]
@@ -113,6 +115,7 @@ def board_image(z, board, stats, native):
         assert len(lines) == 2 and lines[0] == "#include <Arduino.h>"
         assert re.fullmatch(r'#line 1 ".*[/\\]Repetier\.ino"', lines[1]), lines
     symbols = read("symbols.txt").decode()
+    assert not re.search(r"^\s*[0-9a-f]+(?:\s+[0-9a-f]+)?\s+\w\s+(?:s?random|s?rand)(?:_r)?(?:\..*)?$", symbols, re.M), (board, "unexpected PRNG symbol")
     assert not re.search(r"^\s*[0-9a-f]+(?:\s+[0-9a-f]+)?\s+\w\s+(?:malloc|calloc|realloc|free|operator new(?:\[\])?\(|operator delete(?:\[\])?\()", symbols, re.M)
     dump = read("disassembly.txt").decode()
     image = decode_hex(read("build/Repetier.ino.hex"))
