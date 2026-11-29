@@ -250,38 +250,43 @@ void setPauseParkingOffsets(GCode* pCommand) {
         showInvalidSyntax(pCommand->M);
         return;
     }
-    // Stage all supplied offsets before updating any live parking target.
-    // Preserve the established integer truncation and axis-specific clamps.
-    int32_t x, y, z, eMM, e;
-    if ((pCommand->hasX() && !clampTruncated(pCommand->X * Printer::stepsPerMm(X_AXIS),
-                -Printer::xyMaxSteps(X_AXIS), Printer::xyMaxSteps(X_AXIS), x)) ||
-        (pCommand->hasY() && !clampTruncated(pCommand->Y * Printer::stepsPerMm(Y_AXIS),
-                -Printer::xyMaxSteps(Y_AXIS), Printer::xyMaxSteps(Y_AXIS), y)) ||
-        (pCommand->hasZ() && !clampTruncated(pCommand->Z * Printer::stepsPerMm(Z_AXIS),
-                0, Printer::zMotion.maxSteps(), z)) ||
-        (pCommand->hasE() && (!clampTruncated(pCommand->E, 0, 5, eMM) ||
-                !timerTicks(eMM * Extruder::current->stepsPerMM, e)))) {
-        Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
-        return;
+    // Stage every supplied offset before publishing any. Never read an
+    // absent parameter; keep the original integer truncation and clamps.
+    int32_t target[4], eMM;
+    uint8_t mask=0;
+    for (uint8_t axis=0;axis<4;++axis) {
+        float request;
+        switch(axis) {
+        case X_AXIS: if(!pCommand->hasX()) continue; request=pCommand->X; break;
+        case Y_AXIS: if(!pCommand->hasY()) continue; request=pCommand->Y; break;
+        case Z_AXIS: if(!pCommand->hasZ()) continue; request=pCommand->Z; break;
+        default: if(!pCommand->hasE()) continue; request=pCommand->E; break;
+        }
+        bool valid;
+        if(axis==E_AXIS) {
+            valid=clampTruncated(request,0,5,eMM) &&
+                timerTicks(eMM * Extruder::current->stepsPerMM,target[axis]);
+        } else {
+            const int32_t max=Printer::softwareEndstopSteps(axis);
+            valid=clampTruncated(request*Printer::stepsPerMm(axis),
+                                 axis==Z_AXIS?0:-max,max,target[axis]);
+        }
+        if(!valid) {
+            Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
+            return;
+        }
+        mask|=1U<<axis;
     }
-    if (pCommand->hasX()) {
-        Printer::pause.setParkSteps(X_AXIS, x);
-        Com::printF(PSTR("M3105: new x pause offset: "), x * Printer::mmPerStep(X_AXIS));
-        Com::printFLN(PSTR(" [mm]"));
-    }
-    if (pCommand->hasY()) {
-        Printer::pause.setParkSteps(Y_AXIS, y);
-        Com::printF(PSTR("M3105: new y pause offset: "), y * Printer::mmPerStep(Y_AXIS));
-        Com::printFLN(PSTR(" [mm]"));
-    }
-    if (pCommand->hasZ()) {
-        Printer::pause.setParkSteps(Z_AXIS, z);
-        Com::printF(PSTR("M3105: new z pause offset: "), z * Printer::mmPerStep(Z_AXIS));
-        Com::printFLN(PSTR(" [mm]"));
-    }
-    if (pCommand->hasE()) {
-        Printer::pause.setParkSteps(E_AXIS, e);
-        Com::printF(PSTR("M3105: new extruder pause offset: "), long(eMM));
+    for(uint8_t axis=0;axis<4;++axis) {
+        if(!(mask&(1U<<axis))) continue;
+        Printer::pause.setParkSteps(axis,target[axis]);
+        Com::printF(PSTR("M3105: new "));
+        if(axis==E_AXIS)
+            Com::printF(PSTR("extruder pause offset: "),eMM);
+        else {
+            Com::print(char('x'+axis));
+            Com::printF(PSTR(" pause offset: "),target[axis]*Printer::mmPerStep(axis));
+        }
         Com::printFLN(PSTR(" [mm]"));
     }
 }

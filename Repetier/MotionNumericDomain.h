@@ -78,9 +78,10 @@ inline bool roundStep(float v, int32_t& result) {
 // conversion of an integer limit can round to a different step count,
 // including 2^31, so comparing against float(limit) is not sufficient.
 inline bool clampTruncated(float value, int32_t lo, int32_t hi, int32_t& result) {
-    if (!finite(value) || lo>hi) return false;
-    if (value<=-2147483648.0f) result=lo;
-    else if (value>=2147483648.0f) result=hi;
+    const uint32_t raw=bits(value);
+    const uint32_t magnitude=raw&0x7fffffffUL;
+    if (magnitude>=0x7f800000UL || lo>hi) return false;
+    if (magnitude>=0x4f000000UL) result=raw&0x80000000UL?lo:hi;
     else {
         const int32_t n=int32_t(value);
         result=n<lo?lo:n>hi?hi:n;
