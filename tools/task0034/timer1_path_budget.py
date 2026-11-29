@@ -173,32 +173,37 @@ def landmarks(graph, ins, labels, name, dump):
     def annotated(pattern):
         return [int(m[1],16) for m in re.finditer(
             pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
-    for key,pattern in (("rampClock",r"clock\.steps \+= pulses;"),
-                        ("acceleration",r"const speed_t speed = stepProfile\.vStart \+ HAL::ComputeV\(clock\.ticks, stepProfile\.fAcceleration\);"),
-                        ("braking",r"const speed_t slowdown = HAL::ComputeV\(clock\.ticks, stepProfile\.fAcceleration\);")):
-        found = [pc for pc in annotated(pattern) if pc in reached and
-                 "StepExecutor::performMove<" in name(pc)]
-        # Debug annotations can be repeated around an inlined expression.
-        # For acceleration/braking count only actual ComputeV call sites
-        # within the straight-line sequence, never a later function.
-        if key != "rampClock":
-            calls = set()
-            for pc in found:
-                owner = name(pc).split("+0x")[0]
-                for i in range(24):
-                    w,op,arg = ins[pc]
-                    if name(pc).split("+0x")[0] != owner:
-                        break
-                    if op in ("call","rcall"):
-                        if "HAL::ComputeV(" in arg:
-                            calls.add(pc)
-                        break
-                    if op.startswith("br") or op in ("jmp","rjmp","ret","reti","cpse","sbrc","sbrs"):
-                        break
-                    pc += w
-            found = calls
+    # The common, out-of-line ramp function serves both move owners.
+    # Require reached call contexts for each, and a real linked gain call.
+    ramp=entries("StepExecutor::nextStepSpeed(")
+    assert len(ramp)==1,ramp
+    add("rampClock",ramp)
+    callers={name(x[1][-1]) for x in graph if x[0]==ramp[0] and x[1]}
+    assert all(any("performMove<(unsigned char)"+str(owner)+">" in caller
+                   for caller in callers) for owner in (0,1)),callers
+    gain=entries("RampArithmetic::gain(")
+    assert len(gain)==1,gain
+    add("rampGain",gain)
+    gaincalls={pc for pc in reached if name(pc).startswith("StepExecutor::nextStepSpeed(")
+               and ins[pc][1] in ("call","rcall") and "RampArithmetic::gain(" in ins[pc][2]}
+    assert len(gaincalls)==1,gaincalls
+    # The two tags describe the actual post-gain phase-specific loads.
+    # Keep entry/exit connectivity and every data branch; do not treat
+    # these tags as proof that any combination is semantically feasible.
+    for key,pattern,offset in (
+        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12),
+        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16)):
+        found={pc for pc in annotated(pattern) if pc in reached and
+               name(pc).startswith("StepExecutor::nextStepSpeed(") and
+               ins[pc][1]=="ldd" and
+               re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip())}
+        assert len(found)==1,(key,found)
         add(key,found)
-        assert len({0 if "unsigned char)0>" in name(pc) else 1 for pc in found}) == 2, (key,found)
+    first_brake={pc for pc in annotated(r"clock\.ticks = 0;") if pc in reached and
+                 name(pc).startswith("StepExecutor::nextStepSpeed(") and
+                 ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1"}
+    assert len(first_brake)==1,first_brake
+    add("brakingStart",first_brake)
 
     for i,(key,pcs) in enumerate(sites.items()):
         for pc in pcs:

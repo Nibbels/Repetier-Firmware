@@ -146,6 +146,23 @@ def witnesses(dump, ins, labels, name, target):
         argument_registers[3]+', r27','r26, r18','r27, r19']
     assert dest(sq[0])==sq[4] and dest(sq[3])==sq[8]
     add(sq[-1],loop,'sqrt15',14,2,entry=hex(initial[-1]),body=[hex(x) for x in sq])
+    # Linked gain's fixed left shift: LDI count,6; ADD low,low;
+    # ADC high,high; DEC count; BRNE. Require the exact single-entry
+    # loop and register separation; no generic inferred shift budget.
+    shifts=[]
+    for pc in ins:
+        if not name(pc).startswith('RampArithmetic::gain(') or op(pc)!='brne':continue
+        d=dest(pc)
+        if pc-d!=6 or [ins.get(d+2*k,(0,'',''))[1] for k in range(4)]!=['add','adc','dec','brne']:continue
+        lo,ls=arg(d).split(', ');hi,hs=arg(d+2).split(', ');counter=arg(d+4)
+        assert lo==ls and hi==hs and int(hi[1:])==int(lo[1:])+1
+        assert counter not in (lo,hi) and op(d-2)=='ldi' and arg(d-2)==counter+', 0x06'
+        assert all(name(x).startswith('RampArithmetic::gain(') for x in range(d-2,pc+2,2))
+        shifts.append((pc,d,counter))
+    assert len(shifts)==1,shifts
+    a,d,counter=shifts[0]
+    add(a,d,'gainShift6',5,2,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)],
+        counter=counter,increment=hex(d+4))
     # Recognize the independent fixed-cycle ECMP pulse delay. Additional
     # unmatched cycles are never assigned a default budget.
     for pc in ins:
@@ -258,7 +275,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
         by_group={}
         for n in (1,2,3,4,5,8,10,20):
             cycles,used=bound(graph,ins,cost,cuts,n)
-            assert {'queuePulse','directPulse','packCount','directRetry','division16','division32','sqrt15','constantDelay'} <= {w['role'] for w in used}
+            assert {'queuePulse','directPulse','packCount','directRetry','division16','division32','sqrt15','gainShift6','constantDelay'} <= {w['role'] for w in used}
             by_group[str(n)]=cycles
         # The coarse SCC envelope and its witness checks remain intact.
         # Independently refine it using connected entry/exit paths only.
