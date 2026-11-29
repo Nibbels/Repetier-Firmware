@@ -136,7 +136,9 @@ jobs:
           if-no-files-found: error
 
   planner-linked-window:
-    if: github.head_ref == 'task/Task0032-resend-preflight' || github.ref_name == 'task/Task0032-resend-preflight'
+    # Immutable #440 evidence; the reference artifact has finite retention.
+    # Reproduce only on explicit historical dispatch, not every candidate.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
