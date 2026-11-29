@@ -198,6 +198,79 @@ int main(){
 }
 """ % (",".join(rows),",".join(rows2))
 
+def exhaustive_fixture():
+    # Use a Python-generated independent expected result for each distinct
+    # interpolation fraction, not a second copy of the tested C++ routine.
+    # Both expected arrays together fit in near Flash. The fixture is NOT
+    # linked into the shipping firmware.
+    arrays = []
+    for step in (2048,1024):
+        stride=step//256
+        expected=[root_q14(m,step,table(step),True)
+                  for m in range(16384,65536,stride)]
+        arrays.append("static const uint16_t expected%d[] PROGMEM={%s};" %
+                      (step,",".join(map(str,expected))))
+    return PREFIX+generated(2048)+generated(1024)+generated_byte(2048)+generated_byte(1024)+"\n".join(arrays)+r"""
+static void check(uint32_t b) {
+    // Independent integer indexing of the oracle generated on the host.
+    const uint8_t exponent=uint8_t((b>>23)&255);
+    const uint32_t significand=0x800000UL|(b&0x7fffffUL);
+    const uint16_t m=uint16_t(exponent%2 ? significand/512 : significand/256);
+    const uint32_t e=uint32_t((uint16_t(exponent)+127)/2)<<23;
+    const uint32_t a=e+uint32_t(pgm_read_word(expected2048+(m-16384U)/8)-16384U)*512UL;
+    const uint32_t c=e+uint32_t(pgm_read_word(expected1024+(m-16384U)/4)-16384U)*512UL;
+    input=fromBits(b);
+    require(asBits(lowerByte2048(input))==a);
+    require(asBits(lowerByte1024(input))==c);
+}
+int main() {
+    cli();
+    fixture_id=2;
+    queue_depth=0;
+    mark(1);
+    // For exponent 127, 16384 buckets with 512 inputs each. For
+    // exponent 128, 32768 buckets with 256 inputs each. Test BOTH ends
+    // of every bucket; no interior floating value is inferred tested.
+    for(uint32_t m=16384;m<65536;++m) {
+        const bool odd=m<32768;
+        const uint32_t b=(uint32_t(odd?127:128)<<23)
+                         +m*(odd?512UL:256UL)-0x800000UL;
+        check(b);
+        check(b+(odd?511UL:255UL));
+    }
+    queue_depth=1;
+    // Cover the exponent encoding for every legal normal exponent
+    // independently, including worst buckets, exact powers and end bits.
+    const uint32_t mantissas[]={0,1,255,256,511,512,0x123456,0x7ffffe,0x7fffff};
+    for(uint16_t e=1;e<255;++e)
+        for(uint8_t j=0;j<sizeof(mantissas)/sizeof(mantissas[0]);++j)
+            check((uint32_t(e)<<23)|mantissas[j]);
+    mark(129);mark(255);while(true){}
+}
+"""
+
+
+def run_exhaustive(cc,out,runner):
+    src=out/"exhaustive.cpp";src.write_text(exhaustive_fixture())
+    elf=out/"exhaustive.elf"
+    run([cc,"-mmcu=atmega2560","-Os","-flto","-std=gnu++11",
+         "-ffunction-sections","-fdata-sections",src,"-Wl,--gc-sections","-lm","-o",elf])
+    symbols={}
+    for line in run([cc.with_name("avr-nm"),"-S","-n",elf]).splitlines():
+        m=re.match(r"^([0-9a-f]+)\s+[0-9a-f]+\s+\w\s+(phase|fixture_id|queue_depth)$",line)
+        if m:symbols[m[2]]=int(m[1],16)-0x800000
+    assert len(symbols)==3
+    trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
+    events=[list(map(int,l.split(",")[1:])) for l in trace.splitlines() if l.startswith("E,")]
+    assert [row[-1] for row in events]==[1,129,255],events
+    (out/"exhaustive-markers.csv").write_text(trace)
+    (out/"exhaustive-disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
+    (out/"exhaustive-size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
+    return dict(bucketEndpointInputs=98304,allExponentInputs=254*9,
+                checkedRootResults=2*(98304+254*9),elfSha256=hashlib.sha256(elf.read_bytes()).hexdigest(),
+                simulationCycles=events[-1][0],scope="compiled AVR endpoints and exponent samples; mathematical bucket proof remains separate")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True)
@@ -224,6 +297,7 @@ def main():
             runner=Path(d)/"simavr"
             run(["cc","-O2",RUNNER,"-lsimavr","-lelf","-o",runner])
             trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
+            report["compiledEndpointSweep"]=run_exhaustive(cc,out,runner)
         (out/"markers.csv").write_text(trace)
         (out/"disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
         (out/"size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
