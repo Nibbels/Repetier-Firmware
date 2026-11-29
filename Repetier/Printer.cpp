@@ -446,6 +446,14 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
         ? manualMotion.feedrateSource() : FEEDRATE_DIRECTCONFIG;
     const int32_t steps[4] = {dx, dy, dz, de};
+    // The direct owner is idle; Timer1 cannot advance these displacement
+    // counters before the sole foreground producer reserves the slot.
+    if (!xyMotion.directPosition(X_AXIS).canRequest(dx) ||
+        !xyMotion.directPosition(Y_AXIS).canRequest(dy) ||
+        !zMotion.directPosition().canRequest(dz) || !extruderDirect.canRequest(de)) {
+        Com::printErrorFLN(PSTR("Direct move out of range"));
+        return;
+    }
     {
         InterruptProtectedBlock lock;
         xyMotion.requestDirect(X_AXIS, dx);

@@ -1,5 +1,6 @@
 #include "../../Repetier/MotionNumericDomain.h"
 #include "../../Repetier/ExtrusionPlanner.h"
+#include "../../Repetier/DirectPosition.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
@@ -27,6 +28,9 @@ int main() {
         bool good=d>=-int64_t(INT32_MAX)&&d<=INT32_MAX;
         assert(delta(x,y,out)==good);
         assert(good?out==d:out==42);
+        const int64_t endpoint=int64_t(x)+y;
+        assert(DirectPosition::requestFits(x,y)==
+               (y!=INT32_MIN && endpoint>=INT32_MIN && endpoint<=INT32_MAX));
     }
     assert(!acceleration(NAN,280));
     assert(!acceleration(-1,280));
@@ -65,6 +69,6 @@ int main() {
         staged.commitPrepared(next);
         assert(staged.stepRemainder()==old.stepRemainder());
     }
-    puts("1000000 conversion and 1000000 signed difference cases PASS");
+    puts("1000000 conversion and 1000000 signed difference/direct endpoint cases PASS");
     puts("200000 extrusion previews and unchanged-state rejection cases PASS");
 }

@@ -261,6 +261,8 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         return {GuardedMoveStatus::Denied, origin};
     int32_t steps[4] = {};
     steps[axis] = static_cast<int32_t>(delta);
+    if (!Printer::directPosition(axis).canRequest(steps[axis]))
+        return {GuardedMoveStatus::Denied, origin};
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     {
         InterruptProtectedBlock lock;
