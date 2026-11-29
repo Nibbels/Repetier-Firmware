@@ -13,6 +13,7 @@ import itertools
 import json
 from pathlib import Path
 import tempfile
+from advance_arrival import ordered_budget
 
 
 def expected(delta, total):
@@ -72,6 +73,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     primary_edges=[]
     armed_periods=[]
     profile_publications=[]
+    advance_publications=[]
+    carry_pending=abs(c.symget("Printer::extrusionOutput",2,0,signed=True))
     primary_pin=("X","Y","Z","E0")[max(range(4),key=lambda i:delta[i])]
     dir_setup=[]
     dir_hold=[]
@@ -181,6 +184,18 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             pending=c.symget("Printer::extrusionOutput",2,0,signed=True)
             lead=c.symget("Printer::extrusionOutput",2,2,signed=True)
             assert pending-lead==sign*(wanted[3]+extra)
+            # On this active-owner isolated chain all base/extra +/-1
+            # publications precede the single optional lead change.
+            # No test-side service occurs; q isolates base work exactly.
+            old=bytes.fromhex(before["e_output_bytes"])
+            old_pending=int.from_bytes(old[:2],"little",signed=True)
+            old_lead=int.from_bytes(old[2:4],"little",signed=True)
+            base=(pending-lead)-(old_pending-old_lead)
+            assert base*sign>=0
+            if base:
+                advance_publications.append((base,abs(base)))
+            if lead!=old_lead:
+                advance_publications.append((lead-old_lead,1))
         else:
             assert counts["E0"]==wanted[3]+extra
         # The archived instruction interpreter has no actual compare flag.
@@ -215,6 +230,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         logical_publications=len(profile_publications),
         logical_profile_sha256=hashlib.sha256(json.dumps(profile_publications,separators=(",",":")).encode()).hexdigest(),
         split_batches=split_batches,physical_batch_limit=batch_limit if distribution_expected else None,
+        advanceArrival=ordered_budget(advance_publications,carry_pending) if advance else None,
         armed_gap_mean_abs_error=(sum(abs(g-p) for g,p in zip(primary_gaps,armed_periods[1:]))/len(primary_gaps) if primary_gaps else None),
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
