@@ -7,6 +7,7 @@ no runtime reinitialization, and intact nominal UART clocks. It is not a
 machine-level arbitrary indirect-store alias or loss-free service proof.
 """
 import argparse
+import bisect
 import hashlib
 import json
 from pathlib import Path
@@ -52,8 +53,9 @@ def audit(z, board):
             ins[int(m[1],16)]=(len(bytes.fromhex(m[2])),m[3],m[4])
     def args(pc):
         return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
+    addresses=[a for a,n in labels]
     def owner(pc):
-        return next(n for a,n in reversed(labels) if a<=pc)
+        return labels[bisect.bisect_right(addresses,pc)-1][1]
     def target(pc):
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2])
         assert m,ins[pc]
@@ -77,7 +79,11 @@ def audit(z, board):
             assert args(q[4])[1]==args(q[3])[0]
             tail=int(args(q[3])[1],0)
             assert "UsbSerial::tx_+0x41" in ins[q[3]][2]
-            assert target(q[2])==target(q[5])==pc+ins[pc][0]
+            after=pc+ins[pc][0]
+            if ins[after][1]=="rjmp":
+                after=target(after)
+            assert target(q[2])==target(q[5])==after
+            assert owner(after)==name
             # Head publication in the same straight-line function prefix.
             publications=[a for a in ins if a<q[0] and owner(a)==name
                           and ins[a][1]=="sts" and int(args(a)[0],0)==tail-1]
