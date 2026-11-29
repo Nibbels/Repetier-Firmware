@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <limits>
+using std::isfinite;
 
 constexpr uint8_t EXTRUDER_OCIE = 1;
 constexpr uint8_t otherTimer0Interrupts = 0x05; // Compare B and overflow.
@@ -2025,6 +2027,47 @@ void gcodeTarget() {
     assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f);
     assert(std::abs(Printer::feedrate - 80) < 0.0001f);
     assert(!Printer::queueInternalAxisMove(E_AXIS + 1, 1, 100));
+    Extruder::current->tempControl.calibrationValid = true;
+    const unsigned planned = PrintLine::plannedMoves;
+    const float priorX = Printer::moveTarget.machineMM(X_AXIS);
+    const float priorY = Printer::moveTarget.machineMM(Y_AXIS);
+    const float priorE = Printer::moveTarget.machineMM(E_AXIS);
+    const float priorF = Printer::feedrate;
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    GCode bad;
+    bad.X = 42; bad.Y = nan; bad.E = 1; bad.F = 600;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.Y = 5; bad.E = inf;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.E = 1; bad.F = inf;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.F = std::numeric_limits<float>::max();
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==priorY &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    // Finite operands can still overflow the absolute transformation.
+    const float huge = std::numeric_limits<float>::max();
+    Printer::moveTarget.setWorkOffsetMM(Y_AXIS, -huge);
+    bad.F=600; bad.Y=huge;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==priorY &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    Printer::moveTarget.setWorkOffsetMM(Y_AXIS, -3);
+    Printer::gcodeModes.setRelativeXYZ(true);
+    Printer::moveTarget.setMachineMM(Y_AXIS, huge);
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==huge &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    assert(!Printer::queueInternalAxisMove(Y_AXIS, huge, 600));
+    assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
+    Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
 }
 
 void wobbleTarget() {
