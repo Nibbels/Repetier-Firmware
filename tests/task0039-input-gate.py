@@ -3,6 +3,10 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import sys
+
+# importlib may otherwise write a .pyc for the module before its own guard.
+sys.dont_write_bytecode = True
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("native",ROOT/"tools/task0039-native-build.py")
