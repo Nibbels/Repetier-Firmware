@@ -31,25 +31,38 @@ public:
         :busy_(busy),profile_(profile),device_(device) {}
 
 private:
+    // Share the counterpart read across host admission and both save
+    // providers. The caller has already checked the complete new block;
+    // no mutation or admission side effects happen here.
+    __attribute__((noinline)) static bool validAxisWithStored(Store& store,uint8_t id,const uint8_t* data) {
+        const uint8_t other=id==Geometry?Acceleration:Geometry;
+        uint8_t counterpart[MaxPayload];
+        const uint8_t n=length(other);
+        return store.readBlock(other,counterpart,n) && validBlock(other,counterpart,n)
+            && validAxisAccelerationPair(id==Geometry?data:counterpart,
+                                         id==Geometry?counterpart:data);
+    }
+
     template<class Provider> Result saveChecked(IO& io,Store& store,uint32_t mask,Provider& provider) {
         CheckedProvider<Provider> checked{provider};
         if(!mask || (mask & ~Active) || (mask & blockBit(BedSafety))) return Result::Invalid;
         uint8_t data[MaxPayload];
-        for(uint8_t id=1;id<=Last;++id)
-            if((mask&blockBit(id)) && !checked(id,data,length(id)))
+        const uint32_t pair=mask&AxisCalibrationPair;
+        for(uint8_t id=1;id<=Last;++id) {
+            const uint32_t bit=blockBit(id);
+            if(!(mask&bit)) continue;
+            if(!checked(id,data,length(id)) ||
+               (pair==bit && (bit&AxisCalibrationPair) && !validAxisWithStored(store,id,data)))
                 return io.good()?Result::Invalid:Result::TransportFault;
-        // Overlay the proposed blocks on the committed counterpart.
-        // Do not change unrelated settings or start a write on failure.
-        if(mask&AxisCalibrationPair) {
+        }
+        // Both proposed blocks must be checked together, not against an
+        // old counterpart. No additional buffer for ordinary saves.
+        if(pair==AxisCalibrationPair) {
             uint8_t accel[MaxPayload];
-            const auto read=[&](uint8_t id,uint8_t* out) {
-                const uint8_t n=length(id);
-                return mask&blockBit(id)?checked(id,out,n):
-                    store.readBlock(id,out,n)&&validBlock(id,out,n);
-            };
-            if(!read(Geometry,data)||!read(Acceleration,accel))
+            if(!checked(Geometry,data,length(Geometry)) ||
+               !checked(Acceleration,accel,length(Acceleration)) ||
+               !validAxisAccelerationPair(data,accel))
                 return io.good()?Result::Invalid:Result::TransportFault;
-            if(!validAxisAccelerationPair(data,accel)) return Result::Invalid;
         }
         const bool ok=store.commit(mask,checked);
         if(!io.good()) return Result::TransportFault;
@@ -149,17 +162,10 @@ public:
             for(uint8_t b=0;b<3;++b)data[tag+b]=0;
         }
         if(!patchMask(edits,count) || !validBlock(id,data,n)) return Result::Invalid;
-        if(blockBit(id)&AxisCalibrationPair) {
-            const uint8_t other=id==Geometry?Acceleration:Geometry;
-            uint8_t counterpart[MaxPayload];uint32_t ignored=AllAlerts;
-            const uint8_t m=length(other);
-            if(!store.readCommittedBlock(other,counterpart,m,ignored) ||
-               !validBlock(other,counterpart,m) || !io.good())
-                return io.good()?Result::NeedsRecovery:Result::TransportFault;
-            if(!validAxisAccelerationPair(id==Geometry?data:counterpart,
-                                         id==Geometry?counterpart:data))
-                return Result::Invalid;
-        }
+        // The global commit state/directory were already verified by
+        // readCommittedBlock above, under this same exclusive guard.
+        if((blockBit(id)&AxisCalibrationPair) && !validAxisWithStored(store,id,data))
+            return io.good()?Result::Invalid:Result::TransportFault;
         if(!admit(id,alerts,edits,count)) return Result::AdmissionRejected;
         return patchAndPublishOwned(io,store,edits,count,publish);
     }

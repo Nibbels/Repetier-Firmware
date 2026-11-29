@@ -218,15 +218,27 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
 // individual field bounds are not a proof of the derived Q18 domain.
 constexpr uint32_t AxisCalibrationPair=blockBit(Geometry)|blockBit(Acceleration);
 inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* accel) {
-    BlockDecoder g(Geometry,geometry,length(Geometry));
-    BlockDecoder a(Acceleration,accel,length(Acceleration));
+    // Internal fixed-layout arrays only; both full payloads have been
+    // individually checked before this function. Avoid repeated general
+    // Field/address decoding for these adjacent fixed-width values.
+    static_assert(address(Field::F_XAXIS_STEPS_PER_MM)==address(Geometry)+PayloadOffset &&
+                  address(Field::F_ZAXIS_STEPS_PER_MM)==address(Field::F_XAXIS_STEPS_PER_MM)+8 &&
+                  address(Field::F_X_MAX_ACCEL)==address(Acceleration)+PayloadOffset &&
+                  address(Field::F_X_MAX_TRAVEL_ACCEL)==address(Field::F_X_MAX_ACCEL)+12 &&
+                  address(Field::F_Z_MAX_TRAVEL_ACCEL)==address(Field::F_X_MAX_ACCEL)+20,
+                  "axis calibration payload layout");
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "axis calibration payload requires a little endian target"
+#endif
     for(uint8_t axis=0;axis<3;++axis) {
-        const float steps=g.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis));
-        if(!MotionNumericDomain::acceleration(a.f32(shifted(Field::F_X_MAX_ACCEL,4*axis)),steps) ||
-           !MotionNumericDomain::acceleration(a.f32(shifted(Field::F_X_MAX_TRAVEL_ACCEL,4*axis)),steps))
-            return false;
+        float steps, print, travel;
+        memcpy(&steps,geometry+4*axis,4);
+        memcpy(&print,accel+4*axis,4);
+        memcpy(&travel,accel+12+4*axis,4);
+        if(!MotionNumericDomain::acceleration(print,steps) ||
+           !MotionNumericDomain::acceleration(travel,steps)) return false;
     }
-    return g.good() && a.good();
+    return true;
 }
 
 // Only CRC-valid blocks are considered for semantic failure classification.
