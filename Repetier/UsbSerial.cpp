@@ -113,6 +113,16 @@ int UsbSerial::read() {
     return byte;
 }
 
+// Only the foreground publisher enables UDRE; the non-nesting consumer
+// can only disable it after draining the published ring. If the snapshot
+// is disabled, that consumer cannot run until our enable store. If it is
+// enabled, it already owns delivery. Do not rearm a drained publication.
+static inline void armTransmit(volatile uint8_t& tail, uint8_t publishedHead) {
+    const uint8_t mask = UCSR0B;
+    if (!(mask & _BV(UDRIE0)) && tail != publishedHead)
+        UCSR0B = mask | _BV(UDRIE0);
+}
+
 void UsbSerial::write(uint8_t byte) {
     if(blockingTxFailed_)return;
     const uint8_t next = tx_.next(tx_.head);
@@ -129,7 +139,7 @@ void UsbSerial::write(uint8_t byte) {
     asm volatile("" ::: "memory");
     tx_.head = next;
     ++txPublished_;
-    UCSR0B |= _BV(UDRIE0);
+    armTransmit(tx_.tail, next);
 }
 
 // Task0034: emergency reporting must not stall when the TX ring is full.
@@ -143,7 +153,7 @@ bool UsbSerial::tryWrite(uint8_t byte) {
     asm volatile("" ::: "memory");
     tx_.head = next;
     ++txPublished_;
-    UCSR0B |= _BV(UDRIE0);
+    armTransmit(tx_.tail, next);
     return true;
 }
 
@@ -167,7 +177,7 @@ bool UsbSerial::tryWriteSpan(const char* bytes, uint8_t count) {
     asm volatile("" ::: "memory");
     txPublished_ += uint8_t(head-tx_.head)&(transmitBufferSize-1);
     tx_.head = head;
-    UCSR0B |= _BV(UDRIE0);
+    armTransmit(tx_.tail, head);
     return true;
 }
 
