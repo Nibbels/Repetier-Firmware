@@ -5,10 +5,13 @@ on:
     paths:
       - 'Repetier/**'
       - 'tools/task0039-native-build.py'
+      - 'tools/task0039-compare-builds.py'
+      - 'tests/task0039-*.py'
       - 'tools/task0034/**'
       - '.github/workflows/task0039-native.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: rfx000-native-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -38,6 +41,44 @@ jobs:
         run: |
           python3 tools/task0039-native-build.py "$RUNNER_TEMP/native-evidence" \
             --avr-bin "$RUNNER_TEMP/avr-toolchain/bin" --bootloader "$RUNNER_TEMP/bootloader.hex"
+      - name: Verify CMake entry for all boards and build RF2000v2
+        run: |
+          for board in RF1000 RF2000 RF2000v2 RF2000_X44; do
+            cmake -S Repetier -B "$RUNNER_TEMP/cmake-$board" \
+              "-D$board=ON" "-DAVR_BIN_DIR=$RUNNER_TEMP/avr-toolchain/bin" \
+              "-DRFX_BOOTLOADER_HEX=$RUNNER_TEMP/bootloader.hex"
+          done
+          cmake --build "$RUNNER_TEMP/cmake-RF2000v2"
+          cmp "$RUNNER_TEMP/cmake-RF2000v2/Repetier.hex" \
+              "$RUNNER_TEMP/cmake-RF2000v2/native-evidence/RF2000v2/build/Repetier.ino.hex"
+      - name: Compare exact canonical and native linked images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Reuse the canonical job's real artifact, never rebuild it here.
+          # The exact merge SHA in its name and summary is mandatory.
+          id=""
+          for attempt in $(seq 1 60); do
+            rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+              -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
+              --jq '[.artifacts[] | select(.expired == false)]')
+            count=$(jq length <<< "$rows")
+            if [ "$count" -gt 0 ]; then
+              id=$(jq -r 'sort_by(.created_at) | last | .id' <<< "$rows")
+              digest=$(jq -r 'sort_by(.created_at) | last | .digest' <<< "$rows")
+              break
+            fi
+            sleep 10
+          done
+          test -n "$id"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/canonical.zip"
+          actual=$(sha256sum "$RUNNER_TEMP/canonical.zip" | cut -d' ' -f1)
+          test "sha256:$actual" = "$digest"
+          python3 -c 'import os, shutil; t=os.environ["RUNNER_TEMP"]; shutil.make_archive(t+"/native-pair", "zip", t+"/native-evidence")'
+          native=$(sha256sum "$RUNNER_TEMP/native-pair.zip" | cut -d' ' -f1)
+          python3 tools/task0039-compare-builds.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            "$RUNNER_TEMP/native-pair.zip" "$native" > "$RUNNER_TEMP/native-evidence/build-comparison.json"
+          cat "$RUNNER_TEMP/native-evidence/build-comparison.json"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
