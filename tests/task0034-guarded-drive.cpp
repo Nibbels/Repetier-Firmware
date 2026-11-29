@@ -111,6 +111,7 @@ volatile uint16_t StepExecutor::packingInterval_ = 5000;
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod=0;
+uint16_t StepExecutor::queuedCadenceScale=0;
 volatile int32_t StepExecutor::queuedPrimarySteps;
 int32_t StepExecutor::directPrimarySteps;
 volatile float StepExecutor::nominalFeedrate_ = 0;
