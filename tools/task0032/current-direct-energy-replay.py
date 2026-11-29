@@ -31,6 +31,15 @@ def main():
             definitions.extend(matches)
         else:
             assert not matches
+    for symbol, pattern in (
+            ("queuedCadence", r"^MotionAdmission::CadenceCursor StepExecutor::queuedCadence[^;]*;"),
+            ("queuedCadencePeriod", r"^uint16_t StepExecutor::queuedCadencePeriod[^;]*;")):
+        matches=re.findall(pattern,e,re.M)
+        if symbol in (candidate/'StepExecutor.h').read_text():
+            assert len(matches)==1,(symbol,matches)
+            definitions.extend(matches)
+        else:
+            assert not matches
     if definitions:
         anchor='volatile uint32_t StepExecutor::stepIntervalTicks=10000;'
         assert base.count(anchor)==1
