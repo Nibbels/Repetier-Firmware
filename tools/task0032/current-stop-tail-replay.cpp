@@ -59,7 +59,7 @@ XYMotion xyMotion;ZMotion zMotion(100);
 bool blockAll=false,homed=true;
 struct {bool blocked=false,thermal=false;bool commandsBlocked()const{return blocked||thermal;}bool emergencyLocked()const{return thermal;}}printJob;
 struct {void schedule(uint32_t){}}idleStatus;
-struct {bool blocked()const{return false;}bool advanceEnabled()const{return false;}bool canAcceptBaseSteps(bool)const{assert(false);return false;}void addSteps(int){assert(false);}}extrusionOutput;
+struct {bool blocked()const{return false;}bool advanceEnabled()const{return false;}bool canAcceptBaseSteps(bool,uint8_t=2)const{assert(false);return false;}void addSteps(int){assert(false);}}extrusionOutput;
 struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}}extrusionCompensation;
 struct {void recordDirectExtrusion(int8_t){assert(false);}bool blocksCalibration()const{return false;}}pause;
 struct {uint16_t intervalScale(){return 0;}}digitCompensation;

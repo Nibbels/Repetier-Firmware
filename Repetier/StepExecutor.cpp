@@ -628,6 +628,14 @@ long StepExecutor::performMove(PrintLine* move) {
     if (move->stepsRemaining < max_loops)
         max_loops = move->stepsRemaining;
 
+    // Timer1 is the sole publisher of base steps during this invocation.
+    // Other IRQs can only service debt toward -lead, not increase it past
+    // either reservation boundary. Lead publication is outside the loop.
+    // Reserve at most two same-direction E increments per possible slot.
+    // On the exceptional near-limit path, check each due slot instead.
+    const bool checkAdvanceSlots = move->isEMove() &&
+        Printer::extrusionOutput.advanceEnabled() &&
+        !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove(), uint8_t(max_loops) * 2);
     fast8_t completed = 0;
 #ifdef __AVR__
     uint16_t primaryAnchor=0;
@@ -652,10 +660,10 @@ long StepExecutor::performMove(PrintLine* move) {
         // Do not partially execute an overflowing E/XYZ transaction.
         // A nested Advance service can only move debt toward zero;
         // it cannot consume the reserved two-step capacity.
-        if (move->isEMove() && Printer::extrusionOutput.advanceEnabled() &&
+        if (checkAdvanceSlots && move->isEMove() &&
+            errors.value[E_AXIS] < move->delta[E_AXIS] &&
             !Printer::extrusionOutput.blocked() &&
-            !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove()) &&
-            errors.value[E_AXIS] < move->delta[E_AXIS]) {
+            !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove())) {
             if (!completed)
                 return minimumStepIntervalTicks;
             break;

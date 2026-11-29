@@ -122,7 +122,7 @@ struct { void schedule(uint32_t) {} } idleStatus;
 struct {
     bool blocked() const { return false; }
     bool advanceEnabled() const { return false; }
-    bool canAcceptBaseSteps(bool) const { assert(false); return false; }
+    bool canAcceptBaseSteps(bool, uint8_t = 2) const { assert(false); return false; }
     void addSteps(int) { assert(false); }
 } extrusionOutput;
 struct {

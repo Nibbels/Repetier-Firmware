@@ -50,9 +50,9 @@ public:
     // complete 0..16383 lead range and up to two base/ECMP steps per slot.
     // Timer service moves q toward -lead, so it cannot leave this interval.
     // From reset, q in [-32767,16384] implies pending fits int16_t.
-    INLINE bool canAcceptBaseSteps(bool forward) const {
+    INLINE bool canAcceptBaseSteps(bool forward, uint8_t count = 2) const {
         const int16_t q = pendingSteps_ - leadSteps_;
-        return forward ? q <= 16382 : q >= -32765;
+        return forward ? q <= 16384 - count : q >= -32767 + count;
     }
     INLINE void addSteps(int16_t steps) {
         const int16_t pending = pendingSteps_ + steps;

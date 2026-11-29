@@ -82,6 +82,29 @@ int main() {
                 ++debtCases;
             }
     printf("%lu bounded base/lead/debt cases PASS\\n",debtCases);
+    // Group reservation: allow arbitrary service between same-direction
+    // publications. For each lead and debt, check every legacy legal cap.
+    // The extrema are either the initial q or the service fixed point -lead.
+    unsigned long groupCases=0;
+    for (int32_t q=-32767; q<=16384; ++q)
+        for (int16_t lead : {0, 1, 8191, 16383})
+            for (int8_t dir : {-1,1})
+                for (uint8_t slots=1; slots<=20; ++slots) {
+                    ExtrusionOutput e;
+                    e.leadSteps_=lead;e.pendingSteps_=q+lead;
+                    bool allowed=e.canAcceptBaseSteps(dir>0,2*slots);
+                    assert(allowed==(q+2*slots*dir>=-32767 && q+2*slots*dir<=16384));
+                    if (allowed) {
+                        // Each service moves toward the fixed point, so all
+                        // possible interleavings lie between these extrema.
+                        int32_t worst=dir>0?(q > -lead?q:-lead):(q < -lead?q:-lead);
+                        worst+=2*slots*dir;
+                        assert(worst>=-32767 && worst<=16384);
+                        assert(worst+lead>=INT16_MIN && worst+lead<=INT16_MAX);
+                    }
+                    ++groupCases;
+                }
+    printf("%lu bounded group reservations PASS\n",groupCases);
     // All possible sampled Timer0 phases, both branches of the cadence
     // choice and every fitted interval including startup's zero value.
     unsigned long timing=0;
