@@ -110,12 +110,15 @@ inline PreparedCadence prepareCadence(const Schedule& schedule) {
 struct CadenceCursor {
     uint8_t small, smallLeft, largeLeft, completed;
     void reset() { small=smallLeft=largeLeft=completed=0; }
+    bool active() const { return small != 0; }
     uint8_t armed() const { return smallLeft ? small : largeLeft ? small+1 : 0; }
 
     // Precondition: valid prepared cadence, nonzero phase distance, no
     // pending publication. Full horizons need only byte stores. The
     // exceptional real phase tail uses bounded 8-bit division.
-    void start(PreparedCadence cadence, uint32_t phaseRemaining) {
+    // Keep the exceptional tail division and cursor temporaries out of
+    // the register-constrained physical pulse executor.
+    __attribute__((noinline)) void start(PreparedCadence cadence, uint32_t phaseRemaining) {
         reset();
         if (!cadence.enabled() || !phaseRemaining) return;
         const uint8_t full=cadence.slots();
@@ -136,7 +139,7 @@ struct CadenceCursor {
     // cursor intact. A nonzero truncated prefix closes this horizon;
     // no stale scheduled slots are subsequently charged as completed.
     // Precondition: actual <= armed().
-    uint8_t consume(uint8_t actual, bool close=false) {
+    __attribute__((noinline)) uint8_t consume(uint8_t actual, bool close=false) {
         const uint8_t expected=armed();
         if (!actual && !close) return 0;
         completed+=actual;
