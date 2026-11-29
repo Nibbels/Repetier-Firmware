@@ -110,6 +110,11 @@ private:
     // branching on the fixed motion owner in the pulse loop.
     template<uint8_t forQueue>
     static long __attribute__((noinline)) performMove(PrintLine* move);
+    // Completed physical slots and the next logical profile publication
+    // are separate transactions. No live pulse output crosses this call.
+    template<uint8_t forQueue>
+    static long __attribute__((noinline)) scheduleAfterSlots(PrintLine* move,
+        uint8_t completed, bool guarded, bool zPrimary, bool finalDistanceGuard);
     static void finishMove(PrintLine& move, bool queued);
 };
 
