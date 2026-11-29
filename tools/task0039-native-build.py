@@ -263,6 +263,17 @@ def main():
     report = {"sha": baseline.git("rev-parse", "HEAD"), "profile": "native-avr-recovery",
               "toolchain_sha256": {p.name: digest(p) for p in sorted(bin_dir.glob("avr-*")) if p.is_file()},
               "bootloader_fixture_sha256": BOOT_SHA, "targets": {}, "failures": []}
+    # Record distribution notices that are actually present, without
+    # inferring a license from an archive filename or copying vendor code.
+    toolchain_root = bin_dir.parent
+    notice_prefixes = ("COPYING", "LICENSE", "NOTICE", "COPYRIGHT")
+    notices = {str(p.relative_to(toolchain_root)): digest(p)
+               for p in sorted(toolchain_root.rglob("*"))
+               if p.is_file() and p.name.upper().startswith(notice_prefixes)}
+    report["toolchain_license_notice_sha256"] = notices
+    report["toolchain_license_notice_scope"] = (
+        "present distribution notice files only; source package/per-file licenses "
+        "and distribution obligations must be reviewed independently")
     for name in args.board or list(baseline.TARGETS):
         try:
             # Use exactly the existing recovery partition search and actual

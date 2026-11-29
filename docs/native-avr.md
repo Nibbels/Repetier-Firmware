@@ -89,3 +89,46 @@ The pending overflow bit can account for one unserviced hardware overflow,
 not multiple coalesced events. A host arithmetic test is not a bound on
 interrupt starvation. The actual merged motion, thermal and UART timing
 proof must establish that bound; this candidate does not assume it.
+
+
+## Qualification and distribution boundary
+
+C9–C11 qualify actual Arduino CLI recovery links and direct native AVR
+links for every supported board, all four CMake build invocations and
+invalid CMake board selection rejection. The Arduino IDE uses the same
+sketch/main source arrangement; the graphical IDE and physical upload
+have not been executed. The native application contains no Arduino-Core
+runtime object; the automatically generated empty Arduino wrapper is the
+only Arduino header consumer in the Arduino CLI build. Both paths retain
+AVR device headers, CRT, libgcc, AVR-libc/libm and device routines. The
+bootloader fixture is not a native application link input.
+
+The firmware remains GPL-3.0-or-later under the existing repository file
+notices. New scan spread, countdown, clock arithmetic and mathematical
+research are original RF-specific implementations or derived from the
+project's own prior work. The research-only FastRoot98 candidate is marked
+GPL-3.0-or-later and uses the existing Task0032 Q14 table. No external
+library implementation has been copied into it. The retained AVR-libc
+components generally carry per-file permissive BSD-style notices;
+libgcc is distributed under GCC's applicable GPL and Runtime Library
+Exception. Preserve the exact corresponding toolchain-source notices
+rather than relicense these components. See
+https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html and
+https://www.nongnu.org/avr-libc/user-manual/ for upstream reference;
+the pinned distribution and each relevant source file remain authoritative.
+The bootloader is separately licensed; replay data is not a claim that
+the application incorporates or replaces its source.
+
+Native summary records the hashes of notice files actually present in
+the pinned compiler installation, in addition to exact binary, library,
+CRT and header dependency hashes. A missing notice-file manifest entry is
+not proof that a dependency has no license obligations. Before release
+distribution, retain/review the corresponding original source and notices
+for the exact toolchain and bootloader fixture as appropriate. This
+document is a technical provenance record, not a legal compliance audit.
+
+The isolated root and ASCII experiments do not enter any firmware link.
+The remaining exact integer roots, standard floating-point rounding,
+decimal float conversion, WobbleFix trigonometry and device-specific
+EEPROM/Flash primitives remain intentionally retained unless their
+application contracts and an actual net gain are established.
