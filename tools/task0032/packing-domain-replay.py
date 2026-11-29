@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise actual publication owners and exact legacy pack arithmetic.
 
-The 20-slot bound is a termination/range invariant, not a selection rule,
+The 14-slot fixed fallback bound is a termination/range invariant, not a selection rule,
 CPU capacity or electrical timing certificate.
 """
 import argparse
@@ -14,12 +14,10 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--source',type=Path,required=True)
 a=p.parse_args();source=a.source.resolve()
 e=(source/'StepExecutor.cpp').read_text()
-setter=e[e.index('void StepExecutor::setPackingInterval('):e.index('uint8_t StepExecutor::stepsPerTimerCall')]
 pack=e[e.index('    // Packing keeps the legacy threshold'):e.index('    // A guarded switch or scan move gets one final settled validation')]
-for board in ('RF1000','RF2000'):
-    header=(source/(board+'.h')).read_text()
-    for key,value in [('MIN_STEP_PACKING_MIN_INTERVAL','3300'),('MAX_STEP_PACKING_MIN_INTERVAL','5000')]:
-        assert re.search(r'^#define '+key+r'\s+'+value+r'\b',header,re.M),(board,key)
+header=(source/'StepExecutor.h').read_text()
+assert re.search(r'legacyPackingIntervalTicks\s*=\s*3300\b',header)
+assert 'packingInterval_' not in header+e and 'setPackingInterval' not in header+e
 harness=r'''
 #include <cassert>
 #include <cstdint>
@@ -30,11 +28,7 @@ struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtected
 #include "StepExecutor.h"
 #include "DigitCompensation.h"
 #undef private
-#define MIN_STEP_PACKING_MIN_INTERVAL 3300
-#define MAX_STEP_PACKING_MIN_INTERVAL 5000
-volatile uint16_t StepExecutor::packingInterval_=3300;
 uint8_t StepExecutor::stepsPerTimerCall=1;
-''' + setter + r'''
 struct Probe:StepExecutor {
     static uint32_t select(uint32_t interval,bool forQueue=true,bool guarded=false,bool zPrimary=false) {
 ''' + pack + r'''
@@ -62,32 +56,25 @@ int main() {
             ++goals;
         }
     }
-    for (uint32_t configured=0;configured<=65535;++configured) {
-        Probe::setPackingInterval(uint16_t(configured));
-        const uint16_t want=configured<3300?3300:configured>5000?5000:configured;
-        assert(Probe::packingInterval()==want);
-    }
-    // All possible packed integer intervals and configured thresholds.
-    // Independent division reference; no average-speed assumption.
+    // Every integer period in the actual reachable packing interval.
+    // The retired adjustable threshold has no publication path.
+    constexpr unsigned threshold=Probe::legacyPackingIntervalTicks;
     unsigned long pairs=0;unsigned maxGroup=0;
-    for (unsigned threshold=3300;threshold<=5000;++threshold) {
-        Probe::setPackingInterval(threshold);
-        for (unsigned period=250;period<=5000;++period) {
-            unsigned expected=(threshold+period-1)/period;
-            assert(Probe::select(period)==period*expected);
-            assert(Probe::stepsPerTimerCall==expected && expected<=20);
-            if (maxGroup<expected)maxGroup=expected;
-            ++pairs;
-        }
+    for (unsigned period=250;period<=5000;++period) {
+        unsigned expected=(threshold+period-1)/period;
+        if(!expected)expected=1;
+        assert(Probe::select(period)==period*expected);
+        assert(Probe::stepsPerTimerCall==expected && expected<=14);
+        if (maxGroup<expected)maxGroup=expected;
+        ++pairs;
     }
-    assert(maxGroup==20);
-    Probe::setPackingInterval(5000);
+    assert(maxGroup==14);
     for (uint32_t period:{250U,512U,5000U,65535U,1600000U,102398437U}) {
         assert(Probe::select(period,true,false,true)==period && Probe::stepsPerTimerCall==1);
         assert(Probe::select(period,true,true,false)==period && Probe::stepsPerTimerCall==1);
         assert(Probe::select(period,false,false,false)==period && Probe::stepsPerTimerCall==1);
     }
-    printf("65536 scale publications, 65536 threshold publications, %lu goal cases, %lu pack pairs; maximum group %u PASS\n",goals,pairs,maxGroup);
+    printf("65536 scale publications, %lu goal cases, %lu fixed fallback pack pairs; maximum group %u PASS\n",goals,pairs,maxGroup);
 }
 '''
 with tempfile.TemporaryDirectory() as d:

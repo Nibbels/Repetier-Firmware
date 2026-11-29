@@ -47,7 +47,10 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         # Experimental control only: zero disables the legacy threshold
         # in the interpreter, not an accepted production configuration.
         assert packing_override in (0,3300,5000)
-        c.symput("StepExecutor::packingInterval_",packing_override,2)
+        if "StepExecutor::packingInterval_" in img.sizes:
+            c.symput("StepExecutor::packingInterval_",packing_override,2)
+        else:
+            assert packing_override==3300, "fixed production image cannot override threshold"
     if distribution_expected:
         assert img.sizes["StepExecutor::distributedRemaining"] == 1
         assert img.sizes["StepExecutor::distributedPeriod"] == 2
