@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "GCodeCommands.h"
 #include "MotionPlanner.h"
+#include "MotionNumericDomain.h"
 
 namespace GCodeCommands {
 
@@ -79,6 +80,11 @@ void selectRelativePositioning(GCode* com) {
 }
 
 void setLogicalPosition(GCode* com) {
+    // Reject the whole coordinate transaction before changing any offset.
+    if (com->hasE() && !MotionNumericDomain::finite(com->E)) {
+        Com::printErrorFLN(PSTR("G92: invalid position"));
+        return;
+    }
     if (!com->hasNoXYZ()) {
         // set the origin only in case we got any x, y and/or z offset
         float xOff = Printer::moveTarget.workOffsetMM(X_AXIS);
@@ -92,6 +98,11 @@ void setLogicalPosition(GCode* com) {
         if (com->hasZ())
             zOff = com->Z - Printer::moveTarget.machineMM(Z_AXIS);
 
+        if (!MotionNumericDomain::finite(xOff) || !MotionNumericDomain::finite(yOff) ||
+            !MotionNumericDomain::finite(zOff)) {
+            Com::printErrorFLN(PSTR("G92: invalid position"));
+            return;
+        }
         Printer::setOrigin(xOff, yOff, zOff);
     }
     if (com->hasE()) {
@@ -116,7 +127,20 @@ void configureStepperShutdown(GCode* com) {
     }
 }
 
+// Validate all supplied values before publishing any axis. Preserve the
+// existing XYZ clamps; E previously bypassed even the representation check.
+static bool validAccelerationCommand(GCode* com) {
+    return (!com->hasX() || MotionNumericDomain::finite(com->X)) &&
+           (!com->hasY() || MotionNumericDomain::finite(com->Y)) &&
+           (!com->hasZ() || MotionNumericDomain::finite(com->Z)) &&
+           (!com->hasE() || MotionNumericDomain::acceleration(com->E, Printer::stepsPerMm(E_AXIS)));
+}
+
 void setPrintAcceleration(GCode* com) {
+    if (!validAccelerationCommand(com)) {
+        Com::printErrorFLN(PSTR("M201: invalid acceleration"));
+        return;
+    }
     if (com->hasX())
         Printer::setPrintAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
     if (com->hasY())
@@ -129,6 +153,10 @@ void setPrintAcceleration(GCode* com) {
 }
 
 void setTravelAcceleration(GCode* com) {
+    if (!validAccelerationCommand(com)) {
+        Com::printErrorFLN(PSTR("M202: invalid acceleration"));
+        return;
+    }
     if (com->hasX())
         Printer::setTravelAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
     if (com->hasY())
