@@ -23,6 +23,8 @@ assert executor.count("performMove<FOR_QUEUE>(move)") == 1
 assert executor.count("performMove<FOR_DIRECT>(&direct)") == 1
 assert executor.count("errors.advance(") == 4
 assert executor.count("errors.advanceQueued(") == 4
+for axis in ("E", "X", "Y", "Z"):
+    assert f"errors.advanceQueued({axis}_AXIS, move->delta[{axis}_AXIS], queuedPrimarySteps, move->primaryAxis == {axis}_AXIS)" in executor
 assert executor.count("errors.account(") == 4
 assert "errors.account(X_AXIS, queuedPrimarySteps)" not in executor
 assert "errors.account(E_AXIS, queuedPrimarySteps)" not in executor
@@ -68,7 +70,10 @@ struct Path {
         for (unsigned a = 0; a < 4; ++a) {
             if (!active[a]) continue;
             bool expected = (reference.value[a] -= delta[a]) < 0;
-            bool emitted = direct ? actual.advance(a, delta[a]) : actual.advanceQueued(a, delta[a], primary);
+            // The actual primary axis is the first longest delta.
+            unsigned primaryAxis = 0;
+            while (delta[primaryAxis] != primary) ++primaryAxis;
+            bool emitted = direct ? actual.advance(a, delta[a]) : actual.advanceQueued(a, delta[a], primary, a == primaryAxis);
             assert(emitted == expected);
             if (emitted) {
                 // E always accounts the logical step even if output is inhibited.

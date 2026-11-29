@@ -672,7 +672,7 @@ long StepExecutor::performMove(PrintLine* move) {
         if (move->isEMove()) {
             HAL::allowInterrupts();
             bool doESteps = forQueue
-                ? errors.advanceQueued(E_AXIS, move->delta[E_AXIS], queuedPrimarySteps)
+                ? errors.advanceQueued(E_AXIS, move->delta[E_AXIS], queuedPrimarySteps, move->primaryAxis == E_AXIS)
                 : errors.advance(E_AXIS, move->delta[E_AXIS]);
             if (doESteps && !forQueue)
                 errors.account(E_AXIS, directPrimarySteps);
@@ -719,7 +719,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isXMove()) {
-            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps)
+            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps, move->primaryAxis == X_AXIS)
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
@@ -744,7 +744,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isYMove()) {
-            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps)
+            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps, move->primaryAxis == Y_AXIS)
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
@@ -768,7 +768,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isZMove()) {
-            if (forQueue ? errors.advanceQueued(Z_AXIS, move->delta[Z_AXIS], queuedPrimarySteps)
+            if (forQueue ? errors.advanceQueued(Z_AXIS, move->delta[Z_AXIS], queuedPrimarySteps, move->primaryAxis == Z_AXIS)
                          : errors.advance(Z_AXIS, move->delta[Z_AXIS])) {
                 const auto path = forQueue
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)

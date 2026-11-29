@@ -70,7 +70,11 @@ private:
         // physical limit suppresses the pulse. Only Timer1 owns this phase.
         // Normalize in registers and publish once; direct cancellation
         // retains the separate advance/account transaction.
-        bool advanceQueued(uint8_t axis, int32_t delta, int32_t primarySteps) {
+        bool advanceQueued(uint8_t axis, int32_t delta, int32_t primarySteps, bool primary = false) {
+            // The primary axis is due in every active slot: subtracting
+            // and adding the same full span leaves its phase unchanged.
+            if (primary)
+                return true;
             int32_t next = value[axis] - delta;
             const bool pulse = next < 0;
             if (pulse)
