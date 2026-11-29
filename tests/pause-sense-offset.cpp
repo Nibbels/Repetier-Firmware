@@ -2662,6 +2662,27 @@ void advancePauseWithPressureLimit() {
 }
 
 void stepClock() {
+    // All normalized phases and ratios for primary lengths 1..96,
+    // plus signed-32 boundary lengths. Compare the original two-write
+    // transaction with the one-publication queued phase.
+    StepExecutor::StepErrors oldPhase, newPhase;
+    for (int32_t primary = 1; primary <= 96; ++primary)
+        for (int32_t delta = 0; delta <= primary; ++delta)
+            for (int32_t phase = 0; phase < primary; ++phase) {
+                oldPhase.value[X_AXIS] = newPhase.value[X_AXIS] = phase;
+                const bool expected = oldPhase.advance(X_AXIS, delta);
+                if (expected) oldPhase.account(X_AXIS, primary);
+                assert(newPhase.advanceQueued(X_AXIS, delta, primary) == expected);
+                assert(newPhase.value[X_AXIS] == oldPhase.value[X_AXIS]);
+            }
+    for (int32_t delta : {INT32_C(0), INT32_C(1), INT32_MAX-1, INT32_MAX})
+        for (int32_t phase : {INT32_C(0), INT32_C(1), INT32_MAX-1}) {
+            oldPhase.value[E_AXIS] = newPhase.value[E_AXIS] = phase;
+            const bool expected = oldPhase.advance(E_AXIS, delta);
+            if (expected) oldPhase.account(E_AXIS, INT32_MAX);
+            assert(newPhase.advanceQueued(E_AXIS, delta, INT32_MAX) == expected);
+            assert(newPhase.value[E_AXIS] == oldPhase.value[E_AXIS]);
+        }
     PrintLine move;
     StepExecutor::StepClock queued, direct;
     queued.start(100);

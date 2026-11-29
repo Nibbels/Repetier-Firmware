@@ -66,6 +66,19 @@ private:
             return (value[axis] -= delta) < 0;
         }
 
+        // Queued slots always account the nominal phase, even when a
+        // physical limit suppresses the pulse. Only Timer1 owns this phase.
+        // Normalize in registers and publish once; direct cancellation
+        // retains the separate advance/account transaction.
+        bool advanceQueued(uint8_t axis, int32_t delta, int32_t primarySteps) {
+            int32_t next = value[axis] - delta;
+            const bool pulse = next < 0;
+            if (pulse)
+                next += primarySteps;
+            value[axis] = next;
+            return pulse;
+        }
+
         void account(uint8_t axis, int32_t primarySteps) {
             value[axis] += primarySteps;
         }

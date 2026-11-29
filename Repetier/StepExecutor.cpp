@@ -661,14 +661,11 @@ long StepExecutor::performMove(PrintLine* move) {
 
         if (move->isEMove()) {
             HAL::allowInterrupts();
-            bool doESteps = errors.advance(E_AXIS, move->delta[E_AXIS]);
-            if (doESteps) {
-                // Count step as done, we wont need it later.
-                if (forQueue)
-                    errors.account(E_AXIS, queuedPrimarySteps);
-                else
-                    errors.account(E_AXIS, directPrimarySteps);
-            }
+            bool doESteps = forQueue
+                ? errors.advanceQueued(E_AXIS, move->delta[E_AXIS], queuedPrimarySteps)
+                : errors.advance(E_AXIS, move->delta[E_AXIS]);
+            if (doESteps && !forQueue)
+                errors.account(E_AXIS, directPrimarySteps);
 
             // Queue overtravel belongs to the frozen print path. The pressure guard applies to both paths.
             if (Printer::extrusionOutput.blocked() || (forQueue && hasQueuedOvertravel())) {
@@ -712,7 +709,8 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isXMove()) {
-            if (errors.advance(X_AXIS, move->delta[X_AXIS])) {
+            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps)
+                         : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
                 if (canStepXY<X_AXIS, forQueue>(move)) {
@@ -726,7 +724,6 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
 
                 if (forQueue) {
-                    errors.account(X_AXIS, queuedPrimarySteps);
                     Printer::xyMotion.advanceNominal(X_AXIS, dir);
                 } else if (move->isXMove()) {
                     // Endstop handling clears the axis flag when it rejects a direct step and stops the axis.
@@ -737,7 +734,8 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isYMove()) {
-            if (errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
+            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps)
+                         : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
                 if (canStepXY<Y_AXIS, forQueue>(move)) {
@@ -751,7 +749,6 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
 
                 if (forQueue) {
-                    errors.account(Y_AXIS, queuedPrimarySteps);
                     Printer::xyMotion.advanceNominal(Y_AXIS, dir);
                 } else if (move->isYMove()) {
                     errors.account(Y_AXIS, directPrimarySteps);
@@ -761,7 +758,8 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isZMove()) {
-            if (errors.advance(Z_AXIS, move->delta[Z_AXIS])) {
+            if (forQueue ? errors.advanceQueued(Z_AXIS, move->delta[Z_AXIS], queuedPrimarySteps)
+                         : errors.advance(Z_AXIS, move->delta[Z_AXIS])) {
                 const auto path = forQueue
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)
                     : (scan ? ZMotion::Path::Scan :
@@ -773,9 +771,7 @@ long StepExecutor::performMove(PrintLine* move) {
                 if (!continuing)
                     move->setMoveOfAxisFinished(Z_AXIS);
 
-                if (forQueue)
-                    errors.account(Z_AXIS, queuedPrimarySteps);
-                else if (continuing)
+                if (!forQueue && continuing)
                     errors.account(Z_AXIS, directPrimarySteps);
             }
         }
