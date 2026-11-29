@@ -50,6 +50,8 @@ void StepExecutor::setPackingInterval(uint16_t interval) {
     packingInterval_ = bounded;
 }
 uint8_t StepExecutor::stepsPerTimerCall = 1;
+MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
+uint16_t StepExecutor::queuedCadencePeriod = 0;
 
 uint8_t StepExecutor::stepsPerInterrupt() {
     return PrintLine::directMoveActive() || directionOwner == DirectionOwner::Direct
@@ -291,6 +293,7 @@ long StepExecutor::performQueueMove() {
 
         // A new segment owns its first period and starts with one slot.
         // Do not advance its ramp using the previous segment's speed.
+        queuedCadence.reset();
         queuedRate = move->stepProfile.vStart;
         const uint32_t startPeriod = HAL::CPUDivU2(queuedRate ? queuedRate : 1);
         stepIntervalTicks = startPeriod < minimumStepIntervalTicks
@@ -850,6 +853,18 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
         return delay+directAnchor;
     }
+    // Only an actual completed physical prefix may advance a logical
+    // horizon. A zero-progress admission retry returned above without
+    // changing the cursor. Suspension keeps the old rate and cursor.
+    if (forQueue && queuedCadence.armed()) {
+        const bool finished = move->isNoMove() || move->stepsRemaining <= 0;
+        const uint8_t publication = queuedCadence.consume(completed, finished);
+        if (!publication && !finished) {
+            stepsPerTimerCall = queuedCadence.armed();
+            return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
+        }
+        completed = publication;
+    }
     const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;
     const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, previousPeriod);
     // The queued rate and *unscaled* nominal period have the same sole
@@ -933,6 +948,34 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
             interval += upperProduct;
         }
+    }
+
+    // Prepared cadence scheduling begins here. The old path stays the
+    // default until the workload-specific admission table is qualified.
+    // Nominal Z and guarded/direct motion keep the existing policy.
+    if (forQueue && move->stepProfile.cadence.enabled() && !move->isZMove()) {
+        stepsPerTimerCall = 1;
+        if (move->isNoMove() || move->stepsRemaining <= 0) {
+            finishMove(*move, true);
+            return interval >> 1;
+        }
+        // Never narrow a slow period. At slow rates use one physical
+        // slot/publication; the next logical boundary may arm a horizon.
+        if (interval > UINT16_MAX)
+            return interval;
+        uint32_t phaseRemaining = uint32_t(move->stepsRemaining);
+        const auto& clock = stepClocks[FOR_QUEUE];
+        const auto& profile = move->stepProfile;
+        if (clock.steps < profile.accelSteps) {
+            const uint32_t left = profile.accelSteps-clock.steps;
+            if (left < phaseRemaining) phaseRemaining = left;
+        } else if (phaseRemaining > profile.decelSteps) {
+            phaseRemaining -= profile.decelSteps;
+        }
+        queuedCadence.start(profile.cadence, phaseRemaining);
+        queuedCadencePeriod = uint16_t(interval);
+        stepsPerTimerCall = queuedCadence.armed();
+        return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
     }
 
     // Packing keeps the legacy threshold and pulse count. The configured
