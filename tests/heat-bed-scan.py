@@ -12,11 +12,10 @@ def main():
     source = (firmware / "HeatBedScan.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     matrix = (firmware / "BedMatrix.cpp").read_text(encoding="utf-8")
-    start = source.rindex("namespace {", 0, source.index("class HeatBedScan"))
     end = source.index("\nbool heatBedScanRunning(", start)
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
-        (build / "heat-bed-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
+        (build / "heat-bed-scan-firmware.inc").write_text(source[source.index("static void showHeatingCountdown("):end], encoding="utf-8")
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
@@ -44,7 +43,7 @@ def main():
         for scenario in (
             "standard", "pla", "abs", "retry", "cancel", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "save-failed", "busy-admission",
-            "bed-cutoff", "bed-target-rejected", "bed-target-changed",
+            "bed-cutoff", "bed-target-rejected", "bed-target-changed", "countdown",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 

@@ -91,44 +91,29 @@ static short testHeatBedTemperature(void) // Funktion ist speziell für HBS Scan
     return 0;
 } // testHeatBedTemperature
 
-static void addLong(char* string, long value, char digits) {
-    uint8_t dig = 0;
-    uint8_t neg = 0;
-    uint8_t col = strlen(string);
-    char buf[13]; // Assumes 8-bit chars plus zero byte.
-    char* str = &buf[12];
-
-    if (value < 0) {
-        neg = 1;
-        value = -value;
-        dig++;
-    }
-
-    buf[12] = 0;
-    do {
-        unsigned long m = value;
-        value /= 10;
-        char c = m - 10 * value;
-        *--str = c + '0';
-        dig++;
-    } while (value);
-
-    if (neg)
-        string[col++] = '-';
-
-    if (digits <= 11) {
-        while (dig < digits) {
-            *--str = ' ';
-            dig++;
-        }
-    }
-
-    while (*str) {
-        string[col++] = *str;
-        str++;
-    }
-    string[col] = 0;
-} // addLong
+// The only caller prints a 1..600 second countdown. No general
+// string concatenation, signed decimal conversion, or reverse buffer.
+static void showHeatingCountdown(uint16_t seconds) {
+    static_assert(preciseBedScanWarmupSeconds <= 999 && preciseBedScanCalibrationSeconds <= 999,
+                  "Heating countdown has three decimal columns");
+    constexpr uint8_t prefixLength = sizeof(UI_TEXT_HEATING) - 1;
+    char status[prefixLength + 7];
+    const char* prefix = PSTR(UI_TEXT_HEATING);
+    for (uint8_t i = 0; i < prefixLength; ++i)
+        status[i] = pgm_read_byte(prefix + i);
+    char* out = status + prefixLength;
+    uint8_t hundreds = 0, tens = 0;
+    while (seconds >= 100) { seconds -= 100; ++hundreds; }
+    while (seconds >= 10) { seconds -= 10; ++tens; }
+    *out++ = hundreds ? '0' + hundreds : ' ';
+    *out++ = hundreds || tens ? '0' + tens : ' ';
+    *out++ = '0' + seconds;
+    *out++ = '[';
+    *out++ = 's';
+    *out++ = ']';
+    *out = 0;
+    UI_STATUS_UPD_RAM(status);
+}
 
 namespace {
 
@@ -480,11 +465,7 @@ void HeatBedScan::warmupAndHome() {
 
         uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
         if (uRemainingSeconds < preciseBedScanWarmupSeconds) {
-            char szStatus[32];
-            strcpy_P(szStatus, PSTR(UI_TEXT_HEATING));
-            addLong(szStatus, preciseBedScanWarmupSeconds - uRemainingSeconds, 3);
-            strcat_P(szStatus, PSTR("[s]"));
-            UI_STATUS_UPD_RAM(szStatus);
+            showHeatingCountdown(uint16_t(preciseBedScanWarmupSeconds - uRemainingSeconds));
             return;
         }
     }
@@ -830,11 +811,7 @@ void HeatBedScan::stabilizeCalibrationTemperature() {
 
         uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
         if (uRemainingSeconds < preciseBedScanCalibrationSeconds) {
-            char szStatus[32];
-            strcpy_P(szStatus, PSTR(UI_TEXT_HEATING));
-            addLong(szStatus, preciseBedScanCalibrationSeconds - uRemainingSeconds, 3);
-            strcat_P(szStatus, PSTR("[s]"));
-            UI_STATUS_UPD_RAM(szStatus);
+            showHeatingCountdown(uint16_t(preciseBedScanCalibrationSeconds - uRemainingSeconds));
             return;
         }
     }
