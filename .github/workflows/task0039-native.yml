@@ -49,16 +49,32 @@ jobs:
           sudo apt-get install -y libsimavr-dev libelf-dev
           python3 tools/task0039-math-candidates.py --out "$RUNNER_TEMP/native-evidence/math-research" \
             --compiler "$RUNNER_TEMP/avr-toolchain/bin/avr-g++"
-      - name: Verify CMake entry for all boards and build RF2000v2
+      - name: Verify actual CMake recovery build for every board
         run: |
+          mkdir -p "$RUNNER_TEMP/native-evidence/cmake-reports"
           for board in RF1000 RF2000 RF2000v2 RF2000_X44; do
+            target="${board//_/-}"
             cmake -S Repetier -B "$RUNNER_TEMP/cmake-$board" \
               "-D$board=ON" "-DAVR_BIN_DIR=$RUNNER_TEMP/avr-toolchain/bin" \
               "-DRFX_BOOTLOADER_HEX=$RUNNER_TEMP/bootloader.hex"
+            cmake --build "$RUNNER_TEMP/cmake-$board"
+            cmp "$RUNNER_TEMP/cmake-$board/Repetier.hex" \
+                "$RUNNER_TEMP/cmake-$board/native-evidence/$target/build/Repetier.ino.hex"
+            cmp "$RUNNER_TEMP/cmake-$board/Repetier.hex" \
+                "$RUNNER_TEMP/native-evidence/$target/build/Repetier.ino.hex"
+            cp "$RUNNER_TEMP/cmake-$board/native-evidence/summary.json" \
+                "$RUNNER_TEMP/native-evidence/cmake-reports/$target.json"
           done
-          cmake --build "$RUNNER_TEMP/cmake-RF2000v2"
-          cmp "$RUNNER_TEMP/cmake-RF2000v2/Repetier.hex" \
-              "$RUNNER_TEMP/cmake-RF2000v2/native-evidence/RF2000v2/build/Repetier.ino.hex"
+          for invalid in none multiple; do
+            flags=()
+            if [ "$invalid" = multiple ]; then flags=(-DRF1000=ON -DRF2000=ON); fi
+            if cmake -S Repetier -B "$RUNNER_TEMP/cmake-invalid-$invalid" "${flags[@]}" \
+              "-DAVR_BIN_DIR=$RUNNER_TEMP/avr-toolchain/bin" \
+              "-DRFX_BOOTLOADER_HEX=$RUNNER_TEMP/bootloader.hex"; then
+              echo "Invalid board selection accepted" >&2
+              exit 1
+            fi
+          done
       - name: Compare exact canonical and native linked images
         env:
           GH_TOKEN: ${{ github.token }}
