@@ -283,9 +283,10 @@ void ZOffsetScan::positionProbe() {
     float xScanPosition = BedMatrix::entry(point.x, 0);
     float yScanPosition = BedMatrix::entry(0, point.y);
 
-    constexpr long scanPositionJitterMm = 3;
-    xScanPosition += scanRandomRange(-scanPositionJitterMm, scanPositionJitterMm);
-    yScanPosition += scanRandomRange(-scanPositionJitterMm, scanPositionJitterMm);
+    constexpr int16_t scanPositionJitterMm = 3;
+    const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
+    xScanPosition += ScanPointSpread::inRange(spread.x, -scanPositionJitterMm, scanPositionJitterMm);
+    yScanPosition += ScanPointSpread::inRange(spread.y, -scanPositionJitterMm, scanPositionJitterMm);
 
     Printer::queueRelativeMMCoordinates(xScanPosition, yScanPosition, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
     phase_ = Phase::ArmPressureRetries;
@@ -503,13 +504,14 @@ void configureZOffsetScan(GCode* pCommand) {
     if (bedMatrixAvailable()) {
         if (!pCommand->hasR()) { // Normaler ZOS, kein Auto-Matrix-Leveling.
             auto settings = zOffsetScan.settings();
+            const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (pCommand->hasX()) {
                 // test and take over the specified value
                 unsigned char nTempUC = (unsigned char)pCommand->X;
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)scanRandomRange((heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
 
                 // Wenn die Startposition nicht 0 ist, wird eine Dummy-Matrix-Linie ergänzt. Mit der sollten wir nicht arbeiten.
                 if (nTempUC < 1 + ((heatBedScanXStartMm == 0) ? 0 : 1))
@@ -528,7 +530,7 @@ void configureZOffsetScan(GCode* pCommand) {
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)scanRandomRange((heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
 
                 if (nTempUC < 1 + ((heatBedScanYStartMm == 0) ? 0 : 1))
                     nTempUC = 1 + ((heatBedScanYStartMm == 0) ? 0 : 1);

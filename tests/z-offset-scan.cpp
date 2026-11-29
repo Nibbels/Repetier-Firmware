@@ -1,4 +1,5 @@
 #include "ScanSettings.h"
+#include "ScanRandom.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -63,6 +64,7 @@ ScanAbort abortedWith = ScanAbort::None;
 bool matrixAvailable = true;
 void (*onHome)() = nullptr;
 std::vector<std::pair<float, float>> probePoints;
+std::vector<uint32_t> probeTimes;
 
 bool injectPauseAtAdmission = false;
 struct InterruptProtectedBlock { InterruptProtectedBlock(); };
@@ -105,6 +107,7 @@ void homeAxis(bool x, bool y, bool z) {
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, bool endstop) {
     assert(wait && endstop && !e && !z);
     probePoints.emplace_back(x, y);
+    probeTimes.push_back(HAL::now);
     return true;
 }
 void disableAllSteppersNow() { ++shutdowns; }
@@ -163,10 +166,6 @@ uint16_t readWord(int address, unsigned int offset) {
     return 9;
 }
 }
-long scanRandomRange(long min, long max) {
-    assert(min == -3 && max == 3);
-    return 0;
-}
 bool moveZ(long steps) {
     if (steps < 0 && !returningToZero) {
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
@@ -199,7 +198,10 @@ int16_t probeDigits() {
 long getZMatrixDepth_CurrentXY() {
     assert(!probePoints.empty());
     const auto point = probePoints.back();
-    return g_ZCompensationMatrix[int(point.first / 10)][int(point.second / 10)];
+    // This fixture has a flat matrix sampled every 10 mm. The probe
+    // is within 3 mm of its intended node; nearest-node lookup models
+    // that constant plane without accidentally indexing dummy row zero.
+    return g_ZCompensationMatrix[std::lround(point.first / 10)][std::lround(point.second / 10)];
 }
 void determineCompensationOffsetZ() { ++corrected; }
 void outputCompensationMatrix(int mode) { assert(mode == 1); }
@@ -333,7 +335,18 @@ int main(int argc, char** argv) {
             ? std::vector<std::pair<float, float>>{{40, 40}, {20, 20}, {80, 80}, {40, 30}, {20, 80}, {80, 20}, {40, 50}}
             : tinyMatrix ? std::vector<std::pair<float, float>>{{10, 10}}
                          : std::vector<std::pair<float, float>>{{30, 40}};
-        assert(probePoints == expected);
+        assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
+        for (unsigned i = 0; i < expected.size(); ++i) {
+            // Independent clock bit reference, not the implementation helper.
+            unsigned x = 0, y = 0;
+            const uint32_t time = probeTimes[i];
+            for (unsigned bit = 0; bit < 8; ++bit) {
+                x |= (((time >> (2*bit)) ^ (time >> (2*bit+16))) & 1u) << bit;
+                y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
+            }
+            assert(probePoints[i].first == expected[i].first + int(x*6/256)-3);
+            assert(probePoints[i].second == expected[i].second + int(y*6/256)-3);
+        }
     }
     std::printf("Z-offset scan replay passed (%s)\n", argv[1]);
 }

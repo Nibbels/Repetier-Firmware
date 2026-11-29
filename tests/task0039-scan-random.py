@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check scan range semantics and exactly one libc draw per nonempty range."""
+"""Exhaustive scan-specific clock-bit mapping, coverage and bounded ranges."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,26 +8,68 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = r"""
 #include <cassert>
-#include <cstdlib>
+#include <cstdint>
+#include <cstdio>
+#include <initializer_list>
 #include "ScanRandom.h"
 
 int main() {
-    const long bounds[][2] = {{-3, 3}, {1, 21}, {2, 22}, {2, 2}, {7, 1}, {-5, -4}};
-    long expected[600];
-    srandom(1);
-    for (unsigned i=0; i<600; ++i) {
-        const long first = bounds[i%6][0], end = bounds[i%6][1];
-        expected[i] = end <= first ? first : first + random() % (end-first);
+    // Independent bit-by-bit reference, including high-word folding.
+    const uint16_t highWords[] = {0, 1, 0x5555, 0xaaaa, 0xffff, 0x1234};
+    for (uint16_t hi : highWords) {
+        unsigned counts[6][6] = {};
+        bool seen[256][256] = {};
+        for (uint32_t lo = 0; lo < 65536; ++lo) {
+            const uint32_t time = (uint32_t(hi) << 16) | lo;
+            const auto sample = ScanPointSpread::fromMillis(time);
+            unsigned x = 0, y = 0;
+            for (unsigned i = 0; i < 8; ++i) {
+                x |= (((time >> (2*i)) ^ (time >> (2*i+16))) & 1u) << i;
+                y |= (((time >> (2*i+1)) ^ (time >> (2*i+17))) & 1u) << i;
+            }
+            assert(sample.x == x && sample.y == y);
+            assert(!seen[x][y]);
+            seen[x][y] = true;
+            const int a = ScanPointSpread::inRange(sample.x, -3, 3);
+            const int b = ScanPointSpread::inRange(sample.y, -3, 3);
+            assert(a >= -3 && a < 3 && b >= -3 && b < 3);
+            ++counts[a+3][b+3];
+        }
+        // Every one of the 36 pairs is reachable and each axis bin has
+        // either 42 or 43 of the 256 possible byte inputs.
+        for (auto& row : counts)
+            for (unsigned n : row)
+                assert(n >= 42u*42u && n <= 43u*43u);
     }
-    const long next = random();
-    srandom(1);
-    for (unsigned i=0; i<600; ++i)
-        assert(scanRandomRange(bounds[i%6][0], bounds[i%6][1]) == expected[i]);
-    assert(random() == next);
+    // Every possible matrix maxIndex byte, both historical minimums,
+    // and all source samples. Empty ranges retain the old first value.
+    for (int first : {1, 2}) {
+        for (int end = 0; end < 256; ++end) {
+            unsigned counts[256] = {};
+            for (unsigned b = 0; b < 256; ++b) {
+                int value = ScanPointSpread::inRange(b, first, end);
+                if (end <= first) assert(value == first);
+                else {
+                    assert(value >= first && value < end);
+                    assert(value == first + int((b * (end-first)) / 256));
+                    ++counts[value];
+                }
+            }
+            for (int v = first; v < end; ++v) {
+                const unsigned span = end-first;
+                assert(counts[v] >= 256/span && counts[v] <= (256+span-1)/span);
+            }
+        }
+    }
+    // Exact rollover behavior is deterministic, not a random guarantee.
+    auto last = ScanPointSpread::fromMillis(UINT32_MAX);
+    auto zero = ScanPointSpread::fromMillis(0);
+    assert(last.x == zero.x && last.y == zero.y);
+    std::puts("Scan point spreading: 393216 clock samples, all 36 pairs, all matrix ranges PASS");
 }
 """
 
-with TemporaryDirectory(prefix="rfx-scan-random-") as directory:
+with TemporaryDirectory(prefix="rfx-scan-spread-") as directory:
     src = Path(directory) / "test.cpp"
     exe = Path(directory) / "test"
     src.write_text(PROGRAM)
