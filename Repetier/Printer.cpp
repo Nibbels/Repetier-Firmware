@@ -18,6 +18,7 @@
 // Machine setup, axis calibration and foreground motion admission; see MotionPlanner and StepExecutor for planning and execution.
 
 #include "Repetier.h"
+#include "MotionNumericDomain.h"
 #include "GCodeInput.h"
 #include "TwiTransfer.h"
 #include "CaseFan.h"
@@ -236,12 +237,10 @@ inline bool isExtrusionAllowed(float e) {
 * Set the printers feedrate according to active unit settings
 */
 void Printer::setFeedrate(float feedrate) {
-    if (!(feedrate > 0) || !isfinite(feedrate))
-        return;
-
-    const float scaled = feedrate * (float)Printer::feedrateMultiply * 0.00016666666f;
-    if (scaled > 0 && isfinite(scaled))
-        Printer::feedrate = scaled;
+    float next;
+    if (feedrate > 0 && MotionNumericDomain::scaleFeedrate(
+            feedrate, Printer::feedrateMultiply, Printer::feedrate, next))
+        Printer::feedrate = next;
 }
 
 // Host and typed internal moves share the same modal coordinate and
@@ -278,14 +277,15 @@ static bool publishGCodeMove(bool isXYZMove, bool isEMove, bool internal) {
 
 // Convert G-code positions to millimetres in the planner's coordinate frame.
 bool Printer::queueGCodeCoordinates(GCode* com) {
+    float proposedFeedrate = Printer::feedrate;
     // Binary G-code can contain every IEEE-754 value. Validate the entire
     // raw command before changing any modal coordinate or feedrate.
     if ((com->hasX() && !isfinite(com->X)) ||
         (com->hasY() && !isfinite(com->Y)) ||
         (com->hasZ() && !isfinite(com->Z)) ||
         (com->hasE() && !isfinite(com->E)) ||
-        (com->hasF() && (!isfinite(com->F) || (com->F > 0 &&
-            !isfinite(com->F * (float)feedrateMultiply * 0.00016666666f))))) {
+        (com->hasF() && !MotionNumericDomain::scaleFeedrate(
+             com->F, feedrateMultiply, Printer::feedrate, proposedFeedrate))) {
         Com::printErrorFLN(PSTR("G0/1: invalid motion value"));
         return false;
     }
@@ -322,13 +322,15 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         moveTarget.setMachineMM(Z_AXIS, z.mm, z.remainder);
     if (isEMove && (!gcodeModes.relativeE() || com->E != 0.0f))
         moveTarget.setMachineMM(E_AXIS, e.mm, e.remainder);
-    if (com->hasF())
-        Printer::setFeedrate(com->F);
+    if (com->hasF() && com->F > 0)
+        Printer::feedrate = proposedFeedrate;
     return publishGCodeMove(isXYZMove, isEMove, com->internalCommand);
 } // queueGCodeCoordinates
 
 bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    if (axis > E_AXIS || !isfinite(value) || !isfinite(feedrateMmMin))
+    float proposedFeedrate;
+    if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
+            feedrateMmMin, feedrateMultiply, Printer::feedrate, proposedFeedrate))
         return false;
     const bool xyz = axis != E_AXIS;
     if (!xyz && !gcodeExtrusionCalibrated())
@@ -344,7 +346,8 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
     } else
         e = applyGCodeExtrusion(value);
     // Zero means retain the modal feedrate, just like omitted F.
-    Printer::setFeedrate(feedrateMmMin);
+    if (feedrateMmMin > 0)
+        Printer::feedrate = proposedFeedrate;
     return publishGCodeMove(xyz, e, true);
 }
 

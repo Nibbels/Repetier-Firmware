@@ -15,6 +15,7 @@ using std::isfinite;
 #include <initializer_list>
 #include <cstdint>
 #include "MoveTarget.h"
+#include "MotionNumericDomain.h"
 #include "GCodeModes.h"
 #define EXTRUDE_MAXLENGTH 100
 #define PSTR(x) x
