@@ -358,15 +358,13 @@ void setSenseOffsetParameters(GCode* pCommand) {
         if (pCommand->S > 0 && pCommand->S <= 300) {
             const int16_t maxMicrometers = pCommand->S;
             controller.setMaxMicrometers(maxMicrometers);
-            Com::printFLN(PSTR("M3909: SensiblePressure max. [S]Offset changed to "), maxMicrometers);
+            Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
             maximum = maxMicrometers;
             saveMaximum = true;
             if (stored.maxMicrometers != maximum)
                 Com::printFLN(PSTR("M3909: S change"));
         } else {
-            Com::printFLN(PSTR("M3909: ERROR::>0.3mm=S300 - This function is ment to compensate minimal amounts of too close distance."));
-            Com::printFLN(PSTR("M3909: INFO::If you have to auto-compensate your offset to high, clean your nozzle, rise your temp, lower your speed."));
-            Com::printFLN(PSTR("M3909: INFO::This function should lower the chance of an accidential emergency block on the first layer. It cannot help you to avoid calibration!"));
+            Com::printFLN(PSTR("M3909: ERROR S outside 1..300 um; calibrate first."));
             error = true;
         }
     }
@@ -378,12 +376,11 @@ void setSenseOffsetParameters(GCode* pCommand) {
     // Statusausgabe per M3909
     const auto limits = controller.limits();
     if (limits.thresholdDigits) {
-        Com::printF(PSTR("M3909: INFO SensiblePressure active. [P]PressureDigit = +-"), limits.thresholdDigits);
-        Com::printFLN(PSTR(" [digits] (Standard: use `standard print digits` +20%)"));
-        Com::printF(PSTR("M3909: INFO SensiblePressures [S]max. offset is "), limits.maxMicrometers);
-        Com::printFLN(PSTR(" [um] (Standard: 180um, Max: 300um)"));
+        Com::printF(PSTR("M3909 P:+-"), limits.thresholdDigits);
+        Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
+        Com::printFLN(PSTR(" um"));
     } else {
-        Com::printFLN(PSTR("M3909: INFO SensiblePressure is currently disabled."));
+        Com::printFLN(PSTR("M3909: SenseOffset disabled"));
     }
 
     if (!error)
