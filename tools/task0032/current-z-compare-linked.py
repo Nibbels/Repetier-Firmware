@@ -23,7 +23,7 @@ def expected(delta, total):
 
 
 def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False,
-          packing_override=None, distribution_expected=False, batch_limit=1, profile="cruise", prepared_cadence=None):
+          packing_override=None, distribution_expected=False, batch_limit=1, profile="cruise", prepared_cadence=None, dynamic_scale=False):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
         rate=rate, n=pack, phase="accel" if profile=="ramp" else "cruise", advance=advance,
@@ -66,6 +66,10 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         c.put(move+96+o,physical)
         c.put(move+97+o,groups)
         c.symput("StepExecutor::queuedCadence",0,4)
+    if dynamic_scale:
+        assert prepared_cadence and max(delta[:2])==remaining
+        assert img.sizes["StepExecutor::queuedCadenceScale"]==2
+    scale_closes=0
     initial_clock_steps=c.symget("StepExecutor::stepClocks",4,14)
     cadence_costs={}
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
@@ -103,6 +107,10 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         requested=c.symget("StepExecutor::stepsPerTimerCall")
         split_before=(c.symget("StepExecutor::distributedRemaining") if distribution_expected else 0)
         cursor_before=c.symget("StepExecutor::queuedCadence",4) if prepared_cadence else None
+        if dynamic_scale:
+            scale=(0,1536,768,1024)[(calls//3)%4]
+            c.symput("Printer::digitCompensation",scale,2,img.sizes["Printer::digitCompensation"]-2)
+            armed_scale=c.symget("StepExecutor::queuedCadenceScale",2)
         clock_before=c.symget("StepExecutor::stepClocks",4,14)
         rate_before=c.symget("StepExecutor::queuedRate",2)
         top=c.get(0x88,2)
@@ -146,6 +154,18 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             assert not completed or published or pending
             if nominal_wait or not completed:
                 assert cursor_before==cursor_after
+            if dynamic_scale:
+                prior_small, prior_nsmall, prior_nlarge, prior_pending=cursor_before.to_bytes(4,"little")
+                if completed and prior_small and scale!=armed_scale:
+                    assert published==prior_pending+completed, (img.board,name,"scale prefix",published,prior_pending,completed)
+                    if completed==requested and prior_nsmall+prior_nlarge>1 and after["remaining"]>0:
+                        scale_closes+=1
+                if completed and published and (small_left or large_left):
+                    assert c.symget("StepExecutor::queuedCadenceScale",2)==scale
+                    expected_period=after["base_interval"] if not scale else (after["base_interval"]*scale)>>10
+                    assert c.symget("StepExecutor::queuedCadencePeriod",2)==expected_period
+                if not completed:
+                    assert c.symget("StepExecutor::queuedCadenceScale",2)==armed_scale
             if completed and not nominal_wait:
                 kind="publication" if published else "regular"
                 k=f"{kind}:{requested}"
@@ -282,6 +302,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         advanceArrival=ordered_budget(advance_publications,carry_pending) if advance else None,
         armed_gap_mean_abs_error=(sum(abs(g-p) for g,p in zip(primary_gaps,armed_periods[1:]))/len(primary_gaps) if primary_gaps else None),
         preparedCadence=prepared_cadence, cadenceCostSamples=cadence_costs,
+        dynamicScale=dynamic_scale, scalePrefixCloses=scale_closes,
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
@@ -340,6 +361,13 @@ def main():
                             (5000,15238),(False,True),("cruise","ramp"),((1,1),(1,4),(2,2),(3,2),(4,2))):
                         rows.append(chain(mod,el,img,name,delta,rate,1,negative,ratio,correction,
                             advance,True,True,profile=profile,prepared_cadence=plan))
+                for name,delta,ratio,correction,advance in (
+                    ("scale-X",(100,0,0,0),0,0,False),
+                    ("scale-XYE-CMP-ECMP-Advance",(100,61,0,23),0.25,4,True)):
+                    for negative,profile,plan in itertools.product((False,True),("cruise","ramp"),((1,4),(2,2),(4,2))):
+                        rows.append(chain(mod,el,img,name,delta,15238,1,negative,ratio,correction,
+                            advance,True,True,profile=profile,prepared_cadence=plan,dynamic_scale=True))
+                assert sum(row["scalePrefixCloses"] for row in rows if row["dynamicScale"])>0
             result["boards"][board]=rows
             print(board,len(rows),"chained profiles",sum(r["calls"] for r in rows),"vectors",
                   sum(r["truncated_packs"] for r in rows),"truncated packs",

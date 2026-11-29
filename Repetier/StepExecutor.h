@@ -98,6 +98,7 @@ private:
     // motion and CMP-only compares never consume this cursor.
     static MotionAdmission::CadenceCursor queuedCadence;
     static uint16_t queuedCadencePeriod;
+    static uint16_t queuedCadenceScale;
     static volatile int32_t queuedPrimarySteps;
     static int32_t directPrimarySteps;
     static volatile float nominalFeedrate_;
@@ -116,6 +117,7 @@ private:
     template<uint8_t forQueue>
     static long __attribute__((noinline)) performMove(PrintLine* move);
     static long __attribute__((noinline)) armQueuedCadence(PrintLine* move, uint32_t interval);
+    static uint8_t __attribute__((noinline)) consumeQueuedCadence(const PrintLine& move, uint8_t actual, bool finished);
     static void finishMove(PrintLine& move, bool queued);
 };
 

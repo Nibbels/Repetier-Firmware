@@ -33,7 +33,8 @@ def main():
             assert not matches
     for symbol, pattern in (
             ("queuedCadence", r"^MotionAdmission::CadenceCursor StepExecutor::queuedCadence[^;]*;"),
-            ("queuedCadencePeriod", r"^uint16_t StepExecutor::queuedCadencePeriod[^;]*;")):
+            ("queuedCadencePeriod", r"^uint16_t StepExecutor::queuedCadencePeriod[^;]*;"),
+            ("queuedCadenceScale", r"^uint16_t StepExecutor::queuedCadenceScale[^;]*;")):
         matches=re.findall(pattern,e,re.M)
         if symbol in (candidate/'StepExecutor.h').read_text():
             assert len(matches)==1,(symbol,matches)

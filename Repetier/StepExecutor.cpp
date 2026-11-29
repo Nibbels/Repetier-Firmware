@@ -52,6 +52,7 @@ void StepExecutor::setPackingInterval(uint16_t interval) {
 uint8_t StepExecutor::stepsPerTimerCall = 1;
 MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod = 0;
+uint16_t StepExecutor::queuedCadenceScale = 0;
 
 uint8_t StepExecutor::stepsPerInterrupt() {
     return PrintLine::directMoveActive() || directionOwner == DirectionOwner::Direct
@@ -572,6 +573,15 @@ inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
     }
 }
 
+// The interval scale has a sole foreground publisher. No nested IRQ
+// changes it while Timer1 is executing. A resumed queued group completes
+// under its armed period, then closes the actual prefix if the live scale
+// has changed. Direct and CMP-only paths do not consume the cursor.
+uint8_t StepExecutor::consumeQueuedCadence(const PrintLine& move, uint8_t actual, bool finished) {
+    const uint16_t scale = move.primaryAxis <= Y_AXIS ? Printer::digitCompensation.intervalScale() : 0;
+    return queuedCadence.consume(actual, finished || scale != queuedCadenceScale);
+}
+
 // Cold horizon preparation only: keep its wide arithmetic out of the pulse loop.
 long StepExecutor::armQueuedCadence(PrintLine* move, uint32_t interval) {
     stepsPerTimerCall = 1;
@@ -594,6 +604,7 @@ long StepExecutor::armQueuedCadence(PrintLine* move, uint32_t interval) {
     }
     queuedCadence.start(profile.cadence, phaseRemaining);
     queuedCadencePeriod = uint16_t(interval);
+    queuedCadenceScale = move->primaryAxis <= Y_AXIS ? Printer::digitCompensation.intervalScale() : 0;
     stepsPerTimerCall = queuedCadence.armed();
     return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
 }
@@ -884,7 +895,7 @@ long StepExecutor::performMove(PrintLine* move) {
     // changing the cursor. Suspension keeps the old rate and cursor.
     if (forQueue && queuedCadence.active()) {
         const bool finished = move->isNoMove() || move->stepsRemaining <= 0;
-        const uint8_t publication = queuedCadence.consume(completed, finished);
+        const uint8_t publication = consumeQueuedCadence(*move, completed, finished);
         if (!publication && !finished) {
             stepsPerTimerCall = queuedCadence.armed();
             return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
