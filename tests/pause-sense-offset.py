@@ -82,14 +82,18 @@ def main():
         + section(ui_actions, "case UI_ACTION_RF_EXTRUDER_OUTPUT:", "case UI_ACTION_RF_PAUSE:")
         + "} }",
         "void trackPlannedLayer(PrintLine* p) {\n"
-        + section(move_planner, "    if (!Printer::startLine.active())", "\n    p->setSegmentGeometry(")
+        + section(move_planner, "    if (!Printer::startLine.active())", "\n    MotionPlanner::updateLookahead")
         + "}",
-        "int32_t planExtrusionMove() {\nint32_t steps;\n"
-        + section(move_planner, "            const float targetE =", "\n        } else {")
-        + "\nreturn steps;\n}",
-        "int32_t planCartesianAxis(uint8_t axis) {\nint32_t steps;\n"
-        + section(move_planner, "            const int32_t targetSteps = Printer::prepareDestinationSteps(axis);", "\n        }")
-        + "\nreturn steps;\n}",
+        "int32_t planExtrusionMove() {\nExtrusionPlanner::Prepared extrusion;\n"
+        + section(move_planner, "            const float targetE =", "\n            steps = extrusion.steps;")
+          .replace("draft.", "Printer::moveTarget.")
+          .replace("return QueueMoveResult::Rejected;", "assert(false);")
+        + "\nPrinter::extrusionPlanner.commitPrepared(extrusion);return extrusion.steps;\n}",
+        "int32_t planCartesianAxis(uint8_t axis) {\nint32_t targetSteps[3];int32_t steps;\n"
+        + section(move_planner, "            if (!Printer::prepareDestinationSteps(axis,draft,correction,targetSteps[axis])", "\n        }")
+          .replace("axis,draft,correction,", "axis,Printer::moveTarget,Printer::wobbleCorrection,")
+          .replace("return QueueMoveResult::Rejected;", "assert(false);")
+        + "\nPrinter::cartesianPlanner.setAxisSteps(axis,targetSteps[axis]);return steps;\n}",
         section(move_planner, "void PrintLine::setAxisSteps(", "\n/** \\brief Put a move"),
         section(move_queue, "class MoveQueue {", "\ninline const MoveQueue& PrintLine::queuedMoves"),
         "MoveQueue PrintLine::queue;",

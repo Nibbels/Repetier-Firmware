@@ -287,124 +287,108 @@ static bool gcodeExtrusionCalibrated() {
     return true;
 }
 
-static bool applyGCodeExtrusion(float e) {
-    if (!isExtrusionAllowed(e))
-        return false;
-    const bool relative = Printer::gcodeModes.relativeE();
-    const auto target = relative ? Printer::moveTarget.previewRelative(E_AXIS, e)
-                                 : MoveTarget::Coordinate{e, 0.0f};
-    if (!isfinite(target.mm) || !isfinite(target.remainder))
-        return false;
-    if (!relative || e != 0.0f)
-        Printer::moveTarget.setMachineMM(E_AXIS, target.mm, target.remainder);
+static bool stageModalCoordinate(MoveTarget& draft, uint8_t axis, float value, bool relative) {
+    // Absolute E does not use a work offset; relative XYZ/E use the same
+    // compensated TwoSum and retain a zero increment's exact state.
+    const auto target = axis == E_AXIS
+        ? (relative ? draft.previewRelative(axis,value) : MoveTarget::Coordinate{value,0.0f})
+        : draft.previewGCodeMM(axis,value,relative);
+    if (!isfinite(target.mm) || !isfinite(target.remainder)) return false;
+    if (!relative || value != 0.0f)
+        draft.setMachineMM(axis,target.mm,target.remainder);
     return true;
 }
 
-static bool publishGCodeMove(bool isXYZMove, bool isEMove, bool internal) {
-    if (!isXYZMove && !isEMove)
-        return false;
-    const bool published = PrintLine::prepareQueueMove(false, true, Printer::requestedFeedrate(), isXYZMove);
-    if (published && !internal)
+static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
+                                       bool isEMove, bool internal, float feedrate) {
+    if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
+    const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove);
+    if (result == QueueMoveResult::Published && !internal)
         Printer::printJob.admitPrintMotion();
-    return published;
+    return result;
 }
 
-// Convert G-code positions to millimetres in the planner's coordinate frame.
+// Convert G-code positions in a draft. A full invalid numeric transaction
+// cannot change the retained target, modal feedrate or the queue.
 bool Printer::queueGCodeCoordinates(GCode* com) {
     float proposedFeedrate = Printer::feedrate;
-    // Binary G-code can contain every IEEE-754 value. Validate the entire
-    // raw command before changing any modal coordinate or feedrate.
     if ((com->hasX() && !isfinite(com->X)) ||
         (com->hasY() && !isfinite(com->Y)) ||
         (com->hasZ() && !isfinite(com->Z)) ||
         (com->hasE() && !isfinite(com->E)) ||
         (com->hasF() && !MotionNumericDomain::scaleFeedrate(
-             com->F, feedrateMultiply, Printer::feedrate, proposedFeedrate))) {
+             com->F,feedrateMultiply,Printer::feedrate,proposedFeedrate))) {
         Com::printErrorFLN(PSTR("G0/1: invalid motion value"));
         return false;
     }
-    if (com->hasE() && !gcodeExtrusionCalibrated())
+    if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
+    const bool xyz = !com->hasNoXYZ();
+    if (!xyz && !(com->hasE() && isExtrusionAllowed(com->E))) {
+        if (com->hasF() && com->F>0) Printer::feedrate=proposedFeedrate;
         return false;
-    const bool isXYZMove = !com->hasNoXYZ();
+    }
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    // The waiting foreground pump may have changed modal/calibration
+    // state. Take the draft and final validation only after it returns.
+    if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
+    if (!MotionNumericDomain::scaleFeedrate(com->hasF()?com->F:0.0f,
+                           feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
+    MoveTarget draft=moveTarget;
+    const bool e = com->hasE() && isExtrusionAllowed(com->E);
     const bool relative = gcodeModes.relativeXYZ();
-    // Prepare all transformed modal coordinates without touching the
-    // retained target. Absolute offsets and compensated relative sums
-    // can overflow even when every supplied wire value is finite.
-    const auto x = com->hasX() ? moveTarget.previewGCodeMM(X_AXIS, com->X, relative)
-                              : MoveTarget::Coordinate{moveTarget.machineMM(X_AXIS), moveTarget.remainderMM(X_AXIS)};
-    const auto y = com->hasY() ? moveTarget.previewGCodeMM(Y_AXIS, com->Y, relative)
-                              : MoveTarget::Coordinate{moveTarget.machineMM(Y_AXIS), moveTarget.remainderMM(Y_AXIS)};
-    const auto z = com->hasZ() ? moveTarget.previewGCodeMM(Z_AXIS, com->Z, relative)
-                              : MoveTarget::Coordinate{moveTarget.machineMM(Z_AXIS), moveTarget.remainderMM(Z_AXIS)};
-    const bool isEMove = com->hasE() && isExtrusionAllowed(com->E);
-    const auto e = isEMove ? (gcodeModes.relativeE()
-                        ? moveTarget.previewRelative(E_AXIS, com->E)
-                        : MoveTarget::Coordinate{com->E, 0.0f})
-                         : MoveTarget::Coordinate{moveTarget.machineMM(E_AXIS), moveTarget.remainderMM(E_AXIS)};
-    if (!isfinite(x.mm) || !isfinite(x.remainder) ||
-        !isfinite(y.mm) || !isfinite(y.remainder) ||
-        !isfinite(z.mm) || !isfinite(z.remainder) ||
-        !isfinite(e.mm) || !isfinite(e.remainder)) {
+    if ((com->hasX() && !stageModalCoordinate(draft,X_AXIS,com->X,relative)) ||
+        (com->hasY() && !stageModalCoordinate(draft,Y_AXIS,com->Y,relative)) ||
+        (com->hasZ() && !stageModalCoordinate(draft,Z_AXIS,com->Z,relative)) ||
+        (e && !stageModalCoordinate(draft,E_AXIS,com->E,gcodeModes.relativeE()))) {
         Com::printErrorFLN(PSTR("G0/1: invalid transformed position"));
         return false;
     }
-    if (com->hasX() && (!relative || com->X != 0.0f))
-        moveTarget.setMachineMM(X_AXIS, x.mm, x.remainder);
-    if (com->hasY() && (!relative || com->Y != 0.0f))
-        moveTarget.setMachineMM(Y_AXIS, y.mm, y.remainder);
-    if (com->hasZ() && (!relative || com->Z != 0.0f))
-        moveTarget.setMachineMM(Z_AXIS, z.mm, z.remainder);
-    if (isEMove && (!gcodeModes.relativeE() || com->E != 0.0f))
-        moveTarget.setMachineMM(E_AXIS, e.mm, e.remainder);
-    if (com->hasF() && com->F > 0)
-        Printer::feedrate = proposedFeedrate;
-    return publishGCodeMove(isXYZMove, isEMove, com->internalCommand);
+    const auto result = publishGCodeMove(draft,xyz,e,com->internalCommand,proposedFeedrate);
+    if (result == QueueMoveResult::Rejected) {
+        Com::printErrorFLN(PSTR("G0/1: invalid prepared motion"));
+        return false;
+    }
+    Printer::feedrate=proposedFeedrate;
+    return result == QueueMoveResult::Published;
 } // queueGCodeCoordinates
 
 bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
     float proposedFeedrate;
     if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
-            feedrateMmMin, feedrateMultiply, Printer::feedrate, proposedFeedrate))
-        return false;
+            feedrateMmMin,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
     const bool xyz = axis != E_AXIS;
-    if (!xyz && !gcodeExtrusionCalibrated())
+    if (!xyz && !gcodeExtrusionCalibrated()) return false;
+    if (!xyz && !isExtrusionAllowed(value)) {
+        if (feedrateMmMin>0) Printer::feedrate=proposedFeedrate;
         return false;
-    bool e = false;
-    if (xyz) {
-        const bool relative = gcodeModes.relativeXYZ();
-        const auto target = moveTarget.previewGCodeMM(axis, value, relative);
-        if (!isfinite(target.mm) || !isfinite(target.remainder))
-            return false;
-        if (!relative || value != 0.0f)
-            moveTarget.setMachineMM(axis, target.mm, target.remainder);
-    } else
-        e = applyGCodeExtrusion(value);
-    // Zero means retain the modal feedrate, just like omitted F.
-    if (feedrateMmMin > 0)
-        Printer::feedrate = proposedFeedrate;
-    return publishGCodeMove(xyz, e, true);
+    }
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (!xyz && !gcodeExtrusionCalibrated()) return false;
+    if (!MotionNumericDomain::scaleFeedrate(feedrateMmMin,feedrateMultiply,
+                                             Printer::feedrate,proposedFeedrate)) return false;
+    MoveTarget draft=moveTarget;
+    const bool e = !xyz && isExtrusionAllowed(value);
+    if ((xyz || e) && !stageModalCoordinate(draft,axis,value,
+                     xyz?gcodeModes.relativeXYZ():gcodeModes.relativeE())) return false;
+    const auto result=publishGCodeMove(draft,xyz,e,true,proposedFeedrate);
+    if (result==QueueMoveResult::Rejected) return false;
+    Printer::feedrate=proposedFeedrate;
+    return result==QueueMoveResult::Published;
 }
 
 /** Move to machine coordinates, retaining the correction on omitted axes. */
 void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (x != IGNORE_COORDINATE) {
-        moveTarget.setMachineMM(X_AXIS, x);
-        wobbleCorrection.clearAxis(X_AXIS);
-    }
-    if (y != IGNORE_COORDINATE) {
-        moveTarget.setMachineMM(Y_AXIS, y);
-        wobbleCorrection.clearAxis(Y_AXIS);
-    }
-    if (z != IGNORE_COORDINATE)
-        moveTarget.setMachineMM(Z_AXIS, z);
-    if (e != IGNORE_COORDINATE)
-        moveTarget.setMachineMM(E_AXIS, e);
-    if (feedrate == IGNORE_COORDINATE)
-        feedrate = Printer::feedrate;
-
-    PrintLine::prepareQueueMove(false, true, feedrate);
-
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+    if (!PrintLine::waitForXFreeLines(1)) return;
+    MoveTarget draft=moveTarget;
+    uint8_t clearWobbleAxes=0;
+    if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
+    if (y != IGNORE_COORDINATE) { draft.setMachineMM(Y_AXIS,y); clearWobbleAxes|=2; }
+    if (z != IGNORE_COORDINATE) draft.setMachineMM(Z_AXIS,z);
+    if (e != IGNORE_COORDINATE) draft.setMachineMM(E_AXIS,e);
+    if (feedrate == IGNORE_COORDINATE) feedrate=Printer::feedrate;
+    if (PrintLine::prepareQueueMove(draft,false,true,feedrate,false,clearWobbleAxes)
+        != QueueMoveResult::Rejected)
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 } // queueFloatCoordinates
 
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
@@ -423,12 +407,14 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     if (Printer::blockAll || Printer::printJob.commandsBlocked())
         return false;
 
-    moveTarget.addMM(X_AXIS, dx);
-    moveTarget.addMM(Y_AXIS, dy);
-    moveTarget.addMM(Z_AXIS, dz);
-    moveTarget.addMM(E_AXIS, de);
-
-    PrintLine::prepareQueueMove(abortAtEndstops, !waitEnd, feedrate);
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    MoveTarget draft=moveTarget;
+    draft.addMM(X_AXIS,dx);
+    draft.addMM(Y_AXIS,dy);
+    draft.addMM(Z_AXIS,dz);
+    draft.addMM(E_AXIS,de);
+    if (PrintLine::prepareQueueMove(draft,abortAtEndstops,!waitEnd,feedrate)
+        == QueueMoveResult::Rejected) return false;
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return false;

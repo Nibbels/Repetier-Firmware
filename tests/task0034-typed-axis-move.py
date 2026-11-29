@@ -40,7 +40,14 @@ namespace Printer {
 }
 namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
+enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 namespace PrintLine {
+    bool waitForXFreeLines(uint8_t){return true;}
+    QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz){
+        assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;
+        Printer::moveTarget=draft;
+        return publishes?QueueMoveResult::Published:QueueMoveResult::NoMotion;
+    }
     bool prepareQueueMove(bool a,bool b,float f,bool xyz){
         assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;return publishes;
     }

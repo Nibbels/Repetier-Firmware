@@ -518,10 +518,12 @@ struct PrintLine {
     static unsigned plannedMoves;
     static bool updatesWobble;
     static bool publishesMove;
-    static bool prepareQueueMove(bool, bool, float, bool wobble) {
+    static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float, bool wobble, uint8_t=0) {
         ++plannedMoves;
         updatesWobble = wobble;
-        return publishesMove;
+        Printer::moveTarget=draft;
+        return publishesMove ? QueueMoveResult::Published : QueueMoveResult::NoMotion;
     }
     static void abortDirectMoveForEmergency() { direct.stepsRemaining=0; direct.task=DIRECT_IDLE; }
     static void applyDirectStop();

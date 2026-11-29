@@ -70,6 +70,8 @@ struct GuardedMoveResult {
 #define FOR_DIRECT 0
 #define FOR_QUEUE 1
 
+enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
+class MoveTarget;
 class MoveQueue;
 class PrintLine {
     friend class MoveQueue;
@@ -357,7 +359,11 @@ public:
 
     static bool waitForXFreeLines(uint8_t b = 1);
     static uint8_t insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines);
-    static bool prepareQueueMove(uint8_t abortAtEndstops, uint8_t pathOptimize, float feedrate, bool updateWobble = false);
+    // Caller waits before staging modal state; no foreground callbacks
+    // until the prepared transaction has either committed or rejected.
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+                                            uint8_t pathOptimize, float feedrate,
+                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0);
     // Reserve the slot while the caller publishes the offset targets under its timer lock.
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;
