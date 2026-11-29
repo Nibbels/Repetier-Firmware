@@ -236,10 +236,12 @@ inline bool isExtrusionAllowed(float e) {
 * Set the printers feedrate according to active unit settings
 */
 void Printer::setFeedrate(float feedrate) {
-    if (feedrate <= 0)
+    if (!(feedrate > 0) || !isfinite(feedrate))
         return;
 
-    Printer::feedrate = feedrate * (float)Printer::feedrateMultiply * 0.00016666666f;
+    const float scaled = feedrate * (float)Printer::feedrateMultiply * 0.00016666666f;
+    if (scaled > 0 && isfinite(scaled))
+        Printer::feedrate = scaled;
 }
 
 // Host and typed internal moves share the same modal coordinate and
@@ -273,6 +275,17 @@ static bool publishGCodeMove(bool isXYZMove, bool isEMove, bool internal) {
 
 // Convert G-code positions to millimetres in the planner's coordinate frame.
 bool Printer::queueGCodeCoordinates(GCode* com) {
+    // Binary G-code can contain every IEEE-754 value. Validate the entire
+    // raw command before changing any modal coordinate or feedrate.
+    if ((com->hasX() && !isfinite(com->X)) ||
+        (com->hasY() && !isfinite(com->Y)) ||
+        (com->hasZ() && !isfinite(com->Z)) ||
+        (com->hasE() && !isfinite(com->E)) ||
+        (com->hasF() && (!isfinite(com->F) || (com->F > 0 &&
+            !isfinite(com->F * (float)feedrateMultiply * 0.00016666666f))))) {
+        Com::printErrorFLN(PSTR("G0/1: invalid motion value"));
+        return false;
+    }
     if (com->hasE() && !gcodeExtrusionCalibrated())
         return false;
     const bool isXYZMove = !com->hasNoXYZ();
@@ -290,7 +303,7 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
 } // queueGCodeCoordinates
 
 bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    if (axis > E_AXIS)
+    if (axis > E_AXIS || !isfinite(value) || !isfinite(feedrateMmMin))
         return false;
     const bool xyz = axis != E_AXIS;
     if (!xyz && !gcodeExtrusionCalibrated())
