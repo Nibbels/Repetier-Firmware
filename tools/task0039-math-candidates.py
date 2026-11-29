@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Isolated binary32 lower-root and positive-rounding candidates; never a motion gate.
+
+Reuse the project's historical Task0032 Q14 root table, but retain fractional
+precision by mapping the binary32 exponent rather than truncating to an
+integer input. No vendor library implementation is copied.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import runpy
+import statistics
+import struct
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+HISTORY = ROOT / "research/task0032-step-output/inverse-root-research.py"
+RUNNER = ROOT / "research/task0032-planner-queue/simavr-trace.c"
+
+def run(args):
+    p = subprocess.run(list(map(str, args)), text=True, capture_output=True)
+    if p.returncode:
+        print(p.stdout[-3000:]); print(p.stderr)
+        p.check_returncode()
+    return p.stdout
+
+def bits(x):
+    return struct.unpack("<I", struct.pack("<f", x))[0]
+
+def unbits(x):
+    return struct.unpack("<f", struct.pack("<I", x))[0]
+
+def table(step):
+    # Reuse the already investigated concave chord table.
+    historical = runpy.run_path(str(HISTORY))["ROOT"]
+    if step >= 1024:
+        return historical[::step//1024]
+    return [math.isqrt(m << 14) for m in range(16384, 65537, step)]
+
+def root_q14(m, step, entries):
+    i, f = divmod(m-16384, step)
+    return entries[i] + (entries[i+1]-entries[i])*f//step
+
+def bound(step, entries):
+    worst, where = 0, None
+    # Every positive normal binary32 reduces to one of these 49152
+    # buckets. n/2^23 is in [1,4). The mathematical root is monotone;
+    # every result is constant inside its bucket. Check with integer
+    # squares, not rounding the real root to binary32 before comparison.
+    for m in range(16384, 65536):
+        r = root_q14(m, step, entries)
+        lo, hi = m*512, m*512+511
+        assert r*r <= lo*32
+        if step <= 2048:
+            assert r*r*10000**2 >= hi*32*9990**2
+        e = 1-r/math.sqrt(hi*32)
+        if e > worst:
+            worst, where = e, m
+    return dict(bytes=2*len(entries), buckets=49152, max_relative_shortfall=worst,
+                worst_bucket=where, one_sided=True,
+                proof="all positive normal binary32; zero exact; exceptional/subnormal use sqrtf")
+
+def root_bits(b, step, entries):
+    e = (b >> 23) & 255
+    assert 0 < e < 255 and b < 0x80000000
+    m = (0x800000 | (b & 0x7fffff)) >> (8 if not e&1 else 9)
+    r = root_q14(m, step, entries)
+    return (((e+127)>>1)<<23) | ((r-16384)<<9)
+
+def generated(step):
+    entries = table(step)
+    suffix = str(step)
+    return """
+static const uint16_t roots%s[] PROGMEM = {%s};
+static float lower%s(float input) {
+    uint32_t b;
+    memcpy(&b, &input, 4);
+    uint8_t e = uint8_t(b >> 23);
+    if ((b & 0x80000000UL) || e == 0 || e == 255)
+        return sqrtf(input); // exact special/subnormal behavior
+    const uint16_t m = uint16_t((0x800000UL | (b & 0x7fffffUL)) >> ((e&1) ? 9 : 8));
+    const uint8_t i = uint8_t((m-16384U) >> %d);
+    const uint16_t a = pgm_read_word(roots%s+i);
+    const uint16_t delta = pgm_read_word(roots%s+i+1) - a;
+    const uint16_t r = a + uint16_t((uint32_t(delta)*(m&%dU)) >> %d);
+    b = (uint32_t((uint16_t(e)+127U)>>1)<<23) | (uint32_t(r-16384U)<<9);
+    memcpy(&input, &b, 4);
+    return input;
+}
+""" % (suffix, ",".join(map(str,entries)),suffix,step.bit_length()-1,
+       suffix,suffix,step-1,step.bit_length()-1)
+
+PREFIX = r"""
+#include <stdint.h>
+#include <math.h>
+#include <string.h>
+#include <avr/pgmspace.h>
+#include <avr/interrupt.h>
+extern "C" { volatile uint8_t phase=0, fixture_id=0, queue_depth=0; }
+volatile float input, output;
+volatile long rounded;
+static void mark(uint8_t p) { asm volatile("" ::: "memory"); phase=p; asm volatile("" ::: "memory"); }
+static void require(bool ok) { if(!ok){ mark(254); mark(255); while(true){} } }
+static uint32_t asBits(float x) {uint32_t b; memcpy(&b,&x,4); return b;}
+static float fromBits(uint32_t b) {float x; memcpy(&x,&b,4); return x;}
+
+// Research only: exact half-away rounding for finite nonnegative binary32
+// through 2^23 (ECMP fixed-grid preparation). Preserve every half boundary;
+// do not use float(x+0.5), which can double-round below a half.
+static long positiveRound(float x) {
+    const uint32_t b=asBits(x);
+    const uint8_t e=uint8_t(b>>23);
+    if(e<126) return 0;
+    if(e>=150) return 8388608L; // maximum admissible input is exactly 2^23
+    const uint8_t shift=149-e;
+    return long((((0x800000UL|(b&0x7fffffUL))>>shift)+1)>>1);
+}
+"""
+
+def fixture():
+    # Normal roots at exponent extremes and around each parity transition,
+    # including the worst bucket and small positive physical quantities.
+    normals = sorted({bits(x) for x in (0.00000001,0.000001,0.0001,0.01,0.1,0.25,0.5,1,1.1,2,3,4,10,100,10000,1e9)}
+                     | {(e<<23)|m for e in (1,2,63,126,127,128,149,150,253,254)
+                        for m in (0,1,0x123456,0x7fffff)})
+    assert len(normals)<256
+    rows = ["{%s}" % ",".join(hex(x)+"UL" for x in (b,root_bits(b,2048,table(2048)),root_bits(b,1024,table(1024)))) for b in normals]
+    rounds = sorted({bits(x) for x in (0,0.1,0.5,1,1.5,2.5,255.5,32767.5,65535.5,1048575.5,4194303.5,8388607.5,8388608)}
+                    | {bits(x)+d for x in (0.5,1.5,2.5,127.5,32767.5,1048575.5,4194303.5,8388607.5) for d in (-1,1)})
+    rows2=["{%s,%s}" % (hex(b)+"UL",math.floor(unbits(b)+0.5)) for b in rounds if unbits(b)<=8388608]
+    return PREFIX+generated(2048)+generated(1024)+"""
+static const uint32_t rootsFixture[][3] PROGMEM={%s};
+static const uint32_t roundFixture[][2] PROGMEM={%s};
+int main(){
+    cli();
+    fixture_id=0;
+    for(uint8_t i=0;i<sizeof(rootsFixture)/sizeof(rootsFixture[0]);++i){
+        queue_depth=i; input=fromBits(pgm_read_dword(&rootsFixture[i][0]));
+        float x=input; mark(1); output=sqrtf(x); mark(129);
+        x=input; mark(2); output=lower2048(x); mark(130);
+        require(asBits(output)==pgm_read_dword(&rootsFixture[i][1]));
+        x=input; mark(3); output=lower1024(x); mark(131);
+        require(asBits(output)==pgm_read_dword(&rootsFixture[i][2]));
+    }
+    const uint32_t exceptional[]={0,0x80000000UL,1,0x7fffffUL,0x7f800000UL,0xbf800000UL};
+    for(uint8_t i=0;i<6;++i){
+        input=fromBits(exceptional[i]); float x=input;
+        float ref=sqrtf(x), a=lower2048(x), b=lower1024(x);
+        require(isnan(ref)?isnan(a)&&isnan(b):asBits(ref)==asBits(a)&&asBits(ref)==asBits(b));
+    }
+    fixture_id=1;
+    for(uint8_t i=0;i<sizeof(roundFixture)/sizeof(roundFixture[0]);++i){
+        queue_depth=i; input=fromBits(pgm_read_dword(&roundFixture[i][0]));
+        float x=input; mark(4); rounded=lroundf(x); mark(132);
+        require(uint32_t(rounded)==pgm_read_dword(&roundFixture[i][1]));
+        x=input; mark(5); rounded=positiveRound(x); mark(133);
+        require(uint32_t(rounded)==pgm_read_dword(&roundFixture[i][1]));
+    }
+    mark(255);while(true){}
+}
+""" % (",".join(rows),",".join(rows2))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--compiler",type=Path)
+    a=p.parse_args()
+    out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
+    report={"scope":"isolated research; no production call site or motion qualification",
+            "rootBounds":[bound(step,table(step)) for step in (4096,2048,1024,512)],
+            "historicalSourceSha256":hashlib.sha256(HISTORY.read_bytes()).hexdigest()}
+    if a.compiler:
+        cc=a.compiler.resolve()
+        assert "7.3.0" in run([cc,"--version"]).splitlines()[0]
+        src=out/"fixture.cpp";src.write_text(fixture())
+        elf=out/"fixture.elf"
+        run([cc,"-mmcu=atmega2560","-Os","-flto","-std=gnu++11","-ffunction-sections",
+             "-fdata-sections",src,"-Wl,--gc-sections","-lm","-o",elf])
+        symbols={}
+        for line in run([cc.with_name("avr-nm"),"-S","-n",elf]).splitlines():
+            m=re.match(r"^([0-9a-f]+)\s+[0-9a-f]+\s+\w\s+(phase|fixture_id|queue_depth)$",line)
+            if m:symbols[m[2]]=int(m[1],16)-0x800000
+        assert len(symbols)==3
+        with tempfile.TemporaryDirectory() as d:
+            runner=Path(d)/"simavr"
+            run(["cc","-O2",RUNNER,"-lsimavr","-lelf","-o",runner])
+            trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
+        (out/"markers.csv").write_text(trace)
+        (out/"disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
+        (out/"size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
+        stats={i:[] for i in range(1,6)}; pending=None; done=False
+        for line in trace.splitlines():
+            if not line.startswith("E,"): continue
+            t,f,i,m=map(int,line.split(",")[1:])
+            assert m!=254,(f,i)
+            if m==255:done=True;break
+            if m<128:
+                assert pending is None
+                pending=(t,f,i,m)
+            else:
+                assert pending and pending[1:]==(f,i,m-128)
+                stats[m-128].append(t-pending[0]);pending=None
+        assert done and pending is None and all(stats.values())
+        report["cycles"]={name:dict(n=len(v),minimum=min(v),median=statistics.median(v),maximum=max(v))
+                          for name,v in zip(("sqrtf","lower50B","lower98B","lroundf","positiveRound"),stats.values())}
+        report["elfSha256"]=hashlib.sha256(elf.read_bytes()).hexdigest()
+    (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report,indent=2))
+
+if __name__=="__main__":
+    main()
