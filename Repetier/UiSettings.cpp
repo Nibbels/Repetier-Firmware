@@ -485,13 +485,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
-    case UI_ACTION_SHIFT_INTERVAL: {
-        uint16_t interval = StepExecutor::packingInterval();
-        INCREMENT_MIN_MAX(interval, -100, MIN_STEP_PACKING_MIN_INTERVAL, MAX_STEP_PACKING_MIN_INTERVAL);
-        StepExecutor::setPackingInterval(interval);
-        EEPROM::storePackingInterval(StepExecutor::packingInterval());
-        break;
-    }
     case UI_ACTION_MICROSTEPS_XY:
     case UI_ACTION_MICROSTEPS_Z:
     case UI_ACTION_MICROSTEPS_E:

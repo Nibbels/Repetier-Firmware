@@ -906,10 +906,6 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
             {
                 addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(E_AXIS)), 3);
             }
-            else if (c2 == 'g') // %Xg : StepExecutor::packingInterval()
-            {
-                addInt(StepExecutor::packingInterval(), 4);
-            }
             else if (c2 == 'x') // %Xx : XY Stepper Microsteps
             {
                 addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(X_AXIS)), 3);

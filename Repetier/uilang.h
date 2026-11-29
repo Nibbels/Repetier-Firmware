@@ -123,7 +123,6 @@
 #define UI_TEXT_FEED_HOME_Z "Home Z:%fZ"
 #define UI_TEXT_FEED_MAX_E0 "Max E0:%fe"
 #define UI_TEXT_FEED_MAX_E1 "Max E1:%fE"
-#define UI_TEXT_INTERRUPT_SHIFT_INTERVAL "MinInterval: %Xg"
 
 #define UI_TEXT_PRINT_ACCEL_X "Print  X:%ax"
 #define UI_TEXT_PRINT_ACCEL_Y "Print  Y:%ay"

@@ -184,7 +184,6 @@ List of placeholder:
 %Xl : Advance L value
 %Xb : E0 Advance L value
 %Xc : E1 Advance L value
-%Xg : StepExecutor::packingInterval()
 %Xf : Extruder 0 Acceleration
 %XF : Extruder 1 Acceleration
 %XE : Extruder Stepper Microsteps
@@ -554,9 +553,6 @@ UI_MENU_CHANGEACTION(ui_menu_advanceL_e1, UI_TEXT_EXTR_ADVANCE_L_E1, UI_ACTION_A
 #endif //NUM_EXTRUDER>1
 #define UI_MENU_ACCEL {UI_MENU_ACCEL_COND}
 UI_MENU(ui_menu_accel, UI_MENU_ACCEL)
-/** \brief Feedrate Interrupt Shift */
-UI_MENU_CHANGEACTION(ui_menu_freq_dbl, UI_TEXT_INTERRUPT_SHIFT_INTERVAL, UI_ACTION_SHIFT_INTERVAL)
-#define UI_MENU_FREQ_DBL_COND   ,&ui_menu_freq_dbl
 /** \brief Feedrates */
 UI_MENU_CHANGEACTION(ui_menu_feedrate_homex, UI_TEXT_FEED_HOME_X, UI_ACTION_HOMING_FEEDRATE_X)
 UI_MENU_CHANGEACTION(ui_menu_feedrate_homey, UI_TEXT_FEED_HOME_Y, UI_ACTION_HOMING_FEEDRATE_Y)
@@ -568,9 +564,9 @@ UI_MENU_CHANGEACTION(ui_menu_feedrate_maxe0, UI_TEXT_FEED_MAX_E0, UI_ACTION_EXTR
 UI_MENU_CHANGEACTION(ui_menu_feedrate_maxe1, UI_TEXT_FEED_MAX_E1, UI_ACTION_EXTR_MAX_FEEDRATE_E1)
 
 #if NUM_EXTRUDER>1
- #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0, &ui_menu_feedrate_maxe1 UI_MENU_FREQ_DBL_COND
+ #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0, &ui_menu_feedrate_maxe1
 #else
- #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0 UI_MENU_FREQ_DBL_COND
+ #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0
 #endif //NUM_EXTRUDER>1
 #define UI_MENU_FEEDRATE {UI_MENU_FEEDRATE_COND}
 UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)

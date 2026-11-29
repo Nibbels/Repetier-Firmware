@@ -23,7 +23,7 @@ period=period.replace(anchor,anchor+'\n    ++lookups;')
 activate=extract('        queuedRate = move->stepProfile.vStart;', '    }\n\n    if (directionOwner != DirectionOwner::Queued)')
 resume=extract('    if (directionOwner != DirectionOwner::Queued) {', '    return performMove<FOR_QUEUE>(move);')
 guard=extract('            const speed_t start = direct.stepProfile.vStart', '\n        }\n\n        if (!guardedStartup)')
-ramp=extract('inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed', '// Isolate completion from step scheduling.')
+ramp=extract('speed_t StepExecutor::nextStepSpeed', '// Isolate completion from step scheduling.')
 publication=extract('    const uint32_t previousPeriod = forQueue ?', '    // Prepared cadence scheduling begins here.')
 cpp=r'''
 #include <cassert>
