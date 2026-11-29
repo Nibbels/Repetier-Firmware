@@ -351,21 +351,6 @@ public:
 
     } // ComputeV
 
-    static inline void digitalWrite(uint8_t pin, uint8_t value) {
-        ::digitalWrite(pin, value);
-
-    } // digitalWrite
-
-    static inline uint8_t digitalRead(uint8_t pin) {
-        return ::digitalRead(pin);
-
-    } // digitalRead
-
-    static inline void pinMode(uint8_t pin, uint8_t mode) {
-        ::pinMode(pin, mode);
-
-    } // pinMode
-
     static int32_t CPUDivU2(unsigned int divisor);
 
     static INLINE void stepWithCount(uint8_t port, uint8_t bit, volatile int16_t& pending, int16_t remaining) {

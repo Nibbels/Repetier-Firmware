@@ -19,6 +19,7 @@
 #define EXTRUDER_H
 
 #include "HAL.h"
+#include "ExtruderEnablePins.h"
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
@@ -207,8 +208,6 @@ public:
     uint8_t id;
     float offsetMM[2]; ///< X/Y tool offsets in mm.
     float stepsPerMM; ///< Steps per mm.
-    int8_t enablePin; ///< Pin to enable extruder stepper motor.
-    uint8_t enableOn;
     float maxFeedrate;              ///< Maximum feedrate in mm/s.
     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
     float maxEJerk;                 ///< Maximum start feedrate in mm/s.
@@ -333,14 +332,10 @@ public:
 
     static inline void enable() {
 #if NUM_EXTRUDER == 1
-#if EXT0_ENABLE_PIN > -1
-        WRITE(EXT0_ENABLE_PIN, EXT0_ENABLE_ON);
-#endif // EXT0_ENABLE_PIN>-1
+        ExtruderEnablePins::write(0, true);
 #else
-        if (Extruder::current->enablePin > -1)
-            HAL::digitalWrite(Extruder::current->enablePin, Extruder::current->enableOn);
-
-#endif // NUM_EXTRUDER==1
+        ExtruderEnablePins::write(Extruder::current->id, true);
+#endif
 
         if (!Extruder::current->enabled) {
             Extruder::current->enabled = 1;

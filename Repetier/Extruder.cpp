@@ -18,7 +18,6 @@
 // Tool selection, E calibration and heater target interfaces; regulation and sensor conversion are in TemperatureControl.cpp and TemperatureSensors.cpp.
 
 #include "Repetier.h"
-#include "pins_arduino.h"
 
 #include "Eeprom.h"
 #include "CaseFan.h"
@@ -56,11 +55,7 @@ void Extruder::initExtruder() {
 
     for (i = 0; i < NUM_EXTRUDER; ++i) {
         Extruder* act = &extruder[i];
-        if (act->enablePin > -1) {
-            HAL::pinMode(act->enablePin, OUTPUT);
-            if (!act->enableOn)
-                HAL::digitalWrite(act->enablePin, HIGH);
-        }
+        ExtruderEnablePins::configure(i);
         act->tempControl.lastTemperatureUpdate = HAL::timeInMilliseconds();
         act->tempControl.updateTempControlVars();
     }
@@ -211,8 +206,7 @@ void Extruder::disableAllExtruders() {
         Printer::pause.discardPendingExtrusion(discarded);
         for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
             auto& tool = extruder[i];
-            if (tool.enablePin > -1)
-                HAL::digitalWrite(tool.enablePin, !tool.enableOn);
+            ExtruderEnablePins::write(i, false);
 
             tool.enabled = 0;
         }
@@ -227,8 +221,6 @@ Extruder extruder[NUM_EXTRUDER] = {
     { 0,
       { EXT0_X_OFFSET_MM, EXT0_Y_OFFSET_MM },
       EXT0_STEPS_PER_MM,
-      EXT0_ENABLE_PIN,
-      EXT0_ENABLE_ON,
       EXT0_MAX_FEEDRATE,
       EXT0_MAX_ACCELERATION,
       EXT0_MAX_START_FEEDRATE,
@@ -264,8 +256,6 @@ Extruder extruder[NUM_EXTRUDER] = {
     { 1,
       { EXT1_X_OFFSET_MM, EXT1_Y_OFFSET_MM },
       EXT1_STEPS_PER_MM,
-      EXT1_ENABLE_PIN,
-      EXT1_ENABLE_ON,
       EXT1_MAX_FEEDRATE,
       EXT1_MAX_ACCELERATION,
       EXT1_MAX_START_FEEDRATE,
