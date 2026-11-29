@@ -262,8 +262,9 @@ inline bool validGeometryPartner(const uint8_t* geometry,uint8_t id,const uint8_
             memcpy(&steps,geometry+4*axis,4);
             memcpy(&travel,geometry+12+4*axis,4);
             memcpy(&offset,partner+20+4*axis,4);
-            if(!MotionNumericDomain::cartesianGeometry(steps,travel,fabsf(offset),
-                      axis==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,0)) return false;
+            // Base geometry already guarantees resolution, jog and
+            // length. Only the additional tool-dependent sum remains.
+            if(!MotionNumericDomain::xyHomingFits(steps,travel,fabsf(offset))) return false;
         }
         return true;
     }

@@ -110,26 +110,26 @@ inline bool normalPositive(float v) {
 // calibration. Products use the same binary32 operations as Printer,
 // ZMotion and Homing. maxOffset is the maximum absolute fitted tool
 // offset on an XY axis (zero for a single tool or Z).
-inline bool cartesianGeometry(float steps,float length,float maxOffset,float jogMM,float zOvertravelMM) {
+// For positive operands, rounding their sum to a binary32 value
+// strictly below the power-of-two limit proves that the exact sum
+// of their truncated integer values also fits. This excludes only
+// the last half-ULP at the representation boundary and avoids
+// converting any possibly out-of-range value during preflight.
+inline __attribute__((noinline)) bool xyHomingFits(float steps,float length,float maxOffset) {
+    const float maximum=steps*(length+maxOffset);
+    return maxOffset>=0 && maximum>=1.0f &&
+           maximum+2.0f*(steps*maxOffset)<1073741824.0f;
+}
+inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length,float maxOffset,float jogMM,float zOvertravelMM) {
     if(!normalPositive(steps) || !normalPositive(length)) return false;
-    int32_t maximum;
     if(zOvertravelMM>0) {
         const float over=steps*zOvertravelMM;
-        if(!(steps>=1.0f && steps<65536.0f && over>=1.0f && over<65536.0f) ||
-           !timerTicks(steps*length,maximum) || !maximum) return false;
-        // Homing queues maxSteps + 2*overtravel. Use the actual narrowed
-        // operands, not a binary32-rounded INT32_MAX limit.
-        return maximum<=INT32_MAX-2*int32_t(uint16_t(over));
+        const float maximum=steps*length;
+        return steps>=1.0f && steps<65536.0f && over>=1.0f && over<65536.0f &&
+            maximum>=1.0f && maximum+2.0f*over<2147483648.0f;
     }
     const float jog=steps*jogMM;
-    int32_t offset;
-    if(!(maxOffset>=0 && jog>=0.5f && jog<65535.5f) ||
-       !timerTicks(steps*(length+maxOffset),maximum) || !maximum ||
-       !timerTicks(steps*maxOffset,offset)) return false;
-    // 2*abs(maximum+2*off) must fit even for the worst signed tool.
-    // The bound also leaves room for the tool-switch delta and home
-    // position addition (including binary32 rounding of the difference).
-    return maximum<=INT32_MAX/2 && offset<=(INT32_MAX/2-maximum)/2;
+    return jog>=0.5f && jog<65535.5f && xyHomingFits(steps,length,maxOffset);
 }
 
 // Exact binary32 preflight of the *derived* step acceleration before any

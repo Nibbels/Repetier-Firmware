@@ -7,6 +7,14 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include "MotionNumericDomain.h"
+#define DEFAULT_MANUAL_MM_X 0.1f
+#define DEFAULT_MANUAL_MM_Y 0.1f
+#define DEFAULT_MANUAL_MM_E 0.25f
+#define SCRIPT_RETRACT_MM 1.0f
+#define Z_ENDSTOP_DRIVE_OVER 1.3f
+#define NUM_ACCEPTABLE_STEP_SIZE_TABLE 7
+#define ACCEPTABLE_STEP_SIZE_TABLE {5,13,26,51,64,128,256}
 using PGM_P = const char*;
 struct GCode;
 #include "Eeprom.h"
@@ -58,19 +66,38 @@ namespace Drv8711 {
     void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5); modes[i]=v; }
 }
 static unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
-struct Extruder { uint8_t id; float stepsPerMM; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
+struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
 namespace Printer {
     struct Job { bool busy=false; bool isIdle(){return !busy;} } printJob;
     bool blockAll = false;
-    struct Pause { bool allowed=true; bool blocksCalibration(){return !allowed;} void scaleParkSteps(int,float){assert(!masked && driveDisabled);} } pause;
-    struct Z { void rescaleMotorReference(float){assert(!masked && driveDisabled);} } zMotion;
-    struct Layers { void rescaleFadeBounds(float){assert(!masked && driveDisabled);} } layers;
-    struct Manual { uint16_t z=100; void rescaleSteps(int axis,float f){assert(!masked && driveDisabled && axis==Z_AXIS); z=uint16_t(z*f);} uint16_t steps(int axis){assert(axis==Z_AXIS);return z;} } manualMotion;
+    struct Pause {
+        bool allowed=true;
+        int32_t parked[3]={0,100,100};
+        bool blocksCalibration(){return !allowed;}
+        int32_t parkSteps(int axis)const{return parked[axis];}
+        void scaleParkSteps(int axis,float f){assert(!masked && driveDisabled);parked[axis]*=f;}
+    } pause;
+    struct Layers {
+        int32_t start=100,end=200;
+        int32_t fadeStartSteps()const{return start;}
+        int32_t fadeEndSteps()const{return end;}
+        void rescaleFadeBounds(float f){assert(!masked && driveDisabled);start*=f;end*=f;}
+    } layers;
+    struct Manual {
+        uint16_t z=100,xy[2]={10,10};
+        void rescaleSteps(int axis,float f){assert(!masked && driveDisabled && axis==Z_AXIS);z=uint16_t(z*f);}
+        uint16_t steps(int axis){assert(axis==Z_AXIS);return z;}
+        void setSteps(int axis,uint16_t value){assert(!masked && driveDisabled && axis<Z_AXIS);xy[axis]=value;}
+    } manualMotion;
     struct Offset { void refreshSteps(float){assert(!masked);} } zOffset;
-    float steps[3];
+    float steps[3],accel[3]={1500,1500,100};
     float stepsPerMm(int i){assert(i<3);return steps[i];}
+    float axisLengthMm(int i){assert(i<3);return 200;}
+    float getMaxExtruderOffsetMM(int i){assert(i<2);return 36;}
+    float printAcceleration(int i){assert(i<3);return accel[i];}
+    float travelAcceleration(int i){assert(i<3);return accel[i];}
     void setStepsPerMm(int i,float v){assert(!masked && driveDisabled && i<3);steps[i]=v;}
     void disableAllSteppersNow(){ assert(!masked && panelExcluded && !queued && !direct && !scanning); driveDisabled=true; }
     void updateDerivedParameter(){reportJerk();}
@@ -105,8 +132,11 @@ static void setup() {
     image.fill(0xff); writes=reads=saves=matrixInvalidations=0; savedMask=0;
     for (auto& m:Drv8711::modes) m=5;
     for (auto& s:Printer::steps) s=100;
-    for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f};
-    Printer::manualMotion.z=100;
+    for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
+    Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
+    Printer::pause.parked[0]=0;Printer::pause.parked[1]=Printer::pause.parked[2]=100;
+    Printer::layers.start=100;Printer::layers.end=200;
+    Printer::manualMotion.z=100;Printer::manualMotion.xy[0]=Printer::manualMotion.xy[1]=10;
     Printer::printJob.busy=false; Printer::pause.allowed=true;
     Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=script=false;
     drainOk=true; drains=reports=0;
@@ -125,6 +155,7 @@ int main() {
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(!masked && saves==1 && matrixInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
+    assert(Printer::manualMotion.xy[0]==20 && Printer::manualMotion.xy[1]==20);
     edit(UI_ACTION_MICROSTEPS_XY,1); assert(saves==1 && matrixInvalidations==1);
     // Mismatched pair: secondary already at target, primary still changes.
     Drv8711::modes[0]=4; Drv8711::modes[1]=5; Printer::steps[0]=100; Printer::steps[1]=200;
@@ -154,6 +185,21 @@ int main() {
         setup(); *denied=true; edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(!masked && !panelExcluded && !driveDisabled && !drains && !reports && !writes && !saves);
     }
+    // Failure in the second member must not change the first driver,
+    // settings, parking, reporting or persistence.
+    setup();Printer::steps[1]=400000;
+    edit(UI_ACTION_MICROSTEPS_XY,1);
+    assert(!driveDisabled && !reports && !saves && Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
+    assert(Printer::steps[0]==100 && Printer::steps[1]==400000);
+    setup();Printer::pause.parked[1]=INT32_MAX;
+    edit(UI_ACTION_MICROSTEPS_XY,1);
+    assert(!driveDisabled && !reports && !saves && Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
+    setup();Printer::manualMotion.z=1;
+    edit(UI_ACTION_MICROSTEPS_Z,-1);
+    assert(!driveDisabled && !reports && !saves && Drv8711::modes[2]==5 && Printer::manualMotion.z==1);
+    setup();extruder.at(NUM_EXTRUDER-1).stepsPerMM=200000;
+    edit(UI_ACTION_MICROSTEPS_E,2);
+    assert(!driveDisabled && !reports && !saves && Drv8711::modes[3]==5 && Drv8711::modes[4]==5);
     setup();drainOk=false;edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(drains==1 && !driveDisabled && !reports && !writes && !panelExcluded);
     setup();edit(UI_ACTION_MICROSTEPS_XY,1);edit(UI_ACTION_MICROSTEPS_E,1);

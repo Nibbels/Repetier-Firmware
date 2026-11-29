@@ -117,10 +117,24 @@ int main() {
             expected=expected && jog>=.5f && jog<65535.5f && double(off)<2147483648.0;
             if(expected)expected=2*(int64_t(maximum)+2*int64_t(off))<=INT32_MAX;
         }
-        assert(cartesianGeometry(steps,length,z?0:offset,.1f,z?1.3f:0)==expected);
-        if(expected)++acceptedGeometry;
+        const bool actual=cartesianGeometry(steps,length,z?0:offset,.1f,z?1.3f:0);
+        // All admitted values must satisfy the exact integer oracle.
+        // A conservative rejection is legal only within half an ULP
+        // of the positive power-of-two sum boundary.
+        assert(!actual || expected);
+        if(expected && !actual) {
+            const double exact=double(maximum)+2*double(z?over:off);
+            assert(exact>=(z?2147483648.0-64:1073741824.0-32));
+        }
+        if(actual)++acceptedGeometry;
     }
     assert(acceptedGeometry);
+    // Exact neighbors and the half-ULP rounding boundary.
+    assert(xyHomingFits(1,1073741760.0f,0));
+    assert(!xyHomingFits(1,1073741824.0f,0));
+    assert(!xyHomingFits(1,1073741760.0f,32));
+    assert(cartesianGeometry(1,2147483392.0f,0,0,1.3f));
+    assert(!cartesianGeometry(1,2147483648.0f,0,0,1.3f));
     puts("1000000 Cartesian geometry and homing-domain cases PASS");
     assert(!toolCalibration(1,1000,.25f,1));
     assert(toolCalibration(2,1000,.25f,1));
