@@ -850,6 +850,13 @@ long StepExecutor::performMove(PrintLine* move) {
 #endif
         return delay+directAnchor;
     }
+    return scheduleAfterSlots<forQueue>(move, completed, guarded, zPrimary,
+                                        !scan && guard == GuardedStop::Distance);
+} // performMove
+
+template<uint8_t forQueue>
+long StepExecutor::scheduleAfterSlots(PrintLine* move, uint8_t completed,
+                                      bool guarded, bool zPrimary, bool finalDistanceGuard) {
     const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;
     const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, previousPeriod);
     // The queued rate and *unscaled* nominal period have the same sole
@@ -963,10 +970,10 @@ long StepExecutor::performMove(PrintLine* move) {
     // distance. Scan completion must still observe cancellation, driver
     // disable and reference loss before publishing the idle slot.
     if (move->isNoMove() || (move->stepsRemaining <= 0 &&
-        (!guarded || (!scan && guard == GuardedStop::Distance)))) {
+        (!guarded || finalDistanceGuard))) {
         finishMove(*move, forQueue);
         interval >>= 1; // The two half-intervals allow time to set up the next move.
     }
 
     return interval;
-} // performMove
+} // scheduleAfterSlots
