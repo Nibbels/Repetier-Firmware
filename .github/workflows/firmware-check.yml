@@ -61,6 +61,8 @@ jobs:
           export PYTHONDONTWRITEBYTECODE=1
           out="$RUNNER_TEMP/firmware-evidence/task0032"
           mkdir -p "$out"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tools/task0032/physical-schedule-replay.cpp -o "$RUNNER_TEMP/physical-schedule-replay"
+          "$RUNNER_TEMP/physical-schedule-replay" | tee "$out/physical-schedule-replay.log"
           python3 tools/task0032/queued-period-replay.py --source Repetier | tee "$out/queued-period-replay.log"
           python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
           python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
