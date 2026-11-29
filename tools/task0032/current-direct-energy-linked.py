@@ -39,6 +39,12 @@ def load_interpreter(evidence):
             ratio=kw['ratio'];units=round(ratio*(1<<23))
             assert 0<=units<=1<<23 and units/(1<<23)==ratio
             c.symput('Printer::extrusionCompensation',units,4)
+        # Translate the pinned old two-owner seed after ELF layout checks.
+        if img.sizes["StepExecutor::stepClocks"]==22:
+            assert kw["owner"] in (0,1)
+            base=img.addr("StepExecutor::stepClocks")
+            prior=bytes(c.mem[base:base+20])
+            c.mem[base:base+22]=prior[:10]+b"\x00"+prior[10:]+b"\x00"
         # A warm cruise owner has already published the exact *legacy*
         # reciprocal, not 16 MHz/rate (above 8192 the original interval
         # was interpolated). Seed coherent state before testing cache reuse.
@@ -78,6 +84,8 @@ def checked_layout(elf):
             for k in ("stepProfile","stepsRemaining","task"):
                 fields[k]-=4
             sl.LAYOUT["PrintLine"]=(99,fields)
+        if re.search(r"DW_AT_name\s*:.*\bepochs\s*$",raw,re.M):
+            sl.LAYOUT["StepClock"]=(11,{"ticks":0,"steps":4,"peak":8,"epochs":10})
         if has_cadence:
             sl.LAYOUT["StepProfile"][1]["cadence"]=20
             sl.LAYOUT["PreparedCadence"]=(2,{"physical":0,"groups":1})
@@ -162,7 +170,7 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=5,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
     assert img.sizes["PrintLine::direct"]==(99 if COMPACT else 103) and img.sizes["PrintLine::queue"]==(2381 if COMPACT else 2477)
-    assert o==(-4 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"]==20
+    assert o==(-4 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
     sign=-1 if negative else 1
     c.put(addr+102+o,5)
     if Z_DIR_OWNER and delta[2]:

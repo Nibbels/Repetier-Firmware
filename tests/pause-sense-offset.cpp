@@ -167,6 +167,7 @@ void WRITE(int pin, bool high);
 #include "WobbleCorrection.h"
 #include "CartesianPlanner.h"
 #include "XYMotion.h"
+#include "RampArithmetic.h"
 
 #define PSTR(text) (text)
 #define UI_STATUS_UPD(text) ((void)0)

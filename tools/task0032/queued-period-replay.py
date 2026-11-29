@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise actual queue/guarded period publications with instrumented legacy lookup.
-Host substitutes ComputeV and Advance output; linked AVR tests cover their
-implementation. Compare cached vs always-lookup ramp state and verify
+Host executes actual bounded ramp arithmetic and substitutes Advance output;
+linked AVR tests cover their compiled implementation. Compare cached vs always-lookup ramp state and verify
 activation, owner handoff and DigitFlow separation.
 """
 import argparse
@@ -82,29 +82,33 @@ struct Probe:StepExecutor {
     }
     static uint32_t raw(uint16_t v){return std::max<uint32_t>(minimumStepIntervalTicks,HAL::CPUDivU2(v));}
 };
-// Independent, deliberately unoptimized reference of the original ramp.
-// The cruise tick accumulator is not observed until it is reset at the
-// first decelerating boundary. Keep all other state comparisons.
-static uint16_t legacyRamp(PrintLine& m,Probe::StepClock& c,uint8_t count,uint32_t period){
+// Independent wide arithmetic reference. Retain the same group/phase
+// sequence and cache checks; no historical uint16 overflow is an oracle.
+struct WideClock {
+    uint64_t ticks=0;
+    uint32_t steps=0;
+    uint16_t peak=0;
+    void start(uint16_t speed){ticks=0;steps=0;peak=speed;}
+};
+static uint16_t referenceRamp(PrintLine& m,WideClock& c,uint8_t count,uint32_t period){
     c.steps+=count;
-    c.ticks+=period*count;
     const auto& p=m.stepProfile;
     if(c.steps<=p.accelSteps){
-        uint16_t v=p.vStart+HAL::ComputeV(c.ticks,p.fAcceleration);
-        c.peak=std::min(v,p.vMax);
+        c.ticks+=uint64_t(period)*count;
+        c.peak=std::min<uint64_t>(p.vMax,p.vStart+(((c.ticks>>8)*p.fAcceleration)>>10));
         return c.peak;
     }
     if(m.stepsRemaining>int32_t(p.decelSteps))return p.accelSteps?c.peak:p.vMax;
     if(!(m.flags&FLAG_DECELERATING)){
         c.ticks=0;m.flags|=FLAG_DECELERATING;
-    }
-    uint16_t loss=HAL::ComputeV(c.ticks,p.fAcceleration);
-    return loss>c.peak?p.vEnd:std::max<uint16_t>(c.peak-loss,p.vEnd);
+    }else c.ticks+=uint64_t(period)*count;
+    const uint64_t loss=((c.ticks>>8)*p.fAcceleration)>>10;
+    return loss>=c.peak?p.vEnd:std::max<uint16_t>(c.peak-loss,p.vEnd);
 }
-static void compareLiveClock(const PrintLine& m,const Probe::StepClock& c,const Probe::StepClock& ref){
+static void compareLiveClock(const PrintLine& m,const Probe::StepClock& c,const WideClock& ref){
     assert(c.steps==ref.steps&&c.peak==ref.peak);
     if(c.steps<=m.stepProfile.accelSteps||m.stepsRemaining<=int32_t(m.stepProfile.decelSteps))
-        assert(c.ticks==ref.ticks);
+        assert(c.ticks==uint32_t(ref.ticks)&&c.epochs==std::min<uint64_t>(4,ref.ticks>>32));
 }
 int main(){
     using P=Probe;
@@ -123,12 +127,12 @@ int main(){
     m.stepProfile.vStart=990;m.stepProfile.vEnd=990;m.stepProfile.vMax=15238;
     m.stepProfile.accelSteps=45;m.stepProfile.decelSteps=45;m.stepProfile.fAcceleration=228570;
     m.stepsRemaining=200;m.flags=0;P::activate(&m);P::stepClocks[FOR_QUEUE].start(990);
-    PrintLine ref=m;P::StepClock refClock=P::stepClocks[FOR_QUEUE];uint16_t prev=P::queuedRate;
+    PrintLine ref=m;WideClock refClock;refClock.start(m.stepProfile.vStart);uint16_t prev=P::queuedRate;
     uint32_t period=P::stepIntervalTicks;unsigned changed=0,reused=0;
     for(unsigned i=0;m.stepsRemaining>0;++i){
         uint8_t done=std::min<int32_t>(1+i%3,m.stepsRemaining);
         m.stepsRemaining-=done;ref.stepsRemaining-=done;
-        uint16_t v=legacyRamp(ref,refClock,done,period);period=P::raw(v);
+        uint16_t v=referenceRamp(ref,refClock,done,period);period=P::raw(v);
         unsigned l=lookups,ad=advances;Printer::digitCompensation.scale=i%2?768:1024;
         uint32_t expected=uint32_t(period*Printer::digitCompensation.scale)>>10;
         assert(P::update(&m,FOR_QUEUE,done)==expected);
@@ -163,13 +167,13 @@ int main(){
                     a.stepProfile.vStart=990;a.stepProfile.vEnd=790;a.stepProfile.vMax=15238;
                     a.stepProfile.accelSteps=acc;a.stepProfile.decelSteps=dec;
                     a.stepProfile.fAcceleration=228570;a.stepsRemaining=distance;b=a;
-                    P::StepClock ac,bc;ac.start(a.stepProfile.vStart);bc=ac;
+                    P::StepClock ac;WideClock bc;ac.start(a.stepProfile.vStart);bc.start(a.stepProfile.vStart);
                     uint32_t period=P::raw(a.stepProfile.vStart);
                     while(a.stepsRemaining){
                         uint8_t count=std::min<int32_t>(n,a.stepsRemaining);
                         a.stepsRemaining-=count;b.stepsRemaining-=count;
                         const uint16_t av=P::nextStepSpeed(a,ac,count,period);
-                        const uint16_t bv=legacyRamp(b,bc,count,period);
+                        const uint16_t bv=referenceRamp(b,bc,count,period);
                         assert(av==bv&&a.flags==b.flags);
                         compareLiveClock(a,ac,bc);
                         period=P::raw(av);++groups;
@@ -177,8 +181,30 @@ int main(){
                     ++profiles;
                 }
             }
+    // Seed valid low/high elapsed boundary states and exercise the real
+    // source-extracted ramp with maximum allowed publication increments.
+    unsigned extremes=0;
+    for(uint32_t a:{0U,1U,2U,3U,4U,65535U,65536U,228570U,0xffffffU})
+        for(uint8_t epoch=0;epoch<=4;++epoch)
+            for(uint32_t low:{0U,255U,256U,0x7fffffffU,0xffffff00U,0xffffffffU})
+                for(bool braking:{false,true}) {
+                    PrintLine m1,m2;
+                    m1.stepProfile.vStart=10;m1.stepProfile.vEnd=10;m1.stepProfile.vMax=31250;
+                    m1.stepProfile.fAcceleration=a;m1.stepProfile.accelSteps=braking?0:100;
+                    m1.stepProfile.decelSteps=braking?100:0;m1.stepsRemaining=100;
+                    if(braking)m1.flags|=FLAG_DECELERATING;
+                    m2=m1;P::StepClock ac;WideClock bc;
+                    ac.start(braking?31250:10);bc.start(ac.peak);
+                    ac.ticks=low;ac.epochs=epoch;bc.ticks=(uint64_t(epoch)<<32)|low;
+                    for(unsigned i=0;i<4;++i){
+                        m1.stepsRemaining-=20;m2.stepsRemaining-=20;
+                        assert(P::nextStepSpeed(m1,ac,20,1600000)==referenceRamp(m2,bc,20,1600000));
+                        compareLiveClock(m1,ac,bc);++extremes;
+                    }
+                }
+    printf("%u actual source adversarial ramp updates PASS\n",extremes);
     printf("65536 cold/warm period pairs, ramp changed=%u reused=%u, guarded suspension/resume, DigitFlow and Advance PASS\n",changed,reused);
-    printf("%u independent legacy ramp profiles, %llu completed groups PASS\n",profiles,(unsigned long long)groups);
+    printf("%u independent wide-reference ramp profiles, %llu completed groups PASS\n",profiles,(unsigned long long)groups);
 }
 '''
 with tempfile.TemporaryDirectory() as d:

@@ -527,27 +527,29 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
-    clock.ticks += interval * pulses;
-
+    // Each nominal period <=1600000 ticks, with <=20 completed
+    // slots per publication; one update cannot wrap more than once.
     if (clock.steps <= stepProfile.accelSteps) {
-        const speed_t speed = stepProfile.vStart + HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
-        clock.peak = speed > stepProfile.vMax ? stepProfile.vMax : speed;
+        RampArithmetic::advance(clock.ticks, clock.epochs, interval * pulses);
+        clock.peak = RampArithmetic::accelerate(stepProfile.vStart, stepProfile.vMax,
+            RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs));
         return clock.peak;
     }
 
+    // Cruise elapsed time has no reader; deceleration starts a new clock.
     if (move.stepsRemaining > static_cast<int32_t>(stepProfile.decelSteps))
         return stepProfile.accelSteps ? clock.peak : stepProfile.vMax;
 
     if (!(move.flags & FLAG_DECELERATING)) {
         clock.ticks = 0;
+        clock.epochs = 0;
         move.flags |= FLAG_DECELERATING;
+    } else {
+        RampArithmetic::advance(clock.ticks, clock.epochs, interval * pulses);
     }
 
-    const speed_t slowdown = HAL::ComputeV(clock.ticks, stepProfile.fAcceleration);
-    if (slowdown > clock.peak)
-        return stepProfile.vEnd;
-    const speed_t speed = clock.peak - slowdown;
-    return speed < stepProfile.vEnd ? stepProfile.vEnd : speed;
+    return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd,
+        RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs));
 }
 
 // Isolate completion from step scheduling.

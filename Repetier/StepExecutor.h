@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 #include "PreparedStepCadence.h"
+#include "RampArithmetic.h"
 
 class PrintLine;
 
@@ -46,11 +47,13 @@ private:
         uint32_t ticks = 0;
         uint32_t steps = 0;
         uint16_t peak = 0;
+        uint8_t epochs = 0; // saturated count of 32-bit time wraps, not direct energy
 
         void start(uint16_t speed) {
             peak = speed;
             steps = 0;
             ticks = 0;
+            epochs = 0;
         }
     };
     // Each live execution path owns its Bresenham phase. Suspended queued

@@ -40,7 +40,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         period=upper-(upper-lower)*(start%width)//width
         c.symput("StepExecutor::queuedRate",start,2)
         c.symput("StepExecutor::stepIntervalTicks",max(512,period),4)
-        c.symput("StepExecutor::stepClocks",start,2,18)
+        c.symput("StepExecutor::stepClocks",start,2,img.sizes["StepExecutor::stepClocks"]//2+8)
         c.put(move+80+o,40,4)
     assert o == -4 and img.sizes["PrintLine::queue"] == 2381
     if packing_override is not None:
@@ -70,7 +70,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         assert prepared_cadence and max(delta[:2])==remaining
         assert img.sizes["StepExecutor::queuedCadenceScale"]==2
     scale_closes=0
-    initial_clock_steps=c.symget("StepExecutor::stepClocks",4,14)
+    initial_clock_steps=c.symget("StepExecutor::stepClocks",4,img.sizes["StepExecutor::stepClocks"]//2+4)
     cadence_costs={}
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
@@ -111,7 +111,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             scale=(0,1536,768,1024)[(calls//3)%4]
             c.symput("Printer::digitCompensation",scale,2,img.sizes["Printer::digitCompensation"]-2)
             armed_scale=c.symget("StepExecutor::queuedCadenceScale",2)
-        clock_before=c.symget("StepExecutor::stepClocks",4,14)
+        clock_before=c.symget("StepExecutor::stepClocks",4,img.sizes["StepExecutor::stepClocks"]//2+4)
         rate_before=c.symget("StepExecutor::queuedRate",2)
         top=c.get(0x88,2)
         c.cy=5
@@ -146,7 +146,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         if prepared_cadence is not None:
             cursor_after=c.symget("StepExecutor::queuedCadence",4)
             small, small_left, large_left, pending=cursor_after.to_bytes(4,"little")
-            clock_after=c.symget("StepExecutor::stepClocks",4,14)
+            clock_after=c.symget("StepExecutor::stepClocks",4,img.sizes["StepExecutor::stepClocks"]//2+4)
             published=clock_after-clock_before
             assert clock_after-initial_clock_steps+pending==done,(img.board,name,done,cursor_after,clock_after)
             assert not pending or small_left or large_left
