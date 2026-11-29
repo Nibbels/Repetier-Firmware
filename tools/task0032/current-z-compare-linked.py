@@ -65,6 +65,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         requested=c.symget("StepExecutor::stepsPerTimerCall")
         split_before=(c.symget("StepExecutor::distributedRemaining") if distribution_expected else 0)
+        rate_before=(c.symget("StepExecutor::queuedRate",2) if distribution_expected else 0)
         top=c.get(0x88,2)
         c.cy=5
         c.sreg=0
@@ -88,9 +89,9 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             if split_before>1 and after["remaining"]>0:
                 assert split_after==split_before-1,(img.board,name,split_before,split_after)
                 # No logical-clock publication on a physical continuation.
-                for key in ("stepClocks","queuedRate","stepIntervalTicks"):
-                    if key in before:
-                        assert before[key]==after[key],(img.board,name,key)
+                for key in ("step_clocks_bytes","base_interval","next_group"):
+                    assert before[key]==after[key],(img.board,name,key)
+                assert rate_before==c.symget("StepExecutor::queuedRate",2)
         if nominal_wait and distribution_expected:
             assert c.symget("StepExecutor::distributedRemaining")==split_before
         done+=completed
