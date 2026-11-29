@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "MotionNumericDomain.h"
 #include "MotionPlanner.h"
 
 inline float MotionPlanner::safeSpeed(PrintLine& move, int8_t drivingAxis) {
@@ -154,6 +155,131 @@ void MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     }
 
 }
+
+bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries) {
+    using namespace MotionNumericDomain;
+    static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
+    if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))
+        return false;
+    for (uint8_t axis=0; axis<4; ++axis) {
+        if (!finite(axisDistanceMM[axis]) || axisDistanceMM[axis] < 0 ||
+            (move.isMoveOfAxis(axis) && (!positive(axisDistanceMM[axis]) ||
+                                       !positive(Printer::axisMaxFeedrate(axis)))))
+            return false;
+    }
+    if (!positive(Printer::xyJerkLimit()) || !positive(Printer::zJerkLimit()) ||
+        !positive(Extruder::current->maxEJerk))
+        return false;
+    const fast8_t drivingAxis = move.primaryAxis;
+    auto& lookahead = move.lookahead;
+    auto& stepProfile = move.stepProfile;
+    // Each newly prepared segment starts with the legacy-equivalent
+    // policy until an admitted board/workload table selects a cadence.
+    // Replanning a join changes the ramp, not this segment's ownership.
+    stepProfile.cadence = {0,0};
+    float timeForMove = paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
+    if (!timerTicks(timeForMove, move.timeInTicks)) return false;
+
+    // Use the slowest allowed step interval across all moving axes.
+    const uint32_t primarySteps = move.stepsRemaining;
+    int32_t requestedInterval;
+    if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
+    const float toTicks = float(F_CPU) / primarySteps;
+    int32_t limitInterval = RMath::max(requestedInterval, int32_t(LIMIT_INTERVAL));
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        if (move.isMoveOfAxis(axis)) {
+            int32_t axisInterval;
+            if (!timerTicks(axisDistanceMM[axis] * toTicks / Printer::axisMaxFeedrate(axis), axisInterval))
+                return false;
+            limitInterval = RMath::max(limitInterval, axisInterval);
+        }
+    }
+    if (limitInterval != requestedInterval)
+        timeForMove = float(limitInterval) * primarySteps;
+
+    // The integer step rate must be nonzero before its conversion.
+    if (!positive(timeForMove) || uint32_t(limitInterval) > F_CPU) return false;
+    float inverseTimeS = static_cast<float>(F_CPU) / timeForMove;
+    if (move.isXMove()) {
+        lookahead.speedX = axisDistanceMM[X_AXIS] * inverseTimeS;
+        if (move.isXNegativeMove())
+            lookahead.speedX = -lookahead.speedX;
+    } else
+        lookahead.speedX = 0;
+    if (move.isYMove()) {
+        lookahead.speedY = axisDistanceMM[Y_AXIS] * inverseTimeS;
+        if (move.isYNegativeMove())
+            lookahead.speedY = -lookahead.speedY;
+    } else
+        lookahead.speedY = 0;
+    if (move.isZMove()) {
+        lookahead.speedZ = axisDistanceMM[Z_AXIS] * inverseTimeS;
+        if (move.isZNegativeMove())
+            lookahead.speedZ = -lookahead.speedZ;
+    } else
+        lookahead.speedZ = 0;
+    if (move.isEMove()) {
+        lookahead.speedE = axisDistanceMM[E_AXIS] * inverseTimeS;
+        if (move.isENegativeMove())
+            lookahead.speedE = -lookahead.speedE;
+    } else
+        lookahead.speedE = 0;
+    move.fullSpeed = lookahead.distance * inverseTimeS;
+    if (!positive(move.fullSpeed) || !finite(lookahead.speedX) || !finite(lookahead.speedY) ||
+        !finite(lookahead.speedZ) || !finite(lookahead.speedE) ||
+        (move.isZMove() && !lookahead.speedZ) || (move.isEMove() && !lookahead.speedE))
+        return false;
+    // A secondary axis takes axisSteps / primarySteps of the primary
+    // acceleration. Compare exact products and round the allowance down.
+    const uint32_t* axisAcceleration = Printer::accelerationSteps(move.isEPositiveMove());
+    uint32_t primaryAcceleration = axisAcceleration[drivingAxis];
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        const uint32_t axisSteps = move.delta[axis];
+        if (axisSteps && !axisAcceleration[axis]) return false;
+        if (!axisSteps || axisAcceleration[axis] >= primaryAcceleration)
+            continue;
+
+        const uint64_t allowance = uint64_t(axisAcceleration[axis]) * primarySteps;
+        if (uint64_t(primaryAcceleration) * axisSteps > allowance) {
+            primaryAcceleration = allowance <= UINT32_MAX
+                ? uint32_t(allowance) / axisSteps : allowance / axisSteps;
+        }
+    }
+
+    // Bresenham phase is now initialized by the executor when the move starts.
+
+    lookahead.accelerationPrim = primaryAcceleration;
+
+    // Scale the acceleration for the timer's fixed-point speed calculation.
+    if (!scaledAcceleration(lookahead.accelerationPrim, stepProfile.fAcceleration)) return false;
+    lookahead.accelerationDistance2 = 2.0f * primaryAcceleration * RMath::sqr(lookahead.distance) / primarySteps;
+    if (!positive(lookahead.accelerationDistance2)) return false;
+    lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = safeSpeed(move, drivingAxis);
+    if (!positive(lookahead.startSpeed)) return false;
+    if (lookahead.startSpeed > feedrate) {
+        lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
+    }
+    // Can accelerate to full speed within the line
+    if (lookahead.startSpeed * lookahead.startSpeed + lookahead.accelerationDistance2 >= move.fullSpeed * move.fullSpeed)
+        move.setNominalMove();
+
+    stepProfile.vMax = F_CPU / limitInterval;
+
+    if (!move.isXYZMove() || !move.isEPositiveMove()) { // No head move or E move only or sucking filament back
+        stepProfile.advanceL = 0;
+    } else {
+        // Q16 lead per primary step/s = E-step fraction * lead time in seconds.
+        // Derive from the frozen physical geometry, not a rounded (possibly
+        // zero) vMax. With 0..250 ms and E <= primary, gain <= 16384;
+        // every uint16_t execution rate then yields at most 16383 lead steps.
+        const float gain = (float(move.delta[E_AXIS]) / float(primarySteps))
+            * (Extruder::current->advanceL * 65.536f);
+        if (!(gain >= 0.0f && gain <= 16384.0f)) return false;
+        stepProfile.advanceL = uint16_t(gain);
+    }
+    return true;
+}
+
 
 // Convert planned entry and exit speeds to a step profile.
 void MotionPlanner::prepareStepProfile(PrintLine& move) {
