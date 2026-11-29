@@ -1,5 +1,6 @@
 #include "physical-schedule.h"
 #include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <random>
 #include <tuple>
@@ -18,6 +19,55 @@ static bool legal(const Envelope& e, uint32_t p, uint8_t h, uint8_t n) {
     }
     return own*e.ownDenominator<=uint64_t(h)*p*e.ownNumerator;
 }
+static unsigned long replayCursor() {
+    unsigned long cases=0;
+    for (uint8_t physical=1;physical<=MaxSlots;++physical)
+      for (uint8_t groups=1;unsigned(physical)*groups<=MaxSlots;++groups)
+        for (uint32_t phase=1;phase<=2*MaxSlots+1;++phase) {
+            PreparedCadence c{physical,groups};
+            assert(c.enabled());
+            Schedule full{1000,c.slots(),groups,physical,0};
+            const auto prepared=prepareCadence(full);
+            assert(prepared.physical==physical && prepared.groups==groups);
+            for (unsigned cut=0;cut<=c.slots();++cut) {
+                CadenceCursor cursor{};
+                cursor.start(c,phase);
+                unsigned completed=0, published=0, minGroup=MaxSlots, maxGroup=0;
+                const unsigned expected=phase<c.slots()?phase:c.slots();
+                while (cursor.armed()) {
+                    uint8_t g=cursor.armed();
+                    assert(g<=physical && completed+g<=expected);
+                    auto before=cursor;
+                    assert(cursor.consume(0)==0);
+                    assert(cursor.armed()==before.armed() &&
+                           cursor.completed==before.completed &&
+                           cursor.smallLeft==before.smallLeft &&
+                           cursor.largeLeft==before.largeLeft);
+                    uint8_t done=g;
+                    if(cut && completed+g>=cut)
+                        done=uint8_t(cut-completed);
+                    completed+=done;
+                    minGroup=std::min<unsigned>(minGroup,g);
+                    maxGroup=std::max<unsigned>(maxGroup,g);
+                    const bool close=cut && completed==cut;
+                    const auto n=cursor.consume(done,close);
+                    if(n) { assert(n==completed); published+=n; }
+                    if(close) break;
+                }
+                assert(published==completed && !cursor.armed() && !cursor.completed);
+                assert(completed==(cut && cut<expected?cut:expected));
+                assert(maxGroup-minGroup<=1);
+                ++cases;
+            }
+        }
+    CadenceCursor c{};
+    c.start({0,0},1);assert(!c.armed());
+    c.start({255,255},1);assert(!c.armed());
+    c.start({1,1},0);assert(!c.armed());
+    assert(!prepareCadence({}).enabled());
+    return cases;
+}
+
 int main() {
     std::mt19937 rng(3201436);
     unsigned long cases=0;
@@ -56,4 +106,5 @@ int main() {
     assert(select(edge,UINT32_MAX,UINT32_MAX).period==UINT32_MAX);
     assert(!select(edge,0,1).valid() && !select(edge,1,0).valid());
     std::printf("%lu selector cases passed\n", cases);
+    std::printf("%lu prepared cadence cursor cases passed\n",replayCursor());
 }
