@@ -33,6 +33,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "PrintPause.h"
 #include "PrintJob.h"
 #include "MotionPlanner.h"
+#include "PreparedStepCadence.h"
 
 // The replay compiles the live firmware routines. These shims supply DMS bytes,
 // a bed profile, a clock and the motor displacements completed during each wait.
@@ -954,10 +955,10 @@ void pressureStop() {
     extrusion.moveE = true;
     extrusion.positiveE = true;
     extrusion.delta[E_AXIS] = 1;
-    extrusion.stepProfile.advanceL = 65536;
+    extrusion.stepProfile.advanceL = 16384;
     executeExtrusionStep(&extrusion, true);
     executeExtrusionStep(&extrusion, false);
-    StepExecutor::updateAdvanceSteps(extrusion, 4);
+    StepExecutor::updateAdvanceSteps(extrusion, 16);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
@@ -1025,10 +1026,10 @@ void outputSafetyLock() {
         extrusion.moveE = true;
         extrusion.positiveE = true;
         extrusion.delta[E_AXIS] = 1;
-        extrusion.stepProfile.advanceL = 65536;
+        extrusion.stepProfile.advanceL = 16384;
         executeExtrusionStep(&extrusion, true);
         executeExtrusionStep(&extrusion, false);
-        StepExecutor::updateAdvanceSteps(extrusion, 4);
+        StepExecutor::updateAdvanceSteps(extrusion, 16);
         GCode testStep;
         testStep.S = 5;
         injectAdvanceTestSteps(&testStep);
@@ -2443,10 +2444,10 @@ void advanceCancel() {
     move.moveE = true;
     move.positiveE = true;
     move.delta[E_AXIS] = 1;
-    move.stepProfile.advanceL = 65536;
+    move.stepProfile.advanceL = 16384;
 
     executeExtrusionStep(&move, false); // A paused jog can still have an XYZ tail.
-    StepExecutor::updateAdvanceSteps(move, 4);
+    StepExecutor::updateAdvanceSteps(move, 16);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
