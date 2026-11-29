@@ -12,10 +12,11 @@ def main():
     source = (firmware / "HeatBedScan.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     matrix = (firmware / "BedMatrix.cpp").read_text(encoding="utf-8")
+    start = source.index("static void showHeatingCountdown(")
     end = source.index("\nbool heatBedScanRunning(", start)
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
-        (build / "heat-bed-scan-firmware.inc").write_text(source[source.index("static void showHeatingCountdown("):end], encoding="utf-8")
+        (build / "heat-bed-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
