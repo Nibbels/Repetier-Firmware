@@ -182,8 +182,7 @@ typedef uint8_t ufast8_t;
 
 class HAL {
 public:
-    HAL();
-    virtual ~HAL();
+    HAL() = delete;
 
     // return val'val
     static uint16_t integerSqrt(int32_t a);
