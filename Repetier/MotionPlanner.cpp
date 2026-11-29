@@ -59,6 +59,10 @@ void MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     const fast8_t drivingAxis = move.primaryAxis;
     auto& lookahead = move.lookahead;
     auto& stepProfile = move.stepProfile;
+    // Each newly prepared segment starts with the legacy-equivalent
+    // policy until an admitted board/workload table selects a cadence.
+    // Replanning a join changes the ramp, not this segment's ownership.
+    stepProfile.cadence = {0,0};
     if (move.stepsRemaining == 0) { // need at least one step for bresenham
         return;
     }
