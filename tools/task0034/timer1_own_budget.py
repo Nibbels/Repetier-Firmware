@@ -205,18 +205,28 @@ def bound(graph, instructions, costs, cuts, queue_group):
 def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
     # Anchors document the conditional source contracts. They are not a
     # substitute for exact final-image review or an object/ABI proof.
-    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h')}
+    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedStepCadence.h')}
     s={f:v.decode() for f,v in sources.items()}
     contracts={
         'StepExecutor.cpp':('minimumScaledPeriodTicks == 250','minimumScaledPeriodTicks <= 20','packingInterval_ = bounded;',
             'fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;',
             'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
-            'while (packedInterval < packingInterval);'),
+            'while (packedInterval < packingInterval);',
+            'queuedCadence.reset();', 'if (forQueue && queuedCadence.active())',
+            'queuedCadence.consume(completed, finished)', 'queuedCadence.start(profile.cadence, phaseRemaining);',
+            'stepsPerTimerCall = queuedCadence.armed();'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512',),
         'DigitCompensation.h':('minimumIntervalScale = 500','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
         'HAL.h':('typedef int8_t fast8_t;',),
         'PreparedDirectProfile.h':('uint8_t rounds=16;',),
+        'PreparedStepCadence.h':('constexpr uint8_t MaxSlots = 20;',
+            'uint16_t(physical)*groups <= MaxSlots;',
+            'if (!cadence.enabled() || !phaseRemaining) return;',
+            'if (phaseRemaining>=full)', 'small=cadence.physical;',
+            'smallLeft=cadence.groups;', 'const uint8_t n=(tail+cadence.physical-1)/cadence.physical;',
+            'small=tail/n;', 'largeLeft=tail%n;', 'smallLeft=n-largeLeft;',
+            'if (!actual && !close) return 0;', 'completed+=actual;', 'reset();'),
     }
     try:
         for f,anchors in contracts.items():
@@ -238,7 +248,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
                 'elfSha256':hashlib.sha256(z.read(p+'build/Repetier.ino.elf')).hexdigest(),
                 'includesNestedIrqTime':False,'releaseProof':False,
                 'premises':['source loop counters and atomic publications reviewed on exact image',
-                    'group bound is assumed per invocation; production maximum is twenty, not a chosen policy',
+                    'group bound is assumed per invocation; legacy and valid prepared cadence maximum is twenty, not a chosen policy',
                     'valid C++ objects and AVR ABI, no external register/stack corruption',
                     'SCC segment overcharge; not a tight per-motion WCET or scheduling capacity']}
     except (AssertionError,KeyError,ValueError) as error:
