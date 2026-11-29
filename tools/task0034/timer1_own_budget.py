@@ -94,6 +94,18 @@ def witnesses(dump, ins, labels, name, target):
     assert dest(seq[8])==ep
     assert all(not re.search(r'^r1(?:,|$)',arg(p)) for p in seq[:-2])
     add(seq[-1],loop,'division32',32,2,entry=hex(init[-1]),body=[hex(x) for x in seq])
+    # C++ integer promotions in the cadence tail also select the linked
+    # 16-bit division helper. Exact 17-decrement / 16-taken-edge witness.
+    if '__udivmodhi4' in labels:
+        lib16=labels['__udivmodhi4']; loop16=labels['__udivmodhi4_loop']; ep16=labels['__udivmodhi4_ep']
+        init16=sequence(lib16,'sub sub ldi rjmp')
+        assert [arg(x) for x in init16[:3]]==['r26, r26','r27, r27','r21, 0x11']
+        assert dest(init16[-1])==ep16
+        seq16=sequence(loop16,'adc adc cp cpc brcs sub sbc adc adc dec brne')
+        assert seq16[7]==ep16 and dest(seq16[4])==ep16 and dest(seq16[-1])==loop16
+        assert [arg(x) for x in seq16[:4]]==['r26, r26','r27, r27','r26, r22','r27, r23']
+        assert [arg(x) for x in seq16[5:10]]==['r26, r22','r27, r23','r24, r24','r25, r25','r21']
+        add(seq16[-1],loop16,'libgccDivision16',16,2,entry=hex(init16[-1]),body=[hex(x) for x in seq16])
     # Prepared cadence's real phase tail can use the byte-sized
     # libgcc division. Require the exact counter initialization, entry,
     # feedback and counter preservation; no inferred default loop cost.
