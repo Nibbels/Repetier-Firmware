@@ -524,7 +524,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 }
 
 // Keep the ramp update in the specialized executor, as in the original AVR build.
-inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
+__attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
     // Each nominal period <=1600000 ticks, with <=20 completed

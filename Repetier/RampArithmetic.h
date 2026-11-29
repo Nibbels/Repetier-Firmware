@@ -12,21 +12,56 @@ inline void advance(uint32_t& ticks, uint8_t& epochs, uint32_t elapsed) {
     if (ticks<before && epochs<4) ++epochs;
 }
 
+// Explicit AVR unsigned 16x16->32 product. GCC7 otherwise widens the
+// operands, calls __mulsi3 and spills live values across that call.
+inline __attribute__((always_inline)) uint32_t product16(uint16_t a, uint16_t b) {
+#ifdef __AVR__
+    uint32_t p;
+    asm volatile(
+        "mul %A1,%A2\n\t"
+        "mov %A0,r0\n\t"
+        "mov %B0,r1\n\t"
+        "mul %B1,%B2\n\t"
+        "mov %C0,r0\n\t"
+        "mov %D0,r1\n\t"
+        "mul %A1,%B2\n\t"
+        "add %B0,r0\n\t"
+        "adc %C0,r1\n\t"
+        "clr r0\n\t"
+        "adc %D0,r0\n\t"
+        "mul %B1,%A2\n\t"
+        "add %B0,r0\n\t"
+        "adc %C0,r1\n\t"
+        "clr r0\n\t"
+        "adc %D0,r0\n\t"
+        "clr r1\n\t"
+        : "=&r"(p) : "r"(a), "r"(b) : "r0", "r1", "cc");
+    return p;
+#else
+    return uint32_t(a)*b;
+#endif
+}
+
 // Exact min(65535, floor((elapsed>>8)*acceleration/1024)).
-// Split the shifted time and acceleration at bit 16. The high-high
-// term, if nonzero, alone exceeds the saturation threshold 2^26.
-// At most one cross product remains. If it reaches 1024, it alone
-// saturates. Otherwise its contribution after >>10 is exactly 64*cross.
-// Only 16x16->32 products; no wide multiplication or division.
+// Split at bit 16. The high-high term alone saturates. If only one
+// high half is nonzero, its cross product contributes to the upper
+// half of the 32-bit low product. Compare *before* narrowing/adding.
+// The final upper half is at most 1023, so only 16-bit shifts remain.
 inline __attribute__((noinline)) uint16_t gain(uint32_t ticks, uint32_t acceleration, uint8_t epochs) {
     const uint16_t tl=uint16_t(ticks>>8), al=uint16_t(acceleration);
     const uint16_t th=uint16_t(ticks>>24) | (uint16_t(epochs)<<8);
     const uint16_t ah=uint16_t(acceleration>>16);
     if (th && ah) return UINT16_MAX;
-    const uint32_t cross=th ? uint32_t(th)*al : uint32_t(ah)*tl;
-    if (cross>=1024) return UINT16_MAX;
-    const uint32_t result=(uint32_t(tl)*al>>10)+(cross<<6);
-    return result>=UINT16_MAX ? UINT16_MAX : uint16_t(result);
+    uint16_t cross=0;
+    if (th || ah) {
+        const uint32_t wide=th ? product16(th,al) : product16(ah,tl);
+        if (wide>=1024) return UINT16_MAX;
+        cross=uint16_t(wide);
+    }
+    const uint32_t low=product16(tl,al);
+    const uint16_t high=uint16_t(low>>16);
+    if (high>=uint16_t(1024-cross)) return UINT16_MAX;
+    return uint16_t((high+cross)<<6) | (uint8_t(low>>8)>>2);
 }
 
 inline uint16_t accelerate(uint16_t start, uint16_t maximum, uint16_t increment) {
