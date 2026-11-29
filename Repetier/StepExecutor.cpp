@@ -628,14 +628,6 @@ long StepExecutor::performMove(PrintLine* move) {
     if (move->stepsRemaining < max_loops)
         max_loops = move->stepsRemaining;
 
-    // Timer1 is the sole publisher of base steps during this invocation.
-    // Other IRQs can only service debt toward -lead, not increase it past
-    // either reservation boundary. Lead publication is outside the loop.
-    // Reserve at most two same-direction E increments per possible slot.
-    // On the exceptional near-limit path, check each due slot instead.
-    const bool checkAdvanceSlots = move->isEMove() &&
-        Printer::extrusionOutput.advanceEnabled() &&
-        !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove(), uint8_t(max_loops) * 2);
     fast8_t completed = 0;
 #ifdef __AVR__
     uint16_t primaryAnchor=0;
@@ -660,10 +652,10 @@ long StepExecutor::performMove(PrintLine* move) {
         // Do not partially execute an overflowing E/XYZ transaction.
         // A nested Advance service can only move debt toward zero;
         // it cannot consume the reserved two-step capacity.
-        if (checkAdvanceSlots && move->isEMove() &&
-            errors.value[E_AXIS] < move->delta[E_AXIS] &&
+        if (move->isEMove() && Printer::extrusionOutput.advanceEnabled() &&
             !Printer::extrusionOutput.blocked() &&
-            !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove())) {
+            !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove()) &&
+            errors.value[E_AXIS] < move->delta[E_AXIS]) {
             if (!completed)
                 return minimumStepIntervalTicks;
             break;
@@ -672,7 +664,7 @@ long StepExecutor::performMove(PrintLine* move) {
         if (move->isEMove()) {
             HAL::allowInterrupts();
             bool doESteps = forQueue
-                ? errors.advanceQueued(E_AXIS, move->delta[E_AXIS], queuedPrimarySteps, move->primaryAxis == E_AXIS)
+                ? errors.advanceQueued(E_AXIS, move->delta[E_AXIS], queuedPrimarySteps)
                 : errors.advance(E_AXIS, move->delta[E_AXIS]);
             if (doESteps && !forQueue)
                 errors.account(E_AXIS, directPrimarySteps);
@@ -719,7 +711,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isXMove()) {
-            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps, move->primaryAxis == X_AXIS)
+            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps)
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
@@ -744,7 +736,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isYMove()) {
-            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps, move->primaryAxis == Y_AXIS)
+            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps)
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
@@ -768,7 +760,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isZMove()) {
-            if (forQueue ? errors.advanceQueued(Z_AXIS, move->delta[Z_AXIS], queuedPrimarySteps, move->primaryAxis == Z_AXIS)
+            if (forQueue ? errors.advanceQueued(Z_AXIS, move->delta[Z_AXIS], queuedPrimarySteps)
                          : errors.advance(Z_AXIS, move->delta[Z_AXIS])) {
                 const auto path = forQueue
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)
