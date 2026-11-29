@@ -63,6 +63,8 @@ jobs:
           mkdir -p "$out"
           g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tools/task0032/physical-schedule-replay.cpp -o "$RUNNER_TEMP/physical-schedule-replay"
           "$RUNNER_TEMP/physical-schedule-replay" | tee "$out/physical-schedule-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all tools/task0032/motion-domain-replay.cpp -o "$RUNNER_TEMP/motion-domain-replay"
+          "$RUNNER_TEMP/motion-domain-replay" | tee "$out/motion-domain-replay.log"
           python3 tools/task0032/queued-period-replay.py --source Repetier | tee "$out/queued-period-replay.log"
           python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
           python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
