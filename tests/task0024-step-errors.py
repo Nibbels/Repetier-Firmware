@@ -22,7 +22,12 @@ assert "template<uint8_t forQueue>\nlong StepExecutor::performMove(PrintLine* mo
 assert executor.count("performMove<FOR_QUEUE>(move)") == 1
 assert executor.count("performMove<FOR_DIRECT>(&direct)") == 1
 assert executor.count("errors.advance(") == 4
-assert executor.count("errors.account(") == 8
+assert executor.count("errors.advanceQueued(") == 4
+assert executor.count("errors.account(") == 4
+assert "errors.account(X_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(E_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(Y_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(Z_AXIS, queuedPrimarySteps)" not in executor
 # The actual activation sites must occur before the first-step half interval,
 # not on the direction-owner switch/resume path.
 for source, target in (("FOR_QUEUE", "queued"), ("FOR_DIRECT", "direct")):
@@ -63,7 +68,7 @@ struct Path {
         for (unsigned a = 0; a < 4; ++a) {
             if (!active[a]) continue;
             bool expected = (reference.value[a] -= delta[a]) < 0;
-            bool emitted = actual.advance(a, delta[a]);
+            bool emitted = direct ? actual.advance(a, delta[a]) : actual.advanceQueued(a, delta[a], primary);
             assert(emitted == expected);
             if (emitted) {
                 // E always accounts the logical step even if output is inhibited.
@@ -71,7 +76,7 @@ struct Path {
                 if (direct && a != 3 && a == stoppedAxis) active[a] = false;
                 else {
                     reference.value[a] += primary;
-                    actual.account(a, primary);
+                    if (direct) actual.account(a, primary);
                 }
             }
             assert(actual.value[a] == reference.value[a]);
