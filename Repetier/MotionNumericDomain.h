@@ -21,6 +21,32 @@ inline bool positive(float v) {
     const uint32_t raw=bits(v);
     return raw && raw<0x7f800000UL;
 }
+// Limit the already rounded binary32 step rate before conversion.
+// A non-finite or negative intermediate is not permission to move faster.
+inline uint16_t profileRate(float rate, uint16_t maximum) {
+    if (!positive(rate)) return 0;
+    return rate >= maximum ? maximum : uint16_t(rate);
+}
+// Each requested ramp is <= UINT32_MAX/2: for a positive acceleration
+// the squared uint16_t speed difference is divided by at least two,
+// then rounded up by one. Thus their sum and excess+1 fit uint32_t.
+// Retain symmetric shortening, but account for odd excess and transfer
+// an exhausted side's share to the other. Favor braking by taking an
+// odd extra step from acceleration.
+inline void fitRamps(uint32_t& accel, uint32_t& decel, uint32_t remaining) {
+    const uint32_t sum = accel + decel;
+    if (sum <= remaining) return;
+    const uint32_t excess = sum - remaining;
+    uint32_t removeAccel = (excess + 1) >> 1;
+    if (removeAccel > accel) removeAccel = accel;
+    uint32_t removeDecel = excess - removeAccel;
+    if (removeDecel > decel) {
+        removeAccel += removeDecel - decel;
+        removeDecel = decel;
+    }
+    accel -= removeAccel;
+    decel -= removeDecel;
+}
 inline bool timerTicks(float v, int32_t& result) {
     // Preserve truncation, including legitimate sub-tick requests.
     const uint32_t raw=bits(v);

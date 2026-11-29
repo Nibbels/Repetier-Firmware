@@ -20,6 +20,7 @@ def main():
         m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
+    base='#include "MotionNumericDomain.h"\n'+base
     # Use the actual storage definitions when the candidate separates
     # guarded direct cadence. No fabricated period/rate values.
     import re

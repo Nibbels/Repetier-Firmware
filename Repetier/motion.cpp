@@ -468,11 +468,7 @@ void PrintLine::stopDirectMove() {
 }
 
 void PrintLine::fitRampToRemainingSteps() {
-    if (static_cast<int32_t>(stepProfile.accelSteps + stepProfile.decelSteps) > stepsRemaining) {
-        const uint32_t reduction = (stepProfile.accelSteps + stepProfile.decelSteps - stepsRemaining) >> 1;
-        stepProfile.accelSteps -= RMath::min(static_cast<int32_t>(stepProfile.accelSteps), static_cast<int32_t>(reduction));
-        stepProfile.decelSteps -= RMath::min(static_cast<int32_t>(stepProfile.decelSteps), static_cast<int32_t>(reduction));
-    }
+    MotionNumericDomain::fitRamps(stepProfile.accelSteps, stepProfile.decelSteps, uint32_t(stepsRemaining));
 }
 
 /** \brief Check if move is new. If it is insert some dummy moves to allow the path optimizer to work since it does

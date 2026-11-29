@@ -92,6 +92,7 @@ namespace Calibration { ScanSession scanSession; }
 #define private public
 #include "motion.h"
 #include "StepExecutor.h"
+#include "MotionNumericDomain.h"
 #undef private
 class MoveQueue {
 public:

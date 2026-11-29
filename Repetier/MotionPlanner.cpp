@@ -197,8 +197,8 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     const float invFullSpeed = 1.0 / move.fullSpeed;
     float startFactor = lookahead.startSpeed * invFullSpeed;
     float endFactor = lookahead.endSpeed * invFullSpeed;
-    stepProfile.vStart = stepProfile.vMax * startFactor; // starting speed
-    stepProfile.vEnd = stepProfile.vMax * endFactor;
+    stepProfile.vStart = MotionNumericDomain::profileRate(stepProfile.vMax * startFactor, stepProfile.vMax);
+    stepProfile.vEnd = MotionNumericDomain::profileRate(stepProfile.vMax * endFactor, stepProfile.vMax);
 
     uint32_t vmax2 = HAL::U16SquaredToU32(stepProfile.vMax);
 

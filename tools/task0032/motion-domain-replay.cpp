@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <random>
 #include <limits>
+#include <algorithm>
 using namespace MotionNumericDomain;
 int main() {
     int32_t out=42;
@@ -32,6 +33,29 @@ int main() {
         assert(DirectPosition::requestFits(x,y)==
                (y!=INT32_MIN && endpoint>=INT32_MIN && endpoint<=INT32_MAX));
     }
+    // Independent wide arithmetic and binary32 conversion reference.
+    std::mt19937 rampRng(3201544);
+    for (unsigned i=0;i<1000000;++i) {
+        uint32_t raw=rampRng(); float rate; memcpy(&rate,&raw,4);
+        const uint16_t limit=rampRng();
+        const uint16_t expected=!std::isfinite(rate)||rate<=0 ? 0
+            : rate>=limit ? limit : uint16_t(rate);
+        assert(profileRate(rate,limit)==expected);
+        const uint32_t a=rampRng()>>1,d=rampRng()>>1,n=rampRng()>>1;
+        uint32_t aa=a,dd=d; fitRamps(aa,dd,n);
+        assert(aa<=a && dd<=d);
+        assert(uint64_t(aa)+dd==std::min(uint64_t(a)+d,uint64_t(n)));
+        const uint64_t excess=uint64_t(a)+d>n ? uint64_t(a)+d-n : 0;
+        const uint64_t ra=std::max(excess>d ? excess-d : 0,
+                                  std::min(uint64_t(a),(excess+1)/2));
+        assert(aa==a-ra && dd==d-(excess-ra));
+    }
+    for (uint32_t a=0;a<40;++a) for (uint32_t d=0;d<40;++d)
+        for (uint32_t n=0;n<80;++n) {
+            uint32_t aa=a,dd=d;fitRamps(aa,dd,n);
+            assert(aa<=a && dd<=d && aa+dd==std::min(a+d,n));
+        }
+    puts("1000000 bounded rates, 1000000 large and 128000 small ramp fits PASS");
     assert(!acceleration(NAN,280));
     assert(!acceleration(-1,280));
     assert(!acceleration(INFINITY,280));
