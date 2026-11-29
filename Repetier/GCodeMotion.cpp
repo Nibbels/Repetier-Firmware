@@ -245,58 +245,44 @@ void requestPrintPause(GCode* pCommand) {
 }
 
 void setPauseParkingOffsets(GCode* pCommand) {
-    long nTemp;
+    using namespace MotionNumericDomain;
     if (pCommand->hasNoXYZ() && !pCommand->hasE()) {
         showInvalidSyntax(pCommand->M);
-    } else {
-        if (pCommand->hasX()) {
-            // test and take over the specified value
-            nTemp = pCommand->X * Printer::stepsPerMm(X_AXIS);
-            if (nTemp < -Printer::xyMaxSteps(X_AXIS))
-                nTemp = -Printer::xyMaxSteps(X_AXIS);
-            if (nTemp > Printer::xyMaxSteps(X_AXIS))
-                nTemp = Printer::xyMaxSteps(X_AXIS);
-
-            Printer::pause.setParkSteps(X_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new x pause offset: "), nTemp * Printer::mmPerStep(X_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
-        }
-        if (pCommand->hasY()) {
-            // test and take over the specified value
-            nTemp = pCommand->Y * Printer::stepsPerMm(Y_AXIS);
-            if (nTemp < -Printer::xyMaxSteps(Y_AXIS))
-                nTemp = -Printer::xyMaxSteps(Y_AXIS);
-            if (nTemp > Printer::xyMaxSteps(Y_AXIS))
-                nTemp = Printer::xyMaxSteps(Y_AXIS);
-
-            Printer::pause.setParkSteps(Y_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new y pause offset: "), nTemp * Printer::mmPerStep(Y_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
-        }
-        if (pCommand->hasZ()) {
-            // test and take over the specified value
-            nTemp = pCommand->Z * Printer::stepsPerMm(Z_AXIS);
-            if (nTemp < 0)
-                nTemp = 0; // No pause within printed part.
-            if (nTemp > Printer::zMotion.maxSteps())
-                nTemp = Printer::zMotion.maxSteps();
-
-            Printer::pause.setParkSteps(Z_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new z pause offset: "), nTemp * Printer::mmPerStep(Z_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
-        }
-        if (pCommand->hasE()) {
-            // test and take over the specified value
-            nTemp = pCommand->E;
-            if (nTemp < 0)
-                nTemp = 0;
-            if (nTemp > 5)
-                nTemp = 5; // Zahl immer positiv, sie wird abgezogen = Retract!
-
-            Printer::pause.setParkSteps(E_AXIS, long(nTemp * Extruder::current->stepsPerMM));
-            Com::printF(PSTR("M3105: new extruder pause offset: "), nTemp);
-            Com::printFLN(PSTR(" [mm]"));
-        }
+        return;
+    }
+    // Stage all supplied offsets before updating any live parking target.
+    // Preserve the established integer truncation and axis-specific clamps.
+    int32_t x, y, z, eMM, e;
+    if ((pCommand->hasX() && !clampTruncated(pCommand->X * Printer::stepsPerMm(X_AXIS),
+                -Printer::xyMaxSteps(X_AXIS), Printer::xyMaxSteps(X_AXIS), x)) ||
+        (pCommand->hasY() && !clampTruncated(pCommand->Y * Printer::stepsPerMm(Y_AXIS),
+                -Printer::xyMaxSteps(Y_AXIS), Printer::xyMaxSteps(Y_AXIS), y)) ||
+        (pCommand->hasZ() && !clampTruncated(pCommand->Z * Printer::stepsPerMm(Z_AXIS),
+                0, Printer::zMotion.maxSteps(), z)) ||
+        (pCommand->hasE() && (!clampTruncated(pCommand->E, 0, 5, eMM) ||
+                !timerTicks(eMM * Extruder::current->stepsPerMM, e)))) {
+        Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
+        return;
+    }
+    if (pCommand->hasX()) {
+        Printer::pause.setParkSteps(X_AXIS, x);
+        Com::printF(PSTR("M3105: new x pause offset: "), x * Printer::mmPerStep(X_AXIS));
+        Com::printFLN(PSTR(" [mm]"));
+    }
+    if (pCommand->hasY()) {
+        Printer::pause.setParkSteps(Y_AXIS, y);
+        Com::printF(PSTR("M3105: new y pause offset: "), y * Printer::mmPerStep(Y_AXIS));
+        Com::printFLN(PSTR(" [mm]"));
+    }
+    if (pCommand->hasZ()) {
+        Printer::pause.setParkSteps(Z_AXIS, z);
+        Com::printF(PSTR("M3105: new z pause offset: "), z * Printer::mmPerStep(Z_AXIS));
+        Com::printFLN(PSTR(" [mm]"));
+    }
+    if (pCommand->hasE()) {
+        Printer::pause.setParkSteps(E_AXIS, e);
+        Com::printF(PSTR("M3105: new extruder pause offset: "), long(eMM));
+        Com::printFLN(PSTR(" [mm]"));
     }
 }
 

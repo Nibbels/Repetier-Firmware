@@ -13,6 +13,18 @@ int main() {
     for (float v : {NAN, INFINITY, -INFINITY, 2147483648.0f, -2147483648.0f})
         assert(!roundStep(v,out) && out==42);
     assert(roundStep(2147483520.0f,out)&&out==2147483520);
+    // Exact integer endpoints may not themselves be representable in float.
+    for(float v:{-FLT_MAX,-2147483648.0f,-16777216.0f,-1.9f,0.0f,1.9f,16777216.0f,2147483648.0f,FLT_MAX}) {
+        for(int32_t hi:{5,16777217,INT32_MAX}) {
+            assert(clampTruncated(v,-hi,hi,out));
+            const double n=std::trunc(double(v));
+            assert(out==int32_t(std::max(-double(hi),std::min(double(hi),n))));
+        }
+    }
+    out=42;assert(!clampTruncated(INFINITY,0,5,out)&&out==42);
+    assert(!clampTruncated(NAN,0,5,out)&&out==42);
+    assert(clampTruncated(2.9f,0,5,out)&&out==2);
+    assert(!clampTruncated(0,5,0,out)&&out==2);
     assert(roundStep(-2147483520.0f,out)&&out==-2147483520);
     assert(!delta(INT32_MIN,0,out));
     assert(!delta(INT32_MAX,-1,out));
