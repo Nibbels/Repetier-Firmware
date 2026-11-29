@@ -16,6 +16,25 @@ BOARDS = {"RF1000", "RF2000", "RF2000v2", "RF2000-X44"}
 def ceildiv(n, d):
     return (n+d-1)//d
 
+def uart_wire_envelope(window):
+    """Own-CPU invocation envelopes, including overlapping carry-in.
+
+    250000 baud 8N1 at nominal 16 MHz gives 640 CPU cycles per
+    contiguous frame. RX has two queued receive bytes plus a possible
+    shift-register/carry-in frame; TX has two hardware slots and an
+    arbitrary initial completion phase. Charge an additional invocation
+    crossing the left boundary in both directions. These are service
+    count bounds, not a proof of absence of DOR or TX starvation.
+
+    With the disabled-only/nonempty wake contract, successive empty
+    services require an intervening delivered byte. This also applies
+    if the observation starts with an already pending empty service.
+    """
+    assert type(window) is int and window > 0
+    delivered = window // 640 + 4
+    return dict(rx=delivered, tx=delivered, empty=delivered+1)
+
+
 def motion_charge(timer1, budget):
     """Charge explicit invocation envelopes, never infer arrival counts.
 
@@ -138,8 +157,10 @@ def main():
     p.add_argument("--archive-sha256",required=True)
     p.add_argument("--tested-merge",required=True)
     p.add_argument("--window-cycles",type=int,required=True)
+    p.add_argument("--wire-envelope",action="store_true",
+                   help="Use conservative saturated 250000 8N1 counts under reviewed UART ownership")
     for name in ("rx","tx","empty"):
-        p.add_argument("--"+name,type=int,required=True,
+        p.add_argument("--"+name,type=int,
                        help="Explicit service count envelope including carry-in")
     p.add_argument("--advance-budget",type=int,nargs=3,metavar=("CARRY_PENDING","ABS_ADDITIONS","ATOMIC_MUTATIONS"),
                    help="Conditional non-overflowing pending addition and mutation envelope")
@@ -150,6 +171,12 @@ def main():
     p.add_argument("--foreground-cycles",type=int,
                    help="Explicit total foreground own-CPU requirement, including carry-in")
     a = p.parse_args()
+    if a.wire_envelope:
+        assert all(getattr(a,k) is None for k in ("rx","tx","empty"))
+        for k,v in uart_wire_envelope(a.window_cycles).items():
+            setattr(a,k,v)
+    else:
+        assert all(getattr(a,k) is not None for k in ("rx","tx","empty"))
     motion = None if a.motion_budget is None else json.loads(a.motion_budget.read_text())
     assert motion is None or set(motion) == BOARDS
     report = json.loads(a.irq_report.read_text())
@@ -160,6 +187,7 @@ def main():
               "conditionalInputServiceCounts":{"rx":a.rx,"tx":a.tx,"empty":a.empty,
                                                "leaseTimer3":a.lease_expiries},
               "conditionalAdvanceBudget":a.advance_budget,
+              "wireEnvelopeSelected":a.wire_envelope,
               "premises":["reviewed PWM /64 compare and overflow cadence, bounded carry-in",
                           "reviewed PWM event counter frequencies",
                           "UART service count envelopes include carry-in and all empty-ring IRQs",
