@@ -1,0 +1,46 @@
+name: RFx000 native AVR candidate
+on:
+  pull_request:
+    branches: [ai-firmware-review]
+    paths:
+      - 'Repetier/**'
+      - 'tools/task0039-native-build.py'
+      - 'tools/task0034/**'
+      - '.github/workflows/task0039-native.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rfx000-native-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  native:
+    # Candidate-only until the production handoff; avoid consuming other
+    # workers' CI capacity while Task0032 owns integration.
+    if: github.head_ref == 'task/Task0039-native-avr'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Provision pinned compiler and bootloader fixture
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          package="$HOME/.arduino15/packages/arduino"
+          cp -a "$package/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7" "$RUNNER_TEMP/avr-toolchain"
+          cp "$package/hardware/avr/1.8.6/bootloaders/stk500v2/stk500boot_v2_mega2560.hex" "$RUNNER_TEMP/bootloader.hex"
+          # The compiler-only build cannot reach the provisioned Arduino core.
+          rm -rf "$package/hardware"
+          test ! -e "$package/hardware"
+      - name: Build four native recovery images
+        run: |
+          python3 tools/task0039-native-build.py "$RUNNER_TEMP/native-evidence" \
+            --avr-bin "$RUNNER_TEMP/avr-toolchain/bin" --bootloader "$RUNNER_TEMP/bootloader.hex"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: native-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/native-evidence
+          retention-days: 7
