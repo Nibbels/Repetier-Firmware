@@ -42,6 +42,35 @@ inline __attribute__((always_inline)) uint32_t product16(uint16_t a, uint16_t b)
 #endif
 }
 
+// Each admitted group advances at most 20 nominal periods. Keep the
+// narrow multiplier explicit on AVR instead of a generic 32x32 call.
+inline __attribute__((always_inline)) uint32_t periodProduct(uint32_t period, uint8_t slots) {
+#ifdef __AVR__
+    uint32_t p;
+    asm volatile(
+        "mul %A1,%2\n\t"
+        "mov %A0,r0\n\t"
+        "mov %B0,r1\n\t"
+        "mul %B1,%2\n\t"
+        "add %B0,r0\n\t"
+        "mov %C0,r1\n\t"
+        "clr r0\n\t"
+        "adc %C0,r0\n\t"
+        "mul %C1,%2\n\t"
+        "add %C0,r0\n\t"
+        "mov %D0,r1\n\t"
+        "clr r0\n\t"
+        "adc %D0,r0\n\t"
+        "mul %D1,%2\n\t"
+        "add %D0,r0\n\t"
+        "clr r1\n\t"
+        : "=&r"(p) : "r"(period), "r"(slots) : "r0", "r1", "cc");
+    return p;
+#else
+    return period*slots;
+#endif
+}
+
 // Exact min(65535, floor((elapsed>>8)*acceleration/1024)).
 // Split at bit 16. The high-high term alone saturates. If only one
 // high half is nonzero, its cross product contributes to the upper

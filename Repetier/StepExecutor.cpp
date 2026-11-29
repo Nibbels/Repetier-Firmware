@@ -513,33 +513,34 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     return 0; // the second iteration is always stopping
 }
 
-// Keep the ramp update in the specialized executor, as in the original AVR build.
+// Share the actual elapsed-time and gain publication between ramp phases.
+// Cruise and the first deceleration publication need no multiplication.
 __attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
-    // Each nominal period <=1600000 ticks, with <=20 completed
-    // slots per publication; one update cannot wrap more than once.
-    if (clock.steps <= stepProfile.accelSteps) {
-        RampArithmetic::advance(clock.ticks, clock.epochs, interval * pulses);
-        clock.peak = RampArithmetic::accelerate(stepProfile.vStart, stepProfile.vMax,
-            RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs));
-        return clock.peak;
+    const bool accelerating = clock.steps <= stepProfile.accelSteps;
+    if (!accelerating) {
+        if (move.stepsRemaining > static_cast<int32_t>(stepProfile.decelSteps))
+            return stepProfile.accelSteps ? clock.peak : stepProfile.vMax;
+
+        if (!(move.flags & FLAG_DECELERATING)) {
+            clock.ticks = 0;
+            clock.epochs = 0;
+            move.flags |= FLAG_DECELERATING;
+            // gain(0, acceleration, 0) is identically zero.
+            return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, 0);
+        }
     }
 
-    // Cruise elapsed time has no reader; deceleration starts a new clock.
-    if (move.stepsRemaining > static_cast<int32_t>(stepProfile.decelSteps))
-        return stepProfile.accelSteps ? clock.peak : stepProfile.vMax;
-
-    if (!(move.flags & FLAG_DECELERATING)) {
-        clock.ticks = 0;
-        clock.epochs = 0;
-        move.flags |= FLAG_DECELERATING;
-    } else {
-        RampArithmetic::advance(clock.ticks, clock.epochs, interval * pulses);
-    }
-
-    return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd,
-        RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs));
+    // Nominal period <=1600000 ticks and <=20 completed slots:
+    // this product fits uint32_t before the single epoch update.
+    RampArithmetic::advance(clock.ticks, clock.epochs,
+        RampArithmetic::periodProduct(interval, pulses));
+    const auto increment = RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs);
+    if (!accelerating)
+        return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, increment);
+    clock.peak = RampArithmetic::accelerate(stepProfile.vStart, stepProfile.vMax, increment);
+    return clock.peak;
 }
 
 // Isolate completion from step scheduling.
