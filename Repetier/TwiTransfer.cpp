@@ -1,5 +1,5 @@
 #include "TwiTransfer.h"
-#include <Arduino.h> // millis() until the owned clock migration
+#include "AvrClock.h" // millis() until the owned clock migration
 #include "fastio.h"
 #include <util/twi.h>
 
