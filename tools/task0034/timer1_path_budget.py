@@ -21,6 +21,7 @@ def merge(dst, src, charge=0, tag=0):
 class Plan:
     def __init__(self, graph, cuts):
         self.parts = []
+        self.exhaustions = {}
         components = list(nx.strongly_connected_components(graph))
         index = {x:i for i,c in enumerate(components) for x in c}
         condensed = nx.condensation(graph, components)
@@ -42,7 +43,25 @@ class Plan:
             edges = [(x,y) for x,y,w in chosen]
             reduced = sub.copy()
             reduced.remove_edges_from(edges)
-            self.parts.append((members,Plan(reduced,cuts),edges,chosen[0][2],outside))
+            w = chosen[0][2]
+            if "exitTest" in w:
+                # The completed-slot feedback increments the signed counter
+                # exactly once. At the assumed maximum, CP/BRGE must exit;
+                # no additional rejected or partially executed slot exists.
+                # Require the actual linked topology, not a guessed target.
+                mapping = {}
+                test_pc, exit_pc, body_pc = (int(w[k],16) for k in
+                    ("exitTest","exitTarget","fallthrough"))
+                for y in {y for x,y in edges}:
+                    tests = tuple(sub.successors(y))
+                    assert tests and all(t[0] == test_pc for t in tests)
+                    for t in tests:
+                        succ = tuple(graph.successors(t))
+                        assert {u[0] for u in succ} == {exit_pc,body_pc}
+                        assert all((u not in members) == (u[0] == exit_pc) for u in succ)
+                    mapping[y] = tests
+                self.exhaustions[w["from"]] = mapping
+            self.parts.append((members,Plan(reduced,cuts),edges,w,outside))
 
     def run(self, seeds, charges, tags, group):
         # Seeds are costs before executing a state; result costs include
@@ -66,7 +85,20 @@ class Plan:
                 local = defaultdict(dict)
                 count = group if w["role"] == "queuePulse" else w["backedgeBudget"]
                 for i in range(count+1):
-                    end = inner.run(start,charges,tags,group)
+                    if i == count and i and "exitTest" in w:
+                        # All incoming seeds are actual completed-slot
+                        # feedback targets. Charge only the final CP/BRGE.
+                        # Prior iterations retain both early exit and body.
+                        mapping = self.exhaustions[w["from"]]
+                        end = defaultdict(dict)
+                        for x,v in start.items():
+                            assert x in mapping
+                            compared = {}
+                            merge(compared,v,charges[x],tags.get(x[0],0))
+                            for t in mapping[x]:
+                                merge(end[t],compared,charges[t],tags.get(t[0],0))
+                    else:
+                        end = inner.run(start,charges,tags,group)
                     for x,v in end.items():
                         merge(local[x],v)
                     if i == count:
@@ -100,6 +132,19 @@ def self_test():
     assert result[node(7)] == {0:2,3:1+100+3*(2+2*(3+4)+5)+200+1}
     zero = plan.run({node(0):{0:0}},charges,{1:1,6:2},0)
     assert zero[node(7)][3] == 1+100+2+2*(3+4)+5+200+1
+    # Concrete exhausted CP/BRGE contract: after the last completed
+    # slot the expensive rejected-slot path is no longer reachable.
+    h = nx.DiGraph()
+    h.add_edges_from((node(a),node(b)) for a,b in (
+        (0,1),(1,2),(2,3),(2,6),(3,4),(3,5),(4,1),(5,6)))
+    bounded = {(4,1):{"priority":0,"role":"queuePulse","backedgeBudget":2,
+        "from":"0x4","exitTest":"0x2","exitTarget":"0x6","fallthrough":"0x3"}}
+    costs = {node(k):v for k,v in enumerate((1,1,1,1,1,100,1))}
+    result = Plan(h,bounded).run({node(0):{0:0}},costs,{},2)
+    assert result[node(6)][0] == 1+4+1+1+1+100+1
+    # A two-slot normal completion still reaches the final exit.
+    result = Plan(h,bounded).run({node(0):{0:0}},costs,{5:1},2)
+    assert result[node(6)][0] == 1+2*4+2+1
 
 
 def landmarks(graph, ins, labels, name, dump):

@@ -40,7 +40,8 @@ def witnesses(dump, ins, labels, name, target):
         owner=1 if 'performMove<(unsigned char)1>' in name(pc) else 0
         assert 'performMove<(unsigned char)'+str(owner)+'>' in name(d)
         add(pc+2,d,'queuePulse' if owner else 'directPulse',20 if owner else 1,0,
-            counter=counter,limitRegister=limit_reg,increment=hex(increment))
+            counter=counter,limitRegister=limit_reg,increment=hex(increment),
+            exitTest=hex(d+2),exitTarget=hex(dest(d+2)),fallthrough=hex(d+4))
     assert {v['role'] for v in cuts.values()}=={'queuePulse','directPulse'}
     # Packing adds one positive bounded interval, increments count, tests
     # unsigned accumulated interval against the configured threshold.
@@ -197,7 +198,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
     contracts={
         'StepExecutor.cpp':('minimumScaledPeriodTicks == 250','minimumScaledPeriodTicks <= 20','packingInterval_ = bounded;',
             'fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;',
-            'for (; completed < max_loops;) {','++completed;',
+            'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
             'while (packedInterval < packingInterval);'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512',),
