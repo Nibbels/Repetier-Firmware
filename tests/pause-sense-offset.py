@@ -95,6 +95,8 @@ def main():
           .replace("return QueueMoveResult::Rejected;", "assert(false);")
         + "\nPrinter::cartesianPlanner.setAxisSteps(axis,targetSteps[axis]);return steps;\n}",
         section(move_planner, "void PrintLine::setAxisSteps(", "\n/** \\brief Put a move"),
+        section(move_planner, "QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
+          .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
         section(move_queue, "class MoveQueue {", "\ninline const MoveQueue& PrintLine::queuedMoves"),
         "MoveQueue PrintLine::queue;",
         move_reserve[move_reserve.index("MoveQueue::RemainingMotion"):],
@@ -188,7 +190,7 @@ def main():
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
-            "gcode-target", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "gcode-target", "queued-transaction", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
             "step-clock", "lookahead", "acceleration-limits", "short-move-pacing", "direct-ramp", "xy-limits",

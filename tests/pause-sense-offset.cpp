@@ -356,6 +356,7 @@ void setEPositionMM(float value, float remainder = 0.0f);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
+void unmarkAllSteppersDisabled() {}
 void updateWobbleFixOffsets();
 void updateWobbleFixOffsets(WobbleCorrection& correction);
 int32_t prepareDestinationSteps(uint8_t axis);
@@ -519,6 +520,9 @@ struct PrintLine {
     static bool updatesWobble;
     static bool publishesMove;
     static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
+    static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
+                                                  uint8_t pathOptimize, float feedrate,
+                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0);
     static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float, bool wobble, uint8_t=0) {
         ++plannedMoves;
         updatesWobble = wobble;
@@ -2074,6 +2078,60 @@ void gcodeTarget() {
     Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
 }
 
+void queuedTransaction() {
+    auto& q=PrintLine::queue;
+    q.clear();
+    auto& target=Printer::moveTarget;
+    for(uint8_t axis=0;axis<4;++axis) {
+        target.setMachineMM(axis,0);
+        if(axis<3) Printer::cartesianPlanner.setAxisSteps(axis,0);
+    }
+    Printer::extrusionPlanner.setLogicalPosition({0,0});
+    Printer::extrusionPlanner.restoreStepRemainder(0);
+    Printer::wobbleCorrection.setProfile({});
+    Printer::wobbleCorrection.clear();
+    const auto write=q.writeIndex();
+    const auto untouched=[&]{
+        assert(q.count()==0 && q.writeIndex()==write);
+        for(uint8_t axis=0;axis<4;++axis) {
+            assert(target.machineMM(axis)==0 && target.remainderMM(axis)==0);
+            if(axis<3) assert(Printer::cartesianPlanner.lastQueuedSteps(axis)==0);
+        }
+        assert(Printer::extrusionPlanner.stepRemainder()==0);
+        assert(Printer::wobbleCorrection.offsetMM(X_AXIS)==0 &&
+               Printer::wobbleCorrection.offsetMM(Y_AXIS)==0);
+    };
+    MoveTarget draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    draft.setMachineMM(E_AXIS,std::numeric_limits<float>::max());
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,std::numeric_limits<float>::denorm_min(),true)
+           ==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(E_AXIS,0.00001f);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20)==QueueMoveResult::NoMotion);
+    assert(q.count()==0 && q.writeIndex()==write && target.machineMM(E_AXIS)==0.00001f);
+    assert(Printer::extrusionPlanner.stepRemainder()>0 && Printer::extrusionPlanner.stepRemainder()<.5f);
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Published);
+    assert(target.machineMM(X_AXIS)==1 && Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==
+           int32_t(Printer::stepsPerMm(X_AXIS)));
+    assert(q.count()==5); // four valid warmups, then the preflighted motion
+    uint8_t tail=q.writeIndex();MoveQueue::previousIndex(tail);
+    assert(q.slot(tail).isStepProfileReady() && !q.slot(tail).isBlocked() && q.slot(tail).isXMove());
+    assert(interruptsEnabled);
+}
+
 void wobbleTarget() {
     auto& target = Printer::moveTarget;
     Printer::zMotion.setMotorReference(0);
@@ -3479,6 +3537,8 @@ int main(int argc, char** argv) {
         outputSafetyLock();
     else if (!std::strcmp(argv[1], "gcode-target"))
         gcodeTarget();
+    else if (!std::strcmp(argv[1], "queued-transaction"))
+        queuedTransaction();
     else if (!std::strcmp(argv[1], "wobble-target"))
         wobbleTarget();
     else if (!std::strcmp(argv[1], "cartesian-planning"))
