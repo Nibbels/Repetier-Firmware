@@ -206,7 +206,8 @@ def exhaustive_fixture():
     arrays = []
     for step in (2048,1024):
         stride=step//256
-        expected=[root_q14(m,step,table(step),True)
+        entries=table(step)
+        expected=[root_q14(m,step,entries,True)
                   for m in range(16384,65536,stride)]
         arrays.append("static const uint16_t expected%d[] PROGMEM={%s};" %
                       (step,",".join(map(str,expected))))
