@@ -153,7 +153,11 @@ void setFlowMultiplier(GCode* com) {
 }
 
 void configureAdvance(GCode* com) {
-    if (com->hasY() && com->Y != Extruder::current->advanceL && Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)) {
+    // Keep transient fine tuning below 20 ms, but reject values outside
+    // the supported nonnegative lead-time range (including NaN/Inf).
+    if (com->hasY() && !(com->Y >= 0.0f && com->Y <= 250.0f)) {
+        Com::printErrorFLN(PSTR("M233: Advance Y must be 0..250 ms"));
+    } else if (com->hasY() && com->Y != Extruder::current->advanceL && Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)) {
         Extruder::current->advanceL = com->Y;
         Printer::applyAdvanceSettings();
     }

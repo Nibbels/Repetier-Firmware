@@ -2350,6 +2350,25 @@ void advanceModeChange() {
     setting.Y = 30;
     runAdvanceCommand(233, &setting);
     assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+    for (float valid : {10.0f, 20.0f, 250.0f}) {
+        setting.Y = valid;
+        runAdvanceCommand(233, &setting);
+        assert(Extruder::current->advanceL == valid);
+        assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+    }
+
+    // Reject invalid commands before waiting for or mutating motion.
+    PrintLine::linesCount = 1;
+    duringPeriodicActions = [] { assert(false); };
+    for (float invalid : {-1.0f, 250.5f, 40000.0f, float(NAN), float(INFINITY), -float(INFINITY)}) {
+        setting.Y = invalid;
+        runAdvanceCommand(233, &setting);
+        assert(Extruder::current->advanceL == 250.0f);
+        assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+        assert(PrintLine::linesCount == 1);
+    }
+    duringPeriodicActions = nullptr;
+    PrintLine::linesCount = 0;
 }
 
 void motionWait() {
