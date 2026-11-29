@@ -19,6 +19,7 @@
 #define STEP_EXECUTOR_H
 
 #include <stdint.h>
+#include "PreparedStepCadence.h"
 
 class PrintLine;
 
@@ -93,6 +94,10 @@ private:
     static uint16_t queuedRate;
     static volatile uint16_t packingInterval_;
     static uint8_t stepsPerTimerCall;
+    // Suspended queued motion retains its armed profile horizon; direct
+    // motion and CMP-only compares never consume this cursor.
+    static MotionAdmission::CadenceCursor queuedCadence;
+    static uint16_t queuedCadencePeriod;
     static volatile int32_t queuedPrimarySteps;
     static int32_t directPrimarySteps;
     static volatile float nominalFeedrate_;
