@@ -73,6 +73,44 @@ int main() {
             for (bool used : row)
                 assert(used);
     }
+    // Actual coordinate headers, nonuniform spacing, padded edges,
+    // small grids, invalid headers and oversized gaps.
+    const int16_t regular[] = {0,0,20,40,60,80,100};
+    const int16_t irregular[] = {0,0,15,28,63,97,100};
+    const int16_t sparse[] = {0,0,20,70,100};
+    const int16_t one[] = {0,0,50,100};
+    const int16_t invalid[] = {0,0,20,20,100};
+    for (const auto* grid : {regular, irregular, sparse, one, invalid}) {
+        const uint8_t last = grid==regular || grid==irregular ? 6 : grid==one ? 3 : 4;
+        for (unsigned anchor=0; anchor<=last+1u; ++anchor) {
+            bool positions[101] = {};
+            int min=101, max=-1;
+            for (unsigned b=0;b<256;++b) {
+                auto p=ScanPointSpread::nearSupport(b,anchor,last,1,99,[&](uint8_t i){return grid[i];});
+                if(grid==invalid){assert(!p.valid);continue;}
+                assert(p.valid && p.anchor>=2 && p.anchor<last);
+                assert(p.position>=grid[2] && p.position<=grid[last-1]);
+                bool near=false;
+                for(unsigned i=2;i<last;++i)
+                    if(p.position>=grid[i]-2 && p.position<=grid[i]+2) near=true;
+                assert(near);
+                positions[p.position]=true;
+                if(p.position<min)min=p.position;
+                if(p.position>max)max=p.position;
+            }
+            if(grid==invalid)continue;
+            assert(max-min<=40);
+            if(grid==regular && anchor==3) {
+                unsigned n=0;
+                for(bool used:positions)n+=used;
+                assert(n==10 && min==38 && max==62);
+            }
+            if(grid==one)assert(min==50 && max==50);
+            if(grid==sparse)assert(max-min<=4);
+        }
+    }
+    auto none=ScanPointSpread::nearSupport(0,2,6,101,110,[&](uint8_t i){return regular[i];});
+    assert(!none.valid);
     // Exact rollover behavior is deterministic, not a random guarantee.
     auto last = ScanPointSpread::fromMillis(UINT32_MAX);
     auto zero = ScanPointSpread::fromMillis(0);

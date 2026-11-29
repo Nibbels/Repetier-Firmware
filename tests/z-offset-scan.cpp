@@ -21,7 +21,7 @@ template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
 constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM = 0x50;
-constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, zOffsetScanRetryDelayMs = 1000;
+constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
 constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
 #define PSTR(text) text
@@ -89,6 +89,7 @@ float axisStepsPerMM[3] = {160, 160, 100};
 float axisMMPerSteps[3] = {1.0f / 160, 1.0f / 160, 1.0f / 100};
 float homingFeedrate[3] = {60, 60, 5};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
+float axisLengthMm(uint8_t) { return 100; }
 float mmPerStep(uint8_t axis) { return axisMMPerSteps[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
 void homeAxis(bool x, bool y, bool z) {
@@ -282,7 +283,7 @@ int main(int argc, char** argv) {
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
     const bool tinyMatrix = !std::strcmp(argv[1], "tiny-matrix");
     if (tinyMatrix)
-        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 2;
+        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 4;
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
@@ -328,12 +329,12 @@ int main(int argc, char** argv) {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && g_ZMatrixChangedInRam);
         assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
-        const int checkIndex = tinyMatrix ? 2 : 4;
+        const int checkIndex = tinyMatrix ? 3 : 4;
         assert(g_ZCompensationMatrix[checkIndex][checkIndex] == -123);
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
             ? std::vector<std::pair<float, float>>{{40, 40}, {20, 20}, {80, 80}, {40, 30}, {20, 80}, {80, 20}, {40, 50}}
-            : tinyMatrix ? std::vector<std::pair<float, float>>{{10, 10}}
+            : tinyMatrix ? std::vector<std::pair<float, float>>{{30, 40}}
                          : std::vector<std::pair<float, float>>{{30, 40}};
         assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
         for (unsigned i = 0; i < expected.size(); ++i) {
@@ -344,8 +345,23 @@ int main(int argc, char** argv) {
                 x |= (((time >> (2*bit)) ^ (time >> (2*bit+16))) & 1u) << bit;
                 y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
             }
-            assert(probePoints[i].first == expected[i].first + int(x*6/256)-3);
-            assert(probePoints[i].second == expected[i].second + int(y*6/256)-3);
+
+            if (level) {
+                assert(probePoints[i] == expected[i]);
+            } else {
+                // Loaded headers are 10,20,...; safe X starts at 15,
+                // safe Y at 30. The anchor is (30,40). Independent
+                // explicit position lists for these fixtures.
+                const std::vector<int> xs = tinyMatrix
+                    ? std::vector<int>{28,29,30,31,32,38,39,40}
+                    : std::vector<int>{28,29,30,31,32,38,39,40,41,42};
+                const std::vector<int> ys = tinyMatrix
+                    ? std::vector<int>{30,31,32,38,39,40}
+                    : std::vector<int>{38,39,40,41,42,48,49,50,51,52};
+                // Tiny fixture anchor Y=40 is the last: pair (30,40).
+                assert(probePoints[i].first == xs[x*xs.size()/256]);
+                assert(probePoints[i].second == ys[y*ys.size()/256]);
+            }
         }
     }
     std::printf("Z-offset scan replay passed (%s)\n", argv[1]);

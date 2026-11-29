@@ -274,19 +274,44 @@ void ZOffsetScan::loadMatrix() {
 }
 
 void ZOffsetScan::positionProbe() {
-    // Prefer measured points inside the padded edges whenever the grid allows it.
-    const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
-    const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
     auto& point = settings_.point;
-    point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
-    point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
-    float xScanPosition = BedMatrix::entry(point.x, 0);
-    float yScanPosition = BedMatrix::entry(0, point.y);
-
-    constexpr int16_t scanPositionJitterMm = 3;
-    const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-    xScanPosition += ScanPointSpread::inRange(spread.x, -scanPositionJitterMm, scanPositionJitterMm);
-    yScanPosition += ScanPointSpread::inRange(spread.y, -scanPositionJitterMm, scanPositionJitterMm);
+    float xScanPosition, yScanPosition;
+    // The automatic seven-point leveling pass and distance-weighted scans
+    // retain their explicit matrix anchors and no longer jitter around them.
+    if (levelingPass_ != LevelingPass::None || settings_.learningGradient != 0.0f) {
+        const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
+        const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
+        point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
+        point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
+        xScanPosition = BedMatrix::entry(point.x, 0);
+        yScanPosition = BedMatrix::entry(0, point.y);
+    } else {
+        const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
+        // A saved matrix has no real-vs-copied edge provenance bit. Exclude
+        // headers at 0 and axis length conservatively even on zero-margin
+        // configurations; also respect the current HBS margins.
+        const int16_t xLength = int16_t(Printer::axisLengthMm(X_AXIS));
+        const int16_t yLength = int16_t(Printer::axisLengthMm(Y_AXIS));
+        const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
+            BedMatrix::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
+            xLength - RMath::max(1, heatBedScanXEndMm),
+            [](uint8_t i) { return BedMatrix::entry(i, 0); });
+        const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
+            BedMatrix::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
+            yLength - RMath::max(1, heatBedScanYEndMm),
+            [](uint8_t i) { return BedMatrix::entry(0, i); });
+        if (!x.valid || !y.valid) {
+            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            abort(false);
+            return;
+        }
+        // Persist neither the chosen neighbor nor its jitter as the user's
+        // anchor. Otherwise successive scans would random-walk across the bed.
+        point.x = x.anchor;
+        point.y = y.anchor;
+        xScanPosition = x.position;
+        yScanPosition = y.position;
+    }
 
     Printer::queueRelativeMMCoordinates(xScanPosition, yScanPosition, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
     phase_ = Phase::ArmPressureRetries;

@@ -37,6 +37,62 @@ inline int16_t inRange(uint8_t sample, int16_t first, int16_t end) {
     const uint8_t span = uint8_t(end - first);
     return first + int16_t((uint16_t(sample) * span) >> 8);
 }
+ 
+// Matrix headers are the authoritative coordinates, not the current default
+// stride. Caller excludes potentially copied boundary headers and supplies
+// the current mechanically permissible interval. Do not select a point if
+// no valid measured interior exists. All distances below are in integer mm.
+struct Neighborhood {
+    uint8_t anchor;
+    int16_t position;
+    bool valid;
+};
+
+template<class Coordinate>
+Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
+                         int16_t safeMin, int16_t safeMax, Coordinate coordinate) {
+    constexpr int16_t jitter = 2;
+    constexpr int16_t maxGap = 40 - 2*jitter;
+    uint8_t first = 0, end = 0;
+    int16_t previous = -1;
+    for (uint16_t i = 1; i <= last; ++i) {
+        const int16_t mm = coordinate(uint8_t(i));
+        // A corrupt or unordered header must not define a probe region.
+        if (mm < 0 || (i > 1 && mm <= previous))
+            return {0, 0, false};
+        previous = mm;
+        if (mm >= safeMin && mm <= safeMax) {
+            if (!first) first = uint8_t(i);
+            end = uint8_t(i);
+        }
+    }
+    if (!first) return {0, 0, false};
+
+    const uint8_t anchor = requested < first ? first : requested > end ? end : requested;
+    uint8_t a = anchor, b = anchor;
+    const int16_t center = coordinate(anchor);
+    // Prefer the next real support; at the far edge or across an unusually
+    // large gap use the previous support instead. At most 40 mm envelope.
+    if (anchor < end && int32_t(coordinate(anchor+1)) - center <= maxGap)
+        b = anchor+1;
+    else if (anchor > first && int32_t(center) - coordinate(anchor-1) <= maxGap)
+        a = anchor-1;
+
+    const int16_t lower = coordinate(first), upper = coordinate(end);
+    const int16_t ca = coordinate(a), cb = coordinate(b);
+    // Stay inside the measured hull as well as the current travel margins.
+    // Count only allowed offsets, avoiding repeated/clamped endpoint bins.
+    const int16_t loA = ca-lower < jitter ? lower : ca-jitter;
+    const int16_t hiA = upper-ca < jitter ? upper : ca+jitter;
+    const int16_t loB = cb-lower < jitter ? lower : cb-jitter;
+    const int16_t hiB = upper-cb < jitter ? upper : cb+jitter;
+    const uint8_t countA = uint8_t(hiA-loA+1);
+    // If the tiny neighborhoods overlap, count their union only once.
+    const int16_t secondStart = loB <= hiA ? hiA+1 : loB;
+    const uint8_t countB = a == b || secondStart > hiB ? 0 : uint8_t(hiB-secondStart+1);
+    const int16_t bin = inRange(sample, 0, countA+countB);
+    return {anchor, int16_t(bin < countA ? loA+bin : secondStart+bin-countA), true};
+}
 }
 
 #endif
