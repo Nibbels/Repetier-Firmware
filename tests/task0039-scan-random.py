@@ -11,6 +11,8 @@ PROGRAM = r"""
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include <cmath>
+#include <limits>
 #include "ScanRandom.h"
 
 int main() {
@@ -115,6 +117,60 @@ int main() {
     assert(changedLength.valid && changedLength.anchor==5 && changedLength.position<=80);
     auto none=ScanPointSpread::nearSupport(0,2,6,101,110,[&](uint8_t i){return regular[i];});
     assert(!none.valid);
+    // Float-to-int narrowing must remain defined across valid retrofit
+    // lengths, including the signed header limit and the EEPROM maximum.
+    for (int margin : {1,5,30}) {
+        for (float length : {0.0f,0.5f,1.0f,29.9f,30.0f,245.9f,
+                             32766.0f,32767.0f,32768.0f,32799.0f,
+                             65536.0f,2147483520.0f}) {
+            const double upper=double(length)-margin;
+            const int expected=upper<0 ? -1 : upper>=32767 ? 32767 : int(upper);
+            assert(ScanPointSpread::safeUpperMm(length,margin)==expected);
+        }
+    }
+    assert(ScanPointSpread::safeUpperMm(-1.0f,1)==-1);
+    assert(ScanPointSpread::safeUpperMm(std::numeric_limits<float>::quiet_NaN(),1)==-1);
+    assert(ScanPointSpread::safeUpperMm(std::numeric_limits<float>::infinity(),1)==-1);
+    assert(ScanPointSpread::safeUpperMm(100.0f,-1)==-1);
+    const int16_t highGrid[]={0,0,32740,32760,32767};
+    for (unsigned b=0;b<256;++b) {
+        auto p=ScanPointSpread::nearSupport(b,2,4,1,
+            ScanPointSpread::safeUpperMm(65536.0f,5),
+            [&](uint8_t i){return highGrid[i];});
+        assert(p.valid && p.position>=32740 && p.position<=32760);
+    }
+
+    // Exhaust the *actual* two-axis neighborhood mapping for regular and
+    // irregular grids, not merely the former six-bin jitter mapping.
+    for (const auto* grid : {regular,irregular,sparse,one}) {
+        const uint8_t end=grid==regular || grid==irregular ? 6 : grid==one ? 3 : 4;
+        for (uint8_t anchor=2;anchor<end;++anchor) {
+            unsigned axisCounts[101]={};
+            unsigned pairs[101][101]={};
+            auto at=[&](uint8_t i){return grid[i];};
+            for(unsigned b=0;b<256;++b)
+                ++axisCounts[ScanPointSpread::nearSupport(b,anchor,end,1,99,at).position];
+            unsigned distinct=0;
+            for(unsigned n:axisCounts) distinct+=n!=0;
+            assert(distinct>=1 && distinct<=10);
+            for(unsigned n:axisCounts)
+                if(n) assert(n>=256/distinct && n<=(256+distinct-1)/distinct);
+            for(uint32_t ms=0;ms<65536;++ms) {
+                auto sample=ScanPointSpread::fromMillis(ms);
+                const auto x=ScanPointSpread::nearSupport(sample.x,anchor,end,1,99,at);
+                const auto y=ScanPointSpread::nearSupport(sample.y,anchor,end,1,99,at);
+                assert(x.valid && y.valid);
+                ++pairs[x.position][y.position];
+            }
+            unsigned covered=0;
+            for(unsigned x=0;x<=100;++x)
+                for(unsigned y=0;y<=100;++y) {
+                    assert(pairs[x][y]==axisCounts[x]*axisCounts[y]);
+                    covered+=pairs[x][y]!=0;
+                }
+            assert(covered==distinct*distinct);
+        }
+    }
     // Exact rollover behavior is deterministic, not a random guarantee.
     auto last = ScanPointSpread::fromMillis(UINT32_MAX);
     auto zero = ScanPointSpread::fromMillis(0);

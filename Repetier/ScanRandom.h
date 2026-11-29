@@ -2,6 +2,7 @@
 #define SCAN_RANDOM_H
 
 #include <stdint.h>
+#include <float.h>
 
 // Scan-point wear spreading ONLY. This is a deterministic clock-derived
 // mapping, not a PRNG, not statistically independent over time, and NOT
@@ -38,6 +39,19 @@ inline int16_t inRange(uint8_t sample, int16_t first, int16_t end) {
     return first + int16_t((uint16_t(sample) * span) >> 8);
 }
  
+// Geometry settings can represent lengths beyond the signed 16-bit
+// matrix header format (notably Y retrofits). Clip the usable upper
+// bound before narrowing, never wrap a valid length into a negative
+// or unrelated coordinate. Invalid lengths admit no support.
+inline int16_t safeUpperMm(float length, int16_t margin) {
+    if (!(length >= 0.0f && length <= FLT_MAX) || margin < 0)
+        return -1;
+    const float upper = length - float(margin);
+    if (upper < 0.0f) return -1;
+    if (upper >= float(INT16_MAX)) return INT16_MAX;
+    return int16_t(upper);
+}
+
 // Matrix headers are the authoritative coordinates, not the current default
 // stride. Caller excludes potentially copied boundary headers and supplies
 // the current mechanically permissible interval. Do not select a point if

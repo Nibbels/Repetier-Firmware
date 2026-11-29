@@ -290,15 +290,13 @@ void ZOffsetScan::positionProbe() {
         // A saved matrix has no real-vs-copied edge provenance bit. The
         // helper excludes both outer headers, even if the current travel
         // length differs from the saved one; respect current HBS margins.
-        const int16_t xLength = int16_t(Printer::axisLengthMm(X_AXIS));
-        const int16_t yLength = int16_t(Printer::axisLengthMm(Y_AXIS));
         const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
             BedMatrix::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
-            xLength - RMath::max(1, heatBedScanXEndMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(X_AXIS), RMath::max(1, heatBedScanXEndMm)),
             [](uint8_t i) { return BedMatrix::entry(i, 0); });
         const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
             BedMatrix::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
-            yLength - RMath::max(1, heatBedScanYEndMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(Y_AXIS), RMath::max(1, heatBedScanYEndMm)),
             [](uint8_t i) { return BedMatrix::entry(0, i); });
         if (!x.valid || !y.valid) {
             Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
