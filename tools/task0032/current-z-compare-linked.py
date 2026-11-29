@@ -299,6 +299,7 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--z-single",action="store_true")
     p.add_argument("--cmp-deadline",action="store_true")
+    p.add_argument("--prepared-cadence",action="store_true",help="Exercise actual prepared queue cadence fields; not a policy admission")
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
@@ -328,6 +329,17 @@ def main():
                 for pack,negative,advance in itertools.product((1,) if rate<=1000 else (1,2,5,10),(False,True),
                     (False,True) if delta[3] else (False,)):
                     rows.append(chain(mod,el,img,name,delta,rate,pack,negative,ratio,correction,advance,a.z_single,a.cmp_deadline))
+            if a.prepared_cadence:
+                assert a.z_single and a.cmp_deadline
+                for name,delta,ratio,correction,advance in (
+                    ("prepared-X",(100,0,0,0),0,0,False),
+                    ("prepared-XYE",(100,61,0,23),0,0,False),
+                    ("prepared-XYE-Advance",(100,61,0,23),0,0,True),
+                    ("prepared-XYE-CMP-ECMP-Advance",(100,61,0,23),0.25,4,True)):
+                    for rate,negative,profile,plan in itertools.product(
+                            (5000,15238),(False,True),("cruise","ramp"),((1,1),(1,4),(2,2),(3,2),(4,2))):
+                        rows.append(chain(mod,el,img,name,delta,rate,1,negative,ratio,correction,
+                            advance,True,True,profile=profile,prepared_cadence=plan))
             result["boards"][board]=rows
             print(board,len(rows),"chained profiles",sum(r["calls"] for r in rows),"vectors",
                   sum(r["truncated_packs"] for r in rows),"truncated packs",
