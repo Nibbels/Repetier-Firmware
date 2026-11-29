@@ -8,6 +8,7 @@ on:
       - 'tools/task0039-math-candidates.py'
       - 'tools/task0039-ascii-candidates.py'
       - 'tools/task0039-matrix-cost.py'
+      - 'tools/task0039-overflow-readiness.py'
       - 'tools/task0039-linked-inventory.py'
       - 'tools/task0039-compare-builds.py'
       - 'tests/task0039-*.py'
@@ -113,6 +114,8 @@ jobs:
             > "$RUNNER_TEMP/native-evidence/canonical-library-inventory.json"
           python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/native-pair.zip" "$native" \
             > "$RUNNER_TEMP/native-evidence/native-library-inventory.json"
+          python3 tools/task0039-overflow-readiness.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            > "$RUNNER_TEMP/native-evidence/overflow-readiness.json"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
