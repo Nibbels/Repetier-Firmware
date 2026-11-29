@@ -163,13 +163,17 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.load(consumer,state)==Result::Ok && count==Last && !busy);
     unsigned writes=dev.programs;
     assert(session.save(blockBit(Feedrates),defaults)==Result::Ok && dev.programs==writes);
-    // Each legacy block can be valid in isolation, but a tiny normal
-    // resolution leaves the actual Q18 acceleration at zero.
-    const Patch badAxis=Patch::real(Field::F_XAXIS_STEPS_PER_MM,FLT_MIN);
+    // A positive geometry with a representable Z overtravel can still
+    // be incompatible with a low, individually valid acceleration.
+    // Keep an actual coupled case, not an already invalid geometry.
+    const Patch slowZ=Patch::real(Field::F_Z_MAX_ACCEL,ACCELERATION_MIN_Z);
+    assert(session.patch(&slowZ,1)==Result::Ok);
+    writes=dev.programs;
+    const Patch badAxis=Patch::real(Field::F_ZAXIS_STEPS_PER_MM,2.0f);
     assert(session.patch(&badAxis,1)==Result::Invalid && dev.programs==writes);
     auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
-    assert(session.hostEdit(address(Field::F_XAXIS_STEPS_PER_MM),3,0,FLT_MIN,noAdmission,noPublish)==Result::Invalid);
+    assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
     // Construct an old CRC-correct pair with a resolution too small
     // for the actual acceleration. Only this coupled dependency is

@@ -120,7 +120,7 @@ inline bool cartesianGeometry(float steps,float length,float maxOffset,float jog
     }
     const float jog=steps*jogMM;
     int32_t offset;
-    if(!(jog>=0.5f && jog<65535.5f) ||
+    if(!(maxOffset>=0 && jog>=0.5f && jog<65535.5f) ||
        !timerTicks(steps*(length+maxOffset),maximum) || !maximum ||
        !timerTicks(steps*maxOffset,offset)) return false;
     // 2*abs(maximum+2*off) must fit even for the worst signed tool.
