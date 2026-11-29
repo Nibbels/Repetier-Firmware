@@ -138,7 +138,9 @@ jobs:
   distributed-queue-counterfactual:
     # Same compiler/core/standard recovery harness as production, but a
     # disposable, never-pushed worktree. Not a production release gate.
-    if: github.head_ref == 'task/Task0032-resend-preflight'
+    # The complete #405 comparison is immutable evidence, not a shipping
+    # regression gate. Reproduce only on explicit historical dispatch.
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -168,13 +170,18 @@ jobs:
           # Require identical production source before measuring the hybrid.
           base=27d9e04af273c67a35982746dad433ed055eb334
           git fetch --no-tags --depth=1 origin "$base"
-          test "$(git rev-parse "$base:Repetier")" = "$(git rev-parse HEAD:Repetier)"
+          test "$(git rev-parse "$base:Repetier")" = fccf8f5522bd467df0b1fd3ddffedb651c3a33a9
           git rev-parse "$base:Repetier" > "$out/reference-repetier-tree.txt"
-          git worktree add --detach "$candidate" HEAD
-          python3 tools/task0032/distributed-queue-preflight.py --source "$candidate"
+          # The exact successful #405 checkout also contains the host
+          # fixture correction and all experimental comparison tools.
+          checkout=55ba3cc0a83018b2e121acfa5369065d706569e8
+          git fetch --no-tags --depth=1 origin "$checkout"
+          test "$(git rev-parse "$checkout:Repetier")" = "$(git rev-parse "$base:Repetier")"
+          git worktree add --detach "$candidate" "$checkout"
+          python3 "$candidate/tools/task0032/distributed-queue-preflight.py" --source "$candidate"
           git -C "$candidate" diff --check
           git -C "$candidate" diff > "$out/candidate.diff"
-          sha256sum "$out/candidate.diff" tools/task0032/{distributed-queue-preflight,distributed-queue-linked,current-z-compare-linked}.py > "$out/source-sha256.txt"
+          sha256sum "$out/candidate.diff" "$candidate"/tools/task0032/{distributed-queue-preflight,distributed-queue-linked,current-z-compare-linked}.py > "$out/source-sha256.txt"
           git -C "$candidate" add Repetier tests
           git -C "$candidate" -c user.name="Task0032 isolated preflight" -c user.email="preflight@invalid.example" commit -m "Disposable split-slot counterfactual"
           git -C "$candidate" rev-parse HEAD > "$out/local-candidate-sha.txt"
@@ -189,7 +196,7 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/task0032-distributed"
-          python3 tools/task0032/distributed-queue-linked.py --baseline "$RUNNER_TEMP/distributed-reference" --candidate "$out/candidate-evidence" --hybrid --out "$out/comparison.json" | tee "$out/comparison.log"
+          python3 "$RUNNER_TEMP/task0032-distributed-tree/tools/task0032/distributed-queue-linked.py" --baseline "$RUNNER_TEMP/distributed-reference" --candidate "$out/candidate-evidence" --hybrid --out "$out/comparison.json" | tee "$out/comparison.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

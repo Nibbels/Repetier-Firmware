@@ -76,6 +76,7 @@ jobs:
           python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
           python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
           python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
+          python3 tools/task0032/advance-debt-linked.py --evidence "$out" --out "$out/task0032/linked-advance-debt.json" | tee "$out/task0032/linked-advance-debt.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
