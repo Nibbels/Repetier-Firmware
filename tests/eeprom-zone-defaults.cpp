@@ -163,6 +163,14 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.load(consumer,state)==Result::Ok && count==Last && !busy);
     unsigned writes=dev.programs;
     assert(session.save(blockBit(Feedrates),defaults)==Result::Ok && dev.programs==writes);
+    // Each legacy block can be valid in isolation, but a tiny normal
+    // resolution leaves the actual Q18 acceleration at zero.
+    const Patch badAxis=Patch::real(Field::F_XAXIS_STEPS_PER_MM,FLT_MIN);
+    assert(session.patch(&badAxis,1)==Result::Invalid && dev.programs==writes);
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+    auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+    assert(session.hostEdit(address(Field::F_XAXIS_STEPS_PER_MM),3,0,FLT_MIN,noAdmission,noPublish)==Result::Invalid);
+    assert(dev.programs==writes&&!busy);
     struct Edit {
         FactoryDefaults& base;
         uint8_t mode;

@@ -38,6 +38,19 @@ private:
         for(uint8_t id=1;id<=Last;++id)
             if((mask&blockBit(id)) && !checked(id,data,length(id)))
                 return io.good()?Result::Invalid:Result::TransportFault;
+        // Overlay the proposed blocks on the committed counterpart.
+        // Do not change unrelated settings or start a write on failure.
+        if(mask&AxisCalibrationPair) {
+            uint8_t accel[MaxPayload];
+            const auto read=[&](uint8_t id,uint8_t* out) {
+                const uint8_t n=length(id);
+                return mask&blockBit(id)?checked(id,out,n):
+                    store.readBlock(id,out,n)&&validBlock(id,out,n);
+            };
+            if(!read(Geometry,data)||!read(Acceleration,accel))
+                return io.good()?Result::Invalid:Result::TransportFault;
+            if(!validAxisAccelerationPair(data,accel)) return Result::Invalid;
+        }
         const bool ok=store.commit(mask,checked);
         if(!io.good()) return Result::TransportFault;
         return ok?Result::Ok:Result::NeedsRecovery;
@@ -136,6 +149,17 @@ public:
             for(uint8_t b=0;b<3;++b)data[tag+b]=0;
         }
         if(!patchMask(edits,count) || !validBlock(id,data,n)) return Result::Invalid;
+        if(blockBit(id)&AxisCalibrationPair) {
+            const uint8_t other=id==Geometry?Acceleration:Geometry;
+            uint8_t counterpart[MaxPayload];uint32_t ignored=AllAlerts;
+            const uint8_t m=length(other);
+            if(!store.readCommittedBlock(other,counterpart,m,ignored) ||
+               !validBlock(other,counterpart,m) || !io.good())
+                return io.good()?Result::NeedsRecovery:Result::TransportFault;
+            if(!validAxisAccelerationPair(id==Geometry?data:counterpart,
+                                         id==Geometry?counterpart:data))
+                return Result::Invalid;
+        }
         if(!admit(id,alerts,edits,count)) return Result::AdmissionRejected;
         return patchAndPublishOwned(io,store,edits,count,publish);
     }

@@ -213,6 +213,22 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     return ok && d.good();
 }
 
+// Geometry and acceleration are stored in separate blocks, but the
+// planner consumes their product. Validate the actual six products;
+// individual field bounds are not a proof of the derived Q18 domain.
+constexpr uint32_t AxisCalibrationPair=blockBit(Geometry)|blockBit(Acceleration);
+inline bool validAxisAccelerationPair(const uint8_t* geometry,const uint8_t* accel) {
+    BlockDecoder g(Geometry,geometry,length(Geometry));
+    BlockDecoder a(Acceleration,accel,length(Acceleration));
+    for(uint8_t axis=0;axis<3;++axis) {
+        const float steps=g.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis));
+        if(!MotionNumericDomain::acceleration(a.f32(shifted(Field::F_X_MAX_ACCEL,4*axis)),steps) ||
+           !MotionNumericDomain::acceleration(a.f32(shifted(Field::F_X_MAX_TRAVEL_ACCEL,4*axis)),steps))
+            return false;
+    }
+    return g.good() && a.good();
+}
+
 // Only CRC-valid blocks are considered for semantic failure classification.
 // Do not count the same corrupt block twice, or trust a partial read.
 template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& state) {
@@ -223,6 +239,13 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
         if((state.invalid|state.uncertain)&blockBit(id)) continue;
         const uint8_t n=length(id);
         if(!store.readBlock(id,data,n) || !validBlock(id,data,n)) mask|=blockBit(id);
+    }
+    if(!((mask|state.invalid|state.uncertain)&AxisCalibrationPair)) {
+        uint8_t accel[MaxPayload];
+        if(!store.readBlock(Geometry,data,length(Geometry)) ||
+           !store.readBlock(Acceleration,accel,length(Acceleration)) ||
+           !validAxisAccelerationPair(data,accel))
+            mask|=AxisCalibrationPair;
     }
     return mask;
 }
