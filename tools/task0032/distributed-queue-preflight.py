@@ -2,8 +2,9 @@
 """Disposable queue-slot distribution counterfactual, never a release image.
 
 Retain the logical legacy pack size and one ramp/Advance publication per
-completed logical group. Physically split non-Z-nominal queue groups into
-one compare per slot. Do not select this experiment as a production policy.
+completed logical group. Split non-Z-nominal groups into physical batches
+of a fixture-selected size (default one). Never select a production limit
+from this counterfactual alone.
 """
 import argparse
 from pathlib import Path
@@ -25,27 +26,33 @@ def main():
          "    static uint8_t stepsPerTimerCall;\n"
          "    // Experimental Timer1-owned continuation of a logical group.\n"
          "    static uint8_t distributedRemaining;\n"
-         "    static uint16_t distributedPeriod;"),
+         "    static uint16_t distributedPeriod;\n"
+         "    static volatile uint8_t distributedBatchLimit;"),
     ])
     change(root/"Repetier/StepExecutor.cpp", [
         ("uint8_t StepExecutor::stepsPerTimerCall = 1;",
          "uint8_t StepExecutor::stepsPerTimerCall = 1;\n"
          "uint8_t StepExecutor::distributedRemaining = 0;\n"
-         "uint16_t StepExecutor::distributedPeriod = 0;"),
+         "uint16_t StepExecutor::distributedPeriod = 0;\n"
+         "volatile uint8_t StepExecutor::distributedBatchLimit = 1;"),
         ("        stepsPerTimerCall = 1;\n\n        HAL::forbidInterrupts();",
          "        stepsPerTimerCall = 1;\n"
          "        distributedRemaining = 0;\n\n        HAL::forbidInterrupts();"),
         ("    fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;",
          "    const bool distributed = forQueue && distributedRemaining;\n"
-         "    fast8_t max_loops = (guarded || energyDirect || zPrimary || distributed) ? 1 : stepsPerTimerCall;"),
+         "    const uint8_t physicalLimit = forQueue ? distributedBatchLimit : 1;\n"
+         "    const uint8_t batch = distributedRemaining < physicalLimit ? distributedRemaining : physicalLimit;\n"
+         "    fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : (distributed ? batch : stepsPerTimerCall);"),
         ("    const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;",
          "    // Only the completed logical group owns the time-clock update.\n"
          "    // Ordinary direct moves and CMP events leave the suspended\n"
          "    // queue continuation alone. A new queue activation resets it.\n"
          "    if (distributed) {\n"
          "        distributedRemaining -= completed;\n"
-         "        if (distributedRemaining && move->stepsRemaining > 0)\n"
-         "            return distributedPeriod;\n"
+         "        if (distributedRemaining && move->stepsRemaining > 0) {\n"
+         "            const uint8_t nextBatch = distributedRemaining < physicalLimit ? distributedRemaining : physicalLimit;\n"
+         "            return uint32_t(distributedPeriod) * nextBatch;\n"
+         "        }\n"
          "        completed = stepsPerTimerCall - distributedRemaining;\n"
          "        distributedRemaining = 0;\n"
          "    }\n"
@@ -56,10 +63,10 @@ def main():
         ("    if (move->isNoMove() || (move->stepsRemaining <= 0 &&",
          "    // Split only after the unchanged logical packing arithmetic.\n"
          "    // Retain its complete existing source-extraction replay.\n"
-         "    if (forQueue && stepsPerTimerCall > 1 && !move->isZMove()) {\n"
+         "    if (forQueue && stepsPerTimerCall > physicalLimit && !move->isZMove()) {\n"
          "        distributedRemaining = stepsPerTimerCall;\n"
          "        distributedPeriod = uint16_t(distributedCandidatePeriod);\n"
-         "        interval = distributedCandidatePeriod;\n"
+         "        interval = distributedCandidatePeriod * physicalLimit;\n"
          "    }\n"
          "    if (move->isNoMove() || (move->stepsRemaining <= 0 &&"),
     ])
@@ -69,7 +76,8 @@ def main():
         ("StepExecutor::StepClock StepExecutor::stepClocks[2];",
          "StepExecutor::StepClock StepExecutor::stepClocks[2];\n"
          "uint8_t StepExecutor::distributedRemaining = 0;\n"
-         "uint16_t StepExecutor::distributedPeriod = 0;"),
+         "uint16_t StepExecutor::distributedPeriod = 0;\n"
+         "volatile uint8_t StepExecutor::distributedBatchLimit = 1;"),
     ])
 
 if __name__ == "__main__":
