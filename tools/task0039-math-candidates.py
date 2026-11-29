@@ -100,6 +100,70 @@ def root_bits(b, step, entries, byte_fraction=False):
     r = root_q14(m, step, entries, byte_fraction)
     return (((e+127)>>1)<<23) | ((r-16384)<<9)
 
+def transition_effects(step, entries):
+    # The owner's speed tolerance is a quality budget, not permission to
+    # violate hardware/service limits, physical step counts or acceleration.
+    # Work in squared speed (energy). A small absolute root error does not
+    # bound the derivative of that error, especially after rate quantization.
+    roots=[root_q14(m,step,entries,True) for m in range(16384,65536)]+[32768]
+    jumps=[b-a for a,b in zip(roots,roots[1:])]
+    assert roots[0]==16384 and roots[-1]==32768 and min(jumps)>=0
+    assert max(jumps)==(4 if step==2048 else 2)
+    # Includes the exponent seam. Ratio per full normalized mantissa
+    # bucket, not per arbitrary binary32 ULP or actual physical step.
+    shape=dict(tableBytes=2*len(entries),monotone=True,
+               zeroJumpBuckets=jumps.count(0),maxJumpQ14=max(jumps),
+               maxRelativeAdjacentRootJump=max(d/a for d,a in zip(jumps,roots)),
+               maxBucketSquaredRateIncrementRatio=max((b*b-a*a)/16384 for a,b in zip(roots,roots[1:])))
+    def rate(energy):
+        if not energy:return 0
+        return int(unbits(root_bits(bits(energy),step,entries,True)))
+    # This is why the binary32 lower bound is not automatically a lower
+    # bound after converting an integer energy into binary32.
+    above=8192**2-1
+    assert math.isqrt(above)==8191 and rate(above)==8192
+    assert rate(81)==8 and math.isqrt(81)==9
+    shape["integerConversionCounterexamples"]=[
+        dict(energy=81,exactFloor=9,candidateFloor=rate(81)),
+        dict(energy=above,exactFloor=8191,candidateFloor=rate(above))]
+    # Representative local ramp transitions. Rates/accelerations drawn
+    # from Task0032's prepared direct reference fixtures, not a claim of
+    # feasible final production schedules. Stress acceleration=1 is
+    # intentionally retained. Compare integer floor roots, ceil group
+    # periods, and squared-rate increment; no actual pulses simulated.
+    rows=[]
+    for accel in (1,25600,128000,228570):
+        count=unsafe=0
+        slow=fast=worst=baseline=0.0
+        for v in (9,192,3048,11520,15238,31250):
+            for k in (1,2,4,8):
+                for direction in (-1,1):
+                    for n in range(64):
+                        e=v*v+direction*2*accel*k*n
+                        f=e+direction*2*accel*k
+                        if min(e,f)<=0 or max(e,f)>2147483647:continue
+                        u,w=math.isqrt(e),math.isqrt(f)
+                        a,b=rate(e),rate(f)
+                        if not (a+b and u+w):continue
+                        exact=(32000000*k+u+w-1)//(u+w)
+                        candidate=(32000000*k+a+b-1)//(a+b)
+                        slow=max(slow,1-exact/candidate)
+                        fast=max(fast,exact/candidate-1)
+                        worst=max(worst,abs((b*b-a*a)*direction/(2*k*accel)-1))
+                        baseline=max(baseline,abs((w*w-u*u)*direction/(2*k*accel)-1))
+                        unsafe+=a*a>e or b*b>f
+                        count+=1
+        rows.append(dict(accelerationStepsPerS2=accel,transitions=count,
+                         maxGroupAverageSpeedShortfallVsFloor=slow,
+                         maxGroupAverageSpeedExcessVsFloor=fast,
+                         maxSquaredRateIncrementRelativeError=worst,
+                         exactFloorSquaredRateIncrementRelativeError=baseline,
+                         aboveEnergyWitnesses=unsafe))
+    shape["localRampExamples"]=rows
+    shape["scope"]="mathematical and quantized reference only; not composed pulse/acceleration/jerk or admission proof"
+    return shape
+
+
 def generated(step):
     entries = table(step)
     suffix = str(step)
@@ -309,6 +373,7 @@ def main():
             "rootBounds":[bound(step,table(step)) for step in (4096,2048,1024,512)],
             "byteFractionBounds":[bound(step,table(step),True) for step in (2048,1024)],
             "directionalBounds":[directional_bound(step,table(step)) for step in (2048,1024)],
+            "transitionEffects":[transition_effects(step,table(step)) for step in (2048,1024)],
             "historicalSourceSha256":hashlib.sha256(HISTORY.read_bytes()).hexdigest()}
     if a.compiler:
         cc=a.compiler.resolve()
