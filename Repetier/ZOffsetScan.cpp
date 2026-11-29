@@ -495,7 +495,7 @@ void configureZOffsetScan(GCode* pCommand) {
     bool err3900r = false;
     if (!bedMatrixAvailable()) {
         // we load the z compensation matrix before its first usage because this can take some time
-        Com::printFLN(PSTR("M3900/M3901: INFO Die Z-Matrix wurde aus dem EEPROM gelesen."));
+        Com::printFLN(PSTR("M3900/M3901: loading matrix"));
         prepareZCompensation();
     }
 
@@ -543,9 +543,9 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 S set learning rate to limit changes caused of z-Offset Scan. This might proof handy for multiple positions scans.
                 if (pCommand->S >= 0 && pCommand->S <= 100) {
                     settings.learningRate = (float)pCommand->S * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901: CHANGED [S] ZOS learning rate : "), settings.learningRate);
+                    Com::printFLN(PSTR("M3900/M3901 S:"), settings.learningRate);
                 } else {
-                    Com::printFLN(PSTR("M3900/M3901: ERROR [S] ZOS learning rate ignored, out of range {0...100}"));
+                    Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
                     err3900r = true;
                 }
             }
@@ -554,9 +554,9 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 P set distance weight: This can be used as something like the auto-bed-leveling (if used in all corners) but technically affects the Z_Matrix
                 if (pCommand->P >= 0 && pCommand->P <= 100) {
                     settings.learningGradient = (float)pCommand->P * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901: CHANGED [P] ZOS learning linear distance weight : "), settings.learningGradient);
+                    Com::printFLN(PSTR("M3900/M3901 P:"), settings.learningGradient);
                 } else {
-                    Com::printFLN(PSTR("M3900/M3901: ERROR [P] ZOS learning DistanceWeight, out of range {0...100}"));
+                    Com::printFLN(PSTR("M3900/M3901: P outside 0..100"));
                     err3900r = true;
                 }
             }
@@ -566,35 +566,12 @@ void configureZOffsetScan(GCode* pCommand) {
             if (pCommand->hasX() || pCommand->hasY() || pCommand->hasS() || pCommand->hasP())
                 zOffsetScan.configure(settings);
 
-            // Anzeige der aktuellen Settings
-            Com::printFLN(PSTR("M3900/M3901: ### AKTIVE ZOS SETTINGS ###"));
-            Com::printF(PSTR("M3900/M3901: Testposition [X]: "), settings.point.x);
-            Com::printF(PSTR(" Testposition [Y]: "), settings.point.y);
-            Com::printFLN(PSTR(" [Z-Matrix index]"));
-            Com::printFLN(PSTR("M3900/M3901: [S] ZOS learning rate is : "), settings.learningRate);
-            if (settings.learningRate == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [S] ZOS::overwrite mode (1.00)"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: INFO [S] ZOS::additiv / learning mode (0.00 - 0.99)"));
-            }
-            Com::printFLN(PSTR("M3900/M3901: [P] ZOS learning linear distance weight is : "), settings.learningGradient);
-            if (settings.learningGradient == 0.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::reiner Offset-Scan"));
-            } else if (settings.learningGradient == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::rein linear abstandsgewichteter Scan"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::Das Ergebnis-Offset setzt sich zusammen aus Abstandsgewichtung und Offset"));
-            }
-
-            if (settings.learningGradient > 0.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] Set 0 => 0.0 for Offset only, set 100 => 1.0 for distance weight only"));
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] Combine linear distance weight with low learning rate and multiple checks at corners (for example) against bed warping!"));
-            }
-            if (settings.learningRate == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: FORMEL Z-Matrix = EEPROM-Matrix + g_ZOSlearningRate*(g_ZOSlearningGradient*weight(x,y)*Offset + (1.0-g_ZOSlearningGradient)*Offset)"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: FORMEL Z-Matrix = Z-Matrix + g_ZOSlearningRate*(g_ZOSlearningGradient*weight(x,y)*Offset + (1.0-g_ZOSlearningGradient)*Offset)"));
-            }
+            // Report the actual settings once. The explanatory formula,
+            // mode descriptions and usage examples belong in documentation.
+            Com::printF(PSTR("M3900/M3901 X:"), settings.point.x);
+            Com::printF(PSTR(" Y:"), settings.point.y);
+            Com::printF(PSTR(" S:"), settings.learningRate);
+            Com::printFLN(PSTR(" P:"), settings.learningGradient);
         }
         if (pCommand->M == 3901) {
             //M3901
@@ -603,7 +580,7 @@ void configureZOffsetScan(GCode* pCommand) {
                 Com::printFLN(PSTR("M3901: Use M3900 for Auto-Matrix-Leveling!"));
         } else {
             if (err3900r) {
-                Com::printFLN(PSTR("M3900/M3901: ERROR in Config ### ZOS SKIPPED ###"));
+                Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
             } else {
                 // M3900:
                 // mit R im GCode macht der Scan ein Auto-Matrix-Leveling, anstatt die anderen Schalter zu bedienen.
@@ -615,9 +592,7 @@ void configureZOffsetScan(GCode* pCommand) {
             }
         }
     } else {
-        Com::printFLN(PSTR("M3900/M3901: ERROR Matrix Initialisation Error!"));
-        Com::printFLN(PSTR("M3900/M3901: INFO Die Z-Matrix konnte nicht aus dem EEPROM gelesen werden."));
-        Com::printFLN(PSTR("M3900/M3901: INFO Vermutlich noch nie einen Heat-Bed-Scan gemacht."));
+        Com::printErrorFLN(PSTR("M3900/M3901: matrix unavailable; run bed scan"));
     }
 }
 
