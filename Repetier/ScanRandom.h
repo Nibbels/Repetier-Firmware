@@ -61,7 +61,10 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
         if (mm < 0 || (i > 1 && mm <= previous))
             return {0, 0, false};
         previous = mm;
-        if (mm >= safeMin && mm <= safeMax) {
+        // Prepared matrices always have outer boundary headers. The
+        // persisted format cannot tell whether those were measured or
+        // copied, even if the configured axis length has since changed.
+        if (i > 1 && i < last && mm >= safeMin && mm <= safeMax) {
             if (!first) first = uint8_t(i);
             end = uint8_t(i);
         }

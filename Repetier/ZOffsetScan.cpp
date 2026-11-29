@@ -287,9 +287,9 @@ void ZOffsetScan::positionProbe() {
         yScanPosition = BedMatrix::entry(0, point.y);
     } else {
         const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-        // A saved matrix has no real-vs-copied edge provenance bit. Exclude
-        // headers at 0 and axis length conservatively even on zero-margin
-        // configurations; also respect the current HBS margins.
+        // A saved matrix has no real-vs-copied edge provenance bit. The
+        // helper excludes both outer headers, even if the current travel
+        // length differs from the saved one; respect current HBS margins.
         const int16_t xLength = int16_t(Printer::axisLengthMm(X_AXIS));
         const int16_t yLength = int16_t(Printer::axisLengthMm(Y_AXIS));
         const auto x = ScanPointSpread::nearSupport(spread.x, point.x,

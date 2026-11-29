@@ -109,6 +109,10 @@ int main() {
             if(grid==sparse)assert(max-min<=4);
         }
     }
+    // The final header may be a copied edge from a previous travel
+    // length, even when it now lies inside the safe coordinate interval.
+    auto changedLength=ScanPointSpread::nearSupport(255,6,6,1,199,[&](uint8_t i){return regular[i];});
+    assert(changedLength.valid && changedLength.anchor==5 && changedLength.position<=80);
     auto none=ScanPointSpread::nearSupport(0,2,6,101,110,[&](uint8_t i){return regular[i];});
     assert(!none.valid);
     // Exact rollover behavior is deterministic, not a random guarantee.

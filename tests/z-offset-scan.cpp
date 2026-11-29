@@ -61,7 +61,7 @@ uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
 ScanAbort abortedWith = ScanAbort::None;
-bool matrixAvailable = true;
+bool matrixAvailable = true, tinyFixture = false;
 void (*onHome)() = nullptr;
 std::vector<std::pair<float, float>> probePoints;
 std::vector<uint32_t> probeTimes;
@@ -152,9 +152,9 @@ int loadCompensationMatrix(unsigned int address) {
         return 1;
     g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
     for (unsigned x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x) {
-        g_ZCompensationMatrix[x][0] = x * 10;
+        g_ZCompensationMatrix[x][0] = x == 1 ? 0 : x == g_uZMatrixMax[X_AXIS] ? 100 : tinyFixture ? 40 : x * 10;
         for (unsigned y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y) {
-            g_ZCompensationMatrix[0][y] = y * 10;
+            g_ZCompensationMatrix[0][y] = y == 1 ? 0 : y == g_uZMatrixMax[Y_AXIS] ? 100 : tinyFixture ? 50 : y * 10 + 10;
             g_ZCompensationMatrix[x][y] = -100;
         }
     }
@@ -196,13 +196,13 @@ int16_t probeDigits() {
         return Printer::strainGauge.conversionsStarted() % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
+#include "BedMatrixInterpolation.h"
 long getZMatrixDepth_CurrentXY() {
     assert(!probePoints.empty());
     const auto point = probePoints.back();
-    // This fixture has a flat matrix sampled every 10 mm. The probe
-    // is within 3 mm of its intended node; nearest-node lookup models
-    // that constant plane without accidentally indexing dummy row zero.
-    return g_ZCompensationMatrix[std::lround(point.first / 10)][std::lround(point.second / 10)];
+    // Exercise the real bilinear interpolation at executed nominal XY.
+    return getZMatrixDepth(std::lround(point.first * Printer::stepsPerMm(X_AXIS)),
+                           std::lround(point.second * Printer::stepsPerMm(Y_AXIS)));
 }
 void determineCompensationOffsetZ() { ++corrected; }
 void outputCompensationMatrix(int mode) { assert(mode == 1); }
@@ -282,8 +282,11 @@ int main(int argc, char** argv) {
     const bool cancel = !std::strcmp(argv[1], "cancel-during-home");
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
     const bool tinyMatrix = !std::strcmp(argv[1], "tiny-matrix");
-    if (tinyMatrix)
-        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 4;
+    const bool noInterior = !std::strcmp(argv[1], "no-interior");
+    const bool weighted = !std::strcmp(argv[1], "weighted");
+    tinyFixture = tinyMatrix || noInterior;
+    if (tinyFixture)
+        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = noInterior ? 2 : 3;
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
@@ -305,6 +308,11 @@ int main(int argc, char** argv) {
     injectOverload = !std::strcmp(argv[1], "overload");
     HAL::now = retry ? UINT32_MAX - 900 : 0;
     zOffsetScan.restorePoint({3, 4});
+    if (weighted) {
+        auto settings = zOffsetScan.settings();
+        settings.learningGradient = 1.0f;
+        zOffsetScan.configure(settings);
+    }
     zOffsetScan.startOrCancel(level);
     while (zOffsetScan.active()) {
         assert(++tickCount <= 15000);
@@ -322,6 +330,9 @@ int main(int argc, char** argv) {
     } else if (stop) {
         assert(abortedWith == ScanAbort::None && tickCount == 2 && homedZ == 1);
         assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
+    } else if (noInterior) {
+        assert(abortedWith == ScanAbort::MatrixDimensions && shutdowns == 1);
+        assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
     } else if (missing) {
         assert(abortedWith == ScanAbort::MissingMatrix && shutdowns == 1);
         assert(tickCount == 4 && loaded == 1 && homedZ == 2 && !reported && !corrected);
@@ -329,13 +340,14 @@ int main(int argc, char** argv) {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && g_ZMatrixChangedInRam);
         assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
-        const int checkIndex = tinyMatrix ? 3 : 4;
-        assert(g_ZCompensationMatrix[checkIndex][checkIndex] == -123);
+        const int checkX = tinyMatrix ? 2 : weighted ? 3 : 4;
+        const int checkY = tinyMatrix ? 2 : 4;
+        assert(g_ZCompensationMatrix[checkX][checkY] == -123);
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
-            ? std::vector<std::pair<float, float>>{{40, 40}, {20, 20}, {80, 80}, {40, 30}, {20, 80}, {80, 20}, {40, 50}}
-            : tinyMatrix ? std::vector<std::pair<float, float>>{{30, 40}}
-                         : std::vector<std::pair<float, float>>{{30, 40}};
+            ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
+            : tinyMatrix ? std::vector<std::pair<float, float>>{{40, 50}}
+                         : std::vector<std::pair<float, float>>{{30, 50}};
         assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
         for (unsigned i = 0; i < expected.size(); ++i) {
             // Independent clock bit reference, not the implementation helper.
@@ -346,21 +358,15 @@ int main(int argc, char** argv) {
                 y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
             }
 
-            if (level) {
+            if (level || weighted || tinyMatrix) {
                 assert(probePoints[i] == expected[i]);
             } else {
-                // Loaded headers are 10,20,...; safe X starts at 15,
-                // safe Y at 30. The anchor is (30,40). Independent
-                // explicit position lists for these fixtures.
-                const std::vector<int> xs = tinyMatrix
-                    ? std::vector<int>{28,29,30,31,32,38,39,40}
-                    : std::vector<int>{28,29,30,31,32,38,39,40,41,42};
-                const std::vector<int> ys = tinyMatrix
-                    ? std::vector<int>{30,31,32,38,39,40}
-                    : std::vector<int>{38,39,40,41,42,48,49,50,51,52};
-                // Tiny fixture anchor Y=40 is the last: pair (30,40).
+                const std::vector<int> xs{28,29,30,31,32,38,39,40,41,42};
+                const std::vector<int> ys{48,49,50,51,52,58,59,60,61,62};
                 assert(probePoints[i].first == xs[x*xs.size()/256]);
                 assert(probePoints[i].second == ys[y*ys.size()/256]);
+                const auto anchor = zOffsetScan.settings().point;
+                assert(anchor.x == 3 && anchor.y == 4);
             }
         }
     }
