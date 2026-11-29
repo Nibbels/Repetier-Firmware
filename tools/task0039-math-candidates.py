@@ -66,6 +66,33 @@ def bound(step, entries, byte_fraction=False):
                 worst_bucket=where, one_sided=True,
                 proof="all positive normal binary32; zero exact; exceptional/subnormal use sqrtf")
 
+def directional_bound(step, entries):
+    # Reuse the lower table, not a second nearly identical table.
+    # An upper result is min(lower+pad, 32768) in Q14; the endpoint
+    # 32768 packs as the next power of two. Integer squares prove the
+    # bound for every mantissa bucket, including both exponent parities.
+    pad=0
+    lower_bound=0.0
+    for m in range(16384,65536):
+        r=root_q14(m,step,entries,True)
+        hi=(m*512+511)*32
+        pad=max(pad,math.isqrt(hi-1)+1-r)
+        lower_bound=max(lower_bound,1-r/math.sqrt(hi))
+    over=0.0
+    for m in range(16384,65536):
+        r=root_q14(m,step,entries,True)
+        upper=min(r+pad,32768)
+        lo,hi=m*16384,(m*512+511)*32
+        assert r*r<=lo and upper*upper>=hi
+        over=max(over,upper/math.sqrt(lo)-1)
+    assert pad==(13 if step==2048 else 6)
+    return dict(tableBytes=2*len(entries),upperQ14Pad=pad,
+                maxUpperRelativeExcess=over,
+                maxReciprocalRelativeExcess=1/(1-lower_bound)-1,
+                maxSquaredReciprocalRelativeExcess=1/(1-lower_bound)**2-1,
+                scope="exact-real inequalities for normalized positive binary32; not a composed motion or compiled upper-root proof")
+
+
 def root_bits(b, step, entries, byte_fraction=False):
     e = (b >> 23) & 255
     assert 0 < e < 255 and b < 0x80000000
@@ -281,6 +308,7 @@ def main():
     report={"scope":"isolated research; no production call site or motion qualification",
             "rootBounds":[bound(step,table(step)) for step in (4096,2048,1024,512)],
             "byteFractionBounds":[bound(step,table(step),True) for step in (2048,1024)],
+            "directionalBounds":[directional_bound(step,table(step)) for step in (2048,1024)],
             "historicalSourceSha256":hashlib.sha256(HISTORY.read_bytes()).hexdigest()}
     if a.compiler:
         cc=a.compiler.resolve()
