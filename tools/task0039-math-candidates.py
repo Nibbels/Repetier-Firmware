@@ -213,6 +213,20 @@ static float lowerByte%s(float input) {
 }
 """ % (suffix,step.bit_length()-1,suffix,suffix,step.bit_length()-1-8)
 
+def generated_shared():
+    # Keep one 98-byte table and one body. The only caller-selectable
+    # directions are lower (pad=0) and upper (pad=6); no generic API.
+    source=generated_byte(1024)
+    source=source.replace("static float lowerByte1024(float input)",
+        "static __attribute__((noinline,noclone)) float shared98(float input, bool upper)")
+    source=source.replace("const uint16_t r=a+uint16_t", "uint16_t r=a+uint16_t")
+    source=source.replace("const uint8_t outE=(e>>1)+63+(e&1);", """uint8_t outE=(e>>1)+63+(e&1);
+    if (upper) {
+        r+=6;
+        if (r>=32768U) { r=16384U; ++outE; }
+    }""")
+    return source
+
 PREFIX = r"""
 #include <stdint.h>
 #include <math.h>
@@ -363,6 +377,95 @@ def run_exhaustive(cc,out,runner):
                 simulationCycles=events[-1][0],scope="compiled AVR endpoints and exponent samples; mathematical bucket proof remains separate")
 
 
+def shared_fixture():
+    entries=table(1024)
+    expected=[root_q14(m,1024,entries,True) for m in range(16384,65536,4)]
+    normals=sorted({bits(x) for x in (1e-8,1e-6,0.01,0.1,0.25,0.5,1,1.1,2,3,4,10,100,10000,1e9)}
+        | {(e<<23)|m for e in (1,2,63,126,127,128,149,150,253,254)
+           for m in (0,1,0x123456,0x7fffff)})
+    return PREFIX+generated(1024)+generated_shared()+"""
+static const uint16_t expected[] PROGMEM={%s};
+static const uint32_t samples[] PROGMEM={%s};
+""" % (",".join(map(str,expected)),",".join(hex(b)+"UL" for b in normals))+r"""
+static void check(uint32_t b) {
+    const uint8_t exponent=uint8_t((b>>23)&255);
+    const uint32_t sig=0x800000UL|(b&0x7fffffUL);
+    const uint16_t m=uint16_t(exponent%2 ? sig/512 : sig/256);
+    const uint32_t e=uint32_t((uint16_t(exponent)+127)/2)<<23;
+    const uint16_t r=pgm_read_word(expected+(m-16384U)/4);
+    const uint32_t lo=e+uint32_t(r-16384U)*512UL;
+    const uint16_t u=r+6U>32768U?32768U:r+6U;
+    const uint32_t hi=e+uint32_t(u-16384U)*512UL;
+    input=fromBits(b);
+    require(asBits(shared98(input,false))==lo);
+    require(asBits(shared98(input,true))==hi);
+}
+int main() {
+    cli();fixture_id=3;queue_depth=0;
+    for(uint8_t i=0;i<sizeof(samples)/sizeof(samples[0]);++i) {
+        queue_depth=i;input=fromBits(pgm_read_dword(samples+i));
+        float x=input;mark(1);output=shared98(x,false);mark(129);
+        x=input;mark(2);output=shared98(x,true);mark(130);
+    }
+    const uint32_t exceptional[]={0,0x80000000UL,1,0x7fffffUL,0x7f800000UL,0xbf800000UL,0x7fc00000UL};
+    for(uint8_t i=0;i<sizeof(exceptional)/sizeof(exceptional[0]);++i) {
+        input=fromBits(exceptional[i]);float x=input;
+        float ref=sqrtf(x),a=shared98(x,false),b=shared98(x,true);
+        require(isnan(ref)?isnan(a)&&isnan(b):asBits(ref)==asBits(a)&&asBits(ref)==asBits(b));
+    }
+    fixture_id=4;queue_depth=0;mark(3);
+    for(uint32_t m=16384;m<65536;++m) {
+        const bool odd=m<32768;
+        const uint32_t b=(uint32_t(odd?127:128)<<23)+m*(odd?512UL:256UL)-0x800000UL;
+        check(b);check(b+(odd?511UL:255UL));
+    }
+    const uint32_t mantissas[]={0,1,255,256,511,512,0x123456,0x7ffffe,0x7fffff};
+    for(uint16_t e=1;e<255;++e)
+        for(uint8_t j=0;j<sizeof(mantissas)/sizeof(mantissas[0]);++j)
+            check((uint32_t(e)<<23)|mantissas[j]);
+    mark(131);mark(255);while(true){}
+}
+"""
+
+
+def run_shared(cc,out,runner):
+    src=out/"shared-root.cpp";src.write_text(shared_fixture())
+    elf=out/"shared-root.elf"
+    run([cc,"-mmcu=atmega2560","-Os","-flto","-std=gnu++11",
+         "-ffunction-sections","-fdata-sections",src,"-Wl,--gc-sections","-lm","-o",elf])
+    nm=run([cc.with_name("avr-nm"),"-S","-n",elf])
+    symbols={}
+    for line in nm.splitlines():
+        m=re.match(r"^([0-9a-f]+)\s+[0-9a-f]+\s+\w\s+(phase|fixture_id|queue_depth)$",line)
+        if m:symbols[m[2]]=int(m[1],16)-0x800000
+    assert len(symbols)==3
+    # One physical table, one non-cloned body; the large oracle is fixture-only.
+    table_symbols=[l for l in nm.splitlines() if "roots1024" in l]
+    body_symbols=[l for l in nm.splitlines() if "shared98" in l]
+    assert len(table_symbols)==len(body_symbols)==1,(table_symbols,body_symbols)
+    assert int(table_symbols[0].split()[1],16)==98
+    trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
+    events=[list(map(int,l.split(",")[1:])) for l in trace.splitlines() if l.startswith("E,")]
+    assert [r[-1] for r in events[-3:]]==[3,131,255]
+    stats={1:[],2:[]}
+    assert len(events[:-3])%2==0
+    for a,b in zip(events[:-3:2],events[1:-3:2]):
+        assert a[1:3]==b[1:3] and a[3] in stats and b[3]==a[3]+128
+        stats[a[3]].append(b[0]-a[0])
+    assert all(stats.values())
+    (out/"shared-root-markers.csv").write_text(trace)
+    (out/"shared-root-disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
+    (out/"shared-root-symbols.txt").write_text(nm)
+    (out/"shared-root-size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
+    return dict(bucketEndpointInputs=98304,allExponentInputs=2286,
+                checkedRootResults=201180,exceptionalInputs=7,tableBytes=98,
+                sharedBodyBytes=int(body_symbols[0].split()[1],16),
+                cycles={name:dict(n=len(v),minimum=min(v),median=statistics.median(v),maximum=max(v))
+                        for name,v in zip(("lower","upper"),stats.values())},
+                elfSha256=hashlib.sha256(elf.read_bytes()).hexdigest(),
+                simulationCycles=events[-1][0],scope="isolated compiled shared function, not a planner gate")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True)
@@ -392,6 +495,7 @@ def main():
             run(["cc","-O2",RUNNER,"-lsimavr","-lelf","-o",runner])
             trace=run([runner,elf,*[hex(symbols[k]) for k in ("phase","fixture_id","queue_depth")]])
             report["compiledEndpointSweep"]=run_exhaustive(cc,out,runner)
+            report["compiledShared98"]=run_shared(cc,out,runner)
         (out/"markers.csv").write_text(trace)
         (out/"disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
         (out/"size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
