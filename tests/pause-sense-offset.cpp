@@ -3052,7 +3052,8 @@ void lookaheadMoves() {
         move.stepProfile.vMax = 4000;
         return move;
     };
-    uint32_t trace = 0;
+    uint32_t historicalTrace = 0;
+    unsigned changedProfiles = 0;
     const auto run = [&](uint8_t axes, bool advance, float junctionSpeed) {
         Printer::extrusionOutput.setAdvanceEnabled(advance);
         queue.clear();
@@ -3080,14 +3081,50 @@ void lookaheadMoves() {
 
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
-            StepExecutor::StepClock clock;
-            clock.start(move.stepProfile.vStart);
-            uint32_t interval = 16000000UL / move.stepProfile.vStart;
-            while (move.stepsRemaining > 0) {
-                --move.stepsRemaining;
-                const speed_t speed = StepExecutor::nextStepSpeed(move, clock, 1, interval);
-                interval = 16000000UL / speed;
-                trace = trace * 31 + interval;
+            const auto& p = move.stepProfile;
+            const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
+            const uint32_t vmax2 = uint32_t(p.vMax)*p.vMax;
+            const uint32_t a = p.vStart==p.vMax ? 0 : (vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
+            const uint32_t d = p.vEnd==p.vMax ? 0 : (vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
+            assert(p.vStart<=p.vMax && p.vEnd<=p.vMax);
+            const uint64_t n=move.stepsRemaining;
+            const uint64_t excess=uint64_t(a)+d>n?uint64_t(a)+d-n:0;
+            const uint64_t ra=std::max(excess>d?excess-d:0,std::min<uint64_t>(a,(excess+1)/2));
+            assert(p.accelSteps==a-ra && p.decelSteps==d-(excess-ra));
+            assert(uint64_t(p.accelSteps)+p.decelSteps<=n);
+            // Preserve the historical trace independently, including its
+            // old floor-half reduction and its unbalanced residual.
+            const uint32_t oldReduction=excess/2;
+            const uint32_t oldA=a-std::min(a,oldReduction), oldD=d-std::min(d,oldReduction);
+            changedProfiles += oldA!=p.accelSteps || oldD!=p.decelSteps;
+            for (bool historical : {false,true}) {
+                PrintLine actual=move;
+                StepExecutor::StepClock clock;
+                clock.start(p.vStart);
+                uint32_t interval=16000000UL/p.vStart;
+                uint64_t ticks=0;
+                uint32_t done=0;
+                uint16_t peak=p.vStart;
+                bool braking=false;
+                const uint32_t accel=historical?oldA:p.accelSteps, decel=historical?oldD:p.decelSteps;
+                while (actual.stepsRemaining>0) {
+                    --actual.stepsRemaining; ++done; ticks+=interval;
+                    uint16_t expected;
+                    if(done<=accel) {
+                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*p.fAcceleration>>10));
+                        expected=peak;
+                    } else if(uint32_t(actual.stepsRemaining)>decel) {
+                        expected=accel?peak:p.vMax;
+                    } else {
+                        if(!braking){ticks=0;braking=true;}
+                        const uint64_t loss=(ticks>>8)*p.fAcceleration>>10;
+                        expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
+                    }
+                    assert(expected>0 && expected<=p.vMax);
+                    if(!historical) assert(StepExecutor::nextStepSpeed(actual,clock,1,interval)==expected);
+                    interval=16000000UL/expected;
+                    if(historical) historicalTrace=historicalTrace*31+interval;
+                }
             }
         }
     };
@@ -3097,7 +3134,8 @@ void lookaheadMoves() {
     run(travelX, true, 4.0f);
     run(retract, false, 4.0f);
     run(retract, true, 4.0f);
-    assert(trace == 0x670f3ba6U); // Step intervals captured before extracting the planner.
+    assert(historicalTrace == 0x670f3ba6U); // Retain original captured trace.
+    assert(changedProfiles>0); // This fixture must exercise the intentional policy change.
     // Compare retirement before the scan against retirement immediately
     // before publication. Exercise every ring origin and queue occupancy.
     const auto retireAndActivate = [] {
@@ -3338,7 +3376,8 @@ void directRamp() {
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
     assert(move.stepProfile.vStart == move.stepProfile.vEnd &&
-        move.stepProfile.accelSteps == move.stepProfile.decelSteps && move.stepProfile.accelSteps > 16);
+        move.stepProfile.decelSteps >= move.stepProfile.accelSteps &&
+        move.stepProfile.decelSteps - move.stepProfile.accelSteps <= 1 && move.stepProfile.accelSteps > 16);
     const auto prepared=move.directProfile;
     assert(prepared.valid && prepared.drop==2*move.lookahead.accelerationPrim);
     assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
