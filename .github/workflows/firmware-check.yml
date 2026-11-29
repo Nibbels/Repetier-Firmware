@@ -47,7 +47,7 @@ jobs:
           out="$RUNNER_TEMP/firmware-evidence/task0032"
           mkdir -p "$out"
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
-          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm > "$out/irq-cpu.json"
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget > "$out/irq-cpu.json"
           python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 > "$out/finite-window-demand.json"
           # Explicit synthetic count envelope, NOT a proven workload admission.
           python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 --advance-budget 4 100 50 --lease-expiries 1 > "$out/finite-window-advance-example.json"
