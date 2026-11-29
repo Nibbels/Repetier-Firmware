@@ -16,7 +16,48 @@ BOARDS = {"RF1000", "RF2000", "RF2000v2", "RF2000-X44"}
 def ceildiv(n, d):
     return (n+d-1)//d
 
-def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None):
+def motion_charge(timer1, budget):
+    """Charge explicit invocation envelopes, never infer arrival counts.
+
+    Each bucket covers all invocations assigned to it, including carry-in.
+    A bucket may restrict the linked-work tags only if the workload has
+    independently established that every invocation satisfies that predicate.
+    With no predicate, use the whole-image bound for the specified group.
+    """
+    proof = timer1.get("conditionalOwnCpuBudget", {})
+    assert proof.get("closedConditionalGraph") is True
+    assert isinstance(budget, list) and budget
+    coarse = proof["bodyUpperCyclesByAssumedMaxGroup"]
+    paths = proof.get("pathBudget")
+    rows = []
+    for bucket in budget:
+        assert set(bucket) <= {"count", "maxGroup", "required", "excluded"}
+        count, group = bucket["count"], bucket["maxGroup"]
+        assert type(count) is int and count >= 0
+        assert type(group) is int and str(group) in coarse
+        required, excluded = set(bucket.get("required", [])), set(bucket.get("excluded", []))
+        assert not required & excluded
+        if required or excluded:
+            assert paths and paths["closedConditionalPaths"] is True
+            assert required | excluded <= set(paths["landmarks"])
+            classes = paths["byAssumedMaxGroup"][str(group)]["classes"]
+            matching = [c["bodyUpperCycles"] for c in classes
+                        if required <= set(c["visitedLinkedWork"])
+                        and not excluded & set(c["visitedLinkedWork"])]
+            # Never turn an absent class or an unmatched predicate into zero.
+            assert matching, bucket
+            upper = max(matching)
+        else:
+            upper = (paths["byAssumedMaxGroup"][str(group)]["bodyUpperCycles"]
+                     if paths and paths["closedConditionalPaths"] else coarse[str(group)])
+        assert 0 < upper <= coarse[str(group)]
+        rows.append({"count":count,"maxGroup":group,"required":sorted(required),
+                     "excluded":sorted(excluded),"bodyUpperCycles":upper,
+                     "chargedCycles":count*(upper+ENTRY)})
+    return rows
+
+def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
+           motion_budget=None, foreground_cycles=None):
     assert window > 0 and min(rx, tx, empty) >= 0
     known, unknown = {}, []
     def charge(name, vector, count):
@@ -68,14 +109,26 @@ def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None)
     else:
         assert lease_expiries >= 0
         charge("leaseTimer3",32,lease_expiries)
-    # No complete motion or foreground demand envelope yet.
-    unknown.extend(("motionTimer1", "foreground"))
+    motion_rows = None
+    if motion_budget is None:
+        unknown.append("motionTimer1")
+    else:
+        motion_rows = motion_charge(irq["17"], motion_budget)
+        known["motionTimer1"] = sum(row["chargedCycles"] for row in motion_rows)
+    if foreground_cycles is None:
+        unknown.append("foreground")
+    else:
+        assert type(foreground_cycles) is int and foreground_cycles >= 0
+        known["foreground"] = foreground_cycles
     total = sum(known.values())
     return {"knownConditionalUpperCycles":known,
             "knownConditionalSumCycles":total,
             "unallocatedAfterKnownUpperCycles":window-total,
             "unknownDemand":unknown,
             "conditionalAdvanceServiceBound":advance_events,
+            "conditionalMotionCharges":motion_rows,
+            "conditionalDemandFits":None if unknown else total <= window,
+            "conditionalSlackCycles":None if unknown else window-total,
             "motionCapacityCycles":None,
             "releaseProof":False}
 
@@ -92,7 +145,13 @@ def main():
                    help="Conditional non-overflowing pending addition and mutation envelope")
     p.add_argument("--lease-expiries",type=int,
                    help="Conditional Timer3 service count (at most one per boot after ownership review)")
+    p.add_argument("--motion-budget",type=Path,
+                   help="JSON board->buckets: explicit invocation envelopes, NOT derived arrivals")
+    p.add_argument("--foreground-cycles",type=int,
+                   help="Explicit total foreground own-CPU requirement, including carry-in")
     a = p.parse_args()
+    motion = None if a.motion_budget is None else json.loads(a.motion_budget.read_text())
+    assert motion is None or set(motion) == BOARDS
     report = json.loads(a.irq_report.read_text())
     assert report["sha256"] == a.archive_sha256 and report["testedMerge"] == a.tested_merge
     assert set(report["boards"]) == BOARDS
@@ -107,8 +166,12 @@ def main():
                           "entry allowance 10 clocks per invocation; own body excludes nested ISR work",
                           "Advance budget requires non-overflowing signed additions and atomic external mutations, including lead/drain/reset and rearm",
                           "lease expiry count is an input until latched-off ownership is reviewed",
+                          "motion buckets require independently established invocation counts, group cap and any linked-work predicates",
+                          "foreground total includes planner, parser, LCD, ADC/DMS/thermal service, other necessary work and carry-in, excluding IRQ execution",
+                          "even a complete conditional demand sum is not a response-time or production schedulability proof",
                           "unallocated is not certified capacity"],
-              "boards":{b:ledger(irq,a.window_cycles,a.rx,a.tx,a.empty,a.advance_budget,a.lease_expiries)
+              "boards":{b:ledger(irq,a.window_cycles,a.rx,a.tx,a.empty,a.advance_budget,a.lease_expiries,
+                                   None if motion is None else motion[b],a.foreground_cycles)
                         for b,irq in report["boards"].items()}}
     print(json.dumps(result,indent=2))
 
