@@ -67,10 +67,13 @@ inline bool scaledAcceleration(uint32_t steps, uint32_t& result) {
     result = uint32_t(scaled);
     return true;
 }
+// Both truncation and rounding are representable in this binary32
+// domain; INT32_MIN is excluded because motion takes the magnitude.
+inline bool signedStepFits(float v) {
+    return (bits(v)&0x7fffffffUL)<0x4f000000UL;
+}
 inline bool roundStep(float v, int32_t& result) {
-    // INT32_MIN is deliberately excluded: PrintLine takes the magnitude.
-    // Binary32 has no representable value between 2147483520 and 2^31.
-    if ((bits(v)&0x7fffffffUL)>=0x4f000000UL) return false;
+    if (!signedStepFits(v)) return false;
     result = int32_t(lroundf(v));
     return true;
 }
