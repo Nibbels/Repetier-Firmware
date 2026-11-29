@@ -657,7 +657,10 @@ public:
     static void homeAxis(bool xaxis, bool yaxis, bool zaxis); /// Home axis
     static void setOrigin(float xOff, float yOff, float zOff);
     static void updateWobbleFixOffsets();
+    static void updateWobbleFixOffsets(WobbleCorrection& correction);
     static int32_t prepareDestinationSteps(uint8_t axis);
+    static bool prepareDestinationSteps(uint8_t axis, MoveTarget& target,
+                                        WobbleCorrection& correction, int32_t& result);
 
     static INLINE float getDirectMM(uint8_t axis) {
         InterruptProtectedBlock lock;

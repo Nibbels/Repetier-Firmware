@@ -357,7 +357,9 @@ void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
 void updateWobbleFixOffsets();
+void updateWobbleFixOffsets(WobbleCorrection& correction);
 int32_t prepareDestinationSteps(uint8_t axis);
+bool prepareDestinationSteps(uint8_t axis, MoveTarget& target, WobbleCorrection& correction, int32_t& result);
 float getDirectMM(uint8_t axis) { return directCurrentSteps[axis] * axisMMPerSteps_[axis]; }
 int32_t softwareEndstopSteps(uint8_t axis) {
     return axis == Z_AXIS ? zMotion.maxSteps() : maxSoftEndstopSteps_[axis];
@@ -2101,6 +2103,20 @@ void wobbleTarget() {
     assert(Printer::prepareDestinationSteps(X_AXIS) == 27216);
     assert(target.machineMM(X_AXIS) == 170.1f && target.remainderMM(X_AXIS) == 0.0f);
 
+    // Staged destination matches the existing clamp and leaves the live
+    // target and correction untouched until the caller chooses to commit.
+    MoveTarget draft = target;
+    WobbleCorrection correction = Printer::wobbleCorrection;
+    draft.setMachineMM(X_AXIS, 175.0f, 0.00001f);
+    int32_t checked = 0;
+    assert(Printer::prepareDestinationSteps(X_AXIS, draft, correction, checked));
+    assert(checked == 27216 && draft.machineMM(X_AXIS) == 170.1f &&
+           draft.remainderMM(X_AXIS) == 0.0f);
+    assert(target.machineMM(X_AXIS)==170.1f);
+    draft.setMachineMM(X_AXIS, -std::numeric_limits<float>::max());
+    checked=42;
+    assert(!Printer::prepareDestinationSteps(X_AXIS, draft, correction, checked) && checked==42);
+    assert(target.machineMM(X_AXIS)==170.1f);
     Printer::wobbleCorrection.setProfile({});
     Printer::updateWobbleFixOffsets();
     assert(!Printer::wobbleCorrection.offsetMM(X_AXIS) && !Printer::wobbleCorrection.offsetMM(Y_AXIS));

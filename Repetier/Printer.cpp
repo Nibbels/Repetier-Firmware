@@ -185,9 +185,13 @@ void Printer::applyAdvanceSettings() {
 }
 
 void Printer::updateWobbleFixOffsets() {
+    updateWobbleFixOffsets(wobbleCorrection);
+}
+
+void Printer::updateWobbleFixOffsets(WobbleCorrection& correction) {
     // The factory settings bypass all floating-point work.
-    if (!wobbleCorrection.enabled()) {
-        wobbleCorrection.clear();
+    if (!correction.enabled()) {
+        correction.clear();
         return;
     }
 
@@ -196,7 +200,7 @@ void Printer::updateWobbleFixOffsets() {
     const long motorZ = zMotion.motorSteps();
     noInts.unprotect();
 
-    wobbleCorrection.update(motorX, motorZ * axisMMPerSteps_[Z_AXIS], maxSoftEndstopSteps_[X_AXIS]);
+    correction.update(motorX, motorZ * axisMMPerSteps_[Z_AXIS], maxSoftEndstopSteps_[X_AXIS]);
 }
 
 int32_t Printer::prepareDestinationSteps(uint8_t axis) {
@@ -213,6 +217,36 @@ int32_t Printer::prepareDestinationSteps(uint8_t axis) {
         targetMM = wobbleCorrection.applyToTarget(axis, targetMM, direct, limit);
 
     return lroundf(targetMM * axisStepsPerMM_[axis]);
+}
+
+// Only draft state is passed to the checked variant. Clamp nominal and
+// lateral correction exactly as before; reject invalid transformed operands
+// before invoking lroundf or changing the caller's live coordinate owners.
+bool Printer::prepareDestinationSteps(uint8_t axis, MoveTarget& target,
+                                      WobbleCorrection& correction, int32_t& result) {
+    using namespace MotionNumericDomain;
+    if (axis >= E_AXIS || !positive(axisMMPerSteps_[axis]) ||
+        !positive(axisStepsPerMM_[axis])) return false;
+    const float direct = getDirectMM(axis);
+    const float endstop = softwareEndstopSteps(axis) * axisMMPerSteps_[axis];
+    const double limit = endstop + 0.1;
+    float targetMM = target.machineMM(axis);
+    const float translated = targetMM + direct;
+    if (!finite(targetMM) || !finite(target.remainderMM(axis)) ||
+        !finite(direct) || !finite(endstop) || !finite(float(limit)) ||
+        !finite(translated)) return false;
+    if (translated >= limit) {
+        targetMM = limit - direct;
+        target.setMachineMM(axis, targetMM);
+    }
+    if (!finite(targetMM)) return false;
+    if (axis < Z_AXIS) {
+        const float corrected = targetMM + correction.offsetMM(axis);
+        if (!finite(corrected) || !finite(corrected + direct)) return false;
+        targetMM = correction.applyToTarget(axis, targetMM, direct, limit);
+        if (!finite(correction.offsetMM(axis))) return false;
+    }
+    return roundStep(targetMM * axisStepsPerMM_[axis], result);
 }
 
 inline bool isExtrusionAllowed(float e) {
