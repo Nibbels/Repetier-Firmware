@@ -97,6 +97,10 @@ def audit_inputs(directory, bin_dir, objects):
     assert loads, "No linker input records"
     known_objects = {p.resolve() for p in objects}
     for record in loads:
+        # AVR ld synthesizes trampolines/stubs internally; this is not an
+        # object input path. Permit only this exact GNU ld pseudo-record.
+        if record.strip() == "linker stubs":
+            continue
         p = Path(record.strip())
         assert (p.resolve() in known_objects or under(p, bin_dir.parent)
                 or under(p, directory / "tmp")), ("unexpected link input", record)
