@@ -24,7 +24,7 @@ activate=extract('        queuedRate = move->stepProfile.vStart;', '    }\n\n   
 resume=extract('    if (directionOwner != DirectionOwner::Queued) {', '    return performMove<FOR_QUEUE>(move);')
 guard=extract('            const speed_t start = direct.stepProfile.vStart', '\n        }\n\n        if (!guardedStartup)')
 ramp=extract('inline __attribute__((always_inline)) speed_t StepExecutor::nextStepSpeed', '// Isolate completion from step scheduling.')
-publication=extract('    const uint32_t previousPeriod = forQueue ?', '    // Packing keeps the legacy threshold')
+publication=extract('    const uint32_t previousPeriod = forQueue ?', '    // Prepared cadence scheduling begins here.')
 cpp=r'''
 #include <cassert>
 #include <cstdint>
@@ -58,6 +58,8 @@ uint32_t StepExecutor::guardedIntervalTicks=10000;
 volatile uint32_t StepExecutor::stepIntervalTicks=10000;
 uint16_t StepExecutor::queuedRate=0;
 uint8_t StepExecutor::stepsPerTimerCall=1;
+MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
+uint16_t StepExecutor::queuedCadencePeriod=0;
 volatile float StepExecutor::nominalFeedrate_=0;
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner=DirectionOwner::None;
