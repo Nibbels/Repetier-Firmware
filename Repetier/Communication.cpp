@@ -230,7 +230,6 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 Stepper current [2A=126]")
 #if NUM_EXTRUDER > 1
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 Stepper current [2A/126]")
 #endif //NUM_EXTRUDER > 1
-FSTRINGVALUE(Com::tEPRInterruptSpacingInterval, "Interrupt spacing [CPU Ticks]")
 
 FSTRINGVALUE(Com::tEPRPrinter_FAN_MODE, "Fan modulation [0=PWM 1=PDM]")
 FSTRINGVALUE(Com::tEPRPrinter_FAN_SPEED, "Fan PWM divisor [15.3Hz/x]")

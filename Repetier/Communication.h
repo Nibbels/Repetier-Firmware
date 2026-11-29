@@ -227,7 +227,6 @@ public:
 #if NUM_EXTRUDER > 1
     FSTRINGVAR(tEPRPrinter_STEPPER_E1)
 #endif //NUM_EXTRUDER > 1
-    FSTRINGVAR(tEPRInterruptSpacingInterval)
 
     FSTRINGVAR(tEPRPrinter_FAN_MODE)
     FSTRINGVAR(tEPRPrinter_FAN_SPEED)

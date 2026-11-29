@@ -389,7 +389,7 @@ template<class T,class L,class H> static unsigned compareIntegerRange(int first,
 }
 static void integerRangeReplay() {
     unsigned n=0;
-    n+=compareIntegerRange<uint16_t>(0,65535,MIN_STEP_PACKING_MIN_INTERVAL,MAX_STEP_PACKING_MIN_INTERVAL,rangeU16);
+    n+=compareIntegerRange<uint16_t>(0,65535,3300,5000,rangeU16); // historical generic range oracle
     n+=compareIntegerRange<uint16_t>(0,65535,1,300,rangeU16);
     n+=compareIntegerRange<int16_t>(-32768,32767,-995,995,rangeI16);
     n+=compareIntegerRange<int8_t>(-128,127,-100,101,rangeI8);
@@ -525,7 +525,25 @@ int main(){
     rejected(Geometry,Field::F_RF_MICRO_STEPS_X,9,1);
     rejected(Feedrates,Field::F_X_HOMING_FEEDRATE_PRINT,0x447A0000UL,4);
     rejected(Jerk,Field::F_MAX_ZJERK,0,4);
-    rejected(Acceleration,Field::F_RF_STEP_PACKING_MIN_INTERVAL,0,2);
+    rejected(Acceleration,Field::F_X_MAX_ACCEL,0,4);
+    // Retired word remains covered by the block CRC but has no semantic
+    // effect. Every possible old payload is accepted with valid acceleration.
+    {
+        uint8_t data[MaxPayload];
+        const uint8_t n=length(Acceleration);
+        assert(n==26 && defaults(Acceleration,data,n));
+        const uint16_t pos=address(Field::ReservedPacking);
+        const uint8_t off=pos-address(Acceleration)-PayloadOffset;
+        assert(off==24 && data[off]==uint8_t(3300) && data[off+1]==uint8_t(3300>>8));
+        for(uint32_t value=0;value<=65535;++value) {
+            data[off]=uint8_t(value);data[off+1]=uint8_t(value>>8);
+            assert(validBlock(Acceleration,data,n));
+        }
+        for(uint16_t p=pos;p<pos+2;++p) {
+            assert(!fieldWidth(p));
+            for(uint8_t wire=0;wire<5;++wire)assert(hostAccess(p,wire)==HostAccess::Unknown);
+        }
+    }
     rejected(MotorCurrent,Field::F_RF_MOTOR_CURRENT,255,1);
     rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);

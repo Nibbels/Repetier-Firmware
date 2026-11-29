@@ -104,7 +104,7 @@ public:
             X(float,F_X_MAX_TRAVEL_ACCEL,MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X) \
             X(float,F_Y_MAX_TRAVEL_ACCEL,MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y) \
             X(float,F_Z_MAX_TRAVEL_ACCEL,MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z) \
-            X(uint16_t,F_RF_STEP_PACKING_MIN_INTERVAL,STEP_PACKING_MIN_INTERVAL)
+            X(uint16_t,ReservedPacking,3300) // preserve the historical factory payload
         RF_FACTORY_RECORD(Acceleration,RF_FACTORY_Acceleration)
 #undef RF_FACTORY_Acceleration
         case MotorCurrent: {

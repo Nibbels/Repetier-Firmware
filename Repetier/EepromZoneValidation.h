@@ -86,7 +86,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         ok=inRange(d.f32(Field::F_MAX_XYJERK),1,33.3f) && inRange(d.f32(Field::F_MAX_ZJERK),.05f,2);
         break;
     case Acceleration:
-        ok=rangeU16(d.u16(Field::F_RF_STEP_PACKING_MIN_INTERVAL),MIN_STEP_PACKING_MIN_INTERVAL,MAX_STEP_PACKING_MIN_INTERVAL);
+        ok=true; // retired packing word is not a live setting
         for(uint8_t a=0;a<6;++a)
             ok &= inRange(d.f32(shifted(Field::F_X_MAX_ACCEL,4*a)),a%3==2?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
                 a%3==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY);

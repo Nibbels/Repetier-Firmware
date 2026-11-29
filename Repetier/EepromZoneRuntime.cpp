@@ -384,7 +384,6 @@ void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
 void EEPROM::storeWobbleAmplitude(uint8_t component,int16_t amplitude){if(component<3)persist(Patch::word(at(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2*component),amplitude));}
 void EEPROM::storeMotorCurrent(uint8_t axis,uint8_t current){if(axis<DRV8711_NUM_CHANNELS)persist(Patch::byte(at(Field::F_RF_MOTOR_CURRENT,axis),current));}
-void EEPROM::storePackingInterval(uint16_t interval){persist(Patch::word(Field::F_RF_STEP_PACKING_MIN_INTERVAL,interval));}
 void EEPROM::storeAxisAcceleration(uint8_t axis,bool travel,float v){if(axis<3)persist(Patch::real(at(travel?Field::F_X_MAX_TRAVEL_ACCEL:Field::F_X_MAX_ACCEL,4*axis),v));}
 void EEPROM::storeAxisJerk(bool z,float v){persist(Patch::real(z?Field::F_MAX_ZJERK:Field::F_MAX_XYJERK,v));}
 void EEPROM::storeAxisFeedrate(uint8_t axis,bool homing,float v){if(axis<3)persist(Patch::real(at(homing?Field::F_X_HOMING_FEEDRATE_PRINT:Field::F_X_MAX_FEEDRATE,4*axis),v));}
