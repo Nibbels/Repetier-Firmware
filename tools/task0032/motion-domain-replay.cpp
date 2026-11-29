@@ -56,6 +56,33 @@ int main() {
             assert(aa<=a && dd<=d && aa+dd==std::min(a+d,n));
         }
     puts("1000000 bounded rates, 1000000 large and 128000 small ramp fits PASS");
+    // Compare the simplified domain to the original integer conversion
+    // and binary32 Q18 expression, especially both adjacent float ranges.
+    const auto oldAcceleration=[](float a,float s) {
+        if (!(a>=FLT_MIN && a<=FLT_MAX && s>=FLT_MIN && s<=FLT_MAX)) return false;
+        const float steps=a*s;
+        if (!(steps>=1.0f && steps<2147483648.0f)) return false;
+        uint32_t q;
+        return scaledAcceleration(uint32_t(steps),q);
+    };
+    for(float center:{62.0f,1024000000.0f}) {
+        for(int32_t d=-4096;d<=4096;++d) {
+            uint32_t raw=bits(center)+d;float x;memcpy(&x,&raw,4);
+            assert(acceleration(x,1)==oldAcceleration(x,1));
+        }
+    }
+    for(unsigned i=0;i<1000000;++i) {
+        uint32_t ar=rng(),sr=rng();float a,s;memcpy(&a,&ar,4);memcpy(&s,&sr,4);
+        assert(acceleration(a,s)==oldAcceleration(a,s));
+    }
+    assert(!acceleration(61,1) && acceleration(62,1));
+    assert(!acceleration(1024000000.0f,1) && acceleration(1023999936.0f,1));
+    assert(!normalPositive(std::numeric_limits<float>::denorm_min()));
+    assert(!clampedAcceleration(NAN,5,100,100));
+    assert(!clampedAcceleration(0,5,100,10));
+    assert(clampedAcceleration(1000,5,100,10));
+    assert(!clampedAcceleration(1000,5,100,10240000));
+    puts("1000000 paired accelerations and 16386 exact boundary representations PASS");
     assert(!acceleration(NAN,280));
     assert(!acceleration(-1,280));
     assert(!acceleration(INFINITY,280));

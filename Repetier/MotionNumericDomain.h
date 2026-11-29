@@ -84,15 +84,26 @@ inline bool delta(int32_t origin, int32_t target, int32_t& result) {
     result=negative ? -int32_t(magnitude) : int32_t(magnitude);
     return true;
 }
-// Check the *derived* step acceleration before publishing any raw setting.
-// The existing ramp requires a positive denominator and a 24-bit ComputeV
-// operand. This does not yet bound the accumulated timer/product.
+// Require normal positive calibration (its reciprocal must be finite).
+inline bool normalPositive(float v) {
+    const uint32_t raw=bits(v);
+    return raw>=0x00800000UL && raw<0x7f800000UL;
+}
+// Exact binary32 preflight of the *derived* step acceleration before any
+// settings publication. The Q18 numerator is 2^18 and F_CPU is 16 MHz.
+// After truncation to integer steps/s^2 the minimum is 62 (61 produces
+// gain zero); the exclusive maximum is 1024000000 (scaled=2^24).
+// The neighboring binary32 values at the upper boundary are 64 apart;
+// 1023999936 scales to <2^24 even after rounding, so no extra conversion
+// or software floating division is needed for this preflight.
 inline bool acceleration(float unitsPerSecond2, float stepsPerMM) {
-    if (!positive(unitsPerSecond2) || !positive(stepsPerMM)) return false;
+    if (!normalPositive(unitsPerSecond2) || !normalPositive(stepsPerMM)) return false;
     const float steps = unitsPerSecond2 * stepsPerMM;
-    if (!(steps >= 1.0f && steps < 2147483648.0f)) return false;
-    uint32_t scaled;
-    return scaledAcceleration(uint32_t(steps), scaled);
+    return steps >= 62.0f && steps < 1024000000.0f;
+}
+inline bool clampedAcceleration(float request, float lo, float hi, float stepsPerMM) {
+    if (!finite(request)) return false;
+    return acceleration(request<lo?lo:request>hi?hi:request, stepsPerMM);
 }
 } // namespace MotionNumericDomain
 #endif
