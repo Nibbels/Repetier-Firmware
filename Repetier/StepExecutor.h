@@ -115,6 +115,7 @@ private:
     // branching on the fixed motion owner in the pulse loop.
     template<uint8_t forQueue>
     static long __attribute__((noinline)) performMove(PrintLine* move);
+    static long __attribute__((noinline)) armQueuedCadence(PrintLine* move, uint32_t interval);
     static void finishMove(PrintLine& move, bool queued);
 };
 
