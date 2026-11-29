@@ -50,15 +50,18 @@ def main():
          "        distributedRemaining = 0;\n"
          "    }\n"
          "    const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;"),
-        ("        interval = packedInterval;\n        stepsPerTimerCall = pulses;",
-         "        interval = packedInterval;\n        stepsPerTimerCall = pulses;\n"
-         "        // First counterfactual: exclude all nominal Z, including\n"
-         "        // mixed XYZE moves, from the physical scheduling change.\n"
-         "        if (!move->isZMove()) {\n"
-         "            distributedRemaining = pulses;\n"
-         "            distributedPeriod = oneInterval;\n"
-         "            interval = oneInterval;\n"
-         "        }"),
+        ("    // Packing keeps the legacy threshold",
+         "    const uint32_t distributedCandidatePeriod = interval;\n"
+         "    // Packing keeps the legacy threshold"),
+        ("    if (move->isNoMove() || (move->stepsRemaining <= 0 &&",
+         "    // Split only after the unchanged logical packing arithmetic.\n"
+         "    // Retain its complete existing source-extraction replay.\n"
+         "    if (forQueue && stepsPerTimerCall > 1 && !move->isZMove()) {\n"
+         "        distributedRemaining = stepsPerTimerCall;\n"
+         "        distributedPeriod = uint16_t(distributedCandidatePeriod);\n"
+         "        interval = distributedCandidatePeriod;\n"
+         "    }\n"
+         "    if (move->isNoMove() || (move->stepsRemaining <= 0 &&"),
     ])
     # The source-extraction host fixtures must define the extra owner
     # state too. Keep all existing tests/assertions, not altered criteria.
