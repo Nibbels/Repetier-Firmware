@@ -11,14 +11,18 @@ inline void configure(uint8_t id) {
     (void)id;
 #if EXT0_ENABLE_PIN > -1
     if (id == 0) {
+        // Preload the inactive latch before driving the pin. Do not
+        // inherit an active latch after a software restart.
+        WRITE(EXT0_ENABLE_PIN, !EXT0_ENABLE_ON);
         SET_OUTPUT(EXT0_ENABLE_PIN);
-        if (!EXT0_ENABLE_ON) WRITE(EXT0_ENABLE_PIN, true);
     }
 #endif
 #if NUM_EXTRUDER > 1 && EXT1_ENABLE_PIN > -1
     if (id == 1) {
+        // Preload the inactive latch before driving the pin. Do not
+        // inherit an active latch after a software restart.
+        WRITE(EXT1_ENABLE_PIN, !EXT1_ENABLE_ON);
         SET_OUTPUT(EXT1_ENABLE_PIN);
-        if (!EXT1_ENABLE_ON) WRITE(EXT1_ENABLE_PIN, true);
     }
 #endif
 }

@@ -13,7 +13,16 @@ IO = r"""
 #define TOV0 0
 #define PINA2 2
 #define PINC7 7
-extern uint8_t DDRA, DDRC, PORTA, PORTC, SREG;
+extern uint8_t SREG;
+void gpioWrite(uint8_t id, unsigned bits, bool set);
+struct GpioRegister {
+    uint8_t value, id;
+    operator uint8_t() const { return value; }
+    void operator=(unsigned bits) { value = bits; }
+    void operator|=(unsigned bits) { gpioWrite(id, bits, true); value |= bits; }
+    void operator&=(unsigned bits) { gpioWrite(id, bits, false); value &= bits; }
+};
+extern GpioRegister DDRA, DDRC, PORTA, PORTC;
 extern uint8_t TIFR0;
 struct Counter {
     uint8_t ticks = 0;
@@ -103,20 +112,28 @@ int main() {
 GPIO = r"""
 #include <cassert>
 #include "ExtruderEnablePins.h"
-uint8_t DDRA, DDRC, PORTA, PORTC;
+GpioRegister DDRA{0,0}, DDRC{0,1}, PORTA{0,2}, PORTC{0,3};
+void gpioWrite(uint8_t id, unsigned bits, bool set) {
+    // At the instant DDR is made output, its latch must already be inactive.
+    if (id == 0) {
+        assert(set && bits == 4 && bool(PORTA.value & 4) == !EXT0_ENABLE_ON);
+    } else if (id == 1) {
+        assert(set && bits == 128 && bool(PORTC.value & 128) == !EXT1_ENABLE_ON);
+    }
+}
 int main() {
     for (unsigned d = 0; d < 256; ++d) {
         for (unsigned p = 0; p < 256; ++p) {
-            DDRA = DDRC = d;
-            PORTA = PORTC = p;
+            DDRA = d; DDRC = d;
+            PORTA = p; PORTC = p;
             ExtruderEnablePins::configure(0);
             ExtruderEnablePins::configure(1);
             ExtruderEnablePins::configure(2);
             const uint8_t ma = EXT0_ENABLE_PIN >= 0 ? 4 : 0;
             const uint8_t mc = NUM_EXTRUDER > 1 && EXT1_ENABLE_PIN >= 0 ? 128 : 0;
             assert(DDRA == (d | ma) && DDRC == (d | mc));
-            assert(PORTA == (p | (!EXT0_ENABLE_ON ? ma : 0)));
-            assert(PORTC == (p | (!EXT1_ENABLE_ON ? mc : 0)));
+            assert(PORTA == ((p & ~ma) | (!EXT0_ENABLE_ON ? ma : 0)));
+            assert(PORTC == ((p & ~mc) | (!EXT1_ENABLE_ON ? mc : 0)));
             for (bool enabled : {false, true}) {
                 ExtruderEnablePins::write(0, enabled);
                 ExtruderEnablePins::write(1, enabled);
