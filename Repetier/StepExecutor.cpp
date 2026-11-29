@@ -572,6 +572,32 @@ inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
     }
 }
 
+// Cold horizon preparation only: keep its wide arithmetic out of the pulse loop.
+long StepExecutor::armQueuedCadence(PrintLine* move, uint32_t interval) {
+    stepsPerTimerCall = 1;
+    if (move->isNoMove() || move->stepsRemaining <= 0) {
+        finishMove(*move, true);
+        return interval >> 1;
+    }
+    // Never narrow a slow period. At slow rates use one physical
+    // slot/publication; the next logical boundary may arm a horizon.
+    if (interval > UINT16_MAX)
+        return interval;
+    uint32_t phaseRemaining = uint32_t(move->stepsRemaining);
+    const auto& clock = stepClocks[FOR_QUEUE];
+    const auto& profile = move->stepProfile;
+    if (clock.steps < profile.accelSteps) {
+        const uint32_t left = profile.accelSteps-clock.steps;
+        if (left < phaseRemaining) phaseRemaining = left;
+    } else if (phaseRemaining > profile.decelSteps) {
+        phaseRemaining -= profile.decelSteps;
+    }
+    queuedCadence.start(profile.cadence, phaseRemaining);
+    queuedCadencePeriod = uint16_t(interval);
+    stepsPerTimerCall = queuedCadence.armed();
+    return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
+}
+
 template<uint8_t forQueue>
 long StepExecutor::performMove(PrintLine* move) {
     static_assert(forQueue == FOR_QUEUE || forQueue == FOR_DIRECT, "Invalid execution owner");
@@ -953,30 +979,8 @@ long StepExecutor::performMove(PrintLine* move) {
     // Prepared cadence scheduling begins here. The old path stays the
     // default until the workload-specific admission table is qualified.
     // Nominal Z and guarded/direct motion keep the existing policy.
-    if (forQueue && move->stepProfile.cadence.enabled() && !move->isZMove()) {
-        stepsPerTimerCall = 1;
-        if (move->isNoMove() || move->stepsRemaining <= 0) {
-            finishMove(*move, true);
-            return interval >> 1;
-        }
-        // Never narrow a slow period. At slow rates use one physical
-        // slot/publication; the next logical boundary may arm a horizon.
-        if (interval > UINT16_MAX)
-            return interval;
-        uint32_t phaseRemaining = uint32_t(move->stepsRemaining);
-        const auto& clock = stepClocks[FOR_QUEUE];
-        const auto& profile = move->stepProfile;
-        if (clock.steps < profile.accelSteps) {
-            const uint32_t left = profile.accelSteps-clock.steps;
-            if (left < phaseRemaining) phaseRemaining = left;
-        } else if (phaseRemaining > profile.decelSteps) {
-            phaseRemaining -= profile.decelSteps;
-        }
-        queuedCadence.start(profile.cadence, phaseRemaining);
-        queuedCadencePeriod = uint16_t(interval);
-        stepsPerTimerCall = queuedCadence.armed();
-        return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
-    }
+    if (forQueue && move->stepProfile.cadence.enabled() && !move->isZMove())
+        return armQueuedCadence(move, interval);
 
     // Packing keeps the legacy threshold and pulse count. The configured
     // threshold is at most 5000 ticks; when the loop is entered, its last
