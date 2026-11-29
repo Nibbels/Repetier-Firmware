@@ -75,6 +75,73 @@ def service_lower_bound(window, interval, own_cycles, competing_cycles,
                 conditional=True, releaseProof=False)
 
 
+
+def pending_admission_upper(irq, foreground):
+    """Bound a visible enabled Compare A to IRQ selection, conditionally.
+
+    Once pending, no lower priority handler can newly win at an actual
+    admission point. Timer1 is the only supported higher priority vector.
+    If already inside it, charge a complete current admission blackout
+    (including an optional entry). After return, at most one foreground
+    blackout and one newly selected normal Timer1 prefix can precede
+    the exact gate. Charge one lower/non-nesting carry-in handler and
+    two resumed instructions. Vector21's own entry is charged separately
+    in the service curve. No CPU utilization or traffic estimate is used.
+    """
+    t1 = irq["17"]
+    gate = t1["pendingAdvanceGate"]
+    assert t1["unresolvedAdmissionMaskedCycles"] == 0
+    assert t1["acyclicAdmissionMaskedBodyCycles"] > 0
+    assert foreground["unresolvedContexts"] == 0
+    assert foreground["changedReturnIContexts"] == 0
+    assert foreground["maskedCalleesAllClosed"]
+    assert gate["bodyToPendingAdmissionUpperCycles"] > 0
+    assert foreground["continuousForegroundHeaterResponseCycles"] > 0
+    assert foreground["maxInFlightInstructionCycles"] > 0
+    blockers = {}
+    for vector in ("21", "22", "23", "25", "26", "32"):
+        q = irq[vector]
+        assert q["unresolvedOwnCpuCycles"] == 0 and not q["interruptOpenSites"]
+        blockers[vector] = q["ownCpuBodyCycles"] + ENTRY
+    charges = {
+        "oneNonTimer1CarryIn": max(blockers.values()),
+        "currentTimer1BlackoutIncludingEntry": t1["acyclicAdmissionMaskedBodyCycles"]+ENTRY,
+        "oneForegroundBlackout": foreground["continuousForegroundHeaterResponseCycles"],
+        "nextNormalTimer1PrefixIncludingEntry": gate["bodyToPendingAdmissionUpperCycles"]+ENTRY,
+        "twoResumedInstructions": 2*foreground["maxInFlightInstructionCycles"],
+    }
+    return dict(pendingToSelectionUpperCycles=sum(charges.values()),
+                charges=charges, nonTimer1InvocationUpperCycles=blockers,
+                conditional=True, releaseProof=False,
+                premises=[
+                    "only reviewed IRQ sources enabled; Timer1 sole higher priority and self-excluded",
+                    "visible sticky OCF0A and OCIE0A continuously set until selection",
+                    "normal eligible Timer1 entries; terminal and mechanical-block bypass excluded",
+                    "foreground terminal shutdown/reset excluded; intact AVR clocks and object accesses",
+                    "other handlers non-nesting; mandatory resumed instructions accounted",
+                    "source and linked ownership reviewed for this exact image; not final P0 review",
+                ])
+
+
+def response_limited_lower_bound(window, interval, own_cycles, pending_latency,
+                                 direction_services, initial_direction_wait=True):
+    """Invert the busy-window cover using a per-pending response bound.
+
+    At most N+2 compare waits, including the two partial edge services,
+    are charged an additional pending-to-selection allowance. This is
+    independent of the total competing-work-envelope method; intersect
+    the two valid lower bounds when both premises hold.
+    """
+    assert type(pending_latency) is int and pending_latency >= 0
+    row = service_lower_bound(window, interval, own_cycles+pending_latency, 0,
+                              direction_services, initial_direction_wait)
+    row["ownInvocationUpperCycles"] = own_cycles
+    row["pendingToSelectionUpperCycles"] = pending_latency
+    row["competingUnavailableUpperCycles"] = None
+    row["boundType"] = "perPendingResponse"
+    return row
+
+
 def phase_replay():
     """Exhaust modulo compare distance and prescaler phase, including init 0.
 
@@ -216,6 +283,7 @@ def main():
     p.add_argument("--archive",type=Path,required=True)
     p.add_argument("--archive-sha256",required=True)
     p.add_argument("--irq-report",type=Path,required=True)
+    p.add_argument("--a73-report",type=Path,required=True)
     p.add_argument("--tested-merge",required=True)
     p.add_argument("--window-cycles",type=int)
     p.add_argument("--interval",type=int)
@@ -227,6 +295,9 @@ def main():
     assert hashlib.sha256(a.archive.read_bytes()).hexdigest() == a.archive_sha256
     report = json.loads(a.irq_report.read_text())
     assert report["sha256"] == a.archive_sha256 and report["testedMerge"] == a.tested_merge
+    a73 = json.loads(a.a73_report.read_text())
+    assert a73["archiveSha256"] == a.archive_sha256 and a73["merge"] == a.tested_merge
+    assert not a73["archiveFailures"]
     result = dict(sha256=a.archive_sha256,testedMerge=a.tested_merge,
                   phaseReplay=phase_replay(),arithmeticCases=self_test(),boards={},
                   premises=["intact Timer0 normal /64, OCF0A sticky and no other owner clears it",
@@ -252,12 +323,23 @@ def main():
             assert irq["unresolvedOwnCpuCycles"] == 0 and irq["interruptOpenSites"] == 0
             c = irq["ownCpuBodyCycles"]+ENTRY
             paths = linked_compare_paths(z.read(board+"/disassembly.txt").decode())
+            elf = hashlib.sha256(z.read(board+"/build/Repetier.ino.elf")).hexdigest()
+            assert a73["boards"][board]["hashes"]["build/Repetier.ino.elf"] == elf
+            admission = pending_admission_upper(report["boards"][board],
+                                                a73["boards"][board]["foregroundMask"])
+            latency = admission["pendingToSelectionUpperCycles"]
+            curve = None if optional[0] is None else service_lower_bound(
+                a.window_cycles,a.interval,c,a.competing_cycles,a.direction_services)
+            response = None if optional[0] is None else response_limited_lower_bound(
+                a.window_cycles,a.interval,c,latency,a.direction_services)
             result["boards"][board] = dict(ownInvocationUpperCycles=c,
-                linkedComparePaths=paths,
-                elfSha256=hashlib.sha256(z.read(board+"/build/Repetier.ino.elf")).hexdigest(),
-                conditionalCurve=None if optional[0] is None else
-                  service_lower_bound(a.window_cycles,a.interval,c,
-                                      a.competing_cycles,a.direction_services))
+                linkedComparePaths=paths,elfSha256=elf,pendingAdmission=admission,
+                responseLimitedExamples10ms=[
+                    response_limited_lower_bound(160000,ticks,c,latency,0)
+                    for ticks in range(MAX_INTERVAL+1)],
+                conditionalCurve=curve, conditionalResponseCurve=response,
+                conditionalCombinedPulseLower=None if curve is None else
+                  max(curve["completePulseLower"],response["completePulseLower"]))
     print(json.dumps(result,indent=2))
 
 
