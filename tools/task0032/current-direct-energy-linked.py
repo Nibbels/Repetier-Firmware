@@ -66,6 +66,8 @@ def checked_layout(elf):
     # Independently validate the anonymous union's referenced DIE and both
     # alternatives; do not accept an unrelated type named Limits.
     import copy
+    raw=subprocess.check_output(["readelf","--debug-dump=info",str(elf)],text=True)
+    has_cadence=bool(re.search(r"DW_AT_name\s*:.*\bPreparedCadence\s*$",raw,re.M))
     saved=sl.LAYOUT
     try:
         sl.LAYOUT=copy.deepcopy(saved)
@@ -76,10 +78,13 @@ def checked_layout(elf):
             for k in ("stepProfile","stepsRemaining","task"):
                 fields[k]-=4
             sl.LAYOUT["PrintLine"]=(99,fields)
+        if has_cadence:
+            sl.LAYOUT["StepProfile"][1]["cadence"]=20
+            sl.LAYOUT["PreparedCadence"]=(2,{"physical":0,"groups":1})
+            sl.LAYOUT["CadenceCursor"]=(4,{"small":0,"smallLeft":1,"largeLeft":2,"completed":3})
         layout=copy.deepcopy(original_layout(elf))
     finally:
         sl.LAYOUT=saved
-    raw=subprocess.check_output(["readelf","--debug-dump=info",str(elf)],text=True)
     pattern=re.compile(r"^\s*<(\d+)><([0-9a-f]+)>: Abbrev Number: \d+(?: \((DW_TAG_\w+)\))?",re.M)
     blocks=list(pattern.finditer(raw))
     nodes={};stack=[]
@@ -106,6 +111,18 @@ def checked_layout(elf):
     expected={"ceiling":0,"exitEnergy":4,"drop":8,"horizon":12,"valid":16}
     if FAST_PROFILE:expected["plateauTicks"]=17
     limit_size=21 if FAST_PROFILE else 17
+    if has_cadence:
+        profiles=0
+        for n in nodes.values():
+            if n["tag"]!="DW_TAG_structure_type" or name(n)!="StepProfile" or "byte_size" not in n["attrs"]:continue
+            members={name(c):c for c in n["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
+            if not members:continue
+            gain=target(members["advanceL"])
+            while gain["tag"] in ("DW_TAG_typedef","DW_TAG_const_type","DW_TAG_volatile_type"):
+                gain=target(gain)
+            assert size(gain)==2 and name(target(members["cadence"]))=="PreparedCadence"
+            profiles+=1
+        assert profiles
     matches=0
     for n in nodes.values():
         if n["tag"]!="DW_TAG_structure_type" or name(n)!="PrintLine" or "byte_size" not in n["attrs"]:continue
