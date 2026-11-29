@@ -135,6 +135,37 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  planner-linked-window:
+    if: github.head_ref == 'task/Task0032-resend-preflight' || github.ref_name == 'task/Task0032-resend-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Run exact pinned linked planner analysis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/planner-linked-window"
+          mkdir -p "$out"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15314817971/zip > "$RUNNER_TEMP/planner-reference.zip"
+          echo "b7c1491da5965e853426dc88e17b40597d72ab4944a171aba1f1cc4c9845e98a  $RUNNER_TEMP/planner-reference.zip" | sha256sum --check
+          python3 -m venv "$RUNNER_TEMP/planner-venv"
+          "$RUNNER_TEMP/planner-venv/bin/python" -m pip install networkx==3.4.2
+          git rev-parse HEAD > "$out/checkout-sha.txt"
+          sha256sum tools/task0032/planner-linked-window.py > "$out/source-sha256.txt"
+          "$RUNNER_TEMP/planner-venv/bin/python" tools/task0032/planner-linked-window.py --archive "$RUNNER_TEMP/planner-reference.zip" > "$out/planner-linked-window.json"
+          cat "$out/planner-linked-window.json"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: task0032-planner-window-${{ github.sha }}
+          path: ${{ runner.temp }}/planner-linked-window
+          retention-days: 7
+
   distributed-queue-counterfactual:
     # Same compiler/core/standard recovery harness as production, but a
     # disposable, never-pushed worktree. Not a production release gate.
