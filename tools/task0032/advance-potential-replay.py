@@ -32,6 +32,37 @@ static uint32_t potential(const ExtrusionOutput& e) {
     return uint32_t(p<0?-p:p) + (p!=0 && e.direction_!=(p>0?1:-1))
         + bool(EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE));
 }
+// Exhaust every short same-sign publication/service interleaving,
+// including initially armed empty and mismatched singleton states.
+// No control mutation occurs during this sign run.
+static unsigned long runCases=0;
+static void signRun(ExtrusionOutput e, uint8_t mask, int8_t sign,
+                    unsigned remaining, unsigned absCarry, unsigned absAdded,
+                    unsigned pulses, unsigned nonpulse) {
+    ++runCases;
+    assert(pulses<=absCarry+absAdded && nonpulse<=5);
+    if (remaining) {
+        for (int16_t count : {1,2}) {
+            ExtrusionOutput next=e;
+            EXTRUDER_TIMSK=mask;
+            next.addSteps(sign*count);
+            signRun(next,EXTRUDER_TIMSK,sign,remaining-1,absCarry,
+                    absAdded+count,pulses,nonpulse);
+        }
+    }
+    if (mask & _BV(EXTRUDER_OCIE)) {
+        const int16_t old=e.pendingSteps_;
+        EXTRUDER_TIMSK=mask;
+        EXTRUDER_OCR=250;TCNT0=1;
+        const uint32_t before=potential(e);
+        e.serviceTimerCompare();
+        assert(potential(e)<before);
+        const bool pulse=old!=e.pendingSteps_;
+        if (pulse) assert(e.pendingSteps_==old-(old>0?1:-1));
+        signRun(e,EXTRUDER_TIMSK,sign,remaining,absCarry,absAdded,
+                pulses+pulse,nonpulse+!pulse);
+    }
+}
 int main() {
     unsigned long count=0;
     for (int32_t pending=INT16_MIN; pending<=INT16_MAX; ++pending)
@@ -105,6 +136,17 @@ int main() {
                     ++groupCases;
                 }
     printf("%lu bounded group reservations PASS\n",groupCases);
+    for (int16_t p=-4;p<=4;++p)
+        for (int8_t direction=-1;direction<=1;++direction)
+            for (bool drain : {false,true})
+                for (bool armed : {false,true})
+                    for (int8_t sign : {-1,1}) {
+                        ExtrusionOutput e;
+                        e.pendingSteps_=p;e.direction_=direction;e.draining_=drain;
+                        e.advanceEnabled_=true;e.stepInterval_=3;
+                        signRun(e,armed?7:5,sign,4,p<0?-p:p,0,0,0);
+                    }
+    printf("%lu same-sign arrival/service interleavings PASS\n",runCases);
     // All possible sampled Timer0 phases, both branches of the cadence
     // choice and every fitted interval including startup's zero value.
     unsigned long timing=0;
