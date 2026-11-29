@@ -7,6 +7,7 @@ only after the modeled vector returns. Late/coalesced CTC events are tested
 by the independent compare-phase clock replay, not hidden in this model.
 """
 import argparse
+import hashlib
 import importlib.util
 import itertools
 import json
@@ -21,11 +22,25 @@ def expected(delta, total):
 
 
 def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, advance, z_single=False, cmp_deadline=False,
-          packing_override=None, distribution_expected=False):
+          packing_override=None, distribution_expected=False, batch_limit=1, profile="cruise"):
     remaining = max(delta)
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=delta,
-        rate=rate, n=pack, phase="cruise", advance=advance,
+        rate=rate, n=pack, phase="accel" if profile=="ramp" else "cruise", advance=advance,
         ratio=ratio, zcor=correction, negative=negative, remaining=remaining)
+    assert profile in ("cruise","ramp")
+    if profile=="ramp":
+        # Coherent warm start of a synthetic 100-slot accel/cruise/brake
+        # profile; not a claim that the foreground planner generated it.
+        start=rate//2
+        assert start>=512 and remaining==100
+        width=32 if start<8192 else 4096
+        base=start//width*width
+        upper,lower=16000000//base,16000000//(base+width)
+        period=upper-(upper-lower)*(start%width)//width
+        c.symput("StepExecutor::queuedRate",start,2)
+        c.symput("StepExecutor::stepIntervalTicks",max(512,period),4)
+        c.symput("StepExecutor::stepClocks",start,2,18)
+        c.put(move+80+o,40,4)
     assert o == -4 and img.sizes["PrintLine::queue"] == 2381
     if packing_override is not None:
         # Experimental control only: zero disables the legacy threshold
@@ -35,6 +50,9 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     if distribution_expected:
         assert img.sizes["StepExecutor::distributedRemaining"] == 1
         assert img.sizes["StepExecutor::distributedPeriod"] == 2
+        assert img.sizes["StepExecutor::distributedBatchLimit"] == 1
+        assert 1<=batch_limit<=20
+        c.symput("StepExecutor::distributedBatchLimit",batch_limit,1)
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
@@ -45,13 +63,15 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
     epoch=0
     done=0
     calls=deferred=truncated=service_only=0
-    max_cycles=max_mask=own_cycles=split_slots=0
+    max_cycles=max_mask=own_cycles=split_slots=split_batches=0
     last_dir=last_z=last_fall=None
     z_direction=1 if c.mem[0x10b]&2 else -1
     z_net=0
     counts={pin:0 for pin in ("X","Y","Z","E0")}
     z_gaps=[]
     primary_edges=[]
+    armed_periods=[]
+    profile_publications=[]
     primary_pin=("X","Y","Z","E0")[max(range(4),key=lambda i:delta[i])]
     dir_setup=[]
     dir_hold=[]
@@ -65,7 +85,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         nominal_wait=c.symget("stepperWait",4) if cmp_deadline else 0
         requested=c.symget("StepExecutor::stepsPerTimerCall")
         split_before=(c.symget("StepExecutor::distributedRemaining") if distribution_expected else 0)
-        rate_before=(c.symget("StepExecutor::queuedRate",2) if distribution_expected else 0)
+        rate_before=c.symget("StepExecutor::queuedRate",2)
         top=c.get(0x88,2)
         c.cy=5
         c.sreg=0
@@ -83,11 +103,12 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         if z_single and primary_pin=="Z":
             assert completed<=1 and c.symget("StepExecutor::stepsPerTimerCall")==1
         if split_before and not nominal_wait:
-            assert completed==1,(img.board,name,split_before,completed)
-            split_slots+=1
+            assert completed==min(batch_limit,split_before,old_remaining),(img.board,name,split_before,completed)
+            split_slots+=completed
+            split_batches+=1
             split_after=c.symget("StepExecutor::distributedRemaining")
-            if split_before>1 and after["remaining"]>0:
-                assert split_after==split_before-1,(img.board,name,split_before,split_after)
+            if split_before>completed and after["remaining"]>0:
+                assert split_after==split_before-completed,(img.board,name,split_before,split_after)
                 # No logical-clock publication on a physical continuation.
                 for key in ("step_clocks_bytes","base_interval","next_group"):
                     assert before[key]==after[key],(img.board,name,key)
@@ -95,6 +116,8 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         if nominal_wait and distribution_expected:
             assert c.symget("StepExecutor::distributedRemaining")==split_before
         done+=completed
+        if before["step_clocks_bytes"]!=after["step_clocks_bytes"]:
+            profile_publications.append([done,after["step_clocks_bytes"],after["base_interval"],after["next_group"],c.symget("StepExecutor::queuedRate",2),c.symget("Printer::extrusionOutput",2,2,signed=True)])
         if nominal_wait:
             service_only+=1
             assert not completed and all(pin in ("Z","DIR_Z") for pin,state,t in c.edges)
@@ -105,7 +128,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             deferred+=1
             assert not c.edges, (img.board,name,"zero-slot GPIO")
             assert before==after, (img.board,name,"zero-slot state mutation",before,after)
-        elif completed<min(requested,old_remaining):
+        elif completed<min(requested,old_remaining,batch_limit if split_before else requested):
             truncated+=1
         wanted=expected(delta,done)
         for axis,n in enumerate(wanted):
@@ -119,6 +142,7 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
             t+=epoch
             if pin==primary_pin and state:
                 primary_edges.append(t)
+                armed_periods.append(before["base_interval"])
             if pin=="DIR_Z":
                 if last_z is not None:
                     dir_hold.append(t-last_z)
@@ -187,13 +211,17 @@ def chain(mod, el, img, name, delta, rate, pack, negative, ratio, correction, ad
         primary_max_gap=max(primary_gaps,default=None),
         primary_steps_per_second=(16000000*(len(primary_edges)-1)/(primary_edges[-1]-primary_edges[0]) if len(primary_edges)>1 else None),
         primary_gap_span_ticks=(primary_edges[-1]-primary_edges[0] if len(primary_edges)>1 else None),
-        name=name,delta=delta,rate=rate,initial_pack=pack,negative=negative,
+        name=name,delta=delta,rate=rate,initial_pack=pack,negative=negative,profile=profile,
+        logical_publications=len(profile_publications),
+        logical_profile_sha256=hashlib.sha256(json.dumps(profile_publications,separators=(",",":")).encode()).hexdigest(),
+        split_batches=split_batches,physical_batch_limit=batch_limit if distribution_expected else None,
+        armed_gap_mean_abs_error=(sum(abs(g-p) for g,p in zip(primary_gaps,armed_periods[1:]))/len(primary_gaps) if primary_gaps else None),
         ratio=ratio,correction=correction,advance=advance,calls=calls,
         zero_slot_deferrals=deferred,service_only=service_only,truncated_packs=truncated,elapsed_ticks=epoch,
         max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
         own_cycles=own_cycles,split_slots=split_slots,
         own_fraction=own_cycles/epoch,requested_interval_ticks=16000000/rate,
-        primary_gap_mean_abs_error=(sum(abs(g-16000000/rate) for g in primary_gaps)/len(primary_gaps) if primary_gaps else None),
+        primary_gap_mean_abs_error=(sum(abs(g-16000000/rate) for g in primary_gaps)/len(primary_gaps) if primary_gaps and profile=="cruise" else None),
         counts=counts,z_net=z_net,z_min_gap=min(z_gaps,default=None),
         z_min_high=min(high,default=None),z_min_low=min(low,default=None),
         z_min_dir_setup=min(dir_setup,default=None),z_min_dir_hold=min(dir_hold,default=None))
