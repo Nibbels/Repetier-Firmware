@@ -34,6 +34,7 @@ static unsigned long replayCursor() {
                 cursor.start(c,phase);
                 unsigned completed=0, published=0, minGroup=MaxSlots, maxGroup=0;
                 const unsigned expected=phase<c.slots()?phase:c.slots();
+                assert(cursor.active()==bool(cursor.armed()));
                 while (cursor.armed()) {
                     uint8_t g=cursor.armed();
                     assert(g<=physical && completed+g<=expected);
@@ -51,6 +52,7 @@ static unsigned long replayCursor() {
                     maxGroup=std::max<unsigned>(maxGroup,g);
                     const bool close=cut && completed==cut;
                     const auto n=cursor.consume(done,close);
+                    assert(cursor.active()==bool(cursor.armed()));
                     if(n) { assert(n==completed); published+=n; }
                     if(close) break;
                 }
@@ -60,8 +62,40 @@ static unsigned long replayCursor() {
                 ++cases;
             }
         }
+    // Debt admission can shorten a nonfinal physical group without
+    // terminating the move. Publish only its actual prefix; later
+    // horizons resume from the remaining logical phase distance.
+    std::mt19937 rng(3201490);
+    for (uint8_t physical=1;physical<=MaxSlots;++physical)
+      for (uint8_t groups=1;unsigned(physical)*groups<=MaxSlots;++groups)
+        for (uint32_t distance=1;distance<=127;++distance) {
+            CadenceCursor cursor{};
+            const PreparedCadence plan{physical,groups};
+            uint32_t left=distance, published=0, deferred=0;
+            while (left) {
+                if (!cursor.active()) cursor.start(plan,left);
+                const uint8_t armed=cursor.armed();
+                assert(armed && armed<=left && armed<=physical);
+                // A suspended queued owner may see arbitrary direct
+                // service before resuming; no queued slot was completed.
+                auto saved=cursor;
+                assert(!cursor.consume(0));
+                assert(cursor.active() && cursor.armed()==saved.armed());
+                assert(cursor.small==saved.small && cursor.smallLeft==saved.smallLeft &&
+                       cursor.largeLeft==saved.largeLeft && cursor.completed==saved.completed);
+                const uint8_t actual=uint8_t(1+rng()%armed);
+                left-=actual;deferred+=actual;
+                const uint8_t n=cursor.consume(actual,!left);
+                if (actual<armed || !left) assert(n==deferred);
+                if (n) { assert(n==deferred);published+=n;deferred=0; }
+                assert(cursor.active()==bool(cursor.armed()));
+                assert(published+deferred+left==distance);
+            }
+            assert(!cursor.active() && published==distance && !deferred);
+            ++cases;
+        }
     CadenceCursor c{};
-    c.start({0,0},1);assert(!c.armed());
+    c.start({0,0},1);assert(!c.armed() && !c.active());
     c.start({255,255},1);assert(!c.armed());
     c.start({1,1},0);assert(!c.armed());
     assert(!prepareCadence({}).enabled());
