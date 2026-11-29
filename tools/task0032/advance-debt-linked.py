@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Actual linked Timer1 admission and Timer0 Advance service at debt limits.
+
+Serial vector entries on the same AVR image/state; not concurrent IRQ timing.
+Carry-in states deliberately exercise the entire signed admission envelope.
+No fabricated service credits, no step debt mutation by the test after setup.
+"""
+import argparse
+import importlib.util
+import itertools
+import json
+from pathlib import Path
+import tempfile
+
+OUTPUT = "Printer::extrusionOutput"
+
+def debt(c):
+    return c.symget(OUTPUT,2,0,signed=True)-c.symget(OUTPUT,2,2,signed=True)
+
+def vector(c,number):
+    c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+    c.cy=5;c.sreg=0
+    c.timer_live=number==17
+    c.timer0_phase=c.get(0x47) if number==21 else 0
+    c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+    if number==17:
+        c.mem[0x6f]=2
+        c.put(0x88,3000,2)
+        c.mem[0x36]=0
+    else:
+        assert c.mem[0x6e]&2
+        c.mem[0x35]&=~2
+    c.run(number*4)
+    assert c.sp==0x21ff and not c.return_stack
+    assert -32767<=debt(c)<=16384
+    lead=c.symget(OUTPUT,2,2,signed=True)
+    assert 0<=lead<=16383
+    return c.cy
+
+def fixture(mod,el,img,negative,q,lead,reverse):
+    c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,100),
+        rate=10000,n=3,phase="cruise",advance=True,ratio=1,zcor=0,
+        negative=negative,remaining=100)
+    assert o==-4 and img.sizes["PrintLine::queue"]==2381
+    assert img.sizes[OUTPUT]==10
+    sign=-1 if negative else 1
+    c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+    c.put(move+94+o,16384,4)
+    c.symput(OUTPUT,q+lead,2,0);c.symput(OUTPUT,lead,2,2)
+    c.symput(OUTPUT,-sign if reverse else sign,1,6)
+    c.mem[0x6e]=7
+    return c,move,errors,o
+
+def trial(mod,el,img,negative,lead,reverse,prefix,resume):
+    sign=-1 if negative else 1
+    # At the boundary, one E+ECMP transaction must be deferred.
+    # A two-slot prefix fits exactly before the subsequent slot is denied.
+    q=((-32763 if prefix else -32766) if negative else
+       (16380 if prefix else 16383))
+    c,move,errors,o=fixture(mod,el,img,negative,q,lead,reverse)
+    snap=lambda:el.sl.lt.snapshot(c,move,errors,o)
+    before=snap()
+    if resume:
+        # Exercise the actual queued owner-resumption branch. The injected
+        # owner byte models carry-in from a suspended direct move; no claim
+        # of a complete direct-move trajectory.
+        c.symput("StepExecutor::directionOwner",255)
+    cycles=vector(c,17)
+    after=snap()
+    done=before["remaining"]-after["remaining"]
+    assert done==(2 if prefix else 0),(img.board,negative,lead,reverse,prefix,resume,before,after)
+    assert debt(c)==q+2*sign*done
+    assert not any(p.startswith("E") for p,s,t in c.edges)
+    if not done and not resume:
+        assert before==after,(img.board,before,after)
+        assert not c.edges
+    if not done and resume:
+        for key in ("remaining","errors","ecmp_bytes","xy_bytes","z_bytes","step_clocks_bytes","base_interval"):
+            assert before[key]==after[key],(img.board,key,before,after)
+    for pin,expected in (("X",done),("Y", (done*61+49)//100)):
+        assert sum(p==pin and s for p,s,t in c.edges)==expected
+    q=debt(c)
+    # Opposite direction needs one alignment compare, then an E pulse.
+    # Execute every service on the exact linked ISR, retaining state.
+    services=0;service_cycles=0
+    while (q > 16382 if not negative else q < -32765):
+        old=q
+        service_cycles+=vector(c,21);services+=1
+        q=debt(c)
+        assert q in (old,old-sign)
+        assert sum(p=="E0" and s for p,s,t in c.edges)==int(q!=old)
+        assert services<=4,(img.board,q,negative,reverse)
+    assert services>=1
+    # Retry via the actual Timer1 entry. No test-side change to q/lead.
+    old=snap()
+    retry_cycles=vector(c,17)
+    now=snap()
+    delivered=old["remaining"]-now["remaining"]
+    assert delivered>=1,(img.board,negative,lead,reverse,prefix,resume)
+    assert debt(c)==q+2*sign*delivered
+    assert not any(p.startswith("E") for p,s,t in c.edges)
+    assert sum(p=="X" and s for p,s,t in c.edges)==delivered
+    return dict(negative=negative,lead=lead,reverse=reverse,prefix=prefix,resume=resume,
+                initial_q=((-32763 if prefix else -32766) if negative else (16380 if prefix else 16383)),
+                prefix_slots=done,services=services,retry_slots=delivered,
+                initial_cycles=cycles,service_cycles=service_cycles,retry_cycles=retry_cycles)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
+    el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
+    el.FAST_PROFILE=el.COMPACT=True
+    el.sl.LAYOUT["ExtrusionOutput"]=(10,{"pendingSteps_":0,"leadSteps_":2,
+        "relaxTicks_":4,"stepInterval_":5,"direction_":6,"draining_":7,
+        "advanceEnabled_":8,"inhibitMask_":9})
+    mod=el.load_interpreter(a.evidence)
+    result={"scope":__doc__,"boards":{},"releaseProof":False}
+    with tempfile.TemporaryDirectory() as d:
+        archive=Path(d)/"firmware.zip"
+        result["candidate_sha"],result["metadata"]=el.sl.evidence(a.evidence,archive)
+        for board in el.sl.lt.BOARDS:
+            img=mod.Image(archive,board)
+            rows=[trial(mod,el,img,*args) for args in itertools.product(
+                (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
+            result["boards"][board]=rows
+            print(board,len(rows),"linked debt boundary/retry cases",flush=True)
+            a.out.write_text(json.dumps(result,indent=2)+"\n")
+
+if __name__=="__main__":main()
