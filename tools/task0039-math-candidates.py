@@ -41,18 +41,20 @@ def table(step):
         return historical[::step//1024]
     return [math.isqrt(m << 14) for m in range(16384, 65537, step)]
 
-def root_q14(m, step, entries):
+def root_q14(m, step, entries, byte_fraction=False):
     i, f = divmod(m-16384, step)
+    if byte_fraction:
+        f, step = f*256//step, 256
     return entries[i] + (entries[i+1]-entries[i])*f//step
 
-def bound(step, entries):
+def bound(step, entries, byte_fraction=False):
     worst, where = 0, None
     # Every positive normal binary32 reduces to one of these 49152
     # buckets. n/2^23 is in [1,4). The mathematical root is monotone;
     # every result is constant inside its bucket. Check with integer
     # squares, not rounding the real root to binary32 before comparison.
     for m in range(16384, 65536):
-        r = root_q14(m, step, entries)
+        r = root_q14(m, step, entries, byte_fraction)
         lo, hi = m*512, m*512+511
         assert r*r <= lo*32
         if step <= 2048:
@@ -60,15 +62,15 @@ def bound(step, entries):
         e = 1-r/math.sqrt(hi*32)
         if e > worst:
             worst, where = e, m
-    return dict(bytes=2*len(entries), buckets=49152, max_relative_shortfall=worst,
+    return dict(bytes=2*len(entries), buckets=49152, fractionBits=8 if byte_fraction else step.bit_length()-1, max_relative_shortfall=worst,
                 worst_bucket=where, one_sided=True,
                 proof="all positive normal binary32; zero exact; exceptional/subnormal use sqrtf")
 
-def root_bits(b, step, entries):
+def root_bits(b, step, entries, byte_fraction=False):
     e = (b >> 23) & 255
     assert 0 < e < 255 and b < 0x80000000
     m = (0x800000 | (b & 0x7fffff)) >> (8 if not e&1 else 9)
-    r = root_q14(m, step, entries)
+    r = root_q14(m, step, entries, byte_fraction)
     return (((e+127)>>1)<<23) | ((r-16384)<<9)
 
 def generated(step):
@@ -93,6 +95,32 @@ static float lower%s(float input) {
 }
 """ % (suffix, ",".join(map(str,entries)),suffix,step.bit_length()-1,
        suffix,suffix,step-1,step.bit_length()-1)
+
+def generated_byte(step):
+    suffix=str(step)
+    # Byte-oriented operations use the existing AVR hardware multiply.
+    # No variable shift loops and only eight fraction bits.
+    return """
+static float lowerByte%s(float input) {
+    uint32_t b;
+    memcpy(&b, &input, 4);
+    const uint8_t high=uint8_t(b>>24), middle=uint8_t(b>>16);
+    const uint8_t e=uint8_t((high<<1)|(middle>>7));
+    if ((high&0x80) || e==0 || e==255) return sqrtf(input);
+    uint16_t m=uint16_t(b>>8)|0x8000U;
+    if (e&1) m >>= 1;
+    const uint8_t i=uint8_t((m-16384U)>>%d);
+    const uint16_t a=pgm_read_word(roots%s+i);
+    const uint16_t delta=pgm_read_word(roots%s+i+1)-a;
+    const uint8_t fraction=uint8_t(m>>%d);
+    const uint16_t r=a+uint16_t((uint32_t(delta)*fraction)>>8);
+    const uint8_t outE=(e>>1)+63+(e&1);
+    const uint8_t outMiddle=uint8_t((r>>7)&0x7f)|uint8_t(outE<<7);
+    b=(uint32_t(outE>>1)<<24)|(uint32_t(outMiddle)<<16)|(uint32_t(uint8_t(r<<1))<<8);
+    memcpy(&input,&b,4);
+    return input;
+}
+""" % (suffix,step.bit_length()-1,suffix,suffix,step.bit_length()-1-8)
 
 PREFIX = r"""
 #include <stdint.h>
@@ -128,12 +156,12 @@ def fixture():
                      | {(e<<23)|m for e in (1,2,63,126,127,128,149,150,253,254)
                         for m in (0,1,0x123456,0x7fffff)})
     assert len(normals)<256
-    rows = ["{%s}" % ",".join(hex(x)+"UL" for x in (b,root_bits(b,2048,table(2048)),root_bits(b,1024,table(1024)))) for b in normals]
+    rows = ["{%s}" % ",".join(hex(x)+"UL" for x in (b,root_bits(b,2048,table(2048)),root_bits(b,1024,table(1024)),root_bits(b,2048,table(2048),True),root_bits(b,1024,table(1024),True))) for b in normals]
     rounds = sorted({bits(x) for x in (0,0.1,0.5,1,1.5,2.5,255.5,32767.5,65535.5,1048575.5,4194303.5,8388607.5,8388608)}
                     | {bits(x)+d for x in (0.5,1.5,2.5,127.5,32767.5,1048575.5,4194303.5,8388607.5) for d in (-1,1)})
     rows2=["{%s,%s}" % (hex(b)+"UL",math.floor(unbits(b)+0.5)) for b in rounds if unbits(b)<=8388608]
-    return PREFIX+generated(2048)+generated(1024)+"""
-static const uint32_t rootsFixture[][3] PROGMEM={%s};
+    return PREFIX+generated(2048)+generated(1024)+generated_byte(2048)+generated_byte(1024)+"""
+static const uint32_t rootsFixture[][5] PROGMEM={%s};
 static const uint32_t roundFixture[][2] PROGMEM={%s};
 int main(){
     cli();
@@ -145,11 +173,17 @@ int main(){
         require(asBits(output)==pgm_read_dword(&rootsFixture[i][1]));
         x=input; mark(3); output=lower1024(x); mark(131);
         require(asBits(output)==pgm_read_dword(&rootsFixture[i][2]));
+        x=input; mark(6); output=lowerByte2048(x); mark(134);
+        require(asBits(output)==pgm_read_dword(&rootsFixture[i][3]));
+        x=input; mark(7); output=lowerByte1024(x); mark(135);
+        require(asBits(output)==pgm_read_dword(&rootsFixture[i][4]));
     }
     const uint32_t exceptional[]={0,0x80000000UL,1,0x7fffffUL,0x7f800000UL,0xbf800000UL};
     for(uint8_t i=0;i<6;++i){
         input=fromBits(exceptional[i]); float x=input;
         float ref=sqrtf(x), a=lower2048(x), b=lower1024(x);
+        require(isnan(ref)?isnan(a)&&isnan(b):asBits(ref)==asBits(a)&&asBits(ref)==asBits(b));
+        a=lowerByte2048(x); b=lowerByte1024(x);
         require(isnan(ref)?isnan(a)&&isnan(b):asBits(ref)==asBits(a)&&asBits(ref)==asBits(b));
     }
     fixture_id=1;
@@ -172,6 +206,7 @@ def main():
     out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
     report={"scope":"isolated research; no production call site or motion qualification",
             "rootBounds":[bound(step,table(step)) for step in (4096,2048,1024,512)],
+            "byteFractionBounds":[bound(step,table(step),True) for step in (2048,1024)],
             "historicalSourceSha256":hashlib.sha256(HISTORY.read_bytes()).hexdigest()}
     if a.compiler:
         cc=a.compiler.resolve()
@@ -192,7 +227,7 @@ def main():
         (out/"markers.csv").write_text(trace)
         (out/"disassembly.txt").write_text(run([cc.with_name("avr-objdump"),"-d","-z",elf]))
         (out/"size.txt").write_text(run([cc.with_name("avr-size"),"-A",elf]))
-        stats={i:[] for i in range(1,6)}; pending=None; done=False
+        stats={i:[] for i in range(1,8)}; pending=None; done=False
         for line in trace.splitlines():
             if not line.startswith("E,"): continue
             t,f,i,m=map(int,line.split(",")[1:])
@@ -206,7 +241,7 @@ def main():
                 stats[m-128].append(t-pending[0]);pending=None
         assert done and pending is None and all(stats.values())
         report["cycles"]={name:dict(n=len(v),minimum=min(v),median=statistics.median(v),maximum=max(v))
-                          for name,v in zip(("sqrtf","lower50B","lower98B","lroundf","positiveRound"),stats.values())}
+                          for name,v in zip(("sqrtf","lower50B","lower98B","lroundf","positiveRound","byteLower50B","byteLower98B"),stats.values())}
         report["elfSha256"]=hashlib.sha256(elf.read_bytes()).hexdigest()
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
