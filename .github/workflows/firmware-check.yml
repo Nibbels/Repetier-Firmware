@@ -48,7 +48,9 @@ jobs:
           mkdir -p "$out"
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget > "$out/irq-cpu.json"
-          python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 > "$out/finite-window-demand.json"
+          python3 tools/task0032/uart_wire_bound.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --tested-merge "${{ github.sha }}" > "$out/uart-wire-bound.json"
+          python3 tools/task0032/planner_window.py > "$out/planner-window.json"
+          python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --wire-envelope > "$out/finite-window-demand.json"
           python3 tools/task0032/advance_service.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --a73-report "$RUNNER_TEMP/firmware-evidence/a73-linked.json" --tested-merge "${{ github.sha }}" > "$out/advance-service.json"
           # Explicit synthetic count envelope, NOT a proven workload admission.
           python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 --advance-budget 4 100 50 --lease-expiries 1 > "$out/finite-window-advance-example.json"
