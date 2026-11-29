@@ -577,6 +577,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_PRINT_ACCEL_X: {
         float value = Printer::printAcceleration(X_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(X_AXIS)))
+            break;
         Printer::setPrintAcceleration(X_AXIS, value);
         Printer::updateDerivedParameter();
 
@@ -586,6 +588,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_PRINT_ACCEL_Y: {
         float value = Printer::printAcceleration(Y_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Y_AXIS)))
+            break;
         Printer::setPrintAcceleration(Y_AXIS, value);
         Printer::updateDerivedParameter();
 
@@ -595,6 +599,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_PRINT_ACCEL_Z: {
         float value = Printer::printAcceleration(Z_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Z_AXIS)))
+            break;
         Printer::setPrintAcceleration(Z_AXIS, value);
         Printer::updateDerivedParameter();
 
@@ -604,6 +610,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_MOVE_ACCEL_X: {
         float value = Printer::travelAcceleration(X_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(X_AXIS)))
+            break;
         Printer::setTravelAcceleration(X_AXIS, value);
         Printer::updateDerivedParameter();
 
@@ -613,6 +621,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_MOVE_ACCEL_Y: {
         float value = Printer::travelAcceleration(Y_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Y_AXIS)))
+            break;
         Printer::setTravelAcceleration(Y_AXIS, value);
         Printer::updateDerivedParameter();
 
@@ -622,6 +632,8 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     case UI_ACTION_MOVE_ACCEL_Z: {
         float value = Printer::travelAcceleration(Z_AXIS);
         INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+        if (!MotionNumericDomain::acceleration(value, Printer::stepsPerMm(Z_AXIS)))
+            break;
         Printer::setTravelAcceleration(Z_AXIS, value);
         Printer::updateDerivedParameter();
 
