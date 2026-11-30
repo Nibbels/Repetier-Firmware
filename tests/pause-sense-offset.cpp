@@ -492,6 +492,7 @@ struct PrintLine {
     void setWaitTicks(long ticks) { warmupTicks = ticks; }
     void setAxisSteps(uint8_t axis, int32_t steps);
     void setSegmentGeometry(const float axisDistanceMM[]);
+    void setSegmentGeometryFast(const float axisDistanceMM[]);
     bool isMoveOfAxis(uint8_t axis) const { return dir & (16 << axis); }
     bool isNoMove() const { return (dir & 240) == 0; }
     bool isXMove() const { return isMoveOfAxis(X_AXIS); }
@@ -3598,6 +3599,134 @@ void lookaheadMoves() {
     std::printf("lookahead append energy and fixed joins: %u exact profile checks\n",checked);
 }
 
+// Compare the real current planner with a fixture-only root substitution.
+// No production selection, altered slot layout, or approximate energy root.
+void fastRootComposition() {
+    uint32_t state=0x32003998;
+    const auto next=[&]() { state^=state<<13;state^=state>>17;state^=state<<5;return state; };
+    unsigned paired=0, changed=0, directChecked=0, joins=0, movingJoins=0, rejected=0;
+    double maxDistanceError=0,maxRateError=0,maxJunctionDelta=0;
+    const auto geometry=[&](PrintLine& m,const int32_t steps[4],float d[4],bool fast) {
+        m=PrintLine{};
+        for(uint8_t a=0;a<4;++a) {
+            m.setAxisSteps(a,steps[a]);
+            d[a]=std::abs(steps[a])*Printer::mmPerStep(a);
+        }
+        if(fast)m.setSegmentGeometryFast(d);else m.setSegmentGeometry(d);
+    };
+    const auto check=[&](const PrintLine& m) {
+        const auto& p=m.stepProfile;
+        const uint64_t reach=2ULL*m.lookahead.accelerationPrim*uint32_t(m.stepsRemaining);
+        const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
+        assert(p.vStart<=p.vMax && p.vEnd<=p.vMax);
+        assert(a<=reach && b<=reach && (a>b?a-b:b-a)<=reach);
+        const auto* caps=Printer::accelerationSteps(m.isEPositiveMove());
+        for(uint8_t axis=0;axis<4;++axis)
+            assert(uint64_t(m.lookahead.accelerationPrim)*m.delta[axis]<=uint64_t(caps[axis])*m.stepsRemaining);
+    };
+    for(unsigned n=0;n<20000;++n) {
+        int32_t s[2][4];
+        float f[2];
+        for(unsigned j=0;j<2;++j) {
+            const unsigned mask=1+next()%15;
+            for(unsigned axis=0;axis<4;++axis) {
+                const int32_t amount=1+(next()%4?next()%128:next()%3200);
+                s[j][axis]=(mask&(1<<axis))?(next()&1?amount:-amount):0;
+            }
+            f[j]=0.5f+(next()%2000)*0.1f;
+        }
+        const uint8_t depth=next()%24;
+        Extruder::current->advanceL=(next()&1)?0.0f:250.0f;
+        PrintLine ref{},alt{};
+        float d0[4],d1[4];
+        geometry(ref,s[0],d0,false);geometry(alt,s[0],d1,true);
+        assert(ref.primaryAxis==alt.primaryAxis && ref.dir==alt.dir && ref.stepsRemaining==alt.stepsRemaining);
+        for(unsigned a=0;a<4;++a)assert(ref.delta[a]==alt.delta[a] && d0[a]==d1[a]);
+        assert(alt.lookahead.distance>=ref.lookahead.distance);
+        const double rel=double(alt.lookahead.distance)/ref.lookahead.distance-1;
+        assert(rel<0.000367);
+        maxDistanceError=std::max(maxDistanceError,rel);
+        const bool ok0=MotionPlanner::prepareCheckedMove(ref,d0,f[0],depth);
+        const bool ok1=MotionPlanner::prepareCheckedMove(alt,d1,f[0],depth);
+        if(!ok0||!ok1) { ++rejected; continue; }
+        assert(ref.lookahead.accelerationPrim==alt.lookahead.accelerationPrim);
+        assert(ref.stepProfile.fAcceleration==alt.stepProfile.fAcceleration);
+        assert(ref.stepProfile.advanceL==alt.stepProfile.advanceL);
+        // Independent axis interval ceilings, using the existing explicitly
+        // truncated per-axis interval contract. Do not equate this with
+        // sustainable interrupt service admission.
+        for(unsigned axis=0;axis<4;++axis)if(alt.delta[axis]) {
+            const float interval=d1[axis]*(float(F_CPU)/alt.stepsRemaining)/Printer::axisMaxFeedrate(axis);
+            if(interval>=1)assert(alt.stepProfile.vMax<=F_CPU/uint32_t(interval));
+        }
+        ++paired;
+        if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
+        maxRateError=std::max(maxRateError,std::abs(double(alt.stepProfile.vMax)/ref.stepProfile.vMax-1));
+        // Real two-slot lookahead, in both metric variants.
+        uint16_t end[2]={}, start[2]={};
+        for(bool fast:{false,true}) {
+            MoveQueue q;
+            // Two protected prefix slots ensure the real lookahead joins
+            // the two tested moves rather than taking the empty-tail path.
+            float ds[4];
+            const int32_t prefix[4]={160,0,0,0};
+            for(unsigned j=0;j<2;++j) {
+                auto& m=q.writeSlot();
+                geometry(m,prefix,ds,fast);
+                assert(MotionPlanner::prepareMove(m,ds,10.0f,q));
+                MotionPlanner::updateLookahead(q);
+                q.publish(true);
+            }
+            for(unsigned j=0;j<2;++j) {
+                auto& m=q.writeSlot();
+                geometry(m,s[j],ds,fast);
+                if(!MotionPlanner::prepareMove(m,ds,f[j],q))break;
+                MotionPlanner::updateLookahead(q);
+                q.publish(true);
+            }
+            if(q.count()!=4)continue;
+            uint8_t i=q.readIndex();MoveQueue::nextIndex(i);MoveQueue::nextIndex(i);
+            const auto& a=q.slot(i);
+            MoveQueue::nextIndex(i);const auto& b=q.slot(i);
+            check(a);check(b);
+            end[fast]=a.stepProfile.vEnd;start[fast]=b.stepProfile.vStart;
+            double jump[4];
+            for(unsigned axis=0;axis<4;++axis) {
+                const double mm=Printer::mmPerStep(axis);
+                jump[axis]=std::abs(mm*(double(s[0][axis])*end[fast]/a.stepsRemaining-
+                                        double(s[1][axis])*start[fast]/b.stepsRemaining));
+            }
+            // Quantized endpoint velocities. The actual continuation
+            // transfer is separately covered by the linked queue replay.
+            assert(jump[X_AXIS]+jump[Y_AXIS]<=Printer::xyJerkLimit()+1e-5);
+            assert(jump[Z_AXIS]<=Printer::zJerkLimit()+1e-5);
+            assert(jump[E_AXIS]<=Extruder::current->maxEJerk+1e-5);
+            ++joins;
+            if(end[fast] && start[fast])++movingJoins;
+        }
+        maxJunctionDelta=std::max(maxJunctionDelta,double(std::max(std::abs(int(end[0])-int(end[1])),
+                                                                  std::abs(int(start[0])-int(start[1])))));
+        // Ordinary direct planner uses a different time coordinate.
+        if(n%8==0) {
+            auto& m=PrintLine::direct;
+            geometry(m,s[0],d0,false);
+            const bool a=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
+            const auto v=m.stepProfile.vMax;
+            const auto acceleration=m.lookahead.accelerationPrim;
+            geometry(m,s[0],d0,true);
+            const bool b=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
+            if(a&&b) {
+                assert(acceleration==m.lookahead.accelerationPrim);
+                maxRateError=std::max(maxRateError,std::abs(double(m.stepProfile.vMax)/v-1));
+                ++directChecked;
+            }
+        }
+    }
+    assert(paired>19000 && joins>38000 && movingJoins>1000 && directChecked>2300);
+    std::printf("FastRoot98 composition: %u paired, %u changed rates, %u direct, %u joins (%u moving), %u rejected; max relative distance %.9g, rate %.9g, junction step/s delta %.0f\n",
+                paired,changed,directChecked,joins,movingJoins,rejected,maxDistanceError,maxRateError,maxJunctionDelta);
+}
+
 void plannerAccelerationLimits() {
     MoveQueue queue;
     const auto plan = [&](int32_t x, int32_t y, int32_t e, float requestedTicks) {
@@ -4055,6 +4184,8 @@ int main(int argc, char** argv) {
         stepClock();
     else if (!std::strcmp(argv[1], "lookahead"))
         lookaheadMoves();
+    else if (!std::strcmp(argv[1], "fast-root-composition"))
+        fastRootComposition();
     else if (!std::strcmp(argv[1], "acceleration-limits"))
         plannerAccelerationLimits();
     else if (!std::strcmp(argv[1], "short-move-pacing"))
