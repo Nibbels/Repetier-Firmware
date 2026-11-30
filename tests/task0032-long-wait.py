@@ -110,7 +110,7 @@ struct PrintLine {
     struct {uint32_t accelerationPrim=62;}lookahead;
     QueueTask task=QueueTask::None;
     bool isBlocked(){return flags&128;}bool isWarmUp(){return flags&1;}
-    uint8_t getWaitForXLinesFilled(){return primaryAxis;}long getWaitTicks(){return 100000;}
+    uint8_t getWaitForXLinesFilled(){return primaryAxis;}
     QueueTask queueTaskId(){return task;}void setQueueTaskId(QueueTask t){task=t;}
     void fixStartAndEndSpeed(){};
     static MoveQueue queue; static PrintLine direct;static bool directRequested;

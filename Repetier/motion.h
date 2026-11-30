@@ -110,7 +110,6 @@ private:
     }
 
     flag8_t primaryAxis;
-    int32_t warmupWaitTicks; ///< Only FLAG_WARMUP uses this storage; preserve linked slot ABI.
     flag8_t dir;                 ///< Direction of movement. 1 = X+, 2 = Y+, 4= Z+, values can be combined.
     int32_t delta[4];            ///< Steps we want to move.
     float fullSpeed; ///< Segment feed in mm/s, also published to the status display.
@@ -333,13 +332,6 @@ public:
 
 
 
-    INLINE long getWaitTicks() {
-        return warmupWaitTicks;
-    } // getWaitTicks
-
-    INLINE void setWaitTicks(long wait) {
-        warmupWaitTicks = wait;
-    } // setWaitTicks
 
     static const MoveQueue& queuedMoves();
     static uint8_t queuedMoveCount();

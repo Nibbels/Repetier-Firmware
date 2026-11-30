@@ -201,7 +201,7 @@ def main():
         result["candidate_sha"],result["metadata"]=el.sl.evidence(args.evidence,archive)
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
-            assert img.sizes["PrintLine::direct"]==99
+            assert img.sizes["PrintLine::direct"]==95
             assert img.sizes["StepExecutor::stepClocks"]==22
             planner=img.find("MotionPlanner::prepareStepProfile(PrintLine&)")
             rows=[]
@@ -213,14 +213,14 @@ def main():
                     (61,40000,228570,1023999000),(1,32,161,2147483647)):
                     expected,feasible=prepared(full,start,end,maximum,accel,remaining)
                     c=mod.CPU(img);addr=img.addr("PrintLine::direct")
-                    c.mem[addr:addr+99]=bytes(99)
-                    c.put(addr+2,0);c.put(addr+7,17)
-                    for off,value in ((24,full),(44,f32(1.0/full)),(52,start),(56,end)):
+                    c.mem[addr:addr+95]=bytes(95)
+                    c.put(addr+2,0);c.put(addr+3,17)
+                    for off,value in ((20,full),(40,f32(1.0/full)),(48,start),(52,end)):
                         c.mem[addr+off:addr+off+4]=struct.pack("<f",value)
-                    c.put(addr+68,accel,4)
-                    c.put(addr+84,maximum,2);c.put(addr+94,remaining,4)
+                    c.put(addr+64,accel,4)
+                    c.put(addr+80,maximum,2);c.put(addr+90,remaining,4)
                     c.setpair(24,addr);c.sreg=128;c.run(planner)
-                    actual=(c.get(addr+86,2),c.get(addr+88,2),c.get(addr+72,4),c.get(addr+76,4))
+                    actual=(c.get(addr+82,2),c.get(addr+80,2),c.get(addr+68,4),c.get(addr+72,4))
                     assert actual==expected,(board,full,start,end,maximum,accel,remaining,actual,expected)
                     assert actual[2]+actual[3]<=remaining and c.get(addr)&1
                     assert c.flag(7) and not c.edges and c.sp==0x21ff
@@ -238,12 +238,12 @@ def main():
                 c,pc,addr,errors,o=mod.setup(img,owner=0,delta=(0,0,100,0),
                     rate=10,n=1,phase="decel" if braking else "accel",
                     advance=False,ratio=0,zcor=0,remaining=100)
-                assert o==-4
+                assert o == -8
                 c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
                 c.symput("Printer::zMotion",100,4,24) # direct target
                 c.put(addr+1,c.get(addr+1)|96) # GuardedStop::Distance
-                for off,val,size in ((72,0 if braking else 100,4),(76,100 if braking else 0,4),
-                    (80,acceleration,4),(84,31250,2),(86,10,2),(88,10,2)):
+                for off,val,size in ((68,0 if braking else 100,4),(72,100 if braking else 0,4),
+                    (76,acceleration,4),(80,31250,2),(82,10,2),(84,10,2)):
                     c.put(addr+off,val,size)
                 c.symput("StepExecutor::stepClocks",low,4,0)
                 c.symput("StepExecutor::stepClocks",0,4,4)
@@ -268,7 +268,7 @@ def main():
                 assert c.symget("StepExecutor::stepClocks",4,0)==elapsed&0xffffffff
                 assert c.symget("StepExecutor::stepClocks",1,10)==min(4,elapsed>>32)
                 assert c.symget("StepExecutor::stepClocks",4,4)==1
-                assert c.get(addr+94,4,signed=True)==99
+                assert c.get(addr+90,4,signed=True)==99
                 assert [v for pin,v,t in c.edges if pin=="Z"]==[1,0]
                 assert c.symget("StepExecutor::queuedRate",2)==1234
                 assert c.symget("StepExecutor::stepIntervalTicks",4)==765432

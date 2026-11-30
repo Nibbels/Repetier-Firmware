@@ -9,6 +9,7 @@
 class MoveQueue {
 public:
     static constexpr uint8_t capacity = 24;
+    static constexpr long warmupDelayTicks = 100000L; // historical planner refill delay
     struct RemainingMotion {
         float xyzMm;
         float filamentMm;

@@ -253,9 +253,8 @@ long StepExecutor::performQueueMove() {
                 return 2000;
             }
 
-            long wait = move->getWaitTicks();
             queue.retireFront();
-            return (wait); // waste some time for path optimization to fill up
+            return MoveQueue::warmupDelayTicks; // allow lookahead to fill
         }
 
         if (!enableSteppers(*move)) {

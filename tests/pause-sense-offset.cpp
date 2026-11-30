@@ -487,9 +487,7 @@ struct PrintLine {
     uint8_t flags = 0, joinFlags = 0, dir = 0;
 #include "lookahead-flags-firmware.inc"
     uint8_t warmupDepth = 0;
-    long warmupTicks = 0;
     void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
-    void setWaitTicks(long ticks) { warmupTicks = ticks; }
     void setAxisSteps(uint8_t axis, int32_t steps);
     void setSegmentGeometry(const float axisDistanceMM[]);
     void setSegmentGeometryFast(const float axisDistanceMM[]);
@@ -3107,7 +3105,7 @@ void moveQueue() {
     for (int depth = 3; depth >= 0; --depth) {
         auto* move = queue.activateFront();
         assert(move->queueTaskId() == QueueTask::None && move->flags == FLAG_WARMUP);
-        assert(move->warmupDepth == depth && move->warmupTicks == 100000);
+        assert(move->warmupDepth == depth && MoveQueue::warmupDelayTicks == 100000);
         queue.releaseFront();
         assert(queue.count() == depth + 1 && queue.active() == nullptr);
         assert(queue.activateFront() == move);

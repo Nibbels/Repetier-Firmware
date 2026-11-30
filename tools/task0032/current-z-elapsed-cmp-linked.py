@@ -15,11 +15,11 @@ def measure(mod, el, img, negative, cmp_deadline=False):
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
         rate=10000, n=1, phase="cruise", advance=False,
         ratio=0, zcor=0, negative=negative, remaining=100)
-    assert o == -4 and img.sizes["PrintLine::queue"] == 2381
+    assert o == -8 and img.sizes["PrintLine::queue"] == 2285
     assert [s for n,s in img.sizes.items() if "ZMotion::correctionCadence_" in n] == [1]
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
-    c.put(img.addr("PrintLine::queue")+24*99,0,5)
-    assert c.symget("PrintLine::direct",1,98)==0
+    c.put(img.addr("PrintLine::queue")+24*95,0,5)
+    assert c.symget("PrintLine::direct",1,94)==0
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
     c.put(0x88,3000,2)

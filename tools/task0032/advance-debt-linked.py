@@ -41,7 +41,7 @@ def fixture(mod,el,img,negative,q,lead,reverse):
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,100),
         rate=10000,n=1,phase="cruise",advance=True,ratio=1,zcor=0,
         negative=negative,remaining=100)
-    assert o==-4 and img.sizes["PrintLine::queue"]==2381
+    assert o == -8 and img.sizes["PrintLine::queue"]==2285
     assert img.sizes[OUTPUT]==10
     sign=-1 if negative else 1
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
@@ -51,7 +51,7 @@ def fixture(mod,el,img,negative,q,lead,reverse):
     c.mem[0x6e]=7
     accel=228570;drop=2*accel;maximum=10000
     clock=img.addr("StepExecutor::stepClocks")+11
-    c.put(move+68,accel,4)
+    c.put(move+64,accel,4)
     c.put(clock,1000000,4);c.put(clock+4,(maximum**2+drop-1)//drop,4)
     c.put(clock+8,1000,2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",1000,2)
