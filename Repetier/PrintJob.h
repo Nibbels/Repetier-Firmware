@@ -29,7 +29,10 @@ public:
     bool thermalEmergency() const { return phase_==Phase::ThermalEmergency; }
     bool transportEmergency() const { return phase_==Phase::TransportEmergency; }
     bool motionEmergencyPending() const { return phase_==Phase::MotionEmergencyPending; }
-    bool nonThermalEmergency() const { return emergencyLocked() && !thermalEmergency(); }
+    bool nonThermalEmergency() const {
+        const Phase phase=phase_;
+        return phase==Phase::TransportEmergency || phase==Phase::MotionEmergencyPending || phase==Phase::MotionEmergency;
+    }
     bool beginMotionEmergency() {
         if(emergencyLocked())return false;
         phase_=Phase::MotionEmergencyPending;
