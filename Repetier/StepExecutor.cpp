@@ -21,32 +21,21 @@
 
 static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
               "StepErrors initialization requires the established axis order");
-// CPUDivU2 has a finite fallback for zero, at one step/s. The complete
-// Q10-scaled period fits the signed Timer1 return/storage contract.
-static_assert((uint64_t(F_CPU) * DigitCompensation::maximumIntervalScale >> 10) <= INT32_MAX,
-              "scaled legacy period fits timer return type");
-// All nonzero pressure scales are bounded at their sole publisher.
-// The unscaled period is at least minimumStepIntervalTicks. Therefore
-// the packed interval is positive and the group count fits fast8_t.
-constexpr uint16_t minimumScaledPeriodTicks =
-    uint32_t(StepExecutor::minimumStepIntervalTicks) * DigitCompensation::minimumIntervalScale / 1024;
-static_assert(minimumScaledPeriodTicks == 512, "requalify packing bound");
-static_assert((StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1) /
-                  minimumScaledPeriodTicks == 7, "fixed fallback has at most seven slots");
+// The maximum rest-to-rest wait of the distance kernel, including the
+// 5% pressure factor at one requested step/s, fits the signed timer API.
+static_assert(31250ULL * DigitCompensation::maximumIntervalScale <= INT32_MAX,
+              "reduced rest wait fits signed timer return");
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
-uint8_t StepExecutor::stepsPerTimerCall = 1;
-MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod = 0;
 uint16_t StepExecutor::queuedCadenceScale = 0;
 
 uint8_t StepExecutor::stepsPerInterrupt() {
-    return PrintLine::directMoveActive() || directionOwner == DirectionOwner::Direct
-        ? 1 : stepsPerTimerCall;
+    return 1;
 }
 volatile int32_t StepExecutor::queuedPrimarySteps;
 int32_t StepExecutor::directPrimarySteps;
@@ -282,40 +271,20 @@ long StepExecutor::performQueueMove() {
         stepClocks[FOR_QUEUE].start(move->stepProfile.vStart);
         nominalFeedrate_ = move->fullSpeed;
 
-        // A new segment owns its first period and starts with one slot.
-        // Do not advance its ramp using the previous segment's speed.
-        queuedCadence.reset();
-        if (move->stepProfile.cadence.distanceCandidate())
-            return startQueuedEnergy(*move);
-        queuedRate = move->stepProfile.vStart;
-        const uint32_t startPeriod = HAL::CPUDivU2(queuedRate ? queuedRate : 1);
-        stepIntervalTicks = startPeriod < minimumStepIntervalTicks
-            ? minimumStepIntervalTicks : startPeriod;
-        stepsPerTimerCall = 1;
-
-        HAL::forbidInterrupts();
-
-        updateAdvanceSteps(*move, queuedRate);
-
-        return (stepIntervalTicks >> 1); // Wait 50% to next interrupt.
+        // There is no alternate queue executor. First qualification
+        // uses stationary segment boundaries; continuous joins and the
+        // sustainable admission cap are separate mandatory release gates.
+        return startQueuedEnergy(*move);
     }
 
-    if (move->stepProfile.cadence.distanceCandidate()) {
-        auto& clock=stepClocks[FOR_QUEUE];
-        if (clock.epochs==1) return 1000; // invalid arm: no nominal slot
-        if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {
-            directionOwner=DirectionOwner::Queued;
-            nominalFeedrate_=move->fullSpeed;
-            adjustDirections(*move);
-            HAL::allowInterrupts();
-            return startQueuedEnergy(*move);
-        }
-    }
-    if (directionOwner != DirectionOwner::Queued) {
-        directionOwner = DirectionOwner::Queued;
-        nominalFeedrate_ = move->fullSpeed;
+    auto& clock=stepClocks[FOR_QUEUE];
+    if (clock.epochs==1) return 1000; // invalid arm: no nominal slot
+    if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {
+        directionOwner=DirectionOwner::Queued;
+        nominalFeedrate_=move->fullSpeed;
         adjustDirections(*move);
-        updateAdvanceSteps(*move, queuedRate);
+        HAL::allowInterrupts();
+        return startQueuedEnergy(*move);
     }
 
     return performMove<FOR_QUEUE>(move);
@@ -327,8 +296,7 @@ long StepExecutor::performQueueMove() {
 // Only Timer1 writes the clock. A direct-owned wait is not cancelled.
 bool StepExecutor::suspendQueuedEnergy() {
     const auto* move=PrintLine::queue.active();
-    if (!move || !move->stepProfile.cadence.distanceCandidate() ||
-        directionOwner!=DirectionOwner::Queued) return false;
+    if (!move || directionOwner!=DirectionOwner::Queued) return false;
     auto& clock=stepClocks[FOR_QUEUE];
     if (!clock.epochs) clock.epochs=2;
     return true;
@@ -550,12 +518,11 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     // Both first activation and re-arm own a stationary entry. Release
     // any previous lead before waiting for the first physical slot.
     updateAdvanceSteps(move,0);
-    stepsPerTimerCall=1;
     queuedCadenceScale=UINT16_MAX;
     const uint16_t maximum=move.stepProfile.vMax;
     const uint32_t acceleration=move.lookahead.accelerationPrim;
-    // Freeze the admitted scalar domain at activation. The marker is
-    // diagnostic only; the future planner must supply this rate cap.
+    // The planner admits the representational rate cap before publishing.
+    // Retain a fail-closed fence until the final ingress proof is complete.
     if (maximum && maximum<=31250 && acceleration &&
         acceleration<1024000000UL) {
         const uint32_t ceiling=uint32_t(maximum)*maximum;
@@ -663,42 +630,6 @@ inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
     }
 }
 
-// The interval scale has a sole foreground publisher. No nested IRQ
-// changes it while Timer1 is executing. A resumed queued group completes
-// under its armed period, then closes the actual prefix if the live scale
-// has changed. Direct and CMP-only paths do not consume the cursor.
-uint8_t StepExecutor::consumeQueuedCadence(const PrintLine& move, uint8_t actual, bool finished) {
-    const uint16_t scale = move.primaryAxis <= Y_AXIS ? Printer::digitCompensation.intervalScale() : 0;
-    return queuedCadence.consume(actual, finished || scale != queuedCadenceScale);
-}
-
-// Cold horizon preparation only: keep its wide arithmetic out of the pulse loop.
-long StepExecutor::armQueuedCadence(PrintLine* move, uint32_t interval) {
-    stepsPerTimerCall = 1;
-    if (move->isNoMove() || move->stepsRemaining <= 0) {
-        finishMove(*move, true);
-        return interval >> 1;
-    }
-    // Never narrow a slow period. At slow rates use one physical
-    // slot/publication; the next logical boundary may arm a horizon.
-    if (interval > UINT16_MAX)
-        return interval;
-    uint32_t phaseRemaining = uint32_t(move->stepsRemaining);
-    const auto& clock = stepClocks[FOR_QUEUE];
-    const auto& profile = move->stepProfile;
-    if (clock.steps < profile.accelSteps) {
-        const uint32_t left = profile.accelSteps-clock.steps;
-        if (left < phaseRemaining) phaseRemaining = left;
-    } else if (phaseRemaining > profile.decelSteps) {
-        phaseRemaining -= profile.decelSteps;
-    }
-    queuedCadence.start(profile.cadence, phaseRemaining);
-    queuedCadencePeriod = uint16_t(interval);
-    queuedCadenceScale = move->primaryAxis <= Y_AXIS ? Printer::digitCompensation.intervalScale() : 0;
-    stepsPerTimerCall = queuedCadence.armed();
-    return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
-}
-
 template<uint8_t forQueue>
 long StepExecutor::performMove(PrintLine* move) {
     static_assert(forQueue == FOR_QUEUE || forQueue == FOR_DIRECT, "Invalid execution owner");
@@ -707,7 +638,7 @@ long StepExecutor::performMove(PrintLine* move) {
         static_cast<GuardedStop>(move->flags & FLAG_GUARDED_STOP_MASK);
     const bool guarded = guard != GuardedStop::Normal;
     const bool energyDirect = !forQueue && !guarded;
-    const bool energyQueued = forQueue && move->stepProfile.cadence.distanceCandidate();
+    constexpr bool energyQueued = forQueue == FOR_QUEUE;
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
@@ -754,10 +685,13 @@ long StepExecutor::performMove(PrintLine* move) {
         finishMove(*move,false);
         return 1000;
     }
-    const bool zPrimary = forQueue && move->primaryAxis == Z_AXIS;
-    fast8_t max_loops = (guarded || energyDirect || energyQueued || zPrimary) ? 1 : stepsPerTimerCall;
-    if (move->stepsRemaining < max_loops)
-        max_loops = move->stepsRemaining;
+    // Exactly one physical slot per invocation, or no slot on rejection.
+    if (move->stepsRemaining <= 0 || move->isNoMove()) {
+        HAL::allowInterrupts();
+        finishMove(*move,forQueue);
+        return 1000;
+    }
+    const fast8_t max_loops = 1;
 
     fast8_t completed = 0;
 #ifdef __AVR__
@@ -772,9 +706,7 @@ long StepExecutor::performMove(PrintLine* move) {
         if (move->isZMove() && errors.value[Z_AXIS] < move->delta[Z_AXIS]) {
             const uint32_t retry = ZMotion::physicalRetryAt(minimumStepIntervalTicks);
             if (retry) {
-                if (!completed)
-                    return retry; // preserve the armed profile and all slot state
-                break; // account only the completed prefix, never the rejected slot
+                return retry; // preserve the armed profile and all slot state
             }
         }
 #endif
@@ -787,9 +719,7 @@ long StepExecutor::performMove(PrintLine* move) {
             !Printer::extrusionOutput.blocked() &&
             !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove()) &&
             errors.value[E_AXIS] < move->delta[E_AXIS]) {
-            if (!completed)
-                return minimumStepIntervalTicks;
-            break;
+            return minimumStepIntervalTicks;
         }
 
         if (move->isEMove()) {
@@ -923,7 +853,7 @@ long StepExecutor::performMove(PrintLine* move) {
 
         // All base STEP outputs and their position accounting are settled.
         // Timer1's own compare stays masked, but other pending IRQs must
-        // get a service opportunity between packed pulses. AVR executes
+        // get a service opportunity after the physical pulse. AVR executes
         // one instruction after SEI before admitting a pending interrupt;
         // the explicit NOP makes that opportunity independent of LTO.
         HAL::allowInterrupts();
@@ -1002,128 +932,15 @@ long StepExecutor::performMove(PrintLine* move) {
         // linked deadline gates, not permission to increase speed.
         return delay+directAnchor;
     }
-    // Only an actual completed physical prefix may advance a logical
-    // horizon. A zero-progress admission retry returned above without
-    // changing the cursor. Suspension keeps the old rate and cursor.
-    if (forQueue && queuedCadence.active()) {
-        const bool finished = move->isNoMove() || move->stepsRemaining <= 0;
-        const uint8_t publication = consumeQueuedCadence(*move, completed, finished);
-        if (!publication && !finished) {
-            stepsPerTimerCall = queuedCadence.armed();
-            return uint32_t(queuedCadencePeriod) * stepsPerTimerCall;
-        }
-        completed = publication;
-    }
-    const uint32_t previousPeriod = forQueue ? stepIntervalTicks : guardedIntervalTicks;
-    const speed_t v = nextStepSpeed(*move, stepClocks[forQueue], completed, previousPeriod);
-    // The queued rate and *unscaled* nominal period have the same sole
-    // Timer1 owner, including across guarded/direct suspension. Activation
-    // initializes both; neither DigitFlow nor CMP writes the cached period.
-    // Retain every Advance publication and every ramp update. Only the
-    // immutable reciprocal lookup and redundant period store are skipped.
+    // The only remaining time-domain path is guarded calibration/scan
+    // motion. It must retain its per-pulse switch and cancellation
+    // semantics until a separately qualified distance replacement exists.
+    const speed_t v = nextStepSpeed(*move, stepClocks[FOR_DIRECT], completed, guardedIntervalTicks);
     updateAdvanceSteps(*move, v);
-    uint32_t period = previousPeriod;
-    if (!forQueue || v != queuedRate || !v) {
-        const uint32_t rawPeriod = HAL::CPUDivU2(v);
-        period = rawPeriod < minimumStepIntervalTicks
-            ? minimumStepIntervalTicks : rawPeriod;
-        if (forQueue) {
-            queuedRate = v;
-            stepIntervalTicks = period;
-        } else {
-            guardedIntervalTicks = period;
-        }
-    }
-
-    unsigned long interval = period;
-
-    const uint16_t digitFlowScale = Printer::digitCompensation.intervalScale();
-    if (digitFlowScale && forQueue && move->primaryAxis <= Y_AXIS) {
-        // Split the nominal period at bit 16. The low product fits
-        // uint32_t even for a full uint16_t scale; the upper product
-        // contributes exactly at bit 6 after Q10 scaling. This avoids
-        // wraparound at slow feedrates without a hot-path 64-bit multiply.
-        const uint16_t upperPeriod = uint16_t(period >> 16);
-        interval = uint32_t(uint16_t(period)) * digitFlowScale;
-#if defined(__AVR__)
-        // AVR-GCC -Os emits ten iterations of a 32-bit shift.
-        // Discard the low byte, then shift the remaining 24 bits twice.
-        // Exactly the low unsigned 32-bit product >> 10.
-        static_assert(sizeof(interval) == 4, "AVR interval width");
-        __asm__ volatile(
-            "mov %A[value],%B[value] \n\t"
-            "mov %B[value],%C[value] \n\t"
-            "mov %C[value],%D[value] \n\t"
-            "clr %D[value] \n\t"
-            "lsr %C[value] \n\t"
-            "ror %B[value] \n\t"
-            "ror %A[value] \n\t"
-            "lsr %C[value] \n\t"
-            "ror %B[value] \n\t"
-            "ror %A[value]"
-            : [value] "+r"(interval)
-            :
-            : "cc");
-#else
-        interval >>= 10;
-#endif
-        if (upperPeriod) {
-            uint32_t upperProduct = uint32_t(upperPeriod) * digitFlowScale;
-#if defined(__AVR__)
-            // The product is at most (16000000 >> 16) * 65535,
-            // so shifting left by a byte cannot discard any live bit.
-            // Byte shift then two right shifts: 12 straight instructions
-            // instead of the compiler's six 32-bit shift iterations.
-            static_assert((uint64_t(F_CPU) >> 16) * UINT16_MAX <= 0xffffff,
-                          "upper Q10 product fits three bytes");
-            __asm__ volatile(
-                "mov %D[value],%C[value] \n\t"
-                "mov %C[value],%B[value] \n\t"
-                "mov %B[value],%A[value] \n\t"
-                "clr %A[value] \n\t"
-                "lsr %D[value] \n\t"
-                "ror %C[value] \n\t"
-                "ror %B[value] \n\t"
-                "ror %A[value] \n\t"
-                "lsr %D[value] \n\t"
-                "ror %C[value] \n\t"
-                "ror %B[value] \n\t"
-                "ror %A[value]"
-                : [value] "+r"(upperProduct)
-                :
-                : "cc");
-#else
-            upperProduct <<= 6;
-#endif
-            interval += upperProduct;
-        }
-    }
-
-    // Prepared cadence scheduling begins here. The old path stays the
-    // default until the workload-specific admission table is qualified.
-    // Nominal Z and guarded/direct motion keep the existing policy.
-    if (forQueue && move->stepProfile.cadence.enabled() && !move->isZMove())
-        return armQueuedCadence(move, interval);
-
-    // Packing keeps the legacy threshold and pulse count at the former
-    // factory default. The last addition cannot reach twice the threshold.
-    static_assert(legacyPackingIntervalTicks <= UINT16_MAX / 2,
-                  "Packed interval must fit in uint16_t");
-    if (forQueue) stepsPerTimerCall = 1;
-    // A group cannot be considered delivered merely because its
-        // intended duration was scheduled. Z-primary paths are deliberately
-        // single-slot here; mixed-axis selection remains under investigation.
-    if (forQueue && !guarded && !zPrimary && interval < legacyPackingIntervalTicks) {
-        const uint16_t oneInterval = static_cast<uint16_t>(interval);
-        uint16_t packedInterval = oneInterval;
-        uint8_t pulses = 1;
-        do {
-            packedInterval += oneInterval;
-            ++pulses;
-        } while (packedInterval < legacyPackingIntervalTicks);
-        interval = packedInterval;
-        stepsPerTimerCall = pulses;
-    }
+    const uint32_t rawPeriod = HAL::CPUDivU2(v);
+    guardedIntervalTicks = rawPeriod < minimumStepIntervalTicks
+        ? minimumStepIntervalTicks : rawPeriod;
+    uint32_t interval = guardedIntervalTicks;
 
     // A guarded switch or scan move gets one final settled validation at
     // the next timer tick, even if its last allowed pulse used up the

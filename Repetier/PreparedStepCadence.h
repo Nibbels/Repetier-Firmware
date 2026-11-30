@@ -86,10 +86,8 @@ inline Schedule select(const Envelope& e, uint32_t requested,
 // then needs neither division nor a remainder calculation.
 struct PreparedCadence {
     uint8_t physical, groups;
-    // Reserved marker for the exact-source/linked one-slot energy
-    // candidate. The normal planner still publishes {0,0}; no production
-    // policy selects this marker before the joint timing qualification.
-    bool distanceCandidate() const { return !physical && groups==1; }
+    // Historical host reference only: the current executor does not
+    // read this structure to select or execute a cadence.
     uint8_t slots() const { return physical*groups; }
     bool enabled() const {
         return physical && groups && physical <= MaxSlots &&

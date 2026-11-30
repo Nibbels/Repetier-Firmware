@@ -77,9 +77,8 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     const fast8_t drivingAxis = move.primaryAxis;
     auto& lookahead = move.lookahead;
     auto& stepProfile = move.stepProfile;
-    // Each newly prepared segment starts with the legacy-equivalent
-    // policy until an admitted board/workload table selects a cadence.
-    // Replanning a join changes the ramp, not this segment's ownership.
+    // Keep the reserved two-byte layout until final linked fixtures
+    // are migrated. There is no execution dispatch on these bytes.
     stepProfile.cadence = {0,0};
     float timeForMove = paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
     if (!timerTicks(timeForMove, move.timeInTicks)) return false;
@@ -89,7 +88,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     int32_t requestedInterval;
     if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
     const float toTicks = float(F_CPU) / primarySteps;
-    int32_t limitInterval = RMath::max(requestedInterval, int32_t(LIMIT_INTERVAL));
+    // One-slot energy periods need the sum of the boundary roots to fit.
+    // This representational cap is NOT the final sustainable CPU rate.
+    int32_t limitInterval = RMath::max(requestedInterval, int32_t(512));
     for (uint8_t axis = 0; axis < 4; ++axis) {
         if (move.isMoveOfAxis(axis)) {
             int32_t axisInterval;

@@ -28,9 +28,6 @@ class PrintLine;
 class StepExecutor {
 public:
     static constexpr uint16_t minimumStepIntervalTicks = 512;
-    // Temporary fixed legacy execution threshold; not automatic admission.
-    // Historical default, pending final joint deadline/service qualification.
-    static constexpr uint16_t legacyPackingIntervalTicks = 3300;
 
     static float nominalFeedrate();
     static uint8_t stepsPerInterrupt();
@@ -97,10 +94,7 @@ private:
     static volatile uint32_t stepIntervalTicks;
     static uint32_t guardedIntervalTicks;
     static uint16_t queuedRate;
-    static uint8_t stepsPerTimerCall;
-    // Suspended queued motion retains its armed profile horizon; direct
-    // motion and CMP-only compares never consume this cursor.
-    static MotionAdmission::CadenceCursor queuedCadence;
+    // Cached pressure target for the sole distance-domain queue clock.
     static uint16_t queuedCadencePeriod;
     static uint16_t queuedCadenceScale;
     static volatile int32_t queuedPrimarySteps;
@@ -113,11 +107,11 @@ private:
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 
     // Ordinary direct moves reuse StepClock::ticks as armed energy and
-    // peak as its floor root; queue/guarded use the original time clock.
+    // peak as its floor root; only guarded moves use the time clock.
     static uint32_t armDirectStep(PrintLine& move);
-    // Diagnostic stop-to-stop queue candidate: reuse the queue clock
+    // Stop-to-stop queue qualification: reuse the queue clock
     // (ticks=armed energy, peak=floor root, steps=braking horizon),
-    // and inactive cadence's scale/rate cache. No new per-slot state.
+    // and the former scale/rate cache. No new per-slot state.
     static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
@@ -125,8 +119,6 @@ private:
     // branching on the fixed motion owner in the pulse loop.
     template<uint8_t forQueue>
     static long __attribute__((noinline)) performMove(PrintLine* move);
-    static long __attribute__((noinline)) armQueuedCadence(PrintLine* move, uint32_t interval);
-    static uint8_t __attribute__((noinline)) consumeQueuedCadence(const PrintLine& move, uint8_t actual, bool finished);
     static void finishMove(PrintLine& move, bool queued);
 };
 
