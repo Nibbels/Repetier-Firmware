@@ -36,6 +36,7 @@ actual = '\n'.join([
     section(executor,'bool StepExecutor::queuedMotionMoving()', '// Every caller has a fixed XY axis'),
     section(executor,'static bool queuedBrakeRequested()', 'PrintLine* StepExecutor::readyQueuedSuccessor()'),
     section(executor,'uint32_t StepExecutor::startQueuedEnergy(', '// Share the actual elapsed-time'),
+    section(executor,'static inline bool pendingNominalExtrusionLocked()', '/**'),
     section(executor,'long StepExecutor::performQueueMove()', '// A pause/direct-owner admission'),
     section(executor,'void StepExecutor::initializeQueuedPath(', 'uint32_t StepExecutor::finishQueuedSegment('),
     vector,
@@ -96,7 +97,7 @@ namespace Printer {
     struct Pause {enum class Destination{InPlace,Park};bool running=true;
         bool allowsQueueAdvance(){return running;}void request(Destination){running=false;}}pause;
     struct {void cancel(){}}idleStatus;
-    struct {void onIdleTick(){}}extrusionOutput;
+    struct {void onIdleTick(){}bool nominalDebtLocked()const{return false;}bool blocked()const{return false;}}extrusionOutput;
     struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;
     struct {void service(uint32_t){++dms;}}strainGauge;
     void enableCMPnow(){}void disableCMPnow(){}void enableSenseOffsetnow(){}
@@ -109,7 +110,7 @@ struct PrintLine {
     struct {uint16_t vMax=1,vStart=0,vEnd=0;}stepProfile;
     struct {uint32_t accelerationPrim=62;}lookahead;
     QueueTask task=QueueTask::None;
-    bool isBlocked(){return flags&128;}bool isWarmUp(){return flags&1;}
+    bool isBlocked(){return flags&128;}bool isWarmUp(){return flags&1;}bool isNoMove(){return stepsRemaining==0;}
     uint8_t getWaitForXLinesFilled(){return primaryAxis;}
     QueueTask queueTaskId(){return task;}void setQueueTaskId(QueueTask t){task=t;}
     void fixStartAndEndSpeed(){};
@@ -135,6 +136,7 @@ struct StepExecutor {
     static uint32_t reserveQueuedExit(PrintLine&){return 0;}
     static void updateAdvanceSteps(PrintLine&,uint16_t){}static bool enableSteppers(PrintLine&){return true;}
     static void adjustDirections(PrintLine&){}static void initializeQueuedPath(PrintLine&);
+    static uint32_t finishQueuedSegment(PrintLine&,uint16_t){assert(false);return 0;} // X-only completed-slot shim retires immediately
     static long performQueueMove();template<uint8_t owner>static long performMove(PrintLine*);
     static long performDirectMove(){++directCalls;PrintLine::directRequested=false;directionOwner=DirectionOwner::Direct;return 1000;}
     static uint32_t correctionDeadline(){return correction;}

@@ -73,6 +73,7 @@ void allowInterrupts() {
 }
 void forbidInterrupts() { assert(!pulseBoundaryPending); interruptsEnabled = false; }
 void delayMicroseconds(int) { assert(false); }
+bool heaterLeaseFault() { return false; }
 uint32_t timeInMilliseconds() { return 0; }
 uint32_t CPUDivU2(uint16_t v) { assert(v && interruptsEnabled); return 16000000UL / v; }
 uint16_t ComputeV(uint32_t, uint32_t) { return 0; }
@@ -124,6 +125,7 @@ struct { void schedule(uint32_t) {} } idleStatus;
 struct {
     bool blocked() const { return false; }
     bool advanceEnabled() const { return false; }
+    bool nominalDebtLocked() const { return false; }
     bool canAcceptBaseSteps(bool, uint8_t = 2) const { assert(false); return false; }
     void addSteps(int) { assert(false); }
 } extrusionOutput;
