@@ -62,20 +62,20 @@ def load_interpreter():
            "    c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)")
     # Layout17 has the same signed balance, but two full-width clock
     # fields. Never seed the former direction/advance byte offsets.
-    change("    c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\\n"
-           "    c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\\n"
+    change("    c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\n"
+           "    c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\n"
            "    c.symput('Printer::extrusionOutput',0,1,9)",
-           "    if img.sizes['Printer::extrusionOutput']==17:\\n"
-           "        c.symput('Printer::extrusionOutput',36,4,5)\\n"
-           "        c.symput('Printer::extrusionOutput',36,4,9)\\n"
-           "        c.symput('Printer::extrusionOutput',0,1,13)\\n"
-           "        c.symput('Printer::extrusionOutput',int(advance),1,15)\\n"
-           "        c.symput('Printer::extrusionOutput',0,1,16)\\n"
-           "        c.mem[0x6e]=5\\n"
-           "    else:\\n"
-           "        assert img.sizes['Printer::extrusionOutput']==10\\n"
-           "        c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\\n"
-           "        c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\\n"
+           "    if img.sizes['Printer::extrusionOutput']==17:\n"
+           "        c.symput('Printer::extrusionOutput',36,4,5)\n"
+           "        c.symput('Printer::extrusionOutput',36,4,9)\n"
+           "        c.symput('Printer::extrusionOutput',0,1,13)\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,15)\n"
+           "        c.symput('Printer::extrusionOutput',0,1,16)\n"
+           "        c.mem[0x6e]=5\n"
+           "    else:\n"
+           "        assert img.sizes['Printer::extrusionOutput']==10\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\n"
+           "        c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\n"
            "        c.symput('Printer::extrusionOutput',0,1,9)")
     module = types.ModuleType("step_output_archived")
     exec(compile(source,"linked_motion.instrumented.py","exec"),module.__dict__)

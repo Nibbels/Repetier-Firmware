@@ -31,10 +31,15 @@ struct Extruder {
 };
 '''
 TEST = r'''
-static uint32_t potential(const ExtrusionOutput& e) {
+static uint64_t chunks(uint32_t ticks) {
+    return (uint64_t(ticks)+253)/254;
+}
+static uint64_t potential(const ExtrusionOutput& e) {
     const int32_t p=e.pendingSteps_;
-    return uint32_t(p<0?-p:p) + (p!=0 && e.direction_!=(p>0?1:-1))
-        + bool(EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE));
+    const bool armed=EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE);
+    return chunks(e.stepInterval_)*uint32_t(p<0?-p:p)
+        + (p!=0 && e.direction_!=(p>0?1:-1))
+        + (armed ? chunks(e.cooldownRemaining_)+1 : 0);
 }
 // Exhaust every short same-sign publication/service interleaving,
 // including initially armed empty and mismatched singleton states.
@@ -44,12 +49,14 @@ static void signRun(ExtrusionOutput e, uint8_t mask, int8_t sign,
                     unsigned remaining, unsigned absCarry, unsigned absAdded,
                     unsigned pulses, unsigned nonpulse) {
     ++runCases;
-    assert(pulses<=absCarry+absAdded && nonpulse<=5);
+    assert(pulses<=absCarry+absAdded && pulses+nonpulse<=absCarry+3+4*absAdded);
     if (remaining) {
         for (int16_t count : {1,2}) {
             ExtrusionOutput next=e;
             EXTRUDER_TIMSK=mask;
+            const uint64_t before=potential(next);
             next.addSteps(sign*count);
+            assert(potential(next)<=before+uint64_t(count)+3);
             signRun(next,EXTRUDER_TIMSK,sign,remaining-1,absCarry,
                     absAdded+count,pulses,nonpulse);
         }
@@ -58,7 +65,7 @@ static void signRun(ExtrusionOutput e, uint8_t mask, int8_t sign,
         const int16_t old=e.pendingSteps_;
         EXTRUDER_TIMSK=mask;
         EXTRUDER_OCR=250;TCNT0=1;
-        const uint32_t before=potential(e);
+        const uint64_t before=potential(e);
         e.serviceTimerCompare();
         assert(potential(e)<before);
         const bool pulse=old!=e.pendingSteps_;
@@ -76,7 +83,7 @@ int main() {
                 e.pendingSteps_=pending;e.direction_=direction;e.draining_=drain;
                 e.advanceEnabled_=true;e.stepInterval_=3;
                 EXTRUDER_TIMSK=7;EXTRUDER_OCR=250;TCNT0=1;TIFR0=0;
-                const uint32_t before=potential(e);
+                const uint64_t before=potential(e);
                 e.serviceTimerCompare();
                 assert(potential(e)<before);
                 assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE))==5);
@@ -109,7 +116,7 @@ int main() {
                 e.drain();
                 assert(int32_t(e.pendingSteps())==debt);
                 if (debt) {
-                    const uint32_t before=potential(e);
+                    const uint64_t before=potential(e);
                     e.serviceTimerCompare();
                     assert(potential(e)<before);
                 }
@@ -152,6 +159,21 @@ int main() {
                         signRun(e,armed?7:5,sign,4,p<0?-p:p,0,0,0);
                     }
     printf("%lu same-sign arrival/service interleavings PASS\n",runCases);
+    // Each actual cooldown-only invocation must also consume potential.
+    for (uint32_t interval : {1UL,36UL,254UL,255UL,100000UL,UINT32_MAX+0UL}) {
+        for (uint32_t rem : {0UL,1UL,253UL,254UL,255UL,interval+0UL}) {
+            if(rem>interval) continue;
+            for (int16_t pending : {-2,-1,0,1,2}) {
+                ExtrusionOutput e;
+                e.stepInterval_=interval;e.cooldownRemaining_=rem;
+                e.pendingSteps_=pending;e.direction_=1;e.draining_=true;
+                EXTRUDER_TIMSK=7;EXTRUDER_OCR=250;TCNT0=1;
+                const uint64_t before=potential(e);
+                e.serviceTimerCompare();
+                assert(potential(e)<before);
+            }
+        }
+    }
     // Every old compare and counter phase; full-width chunks never
     // repay elapsed compare time. The old OCR value is irrelevant.
     unsigned long timing=0;
