@@ -548,41 +548,58 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     return 1000;
 }
 
+// Keep the arithmetic phases separate on the 8-bit target: retaining
+// the ceiling, cap, target, both roots and the cold rest-floor division
+// simultaneously caused GCC7 to spill a 24-byte Timer1 stack frame.
+static __attribute__((noinline,noclone)) uint32_t queuedNextBoundary(
+    const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate) {
+    const uint32_t left=uint32_t(move.stepsRemaining-1);
+    const uint32_t drop=move.lookahead.accelerationPrim<<1;
+    const uint32_t cap=left>=horizon
+        ? uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax : drop*left;
+    return PreparedQueuedProfile::boundedReducedEnergy(before,drop,cap,
+        uint32_t(targetRate)*targetRate);
+}
+
+static uint16_t queuedFloorRoot(uint32_t energy) {
+    if (!energy) return 0;
+    const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
+    return uint32_t(r)*r>energy ? uint16_t(r-1):r;
+}
+
+static __attribute__((noinline,noclone)) uint32_t queuedRestPeriod(
+    const PrintLine& move, uint16_t scale) {
+    const uint16_t maximum=move.stepProfile.vMax;
+    const uint32_t ceiling=uint32_t(maximum)*maximum;
+    const uint32_t half=move.lookahead.accelerationPrim;
+    const uint16_t denom=queuedFloorRoot(half<ceiling?half:ceiling);
+    if (!denom) return 0;
+    const uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
+    const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
+    return delay<floor?floor:delay;
+}
+
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     auto& clock=stepClocks[FOR_QUEUE];
     // Activation admitted these immutable bounds; each successful
     // arm keeps energy <= ceiling and publishes its exact floor root.
     if (move.stepsRemaining<=0) return 0;
-    const uint16_t maximum=move.stepProfile.vMax;
     const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;
     if (queuedCadenceScale!=scale) {
         queuedCadenceScale=scale;
+        const uint16_t maximum=move.stepProfile.vMax;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
     }
-    const uint32_t ceiling=uint32_t(maximum)*maximum;
-    const uint32_t drop=move.lookahead.accelerationPrim<<1;
-    const uint32_t left=uint32_t(move.stepsRemaining-1);
-    const uint32_t cap=left>=clock.steps?ceiling:drop*left;
-    const uint32_t target=uint32_t(queuedCadencePeriod)*queuedCadencePeriod;
-    const uint32_t end=PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,target);
+    const uint32_t end=queuedNextBoundary(move,clock.ticks,clock.steps,queuedCadencePeriod);
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
-    const auto root=[](uint32_t energy) -> uint16_t {
-        if (!energy) return 0;
-        const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
-        return uint32_t(r)*r>energy ? uint16_t(r-1):r;
-    };
+    // The target-rate equality avoids a square root on steady cruise.
     const uint16_t nextRoot=end==clock.ticks?clock.peak:
-        end==target?queuedCadencePeriod:root(end);
-    uint16_t denom=uint16_t(clock.peak+nextRoot);
-    uint32_t restFloor=0;
-    if (!denom) {
-        const uint32_t half=drop/2;
-        denom=root(half<ceiling?half:ceiling);
-        if (!denom) return 0;
-        restFloor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
-    }
-    uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
-    if (delay<restFloor) delay=restFloor;
+        end==uint32_t(queuedCadencePeriod)*queuedCadencePeriod?queuedCadencePeriod:
+        queuedFloorRoot(end);
+    const uint16_t denom=uint16_t(clock.peak+nextRoot);
+    const uint32_t delay=denom?PreparedDirectProfile::ceilEnergyPeriod(denom):
+        queuedRestPeriod(move,scale);
+    if (!delay) return 0;
     clock.ticks=end;
     clock.peak=nextRoot;
     stepIntervalTicks=delay;
