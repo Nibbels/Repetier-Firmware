@@ -80,7 +80,7 @@ def audit_timer0_source(z,board):
         "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
         "ExtrusionOutput.h":{"EXTRUDER_TIMSK":1},
         "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
-        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":3,"TCNT0":2},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":2,"TCNT0":1},
         "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1},
     }
     prefix=board+"/build/sketch/"
@@ -106,7 +106,7 @@ def audit_timer0_source(z,board):
                  "PWM_TIMSK &= ~_BV(PWM_OCIE);","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
         assert h.count(stmt)==1,(board,stmt)
     assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
-    assert h.count("TIFR0 = _BV(OCF0A);")==2
+    assert h.count("TIFR0 = _BV(OCF0A);")==1
     return found
 
 def audit_direct_values(board,dump,decoded=None):
@@ -144,6 +144,8 @@ def audit_direct_values(board,dump,decoded=None):
     assert op(main+12,"ldi",("r19","0x07"))
     assert op(main+44,"ldi",("r24","0x01"))
     assert op(main+50,"ldi",("r25","0x03"))
+    start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
+    start_end=min(a for a in labels if a>start)
     kinds=Counter()
     for row in rows:
         pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
@@ -158,12 +160,23 @@ def audit_direct_values(board,dump,decoded=None):
             assert name=="main" and op(pc-2,"ldi",(reg,"0x03"));kinds["sameClock"]+=1
         elif kind=="TIMSK0":
             if name.startswith("ExtrusionOutput::startTimer("):
-                assert reg=="r22" and op(pc-2,"ori",("r22","0x02"))
+                assert op(pc-2,"ori",(reg,"0x02"))
+                # The wider chunk arithmetic consumes r22..r25. LTO saves
+                # the caller's unchanged TIMSK0 snapshot in r18 first.
+                assert reg=="r18" and op(start,"mov",("r18","r22"))
+                for a in sorted(ins):
+                    if not start<=a<start_end or a in (start,pc-2):continue
+                    opcode=ins[a][1]
+                    assert opcode not in ("call","rcall","icall","eicall","ijmp","eijmp","jmp")
+                    operands=args(a)
+                    assert not (operands[0] in ("r18","r19") and
+                        (operands[0]=="r18" or opcode=="movw") and
+                        opcode not in ("cp","cpc","cpi","sbrc","sbrs","push","st","sts","out")),(board,hex(a),ins[a])
                 kinds["armAdvance"]+=1
             else:
                 assert op(pc-6,"lds",(reg,"0x006e"))
                 if op(pc-2,"andi",(reg,"0xfd")):
-                    assert name in ("main","__vector_21","Printer::applyAdvanceSettings()")
+                    assert name in ("main","__vector_21","Extruder::applyCurrentSettings()","Extruder::selectExtruderById(unsigned char, bool)")
                     kinds["disarmAdvance"]+=1
                 elif op(pc-2,"ori",(reg,"0x04")):
                     assert name=="main";kinds["armPwm"]+=1
@@ -172,8 +185,7 @@ def audit_direct_values(board,dump,decoded=None):
                     kinds["disarmPwm"]+=1
         else:raise AssertionError((board,row))
     assert kinds==Counter(w1cCompareA=2,normalMode=2,sameClock=1,armAdvance=1,
-                          disarmAdvance=4,armPwm=1,disarmPwm=1),(board,kinds)
-    start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
+                          disarmAdvance=(3 if board in ("RF2000","RF2000v2") else 5),armPwm=1,disarmPwm=1),(board,kinds)
     sites=[]
     for pc,(_,opcode,arg) in ins.items():
         if opcode not in ("call","jmp","rcall","rjmp"):continue
