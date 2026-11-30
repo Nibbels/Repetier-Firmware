@@ -31,7 +31,27 @@ def main():
         assert base.count('bool advanceEnabled()const{return false;}')==1
         base=base.replace('bool advanceEnabled()const{return false;}',
             'bool advanceEnabled()const{return false;}bool nominalDebtLocked()const{return false;}')
-        base=base.replace('namespace HAL {','namespace HAL {\\nbool heaterLeaseFault(){return false;}',1)
+        # Model a real asynchronous lease expiry at an IRQ-open boundary.
+        # The production E transaction must recheck after closing it.
+        base=base.replace('namespace HAL {','''namespace HAL {
+bool leaseFault=false;
+unsigned leaseInjectAt=0, leaseVisits=0, leaseChecks=0;
+bool heaterLeaseFault(){++leaseChecks;return leaseFault;}''',1)
+        base=base.replace('void allowInterrupts(){interruptsEnabled=true;maybeStop();}',
+            'void allowInterrupts(){interruptsEnabled=true;if(leaseInjectAt && ++leaseVisits==leaseInjectAt)leaseFault=true;maybeStop();}',1)
+        base=base.replace('bool nominalDebtLocked()const{return false;}bool canAcceptBaseSteps(bool,uint8_t=2)const{assert(false);return false;}void addSteps(int){assert(false);}',
+            '''int debt=0;unsigned publications=0;
+            bool nominalDebtLocked()const{return debt!=0;}
+            bool canAcceptBaseSteps(bool,uint8_t=2)const{return debt==0;}
+            void addSteps(int step){assert(!interruptsEnabled && !HAL::leaseFault);debt+=step;++publications;}''',1)
+        base=base.replace('struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}}extrusionCompensation;',
+            '''struct {unsigned base=0,extra=0;bool addBaseStep(bool){++base;return true;}
+            void consumeExtraStep(bool){++extra;}}extrusionCompensation;''',1)
+        base=base.replace('void reset(uint8_t a,int32_t origin){','''void reset(uint8_t a,int32_t origin){
+ HAL::leaseFault=false;HAL::leaseInjectAt=HAL::leaseVisits=HAL::leaseChecks=0;
+ Printer::extrusionOutput.debt=0;Printer::extrusionOutput.publications=0;
+ Printer::extrusionCompensation.base=Printer::extrusionCompensation.extra=0;''',1)
+        base='#define CURRENT_SHARED_E_OWNER 1\n'+base
     # Adapt the archived fixture to current storage. Preserve the old
     # fixture itself in Git, not a mutable group variable in firmware.
     for old in ('volatile uint16_t StepExecutor::packingInterval_=5000;\n',

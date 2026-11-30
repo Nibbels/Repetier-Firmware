@@ -321,7 +321,41 @@ static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake,int
     PrintLine::queue.next=nullptr;candidateMotorReady=true;Printer::pause.running=true;
     Printer::digitCompensation.scale=0;
 }
+#ifdef CURRENT_SHARED_E_OWNER
+static void queueLeasePublicationTrial(unsigned inject,bool negative){
+    reset(X_AXIS,100);armed=false;
+    PrintLine m{};m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=8;
+    m.delta[X_AXIS]=m.delta[E_AXIS]=8;
+    m.setMoveOfAxis(X_AXIS);m.setMoveOfAxis(E_AXIS);
+    m.setPositiveDirectionForAxis(X_AXIS);
+    if(!negative)m.setPositiveDirectionForAxis(E_AXIS);
+    positive[X_AXIS]=true;
+    m.lookahead.accelerationPrim=228570;m.stepProfile.vMax=5000;
+    StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
+    StepExecutor::queuedPrimarySteps=8;
+    StepExecutor::stepErrors[FOR_QUEUE].start(8);
+    queueOccupied=true;Printer::digitCompensation.scale=0;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
+    HAL::leaseInjectAt=inject;HAL::leaseVisits=0;
+    {InterruptProtectedBlock lock;assert(StepExecutor::performMove<FOR_QUEUE>(&m));}
+    assert(HAL::leaseChecks>0);
+    assert(HAL::leaseFault==bool(inject));
+    auto& output=Printer::extrusionOutput;
+    assert(output.debt==(inject?0:negative?-2:2));
+    assert(output.publications==(inject?0U:2U));
+    assert(Printer::extrusionCompensation.base==(inject?0U:1U));
+    assert(Printer::extrusionCompensation.extra==(inject?0U:1U));
+    // No claim that this source fixture models terminal Timer1 arbitration:
+    // it specifically tests the atomic E admission after an IRQ-open window.
+    reset(X_AXIS,100);
+}
+#endif
 static void queueCandidateReplay(){
+#ifdef CURRENT_SHARED_E_OWNER
+    for(bool negative:{false,true})for(unsigned inject:{0U,1U,2U})
+        queueLeasePublicationTrial(inject,negative);
+    printf("Actual E publication: six normal/lease-expiry interleavings, no blocked E or ECMP publication PASS\n");
+#endif
     for(bool ready:{false,true})for(bool blocked:{false,true})
         for(uint16_t scale:{uint16_t(0),uint16_t(10240)})
             for(bool brake:{false,true})queueJoinTrial(ready,blocked,scale,brake);
