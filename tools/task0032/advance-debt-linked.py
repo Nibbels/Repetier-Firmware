@@ -235,7 +235,8 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         finalCooldownCycles=end-rises[-1],sampleToClearCycles=worst,
         directionSetupCycles=rises[0]-dir_at)
 
-def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
+def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
+                       gain=0,interval=36):
     """Two compare sources, actual linked code, nonnested dispatch.
 
     Both sources retain their absolute release times; T1 reads its
@@ -244,23 +245,44 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
     Neither nesting nor a complete competing-IRQ workload is claimed.
     """
     from collections import deque
-    c,move,errors,o=fixture(mod,el,img,negative,0,0,False,rate=rate,ratio=ratio,e_steps=e_steps)
+    assert not gain or (advance and not negative and 0<gain<=16384)
+    # A nonzero carry-in lead at the actual initial primary rate is
+    # already physically delivered. The signed debt is therefore zero.
+    initial_lead=(1000*gain)>>16
+    c,move,errors,o=fixture(mod,el,img,negative,-initial_lead,initial_lead,
+        False,rate=rate,ratio=ratio,e_steps=e_steps)
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
-    c.put(move+86,0,2) # compensated target is base+ECMP, no pressure lead
+    c.put(move+86,gain,2)
     c.symput(OUTPUT,int(advance),1,15)
-    c.symput(OUTPUT,36,4,5)
-    c.symput(OUTPUT,36,4,9)
-    c.symput(OUTPUT,0,1,13)
+    c.symput(OUTPUT,interval,4,5)
+    c.symput(OUTPUT,interval,4,9)
+    c.symput(OUTPUT,1 if initial_lead else 0,1,13)
     c.mem[0x6e]=5
     queue_count=img.addr("PrintLine::queue")+2236
     pin_level=int(not negative)
-    c.mem[0x22]=(c.mem[0x22]&~64)|((1-pin_level)<<6)
+    c.mem[0x22]=(c.mem[0x22]&~64)|((pin_level if initial_lead else 1-pin_level)<<6)
     now=0;t1_due=0;e_due=None
     completed=delivered=base_requested=0;max_debt=0;retries=0;services=0;retirement_waits=0;overlap=0
     t1_calls=0;e_calls=0;max_lag=0
     own1=own0=0
     x_edges=[];e_edges=[];pending_since=deque();last_fall=None
+    net_delivered=0;lead_variation=0;max_lead=initial_lead
+    max_lead_jump=0;cancelled=0;alignments=0
+    def publish(delta,timestamp):
+        nonlocal cancelled,max_debt
+        if not delta:return
+        polarity=1 if delta>0 else -1
+        for _ in range(abs(delta)):
+            if pending_since and pending_since[-1][0]!=polarity:
+                # A signed owner cancels opposite unserved demands.
+                # Cancel newest first to retain the conservative oldest age;
+                # no uniquely attributable physical pulse exists after cancellation.
+                pending_since.pop()
+                cancelled+=1
+            else:
+                pending_since.append((polarity,timestamp))
+            max_debt=max(max_debt,len(pending_since))
     original_read=c.read
     original_write=c.write
     # The per-entry interpreter remains unchanged for isolated tests.
@@ -290,6 +312,8 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
         number=17 if t1_due<=now else 21
         entry=now
         before_pending=c.symget(OUTPUT,2,0,signed=True)
+        before_lead=c.symget(OUTPUT,2,2,signed=True)
+        before_direction=c.symget(OUTPUT,1,13,signed=True)
         before_remaining=c.get(move+88,4,signed=True)
         before_count=c.get(queue_count)
         before_errors=[c.get(errors+4*a,4,signed=True) for a in range(4)]
@@ -312,7 +336,9 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
         assert c.sp==0x21ff and not c.return_stack
         now=entry+c.cy;services+=1
         after_pending=c.symget(OUTPUT,2,0,signed=True)
-        assert c.symget(OUTPUT,2,2,signed=True)==0
+        after_lead=c.symget(OUTPUT,2,2,signed=True)
+        assert 0<=after_lead<=16383
+        if not gain:assert after_lead==0
         # Reconstruct each actual Timer0 compare publication. A T1 entry
         # with an already armed E clock must preserve the previous due.
         writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
@@ -349,6 +375,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
             left=c.get(move+88,4,signed=True)
             count=before_remaining-left
             assert count in (0,1)
+            base_add=0
             if count:
                 assert before_count
                 next_base=((completed+1)*e_steps+99)//100
@@ -361,37 +388,69 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
                 assert len(xe)==1
                 x_edges+=xe
                 completed+=1
-                for _ in range(new_base*(1+ratio)):pending_since.append(xe[0])
-                assert after_pending-before_pending==sign*new_base*(1+ratio)
+                base_add=sign*new_base*(1+ratio)
+                # Retain the historical edge-referenced metric for gain=0.
+                # For nonzero gain use vector entry, which precedes both
+                # actual publications and conservatively overstates their age.
+                publish(base_add,entry if gain else xe[0])
             elif before_count and before_pending and not advance:
                 retries+=int(before_remaining>0)
                 retirement_waits+=int(before_remaining==0)
                 assert not any(name in ("X","Y","Z") for name,state,t in c.edges)
                 assert before_errors==[c.get(errors+4*a,4,signed=True) for a in range(4)]
                 assert after_pending==before_pending
+            if not c.get(queue_count):
+                expected_lead=0
+            elif count:
+                expected_lead=(gain*c.symget("StepExecutor::queuedRate",2))>>16
+            else:
+                expected_lead=before_lead
+            assert after_lead==expected_lead,(img.board,gain,completed,before_lead,after_lead,expected_lead)
+            lead_add=after_lead-before_lead
+            publish(lead_add,entry)
+            lead_variation+=abs(lead_add)
+            max_lead=max(max_lead,after_lead)
+            max_lead_jump=max(max_lead_jump,abs(lead_add))
+            assert after_pending-before_pending==base_add+lead_add
             if before_count and not c.get(queue_count) and not advance:
                 assert after_pending==0 and not pending_since
         else:
             e_calls+=1;own0+=c.cy
+            assert before_lead==after_lead
+            alignments+=int(before_direction!=c.symget(OUTPUT,1,13,signed=True))
             ep=[(state,entry+t) for name,state,t in c.edges if name=="E0"]
             assert not any(name in ("X","Y","Z","E1") for name,state,t in c.edges)
             assert [state for state,t in ep]==([1,0] if before_pending!=after_pending else [])
             if ep:
-                assert after_pending==before_pending-sign
-                assert pending_since and (c.mem[0x22]>>6)&1==pin_level
+                pulse_sign=1 if before_pending>0 else -1
+                assert after_pending==before_pending-pulse_sign
+                assert pending_since and (c.mem[0x22]>>6)&1==int(pulse_sign>0)
+                assert before_direction==pulse_sign
                 rise,fall=ep[0][1],ep[1][1]
-                if e_edges:assert rise-e_edges[-1]>=36*64
+                if e_edges:assert rise-e_edges[-1]>=interval*64
                 if last_fall is not None:assert rise-last_fall>=31
                 assert fall-rise>=31
-                max_lag=max(max_lag,rise-pending_since.popleft())
+                request_sign,stamp=pending_since.popleft()
+                assert request_sign==pulse_sign
+                max_lag=max(max_lag,rise-stamp)
                 e_edges.append(rise);last_fall=fall;delivered+=1
-        assert after_pending==sign*(base_requested*(1+ratio)-delivered)
+                net_delivered+=pulse_sign
+        assert after_pending==sign*base_requested*(1+ratio)+after_lead-initial_lead-net_delivered
         assert len(pending_since)==abs(after_pending)
+        if pending_since:assert pending_since[0][0]==(1 if after_pending>0 else -1)
         if not advance:assert len(pending_since)<=2
         max_debt=max(max_debt,len(pending_since))
-    assert completed==100 and base_requested==e_steps and delivered==e_steps*(1+ratio) and not pending_since
-    assert e_due is None and not c.get(queue_count)
-    assert now-e_edges[-1]>=36*64
+    assert completed==100 and base_requested==e_steps
+    assert after_lead==0 and e_due is None and not c.get(queue_count)
+    held=bool(pending_since)
+    if held:
+        # The existing Advance mismatch singleton is intentionally not
+        # armed until another request or a drain. Do not silently call it
+        # delivered, or claim a finite tracking-lag bound for it.
+        assert gain and advance and abs(after_pending)==1
+        assert c.symget(OUTPUT,1,13,signed=True)!=(1 if after_pending>0 else -1)
+    if not gain:assert delivered==e_steps*(1+ratio) and not held
+    if e_edges:assert now-e_edges[-1]>=interval*64
     gaps=[b-a for a,b in zip(x_edges,x_edges[1:])]
     return dict(negative=negative,advance=advance,nominalPrimaryRate=rate,
         ecmpRatio=ratio,lateCycles=late,nominalESteps=e_steps,completedSlots=completed,physicalEPulses=delivered,
@@ -400,7 +459,14 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
         nominalDebtRetries=retries,retirementWaits=retirement_waits,
         minimumXGapCycles=min(gaps),maximumXGapCycles=max(gaps),
         timer1Invocations=t1_calls,timer0Invocations=e_calls,own1=own1,own0=own0,
-        elapsedCycles=now,releaseProof=False)
+        elapsedCycles=now,gainQ16=gain,calibratedIntervalTicks=interval,
+        initialDeliveredLead=initial_lead,maximumLead=max_lead,
+        absoluteLeadVariation=lead_variation,maximumLeadPublication=max_lead_jump,
+        cancelledOppositePairs=cancelled,netPhysicalE=net_delivered,
+        directionAlignments=alignments,heldMismatchSingleton=held,
+        oldestUndeliveredAgeAtEnd=(now-pending_since[0][1] if held else 0),
+        lagReference=("vectorEntryUpper" if gain else "primaryRisingEdge"),
+        releaseProof=False)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -433,8 +499,19 @@ def main():
                              (False,10000,1,0),(False,5000,1,17000),
                              (True,10000,1,0),(True,10000,1,17000),
                              (False,5000,1,0,23),(False,5000,1,17000,23))]
+            # Factory 32-microstep E calibration at 25mm/s: v2 256
+            # steps/mm -> 40 ticks; the other boards 280 -> 36 ticks.
+            interval=40 if board=="RF2000v2" else 36
+            lead_joint=[joint_serial_trial(mod,el,img,False,True,rate,ratio,late,steps,gain,interval)
+                for rate,ratio,late,steps,gain in (
+                    (1000,0,0,100,1310),
+                    (5000,0,0,100,1310),
+                    (5000,1,0,100,1310),
+                    (5000,1,0,23,301),
+                    (5000,1,17000,23,301),
+                    (5000,1,0,100,16384))]
             result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
-                jointSerialCases=joint)
+                jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint)
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 
