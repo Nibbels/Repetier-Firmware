@@ -87,8 +87,18 @@ def audit_timer0_source(z,board):
     found={}
     for path in z.namelist():
         if path.startswith(prefix) and path.endswith((".h",".cpp",".ino")):
-            hits=Counter(token.findall(z.read(path).decode()))
-            if hits:found[path[len(prefix):]]=dict(hits)
+            source=z.read(path).decode()
+            relative=path[len(prefix):]
+            if relative=="PhysicalEClock.h":
+                # This pure arithmetic header describes the caller's sample,
+                # but must not acquire an MMIO owner. Recognize exactly the
+                # documented comment, not arbitrary TCNT0 tokens or a file
+                # exemption. Any additional token still fails the inventory.
+                comment="// Precondition remaining > 0. Sample TCNT0 AFTER the previous rising"
+                assert source.splitlines().count(comment)==1,(board,relative)
+                source=source.replace(comment,"// Documented caller sample (not a register access).",1)
+            hits=Counter(token.findall(source))
+            if hits:found[relative]=dict(hits)
     assert found==expected,(board,found)
     h=z.read(prefix+"HAL.cpp").decode()
     for stmt in ("EXTRUDER_TCCR = 0;","TCCR0B = _BV(CS01) | _BV(CS00);",
