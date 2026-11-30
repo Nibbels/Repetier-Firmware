@@ -282,6 +282,9 @@ void Commands::adjustFanMode(uint8_t output_mode) {
 }
 
 void Commands::emergencyStop() {
+    // Timer1 can now latch a terminal motion fault asynchronously. The
+    // guard and reset admission must be a single interrupt transaction.
+    InterruptProtectedBlock lock;
     if(Printer::printJob.emergencyLocked())return;
     HAL::resetHardware(); //RF2000 / RF1000!
 } // emergencyStop
