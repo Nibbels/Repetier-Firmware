@@ -3605,7 +3605,21 @@ void fastRootComposition() {
     uint32_t state=0x32003998;
     const auto next=[&]() { state^=state<<13;state^=state>>17;state^=state<<5;return state; };
     unsigned paired=0, changed=0, directChecked=0, joins=0, movingJoins=0, rejected=0;
-    double maxDistanceError=0,maxRateError=0,maxJunctionDelta=0;
+    double maxDistanceError=0,maxRateError=0,maxJunctionDelta=0,maxFullSpeedError=0,maxTimeError=0;
+    unsigned increases=0, increasesDepth3=0, directIncreases=0;
+    uint16_t worstOld=0,worstNew=0;
+    uint8_t worstDepth=0;
+    bool worstDirect=false;
+    const auto rateDelta=[&](uint16_t oldRate,uint16_t newRate,uint8_t depth,bool direct) {
+        const double error=std::abs(double(newRate)/oldRate-1);
+        if(error>maxRateError) {
+            maxRateError=error;worstOld=oldRate;worstNew=newRate;worstDepth=depth;worstDirect=direct;
+        }
+        if(newRate>oldRate) {
+            if(direct)++directIncreases;
+            else {++increases;if(depth>=3)++increasesDepth3;}
+        }
+    };
     const auto geometry=[&](PrintLine& m,const int32_t steps[4],float d[4],bool fast) {
         m=PrintLine{};
         for(uint8_t a=0;a<4;++a) {
@@ -3661,7 +3675,9 @@ void fastRootComposition() {
         }
         ++paired;
         if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
-        maxRateError=std::max(maxRateError,std::abs(double(alt.stepProfile.vMax)/ref.stepProfile.vMax-1));
+        rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false);
+        maxFullSpeedError=std::max(maxFullSpeedError,std::abs(double(alt.fullSpeed)/ref.fullSpeed-1));
+        maxTimeError=std::max(maxTimeError,std::abs(double(alt.timeInTicks)/ref.timeInTicks-1));
         // Real two-slot lookahead, in both metric variants.
         uint16_t end[2]={}, start[2]={};
         for(bool fast:{false,true}) {
@@ -3717,7 +3733,7 @@ void fastRootComposition() {
             const bool b=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
             if(a&&b) {
                 assert(acceleration==m.lookahead.accelerationPrim);
-                maxRateError=std::max(maxRateError,std::abs(double(m.stepProfile.vMax)/v-1));
+                rateDelta(v,m.stepProfile.vMax,depth,true);
                 ++directChecked;
             }
         }
@@ -3725,6 +3741,74 @@ void fastRootComposition() {
     assert(paired>19000 && joins>38000 && movingJoins>1000 && directChecked>2300);
     std::printf("FastRoot98 composition: %u paired, %u changed rates, %u direct, %u joins (%u moving), %u rejected; max relative distance %.9g, rate %.9g, junction step/s delta %.0f\n",
                 paired,changed,directChecked,joins,movingJoins,rejected,maxDistanceError,maxRateError,maxJunctionDelta);
+    std::printf("FastRoot98 quantization witness: %u->%u steps/s depth=%u direct=%u; increases queue=%u (depth>=3 %u), direct=%u; fullSpeed error %.9g time error %.9g\n",
+                unsigned(worstOld),unsigned(worstNew),unsigned(worstDepth),unsigned(worstDirect),
+                increases,increasesDepth3,directIncreases,maxFullSpeedError,maxTimeError);
+    // The historical low-depth pacing term has negative slope at depth
+    // 0/1. This raw upper-root experiment must report increases rather
+    // than falsely equating a larger metric with a slower admitted rate.
+    assert(increasesDepth3==0);
+    // Continuous curved sequences. Hold actual mutable tail behind the
+    // reserved prefix and retire only already published slots. Independent
+    // signed geometry sums and energy/junction constraints, not just
+    // aggregate path length or isolated random pairs.
+    unsigned curvedSegments=0, curvedJoins=0;
+    double curveTimeError=0;
+    for(double radius:{1.35,10.0,100.0})for(double chord:{0.02,0.2,0.6}) {
+        int32_t initial[4]={int32_t(std::lround(radius*Printer::stepsPerMm(X_AXIS))),0,0,0};
+        double times[2]={};
+        for(bool fast:{false,true}) {
+            MoveQueue q;
+            int32_t previous[4];std::copy(initial,initial+4,previous);
+            int64_t total[4]={};
+            for(unsigned n=1;n<=300;++n) {
+                const double angle=n*chord/radius;
+                int32_t target[4]={
+                    int32_t(std::lround(radius*std::cos(angle)*Printer::stepsPerMm(X_AXIS))),
+                    int32_t(std::lround(radius*std::sin(angle)*Printer::stepsPerMm(Y_AXIS))),
+                    0,int32_t(std::lround(n*chord*.05*Printer::stepsPerMm(E_AXIS)))};
+                int32_t delta[4];bool nonzero=false;
+                for(unsigned a=0;a<4;++a){delta[a]=target[a]-previous[a];nonzero|=delta[a]!=0;}
+                if(!nonzero)continue;
+                if(q.count()==MoveQueue::capacity-1) {
+                    if(!q.active())q.activateFront()->fixStartAndEndSpeed();
+                    q.retireFront();HAL::allowInterrupts();
+                }
+                if(q.count()&&!q.active())q.activateFront()->fixStartAndEndSpeed();
+                auto& m=q.writeSlot();float d[4];
+                geometry(m,delta,d,fast);
+                assert(MotionPlanner::prepareMove(m,d,100.0f,q));
+                MotionPlanner::updateLookahead(q);check(m);
+                for(unsigned a=0;a<4;++a) {
+                    assert(m.delta[a]==uint32_t(std::abs(delta[a])));
+                    total[a]+=m.isMoveOfAxis(a)?(m.isPositiveMoveOfAxis(a)?int64_t(m.delta[a]):-int64_t(m.delta[a])):0;
+                    previous[a]=target[a];
+                }
+                times[fast]+=m.timeInTicks;
+                if(q.count()>=3) {
+                    uint8_t i=q.writeIndex();MoveQueue::previousIndex(i);
+                    const auto& prior=q.slot(i);check(prior);
+                    double jump[4];
+                    for(unsigned a=0;a<4;++a) {
+                        const double sign0=prior.isPositiveMoveOfAxis(a)?1:-1;
+                        const double sign1=m.isPositiveMoveOfAxis(a)?1:-1;
+                        jump[a]=Printer::mmPerStep(a)*std::abs(sign0*prior.delta[a]*prior.stepProfile.vEnd/prior.stepsRemaining-
+                                    sign1*m.delta[a]*m.stepProfile.vStart/m.stepsRemaining);
+                    }
+                    assert(jump[X_AXIS]+jump[Y_AXIS]<=Printer::xyJerkLimit()+1e-5);
+                    assert(jump[Z_AXIS]<=Printer::zJerkLimit()+1e-5);
+                    assert(jump[E_AXIS]<=Extruder::current->maxEJerk+1e-5);
+                    if(prior.stepProfile.vEnd && m.stepProfile.vStart)++curvedJoins;
+                }
+                q.publish(true);++curvedSegments;
+            }
+            for(unsigned a=0;a<4;++a)assert(total[a]==int64_t(previous[a])-initial[a]);
+        }
+        curveTimeError=std::max(curveTimeError,std::abs(times[1]/times[0]-1));
+    }
+    assert(curvedSegments>5000 && curvedJoins>1000);
+    std::printf("FastRoot98 curves: %u segments, %u moving joins, exact signed planned sums; max nominal time delta %.9g\n",
+                curvedSegments,curvedJoins,curveTimeError);
 }
 
 void plannerAccelerationLimits() {
