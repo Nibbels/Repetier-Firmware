@@ -95,6 +95,9 @@ def checked_layout(elf):
         if QUEUE_ENERGY:
             sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
+            # The multi-segment replay seeds the actual ring layout.
+            sl.LAYOUT["MoveQueue"]=(2381,{"slots_":0,"active_":2376,
+                "readIndex_":2378,"writeIndex_":2379,"count_":2380})
         layout=copy.deepcopy(original_layout(elf))
     finally:
         sl.LAYOUT=saved
@@ -422,6 +425,139 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
                 paused=pause,calls=len(rows),waits=waits,restarts=restarts,maxCycles=max_cycles,
                 maxMask=max_mask,stack=stack,minimumArmedSlack=shortest_slack,trace=rows)
 
+def measure_queue_join(mod,img,mode):
+    """Two published AVR queue slots; actual vector execution and GPIO.
+
+    Isolated CTC service only; the foreground pair planner and asynchronous
+    interrupt admission have their separate exact-image/host proofs.
+    """
+    assert mode in ("nominal","reduced","pause","blocked","starved")
+    first=(24,23,0,0);second=(12,24,0,0)
+    maximum=5000;accel=100000;drop=2*accel
+    # Common physical speed for equal X/Y step calibration, with the
+    # nominal right endpoint rounded down in its own primary coordinate.
+    nominal_exit=1800
+    nominal_entry=int(nominal_exit*math.hypot(*first[:2])/math.hypot(*second[:2]))
+    assert nominal_entry**2<=max(second)*drop
+    kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=False,ratio=0,zcor=0)
+    c,_,a,_,o=mod.setup(img,delta=first,remaining=max(first),**kw)
+    d,_,seed,_,_=mod.setup(img,delta=second,remaining=max(second),**kw)
+    assert COMPACT and o==-4 and img.sizes["PrintLine::queue"]==2381
+    assert a==img.addr("PrintLine::queue")
+    b=a+99
+    c.mem[b:b+99]=d.mem[seed:seed+99]
+    for addr,start,end in ((a,0,nominal_exit),(b,nominal_entry,0)):
+        c.put(addr+68,accel,4)
+        c.put(addr+86,start,2);c.put(addr+88,end,2)
+    if mode=="blocked":c.put(b+1,c.get(b+1)|128)
+    q=a+24*99
+    c.put(q,0,2);c.put(q+2,0)
+    count=1 if mode=="starved" else 2
+    c.put(q+3,count);c.put(q+4,count)
+    c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+    c.symput("StepExecutor::directionOwner",0)
+    c.symput("StepExecutor::queuedRate",0,2)
+    c.symput("Printer::pause",0,1,0)
+    c.symput("stepperWait",0,4)
+    clock=img.addr("StepExecutor::stepClocks")+11
+    scale=20480 if mode=="reduced" else 0
+    c.symput("Printer::digitCompensation",scale,2,22)
+    reserved=mode not in ("blocked","starved")
+    exit_energy=nominal_exit**2 if reserved else 0
+    epoch=0;armed=0;ticks=0;previous=None;paused=False;resumed=False
+    joined=False;total={axis:0 for axis in "XYZ"};rows=[]
+    def expect(before,left,exit_limit,braking):
+        target=0 if braking else (maximum*1024//(scale or 1024))**2
+        lower=max(0,before-drop)
+        upper=min(maximum**2,before+drop,exit_limit+drop*(left-1))
+        assert lower<=upper
+        end=max(lower,min(upper,target))
+        denom=math.isqrt(before)+math.isqrt(end)
+        if denom:
+            period=(32000000+denom-1)//denom
+        else:
+            peak=math.isqrt(min(maximum**2,accel))
+            den=maximum*1024
+            period=max((32000000+peak-1)//peak,
+                       (32000000*(scale or 1024)+den-1)//den)
+        return end,period
+    for _ in range(1500):
+        active=c.get(q,2);old=active or a
+        left=c.get(old+94,4)
+        wait=c.symget("stepperWait",4)
+        old_phase=c.get(clock+10)
+        if mode=="pause" and not paused and active==a and left==1 and not wait:
+            c.symput("Printer::pause",6,1,0);paused=True
+        if paused and not resumed and active==b and old_phase==2:
+            c.symput("Printer::pause",0,1,0);resumed=True
+        braking=paused and not resumed
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.cy=5;c.timer_live=True;c.sreg=0;c.mem[0x6f]=2
+        c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        c.run(17*4)
+        assert c.sp==0x21ff and not c.return_stack
+        now=c.get(q,2);remain=c.get(old+94,4)
+        rises={axis:[epoch+t for p,v,t in c.edges if p==axis and v] for axis in "XYZ"}
+        for axis in "XYZ":
+            states=[v for p,v,t in c.edges if p==axis]
+            assert states==[1,0]*len(rises[axis])
+            total[axis]+=len(rises[axis])
+        kind="wait"
+        if not active or old_phase==2:
+            assert now==old and left==remain and not any(rises.values())
+            assert c.symget("StepExecutor::queuedRate",2)==0
+            limit=exit_energy if old==a else 0
+            armed,ticks=expect(0,left,limit,False)
+            previous=None;kind="start"
+        elif wait:
+            assert now==old and remain==left and not any(rises.values())
+        else:
+            primary="X" if old==a else "Y"
+            assert remain==left-1 and len(rises[primary])==1
+            if previous is not None:
+                assert rises[primary][0]-previous>=ticks,(img.board,mode,"primary gap",rises[primary][0]-previous,ticks)
+            previous=rises[primary][0]
+            actual=math.isqrt(armed)
+            kind="slot"
+            if remain:
+                assert now==old and c.symget("StepExecutor::queuedRate",2)==actual
+                if braking and not actual:
+                    assert c.get(clock+10)==2;kind="stationary"
+                else:
+                    armed,ticks=expect(armed,remain,exit_energy if old==a else 0,braking)
+            elif old==a and reserved:
+                assert now==b and c.get(q+2)==1 and c.get(q+4)==1
+                entry=nominal_entry*actual//nominal_exit
+                assert entry>0 and c.symget("StepExecutor::queuedRate",2)==entry
+                assert c.get(b+94,4)==max(second)
+                assert c.symget("StepExecutor::queuedPrimarySteps",4)==max(second)
+                armed,ticks=expect(entry**2,max(second),0,braking)
+                joined=True;kind="join"
+            else:
+                assert not now and c.symget("StepExecutor::queuedRate",2)==0
+                kind="retire"
+        if kind not in ("retire","stationary"):
+            assert c.get(clock,4)==armed and c.get(clock+8,2)==math.isqrt(armed)
+            assert c.symget("StepExecutor::stepIntervalTicks",4)==ticks
+            assert c.symget("StepExecutor::queuedExitEnergy",4)==(exit_energy if now==a else 0)
+        period=c.get(0x88,2)+1
+        assert c.cy<period or kind=="retire",(img.board,mode,kind,c.cy,period)
+        rows.append(dict(kind=kind,slot="a" if old==a else "b",remaining=remain,
+                         ownCycles=c.cy,top=period-1,wait=c.symget("stepperWait",4),
+                         rate=c.symget("StepExecutor::queuedRate",2)))
+        epoch+=period
+        if kind=="retire":break
+    assert joined==reserved and rows[-1]["kind"]=="retire"
+    assert total["X"]==first[0]+(second[0] if reserved else 0)
+    assert total["Y"]==first[1]+(second[1] if reserved else 0)
+    assert total["Z"]==0
+    for axis,i in (("X",0),("Y",1)):
+        assert c.symget("Printer::xyMotion",4,4*i,signed=True)==1000+total[axis]
+        assert c.symget("Printer::xyMotion",4,8+4*i,signed=True)==1000+total[axis]
+    if mode=="pause":assert paused and resumed
+    return dict(mode=mode,joined=joined,calls=len(rows),nominalExit=nominal_exit,
+                nominalEntry=nominal_entry,maxCycles=max(r["ownCycles"] for r in rows),trace=rows)
+
 def vector_prefix(evidence, board):
     # This is a lower bound, not a sampled shortest pulse path. The
     # unconditional contiguous prologue executes before any STEP GPIO.
@@ -487,6 +623,13 @@ def main():
                         ((17,7,0,0),1000,100000,0,False),
                         ((32,11,0,0),4000,228570,0,False))]
                 result["boards"][board]["queueEnergy"]=queue_rows
+                if "StepExecutor::queuedExitEnergy" in img.sizes:
+                    joins=[measure_queue_join(mod,img,mode) for mode in
+                           ("nominal","reduced","pause","blocked","starved")]
+                    result["boards"][board]["queueJoins"]=joins
+                    print(board,"continuous queue replay",len(joins),"cases",
+                          sum(j["calls"] for j in joins),"vectors",
+                          "max sampled cycles",max(j["maxCycles"] for j in joins),flush=True)
                 print(board,"queue-energy full vectors",sum(r["calls"] for r in queue_rows),
                     "max sampled cycles",max(r["maxCycles"] for r in queue_rows),
                     "waits",sum(r["waits"] for r in queue_rows),"restarts",sum(r["restarts"] for r in queue_rows),flush=True)
