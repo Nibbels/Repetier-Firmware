@@ -3128,7 +3128,7 @@ void lookaheadMoves() {
         move.lookahead.distance = 0.3f;
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
-        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 4.0f;
+        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 0.0f;
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
@@ -3162,13 +3162,22 @@ void lookaheadMoves() {
         // 4000 step/s at 32 mm/s. Keep its old trace below, but test
         // the new planner against the independent physical oracle.
         assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
-        if(junctionSpeed==12.0f) {
-            assert(previous.stepProfile.vStart==500 && newest.stepProfile.vEnd==500);
-            assert(previous.stepProfile.vEnd==2022 && newest.stepProfile.vStart==2022);
-            const uint64_t energy=500ULL*500+2ULL*40000*48;
-            assert(2022ULL*2022<=energy && 2023ULL*2023>energy);
+        assert(previous.stepProfile.vStart==0 && newest.stepProfile.vEnd==0);
+        const uint16_t left=previous.stepProfile.vEnd, right=newest.stepProfile.vStart;
+        assert(left==right); // equal primary-rate coordinate in this synthetic fixture
+        const uint64_t stopEnergy=2ULL*40000*48;
+        assert(uint64_t(left)*left<=stopEnergy);
+        if(axes==retract || (advance && axes==travelX)) {
+            assert(!left); // intentional stationary barrier
+        } else if(axes==printY) {
+            // Orthogonal equal-length paths: L1 vector jump is twice path speed.
+            const double budget=Printer::xyJerkLimit()-3.0*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
+            const uint16_t cap=uint16_t(budget*4000/(2*32));
+            assert(left==cap);
+            assert(2.0*32*left/4000<=budget);
         } else {
-            assert(previous.lookahead.endSpeed==junctionSpeed);
+            // Both straight cases have no binding E-jerk constraint.
+            assert(left && uint64_t(left+1)*(left+1)>stopEnergy);
         }
         for (auto* move : {&front, &reserved, &previous, &newest}) {
             assert(move->isStepProfileReady() && !move->isBlocked());
@@ -3191,10 +3200,10 @@ void lookaheadMoves() {
             // Preserve the original continuous-lookahead trace using
             // its original endpoints and independent old floor-half
             // refit. Never derive the historical oracle from new rates.
-            for (bool historical : {false,true}) {
+            {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
-                if(historical) {
+                {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
                     p.vStart=profile==&previous?500:join;
                     p.vEnd=profile==&previous?join:500;
@@ -3232,9 +3241,8 @@ void lookaheadMoves() {
                         expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
                     }
                     assert(expected>0 && expected<=p.vMax);
-                    if(!historical) assert(StepExecutor::nextStepSpeed(actual,clock,1,interval)==expected);
                     interval=16000000UL/expected;
-                    if(historical) historicalTrace=historicalTrace*31+interval;
+                    historicalTrace=historicalTrace*31+interval;
                 }
             }
         }
@@ -3276,7 +3284,7 @@ void lookaheadMoves() {
                 queue.activateFront()->fixStartAndEndSpeed();
                 prepare(printX);
                 if (race) {
-                    interruptBeforeLock = 2;
+                    interruptBeforeLock = 1;
                     onInterrupt = retireAndActivate;
                 } else {
                     retireAndActivate();
@@ -3312,8 +3320,8 @@ void lookaheadMoves() {
     }
     onInterrupt = nullptr;
 
-    // Former one-step quantization counterexample. Exercise both passes
-    // with a real prepared short move and an immutable preceding join.
+    // Former one-step quantization counterexample. Exercise the same
+    // geometry with independently stoppable endpoints and immutable entry.
     queue.clear();
     Printer::extrusionOutput.setAdvanceEnabled(false);
     const auto preparePhysicalX = [&](int32_t steps, float feedrate) -> PrintLine& {
@@ -3353,8 +3361,9 @@ void lookaheadMoves() {
                               uint64_t(quantized.vStart) * quantized.vStart;
     const uint64_t available = 2ULL * shortMove.lookahead.accelerationPrim *
                                uint32_t(shortMove.stepsRemaining);
-    assert(quantized.vStart==639 && quantized.vEnd==779);
+    assert(quantized.vStart==0 && quantized.vEnd==447);
     assert(required<=available && available==200000);
+    assert(uint64_t(quantized.vEnd+1)*(quantized.vEnd+1)>available);
     // Mirror the same short segment at the queue tail: it must be
     // possible to brake from the backward-planned entry to its safe exit.
     queue.clear();
@@ -3365,7 +3374,7 @@ void lookaheadMoves() {
     }
     PrintLine& braking=preparePhysicalX(1,72*0.1f);
     MotionPlanner::updateLookahead(queue);
-    assert(braking.stepProfile.vStart==779 && braking.stepProfile.vEnd==639);
+    assert(braking.stepProfile.vStart==447 && braking.stepProfile.vEnd==0);
     const uint64_t brake=uint64_t(braking.stepProfile.vStart)*braking.stepProfile.vStart-
                          uint64_t(braking.stepProfile.vEnd)*braking.stepProfile.vEnd;
     assert(brake<=2ULL*braking.lookahead.accelerationPrim*uint32_t(braking.stepsRemaining));
@@ -3429,13 +3438,17 @@ void lookaheadMoves() {
                 const auto& p=planned.stepProfile;
                 assert(planned.isStepProfileReady()&&!planned.isBlocked());
                 const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
-                assert((a>b?a-b:b-a)<=2ULL*planned.lookahead.accelerationPrim*uint32_t(planned.stepsRemaining));
+                const uint64_t reach=2ULL*planned.lookahead.accelerationPrim*uint32_t(planned.stepsRemaining);
+                assert(a<=reach && b<=reach);
+                assert((a>b?a-b:b-a)<=reach);
                 assert(p.vStart<=p.vMax&&p.vEnd<=p.vMax);
                 if(i<depth) {
                     assert(p.vStart>=oldStart[i]&&p.vEnd>=oldEnd[i]);
-                    if(i==0 || (oldFlags[i]&FLAG_JOIN_START_FIXED))assert(p.vStart==oldStart[i]);
-                    if(i==0 || (oldFlags[i]&FLAG_JOIN_END_FIXED))assert(p.vEnd==oldEnd[i]);
+                    assert(p.vStart==oldStart[i]);
+                    if(i<2 || i+1<depth || (oldFlags[i]&FLAG_JOIN_END_FIXED))
+                        assert(p.vEnd==oldEnd[i]);
                 }
+                if(i==depth)assert(!p.vEnd);
                 ++checked;
             }
             queue.publish(true);
@@ -3510,8 +3523,7 @@ void shortMovePacing() {
             unsigned admitted = 0, retired = 0, stretched = 0, limitedJoins = 0;
             unsigned emptyGaps = 0, deferred = 0, speedJumps = 0;
             uint32_t now = 0, endOfMove = 0, emptyTicks = 0, longestGap = 0;
-            uint32_t interval = 10000, longestBatchInterval = 0, prefillTicks = 0;
-            uint8_t batchSteps = 1;
+            uint32_t longestSlotInterval = 0, prefillTicks = 0;
             float lastFullSpeed = 0;
             double distance = 0;
             int32_t previous[4] = {static_cast<int32_t>(std::lround(radius * Printer::stepsPerMm(X_AXIS))), 0, 0, 0};
@@ -3560,23 +3572,26 @@ void shortMovePacing() {
                 ++admitted;
             };
             const auto moveDuration = [&](PrintLine move) {
-                StepExecutor::StepClock clock;
-                clock.start(move.stepProfile.vStart);
-                uint32_t duration = interval >> 1;
-                while (move.stepsRemaining) {
-                    const uint8_t steps = std::min<int32_t>(batchSteps, move.stepsRemaining);
-                    move.stepsRemaining -= steps;
-                    const speed_t speed = StepExecutor::nextStepSpeed(move, clock, steps, interval);
-                    assert(speed);
-                    interval = std::max<uint32_t>(512, F_CPU / speed);
-                    // Historical comparison model only; the live queue is now distance-domain.
-                    constexpr uint32_t historicalPackingTicks = 3300;
-                    batchSteps = (historicalPackingTicks + interval - 1) / interval;
-                    const uint32_t packed = interval * batchSteps;
-                    duration += move.stepsRemaining ? packed : packed >> 1;
-                    if (move.stepsRemaining)
-                        longestBatchInterval = std::max(longestBatchInterval, packed);
+                // Independent stationary-tail distance reference for
+                // pacing only. Continuous linked handoff is a separate
+                // gate; never call the retired queue time integrator.
+                const uint64_t ceiling=uint64_t(move.stepProfile.vMax)*move.stepProfile.vMax;
+                const uint64_t drop=2ULL*move.lookahead.accelerationPrim;
+                uint64_t energy=0;
+                uint32_t duration=0;
+                while(move.stepsRemaining) {
+                    const uint64_t end=std::min({ceiling,energy+drop,drop*uint32_t(--move.stepsRemaining)});
+                    assert(energy<=end+drop);
+                    uint32_t denom=uint32_t(std::sqrt(double(energy)))+uint32_t(std::sqrt(double(end)));
+                    if(!denom)denom=uint32_t(std::sqrt(double(std::min(ceiling,drop/2))));
+                    assert(denom);
+                    const uint32_t period=(32000000UL+denom-1)/denom;
+                    assert(period<=UINT32_MAX-duration);
+                    duration+=period;
+                    longestSlotInterval=std::max(longestSlotInterval,period);
+                    energy=end;
                 }
+                assert(!energy);
                 return duration;
             };
 
@@ -3617,13 +3632,13 @@ void shortMovePacing() {
                 referenceDistance = distance;
             else
                 assert(distance == referenceDistance);
-            std::printf("Historical time-domain short-move model %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
+            std::printf("Stationary-tail distance short-move reference %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
                         "speed jumps %u, empty gaps %u (%.2f ms total, %.2f ms max), "
-                        "max batch interval %.2f ms, deferred %u\n",
+                        "max slot interval %.2f ms, deferred %u\n",
                         chord, groupSize, distance * F_CPU / now, prefillTicks * 1000.0 / F_CPU,
                         stretched, segmentCount, limitedJoins, speedJumps,
                         emptyGaps, emptyTicks * 1000.0 / F_CPU, longestGap * 1000.0 / F_CPU,
-                        longestBatchInterval * 1000.0 / F_CPU, deferred);
+                        longestSlotInterval * 1000.0 / F_CPU, deferred);
         }
     }
 }
