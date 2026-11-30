@@ -64,6 +64,9 @@ void Extruder::initExtruder() {
 } // initExtruder
 
 bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
+    // Keep panel actions excluded through the XY-offset move as well as
+    // the initial E drain. A nested tool switch must not undo the handoff.
+    UIDisplay::ScopedActionExclusion exclusion(uid);
     const auto pauseWait = waitThroughPause ? Commands::PauseWait::Resume : Commands::PauseWait::Cancel;
     if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, pauseWait))
         return false;

@@ -593,6 +593,10 @@ struct UIDisplay {
     int activeButton() const { return lastButtonAction; }
     int lastButtonAction = 0, menuLevel = 1, menuPos[1] = {};
     int flags = 0, jogButtonAction = 0;
+    // Panel owner model; production's scope is also exercised by UI tests.
+    struct ScopedActionExclusion {
+        explicit ScopedActionExclusion(UIDisplay&) {}
+    };
     int16_t nextKey = 0;
     millis_t lastButtonStart = 0;
     void exitmenu() {}
