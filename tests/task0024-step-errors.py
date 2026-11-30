@@ -30,11 +30,14 @@ assert "errors.account(Y_AXIS, queuedPrimarySteps)" not in executor
 assert "errors.account(Z_AXIS, queuedPrimarySteps)" not in executor
 # Initialize exactly once before first arming. Re-arming a suspended
 # queue must not reset its completed Bresenham prefix.
-init = executor.index("stepErrors[FOR_QUEUE].start(queuedPrimarySteps);")
-first = executor.index("return startQueuedEnergy(*move);", init)
+init = executor.index("void StepExecutor::initializeQueuedPath(")
+assert "stepErrors[FOR_QUEUE].start(queuedPrimarySteps);" in executor[init:executor.index("uint32_t StepExecutor::finishQueuedSegment", init)]
+first = executor.index("initializeQueuedPath(*move);")
 resume = executor.index("if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued)", first)
-assert init < first < resume < executor.index("return startQueuedEnergy(*move);", resume)
+assert first < executor.index("return startQueuedEnergy(*move);", first) < resume
 assert "stepErrors" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
+assert "initializeQueuedPath" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
+assert executor.count("initializeQueuedPath(*next);") == 1
 arm = executor[executor.index("uint32_t StepExecutor::startQueuedEnergy("):executor.index("// Share the actual elapsed-time")]
 assert "stepErrors" not in arm
 init = executor.index("stepErrors[FOR_DIRECT].start(directPrimarySteps);")

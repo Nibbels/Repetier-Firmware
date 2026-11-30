@@ -31,6 +31,7 @@ StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
+uint32_t StepExecutor::queuedExitEnergy = 0;
 uint16_t StepExecutor::queuedCadencePeriod = 0;
 uint16_t StepExecutor::queuedCadenceScale = 0;
 
@@ -262,18 +263,7 @@ long StepExecutor::performQueueMove() {
             queue.releaseFront(); // still not executing; lookahead may replan
             return 2000;
         }
-        adjustDirections(*move);
-        directionOwner = DirectionOwner::Queued;
-        move->fixStartAndEndSpeed();
-
-        queuedPrimarySteps = move->delta[move->primaryAxis];
-        stepErrors[FOR_QUEUE].start(queuedPrimarySteps);
-        stepClocks[FOR_QUEUE].start(move->stepProfile.vStart);
-        nominalFeedrate_ = move->fullSpeed;
-
-        // There is no alternate queue executor. First qualification
-        // uses stationary segment boundaries; continuous joins and the
-        // sustainable admission cap are separate mandatory release gates.
+        initializeQueuedPath(*move);
         return startQueuedEnergy(*move);
     }
 
@@ -521,22 +511,49 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 // unqualified mechanical join policy. Selection remains disabled in
 // MotionPlanner. All arithmetic and real STEP emission use the same
 // executor/guard/Advance owners as the legacy path.
+static bool queuedBrakeRequested() {
+    return PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
+}
+
+uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
+    const uint16_t exit=move.stepProfile.vEnd;
+    if (!exit || exit>move.stepProfile.vMax || queuedBrakeRequested()
+        || move.isAbortAtEndstops() || hasQueuedOvertravel()) return 0;
+    auto* next=PrintLine::queue.following();
+    if (!next || next->queueTaskId()!=QueueTask::None || next->isWarmUp()
+        || next->isBlocked() || !next->isStepProfileReady()
+        || next->isAbortAtEndstops() || next->isNoMove()
+        || next->stepsRemaining<=0 || !next->stepProfile.vStart
+        || next->stepProfile.vStart>next->stepProfile.vMax) return 0;
+    // A cold motor may be enabled here, but the join is only granted
+    // if it is already settled. No wait while owning nonzero speed.
+    if (!enableSteppers(*next)) return 0;
+    return uint32_t(exit)*exit;
+}
+
 uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
+    return initializeQueuedEnergy(move,0);
+}
+
+uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
     auto& clock=stepClocks[FOR_QUEUE];
-    clock.start(0);
-    queuedRate=0;
-    // Both first activation and re-arm own a stationary entry. Release
-    // any previous lead before waiting for the first physical slot.
-    updateAdvanceSteps(move,0);
+    clock.start(entry);
+    clock.ticks=uint32_t(entry)*entry;
+    queuedRate=entry;
+    queuedExitEnergy=0;
+    // A continuous join transfers the attained rate, not the nominal
+    // planner endpoint. Re-arm after suspension is genuinely stationary.
+    updateAdvanceSteps(move,entry);
     queuedCadenceScale=UINT16_MAX;
     const uint16_t maximum=move.stepProfile.vMax;
     const uint32_t acceleration=move.lookahead.accelerationPrim;
     // The planner admits the representational rate cap before publishing.
     // Retain a fail-closed fence until the final ingress proof is complete.
-    if (maximum && maximum<=31250 && acceleration &&
+    if (maximum && maximum<=31250 && entry<=maximum && acceleration &&
         acceleration<1024000000UL) {
         const uint32_t ceiling=uint32_t(maximum)*maximum;
         clock.steps=(ceiling-1)/(acceleration<<1)+1;
+        queuedExitEnergy=reserveQueuedExit(move);
         const uint32_t delay=armQueuedEnergy(move);
         if (delay) return delay;
     }
@@ -553,8 +570,10 @@ uint32_t StepExecutor::queuedNextBoundary(
     const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate) {
     const uint32_t left=uint32_t(move.stepsRemaining-1);
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
-    const uint32_t cap=left>=horizon
-        ? uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax : drop*left;
+    const uint32_t ceiling=uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax;
+    // Below horizon drop*left < ceiling; both terms <= 31250^2.
+    const uint32_t cap=left>=horizon ? ceiling :
+        RMath::min(ceiling,queuedExitEnergy+drop*left);
     return PreparedQueuedProfile::boundedReducedEnergy(before,drop,cap,
         uint32_t(targetRate)*targetRate);
 }
@@ -575,10 +594,6 @@ uint32_t StepExecutor::queuedRestPeriod(
     const uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
     const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
     return delay<floor?floor:delay;
-}
-
-static bool queuedBrakeRequested() {
-    return PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
 }
 
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
@@ -662,6 +677,56 @@ inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
         Printer::idleStatus.schedule(HAL::timeInMilliseconds());
         nominalFeedrate_ = 0;
     }
+}
+
+void StepExecutor::initializeQueuedPath(PrintLine& move) {
+    adjustDirections(move);
+    directionOwner=DirectionOwner::Queued;
+    move.fixStartAndEndSpeed();
+    queuedPrimarySteps=move.delta[move.primaryAxis];
+    stepErrors[FOR_QUEUE].start(queuedPrimarySteps);
+    nominalFeedrate_=move.fullSpeed;
+}
+
+uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
+    // All physical outputs of the old slot are already low. The next
+    // slot was protected by the pair planner for the entire reservation.
+    // Abort/endstop paths remain stationary barriers.
+    if (queuedExitEnergy && queuedRate && move.stepsRemaining==0) {
+        auto* next=PrintLine::queue.following();
+        if (next && !Printer::blockAll && !Printer::printJob.emergencyLocked()
+            && enableSteppers(*next)) {
+            const uint16_t entry=PreparedQueuedProfile::continuationRate(
+                next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
+            finishMove(move,true);
+            PrintLine::queue.activateFront();
+            HAL::allowInterrupts();
+            initializeQueuedPath(*next);
+            // If quantization loses the last fraction of a step/s during
+            // braking, suspend at that genuine stationary boundary.
+            if (!entry && queuedBrakeRequested()) {
+                queuedRate=0;
+                queuedExitEnergy=0;
+                stepClocks[FOR_QUEUE].epochs=2;
+                updateAdvanceSteps(*next,0);
+                return 1000;
+            }
+            return initializeQueuedEnergy(*next,entry)+anchor;
+        }
+        // Reservation loss is not a legal ordinary transition. Do not
+        // fabricate another path, wake-and-wait, or emit another pulse.
+        // Final terminal-fault qualification remains mandatory.
+        stepClocks[FOR_QUEUE].epochs=1;
+        queuedRate=0;
+        queuedExitEnergy=0;
+        updateAdvanceSteps(move,0);
+        return 1000;
+    }
+    queuedRate=0;
+    queuedExitEnergy=0;
+    updateAdvanceSteps(move,0);
+    finishMove(move,true);
+    return 1000;
 }
 
 template<uint8_t forQueue>
@@ -950,12 +1015,9 @@ long StepExecutor::performMove(PrintLine* move) {
         // Early admission retries return before this publication. No
         // future arm is exposed as completed Advance speed.
         const bool finished=move->isNoMove() || move->stepsRemaining<=0;
-        queuedRate=finished ? 0 : clock.peak;
+        queuedRate=clock.peak;
+        if (finished) return finishQueuedSegment(*move,directAnchor);
         updateAdvanceSteps(*move,queuedRate);
-        if (finished) {
-            finishMove(*move,true);
-            return 1000;
-        }
         if (!queuedRate && queuedBrakeRequested()) {
             // The completed boundary is genuinely stationary. No new
             // rest-triangle slot may be armed before direct/pause owns it.

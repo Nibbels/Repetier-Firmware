@@ -31,7 +31,7 @@ def main():
     # guarded direct cadence. No fabricated period/rate values.
     import re
     definitions=[]
-    for symbol in ("guardedIntervalTicks","queuedRate"):
+    for symbol in ("guardedIntervalTicks","queuedRate","queuedExitEnergy"):
         matches=re.findall(r"^uint(?:16|32)_t StepExecutor::"+symbol+r"\s*=\s*[^;]+;",e,re.M)
         if symbol in (candidate/'StepExecutor.h').read_text():
             assert len(matches)==1,(symbol,matches)
@@ -56,7 +56,7 @@ def main():
     if "startQueuedEnergy" in e:
         old='void retireFront(){assert(false);}'
         assert base.count(old)==1
-        base=base.replace(old,'void retireFront(){assert(queueOccupied);queueOccupied=false;}')
+        base=base.replace(old,'PrintLine* following(){return nullptr;} PrintLine* activateFront(){assert(false);return nullptr;} void retireFront(){assert(queueOccupied);queueOccupied=false;}')
         old='struct {uint16_t intervalScale(){return 0;}}digitCompensation;'
         assert base.count(old)==1
         base=base.replace(old,'struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;')

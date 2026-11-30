@@ -94,6 +94,8 @@ namespace Calibration { ScanSession scanSession; }
 class MoveQueue {
 public:
     unsigned count() const { return queueOccupied; }
+    PrintLine* following() { return nullptr; }
+    PrintLine* activateFront() { assert(false); return nullptr; }
     void retireFront() { assert(false); }
 };
 MoveQueue PrintLine::queue;
@@ -105,6 +107,7 @@ StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
+uint32_t StepExecutor::queuedExitEnergy = 0;
 uint16_t StepExecutor::queuedCadencePeriod=0;
 uint16_t StepExecutor::queuedCadenceScale=0;
 volatile int32_t StepExecutor::queuedPrimarySteps;

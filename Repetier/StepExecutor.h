@@ -95,6 +95,8 @@ private:
     static volatile uint32_t stepIntervalTicks;
     static uint32_t guardedIntervalTicks;
     static uint16_t queuedRate;
+    // Nonzero only after reserving a published, immutable, motor-ready successor.
+    static uint32_t queuedExitEnergy;
     // Cached pressure target for the sole distance-domain queue clock.
     static uint16_t queuedCadencePeriod;
     static uint16_t queuedCadenceScale;
@@ -113,7 +115,11 @@ private:
     // Stop-to-stop queue qualification: reuse the queue clock
     // (ticks=armed energy, peak=floor root, steps=braking horizon),
     // and the former scale/rate cache. No new per-slot state.
+    static void initializeQueuedPath(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) initializeQueuedEnergy(PrintLine& move, uint16_t entry);
+    static uint32_t __attribute__((noinline,noclone)) reserveQueuedExit(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) finishQueuedSegment(PrintLine& move, uint16_t anchor);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
         const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate);

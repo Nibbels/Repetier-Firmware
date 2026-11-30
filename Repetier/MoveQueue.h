@@ -22,6 +22,14 @@ public:
     uint8_t readIndex() const { return readIndex_; }
     uint8_t writeIndex() const { return writeIndex_; }
     PrintLine* active() { return active_; }
+    // Timer1 only. The planner excludes the active and immediately following
+    // published slots from rewrites; foreground cannot retire them.
+    PrintLine* following() {
+        if (!active_ || count_ < 2) return nullptr;
+        uint8_t index=readIndex_;
+        nextIndex(index);
+        return &slot(index);
+    }
     PrintLine& slot(uint8_t index) { return slots_[index]; }
     PrintLine& writeSlot() { return slot(writeIndex_); }
 
