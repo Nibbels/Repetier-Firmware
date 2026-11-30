@@ -246,7 +246,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
     s={f:v.decode() for f,v in sources.items()}
     contracts={
         'StepExecutor.cpp':('minimumScaledPeriodTicks == 512','minimumScaledPeriodTicks == 7','StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1',
-            'fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;',
+            'fast8_t max_loops = (guarded || energyDirect || energyQueued || zPrimary) ? 1 : stepsPerTimerCall;',
             'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
             'interval < legacyPackingIntervalTicks','while (packedInterval < legacyPackingIntervalTicks);',
