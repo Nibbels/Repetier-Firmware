@@ -90,6 +90,7 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
         if (!motorWake.readyFor(wakeChannel))
             Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::extrusionOutput.resetDirection();
+        Printer::extrusionOutput.setAdvanceEnabled(current->advanceL != 0);
     }
     applyCurrentSettings();
     Printer::offsetRelativeStepsCoordinates(-dx, -dy, 0, 0);
