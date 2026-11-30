@@ -158,7 +158,7 @@ private:
     StepProfile stepProfile;
 
     void setAxisSteps(uint8_t axis, int32_t steps);
-    void setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper = false);
+    void setSegmentGeometry(const float axisDistanceMM[]);
 
     int32_t stepsRemaining; ///< Remaining steps, until move is finished
     // Queue commands and the dedicated direct slot share the original one-byte storage.

@@ -19,7 +19,6 @@
 
 #include "Repetier.h"
 #include "MotionNumericDomain.h"
-#include "FastRoot98.h"
 #include "ScanProbe.h"
 #include "MotionPlanner.h"
 #include "StepExecutor.h"
@@ -89,7 +88,7 @@ void PrintLine::setAxisSteps(uint8_t axis, int32_t steps) {
         setMoveOfAxis(axis);
 }
 
-void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper) {
+void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
     // The largest step count drives Bresenham, with ties ordered E, Z, X, Y.
     if (delta[Y_AXIS] > delta[X_AXIS] && delta[Y_AXIS] > delta[Z_AXIS] && delta[Y_AXIS] > delta[E_AXIS])
         primaryAxis = Y_AXIS;
@@ -107,8 +106,7 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservati
             + axisDistanceMM[Y_AXIS] * axisDistanceMM[Y_AXIS];
         if (isZMove())
             distanceSquared += axisDistanceMM[Z_AXIS] * axisDistanceMM[Z_AXIS];
-        const float distance = conservativeUpper ? shared98(distanceSquared, true) : (float)sqrt(distanceSquared);
-        lookahead.distance = RMath::max(distance, lookahead.distance);
+        lookahead.distance = RMath::max((float)sqrt(distanceSquared), lookahead.distance);
     }
 }
 
@@ -177,11 +175,8 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
 
     const bool noMotion = p->isNoMove();
     if (!noMotion) {
-        // Use the same occupancy for geometry and the planner. Fast upper
-        // geometry is admitted only outside the short-queue pacing policy,
-        // whose low-depth slope can be negative (larger distance -> faster).
+        p->setSegmentGeometry(axisDistanceMM);
         const uint8_t occupancy = warmup ? 4 : queue.count();
-        p->setSegmentGeometry(axisDistanceMM, occupancy >= MOVE_CACHE_LOW);
         if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy))
             return QueueMoveResult::Rejected;
     }

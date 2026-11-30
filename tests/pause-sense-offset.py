@@ -44,15 +44,19 @@ def main():
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     thermal_commands = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
-    # Compile the actual production root owner; its AVR table reads
-    # become ordinary reads in the host fixture.
-    root = (firmware / "FastRoot98.h").read_text(encoding="utf-8")
+    # Research-only paired geometry: use the actual planner and exact
+    # existing geometry body, changing only the root expression. The
+    # candidate's table reads become ordinary reads in the host fixture.
+    root = (tests.parent / "research/task0039/FastRoot98.h").read_text(encoding="utf-8")
     root = root.replace("#pragma once", "").replace("#include <avr/pgmspace.h>", "")
     root = root.replace("[] PROGMEM", "[]")
     root = root.replace("pgm_read_word(roots1024+i+1)", "roots1024[i+1]")
     root = root.replace("pgm_read_word(roots1024+i)", "roots1024[i]")
-    assert "p->setSegmentGeometry(axisDistanceMM, occupancy >= MOVE_CACHE_LOW);" in move_planner
-    fragments = [root,
+    geometry = section(move_planner, "void PrintLine::setSegmentGeometry(", "\n/**")
+    assert geometry.count("(float)sqrt(distanceSquared)") == 1
+    alternate = geometry.replace("PrintLine::setSegmentGeometry(", "PrintLine::setSegmentGeometryFast(", 1)
+    alternate = alternate.replace("(float)sqrt(distanceSquared)", "shared98(distanceSquared, true)")
+    fragments = [root, alternate,
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
