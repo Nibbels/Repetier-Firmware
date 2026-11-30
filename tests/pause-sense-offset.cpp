@@ -3258,6 +3258,80 @@ void lookaheadMoves() {
                          uint64_t(braking.stepProfile.vEnd)*braking.stepProfile.vEnd;
     assert(brake<=2ULL*braking.lookahead.accelerationPrim*uint32_t(braking.stepsRemaining));
     queue.clear();
+
+    // Repeated actual-source append/retire across every ring slot. The
+    // old admitted endpoints form a feasible lower envelope on append.
+    // Check both the exact energy bound and immutable/previously
+    // published joins, including independent safe floors at E transitions.
+    uint32_t random=0x3201572;
+    const auto nextRandom=[&]() {
+        random^=random<<13;random^=random>>17;random^=random<<5;
+        return random;
+    };
+    unsigned checked=0;
+    for(bool advance:{false,true}) {
+        Printer::extrusionOutput.setAdvanceEnabled(advance);
+        for(unsigned n=0;n<5000;++n) {
+            if(queue.count()==MoveQueue::capacity-1 || (queue.count() && nextRandom()%5==0)) {
+                if(!queue.active())queue.activateFront();
+                queue.retireFront();
+                HAL::allowInterrupts();
+            }
+            if(queue.count()&&!queue.active())queue.activateFront()->fixStartAndEndSpeed();
+            const uint8_t depth=queue.count();
+            uint16_t oldStart[MoveQueue::capacity],oldEnd[MoveQueue::capacity];
+            uint8_t oldFlags[MoveQueue::capacity];
+            uint8_t index=queue.readIndex();
+            for(unsigned i=0;i<depth;++i,MoveQueue::nextIndex(index)) {
+                const auto& m=queue.slot(index);
+                oldStart[i]=m.stepProfile.vStart;oldEnd[i]=m.stepProfile.vEnd;
+                oldFlags[i]=m.joinFlags;
+            }
+            PrintLine& m=queue.writeSlot();
+            m=PrintLine{};
+            const int32_t count=1+(nextRandom()%4?nextRandom()%40:nextRandom()%3200);
+            const int32_t signedCount=nextRandom()&1?count:-count;
+            int32_t steps[4]={};
+            switch(nextRandom()%8) {
+            case 0:steps[X_AXIS]=signedCount;break;
+            case 1:steps[Y_AXIS]=signedCount;break;
+            case 2:steps[Z_AXIS]=signedCount;break;
+            case 3:steps[E_AXIS]=signedCount;break;
+            case 4:steps[X_AXIS]=signedCount;steps[E_AXIS]=count/3;break;
+            case 5:steps[Y_AXIS]=signedCount;steps[E_AXIS]=-(count/3);break;
+            case 6:steps[X_AXIS]=signedCount;steps[Y_AXIS]=count/2;break;
+            default:steps[X_AXIS]=signedCount;steps[Z_AXIS]=count/4;steps[E_AXIS]=count/3;break;
+            }
+            float distance[4];
+            for(uint8_t axis=0;axis<4;++axis) {
+                m.setAxisSteps(axis,steps[axis]);
+                distance[axis]=std::abs(steps[axis])*Printer::mmPerStep(axis);
+            }
+            m.setSegmentGeometry(distance);
+            const float feed=2.0f+(nextRandom()%1000)*.1f;
+            assert(MotionPlanner::prepareMove(m,distance,feed,queue));
+            MotionPlanner::updateLookahead(queue);
+            index=queue.readIndex();
+            for(unsigned i=0;i<=depth;++i,MoveQueue::nextIndex(index)) {
+                const auto& planned=queue.slot(index);
+                const auto& p=planned.stepProfile;
+                assert(planned.isStepProfileReady()&&!planned.isBlocked());
+                const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
+                assert((a>b?a-b:b-a)<=2ULL*planned.lookahead.accelerationPrim*uint32_t(planned.stepsRemaining));
+                assert(p.vStart<=p.vMax&&p.vEnd<=p.vMax);
+                if(i<depth) {
+                    assert(p.vStart>=oldStart[i]&&p.vEnd>=oldEnd[i]);
+                    if(i==0 || (oldFlags[i]&FLAG_JOIN_START_FIXED))assert(p.vStart==oldStart[i]);
+                    if(i==0 || (oldFlags[i]&FLAG_JOIN_END_FIXED))assert(p.vEnd==oldEnd[i]);
+                }
+                ++checked;
+            }
+            queue.publish(true);
+        }
+        queue.clear();
+    }
+    assert(checked>100000);
+    std::printf("lookahead append energy and fixed joins: %u exact profile checks\n",checked);
 }
 
 void plannerAccelerationLimits() {

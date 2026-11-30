@@ -70,13 +70,16 @@ int main() {
     puts("1000000 bounded rates, 1000000 large and 128000 small ramp fits PASS");
     // Compare the exact predecessor of the first rejected binary32
     // speed with a wide independent energy oracle over the full domain.
+    unsigned limited=0;
     for(unsigned i=0;i<200000;++i) {
         const uint16_t maximum=1+rng()%39900;
-        const float full=0.00001f+float(rng()%1000000)*.001f;
+        const float full=std::ldexp(0.5f+(rng()%1000000)*.0000005f,int(rng()%36)-19);
         const float anchor=full*(1+rng()%10000)*.0001f;
         const float requested=full*(1+rng()%10000)*.0001f;
-        const uint32_t accel=62+rng()%1023999938UL;
-        const uint32_t steps=i&1?1+rng()%200:1+(rng()>>1);
+        // Logarithmic acceleration mix plus short segments ensures a
+        // meaningful fraction of actual clipping, not just trivial caps.
+        const uint32_t accel=62+rng()%((1UL<<(7+rng()%23))-61);
+        const uint32_t steps=i&1?1+rng()%16:1+(rng()>>1);
         const float inv=1.0f/full;
         const auto energy=[&](float v) {
             const float factor=v*inv;
@@ -88,11 +91,13 @@ int main() {
         assert(cap<=requested && energy(cap)<=allowed);
         if(energy(requested)<=allowed)assert(cap==requested);
         else {
+            ++limited;
             assert(cap>=anchor && cap<requested);
             assert(energy(nextafterf(cap,INFINITY))>allowed);
         }
     }
-    puts("200000 exact quantized profile reachability bounds PASS");
+    assert(limited>20000);
+    printf("200000 exact quantized profile reachability bounds PASS (%u clipped)\n",limited);
     // Compare the simplified domain to the original integer conversion
     // and binary32 Q18 expression, especially both adjacent float ranges.
     const auto oldAcceleration=[](float a,float s) {
