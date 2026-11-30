@@ -63,7 +63,7 @@ def main():
         old='struct {uint16_t intervalScale(){return 0;}}digitCompensation;'
         assert base.count(old)==1
         base=base.replace(old,'struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;')
-    base=base.replace('namespace Printer {','namespace Printer {\nvoid latchMotionFault(){assert(false);}',1)
+    base=base.replace('namespace Printer {','namespace Printer {\nextern bool blockAll; static bool expectMotionFault=false; static unsigned motionFaults=0;\nvoid latchMotionFault(){assert(expectMotionFault);++motionFaults;blockAll=true;queueOccupied=false;PrintLine::queue.next=nullptr;}',1)
     base=base.replace('bool emergencyLocked()const{return thermal;}','bool emergencyLocked()const{return thermal;}bool stopBraking()const{return false;}')
     base=base.replace('bool blocksCalibration()const{return false;}}pause;',
         'bool running=true;bool blocksCalibration()const{return false;}bool allowsQueueAdvance()const{return running;}}pause;')

@@ -53,7 +53,7 @@ namespace Printer {
         heatersOff=true;++revokes;
     }
     void clearHeaterTargets(){
-        assert(irq==entryI && heatersOff && printJob.nonThermalEmergency() && sequence==6);
+        assert(irq==entryI && heatersOff && printJob.emergencyLocked() && sequence==6);
         targetsCleared=true;++clears;
     }
 }
@@ -119,6 +119,17 @@ int main(){
         Printer::finishMotionFault();
         Printer::stopForThermalFault();
         assert(sequence==7 && clears==1 && Printer::printJob.thermalEmergency());
+
+        // Thermal evidence arriving before deferred motion cleanup wins.
+        Printer::printJob=PrintJob{};
+        Printer::blockAll=Printer::movementLocked=false;
+        irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
+        sequence=revokes=clears=0;
+        Printer::latchMotionFault();
+        Printer::stopForThermalFault();
+        Printer::finishMotionFault();
+        assert(sequence==7 && revokes==1 && clears==1 && targetsCleared && irq==enabled);
+        assert(Printer::printJob.thermalEmergency() && motorsEnabled);
     }
 }
 '''

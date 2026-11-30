@@ -233,7 +233,7 @@ static void queueBrakeTrial(bool directRequest,int inject,bool negative){
 // Exercise actual executor handoff (not GPIO/IRQ wall time). Two
 // different primary coordinates, pressure reduction, missing readiness,
 // blocked successor and a pause at the last admitted slot.
-static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake){
+static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake,int fault=0){
     reset(X_AXIS,100);armed=false;
     Printer::pause.running=true;PrintLine::direct.task=DIRECT_IDLE;
     PrintLine a{},b{};
@@ -271,10 +271,24 @@ static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake){
         assert(clock.ticks==expected && clock.peak==uint16_t(sqrt(double(expected))));
         assert(delay==queueExpectedPeriod(before,expected,5000,100000,scale));
         if(brake&&n==23)Printer::pause.running=false;
+        if(fault&&n==23){
+            assert(exit&&clock.peak>0);
+            Printer::expectMotionFault=true;
+            if(fault==1)PrintLine::queue.next=nullptr;
+            if(fault==2)b.block();
+            if(fault==3)candidateMotorReady=false;
+        }
         {InterruptProtectedBlock lock;delay=uint32_t(StepExecutor::performMove<FOR_QUEUE>(&a));}
         before=expected;
     }
     assert(a.stepsRemaining==0 && physical[X_AXIS]==124 && physical[Y_AXIS]==123);
+    if(fault){
+        assert(Printer::blockAll && !queueOccupied && b.stepsRemaining==48);
+        assert(!high[X_AXIS]&&!high[Y_AXIS]);
+        Printer::expectMotionFault=false;Printer::blockAll=false;
+        PrintLine::queue.next=nullptr;candidateMotorReady=true;
+        return;
+    }
     const uint16_t entry=uint32_t(2100)*uint16_t(sqrt(double(before)))/1800;
     if(exit&&entry){
         assert(StepExecutor::queuedRate==entry && !StepExecutor::queuedExitEnergy);
@@ -311,6 +325,9 @@ static void queueCandidateReplay(){
         for(uint16_t scale:{uint16_t(0),uint16_t(10240)})
             for(bool brake:{false,true})queueJoinTrial(ready,blocked,scale,brake);
     printf("Actual queued successor reservation and attained-speed handoff: 16 cases PASS\n");
+    for(int fault:{1,2,3})queueJoinTrial(true,false,0,false,fault);
+    assert(Printer::motionFaults==3);
+    printf("Actual lost/blocked/unready reserved successor: 3 terminal requests, no successor pulses PASS\n");
     for(uint16_t max:{uint16_t(1),uint16_t(9),uint16_t(192),uint16_t(5000),uint16_t(31250)})
       for(uint32_t accel:{uint32_t(62),uint32_t(100000),uint32_t(1023999999)})
         for(int32_t length:{1,2,7,32,63,257})

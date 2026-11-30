@@ -774,11 +774,13 @@ void Printer::finishMotionFault() {
 
 void Printer::stopForThermalFault() {
     InterruptProtectedBlock noInts;
+    const bool motionCleanupPending=printJob.motionEmergencyPending();
     if(!printJob.beginThermalEmergency())return;
     // Heater revoke and SafetyLock precede this entry. Also handle
     // idle/jog/scan and normal stop's delayed output phase.
-    stopTerminalMotionLocked();
+    if(!motionCleanupPending)stopTerminalMotionLocked();
     noInts.unprotect();
+    if(motionCleanupPending)clearHeaterTargets();
     discardScans();
 }
 
