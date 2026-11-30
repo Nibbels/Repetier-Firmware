@@ -551,7 +551,7 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
 // Keep the arithmetic phases separate on the 8-bit target: retaining
 // the ceiling, cap, target, both roots and the cold rest-floor division
 // simultaneously caused GCC7 to spill a 24-byte Timer1 stack frame.
-static __attribute__((noinline,noclone)) uint32_t queuedNextBoundary(
+uint32_t StepExecutor::queuedNextBoundary(
     const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate) {
     const uint32_t left=uint32_t(move.stepsRemaining-1);
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
@@ -567,7 +567,7 @@ static uint16_t queuedFloorRoot(uint32_t energy) {
     return uint32_t(r)*r>energy ? uint16_t(r-1):r;
 }
 
-static __attribute__((noinline,noclone)) uint32_t queuedRestPeriod(
+uint32_t StepExecutor::queuedRestPeriod(
     const PrintLine& move, uint16_t scale) {
     const uint16_t maximum=move.stepProfile.vMax;
     const uint32_t ceiling=uint32_t(maximum)*maximum;

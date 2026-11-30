@@ -114,6 +114,9 @@ private:
     // and the former scale/rate cache. No new per-slot state.
     static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
+        const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate);
+    static uint32_t __attribute__((noinline,noclone)) queuedRestPeriod(const PrintLine& move, uint16_t scale);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.
