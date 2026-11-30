@@ -706,6 +706,7 @@ public:
     static void finishMotionFault();
 private:
     static void stopTerminalMotionLocked();
+    static void discardTerminalMotionLocked();
 public:
 private:
     static void revokeHeaterOutputsLocked();

@@ -283,10 +283,11 @@ static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake,int
     }
     assert(a.stepsRemaining==0 && physical[X_AXIS]==124 && physical[Y_AXIS]==123);
     if(fault){
-        assert(Printer::blockAll && !queueOccupied && b.stepsRemaining==48);
+        assert(Printer::blockAll && queueOccupied && b.stepsRemaining==48);
+        // Latch must not retire the interrupted foreground's queue.
         assert(!high[X_AXIS]&&!high[Y_AXIS]);
         Printer::expectMotionFault=false;Printer::blockAll=false;
-        PrintLine::queue.next=nullptr;candidateMotorReady=true;
+        queueOccupied=false;PrintLine::queue.next=nullptr;candidateMotorReady=true;
         return;
     }
     const uint16_t entry=uint32_t(2100)*uint16_t(sqrt(double(before)))/1800;

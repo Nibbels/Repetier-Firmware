@@ -44,6 +44,7 @@ namespace Printer {
     } extrusionOutput;
     struct Pause {void cancel(){stage(4);}} pause;
     void stopTerminalMotionLocked();
+    void discardTerminalMotionLocked();
     void stopForThermalFault();
     void stopForTransportFault();
     void latchMotionFault();
@@ -107,12 +108,14 @@ int main(){
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
         Printer::latchMotionFault();
-        assert(sequence==6 && irq==enabled && heatersOff && motorsEnabled && !targetsCleared);
+        // IRQ-side latch closes outputs; queue and direct slot remain owned
+        // by the interrupted foreground transaction until cleanup.
+        assert(sequence==3 && irq==enabled && heatersOff && motorsEnabled && !targetsCleared);
         assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
         assert(Printer::printJob.emergencyLocked() && !Printer::printJob.transportEmergency());
         Printer::latchMotionFault();
         Printer::stopForTransportFault();
-        assert(sequence==6 && revokes==1);
+        assert(sequence==3 && revokes==1);
         Printer::finishMotionFault();
         assert(sequence==7 && clears==1 && targetsCleared && irq==enabled);
         assert(!Printer::printJob.motionEmergencyPending() && Printer::printJob.nonThermalEmergency());

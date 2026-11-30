@@ -741,17 +741,23 @@ void Printer::stopTerminalMotionLocked() {
     lockMovement();
     idleStatus.cancel();
     extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
+    // Keep existing motor enable state: dropping Z holding torque may
+    // create a separate mechanical hazard. No new STEP admission.
+}
+
+// Only the foreground may discard slots while it is outside a planner
+// publication transaction. A Timer1 fault can interrupt such a transaction.
+void Printer::discardTerminalMotionLocked() {
     pause.cancel();
     PrintLine::abortDirectMoveForEmergency();
     PrintLine::discardQueuedMoves();
-    // Keep existing motor enable state: dropping Z holding torque may
-    // create a separate mechanical hazard. No new STEP admission.
 }
 void Printer::stopForTransportFault() {
     InterruptProtectedBlock noInts;
     if(!printJob.beginTransportEmergency())return;
     revokeHeaterOutputsLocked();
     stopTerminalMotionLocked();
+    discardTerminalMotionLocked();
     noInts.unprotect();
     clearHeaterTargets();
     discardScans();
@@ -767,6 +773,7 @@ void Printer::latchMotionFault() {
 void Printer::finishMotionFault() {
     InterruptProtectedBlock lock;
     if(!printJob.finishMotionEmergency())return;
+    discardTerminalMotionLocked();
     lock.unprotect();
     clearHeaterTargets();
     discardScans();
@@ -779,6 +786,7 @@ void Printer::stopForThermalFault() {
     // Heater revoke and SafetyLock precede this entry. Also handle
     // idle/jog/scan and normal stop's delayed output phase.
     if(!motionCleanupPending)stopTerminalMotionLocked();
+    discardTerminalMotionLocked();
     noInts.unprotect();
     if(motionCleanupPending)clearHeaterTargets();
     discardScans();
