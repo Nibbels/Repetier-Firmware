@@ -22,6 +22,7 @@
 #include "GCodeInput.h"
 #include "TwiTransfer.h"
 #include "CaseFan.h"
+#include "StepExecutor.h"
 
 ExtrusionOutput Printer::extrusionOutput;
 PreheatProfiles Printer::preheatProfiles;
@@ -775,12 +776,23 @@ void Printer::stopPrint() {
     if (!printJob.beginStop(HAL::timeInMilliseconds()))
         return;
     Printer::idleStatus.cancel();
-    extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
-    if (pause.isPaused() && PrintLine::directMoveActive())
+    if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
     pause.cancel();
+    noInts.unprotect();
+    // Common stationary fast path. For a moving queue, the regular
+    // foreground service retries without blocking thermal/serial work.
+    finishPrintStop();
+}
 
-    // Erase the coordinates and kill the current taskplaner:
+void Printer::finishPrintStop() {
+    InterruptProtectedBlock noInts;
+    if (StepExecutor::queuedMotionMoving() || !printJob.finishStop(HAL::timeInMilliseconds()))
+        return;
+    // Keep extrusion and nominal/Advance debt intact throughout the
+    // ordinary brake. Once stationary, the canceled job intentionally
+    // discards its outstanding E work (existing PrintStop semantics).
+    extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
     PrintLine::discardQueuedMoves();
 
     // Queue discard prevents any further nominal path steps. Direct moves

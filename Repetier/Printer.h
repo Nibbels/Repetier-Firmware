@@ -697,6 +697,7 @@ public:
     static void disableCMPnow(bool wait);
 
     static void stopPrint();
+    static void finishPrintStop();
     // Thermal caller has latched output inhibition and removed heater duty.
     static void stopForThermalFault();
     static void stopForTransportFault();

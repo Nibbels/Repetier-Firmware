@@ -118,7 +118,7 @@ namespace Printer {
 XYMotion xyMotion;
 ZMotion zMotion(100);
 bool blockAll = false, homed = true;
-struct { bool blocked = false, thermal = false; bool commandsBlocked() const { return blocked || thermal; } bool emergencyLocked() const { return thermal; } } printJob;
+struct { bool blocked = false, thermal = false; bool commandsBlocked() const { return blocked || thermal; } bool emergencyLocked() const { return thermal; } bool stopBraking() const { return false; } } printJob;
 struct { void schedule(uint32_t) {} } idleStatus;
 struct {
     bool blocked() const { return false; }

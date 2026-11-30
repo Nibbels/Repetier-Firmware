@@ -9,12 +9,12 @@ public:
 
     bool isBusy() const {
         const Phase phase = phase_;
-        return phase == Phase::Printing || phase == Phase::FilamentService || phase == Phase::Draining;
+        return phase == Phase::Printing || phase == Phase::FilamentService || phase == Phase::Braking || phase == Phase::Draining;
     }
 
     bool commandsBlocked() const {
         const Phase phase = phase_;
-        return phase == Phase::Draining || phase == Phase::WaitingToOutput
+        return phase == Phase::Braking || phase == Phase::Draining || phase == Phase::WaitingToOutput
             || phase == Phase::ThermalEmergency || phase == Phase::TransportEmergency
             ;
     }
@@ -63,10 +63,21 @@ public:
             phase_ = Phase::Idle;
     }
 
-    // Called with interrupts masked before the planner and pause are reset.
+    bool stopBraking() const { return phase_ == Phase::Braking; }
+
+    // Called with interrupts masked. Close new command admission before
+    // requesting the distance-domain brake; keep the reserved path alive.
     bool beginStop(uint32_t now) {
         if (phase_ != Phase::Printing && phase_ != Phase::FilamentService)
             return false;
+        phaseSince_ = now;
+        phase_ = Phase::Braking;
+        return true;
+    }
+
+    // Called with interrupts masked only after the queued owner stopped.
+    bool finishStop(uint32_t now) {
+        if (!stopBraking()) return false;
         phaseSince_ = now;
         phase_ = Phase::Draining;
         return true;
@@ -78,7 +89,7 @@ public:
 
 private:
     enum class Phase : uint8_t { Idle, Printing, FilamentService, Draining, WaitingToOutput
-        , ThermalEmergency, TransportEmergency
+        , ThermalEmergency, TransportEmergency, Braking
     };
 
     volatile Phase phase_ = Phase::Idle;

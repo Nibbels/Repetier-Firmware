@@ -192,7 +192,7 @@ def main():
             "extrusion-planning",
             "gcode-target", "queued-transaction", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
-            "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
+            "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
             "step-clock", "lookahead", "acceleration-limits", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)

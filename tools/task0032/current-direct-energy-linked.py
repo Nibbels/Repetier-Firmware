@@ -436,7 +436,7 @@ def measure_queue_join(mod,img,mode):
     maximum=5000;accel=100000;drop=2*accel
     # Common physical speed for equal X/Y step calibration, with the
     # nominal right endpoint rounded down in its own primary coordinate.
-    nominal_exit=1800
+    nominal_exit=1700
     nominal_entry=int(nominal_exit*math.hypot(*first[:2])/math.hypot(*second[:2]))
     assert nominal_entry**2<=max(second)*drop
     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=False,ratio=0,zcor=0)

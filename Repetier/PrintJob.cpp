@@ -5,6 +5,11 @@ PrintJob Printer::printJob;
 
 void PrintJob::service(uint32_t now) {
     switch (phase_) {
+    case Phase::Braking:
+        GCodeInput::readFromSerial();
+        Printer::finishPrintStop();
+        return;
+
     case Phase::Draining:
         // Drain incoming bytes while the command parser rejects new work.
         GCodeInput::readFromSerial();

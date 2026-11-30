@@ -512,7 +512,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
 // MotionPlanner. All arithmetic and real STEP emission use the same
 // executor/guard/Advance owners as the legacy path.
 static bool queuedBrakeRequested() {
-    return PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
+    return Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
 }
 
 uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {

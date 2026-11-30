@@ -879,7 +879,7 @@ ISR(TIMER1_COMPA_vect) {
     uint32_t remaining = stepperWait;
     // A long queue-candidate wait may be interrupted at a service-only
     // compare. No physical slot is consumed; a resumed queue re-arms.
-    if (remaining && (PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+    if (remaining && (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
         StepExecutor::suspendQueuedEnergy()) {
         remaining=0;
         stepperWait=0;
@@ -922,7 +922,7 @@ ISR(TIMER1_COMPA_vect) {
         }
         if (!cmpWait) {
             if (!Printer::blockAll &&
-                (PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+                (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
                 StepExecutor::queuedMotionMoving()) {
                 // Pending direct/pause is not yet a physical owner: finish
                 // the admitted boundary and brake the queue first.
@@ -930,7 +930,7 @@ ISR(TIMER1_COMPA_vect) {
             } else if (PrintLine::directMoveActive()) {
                 StepExecutor::suspendQueuedEnergy();
                 delay = StepExecutor::performDirectMove();
-            } else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())
+            } else if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())
                 delay = StepExecutor::performQueueMove();
             else {
                 StepExecutor::suspendQueuedEnergy();

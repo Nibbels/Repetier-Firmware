@@ -323,6 +323,7 @@ void setMenuMode(int mode, bool active) {
     menuPaused = active;
 }
 void stopPrint();
+void finishPrintStop();
 bool isAnyTempsensorDefect(){return false;} // terminal transition tested with actual source separately
 void stopForThermalFault(){assert(false);}
 void applyAdvanceSettings();
@@ -2613,6 +2614,35 @@ void motionWait() {
     duringPeriodicActions = nullptr;
 }
 
+// Stop admission closes immediately, but the live queue and its
+// nominal extrusion debt survive until the completed boundary is zero.
+void controlledPrintStop() {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    output.setLeadSteps(3);
+    output.addSteps(2);
+    Printer::printJob.admitPrintMotion();
+    PrintLine::linesCount=3;
+    StepExecutor::queueMoving=true;
+    Printer::xyMotion.setNominalSteps(X_AXIS,100);
+    Printer::cartesianPlanner.setAxisSteps(X_AXIS,999);
+    Printer::stopPrint();
+    assert(Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(PrintLine::linesCount==3 && !output.blocked() && output.pendingSteps()==5);
+    assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==999);
+    Printer::printJob.service(clockMs+100);
+    assert(Printer::printJob.stopBraking() && PrintLine::linesCount==3);
+    // Timer1 completed the admitted braking prefix.
+    Printer::xyMotion.setNominalSteps(X_AXIS,117);
+    StepExecutor::queueMoving=false;
+    clockMs+=200;
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(!PrintLine::hasLines() && output.blocked() && !output.pendingSteps());
+    assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==117);
+    assert(Printer::moveTarget.machineMM(X_AXIS)==117*Printer::mmPerStep(X_AXIS));
+}
 void advanceCancel() {
     auto& output = Printer::extrusionOutput;
     output.setAdvanceEnabled(true);
@@ -3805,7 +3835,9 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 
-    if (!std::strcmp(argv[1], "park"))
+    if (!std::strcmp(argv[1], "controlled-stop"))
+        controlledPrintStop();
+    else if (!std::strcmp(argv[1], "park"))
         parkAndResume();
     else if (!std::strcmp(argv[1], "pause-manual-e"))
         manualExtrusionDuringPause(false);

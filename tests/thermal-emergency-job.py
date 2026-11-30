@@ -30,7 +30,7 @@ struct ExtrusionOutput {
     enum class Inhibit {PrintStop};
     void allow(Inhibit){++effects;}
 };
-struct Printer {static ExtrusionOutput extrusionOutput; static bool blockAll;};
+struct Printer {static ExtrusionOutput extrusionOutput; static bool blockAll; static void finishPrintStop(){++effects;}};
 bool Printer::blockAll=false;
 ExtrusionOutput Printer::extrusionOutput;
 static void outputObject(bool){++effects;}
@@ -44,7 +44,7 @@ int main(){
         if(phase==1||phase>=3)j.admitPrintMotion();
         if(phase==2)j.beginFilamentService();
         if(phase>=3)assert(j.beginStop(start));
-        if(phase==4)j.service(start+2001);
+        if(phase==4){assert(j.finishStop(start));j.service(start+2001);}
         assert(j.beginThermalEmergency());
         effects=0;
         for(unsigned n=0;n<100;++n){
@@ -63,6 +63,7 @@ int main(){
     PrintJob mechanical;
     mechanical.admitPrintMotion();
     assert(mechanical.beginStop(0));
+    assert(mechanical.finishStop(0));
     mechanical.service(2001);
     Printer::blockAll=true;
     effects=0;

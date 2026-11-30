@@ -69,7 +69,7 @@ PrintLine::ActiveMove PrintLine::activeMove() {
         if (directMoveActive()) {
             if (direct.task >= DIRECT_PREPARED && direct.task != DIRECT_PREPARED_CANCELLED && direct.stepsRemaining > 0)
                 return {ActiveMove::Source::Direct, uint8_t(direct.dir >> 4)};
-        } else if (Printer::pause.allowsQueueAdvance()) {
+        } else if (!Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance()) {
             const auto* move = queue.active();
             if (move && move->queueTaskId() == QueueTask::None && !move->isWarmUp() && move->stepsRemaining > 0)
                 return {ActiveMove::Source::Queued, uint8_t(move->dir >> 4)};
