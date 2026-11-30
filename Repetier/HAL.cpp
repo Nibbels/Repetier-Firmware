@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "PhysicalEClock.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
 
@@ -1445,32 +1446,37 @@ namespace {
 constexpr uint8_t advanceCompareGuard = 2;
 constexpr uint8_t advanceDirectionDelay = 40;
 
-uint8_t advanceStepDelay(uint8_t interval) {
-    return interval < advanceCompareGuard ? advanceCompareGuard : interval;
-}
-
-void scheduleAdvanceCompare(uint8_t delay, uint8_t latestElapsed) {
-    const uint8_t due = EXTRUDER_OCR;
-    const uint8_t now = TCNT0;
-    const uint8_t elapsed = now - due;
-    // Keep the cadence when the compare is still reachable. A late handler
-    // starts a new interval so the counter does not have to wrap to reach it.
-    EXTRUDER_OCR = (elapsed <= latestElapsed ? due : now) + delay;
-    // The old compare can match again during a handler delayed by a wrap.
+// Compute the full-width bookkeeping before sampling the 8-bit hardware
+// counter. The shortest offset is two ticks; the linked sample/write/clear
+// path still needs its own <64 CPU-cycle qualification.
+inline void schedulePhysicalECompare(uint32_t& remaining) {
+    const uint8_t offset = remaining ? PhysicalEClock::takeOffset(remaining) : advanceCompareGuard;
+    EXTRUDER_OCR = TCNT0 + offset;
     TIFR0 = _BV(OCF0A);
 }
 } // namespace
 
+void ExtrusionOutput::setStepInterval(uint32_t ticks) {
+    InterruptProtectedBlock lock;
+    if (stepInterval_ == ticks)
+        return;
+    stepInterval_ = ticks;
+    // A changed calibration cannot inherit a shorter remaining wait.
+    // Preparation was foreground-only; publish the integer atomically.
+    resetClock();
+    armTimer(pendingSteps_);
+}
+
 void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
-    if (!advanceEnabled() || !pending || blocked())
+    if (!advanceEnabled() || !pending || blocked() || !stepInterval_ ||
+        heaterLeaseFailed || Printer::blockAll)
         return;
 
     const int8_t direction = pending > 0 ? 1 : -1;
     if (direction_ != direction && !canChangeDirection(pending))
         return;
 
-    EXTRUDER_OCR = TCNT0 + advanceStepDelay(stepInterval_);
-    TIFR0 = _BV(OCF0A); // A masked match can leave the flag set.
+    schedulePhysicalECompare(cooldownRemaining_);
     EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);
 }
 
@@ -1479,24 +1485,37 @@ void ExtrusionOutput::stopTimer() {
 }
 
 void ExtrusionOutput::serviceTimerCompare() {
+    // Lease expiry is latched before entering this method. Do not emit
+    // another pulse while the foreground terminal transaction catches up.
+    if (blocked() || heaterLeaseFailed || Printer::blockAll || !stepInterval_) {
+        resetClock();
+        return;
+    }
+    if (cooldownRemaining_) {
+        schedulePhysicalECompare(cooldownRemaining_);
+        return;
+    }
+
     const int16_t pending = pendingSteps();
     if (pending) {
         const int8_t direction = pending > 0 ? 1 : -1;
         if (direction_ == direction) {
             const int16_t remaining = pending - direction;
             Extruder::timedStep(pendingSteps_, remaining);
-            if (remaining) {
-                const uint8_t delay = advanceStepDelay(stepInterval_);
-                scheduleAdvanceCompare(delay, delay - advanceCompareGuard);
-                return;
-            }
+            // Even the last pulse owns its complete physical cooldown.
+            // New debt during this wait must not pull the deadline forward.
+            cooldownRemaining_ = stepInterval_;
+            schedulePhysicalECompare(cooldownRemaining_);
+            return;
         } else if (canChangeDirection(pending)) {
             Extruder::setDirection(direction > 0);
             direction_ = direction;
-            scheduleAdvanceCompare(stepInterval_ + advanceDirectionDelay, stepInterval_);
+            cooldownRemaining_ = advanceDirectionDelay;
+            schedulePhysicalECompare(cooldownRemaining_);
             return;
         }
     }
+    // Only a completed cooldown may leave the compare masked and ready.
     stopTimer();
 }
 
