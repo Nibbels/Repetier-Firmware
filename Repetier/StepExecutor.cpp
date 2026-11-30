@@ -126,7 +126,11 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
     // The full product fits uint32_t and the extracted lead <= 16383.
     const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;
     HAL::forbidInterrupts();
-    Printer::extrusionOutput.setLeadSteps(leadSteps);
+    // A nested terminal or pressure IRQ may have inhibited E since the
+    // unlocked calculation began. Never republish lead after inhibition.
+    if (!Printer::extrusionOutput.blocked() && !Printer::blockAll &&
+        !HAL::heaterLeaseFault() && !Printer::printJob.emergencyLocked())
+        Printer::extrusionOutput.setLeadSteps(leadSteps);
     HAL::allowInterrupts();
 }
 
@@ -862,11 +866,15 @@ long StepExecutor::performMove(PrintLine* move) {
             if (doESteps && !forQueue)
                 errors.account(E_AXIS, directPrimarySteps);
 
+            // Close admission before checking the guards: a nested IRQ
+            // may have inhibited or cleared E during Bresenham arithmetic.
+            HAL::forbidInterrupts();
             // Queue overtravel belongs to the frozen print path. The pressure guard applies to both paths.
-            if (Printer::extrusionOutput.blocked() || (forQueue && hasQueuedOvertravel())) {
+            if (Printer::extrusionOutput.blocked() || Printer::blockAll ||
+                HAL::heaterLeaseFault() || Printer::printJob.emergencyLocked() ||
+                (forQueue && hasQueuedOvertravel())) {
                 doESteps = false;
             }
-            HAL::forbidInterrupts();
 
             if (doESteps) {
                 const bool forward = move->isEPositiveMove();

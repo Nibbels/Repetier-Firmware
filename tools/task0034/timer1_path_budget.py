@@ -201,8 +201,8 @@ def landmarks(graph, ins, labels, name, dump):
         m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
         return bool(m and int(m[2],16)==0x800000+int(m[1],16))
     for key,pattern,offset,absolute_offset in (
-        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,84),
-        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,88)):
+        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
+        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
         found={pc for pc in annotated(pattern) if pc in reached and
                name(pc).startswith("StepExecutor::nextStepSpeed(") and
                ((ins[pc][1]=="ldd" and
