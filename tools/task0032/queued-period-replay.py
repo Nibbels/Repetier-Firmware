@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise actual queue/guarded period publications with instrumented legacy lookup.
-Host executes actual bounded ramp arithmetic and substitutes Advance output;
-linked AVR tests cover their compiled implementation. Compare cached vs always-lookup ramp state and verify
-activation, owner handoff and DigitFlow separation.
+"""Exercise retained guarded-direct period and elapsed-time ramp arithmetic.
+The sole queue distance executor is covered by current-direct-energy-replay.py
+(actual source) and the linked energy replay. Do not seed obsolete queue clocks.
+Keep the independent wide oracle, full reciprocal domain and owner isolation.
 """
 import argparse
 from pathlib import Path
@@ -20,11 +20,9 @@ period=hal[hal.index('// Task0025 period tables:'):hal.index('} // CPUDivU2')+le
 anchor='int32_t HAL::CPUDivU2(unsigned int divisor) {'
 assert period.count(anchor)==1
 period=period.replace(anchor,anchor+'\n    ++lookups;')
-activate=extract('        queuedRate = move->stepProfile.vStart;', '    }\n\n    if (directionOwner != DirectionOwner::Queued)')
-resume=extract('    if (directionOwner != DirectionOwner::Queued) {', '    return performMove<FOR_QUEUE>(move);')
 guard=extract('            const speed_t start = direct.stepProfile.vStart', '\n        }\n\n        if (!guardedStartup)')
 ramp=extract('speed_t StepExecutor::nextStepSpeed', '// Isolate completion from step scheduling.')
-publication=extract('    const uint32_t previousPeriod = forQueue ?', '    // Prepared cadence scheduling begins here.')
+publication=extract('    const speed_t v = nextStepSpeed(*move, stepClocks[FOR_DIRECT]', '    // A guarded switch or scan move')
 cpp=r'''
 #include <cassert>
 #include <cstdint>
@@ -37,7 +35,7 @@ cpp=r'''
 #define pgm_read_dword(p) (*(p))
 using speed_t=uint16_t;
 constexpr uint8_t FOR_DIRECT=0,FOR_QUEUE=1,Y_AXIS=1,FLAG_DECELERATING=4;
-static unsigned lookups=0,advances=0,directions=0;
+static unsigned lookups=0,advances=0;
 static uint16_t lastAdvance=0;
 struct HAL {
     static int32_t CPUDivU2(unsigned int divisor);
@@ -57,26 +55,14 @@ namespace Printer {struct {uint16_t scale=0;uint16_t intervalScale(){return scal
 uint32_t StepExecutor::guardedIntervalTicks=10000;
 volatile uint32_t StepExecutor::stepIntervalTicks=10000;
 uint16_t StepExecutor::queuedRate=0;
-uint8_t StepExecutor::stepsPerTimerCall=1;
-MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
-uint16_t StepExecutor::queuedCadencePeriod=0;
-volatile float StepExecutor::nominalFeedrate_=0;
 StepExecutor::StepClock StepExecutor::stepClocks[2];
-StepExecutor::DirectionOwner StepExecutor::directionOwner=DirectionOwner::None;
 void StepExecutor::updateAdvanceSteps(const PrintLine&,uint16_t v){++advances;lastAdvance=v;}
-void StepExecutor::adjustDirections(PrintLine&){++directions;}
 ''' + period + '\n' + ramp + r'''
 struct Probe:StepExecutor {
-    static long activate(PrintLine* move){
-''' + activate + r'''
-    }
-    static void resume(PrintLine* move){
-''' + resume + r'''
-    }
     static void guardStart(PrintLine& direct){
 ''' + guard + r'''
     }
-    static uint32_t update(PrintLine* move,uint8_t forQueue,uint8_t completed){
+    static uint32_t update(PrintLine* move,uint8_t completed){
 ''' + publication + r'''
         return interval;
     }
@@ -112,64 +98,43 @@ static void compareLiveClock(const PrintLine& m,const Probe::StepClock& c,const 
 }
 int main(){
     using P=Probe;
-    PrintLine m,d;
-    for(uint16_t v=0;v<512;++v)
-        assert(uint32_t(HAL::CPUDivU2(v))==F_CPU/(v?v:1));
+    PrintLine m;
     for(uint32_t v=0;v<=65535;++v){
-        m.stepProfile.vStart=m.stepProfile.vMax=uint16_t(v); m.stepProfile.vEnd=0;
-        auto expected=P::raw(v); unsigned l=lookups,ad=advances;
-        assert(P::activate(&m)==long(expected>>1));
-        assert(lookups==l+1 && advances==ad+1 && lastAdvance==v);
-        assert(P::queuedRate==v && P::stepIntervalTicks==expected && P::stepsPerTimerCall==1);
-        P::stepClocks[FOR_QUEUE].start(v); l=lookups;ad=advances;
-        assert(P::update(&m,FOR_QUEUE,1)==expected);
-        assert(lookups==l+(v==0) && advances==ad+1 && lastAdvance==v);
-        assert(P::stepClocks[FOR_QUEUE].steps==1);
+        const uint32_t width=v<8192?32:4096;
+        const uint32_t base=v/width*width;
+        const uint32_t expected=v<512?F_CPU/(v?v:1):
+            F_CPU/base-((F_CPU/base-F_CPU/(base+width))*(v-base))/width;
+        assert(uint32_t(HAL::CPUDivU2(v))==expected);
+        m.stepProfile.vStart=m.stepProfile.vMax=uint16_t(v);
+        const unsigned l=lookups;
+        P::guardStart(m);
+        assert(lookups==l+1);
+        assert(P::guardedIntervalTicks==std::max<uint32_t>(512,v?expected:F_CPU));
     }
-    // Real low-rate queue and guard periods, not a ten-step/s floor.
-    // Full production Q10 interval bound: 16M * 20 = 320M cycles.
-    for(uint16_t rate=1;rate<10;++rate){
-        PrintLine slow;
-        slow.stepProfile.vStart=slow.stepProfile.vMax=rate;
-        P::activate(&slow);
-        P::stepClocks[FOR_QUEUE].start(rate);
-        Printer::digitCompensation.scale=20480;
-        assert(P::update(&slow,FOR_QUEUE,1)==20UL*(F_CPU/rate));
-        P::guardStart(slow);
-        assert(P::guardedIntervalTicks==F_CPU/rate);
-        Printer::digitCompensation.scale=0;
-    }
+    // Guarded publication must not touch the suspended queue owner.
+    P::stepIntervalTicks=1234567; P::queuedRate=2345;
+    P::stepClocks[FOR_QUEUE].start(2345);
+    P::stepClocks[FOR_QUEUE].ticks=123456;
     m.stepProfile.vStart=990;m.stepProfile.vEnd=990;m.stepProfile.vMax=15238;
     m.stepProfile.accelSteps=45;m.stepProfile.decelSteps=45;m.stepProfile.fAcceleration=228570;
-    m.stepsRemaining=200;m.flags=0;P::activate(&m);P::stepClocks[FOR_QUEUE].start(990);
-    PrintLine ref=m;WideClock refClock;refClock.start(m.stepProfile.vStart);uint16_t prev=P::queuedRate;
-    uint32_t period=P::stepIntervalTicks;unsigned changed=0,reused=0;
+    m.stepsRemaining=200;m.flags=0;P::guardStart(m);P::stepClocks[FOR_DIRECT].start(990);
+    PrintLine ref=m;WideClock refClock;refClock.start(m.stepProfile.vStart);
+    uint32_t period=P::guardedIntervalTicks;
     for(unsigned i=0;m.stepsRemaining>0;++i){
-        uint8_t done=std::min<int32_t>(1+i%3,m.stepsRemaining);
-        m.stepsRemaining-=done;ref.stepsRemaining-=done;
-        uint16_t v=referenceRamp(ref,refClock,done,period);period=P::raw(v);
-        unsigned l=lookups,ad=advances;Printer::digitCompensation.scale=i%2?768:1024;
-        uint32_t expected=uint32_t(period*Printer::digitCompensation.scale)>>10;
-        assert(P::update(&m,FOR_QUEUE,done)==expected);
-        assert(P::stepIntervalTicks==period && P::queuedRate==v && lastAdvance==v && advances==ad+1);
-        assert(lookups==l+(v!=prev||!v));changed+=v!=prev;reused+=v==prev&&v;prev=v;
-        auto c=P::stepClocks[FOR_QUEUE];compareLiveClock(m,c,refClock);assert(m.flags==ref.flags);
-        if(i==10){
-            uint32_t q=P::stepIntervalTicks;uint16_t rate=P::queuedRate;P::stepsPerTimerCall=7;
-            d.stepProfile.vStart=5000;d.stepProfile.vMax=10000;P::stepClocks[FOR_DIRECT].start(5000);
-            P::guardStart(d);assert(P::guardedIntervalTicks==P::raw(5000));
-            assert(P::update(&d,FOR_DIRECT,1)==P::raw(10000));
-            assert(P::stepIntervalTicks==q&&P::queuedRate==rate&&P::stepsPerTimerCall==7);
-            P::directionOwner=P::DirectionOwner::Direct;ad=advances;unsigned dir=directions;l=lookups;
-            P::resume(&m);assert(P::directionOwner==P::DirectionOwner::Queued&&advances==ad+1&&lastAdvance==rate&&directions==dir+1&&lookups==l);
-            P::resume(&m);assert(advances==ad+1&&directions==dir+1);
-        }
+        --m.stepsRemaining;--ref.stepsRemaining;
+        uint16_t v=referenceRamp(ref,refClock,1,period);period=P::raw(v);
+        unsigned l=lookups,ad=advances;
+        Printer::digitCompensation.scale=i%2?20480:1024;
+        assert(P::update(&m,1)==period);
+        assert(P::guardedIntervalTicks==period && lastAdvance==v && advances==ad+1);
+        assert(lookups==l+1);
+        compareLiveClock(m,P::stepClocks[FOR_DIRECT],refClock);assert(m.flags==ref.flags);
+        assert(P::stepIntervalTicks==1234567 && P::queuedRate==2345 &&
+            P::stepClocks[FOR_QUEUE].ticks==123456 && P::stepClocks[FOR_QUEUE].peak==2345);
     }
-    assert(changed && reused && (m.flags&FLAG_DECELERATING));
-    m.stepProfile.vStart=192;unsigned l=lookups;P::activate(&m);
-    assert(lookups==l+1 && P::queuedRate==192 && P::stepIntervalTicks==P::raw(192));
+    assert(m.flags&FLAG_DECELERATING);
     // Exhaust short/long, triangular/trapezoidal, zero-acceleration and
-    // zero-deceleration profiles with every legal legacy group size.
+    // zero-deceleration profiles, including historical arithmetic width probes.
     // Remaining distance decreases only by a physically completed group;
     // a final short group can cross either ramp boundary.
     unsigned profiles=0;uint64_t groups=0;
@@ -218,7 +183,7 @@ int main(){
                     }
                 }
     printf("%u actual source adversarial ramp updates PASS\n",extremes);
-    printf("65536 cold/warm period pairs, ramp changed=%u reused=%u, guarded suspension/resume, DigitFlow and Advance PASS\n",changed,reused);
+    printf("65536 reciprocal/guarded start pairs; guarded ramp, DigitFlow isolation and Advance PASS\n");
     printf("%u independent wide-reference ramp profiles, %llu completed groups PASS\n",profiles,(unsigned long long)groups);
 }
 '''
