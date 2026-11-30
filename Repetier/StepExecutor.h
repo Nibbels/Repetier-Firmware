@@ -122,7 +122,7 @@ private:
     static uint32_t __attribute__((noinline,noclone)) finishQueuedSegment(PrintLine& move, uint16_t anchor);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
-        const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate);
+        const PrintLine& move, uint16_t targetRate);
     static uint32_t __attribute__((noinline,noclone)) queuedRestPeriod(const PrintLine& move, uint16_t scale);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and

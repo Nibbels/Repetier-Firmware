@@ -197,7 +197,7 @@ def main():
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z"):
+        for scenario in ("advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

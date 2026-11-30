@@ -566,18 +566,17 @@ uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
 // Keep the arithmetic phases separate on the 8-bit target: retaining
 // the ceiling, cap, target, both roots and the cold rest-floor division
 // simultaneously caused GCC7 to spill a 24-byte Timer1 stack frame.
-uint32_t StepExecutor::queuedNextBoundary(
-    const PrintLine& move, uint32_t before, uint32_t horizon, uint16_t targetRate) {
+uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t targetRate) {
     const uint32_t left=uint32_t(move.stepsRemaining-1);
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
-    const uint32_t ceiling=uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax;
-    // Below horizon drop*left < ceiling; both terms <= 31250^2.
-    uint32_t cap=ceiling;
-    if (left<horizon) {
-        const uint32_t reach=queuedExitEnergy+drop*left;
-        if (reach<cap) cap=reach;
-    }
-    return PreparedQueuedProfile::boundedReducedEnergy(before,drop,cap,
+    const auto& clock=stepClocks[FOR_QUEUE];
+    // Both before and target are already <= the immutable ceiling.
+    // boundedReducedEnergy never exceeds max(before,target), so a
+    // separate ceiling multiply and clamp cannot change its result.
+    // Above horizon the stop cap is nonbinding. Below horizon the
+    // product is < ceiling, and the sum < 2*31250^2 (no overflow).
+    const uint32_t cap=left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
+    return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
         uint32_t(targetRate)*targetRate);
 }
 
@@ -613,7 +612,7 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     // Consume an already armed slot before applying a new brake request.
     // Thereafter target zero without changing the existing stop envelope.
     const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
-    const uint32_t end=queuedNextBoundary(move,clock.ticks,clock.steps,targetRate);
+    const uint32_t end=queuedNextBoundary(move,targetRate);
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
     // The target-rate equality avoids a square root on steady cruise.
     const uint16_t nextRoot=end==clock.ticks?clock.peak:

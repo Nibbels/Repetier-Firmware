@@ -3835,9 +3835,11 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 
-    if (!std::strcmp(argv[1], "controlled-stop"))
+    if (!std::strcmp(argv[1], "controlled-stop")) {
         controlledPrintStop();
-    else if (!std::strcmp(argv[1], "park"))
+        return 0;
+    }
+    if (!std::strcmp(argv[1], "park"))
         parkAndResume();
     else if (!std::strcmp(argv[1], "pause-manual-e"))
         manualExtrusionDuringPause(false);
