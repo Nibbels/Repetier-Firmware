@@ -705,8 +705,10 @@ public:
     static void latchMotionFault();
     static void finishMotionFault();
 private:
-    static void stopTerminalMotionLocked();
-    static void discardTerminalMotionLocked();
+    // Cold shared terminal paths: retain one linked implementation rather
+    // than specializing the same irreversible output cut / disposal per caller.
+    static void stopTerminalMotionLocked() __attribute__((noinline, noclone));
+    static void discardTerminalMotionLocked() __attribute__((noinline, noclone));
 public:
 private:
     static void revokeHeaterOutputsLocked();
