@@ -11,6 +11,7 @@ constexpr uint32_t invalidEnergy=UINT32_MAX;
 struct Limits {
     uint32_t ceiling, exitEnergy, drop, horizon;
 };
+template<bool FixedExit=true>
 inline Limits prepare(uint16_t maximum,uint16_t exit,uint32_t acceleration) {
     // The existing 16-bit exact period kernel needs the sum of two roots
     // to fit. This is a representational ceiling, not a CPU speed proof.
@@ -21,7 +22,7 @@ inline Limits prepare(uint16_t maximum,uint16_t exit,uint32_t acceleration) {
     const uint32_t end=uint32_t(exit)*exit;
     const uint32_t drop=acceleration<<1;
     const uint32_t rise=ceiling-end;
-    const uint32_t span=end>rise?end:rise;
+    const uint32_t span=FixedExit && end>rise?end:rise;
     return {ceiling,end,drop,span/drop+uint32_t(span%drop!=0)};
 }
 
@@ -29,13 +30,14 @@ inline Limits prepare(uint16_t maximum,uint16_t exit,uint32_t acceleration) {
 // slot, intersect its one-step reachable interval with both sides of
 // the final-exit corridor. No broad multiplication: below the prepared
 // horizon, drop*remaining is strictly less than span <= ceiling.
+template<bool FixedExit=true>
 inline uint32_t nextEnergy(const Limits& lim,uint32_t before,
                            uint32_t remainingAfter,uint32_t target) {
     if(!lim.drop || before>lim.ceiling)return invalidEnergy;
     uint32_t low=0,high=lim.ceiling;
     if(remainingAfter<lim.horizon) {
         const uint32_t reach=lim.drop*remainingAfter;
-        if(lim.exitEnergy>reach)low=lim.exitEnergy-reach;
+        if(FixedExit && lim.exitEnergy>reach)low=lim.exitEnergy-reach;
         if(reach<lim.ceiling-lim.exitEnergy)high=lim.exitEnergy+reach;
     }
     const uint32_t reachableLow=before>lim.drop?before-lim.drop:0;
@@ -51,11 +53,11 @@ inline uint32_t nextEnergy(const Limits& lim,uint32_t before,
 // armed boundary and may publish this result only for one admitted slot.
 // Retry leaves energy/root/remaining unchanged. This computes a nominal
 // period, not a bound on actual edge timing under preemption.
-template<class Root>
+template<bool FixedExit=true,class Root>
 inline StopTailEnergy::Group arm(const Limits& lim,uint32_t before,
     uint16_t beforeRoot,uint32_t remaining,uint32_t target,Root root) {
     if(!remaining)return {before,0,beforeRoot,0};
-    const uint32_t end=nextEnergy(lim,before,remaining-1,target);
+    const uint32_t end=nextEnergy<FixedExit>(lim,before,remaining-1,target);
     if(end==invalidEnergy)return {before,0,beforeRoot,0};
     const uint16_t nextRoot=end==before?beforeRoot:root(end);
     uint16_t denom=uint16_t(beforeRoot+nextRoot);
@@ -67,6 +69,24 @@ inline StopTailEnergy::Group arm(const Limits& lim,uint32_t before,
     }
     if(!denom)return {before,0,beforeRoot,0};
     return {end,PreparedDirectProfile::ceilEnergyPeriod(denom),nextRoot,1};
+}
+// Flexible terminal interval [0, nominal exit energy]. A reduction
+// request must never be overridden merely to recover a nominal exit
+// from below. The next segment inherits a common reduced join fraction.
+// These helpers are integer-only and should execute at activation or a
+// changed regulator publication, not once per physical pulse.
+inline uint16_t continuationRate(uint16_t nextNominal,
+                                uint16_t previousNominal,uint16_t previousActual) {
+    if(!previousActual || !previousNominal)return 0;
+    if(previousActual>=previousNominal)return nextNominal;
+    return uint16_t(uint32_t(nextNominal)*previousActual/previousNominal);
+}
+inline uint32_t targetEnergy(uint16_t nominalMaximum,uint16_t intervalScale) {
+    // Scale is zero or an admitted Q10 value in [1024,20480].
+    const uint16_t rate=intervalScale
+        ? uint16_t((uint32_t(nominalMaximum)*1024U)/intervalScale)
+        : nominalMaximum;
+    return uint32_t(rate)*rate;
 }
 } // namespace PreparedQueuedProfile
 

@@ -46,7 +46,64 @@ static void check(const Limits& lim,uint32_t before,uint32_t left,uint32_t targe
         ++zeroTriangles;
     }
 }
+// Independent flexible-exit chain: arbitrary pressure changes at every
+// boundary, including the final slot. A nominal acceleration profile
+// starts with a feasible pair, but its actual entry may be reduced by
+// the previous move. No forced recovery to the nominal exit.
+static void reducedJoinReplay(){
+    std::mt19937 rng(3201578);
+    uint16_t previousNominal=0,previousActual=0;
+    unsigned long count=0,joins=0,lowerExits=0;
+    for(unsigned n=0;n<20000;++n){
+        const uint16_t max=1+rng()%31250;
+        const uint16_t entry=rng()%(uint32_t(max)+1);
+        const uint32_t length=1+rng()%128;
+        const uint32_t accel=1+rng()%1000000;
+        const uint32_t e0=uint32_t(entry)*entry;
+        const uint64_t reach=uint64_t(2)*accel*length;
+        const uint32_t vmax2=uint32_t(max)*max;
+        const uint32_t low=e0>reach?uint32_t(e0-reach):0;
+        const uint32_t high=uint32_t(std::min<uint64_t>(vmax2,uint64_t(e0)+reach));
+        // Pick a feasible integer nominal exit, or retain the entry.
+        const uint16_t exit=root(low+uint32_t(rng()%(high-low+1)));
+        const uint16_t nominalExit=uint32_t(exit)*exit<low?entry:exit;
+        const uint16_t actualEntry=continuationRate(entry,previousNominal,previousActual);
+        assert(actualEntry<=entry);
+        if(previousNominal){
+            assert(uint32_t(actualEntry)*previousNominal<=uint32_t(entry)*previousActual);
+            assert(uint32_t(entry)*previousActual-uint32_t(actualEntry)*previousNominal<previousNominal);
+        }
+        const auto lim=prepare<false>(max,nominalExit,accel);
+        uint32_t energy=uint32_t(actualEntry)*actualEntry;
+        for(uint32_t left=length;left;--left){
+            const uint16_t scale=rng()%5==0?0:1024+rng()%19457;
+            const uint32_t target=targetEnergy(max,scale);
+            const uint64_t referenceRate=scale?uint64_t(max)*1024/scale:max;
+            assert(target==referenceRate*referenceRate && target<=vmax2);
+            const uint64_t reachAfter=uint64_t(lim.drop)*(left-1);
+            const uint64_t lo=energy>lim.drop?energy-lim.drop:0;
+            const uint64_t hi=std::min({uint64_t(vmax2),uint64_t(energy)+lim.drop,
+                                        uint64_t(lim.exitEnergy)+reachAfter});
+            assert(lo<=hi);
+            const auto group=arm<false>(lim,energy,root(energy),left,target,root);
+            assert(group.steps==1&&group.ticks>=512&&group.ticks<=32000000);
+            assert(group.energy==std::max(lo,std::min(hi,uint64_t(target))));
+            if(target<=energy)assert(group.energy<=energy);
+            energy=group.energy;
+            ++count;
+        }
+        assert(energy<=lim.exitEnergy);
+        if(energy<lim.exitEnergy)++lowerExits;
+        previousNominal=nominalExit;
+        previousActual=root(energy);
+        ++joins;
+    }
+    assert(count>1000000&&lowerExits>1000);
+    printf("reduced join arithmetic: %lu slots, %lu joins, %lu reduced exits PASS\\n",
+           count,joins,lowerExits);
+}
 int main(){
+    reducedJoinReplay();
     assert(!prepare(0,0,1).drop&&!prepare(31251,1,1).drop);
     assert(!prepare(10,11,1).drop&&!prepare(10,0,0).drop);
     assert(!prepare(10,0,1024000000UL).drop);
