@@ -110,6 +110,9 @@ static inline int32_t parseDecimal32(const char* p) {
     while(c==' ' || (c>=9 && c<=13)) c=uint8_t(*++p);
     const bool negative=c=='-';
     if(c=='+' || c=='-') c=uint8_t(*++p);
+    // Leading zeros cannot affect the value or overflow state. Avoid
+    // a 32-bit multiply and cutoff test for every zero in a padded token.
+    while(c=='0') c=uint8_t(*++p);
     uint32_t value=0;
     for(;;) {
         const uint8_t digit=uint8_t(c-'0');
