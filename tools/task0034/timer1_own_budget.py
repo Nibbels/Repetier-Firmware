@@ -66,9 +66,9 @@ def witnesses(dump, ins, labels, name, target):
     assert scratch not in (lo,hi,addlo,addhi,counter)
     assert arg(d+6)==scratch+', 0xE4' and arg(d+8)==lo+', '+scratch
     assert arg(d+10)==scratch+', 0x0C' and arg(d+12)==hi+', '+scratch
-    # ceil(3300/250)=14 slots; at most 13 additions (start at one),
-    # hence <=12 taken edges. Prepared cadence still permits 20 slots.
-    add(a,d,'packCount',12,1,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)])
+    # ceil(3300/512)=7 slots; at most 6 additions (start at one),
+    # hence <=5 taken edges. Prepared cadence still permits 20 slots.
+    add(a,d,'packCount',5,1,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)])
     root,= [a for n,a in labels.items() if n.startswith('StepExecutor::armDirectStep(')]
     end=min(a for a in labels.values() if a>root)
     retry=[];div=[]
@@ -245,7 +245,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
     sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedStepCadence.h')}
     s={f:v.decode() for f,v in sources.items()}
     contracts={
-        'StepExecutor.cpp':('minimumScaledPeriodTicks == 250','minimumScaledPeriodTicks == 14','StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1',
+        'StepExecutor.cpp':('minimumScaledPeriodTicks == 512','minimumScaledPeriodTicks == 7','StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1',
             'fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;',
             'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
@@ -256,7 +256,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
             'queuedCadence.start(profile.cadence, phaseRemaining);',
             'stepsPerTimerCall = queuedCadence.armed();'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512','legacyPackingIntervalTicks = 3300'),
-        'DigitCompensation.h':('minimumIntervalScale = 500','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
+        'DigitCompensation.h':('minimumIntervalScale = 1024','maximumIntervalScale = 20480','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
         'HAL.h':('typedef int8_t fast8_t;',),
         'PreparedDirectProfile.h':('uint8_t rounds=16;',),
         'PreparedStepCadence.h':('constexpr uint8_t MaxSlots = 20;',
@@ -288,7 +288,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
                 'elfSha256':hashlib.sha256(z.read(p+'build/Repetier.ino.elf')).hexdigest(),
                 'includesNestedIrqTime':False,'releaseProof':False,
                 'premises':['source loop counters and atomic publications reviewed on exact image',
-                    'group bound is assumed per invocation; fixed legacy maximum is fourteen, valid prepared cadence maximum twenty, not a chosen policy',
+                    'group bound is assumed per invocation; fixed legacy maximum is seven, valid prepared cadence maximum twenty, not a chosen policy',
                     'valid C++ objects and AVR ABI, no external register/stack corruption',
                     'SCC segment overcharge; not a tight per-motion WCET or scheduling capacity']}
     except (AssertionError,KeyError,ValueError) as error:
