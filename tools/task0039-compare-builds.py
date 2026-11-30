@@ -248,6 +248,8 @@ def board_image(z, board, stats, native):
     verified = switches.prove_tables(ins, tables, labels, fg.target)
     crt = startup.verify(board, text, dump, symbols, fg)
     boot = cold_startup(board, image, dump, symbols, ins, crt, stats["recovery_verification"])
+    cold_lo,cold_hi=int(boot["mainAddress"],16),int(boot["peripheralInitEnd"],16)
+    assert not any(cold_lo<=t<cold_hi for targets in tables.values() for t in targets)
     def sym(name):
         m = re.search(r"^([0-9a-f]+) (?:[0-9a-f]+ )?\w " + re.escape(name) + "$", symbols, re.M)
         assert m, name
@@ -292,7 +294,7 @@ def compare(a, n):
     callbacks = []
     remaining = changed - allowed
     for pc, (width, op, arg) in a["ins"].items():
-        if op != "call" or "<prepareZCompensationWithProgress(void (*)())>" not in arg:
+        if op != "call" or not re.search(r"<prepareZCompensationWithProgress\(void \(\*\)\(\)\)(?: \[clone \.lto_priv\.\d+\])?>$",arg):
             continue
         if not remaining.intersection(range(pc-4, pc)):
             continue
