@@ -101,7 +101,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         a,n=symbol(pattern);a-=0x800000
         assert n and bs<=a<a+n<=be and (size is None or n==size)
         return a,n
-    started,_=bss(r"\(anonymous namespace\)::watchdogStarted",1)
+    started,_=bss(r"(?:\(anonymous namespace\)::watchdogStarted|_ZN12_GLOBAL__N_115watchdogStartedE\.lto_priv\.\d+)",1)
     active,_=bss(r".*watchdogActiveE(?:\.lto_priv\.\d+)?",1)
     duty,n=bss(r".*requestedDutyE(?:\.lto_priv\.\d+)?",4 if board in ("RF1000","RF2000-X44") else 5)
     elapsed,ne=bss(r"\(anonymous namespace\)::elapsedMs",4)
@@ -145,7 +145,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
             expected.extend([(0x70,0),(0xb1,0),(0xb0,0),(0xb2,0),(0x37,7),(0xb0,1),(0xb1,4)])
         expected.extend([(mask,0),(b,0),(a,0),(c,0),(hi,0),(lo,0),(flag,47),(a,1),(b,3)])
     expected.extend([(0x7a,0x97),(0xc1,0),(0x45,3),(0x6e,1)])
-    pc=symbol("main")[0];main=pc;cycles=0;clock=None;reg={"r1":0};writes=[]
+    pc=symbol("main")[0];main=pc;cycles=0;clock=None;uart=None;reg={"r1":0};writes=[]
     w,op,arg=read(pc);assert (op,arg)==("cli","");pc+=w;cycles+=1
     while len(writes)<len(expected):
         w,op,arg=read(pc);pc+=w
@@ -157,8 +157,22 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         value=reg[src];cycles+=2 if op=="sts" else 1
         assert (addr,value)==expected[len(writes)],(board,hex(pc-w),addr,value,expected[len(writes)])
         writes.append((addr,value))
+        if (addr,value)==(0xc1,0):uart=pc-w
         if (addr,value)==(0x45,3):clock=cycles
-    assert clock is not None
+    assert clock is not None and uart is not None
+    # The entire initializer is a straight-line prefix of the verified
+    # CRT entry, not a second callable UART owner. Reject any direct
+    # transfer into its interior or a second call to its entry.
+    incoming=[]
+    for site,(_,op,arg) in ins.items():
+        if op not in ("call","rcall","jmp","rjmp") and not op.startswith("br"):
+            continue
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
+        if m and main<=int(m[1],16)<pc:
+            incoming.append((site,op,int(m[1],16)))
+    ctor_walk=symbol("__do_global_ctors")[0]
+    assert len(incoming)==1 and incoming[0][1:]==("call",main) and incoming[0][0]==ctor_walk+32,(board,incoming)
+    init_end=pc
     # Proven BSS-zero branch: watchdogStarted cannot be true on this path.
     w,op,arg=read(pc);assert (op,arg)==("lds",f"r24, 0x{started:04X}");pc+=w;cycles+=2
     w,op,arg=read(pc);assert (op,arg)==("and","r24, r24");pc+=w;cycles+=1
@@ -176,6 +190,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     w,op,arg=read(pc);assert (op,arg)==("cbi","0x0a, 1");cycles+=2
     assert cycles-clock<16320 # even earliest prescaler phase cannot wrap
     return dict(mainAddress=hex(main),firstSeiAddress=hex(sei),
+                uartDisableAddress=hex(uart),peripheralInitEnd=hex(init_end),
                 applicationZeroToWdtDisableCycles=23,
                 recoveryEntryToWdtDisableCycles=39,
                 wdtTimedWriteCompletionSeparationCycles=2,
