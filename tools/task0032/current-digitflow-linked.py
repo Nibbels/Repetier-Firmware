@@ -1,26 +1,20 @@
 #!/usr/bin/env python3
-"""Check exact Q10 scaling and nominal ownership on actual AVR queue executor.
+"""Check exact Q10 target energy, bounded ramp and period on linked AVR.
 
-Isolated inner call: checks the full returned interval before Timer1's long
-wait splitting. No assertion about real-time peripheral interference.
+The single-slot distance executor publishes an armed boundary, not a
+scaled legacy reciprocal or a packing threshold. Test the actual arm
+function with a wide integer oracle; physical delivery is checked by
+current-direct-energy-linked.py and current-queue-pack-linked.py.
 """
 import argparse
 import importlib.util
 import itertools
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
 import tempfile
-
-
-def legacy_period(rate):
-    if rate < 512:
-        return 16000000 // max(rate, 1)
-    width = 32 if rate < 8192 else 4096
-    base = rate // width * width
-    upper, lower = 16000000 // base, 16000000 // (base + width)
-    return upper - (upper - lower) * (rate % width) // width
 
 
 def scale_offset(elf):
@@ -43,13 +37,13 @@ def main():
         "energy", Path(__file__).with_name("current-direct-energy-linked.py"))
     el = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(el)
-    el.FAST_PROFILE = el.COMPACT = True
+    el.FAST_PROFILE = el.COMPACT = el.QUEUE_ENERGY = True
     mod = el.load_interpreter(a.evidence)
     rates = (1, 2, 3, 5, 9, 10, 13, 16, 20, 32, 39, 61, 244, 245, 511, 512, 8191, 8192,
-             12287, 12288, 15238, 16383, 16384, 31250, 65535)
-    # Include the new admitted endpoint 20480. Values below 1024
-    # or above 20480 are deliberate interface-width injections only.
-    scales = (0, 509, 512, 768, 1024, 1025, 2048, 4295, 8590, 10239, 11377, 20480, 65535)
+             12287, 12288, 15238, 16383, 16384, 31250)
+    # Only centrally admitted Q10 values. Invalid former width injections
+    # belong to ingress/domain validation, not an already admitted slot.
+    scales = (0, 1024, 1025, 2048, 4295, 8590, 10239, 11377, 20480)
     moves = {"X":(100,0,0,0), "Y":(0,100,0,0), "E":(0,0,0,100)}
     result = {"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
@@ -61,41 +55,55 @@ def main():
             assert img.sizes["Printer::digitCompensation"] == offset+2
             assert img.sizes["PrintLine::queue"] == 2381
             rows = []
-            fixed="StepExecutor::packingInterval_" not in img.sizes
-            thresholds=(3300,) if fixed else (3300,5000)
-            if fixed:
-                assert "legacyPackingIntervalTicks = 3300" in (a.evidence/board/"build/sketch/StepExecutor.h").read_text()
-            for name, rate, scale, threshold in itertools.product(moves, rates, scales, thresholds):
+            arm=img.symbols["StepExecutor::armQueuedEnergy(PrintLine&)"]
+            assert "StepExecutor::stepsPerTimerCall" not in img.sizes
+            for name, rate, scale, phase in itertools.product(moves, rates, scales, ("rest","cruise","tail")):
                 c,pc,move,errors,o = mod.setup(img,owner=1,delta=moves[name],rate=rate,n=1,
                     phase="cruise",advance=False,ratio=0,zcor=0,remaining=100)
                 assert o == -4
-                period = max(512,legacy_period(rate))
-                assert c.symget("StepExecutor::stepIntervalTicks",4) == period
+                accel=228570;drop=2*accel;ceiling=rate**2
+                horizon=(ceiling+drop-1)//drop
+                left=1 if phase=="tail" else max(100,horizon+1)
+                before=0 if phase=="rest" else min(ceiling,drop*left)
+                c.put(move+68,accel,4)
+                c.put(move+94,left,4)
+                clock=img.addr("StepExecutor::stepClocks")+11
+                c.put(clock,before,4);c.put(clock+4,horizon,4)
+                c.put(clock+8,math.isqrt(before),2);c.put(clock+10,0)
                 c.symput("Printer::digitCompensation",scale,2,offset)
-                if not fixed:
-                    c.symput("StepExecutor::packingInterval_",threshold,2)
-                c.symput("motorWake",31,1,4)
-                c.symput("motorWake",31,1,5)
-                c.mem[0x6f] = 2
-                actual = c.run(pc)
-                # Independent mathematical reference (unbounded integer).
-                scaled = period*scale//1024 if scale and name in ("X","Y") else period
-                assert scaled > 0
-                expected_group = max(1,(threshold+scaled-1)//scaled)
-                expected_period = scaled*expected_group
-                assert (actual,c.symget("StepExecutor::stepsPerTimerCall")) == (
-                    expected_period,expected_group),(board,name,rate,scale,threshold,actual,expected_period)
-                assert c.symget("StepExecutor::queuedRate",2) == rate
-                assert c.symget("StepExecutor::stepIntervalTicks",4) == period
-                assert c.get(move+98+o,4,signed=True) == 99
-                assert [v for pin,v,t in c.edges if pin == ("E0" if name=="E" else name)] == [1,0]
-                overflow = bool(scale and name in ("X","Y") and period*scale > 0xffffffff)
-                rows.append(dict(move=name,rate=rate,scale=scale,threshold=threshold,
-                                 interval=actual,nextGroup=expected_group,cycles=c.cy,
-                                 oldProductOverflow=overflow))
+                c.symput("StepExecutor::queuedCadenceScale",65535,2)
+                applied=scale if name in ("X","Y") else 0
+                target=rate*1024//applied if applied else rate
+                low=max(0,before-drop)
+                high=min(ceiling,before+drop,drop*(left-1))
+                assert low<=high
+                end=max(low,min(high,target**2))
+                denom=math.isqrt(before)+math.isqrt(end)
+                if denom:
+                    expected=(32000000+denom-1)//denom
+                else:
+                    peak=math.isqrt(min(ceiling,accel))
+                    numerator=31250*(applied or 1024)
+                    expected=max((32000000+peak-1)//peak,(numerator+rate-1)//rate)
+                old_debt=c.symget("Printer::extrusionOutput",2,0,signed=True)
+                old_rate=c.symget("StepExecutor::queuedRate",2)
+                old_errors=bytes(c.mem[errors:errors+16])
+                c.setpair(24,move);c.sreg=128;c.run(arm)
+                actual=int.from_bytes(c.r[22:26],"little")
+                assert actual==expected,(board,name,rate,scale,phase,actual,expected)
+                assert c.get(clock,4)==end and c.get(clock+8,2)==math.isqrt(end)
+                assert c.get(clock+4,4)==horizon and c.get(clock+10)==0
+                assert c.symget("StepExecutor::queuedCadenceScale",2)==applied
+                assert c.symget("StepExecutor::queuedCadencePeriod",2)==target
+                assert c.symget("StepExecutor::stepIntervalTicks",4)==expected
+                assert c.symget("StepExecutor::queuedRate",2)==old_rate
+                assert c.symget("Printer::extrusionOutput",2,0,signed=True)==old_debt
+                assert c.get(move+94,4)==left and bytes(c.mem[errors:errors+16])==old_errors
+                assert not c.edges and c.sp==0x21ff and c.flag(7)
+                rows.append(dict(move=name,rate=rate,scale=scale,phase=phase,
+                    target=target,before=before,end=end,interval=actual,cycles=c.cy))
             result["boards"][board] = rows
-            print(board,len(rows),"exact linked Q10 cases; formerly overflowing products",
-                  sum(row["oldProductOverflow"] for row in rows),flush=True)
+            print(board,len(rows),"exact linked Q10 energy and period cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 
 if __name__ == "__main__":
