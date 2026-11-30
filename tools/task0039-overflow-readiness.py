@@ -11,6 +11,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
+import sys
 import zipfile
 
 BOARDS=("RF1000","RF2000","RF2000v2","RF2000-X44")
@@ -25,7 +27,36 @@ TERMS=("initialMaskOrLowerPriorityCarryIn","flagVisibilityAndFinalSelection",
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def direct_writes(dump):
+def verified_listing(board,dump):
+    """Use the same guarded switch-table decoder as the canonical A73 audit.
+
+    Linear objdump includes jump-table words that look like MMIO writes or
+    branches. Exclude only the exact byte ranges whose dispatch, index guard,
+    helper and destinations are verified on this image; fail closed otherwise.
+    """
+    directory=Path(__file__).resolve().parent / "task0034"
+    sys.path.insert(0,str(directory))
+    try:
+        fg=runpy.run_path(str(directory / "foreground-stack-depth.py"))
+        switches=runpy.run_path(str(directory / "switch-table-guards.py"))
+    finally:
+        sys.path.pop(0)
+    ins,tables,labels=fg["decode_linked"](dump,board)
+    proof=switches["prove_tables"](ins,tables,labels,fg["target"])
+    assert len(proof["tables"])==len(tables)
+    ranges=[]
+    for t in proof["tables"]:
+        pc=int(t["dispatch"],16)
+        assert len(tables[pc])==t["count"]
+        start=pc+ins[pc][0]
+        ranges.append((start,start+2*t["count"]))
+    def data(pc):
+        return any(start<=pc<end for start,end in ranges)
+    executable={pc:i for pc,i in ins.items() if not data(pc)}
+    return executable,labels,ranges,proof
+
+
+def direct_writes(dump,table_ranges=()):
     # Direct-address discovery only. Do not claim absence of indirect MMIO
     # stores, aliasing, or proof of a register value from this listing.
     owner=None;rows=[]
@@ -35,6 +66,7 @@ def direct_writes(dump):
         m=re.match(r"^\s*([0-9a-f]+):\t(?:[0-9a-f]{2} )+\s*\t(out|sts|sbi|cbi)\s+0x([0-9a-fA-F]+),\s*(.*?)$",line)
         if not m:continue
         pc,op,address,operand=m.groups()
+        if any(start<=int(pc,16)<end for start,end in table_ranges):continue
         addr=int(address,16)+(0 if op=="sts" else 0x20)
         if addr in REGS:
             rows.append(dict(address=hex(int(pc,16)),register=REGS[addr],owner=owner,
@@ -67,7 +99,7 @@ def audit_timer0_source(z,board):
     assert h.count("TIFR0 = _BV(OCF0A);")==2
     return found
 
-def audit_direct_values(board,dump):
+def audit_direct_values(board,dump,decoded=None):
     """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
 
     Startup prefix is independently proved by cold_startup. The accepted
@@ -75,9 +107,7 @@ def audit_direct_values(board,dump):
     mask argument is checked at every actual direct call/tail call; caller
     atomicity and absence of arbitrary indirect alias remain premises.
     """
-    labels={int(m[1],16):m[2] for m in re.finditer(r"^([0-9a-f]+) <(.*)>:$",dump,re.M)}
-    ins={int(m[1],16):(len(bytes.fromhex(m[2])),m[3],m[4]) for m in re.finditer(
-        r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t([.a-z][a-z0-9.]*)\s*(.*?)$",dump,re.M)}
+    ins,labels,table_ranges,table_proof=decoded if decoded is not None else verified_listing(board,dump)
     def args(pc):
         return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
     def op(pc,name,operands):
@@ -91,7 +121,12 @@ def audit_direct_values(board,dump):
     # these images. Verify all seven expected direct writes in that span.
     # Fail closed on layout change rather than treating all main as cold.
     cold_end=main+0xca
-    rows=direct_writes(dump)
+    rows=direct_writes(dump,table_ranges)
+    raw_rows=direct_writes(dump)
+    # Account for every discarded direct-write lookalike; do not silently
+    # omit a record outside a proven table range.
+    table_rows=[r for r in raw_rows if r not in rows]
+    assert all(any(a<=int(r["address"],16)<b for a,b in table_ranges) for r in table_rows)
     cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
     assert [(r["register"],r["operand"].lower()) for r in cold]==[
         ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
@@ -148,6 +183,11 @@ def audit_direct_values(board,dump):
         addr=int(args(pc)[0],0)+(0 if opcode=="sts" else 0x20)
         assert addr not in (0x43,0x61,0x64),(board,hex(pc),hex(addr))
     return dict(coldWrites=cold,postStartKinds=dict(kinds),advanceMaskCallsites=sites,
+                verifiedSwitchTables=table_proof["tables"],
+                unprovedCrtHelperCalls=table_proof["unprovedCrtHelperCalls"],
+                excludedTableWriteLookalikes=table_rows,
+                switchTablePremises=["ABI-zero r1 at compares", "EIND=0 at helper",
+                                     "no unmodeled indirect entry into guarded suffix"],
                 directValuePatternsVerified=True,arbitraryIndirectAliasProof=False,
                 atomicCallersRequired=True,pairedColdProofRequired=True)
 
@@ -216,10 +256,13 @@ def main():
             counts={"heaterFrame":1,"compensation":1,"adcPublication":1,"keyScan":min(n,(n+1)//2+1)}
             pwm_charge=n*10+min(n*pwm["peakBodyCycles"],n*pwm["baseBodyCycles"]+
                            sum(counts[k]*pwm["eventSurchargeCycles"][k] for k in counts))
+            listing=z.read(board+"/disassembly.txt").decode()
+            decoded=verified_listing(board,listing)
+            assert len(decoded[3]["tables"])==b["verifiedSwitchTables"],(board,"A73 switch count")
             report["boards"][board]=dict(
-                elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(z.read(board+"/disassembly.txt").decode()),
+                elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(listing,decoded[2]),
                 sourceTimer0Owners=audit_timer0_source(z,board),
-                timer0DirectValueAudit=audit_direct_values(board,z.read(board+"/disassembly.txt").decode()),
+                timer0DirectValueAudit=audit_direct_values(board,listing,decoded),
                 linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
                                  for v,x in irq.items()},
                 foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],
