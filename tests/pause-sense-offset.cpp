@@ -3074,7 +3074,19 @@ void lookaheadMoves() {
 
         assert(interruptsEnabled && queue.count() == 3);
         assert(queue.active() == &front && front.joinFlags == frontFlags && reserved.joinFlags == reservedFlags);
-        assert(previous.lookahead.endSpeed == junctionSpeed && newest.lookahead.startSpeed == junctionSpeed);
+        // The historical synthetic distance-squared field (128) is not
+        // consistent with the physical 48 steps, 40000 steps/s^2 and
+        // 4000 step/s at 32 mm/s. Keep its old trace below, but test
+        // the new planner against the independent physical oracle.
+        assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
+        if(junctionSpeed==12.0f) {
+            assert(previous.stepProfile.vStart==500 && newest.stepProfile.vEnd==500);
+            assert(previous.stepProfile.vEnd==2022 && newest.stepProfile.vStart==2022);
+            const uint64_t energy=500ULL*500+2ULL*40000*48;
+            assert(2022ULL*2022<=energy && 2023ULL*2023>energy);
+        } else {
+            assert(previous.lookahead.endSpeed==junctionSpeed);
+        }
         for (auto* move : {&front, &reserved, &previous, &newest}) {
             assert(move->isStepProfileReady() && !move->isBlocked());
         }
@@ -3093,13 +3105,28 @@ void lookaheadMoves() {
             const uint64_t ra=std::max(excess>d?excess-d:0,std::min<uint64_t>(a,(excess+1)/2));
             assert(p.accelSteps==a-ra && p.decelSteps==d-(excess-ra));
             assert(uint64_t(p.accelSteps)+p.decelSteps<=n);
-            // Preserve the historical trace independently, including its
-            // old floor-half reduction and its unbalanced residual.
-            const uint32_t oldReduction=excess/2;
-            const uint32_t oldA=a-std::min(a,oldReduction), oldD=d-std::min(d,oldReduction);
-            changedProfiles += oldA!=p.accelSteps || oldD!=p.decelSteps;
+            // Preserve the original continuous-lookahead trace using
+            // its original endpoints and independent old floor-half
+            // refit. Never derive the historical oracle from new rates.
             for (bool historical : {false,true}) {
                 PrintLine actual=move;
+                auto p=actual.stepProfile;
+                if(historical) {
+                    const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
+                    p.vStart=profile==&previous?500:join;
+                    p.vEnd=profile==&previous?join:500;
+                    const uint32_t ha=(vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
+                    const uint32_t hd=(vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
+                    const uint64_t excess=uint64_t(ha)+hd>n?uint64_t(ha)+hd-n:0;
+                    const uint32_t oldReduction=excess/2;
+                    p.accelSteps=ha-std::min(ha,oldReduction);
+                    p.decelSteps=hd-std::min(hd,oldReduction);
+                    uint32_t aa=ha,dd=hd;
+                    MotionNumericDomain::fitRamps(aa,dd,uint32_t(n));
+                    const uint64_t ra=std::max(excess>hd?excess-hd:0,std::min<uint64_t>(ha,(excess+1)/2));
+                    assert(aa==ha-ra && dd==hd-(excess-ra));
+                    changedProfiles += aa!=p.accelSteps || dd!=p.decelSteps;
+                }
                 StepExecutor::StepClock clock;
                 clock.start(p.vStart);
                 uint32_t interval=16000000UL/p.vStart;
@@ -3107,7 +3134,7 @@ void lookaheadMoves() {
                 uint32_t done=0;
                 uint16_t peak=p.vStart;
                 bool braking=false;
-                const uint32_t accel=historical?oldA:p.accelSteps, decel=historical?oldD:p.decelSteps;
+                const uint32_t accel=p.accelSteps, decel=p.decelSteps;
                 while (actual.stepsRemaining>0) {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
