@@ -161,6 +161,8 @@ def landmarks(graph, ins, labels, name, dump):
     add("queueExecutor",entries("long StepExecutor::performMove<(unsigned char)1>"))
     add("directExecutor",entries("long StepExecutor::performMove<(unsigned char)0>"))
     add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
+    add("queueEnergyPlan",entries("StepExecutor::armQueuedEnergy("))
+    add("queueEnergyStart",entries("StepExecutor::startQueuedEnergy("))
     add("directionUpdate",entries("StepExecutor::adjustDirections("))
     add("motorWake",entries("StepExecutor::enableSteppers("))
     add("correctionService",entries("StepExecutor::stepSlowedZCompensation("))
@@ -173,14 +175,13 @@ def landmarks(graph, ins, labels, name, dump):
     def annotated(pattern):
         return [int(m[1],16) for m in re.finditer(
             pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
-    # The common, out-of-line ramp function serves both move owners.
-    # Require reached call contexts for each, and a real linked gain call.
+    # Only guarded direct moves retain the old elapsed-time ramp.
+    # Require its actual reached direct context and a real linked gain call.
     ramp=entries("StepExecutor::nextStepSpeed(")
     assert len(ramp)==1,ramp
     add("rampClock",ramp)
     callers={name(x[1][-1]) for x in graph if x[0]==ramp[0] and x[1]}
-    assert all(any("performMove<(unsigned char)"+str(owner)+">" in caller
-                   for caller in callers) for owner in (0,1)),callers
+    assert callers and all("performMove<(unsigned char)0>" in caller for caller in callers),callers
     gain=entries("RampArithmetic::gain(")
     assert len(gain)==1,gain
     add("rampGain",gain)
@@ -222,7 +223,7 @@ def analyze(graph, ins, labels, name, dump, cuts, cost, coarse):
     charges = {x:cost(ins[x[0]][1]) for x in graph}
     plan = Plan(graph,cuts)
     out = {}
-    for group in (1,2,3,4,5,8,10,20):
+    for group in sorted(map(int,coarse)):
         result = plan.run({root:{0:0}},charges,tags,group)
         ends = {}
         for x in terminals:

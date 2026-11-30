@@ -25,50 +25,17 @@ def witnesses(dump, ins, labels, name, target):
         assert (a,b) not in cuts and limit>=0
         cuts[a,b]={"role":role,"backedgeBudget":limit,"priority":priority,
                    "from":hex(a),"to":hex(b),"instruction":name(a),**contract}
-    # Completed-slot NOPs are located by source annotations, then require
-    # actual SEI/NOP and an unconditional transfer to the signed loop test.
+    # Each real completed slot has an explicit SEI/NOP admission. There
+    # are no queue packing or cursor feedback edges in this architecture.
     markers=[int(m[1],16) for m in re.finditer(
         r'independent of LTO\.\s*\n\s*HAL::allowInterrupts\(\);\s*\n\s*asm volatile\("nop" ::: "memory"\);\s*\n\s*([0-9a-f]+):[^\n]*\bnop\b',dump)]
     assert len(markers)==2
     for pc in markers:
-        assert op(pc-2)=='sei' and op(pc)=='nop' and op(pc+2)=='rjmp'
-        d=dest(pc+2);sequence(d,'cp brge cli')
-        counter,limit_reg=arg(d).split(', ')
-        increment=pc-4
-        assert (op(increment),arg(increment)) in (('inc',counter),('subi',counter+', 0xFF'))
-        assert 2<=int(counter[1:])<=17 and 2<=int(limit_reg[1:])<=17
-        owner=1 if 'performMove<(unsigned char)1>' in name(pc) else 0
-        assert 'performMove<(unsigned char)'+str(owner)+'>' in name(d)
-        add(pc+2,d,'queuePulse' if owner else 'directPulse',20 if owner else 1,0,
-            counter=counter,limitRegister=limit_reg,increment=hex(increment),
-            exitTest=hex(d+2),exitTarget=hex(dest(d+2)),fallthrough=hex(d+4))
-    assert {v['role'] for v in cuts.values()}=={'queuePulse','directPulse'}
-    # Packing adds one positive bounded interval, increments count, tests
-    # unsigned accumulated interval against the fixed 3300-tick threshold.
-    candidates=[]
-    for pc in ins:
-        if 'performMove<(unsigned char)1>' not in name(pc) or op(pc)!='brcs':continue
-        d=dest(pc)
-        if pc-d==14 and [ins.get(d+2*k,(0,'',''))[1] for k in range(8)]==['add','adc','subi','ldi','cp','ldi','cpc','brcs']:
-            candidates.append((pc,d))
-    assert len(candidates)==1,candidates
-    a,d=candidates[0]
-    counter=arg(d+4).split(', ')[0]
-    assert arg(d+4)==counter+', 0xFF' and op(d-2)=='ldi' and arg(d-2)==counter+', 0x01'
-    assert op(d-4)=='movw'
-    lo,addlo=arg(d).split(', ');hi,addhi=arg(d+2).split(', ')
-    assert int(hi[1:])==int(lo[1:])+1 and int(addhi[1:])==int(addlo[1:])+1
-    assert arg(d-4)==addlo+', '+lo
-    # Compare both bytes of the actual constant, with carry preserved by
-    # the intervening LDI. Require the scratch register to be independent
-    # of the accumulator, addend and group counter.
-    scratch=arg(d+6).split(', ')[0]
-    assert scratch not in (lo,hi,addlo,addhi,counter)
-    assert arg(d+6)==scratch+', 0xE4' and arg(d+8)==lo+', '+scratch
-    assert arg(d+10)==scratch+', 0x0C' and arg(d+12)==hi+', '+scratch
-    # ceil(3300/512)=7 slots; at most 6 additions (start at one),
-    # hence <=5 taken edges. Prepared cadence still permits 20 slots.
-    add(a,d,'packCount',5,1,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)])
+        assert op(pc-2)=='sei' and op(pc)=='nop'
+    assert {owner for owner in (0,1) if any(
+        'performMove<(unsigned char)'+str(owner)+'>' in name(pc) for pc in markers)}=={0,1}
+    assert not any(n.startswith(('StepExecutor::armQueuedCadence(',
+        'StepExecutor::consumeQueuedCadence(', 'MotionAdmission::CadenceCursor::')) for n in labels)
     root,= [a for n,a in labels.items() if n.startswith('StepExecutor::armDirectStep(')]
     end=min(a for a in labels.values() if a>root)
     retry=[];div=[]
@@ -171,7 +138,29 @@ def witnesses(dump, ins, labels, name, target):
         m=re.fullmatch(r'(r\d+), 0x([0-9a-fA-F]+)',arg(pc-4))
         if m and m[1]==arg(pc-2):add(pc,pc-2,'constantDelay', (int(m[2],16) or 256)-1,3,
                                      entry=hex(pc-4),body=[hex(pc-2),hex(pc)])
-    return cuts
+    return cuts,markers
+
+
+def completed_slot_bound(graph,markers):
+    # Independent graph property: no actual completed-slot marker may
+    # participate in a cycle. On the full condensed call/return CFG,
+    # even mutually alternative executor entries may not both complete.
+    scc=list(nx.strongly_connected_components(graph))
+    dag=nx.condensation(graph,scc)
+    weights={}
+    for i,comp in enumerate(scc):
+        found=[x for x in comp if x[0] in markers]
+        if found:
+            assert len(comp)==1 and not graph.has_edge(found[0],found[0]),('repeated physical slot',found)
+        weights[i]=len(found)
+    assert all(any(x[0]==pc for x in graph) for pc in markers)
+    visits={}
+    for i in nx.topological_sort(dag):
+        visits[i]=weights[i]+max((visits[j] for j in dag.predecessors(i)),default=0)
+    maximum=max(visits.values())
+    assert maximum==1,('multiple completed nominal slots',maximum)
+    return {'maximumCompletedSlots':maximum,'markers':[hex(pc) for pc in markers],
+            'proof':'full context-sensitive CFG; no marker in a cycle'}
 
 
 def bound(graph, instructions, costs, cuts, queue_group):
@@ -242,41 +231,35 @@ def bound(graph, instructions, costs, cuts, queue_group):
 def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
     # Anchors document the conditional source contracts. They are not a
     # substitute for exact final-image review or an object/ABI proof.
-    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedStepCadence.h')}
+    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedQueuedProfile.h','MotionPlanner.cpp')}
     s={f:v.decode() for f,v in sources.items()}
     contracts={
-        'StepExecutor.cpp':('minimumScaledPeriodTicks == 512','minimumScaledPeriodTicks == 7','StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1',
-            'fast8_t max_loops = (guarded || energyDirect || energyQueued || zPrimary) ? 1 : stepsPerTimerCall;',
+        'StepExecutor.cpp':('const fast8_t max_loops = 1;',
+            'constexpr bool energyQueued = forQueue == FOR_QUEUE;',
             'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
-            'interval < legacyPackingIntervalTicks','while (packedInterval < legacyPackingIntervalTicks);',
-            'queuedCadence.reset();', 'if (forQueue && queuedCadence.active())',
-            'consumeQueuedCadence(*move, completed, finished)',
-            'queuedCadence.consume(actual, finished || scale != queuedCadenceScale)',
-            'queuedCadence.start(profile.cadence, phaseRemaining);',
-            'stepsPerTimerCall = queuedCadence.armed();'),
-        'StepExecutor.h':('minimumStepIntervalTicks = 512','legacyPackingIntervalTicks = 3300'),
+            'return retry; // preserve the armed profile and all slot state',
+            'return startQueuedEnergy(*move);',
+            'PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,target)',
+            'const uint32_t cap=left>=clock.steps?ceiling:drop*left;'),
+        'StepExecutor.h':('minimumStepIntervalTicks = 512',),
         'DigitCompensation.h':('minimumIntervalScale = 1024','maximumIntervalScale = 20480','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
         'HAL.h':('typedef int8_t fast8_t;',),
         'PreparedDirectProfile.h':('uint8_t rounds=16;',),
-        'PreparedStepCadence.h':('constexpr uint8_t MaxSlots = 20;',
-            'uint16_t(physical)*groups <= MaxSlots;',
-            'if (!cadence.enabled() || !phaseRemaining) return;',
-            'if (phaseRemaining>=full)', 'small=cadence.physical;',
-            'smallLeft=cadence.groups;', 'const uint8_t n=(tail+cadence.physical-1)/cadence.physical;',
-            'small=tail/n;', 'largeLeft=tail%n;', 'smallLeft=n-largeLeft;',
-            'if (!actual && !close) return 0;', 'completed+=actual;', 'reset();'),
+        'PreparedQueuedProfile.h':('inline uint32_t boundedReducedEnergy(',),
+        'MotionPlanner.cpp':('RMath::max(requestedInterval, int32_t(512))',),
     }
     try:
         for f,anchors in contracts.items():
             for anchor in anchors:assert anchor in s[f],(f,anchor)
-        assert 'packingInterval_' not in s['StepExecutor.cpp']+s['StepExecutor.h']
-        cuts=witnesses(dump,ins,labels,name,target)
-        by_group={}
-        for n in (1,2,3,4,5,8,10,20):
-            cycles,used=bound(graph,ins,cost,cuts,n)
-            assert {'queuePulse','directPulse','packCount','directRetry','division16','division32','sqrt15','gainShift6','constantDelay'} <= {w['role'] for w in used}
-            by_group[str(n)]=cycles
+        for retired in ('packingInterval_','legacyPackingIntervalTicks','stepsPerTimerCall',
+                        'armQueuedCadence','consumeQueuedCadence','distanceCandidate('):
+            assert retired not in s['StepExecutor.cpp']+s['StepExecutor.h'],retired
+        cuts,markers=witnesses(dump,ins,labels,name,target)
+        slot_proof=completed_slot_bound(graph,markers)
+        cycles,used=bound(graph,ins,cost,cuts,1)
+        assert {'directRetry','division16','division32','sqrt15','gainShift6','constantDelay'} <= {w['role'] for w in used}
+        by_group={'1':cycles}
         # The coarse SCC envelope and its witness checks remain intact.
         # Independently refine it using connected entry/exit paths only.
         from timer1_path_budget import analyze
@@ -284,11 +267,11 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
         assert path_budget['closedConditionalPaths']
         return {'closedConditionalGraph':True,'bodyUpperCyclesByAssumedMaxGroup':by_group,
                 'pathBudget':path_budget,
-                'loopComponentsAtGroup20':used,'sourceSha256':{f:hashlib.sha256(v).hexdigest() for f,v in sources.items()},
+                'completedSlotBound':slot_proof,'loopComponentsAtGroup1':used,'sourceSha256':{f:hashlib.sha256(v).hexdigest() for f,v in sources.items()},
                 'elfSha256':hashlib.sha256(z.read(p+'build/Repetier.ino.elf')).hexdigest(),
                 'includesNestedIrqTime':False,'releaseProof':False,
                 'premises':['source loop counters and atomic publications reviewed on exact image',
-                    'group bound is assumed per invocation; fixed legacy maximum is seven, valid prepared cadence maximum twenty, not a chosen policy',
+                    'at most one completed nominal slot per invocation from the actual CFG; physical E/ECMP/CMP output timing remains separate',
                     'valid C++ objects and AVR ABI, no external register/stack corruption',
                     'SCC segment overcharge; not a tight per-motion WCET or scheduling capacity']}
     except (AssertionError,KeyError,ValueError) as error:
