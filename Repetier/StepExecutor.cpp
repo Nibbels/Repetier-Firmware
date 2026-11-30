@@ -282,8 +282,14 @@ long StepExecutor::performQueueMove() {
     // after pause/direct ownership changes; finish only after physical E.
     if (move->stepsRemaining<=0 || move->isNoMove()) {
         if (pendingNominalExtrusion()) return 1000;
+        // This is a new Timer1 invocation after a physical E suffix.
+        // Anchor at the observed completion, not at the obsolete compare.
+        uint16_t anchor=0;
+#ifdef __AVR__
+        anchor=TCNT1;
+#endif
         HAL::allowInterrupts();
-        return finishQueuedSegment(*move,0);
+        return finishQueuedSegment(*move,anchor);
     }
     auto& clock=stepClocks[FOR_QUEUE];
     if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {

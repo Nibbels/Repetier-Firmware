@@ -275,7 +275,10 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
         cuts,markers=witnesses(dump,ins,labels,name,target)
         slot_proof=completed_slot_bound(graph,markers)
         cycles,used=bound(graph,ins,cost,cuts,1)
-        assert {'directRetry','division16','division32','sqrt15','gainShift6','constantDelay'} <= {w['role'] for w in used}
+        assert {'directRetry','division16','division32','sqrt15','gainShift6'} <= {w['role'] for w in used}
+        # The former Timer1 ECMP busy-wait is gone; no physical E path
+        # should retain that fixed delay in the Timer1 context.
+        assert 'constantDelay' not in {w['role'] for w in used}
         by_group={'1':cycles}
         # The coarse SCC envelope and its witness checks remain intact.
         # Independently refine it using connected entry/exit paths only.
