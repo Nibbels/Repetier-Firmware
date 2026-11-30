@@ -4,6 +4,10 @@ Baseline audit: 2026-11-24, `3a27bd83dfc4711fa2694d18b311b67426f91936` on `ai-fi
 This index and the per-task files are the durable coordination state, following the Gamemation Manager/Worker pattern with **worker self-merge**. All tasks initially OPEN; only wave 1 READY. A later wave is ready when every prior wave task is merged and verified; derive status from its task file and GitHub history, not edits to this index.
 
 
+## CURRENT owner direction — restore useful operator guidance later (2026-11-30)
+
+[Task0040](tasks/Task0040.md) records the four text-reduction commits affecting M3900/M3901, M3909, M3902 and Z-screw guidance, including original output calls and information to recover in improved English. Status WAITING / DEFERRED; no new worker or production changes now. Review actual resource headroom after qualified Task0032, Task0039 and Task0038 merges; suggested serialized activation before Task0036 if feasible, otherwise defer and requalify final-image obligations after any later change. No new mandatory release gate, no change to Task0032 → Task0039 → Task0038 → mandatory Task0036 ownership/order, and no broad language work during active Task0032. Restore useful information rather than mechanically reverting old code; preserve current safety, protocol and behavioral contracts. The historical source-level string delta (~3006 B) is not measured linked cost. Prefer removing proven redundant implementations over deleting useful operator guidance.
+
 ## CURRENT owner direction — Arduino-core independence, parallel candidate (2026-11-29)
 
 [Task0039](tasks/Task0039.md) is authorized for isolated candidate preparation in parallel with Task0032. Task0032/#117 remains the exclusive production owner. Task0039 starts from the latest integrated target on its own branch and draft PR; it must not write to #117 or ai-firmware-review while Task0032 is active. Candidate-only startup, GPIO and timebase changes are permitted on its own branch, not in the active production proof inputs. The objective is Arduino-compatible build/upload with no Arduino-core runtime/source dependency in shipping firmware, plus reproducible native AVR build; retain AVR standard/compiler libraries and supported build paths. After qualified Task0032 merge, verify exclusive handoff, reconcile candidate with the actual final motion implementation and requalify all four combined images before Task0039 self-merge.
@@ -155,6 +159,7 @@ Production edits still start in their assigned wave. A worker can implement and 
 | [Task0039](tasks/Task0039.md) | 20b | Arduino-core independence with Arduino build compatibility | READY candidate only; production after qualified 0032 merge |
 | [Task0038](tasks/Task0038.md) | 20c | AVR toolchain comparison and qualified compiler selection | WAITING; after qualified 0039 merge, before 0036 |
 | [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032, 0039 and 0038 |
+| [Task0040](tasks/Task0040.md) | Deferred | Restore useful operator guidance and English diagnostics | WAITING; explicit serialized activation after qualified 0038, preferably before 0036 if feasible |
 | Task0037 (reserved; file to be created after removal) | Deferred | Optional clean-sheet remote panel / hardware-harness interface review | WAITING; explicit owner activation after 0036 |
 
 ## Audit coverage
