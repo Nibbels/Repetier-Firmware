@@ -93,11 +93,16 @@ private:
         extrusionFactor_ = factorAt(magnitude, profile_.extrusionPercent, allowed);
         if (profile_.speedPercent) {
             const float goal = factorAt(magnitude, profile_.speedPercent, allowed);
-            // The incremental controller can undershoot its target by
-            // almost one percentage point. Bound the actual factor before
-            // its float-to-integer reciprocal publication.
-            feedrateFactor_ = floorFactor(feedrateFactor_ +
-                (goal == feedrateFactor_ ? 0.0f : (goal > feedrateFactor_ ? 0.010f : -0.010f)));
+            // Slew by at most one percentage point per sample, without
+            // crossing the admitted goal. Both endpoints are bounded,
+            // so the factor remains in range before reciprocal publication.
+            if (goal > feedrateFactor_) {
+                feedrateFactor_ += 0.010f;
+                if (feedrateFactor_ > goal) feedrateFactor_ = goal;
+            } else if (goal < feedrateFactor_) {
+                feedrateFactor_ -= 0.010f;
+                if (feedrateFactor_ < goal) feedrateFactor_ = goal;
+            }
         } else {
             feedrateFactor_ = 1.0f;
         }
