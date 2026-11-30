@@ -321,9 +321,9 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FLOWRATE_MULTIPLY: {
-        float eF = Printer::flowMultiplier();
-        INCREMENT_MIN_MAX(eF, 0.01f, 0.25f, 2.0f);
-        Commands::changeFlowrateMultiply(eF);
+        int percent = int(lroundf(100.0f * Printer::flowMultiplier()));
+        INCREMENT_MIN_MAX(percent, 1, 33, 300);
+        Commands::changeFlowrateMultiply(percent);
         break;
     }
     case UI_ACTION_STEPPER_INACTIVE: {

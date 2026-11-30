@@ -253,10 +253,12 @@ void Commands::changeFeedrateMultiply(int factor) {
     Com::printFLN(Com::tSpeedMultiply, factor);
 } // changeFeedrateMultiply
 
-void Commands::changeFlowrateMultiply(float newExtrusionFactor) {
-    Printer::setFlowMultiplier(constrain(newExtrusionFactor, 0.1f, 2.0f));
-
-    Com::printFLN(Com::tFlowMultiply, (int)lroundf(100 * newExtrusionFactor));
+void Commands::changeFlowrateMultiply(int32_t percent) {
+    // M221 and the panel share one integer-percent ingress. Clamp before
+    // narrowing and report the published value, not the rejected request.
+    const int admitted = constrain(percent, 33, 300);
+    Printer::setFlowMultiplier(admitted / 100.0f);
+    Com::printFLN(Com::tFlowMultiply, admitted);
 } // changeFlowrateMultiply
 
 void Commands::setFanSpeed(uint8_t speed, bool recalc) {

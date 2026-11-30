@@ -175,11 +175,7 @@ void setFeedrateMultiplier(GCode* com) {
 }
 
 void setFlowMultiplier(GCode* com) {
-    if (com->hasS() && com->S > 0) {
-        Commands::changeFlowrateMultiply(static_cast<float>(com->S) * 0.01f);
-    } else {
-        Commands::changeFlowrateMultiply(1.0f);
-    }
+    Commands::changeFlowrateMultiply(com->getS(100));
 }
 
 void configureAdvance(GCode* com) {
