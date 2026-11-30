@@ -87,7 +87,8 @@ public:
         return true;
     }
 
-    // Called with interrupts masked only after the queued owner stopped.
+    // Called with interrupts masked only after both motion owners and
+    // the permitted physical E balance have settled.
     bool finishStop(uint32_t now) {
         if (!stopBraking()) return false;
         phaseSince_ = now;

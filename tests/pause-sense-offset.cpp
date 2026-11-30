@@ -1475,32 +1475,35 @@ void cancelAndCleanup() {
     Printer::pause.serviceMotion();
     duringMove = nullptr;
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
-    assert(PrintLine::stopRequests == 1 && !PrintLine::hasLines());
-    assert(Printer::printJob.commandsBlocked() && !Printer::menuPaused);
+    assert(PrintLine::stopRequests == 1 && PrintLine::hasLines());
+    assert(Printer::printJob.stopBraking() && !Printer::menuPaused);
     assert(Printer::pause.allowsQueueAdvance());
     Printer::pause.queueRequest(PrintPause::Destination::InPlace);
     Printer::pause.request(PrintPause::Destination::Park);
-    assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+    assert(Printer::pause.allowsQueueAdvance() && PrintLine::hasLines());
 
-    Printer::printJob.service(clockMs + 2001);
-    assert(Printer::printJob.isBusy() && incomingReads == 1 && !objectOutputs);
+    clockMs += 2001;
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && incomingReads == 1 && !objectOutputs);
     PrintLine::direct.task = DIRECT_IDLE;
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && !PrintLine::hasLines());
     g_nHeatBedScanStatus = g_nZOSScanStatus = 1;
-    Printer::printJob.service(clockMs + 4001);
+    Printer::printJob.service(clockMs + 2000);
     assert(Printer::printJob.isBusy() && !objectOutputs);
-    Printer::printJob.service(clockMs + 4002);
+    Printer::printJob.service(clockMs + 2001);
     assert(!Printer::printJob.isBusy() && !g_nHeatBedScanStatus && !g_nZOSScanStatus);
     assert(Extruder::bedTemperature == 0.0f && Extruder::current->tempControl.targetTemperatureC == 0.0f);
     assert(Printer::printJob.commandsBlocked());
-    Printer::printJob.service(clockMs + 5002);
+    Printer::printJob.service(clockMs + 3001);
     assert(!objectOutputs);
-    Printer::printJob.service(clockMs + 5003);
-    Printer::printJob.service(clockMs + 6000);
+    Printer::printJob.service(clockMs + 3002);
+    Printer::printJob.service(clockMs + 3999);
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
-    Printer::printJob.servicePendingOutput(clockMs + 5002);
+    Printer::printJob.servicePendingOutput(clockMs + 3001);
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
-    Printer::printJob.servicePendingOutput(clockMs + 5003);
-    Printer::printJob.servicePendingOutput(clockMs + 6000);
+    Printer::printJob.servicePendingOutput(clockMs + 3002);
+    Printer::printJob.servicePendingOutput(clockMs + 3999);
     assert(objectOutputs == 1 && !Printer::printJob.commandsBlocked());
 
     // A USB stop during a heater wait must also discard the pending return.
@@ -2638,11 +2641,70 @@ void controlledPrintStop() {
     StepExecutor::queueMoving=false;
     clockMs+=200;
     Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && !output.blocked() && output.pendingSteps()==2);
+    for (unsigned i=0; output.pendingSteps() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==2);
+    Printer::printJob.service(clockMs);
     assert(!Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
     assert(!PrintLine::hasLines() && output.blocked() && !output.pendingSteps());
     assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==117);
     assert(Printer::moveTarget.machineMM(X_AXIS)==117*Printer::mmPerStep(X_AXIS));
 }
+// Actual Advance compare and PrintStop code; only the Timer1 owner
+// completion boundary is injected, as in controlledPrintStop.
+void directStopTail(bool forward, bool terminal) {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    clockMs=UINT32_MAX-1;
+    TCNT0=250;
+    PrintLine::direct.task=DIRECT_RUNNING;
+    output.setLeadSteps(1);
+    output.addSteps(forward ? 2 : -3);
+    while (advanceTimerArmed())
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps());
+    assert(Extruder::current->deliveredSteps==(forward ? 3 : -2));
+    Printer::stopPrint();
+    assert(Printer::printJob.stopBraking() && PrintLine::directMoveActive());
+    assert(!output.blocked() && PrintLine::hasLines());
+    // Simulate one more admitted E step during the deceleration tail.
+    output.addSteps(forward ? 1 : -1);
+    clockMs+=3; // millis wrap; Stop cannot retire the still-active owner.
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && output.pendingSteps()==(forward ? 1 : -1));
+    assert(fireAdvanceCompare());
+    assert(!output.pendingSteps());
+    PrintLine::direct.task=DIRECT_IDLE;
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && !output.blocked() && output.pendingSteps()==-1);
+    const int delivered=Extruder::current->deliveredSteps;
+    if (terminal) {
+        InterruptProtectedBlock lock;
+        assert(Printer::printJob.beginThermalEmergency());
+        output.inhibit(ExtrusionOutput::Inhibit::Emergency);
+        PrintLine::discardQueuedMoves();
+    }
+    if (!terminal) {
+        if (forward) {
+            assert(fireAdvanceCompare()); // direction-only service
+            assert(Extruder::current->deliveredSteps==delivered && output.pendingSteps()==-1);
+        }
+        assert(fireAdvanceCompare());
+    }
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(!output.pendingSteps() && output.blocked() && !advanceTimerArmed());
+    assert(Extruder::current->deliveredSteps==(terminal ? delivered : (forward ? 3 : -4)));
+    const unsigned pulses=Extruder::stepPulses;
+    Printer::printJob.service(clockMs+2001);
+    Printer::printJob.servicePendingOutput(clockMs+3002);
+    assert(!fireAdvanceCompare() && Extruder::stepPulses==pulses);
+    if (terminal)
+        assert(Printer::printJob.emergencyLocked() && output.blocked() && !objectOutputs);
+}
+
 void advanceCancel() {
     auto& output = Printer::extrusionOutput;
     output.setAdvanceEnabled(true);
@@ -2662,7 +2724,13 @@ void advanceCancel() {
     Printer::moveTarget.setMachineMM(Z_AXIS, 30.0f, 0.001f);
     Printer::setEPositionMM(17.0f, 0.001f);
     Printer::stopPrint();
-    assert(interruptsEnabled);
+    assert(interruptsEnabled && Printer::printJob.stopBraking());
+    assert(!output.blocked() && output.pendingSteps()==2);
+    for (unsigned i=0; output.pendingSteps() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==2);
+    Printer::printJob.service(clockMs);
+    const unsigned stoppedPulses=Extruder::stepPulses;
     assert(Printer::xyMotion.nominalSteps(X_AXIS) == -123);
     assert(Printer::xyMotion.nominalSteps(Y_AXIS) == 456);
     assert(Printer::zMotion.nominalSteps() == 789);
@@ -2694,7 +2762,7 @@ void advanceCancel() {
         output.onIdleTick();
         assert(!fireAdvanceCompare());
     }
-    assert(!output.pendingSteps() && !Extruder::stepPulses);
+    assert(!output.pendingSteps() && Extruder::stepPulses==stoppedPulses);
 
     // Cleanup releases its own inhibit, preserving any motor shutdown.
     output.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
@@ -2710,7 +2778,7 @@ void advanceCancel() {
         output.onIdleTick();
         assert(!fireAdvanceCompare());
     }
-    assert(!output.pendingSteps() && !Extruder::stepPulses);
+    assert(!output.pendingSteps() && Extruder::stepPulses==stoppedPulses);
 }
 
 void tickAdvanceInterrupt() {
@@ -3835,6 +3903,10 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 
+    if (!std::strcmp(argv[1], "direct-stop-positive") || !std::strcmp(argv[1], "direct-stop-negative") || !std::strcmp(argv[1], "direct-stop-terminal")) {
+        directStopTail(std::strcmp(argv[1], "direct-stop-negative")!=0, !std::strcmp(argv[1], "direct-stop-terminal"));
+        return 0;
+    }
     if (!std::strcmp(argv[1], "controlled-stop")) {
         controlledPrintStop();
         return 0;

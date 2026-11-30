@@ -436,7 +436,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
  */
 void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration) {
     if(!EEPROM::settingsReady())return;
-    if(printJob.emergencyLocked())return;
+    if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
     if (configuration != DirectMoveMode::Configured && !pause.allowsManualMove())
@@ -446,7 +446,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
         Commands::checkForPeriodicalActions(Processing);
     }
 
-    if(printJob.emergencyLocked())return; // A wait above can latch the fault.
+    if(printJob.commandsBlocked())return; // A wait above can admit a stop.
     if (Printer::blockAll)
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
@@ -463,6 +463,8 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
     {
         InterruptProtectedBlock lock;
+        if (blockAll || printJob.commandsBlocked() || PrintLine::directMoveActive())
+            return;
         xyMotion.requestDirect(X_AXIS, dx);
         xyMotion.requestDirect(Y_AXIS, dy);
         zMotion.requestDirectMove(dz);
@@ -805,18 +807,23 @@ void Printer::stopPrint() {
         PrintLine::stopDirectMove();
     pause.cancel();
     noInts.unprotect();
-    // Common stationary fast path. For a moving queue, the regular
-    // foreground service retries without blocking thermal/serial work.
+    // Common stationary fast path. The regular foreground service retries
+    // until both motion owners and the Advance balance have settled.
     finishPrintStop();
 }
 
 void Printer::finishPrintStop() {
     InterruptProtectedBlock noInts;
-    if (StepExecutor::queuedMotionMoving() || !printJob.finishStop(HAL::timeInMilliseconds()))
+    if (!printJob.stopBraking() || StepExecutor::queuedMotionMoving() || PrintLine::directMoveActive())
         return;
-    // Keep extrusion and nominal/Advance debt intact throughout the
-    // ordinary brake. Once stationary, the canceled job intentionally
-    // discards its outstanding E work (existing PrintStop semantics).
+    // The completed Timer1 prefix owns its physical E steps. Release the
+    // lead and let the existing Advance owner settle even a final single
+    // reversal before publishing PrintStop. Safety inhibits still dominate
+    // immediately and have already discarded the unsafe balance.
+    if (!extrusionOutput.blocked() && !extrusionOutput.drain())
+        return;
+    if (!printJob.finishStop(HAL::timeInMilliseconds()))
+        return;
     extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
     PrintLine::discardQueuedMoves();
 
