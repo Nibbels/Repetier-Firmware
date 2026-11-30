@@ -69,6 +69,8 @@ MotorWake motorWake;
 
 namespace Printer {
 ZMotion zMotion(100.0f);
+// This fixture has no E motion; the common E-owner replay covers debt.
+struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;
 bool blockAll = false, doHeatBedZCompensation = true;
 struct { bool commandsBlocked() const { return false; } } printJob;
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
