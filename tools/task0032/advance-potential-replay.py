@@ -14,6 +14,10 @@ HARNESS = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include "PhysicalEClock.h"
+struct InterruptProtectedBlock { InterruptProtectedBlock() {} ~InterruptProtectedBlock() {} };
+static bool heaterLeaseFailed=false;
+namespace Printer { static bool blockAll=false; }
 #define INLINE inline
 #define _BV(n) (1U << (n))
 static uint8_t EXTRUDER_TIMSK, EXTRUDER_OCR, TCNT0, TIFR0;
@@ -122,6 +126,7 @@ int main() {
             for (int8_t dir : {-1,1})
                 for (uint8_t slots=1; slots<=20; ++slots) {
                     ExtrusionOutput e;
+                    e.advanceEnabled_=true;
                     e.leadSteps_=lead;e.pendingSteps_=q+lead;
                     bool allowed=e.canAcceptBaseSteps(dir>0,2*slots);
                     assert(allowed==(q+2*slots*dir>=-32767 && q+2*slots*dir<=16384));
@@ -147,22 +152,22 @@ int main() {
                         signRun(e,armed?7:5,sign,4,p<0?-p:p,0,0,0);
                     }
     printf("%lu same-sign arrival/service interleavings PASS\n",runCases);
-    // All possible sampled Timer0 phases, both branches of the cadence
-    // choice and every fitted interval including startup's zero value.
+    // Every old compare and counter phase; full-width chunks never
+    // repay elapsed compare time. The old OCR value is irrelevant.
     unsigned long timing=0;
     for (unsigned due=0; due<256; ++due)
         for (unsigned now=0; now<256; ++now)
-            for (unsigned interval=0; interval<=15; ++interval) {
-                TCNT0=now;EXTRUDER_OCR=due;
-                const uint8_t delay=advanceStepDelay(interval);
-                scheduleAdvanceCompare(delay, delay-advanceCompareGuard);
-                assert(uint8_t(EXTRUDER_OCR-TCNT0)>=advanceCompareGuard);
-                EXTRUDER_OCR=due;
-                scheduleAdvanceCompare(interval+advanceDirectionDelay,interval);
-                assert(uint8_t(EXTRUDER_OCR-TCNT0)>=advanceDirectionDelay);
-                timing+=2;
+            for (uint32_t interval : {0UL,1UL,2UL,3UL,15UL,16UL,40UL,253UL,
+                                     254UL,255UL,256UL,65535UL,65536UL,UINT32_MAX-1UL,UINT32_MAX+0UL}) {
+                uint32_t remaining=interval;
+                TCNT0=now;EXTRUDER_OCR=due;TIFR0=0;
+                schedulePhysicalECompare(remaining);
+                uint32_t chunk=interval>254?254:interval;
+                assert(uint8_t(EXTRUDER_OCR-TCNT0)==(chunk?chunk+1:2));
+                assert(remaining==interval-chunk && TIFR0==_BV(OCF0A));
+                ++timing;
             }
-    printf("%lu complete signed-pending/direction/drain service states; %lu phase/cadence cases PASS\n", count,timing);
+    printf("%lu complete signed-pending/direction/drain service states; %lu phase/chunk cases PASS\n", count,timing);
 }
 '''
 
