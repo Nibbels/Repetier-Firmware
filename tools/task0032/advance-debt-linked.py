@@ -37,9 +37,9 @@ def vector(c,number):
     assert 0<=lead<=16383
     return c.cy
 
-def fixture(mod,el,img,negative,q,lead,reverse,tool=0):
+def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1):
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,100),
-        rate=10000,n=1,phase="cruise",advance=True,ratio=1,zcor=0,
+        rate=rate,n=1,phase="cruise",advance=True,ratio=ratio,zcor=0,
         negative=negative,remaining=100,tool=tool)
     assert o == -10 and img.sizes["PrintLine::queue"]==2237
     assert img.sizes[OUTPUT] in (10,17)
@@ -50,7 +50,8 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0):
     c.symput(OUTPUT,-sign if reverse else sign,1,13 if img.sizes[OUTPUT]==17 else 6)
     if img.sizes[OUTPUT]==17:c.symput(OUTPUT,0,4,9) # already due carry-in
     c.mem[0x6e]=7
-    accel=228570;drop=2*accel;maximum=10000
+    accel=228570;drop=2*accel;maximum=rate
+    assert rate>=1000
     clock=img.addr("StepExecutor::stepClocks")+11
     c.put(move+64,accel,4)
     c.put(clock,1000000,4);c.put(clock+4,(maximum**2+drop-1)//drop,4)
@@ -61,7 +62,8 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0):
     c.symput("stepperWait",0,4)
     c.setpair(24,move);c.sreg=128
     c.run(img.symbols["StepExecutor::armQueuedEnergy(PrintLine&)"])
-    assert c.get(clock,4)==1000000+drop and c.get(clock+8,2)==math.isqrt(1000000+drop)
+    first=min(1000000+drop,rate*rate)
+    assert c.get(clock,4)==first and c.get(clock+8,2)==math.isqrt(first)
     assert debt(c)==q and c.symget(OUTPUT,2,2,signed=True)==lead
     assert not c.edges and c.sp==0x21ff
     c.put(0x88,3000,2)
@@ -233,6 +235,167 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         finalCooldownCycles=end-rises[-1],sampleToClearCycles=worst,
         directionSetupCycles=rises[0]-dir_at)
 
+def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
+    """Two compare sources, actual linked code, nonnested dispatch.
+
+    Both sources retain their absolute release times; T1 reads its
+    counter relative to compare equality, T0 samples its free-running
+    phase. Artificial E service delay exposes retries and tracking lag.
+    Neither nesting nor a complete competing-IRQ workload is claimed.
+    """
+    from collections import deque
+    c,move,errors,o=fixture(mod,el,img,negative,0,0,False,rate=rate,ratio=ratio)
+    assert img.sizes[OUTPUT]==17
+    sign=-1 if negative else 1
+    c.put(move+86,0,2) # compensated target is base+ECMP, no pressure lead
+    c.symput(OUTPUT,int(advance),1,15)
+    c.symput(OUTPUT,36,4,5)
+    c.symput(OUTPUT,36,4,9)
+    c.symput(OUTPUT,0,1,13)
+    c.mem[0x6e]=5
+    queue_count=img.addr("PrintLine::queue")+2236
+    pin_level=int(not negative)
+    c.mem[0x22]=(c.mem[0x22]&~64)|((1-pin_level)<<6)
+    now=0;t1_due=0;e_due=None
+    completed=delivered=0;max_debt=0;retries=0;services=0;retirement_waits=0
+    t1_calls=0;e_calls=0;max_lag=0
+    own1=own0=0
+    x_edges=[];e_edges=[];pending_since=deque();last_fall=None
+    original_read=c.read
+    original_write=c.write
+    # The per-entry interpreter remains unchanged for isolated tests.
+    # This fixture accounts Timer1 phase and the pending OCF0A witness.
+    t1_elapsed=0;entry=0;visible_due=None
+    def read(addr):
+        if c.timer_live and addr==0x84:
+            c.tcnt_latch=t1_elapsed+c.cy
+            assert c.tcnt_latch<61001
+            return c.tcnt_latch&255
+        if c.timer_live and addr==0x85:return c.tcnt_latch>>8
+        value=original_read(addr)
+        if addr==0x35 and visible_due is not None and entry+c.cy>=visible_due:
+            value|=2
+        return value
+    def write(addr,value):
+        nonlocal visible_due
+        if addr==0x35 and value&2:visible_due=None
+        original_write(addr,value)
+    c.read=read;c.write=write
+    while c.get(queue_count) or c.mem[0x6e]&2:
+        assert services<12000,(img.board,negative,advance,rate,ratio,late,completed,delivered)
+        # T1 outranks Compare A. The extra E delay is an explicit test
+        # input, not a proven interrupt response bound.
+        e_available=e_due+late if e_due is not None else None
+        now=max(now,min(t1_due,e_available if e_available is not None else t1_due))
+        number=17 if t1_due<=now else 21
+        entry=now
+        before_pending=c.symget(OUTPUT,2,0,signed=True)
+        before_remaining=c.get(move+88,4,signed=True)
+        before_count=c.get(queue_count)
+        before_errors=[c.get(errors+4*a,4,signed=True) for a in range(4)]
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.timer0_counter_samples=[];c.cy=5;c.sreg=0
+        c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
+        c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        c.timer_live=number==17
+        visible_due=e_due
+        if number==17:
+            t1_elapsed=entry-t1_due
+            old_top=c.get(0x88,2)
+            assert t1_elapsed<=old_top,(img.board,"second T1 match outside model",t1_elapsed,old_top)
+            c.mem[0x6f]=2;c.mem[0x36]=0
+        else:
+            assert e_due is not None and entry>=e_due+late
+            assert c.mem[0x6e]&2
+            c.mem[0x35]&=~2;visible_due=None
+        c.run(number*4)
+        assert c.sp==0x21ff and not c.return_stack
+        now=entry+c.cy;services+=1
+        after_pending=c.symget(OUTPUT,2,0,signed=True)
+        assert c.symget(OUTPUT,2,2,signed=True)==0
+        # Reconstruct each actual Timer0 compare publication. A T1 entry
+        # with an already armed E clock must preserve the previous due.
+        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
+        if writes:
+            assert len(writes)==1 and len(c.timer0_counter_samples)==1
+            sample,counter=c.timer0_counter_samples[0]
+            clear=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
+            assert len(clear)==1 and sample<=writes[0][0]<=clear[0]
+            assert clear[0]-sample<65
+            ticks=(writes[0][1]-counter)&255
+            assert 2<=ticks<=255
+            e_due=((entry+sample)//64+ticks)*64
+            assert entry+clear[0]<e_due
+        elif not(c.mem[0x6e]&2):
+            e_due=None
+        else:
+            assert number==17 and e_due is not None
+        if number==17:
+            t1_calls+=1;own1+=c.cy
+            # One CTC reset at the selected release; reject any trace
+            # needing unmodelled additional reset during this vector.
+            top=old_top;hi=top>>8
+            for t,a,v in c.timer_writes:
+                if a==0x89:
+                    assert t+t1_elapsed<top+1
+                    hi=v
+                elif a==0x88:
+                    assert t+t1_elapsed<top+1
+                    top=(hi<<8)|v
+                    assert t+t1_elapsed<=top
+            assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
+            t1_due+=top+1
+            assert not any(name.startswith("E") for name,state,t in c.edges)
+            left=c.get(move+88,4,signed=True)
+            count=before_remaining-left
+            assert count in (0,1)
+            if count:
+                assert before_count
+                assert advance or before_pending==0
+                xe=[entry+t for name,state,t in c.edges if name=="X" and state]
+                assert len(xe)==1
+                x_edges+=xe
+                completed+=1
+                for _ in range(1+ratio):pending_since.append(xe[0])
+                assert after_pending-before_pending==sign*(1+ratio)
+            elif before_count and before_pending and not advance:
+                retries+=int(before_remaining>0)
+                retirement_waits+=int(before_remaining==0)
+                assert not any(name in ("X","Y","Z") for name,state,t in c.edges)
+                assert before_errors==[c.get(errors+4*a,4,signed=True) for a in range(4)]
+                assert after_pending==before_pending
+            if before_count and not c.get(queue_count) and not advance:
+                assert after_pending==0 and not pending_since
+        else:
+            e_calls+=1;own0+=c.cy
+            ep=[(state,entry+t) for name,state,t in c.edges if name=="E0"]
+            assert not any(name in ("X","Y","Z","E1") for name,state,t in c.edges)
+            assert [state for state,t in ep]==([1,0] if before_pending!=after_pending else [])
+            if ep:
+                assert after_pending==before_pending-sign
+                assert pending_since and (c.mem[0x22]>>6)&1==pin_level
+                rise,fall=ep[0][1],ep[1][1]
+                if e_edges:assert rise-e_edges[-1]>=36*64
+                if last_fall is not None:assert rise-last_fall>=31
+                assert fall-rise>=31
+                max_lag=max(max_lag,rise-pending_since.popleft())
+                e_edges.append(rise);last_fall=fall;delivered+=1
+        assert after_pending==sign*(completed*(1+ratio)-delivered)
+        assert len(pending_since)==abs(after_pending)
+        if not advance:assert len(pending_since)<=2
+        max_debt=max(max_debt,len(pending_since))
+    assert completed==100 and delivered==100*(1+ratio) and not pending_since
+    assert e_due is None and not c.get(queue_count)
+    assert now-e_edges[-1]>=36*64
+    gaps=[b-a for a,b in zip(x_edges,x_edges[1:])]
+    return dict(negative=negative,advance=advance,nominalPrimaryRate=rate,
+        ecmpRatio=ratio,lateCycles=late,completedSlots=completed,physicalEPulses=delivered,
+        maxPending=max_debt,maxPublicationToPhysicalCycles=max_lag,
+        nominalDebtRetries=retries,retirementWaits=retirement_waits,
+        minimumXGapCycles=min(gaps),maximumXGapCycles=max(gaps),
+        timer1Invocations=t1_calls,timer0Invocations=e_calls,own1=own1,own0=own0,
+        elapsedCycles=now,releaseProof=False)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -257,7 +420,13 @@ def main():
             physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
                 (False,True),(False,True),(1,36,254,255,100000),(0,17000),
                 range(2 if board in ('RF2000','RF2000v2') else 1))]
-            result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical)
+            joint=[joint_serial_trial(mod,el,img,negative,*case)
+                for negative in (False,True)
+                for case in ((False,1000,1,0),(False,5000,0,0),
+                             (False,10000,1,0),(False,5000,1,17000),
+                             (True,10000,1,0),(True,10000,1,17000))]
+            result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
+                jointSerialCases=joint)
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 
