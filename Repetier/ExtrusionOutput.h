@@ -11,17 +11,13 @@ public:
 
     bool advanceEnabled() const { return advanceEnabled_; }
 
-    // The foreground settles the old motion before changing the E pulse writer.
-    void setAdvanceEnabled(bool enabled) {
-        if (advanceEnabled_ != enabled) {
-            resetDirection();
-            advanceEnabled_ = enabled;
-            if (enabled)
-                armTimer(pendingSteps_);
-            else
-                stopTimer();
-        }
-    }
+    // The foreground settles motion before changing the lead policy.
+    // The physical writer and its cooldown remain the same in both modes.
+    void setAdvanceEnabled(bool enabled) { advanceEnabled_ = enabled; }
+
+    // Snapshot while interrupts are excluded. Without Advance the balance
+    // contains only admitted nominal/ECMP pulses, never pressure lead.
+    bool nominalDebtLocked() const { return !advanceEnabled_ && pendingSteps_ != 0; }
 
     bool blocked() const { return inhibitMask_ != 0; }
 
@@ -51,6 +47,7 @@ public:
     // Timer service moves q toward -lead, so it cannot leave this interval.
     // From reset, q in [-32767,16384] implies pending fits int16_t.
     INLINE bool canAcceptBaseSteps(bool forward, uint8_t count = 2) const {
+        if (!advanceEnabled_) return pendingSteps_ == 0;
         const int16_t q = pendingSteps_ - leadSteps_;
         return forward ? q <= 16384 - count : q >= -32767 + count;
     }
@@ -109,7 +106,7 @@ private:
     static void stopTimer();
     void resetClock() { stopTimer(); cooldownRemaining_ = stepInterval_; }
     bool canChangeDirection(int16_t pending) const {
-        return pending >= 2 || pending <= -2 || draining_;
+        return !advanceEnabled_ || pending >= 2 || pending <= -2 || draining_;
     }
 
     volatile int16_t pendingSteps_ = 0;

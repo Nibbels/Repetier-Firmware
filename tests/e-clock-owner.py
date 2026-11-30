@@ -85,7 +85,23 @@ int main(){
         Printer::blockAll=false;output.clearSteps();output.setStepInterval(0);output.addSteps(2);assert(!armed());
         output.clearSteps();
     }
-    std::printf("Physical E owner source: %u services, calibrated cooldown, idle restart, reversal, changed period, heater/mechanical inhibit PASS\n",services);
+    // The non-Advance owner admits one nominal slot only when its old
+    // physical debt has settled; a same-slot ECMP pulse may add one.
+    ExtrusionOutput normal;EXTRUDER_TIMSK=5;now=63;dir=0;pulses=0;signedPulses=0;
+    physicalPeriod=36;normal.setStepInterval(physicalPeriod);
+    assert(normal.canAcceptBaseSteps(true,2)&&!normal.nominalDebtLocked());
+    normal.addSteps(1);normal.addSteps(1);
+    assert(normal.nominalDebtLocked()&&!normal.canAcceptBaseSteps(false));
+    while(normal.pendingSteps())service(normal,10000);
+    assert(pulses==2&&signedPulses==2&&normal.canAcceptBaseSteps(false));
+    assert(!normal.nominalDebtLocked()&&armed());
+    normal.addSteps(-1);settle(normal);
+    assert(pulses==3&&signedPulses==1);
+    normal.setAdvanceEnabled(true);normal.setAdvanceEnabled(false);
+    assert(normal.canAcceptBaseSteps(true));
+    normal.addSteps(1);settle(normal);
+    assert(pulses==4&&signedPulses==2);
+    std::printf("Physical E owner source: %u services, calibrated cooldown, idle restart, reversal, changed period, heater/mechanical inhibit and non-Advance debt PASS\n",services);
 }
 '''
 with TemporaryDirectory() as d:

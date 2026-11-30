@@ -115,10 +115,7 @@ inline void StepExecutor::adjustDirections(PrintLine& move) {
     if (move.isYMove()) {
         Printer::setYDirection(move.isYPositiveMove());
     }
-    if (move.isEMove()) {
-        if (!Printer::extrusionOutput.advanceEnabled())
-            Extruder::setDirection(move.isEPositiveMove());
-    }
+    // E direction belongs exclusively to the Timer0 ExtrusionOutput owner.
 }
 
 inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t speed) {
@@ -176,6 +173,16 @@ bool StepExecutor::needCmpWait() {
     if (!motorWake.readyFor(4) && !Printer::isAxisHomed(Z_AXIS))
         return false;
     return Printer::zMotion.correctionDelaysQueue(Printer::doHeatBedZCompensation);
+}
+
+// IRQ exclusion makes the signed16 snapshot coherent. While Timer1 owns
+// the transaction, Timer0 can only reduce non-Advance nominal debt.
+static inline bool pendingNominalExtrusionLocked() {
+    return Printer::extrusionOutput.nominalDebtLocked() && !Printer::extrusionOutput.blocked();
+}
+static inline bool pendingNominalExtrusion() {
+    InterruptProtectedBlock lock;
+    return pendingNominalExtrusionLocked();
 }
 
 /**
@@ -267,6 +274,14 @@ long StepExecutor::performQueueMove() {
         return startQueuedEnergy(*move);
     }
 
+    // The final admitted logical slot may have published E pulses which
+    // still belong to this queue entry. Do not re-arm an exhausted profile
+    // after pause/direct ownership changes; finish only after physical E.
+    if (move->stepsRemaining<=0 || move->isNoMove()) {
+        if (pendingNominalExtrusion()) return 1000;
+        HAL::allowInterrupts();
+        return finishQueuedSegment(*move,0);
+    }
     auto& clock=stepClocks[FOR_QUEUE];
     if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {
         directionOwner=DirectionOwner::Queued;
@@ -673,7 +688,12 @@ __attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, S
 // Isolate completion from step scheduling.
 inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
     move.dir &= ~240;
-    Extruder::current->stepperDirection = 0;
+    if (!queued && pendingNominalExtrusion()) {
+        // Keep DIRECT_* active while the last accepted physical E pulses
+        // settle. Subsequent visits cannot consume another logical slot.
+        move.stepsRemaining=0;
+        return;
+    }
 
     auto& queue = PrintLine::queue;
     if (queued) {
@@ -800,6 +820,10 @@ long StepExecutor::performMove(PrintLine* move) {
         finishMove(*move,forQueue);
         return 1000;
     }
+    // No-Advance debt is at most the two same-sign pulses from the
+    // preceding slot. Do not let even an XYZ-only successor run ahead.
+    // Inhibit/terminal cancellation is handled above, not by waiting.
+    if (pendingNominalExtrusionLocked()) return 1000;
     const fast8_t max_loops = 1;
 
     fast8_t completed = 0;
@@ -824,7 +848,7 @@ long StepExecutor::performMove(PrintLine* move) {
         // Do not partially execute an overflowing E/XYZ transaction.
         // A nested Advance service can only move debt toward zero;
         // it cannot consume the reserved two-step capacity.
-        if (move->isEMove() && Printer::extrusionOutput.advanceEnabled() &&
+        if (move->isEMove() &&
             !Printer::extrusionOutput.blocked() &&
             !Printer::extrusionOutput.canAcceptBaseSteps(move->isEPositiveMove()) &&
             errors.value[E_AXIS] < move->delta[E_AXIS]) {
@@ -848,34 +872,13 @@ long StepExecutor::performMove(PrintLine* move) {
             if (doESteps) {
                 const bool forward = move->isEPositiveMove();
                 const int8_t dir = forward ? 1 : -1;
-                if (Printer::extrusionOutput.advanceEnabled())
-                    Printer::extrusionOutput.addSteps(dir);
-                else
-                {
-                    Extruder::step();
-                }
+                Printer::extrusionOutput.addSteps(dir);
                 if (!forQueue)
                     Printer::pause.recordDirectExtrusion(dir);
 
                 if (forQueue && Printer::extrusionCompensation.addBaseStep(forward)) {
-                    if (Printer::extrusionOutput.advanceEnabled()) {
-                        Printer::extrusionOutput.addSteps(dir);
-                        Printer::extrusionCompensation.consumeExtraStep(forward);
-                    } else {
-                        // The fixed-point normalization is not a timing guarantee.
-                        Extruder::unstep();
-#ifdef __AVR__
-                        static_assert(F_CPU == 16000000UL, "requalify ECMP pulse timing for another clock");
-                        // Minimum 31 CPU cycles (1.9375 us), independent of optimizer.
-                        // GCC knows the instruction size of its fixed-cycle delay.
-                        // A hidden .rept expansion can defeat AVR short-branch sizing.
-                        asm volatile("" ::: "memory");
-                        __builtin_avr_delay_cycles(31);
-                        asm volatile("" ::: "memory");
-#endif
-                        Printer::extrusionCompensation.consumeExtraStep(forward);
-                        Extruder::step();
-                    }
+                    Printer::extrusionOutput.addSteps(dir);
+                    Printer::extrusionCompensation.consumeExtraStep(forward);
                 }
             }
         }
@@ -954,9 +957,6 @@ long StepExecutor::performMove(PrintLine* move) {
         move->stepsRemaining--;
 
 
-        if (!Printer::extrusionOutput.advanceEnabled())
-            Extruder::unstep();
-
         Printer::endXYZSteps();
         ++completed;
 
@@ -1028,6 +1028,10 @@ long StepExecutor::performMove(PrintLine* move) {
         const uint16_t completedRate=clock.peak;
         if (finished) {
             queuedRate=completedRate;
+            // Keep the exhausted queue entry/exit reservation alive until
+            // the physical E suffix settles. The next visit uses a fresh
+            // anchor, never repays the intervening wait.
+            if (pendingNominalExtrusion()) return 1000;
             return finishQueuedSegment(*move,directAnchor);
         }
         updateAdvanceSteps(*move,completedRate);
