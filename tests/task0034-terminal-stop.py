@@ -81,6 +81,12 @@ int main(){
         Printer::stopForThermalFault();
         assert(sequence==7 && irq==enabled && motorsEnabled);
         assert(Printer::printJob.thermalEmergency());
+        // Ordinary foreground phase stores cannot erase any terminal cause.
+        Printer::printJob.finishPrintMotion();
+        Printer::printJob.finishFilamentService();
+        Printer::printJob.admitPrintMotion();
+        assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
+        assert(Printer::printJob.commandsBlocked() && Printer::printJob.thermalEmergency());
         Printer::stopForTransportFault();
         assert(sequence==7 && irq==enabled && !Printer::printJob.transportEmergency());
 
@@ -97,6 +103,11 @@ int main(){
         assert(Printer::blockAll && Printer::movementLocked);
         assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
         assert(Printer::printJob.transportEmergency());
+        Printer::printJob.finishPrintMotion();
+        Printer::printJob.finishFilamentService();
+        Printer::printJob.admitPrintMotion();
+        assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
+        assert(Printer::printJob.commandsBlocked() && Printer::printJob.transportEmergency());
         Printer::stopForTransportFault();
         assert(sequence==7 && revokes==1 && clears==1 && irq==enabled);
         Printer::stopForThermalFault();

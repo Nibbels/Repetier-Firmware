@@ -5,48 +5,43 @@
 
 class PrintJob {
 public:
-    bool isPrinting() const { return !motionFault_ && phase_ == Phase::Printing; }
+    bool isPrinting() const { return !emergencyLocked() && phase_ == Phase::Printing; }
 
     bool isBusy() const {
         const Phase phase = phase_;
-        return !motionFault_ && (phase == Phase::Printing || phase == Phase::FilamentService || phase == Phase::Braking || phase == Phase::Draining);
+        return !emergencyLocked() && phase >= Phase::Printing && phase <= Phase::Draining;
     }
 
     bool commandsBlocked() const {
-        const Phase phase = phase_;
-        return motionFault_ || phase == Phase::Braking || phase == Phase::Draining || phase == Phase::WaitingToOutput
-            || phase == Phase::ThermalEmergency || phase == Phase::TransportEmergency;
+        return emergencyLocked() || phase_ >= Phase::Braking;
     }
 
     // Common actuator/admission guard, not a thermal diagnostic predicate.
-    bool emergencyLocked() const {
-        const Phase phase=phase_;
-        return motionFault_ || phase==Phase::ThermalEmergency || phase==Phase::TransportEmergency;
-    }
-    bool thermalEmergency() const { return phase_==Phase::ThermalEmergency; }
-    bool transportEmergency() const { return phase_==Phase::TransportEmergency; }
-    bool motionEmergencyPending() const { return motionFault_==1; }
+    bool emergencyLocked() const { return terminal_ != Terminal::None; }
+    bool thermalEmergency() const { return terminal_ == Terminal::Thermal; }
+    bool transportEmergency() const { return terminal_ == Terminal::Transport; }
+    bool motionEmergencyPending() const { return terminal_ == Terminal::MotionPending; }
     bool nonThermalEmergency() const {
-        const Phase phase=phase_;
-        return phase!=Phase::ThermalEmergency && (motionFault_ || phase==Phase::TransportEmergency);
+        const Terminal terminal = terminal_;
+        return terminal != Terminal::None && terminal != Terminal::Thermal;
     }
     bool beginMotionEmergency() {
         if(emergencyLocked())return false;
         // Timer1 must not overwrite the foreground-owned phase: a suspended
         // compare-and-store transition could erase that terminal publication.
-        motionFault_=1;
+        terminal_=Terminal::MotionPending;
         return true;
     }
     bool finishMotionEmergency() {
         if(!motionEmergencyPending())return false;
         // Keep the terminal latch set until reboot even after cleanup.
-        motionFault_=2;
+        terminal_=Terminal::MotionDisposed;
         return true;
     }
     // Caller holds interrupt lock, publish terminal admission before power revoke.
     bool beginTransportEmergency() {
         if(emergencyLocked())return false;
-        phase_=Phase::TransportEmergency;
+        terminal_=Terminal::Transport;
         return true;
     }
     // Caller holds the interrupt lock. Terminal for this boot, even if the
@@ -54,10 +49,9 @@ public:
     bool beginThermalEmergency() {
         // Promote a real subsequent thermal fault without repeating motion
         // cleanup. The thermal caller already revoked duty and latched evidence.
-        if(thermalEmergency())return false;
-        const bool first=!emergencyLocked() || motionEmergencyPending();
-        if(motionEmergencyPending())motionFault_=2;
-        phase_=Phase::ThermalEmergency;
+        const Terminal terminal=terminal_;
+        const bool first=terminal==Terminal::None || terminal==Terminal::MotionPending;
+        terminal_=Terminal::Thermal;
         return first;
     }
     void admitPrintMotion() {
@@ -69,7 +63,7 @@ public:
             phase_ = Phase::Idle;
     }
 
-    bool isIdle() const { return !motionFault_ && phase_ == Phase::Idle; }
+    bool isIdle() const { return !emergencyLocked() && phase_ == Phase::Idle; }
     bool beginFilamentService() {
         if (!isIdle())
             return false;
@@ -81,12 +75,12 @@ public:
             phase_ = Phase::Idle;
     }
 
-    bool stopBraking() const { return !motionFault_ && phase_ == Phase::Braking; }
+    bool stopBraking() const { return !emergencyLocked() && phase_ == Phase::Braking; }
 
     // Called with interrupts masked. Close new command admission before
     // requesting the distance-domain brake; keep the reserved path alive.
     bool beginStop(uint32_t now) {
-        if (motionFault_ || (phase_ != Phase::Printing && phase_ != Phase::FilamentService))
+        if (emergencyLocked() || (phase_ != Phase::Printing && phase_ != Phase::FilamentService))
             return false;
         phaseSince_ = now;
         phase_ = Phase::Braking;
@@ -106,15 +100,17 @@ public:
     void servicePendingOutput(uint32_t now);
 
 private:
-    enum class Phase : uint8_t { Idle, Printing, FilamentService, Draining, WaitingToOutput
-        , ThermalEmergency, TransportEmergency, Braking
-    };
+    // These private phases are not persisted. Keep the busy and blocked
+    // ranges contiguous, independently of terminal fault publication.
+    enum class Phase : uint8_t { Idle, Printing, FilamentService, Braking, Draining, WaitingToOutput };
+    enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal };
 
     volatile Phase phase_ = Phase::Idle;
     uint32_t phaseSince_ = 0;
-    // Independent monotonic ISR publication: 0 normal, 1 cleanup pending,
-    // 2 cleanup complete. Foreground phase stores can never clear it.
-    volatile uint8_t motionFault_ = 0;
+    // One monotonic fault owner for all terminal causes. Only the
+    // locked terminal admission/cleanup methods write this byte, never
+    // ordinary foreground phase transitions. Thermal promotion is final.
+    volatile Terminal terminal_ = Terminal::None;
 };
 
 #endif // PRINT_JOB_H
