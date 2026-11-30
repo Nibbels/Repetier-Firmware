@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import zipfile
 from tx_wake_model import replay
 
@@ -41,10 +42,41 @@ def audit(z, board):
     assert source.count("armTransmit(tx_.tail, next);")==2
     assert source.count("armTransmit(tx_.tail, head);")==1
     assert source.count("UCSR0B")==5
+    # Only the single cold disconnect statement may be outside the
+    # established serial owner. Match the exact statement, not the file.
+    native_main=prefix+"FirmwareMain.cpp"
     for name in z.namelist():
         if name.startswith(prefix) and name.endswith((".h",".cpp",".ino")) and name!=prefix+"UsbSerial.cpp":
-            assert not re.search(r"\b(?:UCSR0B|UDRIE0)\b",z.read(name).decode()),name
+            candidate=z.read(name).decode()
+            if name==native_main:
+                assert candidate.count("UCSR0B = 0;")==1
+                candidate=candidate.replace("UCSR0B = 0;","",1)
+            assert not re.search(r"\b(?:UCSR0B|UDRIE0)\b",candidate),name
+    assert native_main in z.namelist()
     dump=z.read(board+"/disassembly.txt").decode()
+    # Reuse the strict actual-ELF reset/CRT and cold peripheral proof.
+    # This proves zero r1, CLI, ordered MMIO writes and no direct reentry
+    # into the initializer. Neither a source match nor a main label is
+    # sufficient authorization to write the UART control register.
+    native=runpy.run_path(str(Path(__file__).resolve().parents[1]/"task0039-compare-builds.py"))
+    stats=json.loads(z.read("summary.json"))["targets"][board]
+    elf=z.read(board+"/build/Repetier.ino.elf")
+    assert hashlib.sha256(elf).hexdigest()==stats["elf_sha256"]
+    app=z.read(board+"/build/Repetier.ino.hex")
+    assert hashlib.sha256(app).hexdigest()==stats["image_sha256"]["Repetier.ino.hex"]
+    image=native["decode_hex"](app)
+    flash=native["startup"].elf_text(elf)
+    assert all(image[i]==b for i,b in enumerate(flash))
+    symbols=z.read(board+"/symbols.txt").decode()
+    linked,tables,linked_labels=native["fg"].decode_linked(dump,board)
+    crt=native["startup"].verify(board,flash,dump,symbols,native["fg"])
+    # No verified switch target may enter the cold prefix.
+    verified=native["switches"].prove_tables(linked,tables,linked_labels,native["fg"].target)
+    cold=native["cold_startup"](board,image,dump,symbols,linked,crt,stats["recovery_verification"])
+    lo,hi=int(cold["mainAddress"],16),int(cold["peripheralInitEnd"],16)
+    for targets in tables.values():
+        assert not any(lo<=t<hi for t in targets)
+    cold_uart=int(cold["uartDisableAddress"],16)
     labels=sorted((int(m[1],16),m[2]) for m in re.finditer(r"^([0-9a-f]+) <(.*)>:$",dump,re.M))
     ins={}
     for line in dump.splitlines():
@@ -96,11 +128,64 @@ def audit(z, board):
             assert int(args(q[0])[1],0)==0xc1 and args(q[1])==(reg,"0xdf") and args(pc)[1]==reg
             result.append(dict(owner=name,site=hex(pc),kind="disarm"))
         else:
-            assert name=="main" and args(pc)[1]=="r1",(board,name,hex(pc))
+            assert name=="main" and pc==cold_uart and args(pc)==("0x00c1","r1"),(board,name,hex(pc))
             result.append(dict(owner=name,site=hex(pc),kind="coldInitialization"))
     assert [x["kind"] for x in result].count("conditionalWake")==2
     assert [x["kind"] for x in result].count("disarm")==1
     assert [x["kind"] for x in result].count("coldInitialization")==1
+    # The current compiler emits both normal begin writes indirectly via
+    # constant Z, not STS. Verify the complete linear owner and that only
+    # the two startup callsites in main enter it; no runtime owner added.
+    begin,= [a for a,n in labels if n=="UsbSerial::begin()"]
+    pc=begin
+    regs={"r1":0}
+    writes=[]
+    while True:
+        width,op,arg=ins[pc]
+        a=args(pc)
+        if op=="ret":
+            break
+        assert owner(pc)=="UsbSerial::begin()"
+        if op=="ldi":
+            regs[a[0]]=int(a[1],0)
+        elif op in ("sts","st"):
+            if op=="st":
+                assert a[0]=="z" and regs["r30"]==0xc1 and regs["r31"]==0
+                address=0xc1
+            else:
+                address=int(a[0],0)
+            writes.append((pc,address,regs[a[1]]))
+        else:
+            raise AssertionError((board,hex(pc),op,arg))
+        pc+=width
+        assert pc-begin<=128
+    mmio=[(addr,value) for _,addr,value in writes if addr<0x200]
+    assert mmio==[(0xc1,0),(0xc0,0),(0xc5,0),(0xc4,3),(0xc2,6),(0xc1,0x98)],(board,mmio)
+    calls=[]
+    for site,(_,op,arg) in ins.items():
+        if op not in ("call","rcall","jmp","rjmp") and not op.startswith("br"):
+            continue
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
+        if m and begin<=int(m[1],16)<=pc:
+            assert op=="call" and int(m[1],16)==begin and owner(site)=="main",(board,hex(site))
+            calls.append(site)
+    assert len(calls)==2
+    # One branch reports wrong hardware and then stops permanently.
+    # The other proceeds with the ordinary boot announcement. Source
+    # no-runtime-reinitialization premise still applies.
+    wrong=[]
+    for site in calls:
+        q=site+ins[site][0]
+        if ins[q][1]=="ldi" and ins[q+2][1]=="ldi" and ins[q+4][1]=="call" and "Com::printErrorFLN(" in ins[q+4][2]:
+            stop=q+8
+            assert ins[stop][1]=="rjmp" and target(stop)==stop
+            wrong.append(site)
+    assert len(wrong)==1
+    for targets in tables.values():
+        assert not any(begin<=t<=pc for t in targets)
+    for site,addr,value in writes:
+        if addr==0xc1:
+            result.append(dict(owner="UsbSerial::begin()",site=hex(site),kind="serialBegin",value=value))
     return result
 
 
