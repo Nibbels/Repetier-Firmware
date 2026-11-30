@@ -552,11 +552,14 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     updateAdvanceSteps(move,0);
     stepsPerTimerCall=1;
     queuedCadenceScale=UINT16_MAX;
-    const uint16_t maximum=RMath::min(uint16_t(31250),move.stepProfile.vMax);
-    const auto limits=PreparedQueuedProfile::prepare<false>(
-        maximum,0,move.lookahead.accelerationPrim);
-    clock.steps=limits.horizon;
-    if (limits.drop) {
+    const uint16_t maximum=move.stepProfile.vMax;
+    const uint32_t acceleration=move.lookahead.accelerationPrim;
+    // Freeze the admitted scalar domain at activation. The marker is
+    // diagnostic only; the future planner must supply this rate cap.
+    if (maximum && maximum<=31250 && acceleration &&
+        acceleration<1024000000UL) {
+        const uint32_t ceiling=uint32_t(maximum)*maximum;
+        clock.steps=(ceiling-1)/(acceleration<<1)+1;
         const uint32_t delay=armQueuedEnergy(move);
         if (delay) return delay;
     }
@@ -568,30 +571,41 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
 
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     auto& clock=stepClocks[FOR_QUEUE];
-    const uint16_t maximum=RMath::min(uint16_t(31250),move.stepProfile.vMax);
+    // Activation admitted these immutable bounds; each successful
+    // arm keeps energy <= ceiling and publishes its exact floor root.
+    if (move.stepsRemaining<=0) return 0;
+    const uint16_t maximum=move.stepProfile.vMax;
     const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;
     if (queuedCadenceScale!=scale) {
         queuedCadenceScale=scale;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
     }
-    const PreparedQueuedProfile::Limits limits{
-        uint32_t(maximum)*maximum,0,move.lookahead.accelerationPrim<<1,clock.steps};
+    const uint32_t ceiling=uint32_t(maximum)*maximum;
+    const uint32_t drop=move.lookahead.accelerationPrim<<1;
+    const uint32_t left=uint32_t(move.stepsRemaining-1);
+    const uint32_t cap=left>=clock.steps?ceiling:drop*left;
+    const uint32_t target=uint32_t(queuedCadencePeriod)*queuedCadencePeriod;
+    const uint32_t end=PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,target);
+    if (end==PreparedQueuedProfile::invalidEnergy) return 0;
     const auto root=[](uint32_t energy) -> uint16_t {
         if (!energy) return 0;
         const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
         return uint32_t(r)*r>energy ? uint16_t(r-1):r;
     };
-    const auto group=PreparedQueuedProfile::arm<false>(
-        limits,clock.ticks,clock.peak,uint32_t(move.stepsRemaining),
-        uint32_t(queuedCadencePeriod)*queuedCadencePeriod,root);
-    if (!group.steps || !group.ticks) return 0;
-    uint32_t delay=group.ticks;
-    if (!clock.peak && !group.root) {
-        const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
-        if (delay<floor) delay=floor;
+    const uint16_t nextRoot=end==clock.ticks?clock.peak:
+        end==target?queuedCadencePeriod:root(end);
+    uint16_t denom=uint16_t(clock.peak+nextRoot);
+    uint32_t restFloor=0;
+    if (!denom) {
+        const uint32_t half=drop/2;
+        denom=root(half<ceiling?half:ceiling);
+        if (!denom) return 0;
+        restFloor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
     }
-    clock.ticks=group.energy;
-    clock.peak=group.root;
+    uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
+    if (delay<restFloor) delay=restFloor;
+    clock.ticks=end;
+    clock.peak=nextRoot;
     stepIntervalTicks=delay;
     return delay;
 }

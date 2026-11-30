@@ -26,6 +26,21 @@ inline Limits prepare(uint16_t maximum,uint16_t exit,uint32_t acceleration) {
     return {ceiling,end,drop,span/drop+uint32_t(span%drop!=0)};
 }
 
+// Flexible-exit scalar kernel. Once the upper stopping envelope is
+// prepared, the reachable interval is the previous boundary +/- drop,
+// intersected with [0, cap]. No addition can exceed cap or underflow.
+inline uint32_t boundedReducedEnergy(uint32_t before,uint32_t drop,
+                                     uint32_t cap,uint32_t target) {
+    if(target>cap)target=cap;
+    if(target>=before) {
+        const uint32_t diff=target-before;
+        return diff<=drop?target:before+drop;
+    }
+    const uint32_t diff=before-target;
+    const uint32_t end=diff<=drop?target:before-drop;
+    return end<=cap?end:invalidEnergy;
+}
+
 // Given the last admitted boundary and remaining distance AFTER the next
 // slot, intersect its one-step reachable interval with both sides of
 // the final-exit corridor. No broad multiplication: below the prepared
@@ -40,6 +55,7 @@ inline uint32_t nextEnergy(const Limits& lim,uint32_t before,
         if(FixedExit && lim.exitEnergy>reach)low=lim.exitEnergy-reach;
         if(reach<lim.ceiling-lim.exitEnergy)high=lim.exitEnergy+reach;
     }
+    if(!FixedExit)return boundedReducedEnergy(before,lim.drop,high,target);
     const uint32_t reachableLow=before>lim.drop?before-lim.drop:0;
     const uint32_t reachableHigh=lim.ceiling-before<=lim.drop?
         lim.ceiling:before+lim.drop;
