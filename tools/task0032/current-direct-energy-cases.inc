@@ -165,12 +165,80 @@ static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mix
     assert(!queueOccupied && !clock.ticks && StepExecutor::queuedRate==0);
     Printer::digitCompensation.scale=0;
 }
+// A brake request cannot retroactively consume a different armed
+// boundary. The first subsequent physical slot completes that arm;
+// all following boundaries reduce energy exactly until stationary.
+static void queueBrakeTrial(bool directRequest,int inject,bool negative){
+    reset(X_AXIS,negative?5000:100);armed=false;
+    Printer::pause.running=true;
+    PrintLine m{};
+    m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=160;
+    m.delta[X_AXIS]=160;m.setMoveOfAxis(X_AXIS);
+    if(!negative)m.setPositiveDirectionForAxis(X_AXIS);
+    m.delta[Y_AXIS]=61;m.setMoveOfAxis(Y_AXIS);
+    if(!negative)m.setPositiveDirectionForAxis(Y_AXIS);
+    positive[X_AXIS]=positive[Y_AXIS]=!negative;
+    const int32_t originX=physical[X_AXIS],originY=physical[Y_AXIS];
+    m.lookahead.accelerationPrim=228570;m.stepProfile.vMax=5000;
+    StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
+    StepExecutor::queuedPrimarySteps=160;
+    StepExecutor::stepErrors[FOR_QUEUE].start(160);
+    queueOccupied=true;
+    auto& clock=StepExecutor::stepClocks[FOR_QUEUE];
+    Printer::digitCompensation.scale=0;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
+    int done=0;uint32_t previous=0;
+    for(;done<inject;++done){
+        const uint32_t end=clock.ticks;
+        assert(end==queueExpected(previous,5000,457140,160-done,0));
+        {InterruptProtectedBlock lock;assert(StepExecutor::performMove<FOR_QUEUE>(&m));}
+        previous=end;
+    }
+    assert(StepExecutor::queuedRate>0);
+    if(directRequest)PrintLine::direct.task=DIRECT_PREPARING_STOPPABLE;
+    else Printer::pause.running=false;
+    const uint32_t armedEnergy=clock.ticks;
+    unsigned brakeSlots=0;
+    const unsigned brakeBound=(armedEnergy+457140-1)/457140+1;
+    while(queueOccupied && clock.epochs!=2){
+        const uint32_t completedEnergy=clock.ticks;
+        {InterruptProtectedBlock lock;assert(StepExecutor::performMove<FOR_QUEUE>(&m));}
+        ++done;++brakeSlots;
+        assert(brakeSlots<=brakeBound);
+        if(queueOccupied){
+            assert(StepExecutor::queuedRate==uint16_t(std::sqrt(double(completedEnergy))));
+            assert(clock.ticks==(completedEnergy>457140?completedEnergy-457140:0));
+        }
+    }
+    assert(StepExecutor::queuedRate==0 && clock.ticks==0);
+    assert(queueOccupied==(done<160));
+    assert(!high[X_AXIS]&&!high[Y_AXIS]);
+    const int sign=negative?-1:1;
+    assert(physical[X_AXIS]==originX+sign*done);
+    assert(physical[Y_AXIS]==originY+sign*((done*61+79)/160));
+    Printer::pause.running=true;PrintLine::direct.task=DIRECT_IDLE;
+    if(queueOccupied){
+        const auto oldErrors=StepExecutor::stepErrors[FOR_QUEUE];
+        const unsigned oldPulses=pulses;
+        {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
+        assert(pulses==oldPulses && clock.epochs==0);
+        for(unsigned axis=0;axis<4;++axis)assert(oldErrors.value[axis]==StepExecutor::stepErrors[FOR_QUEUE].value[axis]);
+        while(queueOccupied){
+            {InterruptProtectedBlock lock;assert(StepExecutor::performMove<FOR_QUEUE>(&m));}
+            ++done;
+        }
+    }
+    assert(done==160 && physical[X_AXIS]==originX+sign*160 && physical[Y_AXIS]==originY+sign*61);
+}
 static void queueCandidateReplay(){
     for(uint16_t max:{uint16_t(1),uint16_t(9),uint16_t(192),uint16_t(5000),uint16_t(31250)})
       for(uint32_t accel:{uint32_t(62),uint32_t(100000),uint32_t(1023999999)})
         for(int32_t length:{1,2,7,32,63,257})
           for(bool mixed:{false,true})for(bool restart:{false,true})
             queueTrial(max,accel,length,mixed,restart);
+    for(bool direct:{false,true})for(bool negative:{false,true})
+        for(int inject:{1,7,30,70,100,140,159})queueBrakeTrial(direct,inject,negative);
+    printf("Actual queued pause/direct braking: 28 requests, exact armed prefix, zero speed and resumed geometry PASS\n");
     assert(queueSlots>10000 && queueRestarts);
     printf("Actual queued one-slot energy executor: %lu completed slots, %lu zero-progress re-arms PASS\n",
            queueSlots,queueRestarts);
