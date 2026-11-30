@@ -109,6 +109,7 @@ bool heatingInhibited() { return settingsBlocked || legacyRejected
     ; }
 void latchOutputInhibit(bool thermalFault) { assert(!thermalFault); legacyRejected = true; }
 void stopPrint() { ++stopRequests; }
+void finishMotionFault(){assert(false);}
 void stopForTransportFault(){assert(!thermalLocked&&!transportLocked);transportLocked=true;++transportStops;}
 void setFeedrate(float) { ++dispatchedCommands; }
 struct {
@@ -122,6 +123,8 @@ struct {
         ; }
     bool emergencyLocked() const {return thermalLocked||transportLocked;}
     bool transportEmergency() const {return transportLocked;}
+    bool nonThermalEmergency() const {return transportLocked;}
+    bool motionEmergencyPending() const {return false;}
     bool thermalEmergency() const {return thermalLocked;}
 } printJob;
 struct { bool isPaused() const { return false; } } pause;

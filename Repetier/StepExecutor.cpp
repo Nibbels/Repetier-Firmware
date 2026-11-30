@@ -268,7 +268,6 @@ long StepExecutor::performQueueMove() {
     }
 
     auto& clock=stepClocks[FOR_QUEUE];
-    if (clock.epochs==1) return 1000; // invalid arm: no nominal slot
     if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {
         directionOwner=DirectionOwner::Queued;
         nominalFeedrate_=move->fullSpeed;
@@ -515,16 +514,22 @@ static bool queuedBrakeRequested() {
     return Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
 }
 
-uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
-    const uint16_t exit=move.stepProfile.vEnd;
-    if (!exit || exit>move.stepProfile.vMax || queuedBrakeRequested()
-        || move.isAbortAtEndstops() || hasQueuedOvertravel()) return 0;
+PrintLine* StepExecutor::readyQueuedSuccessor() {
     auto* next=PrintLine::queue.following();
     if (!next || next->queueTaskId()!=QueueTask::None || next->isWarmUp()
         || next->isBlocked() || !next->isStepProfileReady()
         || next->isAbortAtEndstops() || next->isNoMove()
         || next->stepsRemaining<=0 || !next->stepProfile.vStart
-        || next->stepProfile.vStart>next->stepProfile.vMax) return 0;
+        || next->stepProfile.vStart>next->stepProfile.vMax) return nullptr;
+    return next;
+}
+
+uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
+    const uint16_t exit=move.stepProfile.vEnd;
+    if (!exit || exit>move.stepProfile.vMax || queuedBrakeRequested()
+        || move.isAbortAtEndstops() || hasQueuedOvertravel()) return 0;
+    auto* next=readyQueuedSuccessor();
+    if (!next) return 0;
     // A cold motor may be enabled here, but the join is only granted
     // if it is already settled. No wait while owning nonzero speed.
     if (!enableSteppers(*next)) return 0;
@@ -557,9 +562,8 @@ uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
         const uint32_t delay=armQueuedEnergy(move);
         if (delay) return delay;
     }
-    // Never retire an unexecuted path on a failed arm. This diagnostic
-    // fence is not a production terminal-fault handling claim.
-    clock.epochs=1;
+    // No new path or pulse is legal after an invalid armed boundary.
+    Printer::latchMotionFault();
     return 1000;
 }
 
@@ -695,7 +699,7 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
     // slot was protected by the pair planner for the entire reservation.
     // Abort/endstop paths remain stationary barriers.
     if (queuedExitEnergy && queuedRate && move.stepsRemaining==0) {
-        auto* next=PrintLine::queue.following();
+        auto* next=readyQueuedSuccessor();
         if (next && !Printer::blockAll && !Printer::printJob.emergencyLocked()
             && enableSteppers(*next)) {
             const uint16_t entry=PreparedQueuedProfile::continuationRate(
@@ -717,11 +721,7 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
         }
         // Reservation loss is not a legal ordinary transition. Do not
         // fabricate another path, wake-and-wait, or emit another pulse.
-        // Final terminal-fault qualification remains mandatory.
-        stepClocks[FOR_QUEUE].epochs=1;
-        queuedRate=0;
-        queuedExitEnergy=0;
-        updateAdvanceSteps(move,0);
+        Printer::latchMotionFault();
         return 1000;
     }
     queuedRate=0;
@@ -1028,7 +1028,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
         const uint32_t delay=armQueuedEnergy(*move);
         if (!delay) {
-            clock.epochs=1;
+            Printer::latchMotionFault();
             return 1000;
         }
         // Initial candidate deliberately does not repay the next entry

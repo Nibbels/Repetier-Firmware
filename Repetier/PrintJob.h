@@ -16,16 +16,30 @@ public:
         const Phase phase = phase_;
         return phase == Phase::Braking || phase == Phase::Draining || phase == Phase::WaitingToOutput
             || phase == Phase::ThermalEmergency || phase == Phase::TransportEmergency
+            || phase == Phase::MotionEmergencyPending || phase == Phase::MotionEmergency
             ;
     }
 
     // Common actuator/admission guard, not a thermal diagnostic predicate.
     bool emergencyLocked() const {
         const Phase phase=phase_;
-        return phase==Phase::ThermalEmergency || phase==Phase::TransportEmergency;
+        return phase==Phase::ThermalEmergency || phase==Phase::TransportEmergency
+            || phase==Phase::MotionEmergencyPending || phase==Phase::MotionEmergency;
     }
     bool thermalEmergency() const { return phase_==Phase::ThermalEmergency; }
     bool transportEmergency() const { return phase_==Phase::TransportEmergency; }
+    bool motionEmergencyPending() const { return phase_==Phase::MotionEmergencyPending; }
+    bool nonThermalEmergency() const { return emergencyLocked() && !thermalEmergency(); }
+    bool beginMotionEmergency() {
+        if(emergencyLocked())return false;
+        phase_=Phase::MotionEmergencyPending;
+        return true;
+    }
+    bool finishMotionEmergency() {
+        if(!motionEmergencyPending())return false;
+        phase_=Phase::MotionEmergency;
+        return true;
+    }
     // Caller holds interrupt lock, publish terminal admission before power revoke.
     bool beginTransportEmergency() {
         if(emergencyLocked())return false;
@@ -38,7 +52,7 @@ public:
         // Promote a real subsequent thermal fault without repeating motion
         // cleanup. The thermal caller already revoked duty and latched evidence.
         if(thermalEmergency())return false;
-        const bool first=!emergencyLocked();
+        const bool first=!emergencyLocked() || motionEmergencyPending();
         phase_=Phase::ThermalEmergency;
         return first;
     }
@@ -89,7 +103,7 @@ public:
 
 private:
     enum class Phase : uint8_t { Idle, Printing, FilamentService, Draining, WaitingToOutput
-        , ThermalEmergency, TransportEmergency, Braking
+        , ThermalEmergency, TransportEmergency, Braking, MotionEmergencyPending, MotionEmergency
     };
 
     volatile Phase phase_ = Phase::Idle;

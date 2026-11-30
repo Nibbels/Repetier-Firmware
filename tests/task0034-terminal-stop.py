@@ -46,12 +46,14 @@ namespace Printer {
     void stopTerminalMotionLocked();
     void stopForThermalFault();
     void stopForTransportFault();
+    void latchMotionFault();
+    void finishMotionFault();
     void revokeHeaterOutputsLocked(){
-        assert(!irq && printJob.transportEmergency() && !heatersOff && sequence==0);
+        assert(!irq && printJob.nonThermalEmergency() && !heatersOff && sequence==0);
         heatersOff=true;++revokes;
     }
     void clearHeaterTargets(){
-        assert(irq==entryI && heatersOff && printJob.transportEmergency() && sequence==6);
+        assert(irq==entryI && heatersOff && printJob.nonThermalEmergency() && sequence==6);
         targetsCleared=true;++clears;
     }
 }
@@ -59,7 +61,7 @@ using Printer::ExtrusionOutput;
 static void discardScans(){
     assert(irq==entryI && sequence==6 && heatersOff && motorsEnabled);
     assert(Printer::printJob.emergencyLocked());
-    if(Printer::printJob.transportEmergency())assert(targetsCleared);
+    if(Printer::printJob.nonThermalEmergency())assert(targetsCleared);
     sequence=7;
 }
 ''' + body + r'''
@@ -99,6 +101,24 @@ int main(){
         Printer::stopForThermalFault();
         assert(Printer::printJob.thermalEmergency() && !Printer::printJob.transportEmergency());
         assert(sequence==7 && revokes==1 && clears==1 && irq==enabled && motorsEnabled);
+
+        Printer::printJob=PrintJob{};
+        Printer::blockAll=Printer::movementLocked=false;
+        irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
+        sequence=revokes=clears=0;
+        Printer::latchMotionFault();
+        assert(sequence==6 && irq==enabled && heatersOff && motorsEnabled && !targetsCleared);
+        assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
+        assert(Printer::printJob.emergencyLocked() && !Printer::printJob.transportEmergency());
+        Printer::latchMotionFault();
+        Printer::stopForTransportFault();
+        assert(sequence==6 && revokes==1);
+        Printer::finishMotionFault();
+        assert(sequence==7 && clears==1 && targetsCleared && irq==enabled);
+        assert(!Printer::printJob.motionEmergencyPending() && Printer::printJob.nonThermalEmergency());
+        Printer::finishMotionFault();
+        Printer::stopForThermalFault();
+        assert(sequence==7 && clears==1 && Printer::printJob.thermalEmergency());
     }
 }
 '''

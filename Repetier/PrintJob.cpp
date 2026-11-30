@@ -33,6 +33,8 @@ void PrintJob::service(uint32_t now) {
         // start a new output script; older wait/plan frames must unwind.
         return;
 
+    case Phase::MotionEmergencyPending:
+    case Phase::MotionEmergency:
     case Phase::TransportEmergency:
     case Phase::ThermalEmergency:
         return; // Never drain into outputObject or release the safety lock.

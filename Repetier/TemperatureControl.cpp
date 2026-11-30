@@ -173,22 +173,23 @@ void requestDiagnosticReplay() {
     }
 }
 static void serviceReport() {
-    if(!ledger.active()&&!Printer::printJob.transportEmergency())return;
+    if(!ledger.active()&&!Printer::printJob.nonThermalEmergency())return;
     // At most one whole nonblocking span after the thermal pass. A live
     // request cannot starve the retained diagnosis: cancellation first,
     // then one report line, then a periodic/live reading when idle.
     UsbSerial sink;
     // Keep cancellation shared across transport->thermal promotion.
     if(cancellation.service(true,sink)!=ReportProgress::Idle)return;
-    if(Printer::printJob.transportEmergency()) {
+    if(Printer::printJob.nonThermalEmergency()) {
         static uint8_t cursor=0;
         if(cursor<3) {
             ReportLine line;
             switch(cursor) {
-            case 0: line.text(PSTR("fatal: COMMUNICATION LOST"));break;
-            case 1: line.text(PSTR("!! COMMUNICATION LOST"));break;
-            case 2: line.text(PSTR("Error: COMMUNICATION LOST"));break;
+            case 0: line.text(PSTR("fatal: "));break;
+            case 1: line.text(PSTR("!! "));break;
+            case 2: line.text(PSTR("Error: "));break;
             }
+            line.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION LOST"):PSTR("MOTION FAULT"));
             if(line.finish()&&sink.tryWriteSpan(line.data(),line.size()))++cursor;
         }
         return;

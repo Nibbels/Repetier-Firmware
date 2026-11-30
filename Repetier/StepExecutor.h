@@ -118,6 +118,7 @@ private:
     static void initializeQueuedPath(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) initializeQueuedEnergy(PrintLine& move, uint16_t entry);
+    static PrintLine* readyQueuedSuccessor();
     static uint32_t __attribute__((noinline,noclone)) reserveQueuedExit(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) finishQueuedSegment(PrintLine& move, uint16_t anchor);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);

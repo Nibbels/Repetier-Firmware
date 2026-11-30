@@ -677,13 +677,13 @@ __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
         HAL::delayMilliseconds(2);
         loadNormalCharacters();
     }
-    if(Printer::printJob.transportEmergency()) {
+    if(Printer::printJob.nonThermalEmergency()) {
         // Fixed four-row page. No synthetic thermal record, no menu actions.
         for(uint8_t row=0;row<UI_ROWS;++row) {
             char line[UI_COLS+1];
             ThermalEmergency::PanelLine<UI_COLS> out(line);
             switch(row) {
-            case 0: out.text(PSTR("COMMUNICATION"));break;
+            case 0: out.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION"):PSTR("MOTION FAULT"));break;
             case 1: out.text(PSTR("PRINT STOPPED"));break;
             case 2: out.text(PSTR("CHECK SERIAL"));break;
             case 3: out.text(PSTR("RESTART PRINTER"));break;

@@ -701,6 +701,9 @@ public:
     // Thermal caller has latched output inhibition and removed heater duty.
     static void stopForThermalFault();
     static void stopForTransportFault();
+    // Timer1 latches the terminal guard and revokes outputs; foreground cleans up.
+    static void latchMotionFault();
+    static void finishMotionFault();
 private:
     static void stopTerminalMotionLocked();
 public:

@@ -115,6 +115,7 @@ int32_t StepExecutor::directPrimarySteps;
 volatile float StepExecutor::nominalFeedrate_ = 0;
 
 namespace Printer {
+void latchMotionFault(){assert(false);}
 XYMotion xyMotion;
 ZMotion zMotion(100);
 bool blockAll = false, homed = true;

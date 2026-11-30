@@ -426,7 +426,7 @@ void GCodeInput::keepAlive(enum FirmwareState state) {
 } // keepAlive
 
 void GCodeInput::requestResend(bool replayable) {
-    if(Printer::printJob.transportEmergency() ||
+    if(Printer::printJob.nonThermalEmergency() ||
        (GCodeInput::transportFailed()))return;
     if(Printer::printJob.emergencyLocked()) {
         frame.length=0;
@@ -451,7 +451,7 @@ Check if result is plausible. If it is, an ok is send and the command is stored 
 If not, a resend and ok is send.
 */
 void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& evidence) {
-    if(Printer::printJob.transportEmergency() ||
+    if(Printer::printJob.nonThermalEmergency() ||
        (GCodeInput::transportFailed()))return;
     if(Printer::printJob.emergencyLocked()) {
         // No machine command ever reaches the queue from this state, even
@@ -692,7 +692,7 @@ __attribute__((noinline)) bool GCodeInput::runOutputProgram() {
 
 // Receive one complete command from the USB serial port per call.
 void GCodeInput::readFrame() {
-    if(Printer::printJob.transportEmergency() ||
+    if(Printer::printJob.nonThermalEmergency() ||
        (GCodeInput::transportFailed()))return;
     // A reply fits in 63 bytes. No other foreground sender can run
     // during this bounded visit; RX/TX ISRs do not publish TX head.

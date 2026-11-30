@@ -24,6 +24,7 @@
 
 static bool serviceTransportFailure() {
     GCodeInput::serviceTransportTx();
+    if(Printer::printJob.motionEmergencyPending())Printer::finishMotionFault();
     if(!Printer::printJob.emergencyLocked() && GCodeInput::transportFailed())
         Printer::stopForTransportFault();
     return Printer::printJob.emergencyLocked();

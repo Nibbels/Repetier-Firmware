@@ -757,6 +757,21 @@ void Printer::stopForTransportFault() {
     discardScans();
 }
 
+void Printer::latchMotionFault() {
+    InterruptProtectedBlock lock;
+    if(!printJob.beginMotionEmergency())return;
+    revokeHeaterOutputsLocked();
+    stopTerminalMotionLocked();
+}
+
+void Printer::finishMotionFault() {
+    InterruptProtectedBlock lock;
+    if(!printJob.finishMotionEmergency())return;
+    lock.unprotect();
+    clearHeaterTargets();
+    discardScans();
+}
+
 void Printer::stopForThermalFault() {
     InterruptProtectedBlock noInts;
     if(!printJob.beginThermalEmergency())return;
