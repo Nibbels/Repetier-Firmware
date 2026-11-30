@@ -38,6 +38,16 @@ inline float floatFromBits(uint32_t raw) {
     memcpy(&v,&raw,sizeof(v));
     return v;
 }
+// The planner's energy is strictly below 2^31. On AVR reuse the
+// existing rounded integer root with an exact square correction. Host
+// fixtures use an independent double-precision integer-floor reference.
+#ifdef __AVR__
+uint16_t floorEnergyRoot(uint32_t energy);
+#else
+inline uint16_t floorEnergyRoot(uint32_t energy) {
+    return uint16_t(sqrt(double(energy)));
+}
+#endif
 // Greatest representable speed <= requested whose quantized rate is
 // reachable from anchor over the segment. Prepared positive operands:
 // acceleration < 1024000000, steps >= 1, maximum != 0, finite speeds.
@@ -59,8 +69,7 @@ inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requ
     // an admitted lower endpoint and a rejected upper endpoint; find
     // the exact last admissible float, including quantization plateaus.
     uint32_t lo=bits(anchor),hi=bits(requested);
-    uint16_t root=uint16_t(sqrtf(float(energy)));
-    if(uint32_t(root)*root>energy)--root;
+    const uint16_t root=floorEnergyRoot(energy);
     const uint32_t guess=bits((float(root)+1.0f)/(maximum*inverse));
     // Usually bracket the transition within eight ULPs. If the estimate
     // is inaccurate the same exact search falls back to the wider range.

@@ -17,6 +17,7 @@
 
 #include "Repetier.h"
 #include "StepExecutor.h"
+#include "MotionNumericDomain.h"
 
 // Non-release candidate. AVR CRT .init2 has initialized SP and r1.
 // Capture reset cause before disabling a watchdog inherited from reset.
@@ -373,6 +374,12 @@ uint16_t HAL::integerSqrt(int32_t a) {
         : "r18", "r19", "r27", "r26", "cc");
     return b;
 } // integerSqrt
+
+uint16_t MotionNumericDomain::floorEnergyRoot(uint32_t energy) {
+    if (!energy) return 0;
+    const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
+    return uint32_t(r)*r>energy ? uint16_t(r-1) : r;
+}
 
 // Task0025 period tables: preserve the legacy interpolation exactly.
 namespace {
