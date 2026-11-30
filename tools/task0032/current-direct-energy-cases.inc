@@ -350,7 +350,33 @@ static void queueLeasePublicationTrial(unsigned inject,bool negative){
     reset(X_AXIS,100);
 }
 #endif
+static void queueSparseETrial(bool negative){
+    reset(X_AXIS,100);armed=false;
+    PrintLine m{};m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=8;
+    m.delta[X_AXIS]=8;m.delta[E_AXIS]=2;
+    m.setMoveOfAxis(X_AXIS);m.setMoveOfAxis(E_AXIS);m.setPositiveDirectionForAxis(X_AXIS);
+    if(!negative)m.setPositiveDirectionForAxis(E_AXIS);
+    positive[X_AXIS]=true;
+    m.lookahead.accelerationPrim=228570;m.stepProfile.vMax=5000;
+    StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
+    StepExecutor::queuedPrimarySteps=8;StepExecutor::stepErrors[FOR_QUEUE].start(8);
+    queueOccupied=true;Printer::digitCompensation.scale=0;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
+    auto& output=Printer::extrusionOutput;
+    auto slot=[&](){InterruptProtectedBlock lock;return StepExecutor::performMove<FOR_QUEUE>(&m);};
+    for(int n=1;n<=4;++n){assert(slot());assert(m.stepsRemaining==8-n && physical[X_AXIS]==100+n);assert(output.debt==(negative?-2:2)&&output.publications==2);}
+    const auto phase=StepExecutor::stepErrors[FOR_QUEUE];const auto clock=StepExecutor::stepClocks[FOR_QUEUE];
+    const auto rate=StepExecutor::queuedRate;const auto period=StepExecutor::stepIntervalTicks;
+    for(int retry=0;retry<3;++retry){assert(slot());assert(m.stepsRemaining==4 && physical[X_AXIS]==104);assert(output.debt==(negative?-2:2)&&output.publications==2);for(int a=0;a<4;++a)assert(StepExecutor::stepErrors[FOR_QUEUE].value[a]==phase.value[a]);assert(StepExecutor::stepClocks[FOR_QUEUE].ticks==clock.ticks&&StepExecutor::stepClocks[FOR_QUEUE].peak==clock.peak&&StepExecutor::queuedRate==rate&&StepExecutor::stepIntervalTicks==period);}
+    // Explicit host-only physical-service credit, linked compare replay owns actual E pulses.
+    output.debt=0;
+    for(int n=5;n<=8;++n){assert(slot());assert(m.stepsRemaining==8-n&&physical[X_AXIS]==100+n);assert(output.debt==(negative?-2:2)&&output.publications==4);}
+    assert(queueOccupied); // final E suffix must finish before retirement
+    output.debt=0;reset(X_AXIS,100);
+}
 static void queueCandidateReplay(){
+    for(bool negative:{false,true})queueSparseETrial(negative);
+    printf("Actual sparse E slot admission: both signs, three no-progress retries, final E suffix held PASS\n");
 #ifdef CURRENT_SHARED_E_OWNER
     for(bool negative:{false,true})for(unsigned inject:{0U,1U,2U})
         queueLeasePublicationTrial(inject,negative);
