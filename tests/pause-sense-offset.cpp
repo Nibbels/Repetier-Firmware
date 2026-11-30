@@ -481,7 +481,7 @@ struct PrintLine {
     StepProfile stepProfile{};
     void fitRampToRemainingSteps();
     float fullSpeed = 0;
-    int32_t timeInTicks = 0;
+    double timeInTicks = 0; // Test-only observed planner duration; not a firmware slot field.
     uint8_t primaryAxis = 0;
     volatile char task = DIRECT_IDLE;
     uint8_t flags = 0, joinFlags = 0, dir = 0;
@@ -521,16 +521,17 @@ struct PrintLine {
     static bool hasStoppableDirectMove();
     static unsigned plannedMoves;
     static float plannedFeedrate;
-    static bool updatesWobble;
+    static bool updatesWobble, ordinaryHostMove;
     static bool publishesMove;
     static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
     static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
                                                   uint8_t pathOptimize, float feedrate,
-                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0);
-    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0) {
+                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0, bool ordinaryHost=false);
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0, bool ordinaryHost=false) {
         ++plannedMoves;
         plannedFeedrate = feedrate;
         updatesWobble = wobble;
+        ordinaryHostMove = ordinaryHost;
         Printer::moveTarget=draft;
         return publishesMove ? QueueMoveResult::Published : QueueMoveResult::NoMotion;
     }
@@ -572,6 +573,7 @@ int PrintLine::stopRequests = 0;
 unsigned PrintLine::plannedMoves = 0;
 float PrintLine::plannedFeedrate = 0;
 bool PrintLine::updatesWobble = false;
+bool PrintLine::ordinaryHostMove = false;
 const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
 bool hasQueuedOvertravel() { return false; }
 
@@ -2137,9 +2139,9 @@ void gcodeTarget() {
     assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
     Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
 
-    // Check the actual host admission wrapper, not a copied clamp.
-    // Keep the modal request untouched, so applying M220 later is
-    // reversible. Internal calibrated/guarded movements are exempt.
+    // Check the actual host admission wrapper: preserve the modal feed
+    // and pass eligibility to the geometry-aware planner, never to an
+    // internal calibrated/guarded movement.
     const auto savedTarget=Printer::moveTarget;
     const float savedFeed=Printer::feedrate;
     const int savedMultiplier=Printer::feedrateMultiply;
@@ -2148,20 +2150,20 @@ void gcodeTarget() {
     slow.X=1;
     slow.F=60; // effective 0.25 mm/s
     assert(Printer::queueGCodeCoordinates(&slow));
-    assert(PrintLine::plannedFeedrate==0.5f);
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
     assert(std::abs(Printer::feedrate-0.25f)<0.000001f);
     slow.F=0; // omitted/nonpositive F retains the modal request
     assert(Printer::queueGCodeCoordinates(&slow));
-    assert(PrintLine::plannedFeedrate==0.5f);
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
     slow.F=240; // effective 1 mm/s, unchanged
     assert(Printer::queueGCodeCoordinates(&slow));
-    assert(std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
     slow.internalCommand=true;
     slow.F=60;
     assert(Printer::queueGCodeCoordinates(&slow));
-    assert(std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
     assert(Printer::queueInternalAxisMove(Y_AXIS, 1, 60));
-    assert(std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
     slow.X=0;slow.internalCommand=false;slow.F=1;
     const unsigned beforeNoMotion=PrintLine::plannedMoves;
     assert(!Printer::queueGCodeCoordinates(&slow));
@@ -3879,9 +3881,9 @@ void plannerAccelerationLimits() {
     Printer::maxPrintAccelerationStepsPerSquareSecond[E_AXIS] = 5000;
     assert(plan(6400, 0, 3200, 3000000) == 10000);
 
-    // Even a representable requested duration can exceed the signed
-    // nominal tick range after an axis feed limit. Check the actual
-    // planner and the time field consumed by its reserved-window scan.
+    // The independent non-host policy still rejects the old signed
+    // nominal duration overflow, while ordinary host motion is now
+    // admitted by per-step interval without storing a total duration.
     const float saved=Printer::maxFeedrate[X_AXIS];
     const auto slowAxis = [&](float maximum, bool admitted) {
         Printer::maxFeedrate[X_AXIS]=maximum;
@@ -3894,10 +3896,58 @@ void plannerAccelerationLimits() {
         const uint64_t ticks=uint64_t(distance[0]*(float(F_CPU)/16000)/maximum)*16000;
         assert(admitted==(ticks<=INT32_MAX));
         if(admitted)assert(m.timeInTicks==int32_t(ticks));
+        assert(MotionPlanner::prepareCheckedMove(m,distance,feed,0,true));
+        assert(m.timeInTicks==double(ticks));
+        assert(m.stepProfile.vMax==F_CPU/(ticks/16000));
     };
     slowAxis(2.0f,true);
     slowAxis(0.5f,false);
     Printer::maxFeedrate[X_AXIS]=saved;
+}
+
+void hostStepDomain() {
+    // All four physical primaries, including E-only and mixed motion.
+    unsigned cases=0;
+    for(uint8_t primary=0;primary<4;++primary)
+    for(int32_t n:{1,2,134,135,16000,200000000})
+    for(uint8_t depth:{0,1,2,9,10,23}) {
+        PrintLine m{};
+        m.setAxisSteps(primary,n);
+        if(primary==X_AXIS && n>1) m.setAxisSteps(Y_AXIS,n/2);
+        float d[4]={};
+        for(uint8_t a=0;a<4;++a)d[a]=m.delta[a]*Printer::mmPerStep(a);
+        m.setSegmentGeometry(d);
+        const float floor=m.lookahead.distance/n;
+        for(float feed:{std::numeric_limits<float>::denorm_min(),floor*.5f,
+                        std::nextafter(floor,0.0f),floor,std::nextafter(floor,INFINITY),floor*2}) {
+            assert(MotionPlanner::prepareCheckedMove(m,d,feed,depth,true));
+            assert(m.stepProfile.vMax==(feed==floor*2 ? 2 : 1) ||
+                   (feed==floor*2 && m.stepProfile.vMax==1)); // binary32 interval quantization
+            assert(m.stepProfile.vMax && m.stepsRemaining==n);
+            if(feed<=floor)assert(m.timeInTicks==double(F_CPU)*n);
+            assert(m.lookahead.startSpeed==0 && m.lookahead.endSpeed==0);
+            ++cases;
+        }
+        // No uplift in independent internal preparation.
+        assert(!MotionPlanner::prepareCheckedMove(m,d,floor*.5f,depth,false));
+    }
+    PrintLine m{};
+    m.setAxisSteps(X_AXIS,160);
+    float d[4]={160*Printer::mmPerStep(X_AXIS),0,0,0};
+    m.setSegmentGeometry(d);
+    const float saved=Printer::maxFeedrate[X_AXIS];
+    Printer::maxFeedrate[X_AXIS]=Printer::mmPerStep(X_AXIS)*.5f;
+    // A hardware rate below 1 step/s must never be overridden.
+    assert(!MotionPlanner::prepareCheckedMove(m,d,1,0,true));
+    Printer::maxFeedrate[X_AXIS]=saved;
+    m.abortAtEndstops=true;
+    assert(!MotionPlanner::prepareCheckedMove(m,d,1,0,true));
+    auto& direct=PrintLine::direct;
+    direct=PrintLine{};
+    direct.setAxisSteps(X_AXIS,160);direct.setSegmentGeometry(d);
+    assert(!MotionPlanner::prepareCheckedMove(direct,d,1,0,true));
+    assert(!MotionPlanner::prepareCheckedMove(direct,d,Printer::mmPerStep(X_AXIS)*.5f,0,false));
+    std::printf("Host step domain: %u floor/adjacent/long-duration cases, internal and safety exemptions PASS\n",cases);
 }
 
 void shortMovePacing() {
@@ -4311,6 +4361,8 @@ int main(int argc, char** argv) {
         fastRootComposition();
     else if (!std::strcmp(argv[1], "acceleration-limits"))
         plannerAccelerationLimits();
+    else if (!std::strcmp(argv[1], "host-step-domain"))
+        hostStepDomain();
     else if (!std::strcmp(argv[1], "short-move-pacing"))
         shortMovePacing();
     else if (!std::strcmp(argv[1], "direct-ramp"))

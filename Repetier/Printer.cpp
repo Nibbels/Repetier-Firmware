@@ -303,13 +303,9 @@ static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, ui
 static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
                                        bool isEMove, bool internal, float feedrate) {
     if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
-    // Ordinary host G0/G1 nominal path feed, after M220 and before
-    // planner limits. Do not change the modal request, internal moves,
-    // the physical ramp, pressure reduction or any safety limit.
-    constexpr float minimumHostFeedrate = 0.5f; // mm/s = F30 at M220=100%
-    if (!internal && feedrate < minimumHostFeedrate)
-        feedrate = minimumHostFeedrate;
-    const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove);
+    // Only ordinary host G0/G1 requests are eligible for the nominal
+    // step-domain floor, after actual physical geometry is prepared.
+    const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove,0,!internal);
     if (result == QueueMoveResult::Published && !internal)
         Printer::printJob.admitPrintMotion();
     return result;

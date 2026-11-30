@@ -110,7 +110,7 @@ private:
     }
 
     flag8_t primaryAxis;
-    int32_t timeInTicks;
+    int32_t warmupWaitTicks; ///< Only FLAG_WARMUP uses this storage; preserve linked slot ABI.
     flag8_t dir;                 ///< Direction of movement. 1 = X+, 2 = Y+, 4= Z+, values can be combined.
     int32_t delta[4];            ///< Steps we want to move.
     float fullSpeed; ///< Segment feed in mm/s, also published to the status display.
@@ -334,11 +334,11 @@ public:
 
 
     INLINE long getWaitTicks() {
-        return timeInTicks;
+        return warmupWaitTicks;
     } // getWaitTicks
 
     INLINE void setWaitTicks(long wait) {
-        timeInTicks = wait;
+        warmupWaitTicks = wait;
     } // setWaitTicks
 
     static const MoveQueue& queuedMoves();
@@ -364,7 +364,7 @@ public:
     // until the prepared transaction has either committed or rejected.
     static QueueMoveResult prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
                                             uint8_t pathOptimize, float feedrate,
-                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0);
+                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0, bool ordinaryHost = false);
     // Reserve the slot while the caller publishes the offset targets under its timer lock.
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;

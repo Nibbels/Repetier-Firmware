@@ -60,7 +60,7 @@ bool MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     return prepareCheckedMove(move,axisDistanceMM,feedrate,queue.count());
 }
 
-__attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries) {
+__attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))
@@ -80,13 +80,30 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // Keep the reserved two-byte layout until final linked fixtures
     // are migrated. There is no execution dispatch on these bytes.
     stepProfile.cadence = {0,0};
-    float timeForMove = paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
-    if (!timerTicks(timeForMove, move.timeInTicks)) return false;
-
-    // Use the slowest allowed step interval across all moving axes.
+    const bool queued = &move != &PrintLine::direct;
+    if (ordinaryHost && (!queued || move.isAbortAtEndstops())) return false;
     const uint32_t primarySteps = move.stepsRemaining;
+    // The host floor is in physical primary steps/s, after geometry and
+    // M220, before safety/axis limits. Do not change the modal feedrate.
+    // Avoid overflowing the division for a tiny positive host request.
+    const float oneStepPerSecond = lookahead.distance / primarySteps;
+    const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
+    const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
+        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
+    if (!positive(timeForMove)) return false;
+    // Keep the existing independent non-host/direct/guarded contract.
+    int32_t legacyTicks;
+    if (!ordinaryHost && !timerTicks(timeForMove, legacyTicks)) return false;
+
+    // Only the interval per primary step must be representable for a
+    // host move. The total nominal segment time is not stored.
     int32_t requestedInterval;
-    if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
+    if (floorHost) requestedInterval = F_CPU;
+    else if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
+    // Rounding at the 1-step/s boundary may add one tick. This is the
+    // request only; never clamp a subsequent axis or safety limit up.
+    if (ordinaryHost && requestedInterval > int32_t(F_CPU))
+        requestedInterval = F_CPU;
     const float toTicks = float(F_CPU) / primarySteps;
     // One-slot energy periods need the sum of the boundary roots to fit.
     // This representational cap is NOT the final sustainable CPU rate.
@@ -99,25 +116,23 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
             limitInterval = RMath::max(limitInterval, axisInterval);
         }
     }
-    // The final axis-limited nominal duration is the one reserved in
-    // lookahead. Check the exact integer product before multiplying;
-    // never publish the shorter pre-limit duration or a wrapped result.
-    if (limitInterval != requestedInterval) {
+    // A lower axis limit is not permission to increase speed. Preserve
+    // fail-closed admission if the existing integer rate cannot represent it.
+    if (uint32_t(limitInterval) > F_CPU) return false;
+    // Direct/guarded/internal policy remains separate. Only direct moves
+    // consume this old continuous-time coordinate.
+    float directTime = timeForMove;
+    if (!ordinaryHost && limitInterval != requestedInterval) {
         const uint32_t interval = uint32_t(limitInterval);
         if (primarySteps > uint32_t(INT32_MAX) / interval) return false;
-        move.timeInTicks = int32_t(interval * primarySteps);
-        timeForMove = float(move.timeInTicks);
+        directTime = float(interval * primarySteps);
     }
-
-    // The integer step rate must be nonzero before its conversion.
-    if (!positive(timeForMove) || uint32_t(limitInterval) > F_CPU) return false;
     stepProfile.vMax = F_CPU / limitInterval;
-    const bool queued = &move != &PrintLine::direct;
     // Queue geometry must describe the actual integer primary-rate
     // ceiling, not the pre-quantization floating request. This gives
     // both sides of a junction the same physical speed coordinate.
     float inverseTimeS = queued ? float(stepProfile.vMax) / primarySteps :
-        static_cast<float>(F_CPU) / timeForMove;
+        static_cast<float>(F_CPU) / directTime;
     if (move.isXMove()) {
         lookahead.speedX = axisDistanceMM[X_AXIS] * inverseTimeS;
         if (move.isXNegativeMove())

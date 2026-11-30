@@ -56,6 +56,15 @@ def main():
     assert geometry.count("(float)sqrt(distanceSquared)") == 1
     alternate = geometry.replace("PrintLine::setSegmentGeometry(", "PrintLine::setSegmentGeometryFast(", 1)
     alternate = alternate.replace("(float)sqrt(distanceSquared)", "shared98(distanceSquared, true)")
+    # Observe the actual planner's local nominal time, without retaining
+    # a duration field or a signed total-time limit in the firmware slot.
+    # This is diagnostic only: the production step profile is untouched.
+    planner_body = planner.split('#include "MotionPlanner.h"\n', 1)[1]
+    marker = "    stepProfile.vMax = F_CPU / limitInterval;"
+    assert planner_body.count(marker) == 1
+    planner_body = planner_body.replace(marker,
+        "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
+        " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
     fragments = [root, alternate,
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
@@ -116,7 +125,7 @@ def main():
         section(executor, "speed_t StepExecutor::nextStepSpeed(", "\n// Isolate completion"),
         move_planner[move_planner.index("void PrintLine::prepareDirectMove("):move_planner.index("/** \\brief Check if move is new.")]
         .replace("void PrintLine::stopDirectMove() {", "void PrintLine::applyDirectStop() {", 1),
-        planner.split('#include "MotionPlanner.h"\n', 1)[1],
+        planner_body,
         section(move_planner, "uint8_t PrintLine::insertWaitMovesIfNeeded(", "\nbool PrintLine::waitForXFreeLines("),
         # Compile the actual cold heater-expiry branch used by Advance,
         # with the fixture's register and heater GPIO bindings.
@@ -205,7 +214,7 @@ def main():
             "gcode-target", "queued-transaction", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
-            "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "short-move-pacing", "direct-ramp", "xy-limits",
+            "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)

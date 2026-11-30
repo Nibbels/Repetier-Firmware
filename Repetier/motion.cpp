@@ -120,7 +120,7 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
  */
 __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
                                             uint8_t pathOptimize, float feedrate,
-                                            bool updateWobble, uint8_t clearWobbleAxes) {
+                                            bool updateWobble, uint8_t clearWobbleAxes, bool ordinaryHost) {
     // All callers wait before taking their modal snapshot. No periodic
     // callbacks, new producers or owner writes during this preflight.
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
@@ -177,7 +177,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     if (!noMotion) {
         p->setSegmentGeometry(axisDistanceMM);
         const uint8_t occupancy = warmup ? 4 : queue.count();
-        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy))
+        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost))
             return QueueMoveResult::Rejected;
     }
     if (Printer::blockAll || Printer::printJob.commandsBlocked())

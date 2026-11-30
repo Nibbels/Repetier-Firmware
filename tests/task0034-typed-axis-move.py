@@ -43,7 +43,7 @@ namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
 enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 namespace PrintLine {
     bool waitForXFreeLines(uint8_t){return true;}
-    QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz){
+    QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz,uint8_t,bool){
         assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;
         Printer::moveTarget=draft;
         return publishes?QueueMoveResult::Published:QueueMoveResult::NoMotion;
