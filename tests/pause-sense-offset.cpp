@@ -1735,6 +1735,45 @@ void layerScaleTransitions() {
 }
 
 void digitFlowSamples() {
+    // Separate regulator instance: drive the real incremental controller
+    // through saturation, interpolation and reversal. Do not disturb
+    // the historical shared DMS/offset trace below.
+    {
+        DigitCompensation regulator(1500,4500);
+        volatile char enabled=1;
+        regulator.setFlowProfile({1500,4500,-99,-128});
+        assert(regulator.flowProfile().extrusionPercent==-90);
+        assert(regulator.flowProfile().speedPercent==-90);
+        const auto checkBound=[&]() {
+            assert(regulator.extrusionFactor()>=0.1f);
+            assert(regulator.feedrateFactor()>=0.1f);
+            assert(regulator.intervalScale()<=10240);
+            assert(!regulator.intervalScale() || regulator.intervalScale()>=500);
+        };
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        assert(regulator.extrusionFactor()<0.100001f);
+        assert(regulator.feedrateFactor()<0.100001f);
+        assert(regulator.intervalScale()>=10239);
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(n%2?4499:2000,enabled,[]{return true;});
+            checkBound();
+        }
+        regulator.setFlowProfile({1500,4500,127,127});
+        assert(regulator.flowProfile().extrusionPercent==99);
+        assert(regulator.flowProfile().speedPercent==99);
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        enabled=0;
+        regulator.observe(4500,enabled,[]{return true;});
+        assert(regulator.intervalScale()==0);
+        regulator.resetFlow();
+        assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
+    }
     auto& compensation = Printer::digitCompensation;
     compensation.setFlowProfile({1500, 4500, -75, -90});
     planMove(256, true);

@@ -11,6 +11,12 @@ public:
     // keep the valid speed factor at about 2 or less. Guard the published
     // nonzero scale below that range, in the foreground rather than Timer1.
     static constexpr uint16_t minimumIntervalScale = 500;
+    // Owner: continuous DMS pressure regulation never reduces feed or
+    // extrusion below 10%. Independent stop/pause/inhibit paths are not
+    // governed by this floor. A speed factor >= 0.1 implies Q10 <= 10240.
+    static constexpr int8_t minimumPercent = -90;
+    static constexpr float minimumFactor = 0.1f;
+    static constexpr uint16_t maximumIntervalScale = 10240;
 
     struct FlowProfile {
         int16_t minDigits;
@@ -25,7 +31,11 @@ public:
     DigitCompensation& operator=(const DigitCompensation&) = delete;
 
     FlowProfile flowProfile() const { return profile_; }
-    void setFlowProfile(FlowProfile profile) { profile_ = profile; }
+    void setFlowProfile(FlowProfile profile) {
+        profile.extrusionPercent = boundedPercent(profile.extrusionPercent);
+        profile.speedPercent = boundedPercent(profile.speedPercent);
+        profile_ = profile;
+    }
 
     bool digitZEnabled() const { return digitZEnabled_; }
     void setDigitZEnabled(bool enabled) { digitZEnabled_ = enabled; }
@@ -56,6 +66,13 @@ public:
     }
 
 private:
+    static int8_t boundedPercent(int8_t percent) {
+        return percent < minimumPercent ? minimumPercent : percent > 99 ? 99 : percent;
+    }
+    static float floorFactor(float factor) {
+        return factor < minimumFactor ? minimumFactor : factor;
+    }
+
     bool filter(int16_t digits) {
         forceSum_ += digits;
         if (++sampleCount_ < 4) {
@@ -76,7 +93,11 @@ private:
         extrusionFactor_ = factorAt(magnitude, profile_.extrusionPercent, allowed);
         if (profile_.speedPercent) {
             const float goal = factorAt(magnitude, profile_.speedPercent, allowed);
-            feedrateFactor_ += (goal == feedrateFactor_ ? 0.0f : (goal > feedrateFactor_ ? 0.010f : -0.010f));
+            // The incremental controller can undershoot its target by
+            // almost one percentage point. Bound the actual factor before
+            // its float-to-integer reciprocal publication.
+            feedrateFactor_ = floorFactor(feedrateFactor_ +
+                (goal == feedrateFactor_ ? 0.0f : (goal > feedrateFactor_ ? 0.010f : -0.010f)));
         } else {
             feedrateFactor_ = 1.0f;
         }
@@ -91,9 +112,9 @@ private:
         if (!allowed || !percent || magnitude <= profile_.minDigits)
             return 1.0f;
         if (magnitude >= profile_.maxDigits)
-            return 1.0f + 0.01f * percent;
-        return 1.0f + 0.01f * percent * (magnitude - profile_.minDigits)
-            / (profile_.maxDigits - profile_.minDigits);
+            return floorFactor(1.0f + 0.01f * percent);
+        return floorFactor(1.0f + 0.01f * percent * (magnitude - profile_.minDigits)
+            / (profile_.maxDigits - profile_.minDigits));
     }
 
     void publishIntervalScale(uint16_t scale) {

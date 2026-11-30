@@ -398,21 +398,15 @@ void setDigitFlowParameters(GCode* pCommand) {
     }
 
     if (pCommand->hasE()) {
-        int8_t e = static_cast<int8_t>(pCommand->E);
-        if (e > 99)
-            e = 99;
-        if (e < -99)
-            e = -99;
-        profile.extrusionPercent = e;
+        int32_t e;
+        if (!MotionNumericDomain::clampTruncated(pCommand->E, DigitCompensation::minimumPercent, 99, e)) return;
+        profile.extrusionPercent = int8_t(e);
     }
 
     if (pCommand->hasF()) {
-        int8_t f = static_cast<int8_t>(pCommand->F);
-        if (f > 99)
-            f = 99;
-        if (f < -90)
-            f = -90;
-        profile.speedPercent = f;
+        int32_t f;
+        if (!MotionNumericDomain::clampTruncated(pCommand->F, DigitCompensation::minimumPercent, 99, f)) return;
+        profile.speedPercent = int8_t(f);
     }
 
     Printer::digitCompensation.setFlowProfile(profile);

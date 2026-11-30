@@ -476,13 +476,13 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_FLOW_DF: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.extrusionPercent, 1, -99, 99);
+        INCREMENT_MIN_MAX(profile.extrusionPercent, 1, DigitCompensation::minimumPercent, 99);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
     case UI_ACTION_FLOW_DV: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.speedPercent, 1, -90, 99);
+        INCREMENT_MIN_MAX(profile.speedPercent, 1, DigitCompensation::minimumPercent, 99);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
