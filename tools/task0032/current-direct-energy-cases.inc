@@ -88,6 +88,93 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
     assert(StepExecutor::stepsPerTimerCall==5 && StepExecutor::stepIntervalTicks==1997);
     ++cases;return visits;
 }
+// The same actual pulse/ledger executor, but the reserved diagnostic
+// marker selects the new distance clock. Independent uint64_t oracle
+// for the armed boundary; no simulated peripheral timing claim.
+static uint32_t queueExpected(uint32_t before,uint32_t maximum,uint32_t drop,
+                             uint32_t left,uint16_t scale) {
+    const uint64_t ceiling=uint64_t(maximum)*maximum;
+    const uint64_t rate=scale?uint64_t(maximum)*1024/scale:maximum;
+    const uint64_t low=before>drop?before-drop:0;
+    const uint64_t high=std::min({ceiling,uint64_t(before)+drop,uint64_t(drop)*(left-1)});
+    assert(low<=high);
+    return uint32_t(std::max(low,std::min(high,rate*rate)));
+}
+static uint32_t queueExpectedPeriod(uint32_t before,uint32_t after,uint32_t maximum,
+                                   uint32_t accel,uint16_t scale){
+    uint32_t denom=uint32_t(sqrt(double(before)))+uint32_t(sqrt(double(after)));
+    if(denom)return (32000000UL+denom-1)/denom;
+    const uint32_t peak=uint32_t(sqrt(double(std::min(uint32_t(maximum*maximum),accel))));
+    assert(peak);
+    const uint32_t triangle=(32000000UL+peak-1)/peak;
+    const uint64_t num=32000000ULL*(scale?scale:1024U);
+    const uint64_t den=uint64_t(maximum)*1024U;
+    return std::max(triangle,uint32_t((num+den-1)/den));
+}
+static unsigned long queueSlots=0,queueRestarts=0;
+static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mixed,bool restart){
+    reset(X_AXIS,100);armed=false;
+    PrintLine m{};
+    m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=distance;
+    m.delta[X_AXIS]=distance;m.setMoveOfAxis(X_AXIS);m.setPositiveDirectionForAxis(X_AXIS);
+    m.delta[Y_AXIS]=mixed?distance/2:0;
+    if(m.delta[Y_AXIS]){m.setMoveOfAxis(Y_AXIS);m.setPositiveDirectionForAxis(Y_AXIS);}
+    positive[X_AXIS]=positive[Y_AXIS]=true;
+    m.lookahead.accelerationPrim=accel;
+    m.stepProfile.vMax=maximum;
+    m.stepProfile.cadence={0,1};
+    StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
+    StepExecutor::queuedPrimarySteps=distance;
+    StepExecutor::stepErrors[FOR_QUEUE].start(distance);
+    queueOccupied=true;
+    auto& clock=StepExecutor::stepClocks[FOR_QUEUE];
+    uint16_t scale=0;
+    Printer::digitCompensation.scale=scale;
+    uint32_t previous=0;
+    uint32_t delay;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();delay=StepExecutor::startQueuedEnergy(m);}
+    assert(pulses==0 && m.stepsRemaining==distance && clock.epochs==0);
+    for(int32_t n=0;n<distance;++n){
+        if(restart && n && n%7==0){
+            // A re-arm must not consume geometry or a physical slot.
+            // Full HAL pause/direct compare ownership is linked separately.
+            const auto priorErrors=StepExecutor::stepErrors[FOR_QUEUE];
+            const unsigned priorPulses=pulses;
+            {InterruptProtectedBlock lock;HAL::allowInterrupts();delay=StepExecutor::startQueuedEnergy(m);}
+            for(uint8_t a=0;a<4;++a)assert(priorErrors.value[a]==StepExecutor::stepErrors[FOR_QUEUE].value[a]);
+            assert(pulses==priorPulses && m.stepsRemaining==distance-n);
+            previous=0;++queueRestarts;
+        }
+        const uint32_t expected=queueExpected(previous,maximum,2*accel,distance-n,scale);
+        assert(clock.ticks==expected && clock.peak==uint16_t(sqrt(double(expected))));
+        assert(delay==queueExpectedPeriod(previous,expected,maximum,accel,scale));
+        assert(StepExecutor::stepsPerTimerCall==1 && queueOccupied);
+        const uint16_t completedRate=clock.peak;
+        scale=n%3==0?20480:n%3==1?2048:0;
+        Printer::digitCompensation.scale=scale;
+        {InterruptProtectedBlock lock;delay=uint32_t(StepExecutor::performMove<FOR_QUEUE>(&m));}
+        assert(m.stepsRemaining==distance-n-1 && physical[X_AXIS]==101+n);
+        assert(Printer::xyMotion.nominalSteps(X_AXIS)==physical[X_AXIS]);
+        const int32_t y=(int32_t(n+1)*m.delta[Y_AXIS]+(distance-1)/2)/distance;
+        assert(physical[Y_AXIS]==100+y && Printer::xyMotion.nominalSteps(Y_AXIS)==physical[Y_AXIS]);
+        assert(!high[X_AXIS]&&!high[Y_AXIS]);
+        assert(StepExecutor::queuedRate==(n+1==distance?0:completedRate));
+        previous=expected;
+        ++queueSlots;
+    }
+    assert(!queueOccupied && !clock.ticks && StepExecutor::queuedRate==0);
+    Printer::digitCompensation.scale=0;
+}
+static void queueCandidateReplay(){
+    for(uint16_t max:{uint16_t(1),uint16_t(9),uint16_t(192),uint16_t(5000),uint16_t(31250)})
+      for(uint32_t accel:{uint32_t(62),uint32_t(100000),uint32_t(1023999999)})
+        for(int32_t length:{1,2,7,32,63,257})
+          for(bool mixed:{false,true})for(bool restart:{false,true})
+            queueTrial(max,accel,length,mixed,restart);
+    assert(queueSlots>10000 && queueRestarts);
+    printf("Actual queued one-slot energy executor: %lu completed slots, %lu zero-progress re-arms PASS\n",
+           queueSlots,queueRestarts);
+}
 int main(){
     for(uint8_t a=0;a<3;++a)for(int sign:{1,-1})for(bool stoppable:{false,true}){
         const bool z=a==Z_AXIS;const uint16_t vmax=z?11520:15238,exit=z?192:990;const uint32_t accel=z?128000:228570;
@@ -105,6 +192,7 @@ int main(){
         unsigned count=trial(X_AXIS,false,1,0,true,vmax,192,128000,length);
         for(unsigned at=1;at<=count;at+=7)trial(X_AXIS,false,1,at,true,vmax,192,128000,length);
     }
+    queueCandidateReplay();
     assert(maxTail>32);
     printf("Actual direct energy reference: %lu cases, %lu checked compare boundaries, max observed tail %u primary steps PASS\n",cases,stepsChecked,maxTail);
 }

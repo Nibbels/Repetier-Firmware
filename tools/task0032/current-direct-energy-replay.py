@@ -52,6 +52,15 @@ def main():
         anchor='volatile uint32_t StepExecutor::stepIntervalTicks=10000;'
         assert base.count(anchor)==1
         base=base.replace(anchor,anchor+'\n'+'\n'.join(definitions))
+    # The current candidate also exercises the actual queued pulse
+    # executor. The archived GPIO fixture remains unchanged on disk.
+    if "startQueuedEnergy" in e:
+        old='void retireFront(){assert(false);}'
+        assert base.count(old)==1
+        base=base.replace(old,'void retireFront(){assert(queueOccupied);queueOccupied=false;}')
+        old='struct {uint16_t intervalScale(){return 0;}}digitCompensation;'
+        assert base.count(old)==1
+        base=base.replace(old,'struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;')
     base=base.replace('constexpr int32_t upper=1000;','constexpr int32_t upper=10000;')
     base=base.replace('z.configureTravel(100,10);','z.configureTravel(100,100);')
     base=base.replace('uint16_t ComputeV(uint32_t,uint32_t){return 0;}','''uint16_t ComputeV(uint32_t,uint32_t){return 0;}
