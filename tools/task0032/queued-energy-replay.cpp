@@ -1,0 +1,101 @@
+#include "../../Repetier/PreparedQueuedProfile.h"
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <initializer_list>
+#include <random>
+using namespace PreparedQueuedProfile;
+static uint16_t root(uint32_t x){return uint16_t(std::sqrt(double(x)));}
+static unsigned long cases,limited,steps,zeroTriangles;
+
+// Independent wide oracle intersects the complete interval directly.
+// No prepared horizon or production overflow shortcut is reused.
+static uint32_t oracle(uint32_t ceiling,uint32_t exit,uint32_t before,
+                       uint32_t drop,uint32_t left,uint32_t target) {
+    if(!drop || before>ceiling)return invalidEnergy;
+    const uint64_t reach=uint64_t(drop)*left;
+    const uint64_t low=std::max<uint64_t>(exit>reach?exit-reach:0,
+                                          before>drop?before-drop:0);
+    const uint64_t high=std::min({uint64_t(ceiling),uint64_t(exit)+reach,
+                                 uint64_t(before)+drop});
+    if(low>high)return invalidEnergy;
+    return uint32_t(std::max(low,std::min(high,uint64_t(target))));
+}
+static void check(const Limits& lim,uint32_t before,uint32_t left,uint32_t target){
+    const auto want=oracle(lim.ceiling,lim.exitEnergy,before,lim.drop,left,target);
+    const auto got=nextEnergy(lim,before,left,target);
+    assert(got==want);
+    ++cases;
+    if(got!=invalidEnergy && got!=target)++limited;
+    if(left==UINT32_MAX)return; // arm accepts remaining, not remaining-1
+    const auto a=arm(lim,before,root(before),left+1,target,root);
+    if(got==invalidEnergy){assert(!a.steps&&!a.ticks&&a.energy==before);return;}
+    assert(a.steps==1&&a.energy==got&&a.root==root(got));
+    const uint32_t difference=before>got?before-got:got-before;
+    assert(difference<=lim.drop);
+    assert(a.ticks>=512 && a.ticks<=32000000);
+    if(before||got){
+        const double ideal=32000000.0/(sqrt(double(before))+sqrt(double(got)));
+        assert(double(a.ticks)>=ideal);
+        const uint32_t denom=root(before)+root(got);
+        assert(a.ticks==(32000000UL+denom-1)/denom);
+    }else{
+        const auto peak=root(std::min(lim.ceiling,lim.drop/2));
+        assert(a.ticks==(32000000UL+peak-1)/peak);
+        ++zeroTriangles;
+    }
+}
+int main(){
+    assert(!prepare(0,0,1).drop&&!prepare(31251,1,1).drop);
+    assert(!prepare(10,11,1).drop&&!prepare(10,0,0).drop);
+    assert(!prepare(10,0,1024000000UL).drop);
+    const auto forward=prepare(1151,779,100000);
+    assert(arm(forward,639UL*639,639,1,0,root).energy==779UL*779);
+    const auto backward=prepare(1151,639,100000);
+    assert(arm(backward,779UL*779,779,1,UINT32_MAX,root).energy==639UL*639);
+    assert(!arm(prepare(1151,780,100000),639UL*639,639,1,UINT32_MAX,root).steps);
+
+    for(uint16_t max:{uint16_t(1),uint16_t(10),uint16_t(639),uint16_t(31250)})
+      for(uint16_t exit:{uint16_t(0),uint16_t(max/2),max})
+        for(uint32_t accel:{uint32_t(1),uint32_t(62),uint32_t(100000),uint32_t(1023999999)}){
+          auto lim=prepare(max,exit,accel);
+          for(uint32_t left:{uint32_t(0),uint32_t(1),lim.horizon-1,lim.horizon,lim.horizon+1,
+                             uint32_t(INT32_MAX),UINT32_MAX})
+            for(uint32_t before:{uint32_t(0),lim.exitEnergy,lim.ceiling})
+              for(uint32_t target:{uint32_t(0),lim.exitEnergy,lim.ceiling,UINT32_MAX})
+                check(lim,before,left,target);
+        }
+    std::mt19937 rng(3201577);
+    for(unsigned i=0;i<1000000;++i){
+        const uint16_t max=1+rng()%31250,exit=rng()%(uint32_t(max)+1);
+        const uint32_t a=1+rng()%((1UL<<(7+rng()%23))-1);
+        const auto lim=prepare(max,exit,a);
+        const uint32_t left=i&1?rng()%16:rng()>>1;
+        check(lim,rng()%(lim.ceiling+1),left,rng()%(lim.ceiling+1));
+    }
+    // Complete ordinary moves with arbitrary live target changes, even
+    // exactly at the braking horizon. A zero-progress admission retry
+    // must return the identical arm for the identical inputs.
+    for(unsigned n=0;n<20000;++n){
+        const uint16_t max=1+rng()%31250,exit=rng()%(uint32_t(max)+1);
+        const auto lim=prepare(max,exit,1+rng()%1000000);
+        const uint32_t length=1+rng()%256;
+        uint32_t energy=uint32_t(rng()%(lim.ceiling+1));
+        if(oracle(lim.ceiling,lim.exitEnergy,energy,lim.drop,length-1,0)==invalidEnergy)
+            continue;
+        for(uint32_t left=length;left;--left){
+            const uint32_t target=rng()%(lim.ceiling+1);
+            const auto group=arm(lim,energy,root(energy),left,target,root);
+            const auto retry=arm(lim,energy,root(energy),left,target,root);
+            assert(group.steps&&group.energy==retry.energy&&group.ticks==retry.ticks);
+            check(lim,energy,left-1,target);
+            energy=group.energy;
+            ++steps;
+        }
+        assert(energy==lim.exitEnergy);
+    }
+    assert(steps>1000000&&limited>100000&&zeroTriangles);
+    printf("queued exact two-sided corridor: %lu probes, %lu limited, %lu completed slots, %lu rest triangles PASS\n",
+           cases,limited,steps,zeroTriangles);
+}

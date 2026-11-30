@@ -67,6 +67,8 @@ jobs:
           "$RUNNER_TEMP/motion-domain-replay" | tee "$out/motion-domain-replay.log"
           g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/ramp-arithmetic-replay.cpp -o "$RUNNER_TEMP/ramp-arithmetic-replay"
           "$RUNNER_TEMP/ramp-arithmetic-replay" | tee "$out/ramp-arithmetic-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/queued-energy-replay.cpp -o "$RUNNER_TEMP/queued-energy-replay"
+          "$RUNNER_TEMP/queued-energy-replay" | tee "$out/queued-energy-replay.log"
           python3 tools/task0032/queued-period-replay.py --source Repetier | tee "$out/queued-period-replay.log"
           python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
           python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
