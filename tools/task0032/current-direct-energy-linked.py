@@ -20,6 +20,7 @@ sl=importlib.util.module_from_spec(spec);spec.loader.exec_module(sl)
 FAST_PROFILE=False
 COMPACT=False
 Z_DIR_OWNER=False
+QUEUE_ENERGY=False
 
 def load_interpreter(evidence):
     """Use the actual archived ECMP representation, not historical float bits."""
@@ -90,6 +91,9 @@ def checked_layout(elf):
             sl.LAYOUT["StepProfile"][1]["cadence"]=20
             sl.LAYOUT["PreparedCadence"]=(2,{"physical":0,"groups":1})
             sl.LAYOUT["CadenceCursor"]=(4,{"small":0,"smallLeft":1,"largeLeft":2,"completed":3})
+        if QUEUE_ENERGY:
+            sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
+            sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
         layout=copy.deepcopy(original_layout(elf))
     finally:
         sl.LAYOUT=saved
@@ -298,6 +302,126 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         cruise_samples=cruise_samples,cruise_elapsed=cruise_elapsed,cruise_cost=cruise_cost,
         elapsed_ticks=epoch,request_energy=request_energy,dir_setup_min=dir_min,dir_edges=dir_edges)
 
+def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
+    """Full Timer1 vectors; no nested peripheral timing or release claim."""
+    length=max(delta)
+    c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=maximum,n=1,
+        phase="cruise",advance=False,ratio=0,zcor=0,remaining=length)
+    assert COMPACT and o==-4 and img.sizes["PrintLine::queue"]==2381
+    assert img.sizes["StepExecutor::stepClocks"]==22
+    clock=img.addr("StepExecutor::stepClocks")+11
+    queue=img.addr("PrintLine::queue")+24*99
+    c.put(queue,0,2) # inactive but one fully published queue slot
+    c.put(addr+68,accel,4)
+    c.put(addr+92,0);c.put(addr+93,1) # reserved distance diagnostic marker
+    c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+    c.symput("StepExecutor::directionOwner",0)
+    c.symput("Printer::digitCompensation",initial_scale,2,22)
+    c.symput("Printer::pause",0,1,0)
+    c.symput("stepperWait",0,4)
+    before=0;armed=0;armed_ticks=0;scale=initial_scale;epoch=0
+    pulse_count=waits=restarts=max_cycles=max_mask=stack=0
+    pause_state=0;previous_edge=None;shortest_slack=None
+    rows=[];total={a:0 for a in "XYZ"};drop=2*accel;ceiling=maximum**2
+    def expected(left,boundary):
+        # Independent unbounded integer oracle with exact endpoint roots.
+        rate=maximum*1024//scale if scale else maximum
+        low=max(0,boundary-drop)
+        high=min(ceiling,boundary+drop,drop*(left-1))
+        assert low<=high
+        end=max(low,min(high,rate**2))
+        denom=math.isqrt(boundary)+math.isqrt(end)
+        if denom:
+            ticks=(32000000+denom-1)//denom
+        else:
+            peak=math.isqrt(min(ceiling,accel))
+            den=maximum*1024
+            numerator=32000000*(scale or 1024)
+            ticks=max((32000000+peak-1)//peak,(numerator+den-1)//den)
+        return end,ticks
+    for _ in range(3000):
+        old_left=c.get(addr+94,4,signed=True)
+        old_active=c.get(queue,2)
+        old_wait=c.symget("stepperWait",4)
+        old_epochs=c.get(clock+10)
+        if pause and pause_state==0 and old_active and old_wait:
+            c.symput("Printer::pause",6,1,0)
+            pause_state=1
+        elif pause_state==2:
+            c.symput("Printer::pause",0,1,0)
+            scale=0
+            c.symput("Printer::digitCompensation",scale,2,22)
+            pause_state=3
+        elif pulse_count==2 and scale!=2048:
+            scale=2048
+            c.symput("Printer::digitCompensation",scale,2,22)
+        elif pulse_count==4 and scale!=0:
+            scale=0
+            c.symput("Printer::digitCompensation",scale,2,22)
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.cy=5;c.timer_live=True;c.sreg=0;c.mem[0x6f]=2
+        c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        c.run(17*4)
+        assert c.sp==0x21ff and not c.return_stack
+        max_cycles=max(max_cycles,c.cy);stack=max(stack,0x21ff-c.minsp)
+        max_mask=max(max_mask,max((b-a for a,b in sl.lt.windows(c.timeline,c.cy)),default=0))
+        left=c.get(addr+94,4,signed=True)
+        rises={axis:[epoch+t for p,s,t in c.edges if p==axis and s] for axis in "XYZ"}
+        for axis in "XYZ":
+            states=[s for p,s,t in c.edges if p==axis]
+            assert states==[1,0]*len(rises[axis])
+            total[axis]+=len(rises[axis])
+        assert len(rises["X"])<=1
+        if pause_state==1:
+            assert old_wait and left==old_left and not any(rises.values())
+            assert c.get(clock+10)==2 and c.get(clock,4)==armed
+            pause_state=2;kind="pause"
+        elif not old_active or old_epochs==2:
+            assert left==old_left and not any(rises.values())
+            before=0;armed,armed_ticks=expected(left,before)
+            if old_epochs==2:restarts+=1
+            previous_edge=None
+            kind="start" if not old_active else "resume"
+        elif old_wait:
+            assert left==old_left and not any(rises.values())
+            assert c.get(clock,4)==armed and c.get(clock+8,2)==math.isqrt(armed)
+            waits+=1;kind="wait"
+        else:
+            assert left==old_left-1 and len(rises["X"])==1
+            pulse_count+=1
+            if previous_edge is not None:
+                slack=rises["X"][0]-previous_edge-armed_ticks
+                shortest_slack=slack if shortest_slack is None else min(shortest_slack,slack)
+                assert slack>=0,("short armed primary interval",img.board,slack)
+            previous_edge=rises["X"][0]
+            assert c.symget("StepExecutor::queuedRate",2)==(math.isqrt(armed) if left else 0)
+            before=armed
+            if left:armed,armed_ticks=expected(left,before)
+            kind="slot" if left else "retire"
+        if left and kind not in ("pause",):
+            assert c.get(clock,4)==armed and c.get(clock+8,2)==math.isqrt(armed)
+            assert c.symget("StepExecutor::stepIntervalTicks",4)==armed_ticks
+            assert c.symget("StepExecutor::stepsPerTimerCall")==1
+            assert c.get(clock+10)==0
+        for axis,i in (("X",0),("Y",1)):
+            assert c.symget("Printer::xyMotion",4,4*i,signed=True)==1000+total[axis]
+            assert c.symget("Printer::xyMotion",4,8+4*i,signed=True)==1000+total[axis]
+        period=c.get(0x88,2)+1
+        # The isolated emulator does not model a compare arriving while
+        # Timer1 is self-masked. Do not silently continue past that bound.
+        assert c.cy<period or not left,(img.board,kind,c.cy,period)
+        rows.append(dict(kind=kind,remaining=left,cycles=c.cy,top=period-1,
+                         wait=c.symget("stepperWait",4),scale=scale))
+        epoch+=period
+        if not left:
+            assert c.get(queue,2)==0 and c.get(queue+4)==0
+            break
+    assert pulse_count==length and total["X"]==delta[0] and total["Y"]==delta[1]
+    if pause:assert restarts==1 and pause_state==3
+    return dict(delta=delta,maximum=maximum,acceleration=accel,initialScale=initial_scale,
+                paused=pause,calls=len(rows),waits=waits,restarts=restarts,maxCycles=max_cycles,
+                maxMask=max_mask,stack=stack,minimumArmedSlack=shortest_slack,trace=rows)
+
 def vector_prefix(evidence, board):
     # This is a lower bound, not a sampled shortest pulse path. The
     # unconditional contiguous prologue executes before any STEP GPIO.
@@ -325,10 +449,11 @@ def main():
     p.add_argument("--compact",action="store_true")
     p.add_argument("--z-dir-owner",action="store_true")
     a=p.parse_args()
-    global FAST_PROFILE,COMPACT,Z_DIR_OWNER
+    global FAST_PROFILE,COMPACT,Z_DIR_OWNER,QUEUE_ENERGY
     COMPACT=a.compact
     Z_DIR_OWNER=a.z_dir_owner
     FAST_PROFILE=a.optimized
+    QUEUE_ENERGY='distanceCandidate()' in (a.evidence/'RF1000/build/sketch/PreparedStepCadence.h').read_text()
     mod=load_interpreter(a.evidence)
     result={"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
@@ -355,6 +480,16 @@ def main():
                 rows.append(measure(mod,img,(600,364,128,0),15238,990,228570,50,negative=True))
             if a.phase_anchor:meta[board]["unconditional_vector_prefix_cycles"]=vector_prefix(a.evidence,board)
             result["boards"][board]={"metadata":meta[board],"paths":rows}
+            if QUEUE_ENERGY:
+                queue_rows=[measure_queue_energy(mod,img,delta,rate,accel,scale,pause)
+                    for delta,rate,accel,scale,pause in (
+                        ((8,0,0,0),1000,100000,20480,True),
+                        ((17,7,0,0),1000,100000,0,False),
+                        ((32,11,0,0),4000,228570,0,False))]
+                result["boards"][board]["queueEnergy"]=queue_rows
+                print(board,"queue-energy full vectors",sum(r["calls"] for r in queue_rows),
+                    "max sampled cycles",max(r["maxCycles"] for r in queue_rows),
+                    "waits",sum(r["waits"] for r in queue_rows),"restarts",sum(r["restarts"] for r in queue_rows),flush=True)
             print(board,"calls",sum(r["calls"] for r in rows),
                 "max_cycles",max(r["max_cycles"] for r in rows),
                 "max_mask",max(r["max_mask"] for r in rows),
