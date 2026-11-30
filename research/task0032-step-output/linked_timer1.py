@@ -132,11 +132,18 @@ def irq_opportunities(cpu,vector):
 
 def snapshot(cpu,move,errors,o):
     img=cpu.img
+    if "StepExecutor::stepsPerTimerCall" in img.sizes:
+        group=cpu.symget("StepExecutor::stepsPerTimerCall")
+    else:
+        # The current distance executor has a compile-time one-slot
+        # contract; do not read nonexistent SRAM or invent a live counter.
+        assert "StepExecutor::armQueuedEnergy(PrintLine&)" in img.sizes
+        group=1
     return {
         "remaining":cpu.get(move+98+o,4,signed=True),
         "flags":cpu.get(move+1), "axis_flags":cpu.get(move+7),
         "errors":[cpu.get(errors+4*i,4,signed=True) for i in range(4)],
-        "next_group":cpu.symget("StepExecutor::stepsPerTimerCall"),
+        "next_group":group,
         "base_interval":cpu.symget("StepExecutor::stepIntervalTicks",4),
         "e_output_bytes":cpu.mem[img.addr("Printer::extrusionOutput"):img.addr("Printer::extrusionOutput")+10].hex(),
         "ecmp_bytes":cpu.mem[img.addr("Printer::extrusionCompensation"):img.addr("Printer::extrusionCompensation")+8].hex(),
