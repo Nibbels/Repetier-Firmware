@@ -11,11 +11,11 @@ void disableBedCompensation() {
 
 void enableBedCompensation() {
     if (isAnyScanRunning()) {
-        Com::printFLN(PSTR("M3001: z compensation is unavailable during a scan"));
+        Com::printFLN(PSTR("M3001: z-CMP unavailable during scan"));
         return;
     }
     if (Printer::doHeatBedZCompensation) {
-        Com::printFLN(PSTR("M3001: z compensation is enabled already"));
+        Com::printFLN(PSTR("M3001: z-CMP already on"));
         return;
     }
 
@@ -25,14 +25,14 @@ void enableBedCompensation() {
     }
 
     if (g_ZCompensationMatrix[0][0] != EEPROM_FORMAT) {
-        Com::printF(PSTR("M3001: z compensation can not be enabled. Heat bed compensation matrix not valid ( "), g_ZCompensationMatrix[0][0]);
+        Com::printF(PSTR("M3001: invalid bed matrix ( "), g_ZCompensationMatrix[0][0]);
         Com::printF(PSTR(" / "), EEPROM_FORMAT);
         Com::printFLN(PSTR(" )"));
         return;
     }
 
     if (!Printer::areAxisHomed()) {
-        Com::printFLN(PSTR("M3001: z compensation can not be enabled. Home position is unknown"));
+        Com::printFLN(PSTR("M3001: home axes before z-CMP"));
         showError((void*)ui_text_z_compensation, (void*)ui_text_home_unknown);
         return;
     }
@@ -50,7 +50,7 @@ void selectBedMatrix(GCode* pCommand) {
     if (Printer::doHeatBedZCompensation) {
         // do not allow to change the current heat bed z-compensation matrix while the z-compensation is active
         {
-            Com::printFLN(PSTR("M3009: heat bed z matrix can not be changed while z-compensation is active"));
+            Com::printFLN(PSTR("M3009: disable z-CMP before changing matrix"));
         }
 
         showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);
@@ -74,7 +74,7 @@ void selectBedMatrix(GCode* pCommand) {
         }
     }
 
-    Com::printFLN(PSTR("M3009: currently active heat bed z matrix: "), g_nActiveHeatBed);
+    Com::printFLN(PSTR("M3009: active bed matrix: "), g_nActiveHeatBed);
 }
 
 void reportBedMatrix(GCode* pCommand) {
@@ -117,11 +117,11 @@ void reportBedMatrix(GCode* pCommand) {
     }
 
     if (g_ZCompensationMatrix[0][0] == EEPROM_FORMAT) {
-        Com::printFLN(PSTR("M3013: current heat bed z-compensation matrix: "));
+        Com::printFLN(PSTR("M3013: active bed matrix: "));
         outputCompensationMatrix(format);
     } else {
         {
-            Com::printF(PSTR("M3013: the heat bed z-compensation matrix is not valid ( "), g_ZCompensationMatrix[0][0]);
+            Com::printF(PSTR("M3013: invalid bed matrix ( "), g_ZCompensationMatrix[0][0]);
             Com::printF(PSTR(" / "), EEPROM_FORMAT);
             Com::printFLN(PSTR(" )"));
         }

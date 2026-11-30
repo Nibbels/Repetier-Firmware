@@ -105,7 +105,7 @@ static bool loadActiveHeatBedFromExtEEPROM() {
     const unsigned short slot = ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MATRIX);
 
     if (slot < 1 || slot > EEPROM_MAX_HEAT_BED_SECTORS) {
-        Com::printFLN(PSTR("Invalid active heat bed within ext. EEPROM detected: "), uint32_t(slot));
+        Com::printFLN(PSTR("Invalid external EEPROM bed slot: "), uint32_t(slot));
         if (g_nActiveHeatBed < 1 || g_nActiveHeatBed > EEPROM_MAX_HEAT_BED_SECTORS) {
             g_nActiveHeatBed = 1;
         }
@@ -144,7 +144,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         return -1;
     if (uTemp != EEPROM_FORMAT) {
         {
-            Com::printF(PSTR("loadMatrix(): invalid header format: "), (int)uTemp);
+            Com::printF(PSTR("Matrix: bad header format: "), (int)uTemp);
             Com::printF(PSTR(" (expected: "), EEPROM_FORMAT);
             Com::printFLN(PSTR(")"));
         }
@@ -157,7 +157,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         return -1;
     if (uTemp != EEPROM_FORMAT) {
         {
-            Com::printF(PSTR("loadMatrix(): invalid sector format: "), (int)uTemp);
+            Com::printF(PSTR("Matrix: bad sector format: "), (int)uTemp);
             Com::printF(PSTR(" (expected: "), EEPROM_FORMAT);
             Com::printFLN(PSTR(")"));
         }
@@ -169,7 +169,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         return -1;
     if (uDimensionX < 2 || uDimensionX >= COMPENSATION_MATRIX_MAX_X) {
         {
-            Com::printF(PSTR("loadMatrix(): invalid x dimension: "), (int)uDimensionX);
+            Com::printF(PSTR("Matrix: bad X size: "), (int)uDimensionX);
             Com::printF(PSTR(" (max expected: "), COMPENSATION_MATRIX_MAX_X - 1);
             Com::printFLN(PSTR(")"));
         }
@@ -181,7 +181,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         return -1;
     if (uDimensionY < 2 || uDimensionY >= COMPENSATION_MATRIX_MAX_Y) {
         {
-            Com::printF(PSTR("loadMatrix(): invalid y dimension: "), (int)uDimensionY);
+            Com::printF(PSTR("Matrix: bad Y size: "), (int)uDimensionY);
             Com::printF(PSTR(" (max expected: "), COMPENSATION_MATRIX_MAX_Y - 1);
             Com::printFLN(PSTR(")"));
         }
@@ -192,7 +192,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
     if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uAddress + EEPROM_OFFSET_MICRO_STEPS, uMicroSteps))
         return -1;
     if (!uMicroSteps || uMicroSteps > 256 || (uMicroSteps & (uMicroSteps - 1))) {
-        Com::printFLN(PSTR("loadMatrix(): invalid microstep count: "), uint32_t(uMicroSteps));
+        Com::printFLN(PSTR("Matrix: bad microsteps: "), uint32_t(uMicroSteps));
         return -1;
     }
 
@@ -207,7 +207,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
                                    drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS))
             / (float)uMicroSteps;
 
-        Com::printF(PSTR("loadMatrix(): micro step correction = "), fMicroStepCorrection);
+        Com::printF(PSTR("Matrix: microstep factor = "), fMicroStepCorrection);
         Com::printF(PSTR(" (stored="), (int)uMicroSteps);
         Com::printF(PSTR(", current="), (int)
                                             drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS))
@@ -226,7 +226,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
             const int16_t value = static_cast<int16_t>(uTemp);
             if (x == 0 && y == 0) {
                 if (value != EEPROM_FORMAT) {
-                    Com::printFLN(PSTR("loadMatrix(): invalid matrix format: "), value);
+                    Com::printFLN(PSTR("Matrix: bad data format: "), value);
                     return -1;
                 }
             } else if (x == 0 || y == 0) {
@@ -291,7 +291,7 @@ bool switchActiveHeatBed(char newActiveHeatBed) {
 static void prepareZCompensationWithProgress(void (*progress)()) {
     if (COMPENSATION_MATRIX_SIZE > EEPROM_SECTOR_SIZE) {
         {
-            Com::printFLN(PSTR("prepareZCompensation(): the size of the compensation matrix is too big"));
+            Com::printFLN(PSTR("z-CMP: matrix too large"));
         }
 
         // TODO: show a message at the display in this case
@@ -306,7 +306,7 @@ static void prepareZCompensationWithProgress(void (*progress)()) {
     if (loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed), progress)) {
         // there is no valid compensation matrix available
         initCompensationMatrix();
-        Com::printFLN(PSTR("prepareZCompensation(): the compensation matrix is not available"));
+        Com::printFLN(PSTR("z-CMP: matrix unavailable"));
     }
 
 } // prepareZCompensationWithProgress

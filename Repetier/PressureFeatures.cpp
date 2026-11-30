@@ -36,7 +36,7 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
             offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
         }
         if (wasEnabled)
-            Com::printFLN(PSTR("SensiblePressure(): now disabled because of no z-CMP. "), offset.senseMicrometers());
+            Com::printFLN(PSTR("SenseOffset off: no z-CMP. "), offset.senseMicrometers());
     }
 
     const auto limits = controller.limits();

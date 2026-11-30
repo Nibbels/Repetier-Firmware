@@ -53,11 +53,11 @@ static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, mi
 
 static void reportPressureReadFailure(const PressureMeasurement& measurement) {
     if (measurement.result() == PressureMeasurement::Result::Unstable) {
-        Com::printF(PSTR("readAveragePressure(): the pressure is not constant: "), measurement.minimum());
+        Com::printF(PSTR("Pressure unstable: "), measurement.minimum());
         Com::printF(PSTR(" / "), measurement.average());
         Com::printFLN(PSTR(" / "), measurement.maximum());
     }
-    Com::printFLN(PSTR("readAveragePressure(): the pressure is not plausible"));
+    Com::printFLN(PSTR("Pressure implausible"));
 }
 
 PressureResult ScanPressure::average(short& digits, uint16_t settleMs) {

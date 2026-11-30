@@ -143,7 +143,7 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     if (extr >= NUM_EXTRUDER) {
         // do not set the temperature for an extruder which is not present - this attempt could heat up the extruder without any control and could significantly overheat the extruder
         if (temperatureInCelsius > 0)
-            Com::printFLN(PSTR("setTemperatureForExtruder(): cant set Temp for Extr. T"), extr);
+            Com::printFLN(PSTR("Invalid temperature tool T"), extr);
         return;
     }
 
