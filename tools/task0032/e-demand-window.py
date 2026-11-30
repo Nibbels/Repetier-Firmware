@@ -117,11 +117,16 @@ def lead_boundary_upper(old_gain,old_low,old_high,new_gain,new_low,new_high):
     return max(abs(b-c),abs(d-a))
 
 def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
-              controls=0,directions=None,cold_starts=None,guard_arms=None):
+              controls=0,directions=None,cold_starts=None,guard_arms=None,
+              max_slots_per_dispatch=1):
     """Interface to the final joint CPU/IRQ admission and physical lag proof.
 
     The caller supplies complete fragment and control arrival envelopes
-    for this window. A busy-window residual is conditional on continuous
+    for this window. Any lead movement from a control transition is also
+    charged as a boundary jump; controls counts only additional mutations.
+    max_slots_per_dispatch is an external bound on completed ordinary
+    slots in one dispatch (currently one, not a future packing default).
+    A busy-window residual is conditional on continuous
     eligible signed debt; a mismatched held singleton is not eligible.
     Checking an arbitrary observation window does not prove a global
     backlog bound. All possible busy suffixes and sustainable repeated
@@ -130,6 +135,7 @@ def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
     assert type(carry_pending) is int and 0<=carry_pending<=32768
     assert type(controls) is int and controls>=0
     assert steps_per_mm>0
+    assert type(max_slots_per_dispatch) is int and max_slots_per_dispatch>=1
     adds=sum(f["absoluteAdditionsUpper"] for f in fragments)
     mutations=controls+sum(f["atomicMutationsUpper"] for f in fragments)
     dirs=mutations+1 if directions is None else directions
@@ -137,13 +143,16 @@ def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
                                  cold_starts,dirs,guard_arms)
     supply=response_limited_lower_bound(window,interval,own,latency,dirs)
     residual=max(0,carry_pending+adds-supply["completePulseLower"])
-    max_lead=max((f["maximumOrdinaryLeadJumpPerSlot"]+f["boundaryLeadVariationUpper"]
-                  for f in fragments),default=0)
+    max_slot_lead=max((min(f["maximumOrdinaryLeadJumpPerSlot"],f["ordinaryLeadVariationUpper"])
+                       for f in fragments),default=0)
+    boundary_lead=sum(f["boundaryLeadVariationUpper"] for f in fragments)
+    max_lead=min(sum(f["ordinaryLeadVariationUpper"] for f in fragments),
+                 max_slots_per_dispatch*max_slot_lead)+boundary_lead
     # Each nominal/ECMP stream is one indivisible quantum at a slot;
     # a large discrete Advance jump is not an unavoidable single-step
     # rounding error. Report it, do not declare it mechanically allowed.
-    base_burst=int(any(f["nominalEUpper"] for f in fragments))
-    ecmp_burst=int(any(f["ecmpUpper"] for f in fragments))
+    base_burst=min(max_slots_per_dispatch,sum(f["nominalEUpper"] for f in fragments))
+    ecmp_burst=min(max_slots_per_dispatch,sum(f["ecmpUpper"] for f in fragments))
     return dict(windowCycles=window,carryPendingAbs=carry_pending,
         fragmentCount=len(fragments),absoluteAdditionsUpper=adds,
         atomicMutationUpper=mutations,directionServiceUpper=dirs,
@@ -151,7 +160,8 @@ def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
         conditionalBusyResidualUpper=residual,
         conditionalBusyResidualFilamentMM=float(Fraction(residual,1)/steps_per_mm),
         filamentQuantumMM=float(Fraction(1,1)/steps_per_mm),
-        baseECMPIndivisibleBurstSteps=base_burst+ecmp_burst,
+        maxOrdinarySlotsPerDispatch=max_slots_per_dispatch,
+        baseECMPDispatchBurstUpperSteps=base_burst+ecmp_burst,
         leadPublicationBurstUpperSteps=max_lead,
         conservativeInstantaneousBurstUpperSteps=base_burst+ecmp_burst+max_lead,
         physicalToleranceSelected=False,releaseProof=False)
@@ -210,6 +220,13 @@ def self_test():
     assert fragment(100,23,1,ECMP_UNIT,301,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==4
     assert fragment(100,100,1,ECMP_UNIT,16384,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==170
     assert lead_boundary_upper(1310,1000,1000,301,0,5000)==19
+    f1=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(7,))
+    f2=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(11,))
+    for group in (1,2,3,4,8):
+        x=aggregate(160000,[f1,f2],0,36,280,283,5804,max_slots_per_dispatch=group)
+        n=min(group,4)
+        assert x["conservativeInstantaneousBurstUpperSteps"]==n*16+18
+        tested+=1
     return tested+4
 
 def source_anchors(z,root):
