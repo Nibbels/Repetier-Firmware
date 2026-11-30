@@ -3340,7 +3340,7 @@ void lookaheadMoves() {
             MotionPlanner::updateLookahead(queue);
             index=queue.readIndex();
             for(unsigned i=0;i<=depth;++i,MoveQueue::nextIndex(index)) {
-                const auto& planned=queue.slot(index);
+                auto& planned = queue.slot(index);
                 const auto& p=planned.stepProfile;
                 assert(planned.isStepProfileReady()&&!planned.isBlocked());
                 const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
