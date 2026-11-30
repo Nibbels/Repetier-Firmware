@@ -1468,7 +1468,7 @@ void ExtrusionOutput::setStepInterval(uint32_t ticks) {
 }
 
 void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
-    if (!advanceEnabled() || !pending || blocked() || !stepInterval_ ||
+    if (!pending || blocked() || !stepInterval_ ||
         heaterLeaseFailed || Printer::blockAll)
         return;
 
