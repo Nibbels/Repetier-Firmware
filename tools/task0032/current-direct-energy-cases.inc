@@ -230,7 +230,87 @@ static void queueBrakeTrial(bool directRequest,int inject,bool negative){
     }
     assert(done==160 && physical[X_AXIS]==originX+sign*160 && physical[Y_AXIS]==originY+sign*61);
 }
+// Exercise actual executor handoff (not GPIO/IRQ wall time). Two
+// different primary coordinates, pressure reduction, missing readiness,
+// blocked successor and a pause at the last admitted slot.
+static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake){
+    reset(X_AXIS,100);armed=false;
+    Printer::pause.running=true;PrintLine::direct.task=DIRECT_IDLE;
+    PrintLine a{},b{};
+    a.dir=b.dir=0;a.flags=b.flags=0;
+    a.setQueueTaskId(QueueTask::None);b.setQueueTaskId(QueueTask::None);
+    a.primaryAxis=X_AXIS;b.primaryAxis=Y_AXIS;
+    a.stepsRemaining=24;b.stepsRemaining=48;
+    a.delta[X_AXIS]=24;a.delta[Y_AXIS]=23;
+    b.delta[X_AXIS]=46;b.delta[Y_AXIS]=48;
+    for(auto* m:{&a,&b}){
+        m->setMoveOfAxis(X_AXIS);m->setMoveOfAxis(Y_AXIS);
+        m->setPositiveDirectionForAxis(X_AXIS);m->setPositiveDirectionForAxis(Y_AXIS);
+        m->lookahead.accelerationPrim=100000;
+        m->stepProfile.vMax=5000;
+        m->markStepProfileReady();
+    }
+    a.stepProfile.vEnd=1800;b.stepProfile.vStart=2100;b.stepProfile.vEnd=0;
+    if(blocked)b.block();
+    positive[X_AXIS]=positive[Y_AXIS]=true;
+    PrintLine::queue.next=&b;queueOccupied=true;candidateMotorReady=ready;
+    StepExecutor::initializeQueuedPath(a);
+    Printer::digitCompensation.scale=scale;
+    auto& clock=StepExecutor::stepClocks[FOR_QUEUE];
+    uint32_t delay;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();delay=StepExecutor::startQueuedEnergy(a);}
+    const uint64_t exit=ready&&!blocked?1800UL*1800:0;
+    assert(StepExecutor::queuedExitEnergy==exit);
+    uint64_t before=0;
+    for(int n=0;n<24;++n){
+        const uint64_t drop=200000;
+        const uint64_t rate=scale?5000UL*1024/scale:5000;
+        const uint64_t lo=before>drop?before-drop:0;
+        const uint64_t hi=std::min({uint64_t(25000000),before+drop,exit+drop*(23-n)});
+        const uint64_t expected=std::max(lo,std::min(hi,rate*rate));
+        assert(clock.ticks==expected && clock.peak==uint16_t(sqrt(double(expected))));
+        assert(delay==queueExpectedPeriod(before,expected,5000,100000,scale));
+        if(brake&&n==23)Printer::pause.running=false;
+        {InterruptProtectedBlock lock;delay=uint32_t(StepExecutor::performMove<FOR_QUEUE>(&a));}
+        before=expected;
+    }
+    assert(a.stepsRemaining==0 && physical[X_AXIS]==124 && physical[Y_AXIS]==123);
+    const uint16_t entry=uint32_t(2100)*uint16_t(sqrt(double(before)))/1800;
+    if(exit&&entry){
+        assert(StepExecutor::queuedRate==entry && !StepExecutor::queuedExitEnergy);
+        assert(b.stepsRemaining==48 && StepExecutor::queuedPrimarySteps==48);
+        assert(clock.epochs==0);
+        uint64_t energy=uint32_t(entry)*entry;
+        for(int n=0;n<48;++n){
+            const uint64_t drop=200000;
+            const uint64_t rate=brake?0:(scale?5000UL*1024/scale:5000);
+            const uint64_t lo=energy>drop?energy-drop:0;
+            const uint64_t hi=std::min({uint64_t(25000000),energy+drop,drop*(47-n)});
+            const uint64_t expected=std::max(lo,std::min(hi,rate*rate));
+            assert(clock.ticks==expected);
+            assert(delay==queueExpectedPeriod(energy,expected,5000,100000,scale));
+            {InterruptProtectedBlock lock;delay=uint32_t(StepExecutor::performMove<FOR_QUEUE>(&b));}
+            energy=expected;
+            if(clock.epochs==2){
+                assert(!energy && !StepExecutor::queuedRate);
+                Printer::pause.running=true;
+                {InterruptProtectedBlock lock;HAL::allowInterrupts();delay=StepExecutor::startQueuedEnergy(b);}
+                energy=0;brake=false;
+            }
+        }
+        assert(!queueOccupied && physical[X_AXIS]==170 && physical[Y_AXIS]==171);
+    }else{
+        assert(!StepExecutor::queuedRate && !StepExecutor::queuedExitEnergy && b.stepsRemaining==48);
+        queueOccupied=false;
+    }
+    PrintLine::queue.next=nullptr;candidateMotorReady=true;Printer::pause.running=true;
+    Printer::digitCompensation.scale=0;
+}
 static void queueCandidateReplay(){
+    for(bool ready:{false,true})for(bool blocked:{false,true})
+        for(uint16_t scale:{uint16_t(0),uint16_t(10240)})
+            for(bool brake:{false,true})queueJoinTrial(ready,blocked,scale,brake);
+    printf("Actual queued successor reservation and attained-speed handoff: 16 cases PASS\n");
     for(uint16_t max:{uint16_t(1),uint16_t(9),uint16_t(192),uint16_t(5000),uint16_t(31250)})
       for(uint32_t accel:{uint32_t(62),uint32_t(100000),uint32_t(1023999999)})
         for(int32_t length:{1,2,7,32,63,257})

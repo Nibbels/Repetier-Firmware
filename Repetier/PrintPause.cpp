@@ -1,4 +1,5 @@
 #include "Repetier.h"
+#include "StepExecutor.h"
 
 namespace {
 constexpr millis_t standbyDelayMs = EXTRUDER_CURRENT_PAUSE_DELAY < 30000 ? 30000 : EXTRUDER_CURRENT_PAUSE_DELAY;

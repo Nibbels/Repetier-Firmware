@@ -56,12 +56,19 @@ def main():
     if "startQueuedEnergy" in e:
         old='void retireFront(){assert(false);}'
         assert base.count(old)==1
-        base=base.replace(old,'PrintLine* following(){return nullptr;} PrintLine* activateFront(){assert(false);return nullptr;} void retireFront(){assert(queueOccupied);queueOccupied=false;}')
+        base=base.replace(old,'''PrintLine* next=nullptr;
+        PrintLine* following(){return next;}
+        PrintLine* activateFront(){assert(queueOccupied);return nullptr;}
+        void retireFront(){assert(queueOccupied);queueOccupied=next!=nullptr;next=nullptr;}''')
         old='struct {uint16_t intervalScale(){return 0;}}digitCompensation;'
         assert base.count(old)==1
         base=base.replace(old,'struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;')
     base=base.replace('bool blocksCalibration()const{return false;}}pause;',
         'bool running=true;bool blocksCalibration()const{return false;}bool allowsQueueAdvance()const{return running;}}pause;')
+    base=base.replace('bool scanRunning=false,queueOccupied=false,driverEnabled=true;',
+        'bool scanRunning=false,queueOccupied=false,driverEnabled=true; bool candidateMotorReady=true;')
+    base=base.replace('return !Printer::blockAll&&!Printer::printJob.thermal;',
+        'return candidateMotorReady&&!Printer::blockAll&&!Printer::printJob.thermal;')
     base=base.replace('constexpr int32_t upper=1000;','constexpr int32_t upper=10000;')
     base=base.replace('z.configureTravel(100,10);','z.configureTravel(100,100);')
     base=base.replace('uint16_t ComputeV(uint32_t,uint32_t){return 0;}','''uint16_t ComputeV(uint32_t,uint32_t){return 0;}
