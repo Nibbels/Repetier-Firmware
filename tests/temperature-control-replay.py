@@ -192,12 +192,15 @@ namespace Printer {
 #ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
+        bool nonThermalEmergency() const { return false; }
+        bool motionEmergencyPending() const { return false; }
 #endif
     } printJob;
     #include "printer-safety.inc"
     void clearHeaterTargets();
     void revokeHeaterOutputsLocked();
     static void stopForTransportFault(){ assert(false); }
+    static void finishMotionFault(){ assert(false); }
     static unsigned flag2, debugLevel;
     static void markTemperatureReadingsAvailable() { flag2 |= PRINTER_FLAG2_GOT_TEMPS; }
     static void stopForThermalFault() {
