@@ -56,7 +56,7 @@ def maximum_rate_jump(acceleration,maximum):
     return min(maximum,r+int(r*r!=drop))
 
 def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
-             offset=None,monotone_runs=None,boundary_jumps=()):
+             offset=None,monotone_runs=None,boundary_jumps=(),forward=None):
     """Bound one intersecting same-sign segment fragment.
 
     With no independent monotonicity/variation proof, charge the maximum
@@ -71,40 +71,53 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
     Each item is an independently bounded magnitude in physical steps.
     Nominal E and ECMP have the same sign within a fragment. A sign
     change requires a new fragment and a new ECMP rounding allowance.
+    forward is a proven nominal E direction (None if unknown). Lead
+    updates may have either sign independently of nominal E direction.
     """
+    assert forward is None or type(forward) is bool
     base=base_count(primary,e,slots,offset)
     extra=ecmp_upper(base,ratio)
     rate_jump=maximum_rate_jump(acceleration,maximum)
     max_lead_jump=ceildiv(gain*rate_jump,Q16)
     assert 0<=gain<=16384
     ordinary_lead=slots*max_lead_jump
+    positive_lead_mutations=negative_lead_mutations=min(slots,ordinary_lead)
     if monotone_runs is not None:
         assert sum(r[0] for r in monotone_runs)==slots
         last=None
         telescoped=0
+        positive_lead_mutations=negative_lead_mutations=0
         for n,start,end in monotone_runs:
             assert type(n) is int and n>=0
             assert 0<=start<=maximum and 0<=end<=maximum
             assert abs(end-start)<=n*rate_jump
             assert last is None or start==last
-            telescoped+=abs(lead(end,gain)-lead(start,gain))
+            change=lead(end,gain)-lead(start,gain)
+            telescoped+=abs(change)
+            positive_lead_mutations+=min(n,max(0,change))
+            negative_lead_mutations+=min(n,max(0,-change))
             last=end
         ordinary_lead=min(ordinary_lead,telescoped)
     assert all(type(v) is int and 0<=v<=16383 for v in boundary_jumps)
     boundary=sum(boundary_jumps)
     # Each nonzero signed lead publication consumes at least one unit of
     # absolute variation; base and ECMP are separate atomic additions.
-    mutations=base+extra+min(slots,ordinary_lead)+sum(v!=0 for v in boundary_jumps)
+    boundary_mutations=sum(v!=0 for v in boundary_jumps)
+    lead_mutations=min(slots,ordinary_lead)
+    mutations=base+extra+lead_mutations+boundary_mutations
+    positive_mutations=(base+extra if forward is not False else 0)+min(lead_mutations,positive_lead_mutations)+boundary_mutations
+    negative_mutations=(base+extra if forward is not True else 0)+min(lead_mutations,negative_lead_mutations)+boundary_mutations
     ordinary_burst=int(base>0)+int(extra>0)+min(max_lead_jump,ordinary_lead)
     # A boundary can share a vector with an ordinary slot or with a
     # previous fragment's final base/ECMP. Do not lose that carry-in.
     burst=ordinary_burst+boundary
     return dict(primarySteps=primary,segmentESteps=e,completedSlotsUpper=slots,
-        offset=offset,ecmpRatioUnitsUpper=ratio,gainQ16=gain,
+        offset=offset,nominalForward=forward,ecmpRatioUnitsUpper=ratio,gainQ16=gain,
         primaryAcceleration=acceleration,maximumPrimaryRate=maximum,
         nominalEUpper=base,ecmpUpper=extra,ordinaryLeadVariationUpper=ordinary_lead,
         boundaryLeadVariationUpper=boundary,absoluteAdditionsUpper=base+extra+ordinary_lead+boundary,
-        atomicMutationsUpper=mutations,maximumRateJumpPerSlot=rate_jump,
+        atomicMutationsUpper=mutations,positiveMutationUpper=positive_mutations,
+        negativeMutationUpper=negative_mutations,maximumRateJumpPerSlot=rate_jump,
         maximumOrdinaryLeadJumpPerSlot=max_lead_jump,
         fragmentBurstUpper=burst,monotoneRuns=monotone_runs,
         boundaryJumps=list(boundary_jumps),releaseProof=False)
@@ -115,6 +128,21 @@ def lead_boundary_upper(old_gain,old_low,old_high,new_gain,new_low,new_high):
     a,b=lead(old_low,old_gain),lead(old_high,old_gain)
     c,d=lead(new_low,new_gain),lead(new_high,new_gain)
     return max(abs(b-c),abs(d-a))
+
+def direction_upper(positive,negative,mutations,controls):
+    """Bound direction alignments, independently of cooldown and pulse rate.
+
+    Between controls that may reset the direction, alignment signs alternate.
+    Each alignment to one sign needs a fresh publication of that sign since
+    the preceding alignment to it, or carry-in to the control-free interval.
+    Thus each sign has at most its publication count plus one per interval.
+    Count both signs and take twice the smaller count (plus two per interval).
+    Charge *all* controls as possible resets; publications caused by controls
+    must already be in the signed mutation bounds. This is intentionally
+    independent of physical delivery, signed cancellation, and hysteresis.
+    """
+    assert all(type(v) is int and v>=0 for v in (positive,negative,mutations,controls))
+    return min(mutations+controls+1,2*(min(positive,negative)+controls+1))
 
 def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
               controls=0,directions=None,cold_starts=None,guard_arms=None,
@@ -138,7 +166,10 @@ def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
     assert type(max_slots_per_dispatch) is int and max_slots_per_dispatch>=1
     adds=sum(f["absoluteAdditionsUpper"] for f in fragments)
     mutations=controls+sum(f["atomicMutationsUpper"] for f in fragments)
-    dirs=mutations+1 if directions is None else directions
+    positive=sum(f["positiveMutationUpper"] for f in fragments)
+    negative=sum(f["negativeMutationUpper"] for f in fragments)
+    derived_directions=direction_upper(positive,negative,mutations-controls,controls)
+    dirs=derived_directions if directions is None else min(derived_directions,directions)
     demand=window_service_budget(window,carry_pending,adds,mutations,interval,
                                  cold_starts,dirs,guard_arms)
     supply=response_limited_lower_bound(window,interval,own,latency,dirs)
@@ -155,7 +186,9 @@ def aggregate(window,fragments,carry_pending,interval,steps_per_mm,own,latency,
     ecmp_burst=min(max_slots_per_dispatch,sum(f["ecmpUpper"] for f in fragments))
     return dict(windowCycles=window,carryPendingAbs=carry_pending,
         fragmentCount=len(fragments),absoluteAdditionsUpper=adds,
-        atomicMutationUpper=mutations,directionServiceUpper=dirs,
+        atomicMutationUpper=mutations,positiveMutationUpper=positive,
+        negativeMutationUpper=negative,derivedDirectionServiceUpper=derived_directions,
+        directionServiceUpper=dirs,
         compareDemand=demand,conditionalEligiblePulseSupply=supply,
         conditionalBusyResidualUpper=residual,
         conditionalBusyResidualFilamentMM=float(Fraction(residual,1)/steps_per_mm),
@@ -227,7 +260,33 @@ def self_test():
         n=min(group,4)
         assert x["conservativeInstantaneousBurstUpperSteps"]==n*16+18
         tested+=1
-    return tested+4
+    # A sign-only ledger with service, publication and reset interleaving.
+    # This deliberately allows alignment on singletons as a superset of
+    # the real policy; a control can reset direction but not add debt.
+    for _ in range(12000):
+        pending=rng.randint(-8,8)
+        direction=rng.choice((-1,0,1))
+        positive=negative=controls=alignments=0
+        for _ in range(rng.randrange(100)):
+            op=rng.randrange(5)
+            if op==0:
+                pending+=rng.randint(1,8);positive+=1
+            elif op==1:
+                pending-=rng.randint(1,8);negative+=1
+            elif op==2:
+                direction=0;controls+=1
+            elif pending:
+                sign=1 if pending>0 else -1
+                if direction!=sign:
+                    direction=sign;alignments+=1
+                else:
+                    pending-=sign
+        assert alignments<=direction_upper(positive,negative,positive+negative,controls)
+        tested+=1
+    f=fragment(100,100,20,ECMP_UNIT,0,228570,5000,forward=True)
+    x=aggregate(160000,[f],0,36,280,283,5804)
+    assert x["directionServiceUpper"]==2 and x["negativeMutationUpper"]==0
+    return tested+5
 
 def source_anchors(z,root):
     expected={
@@ -285,7 +344,7 @@ def main():
                 ("sparse_advance_20ms",23,ECMP_UNIT,301,20),
                 ("dense_advance_20ms",100,ECMP_UNIT,1310,20),
                 ("dense_advance_250ms",100,ECMP_UNIT,16384,20)):
-                f=fragment(100,e,slots,ratio,gain,228570,5000)
+                f=fragment(100,e,slots,ratio,gain,228570,5000,forward=True)
                 examples[name]=dict(fragment=f,admission=aggregate(160000,[f],0,interval,steps,own,latency))
             output["boards"][board]=dict(factoryStepsPerMM=steps,factoryIntervalTicks=interval,
                 examples=examples,
