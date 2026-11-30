@@ -195,10 +195,8 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     // Keep the original binary32 reciprocal and multiply rounding.
     // Recompute only when a profile actually requires preparation.
     const float invFullSpeed = 1.0 / move.fullSpeed;
-    float startFactor = lookahead.startSpeed * invFullSpeed;
-    float endFactor = lookahead.endSpeed * invFullSpeed;
-    stepProfile.vStart = MotionNumericDomain::profileRate(stepProfile.vMax * startFactor, stepProfile.vMax);
-    stepProfile.vEnd = MotionNumericDomain::profileRate(stepProfile.vMax * endFactor, stepProfile.vMax);
+    stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
+    stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
 
     uint32_t vmax2 = HAL::U16SquaredToU32(stepProfile.vMax);
 
@@ -252,74 +250,61 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& n
 
 inline void MotionPlanner::planDeceleration(MoveQueue& queue, uint8_t start, uint8_t first) {
     PrintLine* next = &queue.slot(start);
-    float lastJunctionSpeed = next->lookahead.endSpeed;
-
-    while (start != first) {
+    while(start!=first) {
         MoveQueue::previousIndex(start);
-        PrintLine& previous = queue.slot(start);
+        PrintLine& previous=queue.slot(start);
         previous.block();
-        auto& from = previous.lookahead;
-        auto& to = next->lookahead;
-        lastJunctionSpeed = next->isNominalMove() ? next->fullSpeed
-            : sqrt(lastJunctionSpeed * lastJunctionSpeed + to.accelerationDistance2);
-
-        if (lastJunctionSpeed >= from.maxJunctionSpeed) {
-            if (from.endSpeed != from.maxJunctionSpeed) {
-                previous.invalidateStepProfile();
-                from.endSpeed = RMath::max(from.minSpeed, from.maxJunctionSpeed);
-            }
-            if (to.startSpeed != from.maxJunctionSpeed) {
-                to.startSpeed = RMath::max(to.minSpeed, from.maxJunctionSpeed);
-                next->invalidateStepProfile();
-            }
-            lastJunctionSpeed = from.endSpeed;
-        } else {
-            to.startSpeed = RMath::max(to.minSpeed, lastJunctionSpeed);
-            lastJunctionSpeed = from.endSpeed = RMath::max(lastJunctionSpeed, from.minSpeed);
+        auto& from=previous.lookahead;
+        auto& to=next->lookahead;
+        // The backward pass limits the entry of this physical segment
+        // using its actual exit rate (not the other segment's speed).
+        const float join=MotionNumericDomain::limitProfileSpeed(
+            to.endSpeed,from.maxJunctionSpeed,next->fullSpeed,next->stepProfile.vMax,
+            to.accelerationPrim,uint32_t(next->stepsRemaining));
+        const float exit=RMath::max(from.minSpeed,join);
+        const float entry=RMath::max(to.minSpeed,join);
+        if(from.endSpeed!=exit) {
+            from.endSpeed=exit;
             previous.invalidateStepProfile();
+        }
+        if(to.startSpeed!=entry) {
+            to.startSpeed=entry;
             next->invalidateStepProfile();
         }
-        next = &previous;
+        next=&previous;
     }
 }
 
 inline void MotionPlanner::planAcceleration(MoveQueue& queue, uint8_t first, uint8_t end) {
-    PrintLine* next = &queue.slot(first);
-    float entrySpeed = next->lookahead.startSpeed;
-    while (first != end) {
-        PrintLine& move = *next;
+    PrintLine* move=&queue.slot(first);
+    while(first!=end) {
         MoveQueue::nextIndex(first);
-        next = &queue.slot(first);
-        auto& from = move.lookahead;
-        auto& to = next->lookahead;
-        float reachableExit = move.isNominalMove() ? move.fullSpeed
-            : sqrt(entrySpeed * entrySpeed + from.accelerationDistance2);
-        if (reachableExit > from.endSpeed) {
-            if (entrySpeed < from.minSpeed) {
-                entrySpeed = from.minSpeed;
-                from.endSpeed = sqrt(entrySpeed * entrySpeed + from.accelerationDistance2);
-            }
-            from.startSpeed = entrySpeed;
-            to.startSpeed = entrySpeed = RMath::max(RMath::min(from.endSpeed, from.maxJunctionSpeed), to.minSpeed);
-            if (from.endSpeed == from.maxJunctionSpeed) {
-                move.setEndSpeedFixed(true);
-                next->setStartSpeedFixed(true);
-            }
-            move.invalidateStepProfile();
-        } else {
-            move.fixStartAndEndSpeed();
-            move.invalidateStepProfile();
-            if (from.minSpeed > entrySpeed) {
-                entrySpeed = from.minSpeed;
-                reachableExit = sqrt(entrySpeed * entrySpeed + from.accelerationDistance2);
-            }
-            from.startSpeed = entrySpeed;
-            from.endSpeed = RMath::max(from.minSpeed, reachableExit);
-            to.startSpeed = entrySpeed = RMath::max(RMath::min(from.endSpeed, from.maxJunctionSpeed), to.minSpeed);
-            next->setStartSpeedFixed(true);
+        PrintLine& next=queue.slot(first);
+        auto& from=move->lookahead;
+        auto& to=next.lookahead;
+        // Keep the first entry immutable. The backward pass established
+        // an upper bound on the next entry: never raise it here, even
+        // when this move has a larger independent safe-speed floor.
+        const float exit=MotionNumericDomain::limitProfileSpeed(
+            from.startSpeed,from.endSpeed,move->fullSpeed,move->stepProfile.vMax,
+            from.accelerationPrim,uint32_t(move->stepsRemaining));
+        const float entry=RMath::min(to.startSpeed,
+            RMath::max(to.minSpeed,RMath::min(exit,from.maxJunctionSpeed)));
+        if(exit!=from.endSpeed) {
+            from.endSpeed=exit;
+            move->invalidateStepProfile();
+            move->fixStartAndEndSpeed();
+            next.setStartSpeedFixed(true);
+        } else if(exit==from.maxJunctionSpeed) {
+            move->setEndSpeedFixed(true);
+            next.setStartSpeedFixed(true);
         }
+        if(entry!=to.startSpeed) {
+            to.startSpeed=entry;
+            next.invalidateStepProfile();
+        }
+        move=&next;
     }
-    next->lookahead.startSpeed = RMath::max(next->lookahead.minSpeed, entrySpeed);
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {

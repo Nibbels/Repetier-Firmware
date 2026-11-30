@@ -68,6 +68,31 @@ int main() {
             assert(aa<=a && dd<=d && aa+dd==std::min(a+d,n));
         }
     puts("1000000 bounded rates, 1000000 large and 128000 small ramp fits PASS");
+    // Compare the exact predecessor of the first rejected binary32
+    // speed with a wide independent energy oracle over the full domain.
+    for(unsigned i=0;i<200000;++i) {
+        const uint16_t maximum=1+rng()%39900;
+        const float full=0.00001f+float(rng()%1000000)*.001f;
+        const float anchor=full*(1+rng()%10000)*.0001f;
+        const float requested=full*(1+rng()%10000)*.0001f;
+        const uint32_t accel=62+rng()%1023999938UL;
+        const uint32_t steps=i&1?1+rng()%200:1+(rng()>>1);
+        const float inv=1.0f/full;
+        const auto energy=[&](float v) {
+            const float factor=v*inv;
+            const uint32_t rate=std::min<float>(maximum,maximum*factor);
+            return uint64_t(rate)*rate;
+        };
+        const uint64_t allowed=energy(anchor)+2ULL*accel*steps;
+        const float cap=limitProfileSpeed(anchor,requested,full,maximum,accel,steps);
+        assert(cap<=requested && energy(cap)<=allowed);
+        if(energy(requested)<=allowed)assert(cap==requested);
+        else {
+            assert(cap>=anchor && cap<requested);
+            assert(energy(nextafterf(cap,INFINITY))>allowed);
+        }
+    }
+    puts("200000 exact quantized profile reachability bounds PASS");
     // Compare the simplified domain to the original integer conversion
     // and binary32 Q18 expression, especially both adjacent float ranges.
     const auto oldAcceleration=[](float a,float s) {

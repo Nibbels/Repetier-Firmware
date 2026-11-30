@@ -27,6 +27,57 @@ inline uint16_t profileRate(float rate, uint16_t maximum) {
     if (!positive(rate)) return 0;
     return rate >= maximum ? maximum : uint16_t(rate);
 }
+// The same binary32 operations are used by lookahead and profile
+// publication. Keep the intermediate factor rounded before multiplying.
+inline uint16_t quantizedProfileRate(float speed,float inverseFullSpeed,uint16_t maximum) {
+    const float factor=speed*inverseFullSpeed;
+    return profileRate(maximum*factor,maximum);
+}
+inline float floatFromBits(uint32_t raw) {
+    float v;
+    memcpy(&v,&raw,sizeof(v));
+    return v;
+}
+// Greatest representable speed <= requested whose quantized rate is
+// reachable from anchor over the segment. Prepared positive operands:
+// acceleration < 1024000000, steps >= 1, maximum != 0, finite speeds.
+// No wide product: only multiply after proving drop*steps < rate gap.
+// The sqrt is an estimate, never the admissibility criterion.
+inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requested,float fullSpeed,
+                                                          uint16_t maximum,uint32_t acceleration,uint32_t steps) {
+    if(requested<=anchor)return requested;
+    const float inverse=1.0f/fullSpeed;
+    const uint16_t base=quantizedProfileRate(anchor,inverse,maximum);
+    const uint16_t target=quantizedProfileRate(requested,inverse,maximum);
+    if(target<=base)return requested;
+    const uint32_t base2=uint32_t(base)*base;
+    const uint32_t gap=uint32_t(target)*target-base2;
+    const uint32_t drop=acceleration<<1;
+    if(drop>=gap || steps>(gap-1)/drop)return requested;
+    const uint32_t energy=base2+drop*steps;
+
+    // Positive finite binary32 bit patterns are ordered by value. Keep
+    // an admitted lower endpoint and a rejected upper endpoint; find
+    // the exact last admissible float, including quantization plateaus.
+    uint32_t lo=bits(anchor),hi=bits(requested);
+    uint16_t root=uint16_t(sqrtf(float(energy)));
+    if(uint32_t(root)*root>energy)--root;
+    const uint32_t guess=bits(((float(root)+1.0f)/maximum)*fullSpeed);
+    // Usually bracket the transition within eight ULPs. If the estimate
+    // is inaccurate the same exact search falls back to the wider range.
+    const auto admitted=[&](uint32_t raw) {
+        const uint16_t rate=quantizedProfileRate(floatFromBits(raw),inverse,maximum);
+        return uint32_t(rate)*rate<=energy;
+    };
+    if(guess>=4 && guess-4>lo && guess-4<hi && admitted(guess-4))lo=guess-4;
+    if(guess+4>lo && guess+4<hi && !admitted(guess+4))hi=guess+4;
+    while(hi-lo>1) {
+        const uint32_t mid=lo+(hi-lo)/2;
+        if(admitted(mid))lo=mid;
+        else hi=mid;
+    }
+    return floatFromBits(lo);
+}
 // Split the excess at half width so even arbitrary uint32_t input
 // counts cannot overflow. The valid prepared domain is narrower, but
 // the generic refit also has a full-width arithmetic contract.

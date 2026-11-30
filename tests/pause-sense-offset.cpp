@@ -3202,10 +3202,8 @@ void lookaheadMoves() {
     }
     onInterrupt = nullptr;
 
-    // Diagnostic witness for the legacy Float lookahead. This proves an
-    // unmet gate, NOT an admissible ramp or a successful release proof.
-    // The following production fix must replace the exact failure witness
-    // with an unconditional two-sided quantized energy assertion.
+    // Former one-step quantization counterexample. Exercise both passes
+    // with a real prepared short move and an immutable preceding join.
     queue.clear();
     Printer::extrusionOutput.setAdvanceEnabled(false);
     const auto preparePhysicalX = [&](int32_t steps, float feedrate) -> PrintLine& {
@@ -3243,13 +3241,22 @@ void lookaheadMoves() {
                               uint64_t(quantized.vStart) * quantized.vStart;
     const uint64_t available = 2ULL * shortMove.lookahead.accelerationPrim *
                                uint32_t(shortMove.stepsRemaining);
-    // Pin the actual legacy counterexample, including both endpoint rates,
-    // instead of treating passing continuous Float math as quantized reach.
-    assert(quantized.vStart == 639 && quantized.vEnd == 780);
-    assert(required == 200079 && available == 200000);
-    std::printf("lookahead energy witness (UNQUALIFIED): %lu > %lu, start=%u end=%u\n",
-                static_cast<unsigned long>(required), static_cast<unsigned long>(available),
-                unsigned(quantized.vStart), unsigned(quantized.vEnd));
+    assert(quantized.vStart==639 && quantized.vEnd==779);
+    assert(required<=available && available==200000);
+    // Mirror the same short segment at the queue tail: it must be
+    // possible to brake from the backward-planned entry to its safe exit.
+    queue.clear();
+    for(unsigned n=0;n<10;++n) {
+        predecessor=&preparePhysicalX(1600,8.0f);
+        MotionPlanner::updateLookahead(queue);
+        queue.publish(true);
+    }
+    PrintLine& braking=preparePhysicalX(1,72*0.1f);
+    MotionPlanner::updateLookahead(queue);
+    assert(braking.stepProfile.vStart==779 && braking.stepProfile.vEnd==639);
+    const uint64_t brake=uint64_t(braking.stepProfile.vStart)*braking.stepProfile.vStart-
+                         uint64_t(braking.stepProfile.vEnd)*braking.stepProfile.vEnd;
+    assert(brake<=2ULL*braking.lookahead.accelerationPrim*uint32_t(braking.stepsRemaining));
     queue.clear();
 }
 
