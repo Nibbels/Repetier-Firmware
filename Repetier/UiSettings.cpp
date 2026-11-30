@@ -681,6 +681,12 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
 }
 
 __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8_t increment) {
+    // All tool-setting edits share the physical E clock. Do not change
+    // calibration, rates or lead policy while old E debt can still move.
+    // The periodic drain can admit panel actions; exclude reentrant edits.
+    ScopedActionExclusion exclusion(*this);
+    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
+        return;
     switch (action) {
     case UI_ACTION_EXTR_STEPS_E0:
     case UI_ACTION_EXTR_STEPS_E1: {
@@ -710,8 +716,6 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 
     case UI_ACTION_ADVANCE_L_E0:
     case UI_ACTION_ADVANCE_L_E1: {
-        if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
-            break;
 #if NUM_EXTRUDER > 1
         uint8_t eNr = (UI_ACTION_ADVANCE_L_E1 == action) ? 1 : 0;
 #else
