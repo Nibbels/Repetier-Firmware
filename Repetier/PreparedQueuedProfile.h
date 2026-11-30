@@ -55,7 +55,8 @@ inline uint32_t nextEnergy(const Limits& lim,uint32_t before,
 // period, not a bound on actual edge timing under preemption.
 template<bool FixedExit=true,class Root>
 inline StopTailEnergy::Group arm(const Limits& lim,uint32_t before,
-    uint16_t beforeRoot,uint32_t remaining,uint32_t target,Root root) {
+    uint16_t beforeRoot,uint32_t remaining,uint32_t target,Root root,
+    uint32_t restFloor=0) {
     if(!remaining)return {before,0,beforeRoot,0};
     const uint32_t end=nextEnergy<FixedExit>(lim,before,remaining-1,target);
     if(end==invalidEnergy)return {before,0,beforeRoot,0};
@@ -63,12 +64,17 @@ inline StopTailEnergy::Group arm(const Limits& lim,uint32_t before,
     uint16_t denom=uint16_t(beforeRoot+nextRoot);
     // Rest-to-rest single-step triangle. No artificial nonzero speed
     // floor on the published endpoints, even at very low requested rates.
-    if(!denom) {
+    const bool rest=!denom;
+    if(rest) {
         const uint32_t half=lim.drop/2;
         denom=root(half<lim.ceiling?half:lim.ceiling);
     }
     if(!denom)return {before,0,beforeRoot,0};
-    return {end,PreparedDirectProfile::ceilEnergyPeriod(denom),nextRoot,1};
+    const uint32_t ticks=PreparedDirectProfile::ceilEnergyPeriod(denom);
+    // A rest-to-rest slot may use a longer dwell to respect a reduced
+    // sub-unit step-rate request. Never lengthen an advancing ramp in
+    // this way: it would claim boundary energy not represented by time.
+    return {end,rest && restFloor>ticks?restFloor:ticks,nextRoot,1};
 }
 // Flexible terminal interval [0, nominal exit energy]. A reduction
 // request must never be overridden merely to recover a nominal exit
@@ -87,6 +93,16 @@ inline uint32_t targetEnergy(uint16_t nominalMaximum,uint16_t intervalScale) {
         ? uint16_t((uint32_t(nominalMaximum)*1024U)/intervalScale)
         : nominalMaximum;
     return uint32_t(rate)*rate;
+}
+// Exact conservative rest-triangle duration at the requested cap,
+// including a fractional rate below one step/s. Since 2*F_CPU/1024
+// is exactly 31250 at 16MHz, the largest numerator is 640000000.
+// Compute only on a rest-to-rest arm or cache at a changed publication.
+// A slow request is not a request to inject an extra physical pulse.
+inline uint32_t reductionRestFloor(uint16_t nominalMaximum,uint16_t intervalScale) {
+    if(!nominalMaximum)return 0;
+    const uint32_t numerator=31250UL*(intervalScale?intervalScale:1024U);
+    return numerator/nominalMaximum+uint32_t(numerator%nominalMaximum!=0);
 }
 } // namespace PreparedQueuedProfile
 

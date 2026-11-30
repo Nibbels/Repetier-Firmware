@@ -85,8 +85,13 @@ static void reducedJoinReplay(){
             const uint64_t hi=std::min({uint64_t(vmax2),uint64_t(energy)+lim.drop,
                                         uint64_t(lim.exitEnergy)+reachAfter});
             assert(lo<=hi);
-            const auto group=arm<false>(lim,energy,root(energy),left,target,root);
-            assert(group.steps==1&&group.ticks>=512&&group.ticks<=32000000);
+            const uint32_t restFloor=reductionRestFloor(max,scale);
+            const uint64_t numerator=32000000ULL*(scale?scale:1024U);
+            const uint64_t denom=uint64_t(max)*1024;
+            assert(restFloor==(numerator+denom-1)/denom && restFloor<=640000000UL);
+            const auto group=arm<false>(lim,energy,root(energy),left,target,root,restFloor);
+            assert(group.steps==1&&group.ticks>=512&&group.ticks<=640000000UL);
+            if(!energy&&!group.energy)assert(group.ticks>=restFloor);
             assert(group.energy==std::max(lo,std::min(hi,uint64_t(target))));
             if(target<=energy)assert(group.energy<=energy);
             energy=group.energy;
@@ -104,6 +109,9 @@ static void reducedJoinReplay(){
 }
 int main(){
     reducedJoinReplay();
+    const auto slow=prepare<false>(1,0,1);
+    assert(targetEnergy(1,20480)==0 && reductionRestFloor(1,20480)==640000000UL);
+    assert(arm<false>(slow,0,0,1,0,root,reductionRestFloor(1,20480)).ticks==640000000UL);
     assert(!prepare(0,0,1).drop&&!prepare(31251,1,1).drop);
     assert(!prepare(10,11,1).drop&&!prepare(10,0,0).drop);
     assert(!prepare(10,0,1024000000UL).drop);
