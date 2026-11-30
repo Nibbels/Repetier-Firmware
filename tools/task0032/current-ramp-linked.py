@@ -188,38 +188,54 @@ def main():
                     assert not any(not i for _,_,i,_,_,_ in c.timeline)
                     rows.append(dict(input=[str(full),str(start),str(end),maximum,accel,remaining],
                         profile=actual,energyReachable=feasible,cycles=c.cy,stack=0x21ff-c.minsp))
-            # Exercise the actual Timer1 publication including its wrap
-            # update, clamped output, period cache and physical delivery.
+            # The elapsed-time integrator is now exclusively guarded
+            # direct motion. Exercise actual Timer1 publication on a
+            # homed Z distance guard, not a removed queue owner/pack.
+            # Twenty-slot time products remain arithmetic-only probes.
             ramp=[]
-            for acceleration,epoch,low,braking,n in itertools.product(
+            for acceleration,epoch,low,braking in itertools.product(
                 (0,1,3,4,65535,65536,228570,0xffffff),(0,1,3,4),
-                (0,0xffffff00,0xffffffff),(False,True),(1,20)):
-                c,pc,addr,errors,o=mod.setup(img,owner=1,delta=(100,0,0,0),
-                    rate=10,n=n,phase="decel" if braking else "accel",
+                (0,0xffffff00,0xffffffff),(False,True)):
+                c,pc,addr,errors,o=mod.setup(img,owner=0,delta=(0,0,100,0),
+                    rate=10,n=1,phase="decel" if braking else "accel",
                     advance=False,ratio=0,zcor=0,remaining=100)
                 assert o==-4
                 c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+                c.symput("Printer::zMotion",100,4,24) # direct target
+                c.put(addr+1,c.get(addr+1)|96) # GuardedStop::Distance
                 for off,val,size in ((72,0 if braking else 100,4),(76,100 if braking else 0,4),
                     (80,acceleration,4),(84,31250,2),(86,10,2),(88,10,2)):
                     c.put(addr+off,val,size)
-                c.symput("StepExecutor::stepClocks",low,4,11)
-                c.symput("StepExecutor::stepClocks",0,4,15)
-                c.symput("StepExecutor::stepClocks",31250 if braking else 10,2,19)
-                c.symput("StepExecutor::stepClocks",epoch,1,21)
-                c.symput("StepExecutor::queuedRate",10,2)
+                c.symput("StepExecutor::stepClocks",low,4,0)
+                c.symput("StepExecutor::stepClocks",0,4,4)
+                c.symput("StepExecutor::stepClocks",31250 if braking else 10,2,8)
+                c.symput("StepExecutor::stepClocks",epoch,1,10)
+                c.symput("StepExecutor::guardedIntervalTicks",1600000,4)
+                c.symput("StepExecutor::queuedRate",1234,2)
+                c.symput("StepExecutor::stepIntervalTicks",765432,4)
+                clock=img.addr("StepExecutor::stepClocks")+11
+                queue_clock=bytes(c.mem[clock:clock+11])
                 c.mem[0x6f]=2;c.cy=5;c.timer_live=True;c.sreg=0
                 c.run(17*4)
-                elapsed=(epoch<<32)+low+n*1600000
+                elapsed=(epoch<<32)+low+1600000
                 gain=(elapsed>>8)*acceleration>>10
                 expected=max(10,31250-gain) if braking else min(31250,10+gain)
-                assert c.symget("StepExecutor::queuedRate",2)==expected,(board,acceleration,epoch,low,braking,n,expected)
-                assert c.symget("StepExecutor::stepClocks",4,11)==elapsed&0xffffffff
-                assert c.symget("StepExecutor::stepClocks",1,21)==min(4,elapsed>>32)
-                assert c.symget("StepExecutor::stepClocks",4,15)==n
-                assert c.get(addr+94,4,signed=True)==100-n
-                assert [v for pin,v,t in c.edges if pin=="X"]==[1,0]*n
+                width=32 if expected<8192 else 4096
+                base=expected//width*width
+                period=16000000//expected if expected<512 else (
+                    16000000//base-(16000000//base-16000000//(base+width))*(expected%width)//width)
+                assert c.symget("StepExecutor::guardedIntervalTicks",4)==max(512,period),(
+                    board,acceleration,epoch,low,braking,expected)
+                assert c.symget("StepExecutor::stepClocks",4,0)==elapsed&0xffffffff
+                assert c.symget("StepExecutor::stepClocks",1,10)==min(4,elapsed>>32)
+                assert c.symget("StepExecutor::stepClocks",4,4)==1
+                assert c.get(addr+94,4,signed=True)==99
+                assert [v for pin,v,t in c.edges if pin=="Z"]==[1,0]
+                assert c.symget("StepExecutor::queuedRate",2)==1234
+                assert c.symget("StepExecutor::stepIntervalTicks",4)==765432
+                assert bytes(c.mem[clock:clock+11])==queue_clock
                 assert not any("di3" in name for name,_ in c.calls),c.calls
-                ramp.append(dict(acceleration=acceleration,epoch=epoch,low=low,braking=braking,n=n,
+                ramp.append(dict(acceleration=acceleration,epoch=epoch,low=low,braking=braking,n=1,
                     rate=expected,cycles=c.cy,stack=0x21ff-c.minsp,
                     nextTop=c.get(0x88,2),calls=[name for name,_ in c.calls]))
             # Directly invoke the unique linked leaf only with its actual
