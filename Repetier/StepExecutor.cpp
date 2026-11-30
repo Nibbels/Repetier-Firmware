@@ -285,6 +285,8 @@ long StepExecutor::performQueueMove() {
         // A new segment owns its first period and starts with one slot.
         // Do not advance its ramp using the previous segment's speed.
         queuedCadence.reset();
+        if (move->stepProfile.cadence.distanceCandidate())
+            return startQueuedEnergy(*move);
         queuedRate = move->stepProfile.vStart;
         const uint32_t startPeriod = HAL::CPUDivU2(queuedRate ? queuedRate : 1);
         stepIntervalTicks = startPeriod < minimumStepIntervalTicks
@@ -298,6 +300,18 @@ long StepExecutor::performQueueMove() {
         return (stepIntervalTicks >> 1); // Wait 50% to next interrupt.
     }
 
+    if (move->stepProfile.cadence.distanceCandidate()) {
+        auto& clock=stepClocks[FOR_QUEUE];
+        if (clock.epochs==1) return 1000; // invalid arm: no nominal slot
+        if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {
+            directionOwner=DirectionOwner::Queued;
+            nominalFeedrate_=move->fullSpeed;
+            adjustDirections(*move);
+            HAL::allowInterrupts();
+            updateAdvanceSteps(*move,0);
+            return startQueuedEnergy(*move);
+        }
+    }
     if (directionOwner != DirectionOwner::Queued) {
         directionOwner = DirectionOwner::Queued;
         nominalFeedrate_ = move->fullSpeed;
@@ -307,6 +321,19 @@ long StepExecutor::performQueueMove() {
 
     return performMove<FOR_QUEUE>(move);
 } // performQueueMove
+
+// A pause/direct-owner admission invalidates an armed queue boundary,
+// but never its already completed Bresenham/position prefix. On resume
+// the candidate re-arms from rest rather than consuming the stale arm.
+// Only Timer1 writes the clock. A direct-owned wait is not cancelled.
+bool StepExecutor::suspendQueuedEnergy() {
+    const auto* move=PrintLine::queue.active();
+    if (!move || !move->stepProfile.cadence.distanceCandidate() ||
+        directionOwner!=DirectionOwner::Queued) return false;
+    auto& clock=stepClocks[FOR_QUEUE];
+    if (!clock.epochs) clock.epochs=2;
+    return true;
+}
 
 // Every caller has a fixed XY axis and motion owner. Retain the shared
 // semantics, but propagate those constants through masks and array indices
@@ -513,6 +540,60 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     return 0; // the second iteration is always stopping
 }
 
+// Diagnostic first integration uses rest-to-rest segments, not the
+// unqualified mechanical join policy. Selection remains disabled in
+// MotionPlanner. All arithmetic and real STEP emission use the same
+// executor/guard/Advance owners as the legacy path.
+uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
+    auto& clock=stepClocks[FOR_QUEUE];
+    clock.start(0);
+    queuedRate=0;
+    stepsPerTimerCall=1;
+    queuedCadenceScale=UINT16_MAX;
+    const uint16_t maximum=RMath::min(uint16_t(31250),move.stepProfile.vMax);
+    const auto limits=PreparedQueuedProfile::prepare<false>(
+        maximum,0,move.lookahead.accelerationPrim);
+    clock.steps=limits.horizon;
+    if (limits.drop) {
+        const uint32_t delay=armQueuedEnergy(move);
+        if (delay) return delay;
+    }
+    // Never retire an unexecuted path on a failed arm. This diagnostic
+    // fence is not a production terminal-fault handling claim.
+    clock.epochs=1;
+    return 1000;
+}
+
+uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
+    auto& clock=stepClocks[FOR_QUEUE];
+    const uint16_t maximum=RMath::min(uint16_t(31250),move.stepProfile.vMax);
+    const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;
+    if (queuedCadenceScale!=scale) {
+        queuedCadenceScale=scale;
+        queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
+    }
+    const PreparedQueuedProfile::Limits limits{
+        uint32_t(maximum)*maximum,0,move.lookahead.accelerationPrim<<1,clock.steps};
+    const auto root=[](uint32_t energy) -> uint16_t {
+        if (!energy) return 0;
+        const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
+        return uint32_t(r)*r>energy ? uint16_t(r-1):r;
+    };
+    const auto group=PreparedQueuedProfile::arm<false>(
+        limits,clock.ticks,clock.peak,uint32_t(move.stepsRemaining),
+        uint32_t(queuedCadencePeriod)*queuedCadencePeriod,root);
+    if (!group.steps || !group.ticks) return 0;
+    uint32_t delay=group.ticks;
+    if (!clock.peak && !group.root) {
+        const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
+        if (delay<floor) delay=floor;
+    }
+    clock.ticks=group.energy;
+    clock.peak=group.root;
+    stepIntervalTicks=delay;
+    return delay;
+}
+
 // Share the actual elapsed-time and gain publication between ramp phases.
 // Cruise and the first deceleration publication need no multiplication.
 __attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
@@ -610,6 +691,7 @@ long StepExecutor::performMove(PrintLine* move) {
         static_cast<GuardedStop>(move->flags & FLAG_GUARDED_STOP_MASK);
     const bool guarded = guard != GuardedStop::Normal;
     const bool energyDirect = !forQueue && !guarded;
+    const bool energyQueued = forQueue && move->stepProfile.cadence.distanceCandidate();
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
@@ -657,7 +739,7 @@ long StepExecutor::performMove(PrintLine* move) {
         return 1000;
     }
     const bool zPrimary = forQueue && move->primaryAxis == Z_AXIS;
-    fast8_t max_loops = (guarded || energyDirect || zPrimary) ? 1 : stepsPerTimerCall;
+    fast8_t max_loops = (guarded || energyDirect || energyQueued || zPrimary) ? 1 : stepsPerTimerCall;
     if (move->stepsRemaining < max_loops)
         max_loops = move->stepsRemaining;
 
@@ -755,7 +837,7 @@ long StepExecutor::performMove(PrintLine* move) {
 #ifdef __AVR__
                 // Sample after the physical edge and its motor ledger.
                 // A nested IRQ before this sample can only delay the next edge.
-                if (energyDirect && move->primaryAxis==X_AXIS) primaryAnchor=TCNT1;
+                if ((energyDirect || energyQueued) && move->primaryAxis==X_AXIS) primaryAnchor=TCNT1;
 #endif
 
                 if (forQueue) {
@@ -780,7 +862,7 @@ long StepExecutor::performMove(PrintLine* move) {
 #ifdef __AVR__
                 // Sample after the physical edge and its motor ledger.
                 // A nested IRQ before this sample can only delay the next edge.
-                if (energyDirect && move->primaryAxis==Y_AXIS) primaryAnchor=TCNT1;
+                if ((energyDirect || energyQueued) && move->primaryAxis==Y_AXIS) primaryAnchor=TCNT1;
 #endif
 
                 if (forQueue) {
@@ -801,7 +883,7 @@ long StepExecutor::performMove(PrintLine* move) {
                        (guarded || PrintLine::directRunningStoppable(move->task) ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
                 const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
 #ifdef __AVR__
-                if (energyDirect && move->primaryAxis==Z_AXIS) primaryAnchor=TCNT1;
+                if ((energyDirect || energyQueued) && move->primaryAxis==Z_AXIS) primaryAnchor=TCNT1;
 #endif
                 if (!continuing)
                     move->setMoveOfAxisFinished(Z_AXIS);
@@ -838,7 +920,7 @@ long StepExecutor::performMove(PrintLine* move) {
     // 61000-tick compare wraps; global admission remains a separate gate.
     uint16_t directAnchor=0;
 #ifdef __AVR__
-    if (energyDirect) {
+    if (energyDirect || energyQueued) {
         HAL::forbidInterrupts();
         directAnchor=primaryAnchor?primaryAnchor:TCNT1;
     }
@@ -881,6 +963,27 @@ long StepExecutor::performMove(PrintLine* move) {
         static_assert(minimumStepIntervalTicks > primaryEntryPrefix, "positive delay");
         if (move->primaryAxis<=Z_AXIS) return delay+directAnchor-primaryEntryPrefix;
 #endif
+        return delay+directAnchor;
+    }
+    if (energyQueued) {
+        auto& clock=stepClocks[FOR_QUEUE];
+        // Early admission retries return before this publication. No
+        // future arm is exposed as completed Advance speed.
+        const bool finished=move->isNoMove() || move->stepsRemaining<=0;
+        queuedRate=finished ? 0 : clock.peak;
+        updateAdvanceSteps(*move,queuedRate);
+        if (finished) {
+            finishMove(*move,true);
+            return 1000;
+        }
+        const uint32_t delay=armQueuedEnergy(*move);
+        if (!delay) {
+            clock.epochs=1;
+            return 1000;
+        }
+        // Initial candidate deliberately does not repay the next entry
+        // prefix. Compare-tail clamping/nested service remain separate
+        // linked deadline gates, not permission to increase speed.
         return delay+directAnchor;
     }
     // Only an actual completed physical prefix may advance a logical

@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include "PreparedStepCadence.h"
 #include "RampArithmetic.h"
+#include "PreparedQueuedProfile.h"
 
 class PrintLine;
 
@@ -41,6 +42,7 @@ public:
 #endif
     static long performQueueMove();
     static long performDirectMove();
+    static bool suspendQueuedEnergy();
 
 private:
     struct StepClock {
@@ -113,6 +115,11 @@ private:
     // Ordinary direct moves reuse StepClock::ticks as armed energy and
     // peak as its floor root; queue/guarded use the original time clock.
     static uint32_t armDirectStep(PrintLine& move);
+    // Diagnostic stop-to-stop queue candidate: reuse the queue clock
+    // (ticks=armed energy, peak=floor root, steps=braking horizon),
+    // and inactive cadence's scale/rate cache. No new per-slot state.
+    static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.

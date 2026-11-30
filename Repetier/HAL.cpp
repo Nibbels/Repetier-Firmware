@@ -876,7 +876,14 @@ ISR(TIMER1_COMPA_vect) {
         ZMotion::observeTopWrite();
         return;
     }
-    const uint32_t remaining = stepperWait;
+    uint32_t remaining = stepperWait;
+    // A long queue-candidate wait may be interrupted at a service-only
+    // compare. No physical slot is consumed; a resumed queue re-arms.
+    if (remaining && (PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+        StepExecutor::suspendQueuedEnergy()) {
+        remaining=0;
+        stepperWait=0;
+    }
     cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
     OCR1A = 61000;
     ZMotion::observeTopWrite();
@@ -914,12 +921,15 @@ ISR(TIMER1_COMPA_vect) {
             cmpWait = StepExecutor::needCmpWait();
         }
         if (!cmpWait) {
-            if (PrintLine::directMoveActive())
+            if (PrintLine::directMoveActive()) {
+                StepExecutor::suspendQueuedEnergy();
                 delay = StepExecutor::performDirectMove();
-            else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())
+            } else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())
                 delay = StepExecutor::performQueueMove();
-            else
+            else {
+                StepExecutor::suspendQueuedEnergy();
                 Printer::extrusionOutput.onIdleTick();
+            }
         }
     }
     // One final compare commit for all nonterminal owners.
