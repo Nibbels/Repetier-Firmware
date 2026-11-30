@@ -169,7 +169,10 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
     }
 
     if (drainOutputs) {
-        advance.cancelDrain();
+        // Stop may have taken ownership during the periodic pump. Do
+        // not disarm its final single reversed step while unwinding.
+        if (!Printer::printJob.stopBraking())
+            advance.cancelDrain();
         drainingOutputs = false;
     }
     return settled;

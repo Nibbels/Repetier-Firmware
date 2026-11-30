@@ -343,7 +343,9 @@ bool PrintPause::finishExtrusion(Phase phase) {
         }
         Commands::checkForPeriodicalActions(Paused);
     }
-    output.cancelDrain();
+    // A reentrant PrintStop owns the same physical balance now.
+    if (!Printer::printJob.stopBraking())
+        output.cancelDrain();
     return false;
 }
 

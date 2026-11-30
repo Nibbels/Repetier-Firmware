@@ -2705,6 +2705,42 @@ void directStopTail(bool forward, bool terminal) {
         assert(Printer::printJob.emergencyLocked() && output.blocked() && !objectOutputs);
 }
 
+// The old foreground wait relinquishes its drain to PrintStop, not
+// to an unarmed one-step reversal. Both paths use actual source.
+void stopDrainWaitHandoff(bool pauseWait) {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    PrintLine::linesCount=0;
+    output.setLeadSteps(1);
+    output.addSteps(2);
+    for (unsigned i=0; advanceTimerArmed() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==3);
+    unsigned calls=0;
+    duringPeriodicActions=[&] {
+        assert(++calls==1);
+        assert(output.pendingSteps()==-1 && advanceTimerArmed());
+        Printer::stopPrint();
+        assert(Printer::printJob.stopBraking());
+    };
+    if (pauseWait) {
+        Printer::pause.request(PrintPause::Destination::InPlace);
+        Printer::pause.serviceMotion();
+        assert(!Printer::pause.isPaused());
+    } else {
+        assert(!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume));
+    }
+    duringPeriodicActions=nullptr;
+    assert(calls==1 && Printer::printJob.stopBraking() && !output.blocked());
+    assert(fireAdvanceCompare() && output.pendingSteps()==-1); // reversal
+    assert(fireAdvanceCompare() && !output.pendingSteps());
+    assert(Extruder::current->deliveredSteps==2 && !advanceTimerArmed());
+    Printer::printJob.service(clockMs);
+    assert(output.blocked() && !Printer::printJob.stopBraking());
+    assert(!fireAdvanceCompare());
+}
+
 void advanceCancel() {
     auto& output = Printer::extrusionOutput;
     output.setAdvanceEnabled(true);
@@ -3905,6 +3941,10 @@ int main(int argc, char** argv) {
 
     if (!std::strcmp(argv[1], "direct-stop-positive") || !std::strcmp(argv[1], "direct-stop-negative") || !std::strcmp(argv[1], "direct-stop-terminal")) {
         directStopTail(std::strcmp(argv[1], "direct-stop-negative")!=0, !std::strcmp(argv[1], "direct-stop-terminal"));
+        return 0;
+    }
+    if (!std::strcmp(argv[1], "stop-drain-wait") || !std::strcmp(argv[1], "stop-drain-pause")) {
+        stopDrainWaitHandoff(!std::strcmp(argv[1], "stop-drain-pause"));
         return 0;
     }
     if (!std::strcmp(argv[1], "controlled-stop")) {
