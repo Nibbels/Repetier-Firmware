@@ -58,7 +58,7 @@ def main():
         pressure[pressure.index("static void serviceSenseOffset("):],
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
-        pause.removeprefix('#include "Repetier.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
+        pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
         "namespace Printer {\n"

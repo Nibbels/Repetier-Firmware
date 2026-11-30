@@ -572,8 +572,11 @@ uint32_t StepExecutor::queuedNextBoundary(
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
     const uint32_t ceiling=uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax;
     // Below horizon drop*left < ceiling; both terms <= 31250^2.
-    const uint32_t cap=left>=horizon ? ceiling :
-        RMath::min(ceiling,queuedExitEnergy+drop*left);
+    uint32_t cap=ceiling;
+    if (left<horizon) {
+        const uint32_t reach=queuedExitEnergy+drop*left;
+        if (reach<cap) cap=reach;
+    }
     return PreparedQueuedProfile::boundedReducedEnergy(before,drop,cap,
         uint32_t(targetRate)*targetRate);
 }

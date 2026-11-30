@@ -20,6 +20,10 @@ namespace PrintLine {
     bool directMoveActive(){return active;}
 }
 namespace Printer { bool blockAll=false; }
+namespace StepExecutor {
+    bool moving=false;
+    bool queuedMotionMoving(){return moving;}
+}
 static bool scanActive=false;
 static bool isAnyScanRunning(){return scanActive;}
 struct PrintPause {
@@ -62,7 +66,9 @@ int main(){
         PrintLine::active=false;Printer::blockAll=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
         Printer::blockAll=false;
         scanActive=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
-        scanActive=false;p.serviceMotion();
+        scanActive=false;
+        StepExecutor::moving=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
+        StepExecutor::moving=false;p.serviceMotion();
         assert(p.calls==1&&p.last==i&&!p.servicingMotion_&&p.phase_==P::ReturnRequested);
         p.serviceMotion();assert(p.calls==2&&p.last==4&&!p.servicingMotion_);
         p.serviceMotion();assert(p.calls==2);
