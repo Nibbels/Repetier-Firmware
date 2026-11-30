@@ -7,20 +7,13 @@ This is not a workload admission or release proof. The service curve applies
 only to a continuously armed, eligible busy window, not arbitrary signed debt.
 A mismatched singleton can intentionally remain unarmed outside a drain.
 
-For N invocations fully inside a window, charge at most two partial invocations
-at its edges. Each invocation and carry-in phase can have one no-pending wait.
-A normal compare is visible within D cycles of its TCNT0 sample, including
-one conservative prescaler tick for flag visibility; a direction-only service
-can add R cycles. Charge all H alignments intersecting the window and one
-additional possible pre-window alignment delay. Compare scheduling is safe
-only if the counter sample-to-clear path cannot erase a newly due flag.
-The remaining time, when Compare A is enabled and pending but vector21 is
-not running, must be charged to competing work B (including carry-in,
-instruction/admission delays and all foreground execution while unavailable).
-Thus W <= B + (N+2)*(C+D) + (H+1)*R. A completed eligible service emits
-one E pulse except a direction alignment. No disarm-only invocation is
-permitted in this busy-window premise. Do not equate signed-domain protection,
-positive average idle CPU, or a conditional curve with sustainable admission.
+For P completed pulses, charge P+2 complete cooldown/pulse blocks
+including both boundary fragments. Each block has ceil(interval/254)
+invocations and a full interval plus one timer tick per chunk of wait.
+Each direction alignment contributes its own invocation and 41 timer ticks.
+Charge every alignment including possible carry-in separately. This cover
+requires continuously eligible debt and stable calibration; it is not an
+admission proof. All unavailable wall cycles must be covered independently.
 """
 import argparse
 import hashlib
@@ -34,7 +27,8 @@ PRESCALE = 64
 ENTRY = 10
 GUARD = 2
 DIRECTION_DELAY = 40
-MAX_INTERVAL = 15
+MAX_INTERVAL = 0xffffffff
+CHUNK = 254
 
 
 def ceildiv(n, d):
@@ -55,23 +49,24 @@ def service_lower_bound(window, interval, own_cycles, competing_cycles,
     """
     assert all(type(v) is int for v in (window, interval, own_cycles,
                                       competing_cycles, direction_services))
-    assert window > 0 and 0 <= interval <= MAX_INTERVAL and own_cycles > 0
+    assert window > 0 and 1 <= interval <= MAX_INTERVAL and own_cycles > 0
     assert competing_cycles >= 0 and direction_services >= 0
     assert type(initial_direction_wait) is bool
-    normal = PRESCALE * (max(GUARD, interval) + 1)
-    reverse = PRESCALE * (interval + DIRECTION_DELAY + 1)
-    extra = reverse - normal
-    unavailable = competing_cycles + extra * (direction_services +
-                                               int(initial_direction_wait))
-    n = max(0, ceildiv(window - unavailable, own_cycles + normal) - 2)
+    chunks = ceildiv(interval, CHUNK)
+    normal = PRESCALE * (interval + chunks)
+    block = chunks * own_cycles + normal
+    reverse = PRESCALE * (DIRECTION_DELAY + 1)
+    unavailable = competing_cycles + (own_cycles + reverse) * (
+        direction_services + int(initial_direction_wait))
+    n = max(0, ceildiv(window - unavailable, block) - 2)
     return dict(windowCycles=window, intervalTicks=interval,
                 ownInvocationUpperCycles=own_cycles,
+                chunksPerPulse=chunks, pulseBlockUpperCycles=block,
                 normalWaitUpperCycles=normal, directionWaitUpperCycles=reverse,
                 competingUnavailableUpperCycles=competing_cycles,
                 directionServiceUpper=direction_services,
                 initialDirectionWaitPossible=initial_direction_wait,
-                completeInvocationLower=n,
-                completePulseLower=max(0, n-direction_services),
+                completeInvocationLower=n, completePulseLower=n,
                 conditional=True, releaseProof=False)
 
 
@@ -143,33 +138,18 @@ def response_limited_lower_bound(window, interval, own_cycles, pending_latency,
 
 
 def phase_replay():
-    """Exhaust modulo compare distance and prescaler phase, including init 0.
-
-    For a late handler the actual source uses now+delay; otherwise due+delay.
-    Translational symmetry permits old due=0 for all 256 elapsed values.
-    The minimum time from a TCNT0 read until new compare equality is 65 CPU
-    clocks at two ticks ahead, even at the last prescaler phase. The linked
-    read-to-W1C path must be strictly shorter than that.
-    """
+    """Exhaust fresh modulo compare offsets and every prescaler phase."""
     tested, shortest = 0, None
-    for interval in range(MAX_INTERVAL+1):
-        for direction in (False, True):
-            delay = interval+DIRECTION_DELAY if direction else max(GUARD, interval)
-            latest = interval if direction else delay-GUARD
-            for elapsed in range(256):
-                now = elapsed
-                target = ((0 if elapsed <= latest else now) + delay) & 255
-                ticks = (target-now) & 255
-                assert (DIRECTION_DELAY if direction else GUARD) <= ticks <= delay
-                for phase in range(PRESCALE):
-                    clocks = ticks*PRESCALE-phase
-                    assert 0 < clocks <= delay*PRESCALE
-                    shortest = clocks if shortest is None else min(shortest, clocks)
-                    tested += 1
-        for phase in range(PRESCALE):
-            clocks = max(GUARD, interval)*PRESCALE-phase
-            assert clocks >= (GUARD-1)*PRESCALE+1
-            tested += 1
+    for chunk in range(1, CHUNK+1):
+        for now in range(256):
+            target = (now + chunk + 1) & 255
+            ticks = (target-now) & 255
+            assert ticks == chunk+1
+            for phase in range(PRESCALE):
+                clocks = ticks*PRESCALE-phase
+                assert clocks >= chunk*PRESCALE+1
+                shortest = clocks if shortest is None else min(shortest, clocks)
+                tested += 1
     assert shortest == 65
     return dict(cases=tested, earliestEqualityAfterCounterReadCycles=shortest)
 
@@ -210,9 +190,9 @@ def linked_compare_paths(dump):
              if op == "in" and args(pc)[1] == "0x26"
              and (owner(pc) == "__vector_21" or
                   owner(pc).startswith("ExtrusionOutput::startTimer("))]
-    assert len(reads) == 3, reads
+    assert len(reads) == 4, reads
     simple = {"in":1,"out":1,"mov":1,"sub":1,"ldi":1,"add":1,
-              "cp":1,"cpi":1,"lds":2,"ori":1}
+              "cp":1,"cpi":1,"lds":2,"ori":1,"subi":1}
     def branch_target(pc):
         m = re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2])
         assert m, ins[pc]
@@ -261,15 +241,16 @@ def self_test():
     # Exhaust finite-window arithmetic at the exact upper-cover boundary.
     # This proves the inversion/rounding, not the physical premises.
     tested = 0
-    for interval in (0,1,2,7,15):
+    for interval in (1,2,36,254,255,100000,MAX_INTERVAL):
         for cost in (170,173,199):
             for n in range(20):
                 for h in range(5):
                     for b in (0,500,50000):
                         for initial in (False,True):
-                            d = PRESCALE*(max(GUARD,interval)+1)
-                            r = PRESCALE*(interval+DIRECTION_DELAY+1)-d
-                            w = b+(n+2)*(cost+d)+(h+int(initial))*r
+                            k = ceildiv(interval,CHUNK)
+                            d = k*cost + PRESCALE*(interval+k)
+                            r = cost+PRESCALE*(DIRECTION_DELAY+1)
+                            w = b+(n+2)*d+(h+int(initial))*r
                             for window in (w-1,w,w+1):
                                 lower = service_lower_bound(window,interval,cost,b,h,initial)
                                 assert lower["completeInvocationLower"] == n+(window>w)
@@ -314,11 +295,12 @@ def main():
             hal = z.read(root+"HAL.cpp").decode()
             extruder = z.read(root+"Extruder.cpp").decode()
             for anchor in ("advanceCompareGuard = 2","advanceDirectionDelay = 40",
-                           "EXTRUDER_OCR = (elapsed <= latestElapsed ? due : now) + delay",
-                           "EXTRUDER_OCR = TCNT0 + advanceStepDelay(stepInterval_)",
+                           "EXTRUDER_OCR = TCNT0 + offset;",
+                           "PhysicalEClock::takeOffset(remaining)",
                            "TCCR0B = _BV(CS01) | _BV(CS00)","EXTRUDER_TCCR = 0"):
                 assert anchor in hal,(board,anchor)
-            assert "ratio >= 15.0f" in extruder and "return 15;" in extruder
+            assert "PhysicalEClock::prepareInterval(" in extruder
+            assert "advanceStepDelay(" not in hal and "scheduleAdvanceCompare(" not in hal
             irq = report["boards"][board]["21"]
             assert irq["unresolvedOwnCpuCycles"] == 0 and irq["interruptOpenSites"] == 0
             c = irq["ownCpuBodyCycles"]+ENTRY
@@ -336,7 +318,7 @@ def main():
                 linkedComparePaths=paths,elfSha256=elf,pendingAdmission=admission,
                 responseLimitedExamples10ms=[
                     response_limited_lower_bound(160000,ticks,c,latency,0)
-                    for ticks in range(MAX_INTERVAL+1)],
+                    for ticks in (1,2,15,36,254,255,100000,MAX_INTERVAL)],
                 conditionalCurve=curve, conditionalResponseCurve=response,
                 conditionalCombinedPulseLower=None if curve is None else
                   max(curve["completePulseLower"],response["completePulseLower"]))
