@@ -56,8 +56,11 @@ def quantized_cap(anchor,requested,inverse,maximum,accel,remaining):
     return lo
 
 def linked_caps(img,mod):
-    # Invoke the exact six-argument AVR function using its normal register
-    # ABI. Keep the wide reference independent of the compiled estimate.
+    # The first five arguments occupy r25..r8. The sixth (uint32_t
+    # remaining) is on the caller's stack. #1576 disassembly on all four
+    # boards confirms the callee loads Y+54..57 after 18 saved registers,
+    # 32 frame bytes and the three-byte return address. Model a real caller
+    # rather than inventing additional argument registers.
     name="MotionNumericDomain::limitProfileSpeed(float, float, float, unsigned int, unsigned long, unsigned long)"
     # The internal lambda also contains the function name; require the
     # actual externally callable symbol rather than a substring match.
@@ -91,21 +94,52 @@ def linked_caps(img,mod):
         c.r[4:8]=remaining.to_bytes(4,"little")
         c.sreg=128
         saved=bytes(c.r[2:18])+bytes(c.r[28:30])
-        c.run(pc)
+        # Execute a synthetic ABI caller outside the application image;
+        # every instruction of the callee and its descendants is linked
+        # firmware. The wrapper only pushes the argument and removes it
+        # after CALL, then returns to the interpreter's normal sentinel.
+        stub=0x3ff00
+        instructions={}
+        addr=stub
+        for reg in (7,6,5,4):
+            instructions[addr]=(2,"push",(f"r{reg}",),"ABI argument")
+            addr+=2
+        instructions[addr]=(4,"call",(hex(pc),),"exact linked callee")
+        addr+=4
+        returnPC=addr
+        for reg in (4,5,6,7):
+            instructions[addr]=(2,"pop",(f"r{reg}",),"ABI cleanup")
+            addr+=2
+        instructions[addr]=(2,"ret",(),"ABI caller return")
+        assert not set(instructions)&set(img.code)
+        img.code.update(instructions)
+        try:
+            c.run(stub)
+        finally:
+            for address in instructions:
+                del img.code[address]
         actual=int.from_bytes(c.r[22:26],"little")
         assert actual==expected,(img.board if hasattr(img,"board") else "AVR",cases,actual,expected)
         assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
         assert c.sp==0x21ff and c.flag(7) and not c.edges
         # AVR-GCC may briefly mask around a multi-byte stack-pointer
         # update. Measure those actual windows, not a fictional zero.
+        enter=next(i for i,x in enumerate(c.timeline) if x[1]==pc)
+        leave=next(i for i,x in enumerate(c.timeline) if i>enter and x[1]==returnPC)
+        timeline=c.timeline[enter:leave+1]
+        assert timeline[0][4]==10 and timeline[-1][4]==7
+        # Exclude three bytes of caller sentinel and four argument bytes
+        # from callee stack; retain its own return address. Exclude wrapper
+        # instructions from the reported callee cycle sample.
         start=None;masked=[]
-        for cycle,_,enabled,_,_,_ in c.timeline:
+        for cycle,_,enabled,_,_,_ in timeline:
             if not enabled and start is None:start=cycle
             if enabled and start is not None:
                 masked.append(cycle-start);start=None
         assert start is None
         rows.append(dict(input=[full,anchor,requested,maximum,accel,remaining],
-                         resultBits=actual,cycles=c.cy,stack=0x21ff-c.minsp,
+                         resultBits=actual,cycles=timeline[-1][0]-timeline[0][0],
+                         stack=max(x[4] for x in timeline)-7,
                          maxMaskedCycles=max(masked,default=0),
                          clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
     assert any(x["clipped"] for x in rows)
