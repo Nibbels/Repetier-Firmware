@@ -52,7 +52,7 @@ def load_interpreter(evidence):
             rate=kw["rate"]
             assert 0<rate<=65535
             if rate<512:
-                period=16000000//max(rate,10)
+                period=16000000//max(rate,1)
             else:
                 width=32 if rate<8192 else 4096
                 base=rate//width*width

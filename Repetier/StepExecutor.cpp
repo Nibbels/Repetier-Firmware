@@ -21,9 +21,9 @@
 
 static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
               "StepErrors initialization requires the established axis order");
-// CPUDivU2 clamps the legacy divisor to at least ten. The complete
+// CPUDivU2 has a finite fallback for zero, at one step/s. The complete
 // Q10-scaled period fits the signed Timer1 return/storage contract.
-static_assert((uint64_t(F_CPU) / 10 * DigitCompensation::maximumIntervalScale >> 10) <= INT32_MAX,
+static_assert((uint64_t(F_CPU) * DigitCompensation::maximumIntervalScale >> 10) <= INT32_MAX,
               "scaled legacy period fits timer return type");
 // All nonzero pressure scales are bounded at their sole publisher.
 // The unscaled period is at least minimumStepIntervalTicks. Therefore
@@ -532,7 +532,7 @@ __attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, S
         }
     }
 
-    // Nominal period <=1600000 ticks and <=20 completed slots:
+    // Nominal period <=16000000 ticks and <=20 completed slots:
     // this product fits uint32_t before the single epoch update.
     RampArithmetic::advance(clock.ticks, clock.epochs,
         RampArithmetic::periodProduct(interval, pulses));
@@ -951,11 +951,11 @@ long StepExecutor::performMove(PrintLine* move) {
         if (upperPeriod) {
             uint32_t upperProduct = uint32_t(upperPeriod) * digitFlowScale;
 #if defined(__AVR__)
-            // The product is at most (1600000 >> 16) * 65535,
+            // The product is at most (16000000 >> 16) * 65535,
             // so shifting left by a byte cannot discard any live bit.
             // Byte shift then two right shifts: 12 straight instructions
             // instead of the compiler's six 32-bit shift iterations.
-            static_assert((uint64_t(F_CPU) / 10 >> 16) * UINT16_MAX <= 0xffffff,
+            static_assert((uint64_t(F_CPU) >> 16) * UINT16_MAX <= 0xffffff,
                           "upper Q10 product fits three bytes");
             __asm__ volatile(
                 "mov %D[value],%C[value] \n\t"

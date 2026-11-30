@@ -113,6 +113,8 @@ static void compareLiveClock(const PrintLine& m,const Probe::StepClock& c,const 
 int main(){
     using P=Probe;
     PrintLine m,d;
+    for(uint16_t v=0;v<512;++v)
+        assert(uint32_t(HAL::CPUDivU2(v))==F_CPU/(v?v:1));
     for(uint32_t v=0;v<=65535;++v){
         m.stepProfile.vStart=m.stepProfile.vMax=uint16_t(v); m.stepProfile.vEnd=0;
         auto expected=P::raw(v); unsigned l=lookups,ad=advances;
@@ -123,6 +125,19 @@ int main(){
         assert(P::update(&m,FOR_QUEUE,1)==expected);
         assert(lookups==l+(v==0) && advances==ad+1 && lastAdvance==v);
         assert(P::stepClocks[FOR_QUEUE].steps==1);
+    }
+    // Real low-rate queue and guard periods, not a ten-step/s floor.
+    // Full production Q10 interval bound: 16M * 20 = 320M cycles.
+    for(uint16_t rate=1;rate<10;++rate){
+        PrintLine slow;
+        slow.stepProfile.vStart=slow.stepProfile.vMax=rate;
+        P::activate(&slow);
+        P::stepClocks[FOR_QUEUE].start(rate);
+        Printer::digitCompensation.scale=20480;
+        assert(P::update(&slow,FOR_QUEUE,1)==20UL*(F_CPU/rate));
+        P::guardStart(slow);
+        assert(P::guardedIntervalTicks==F_CPU/rate);
+        Printer::digitCompensation.scale=0;
     }
     m.stepProfile.vStart=990;m.stepProfile.vEnd=990;m.stepProfile.vMax=15238;
     m.stepProfile.accelSteps=45;m.stepProfile.decelSteps=45;m.stepProfile.fAcceleration=228570;
@@ -198,7 +213,7 @@ int main(){
                     ac.ticks=low;ac.epochs=epoch;bc.ticks=(uint64_t(epoch)<<32)|low;
                     for(unsigned i=0;i<4;++i){
                         m1.stepsRemaining-=20;m2.stepsRemaining-=20;
-                        assert(P::nextStepSpeed(m1,ac,20,1600000)==referenceRamp(m2,bc,20,1600000));
+                        assert(P::nextStepSpeed(m1,ac,20,16000000)==referenceRamp(m2,bc,20,16000000));
                         compareLiveClock(m1,ac,bc);++extremes;
                     }
                 }

@@ -16,7 +16,7 @@ import tempfile
 
 def legacy_period(rate):
     if rate < 512:
-        return 16000000 // max(rate, 10)
+        return 16000000 // max(rate, 1)
     width = 32 if rate < 8192 else 4096
     base = rate // width * width
     upper, lower = 16000000 // base, 16000000 // (base + width)
@@ -45,12 +45,11 @@ def main():
     spec.loader.exec_module(el)
     el.FAST_PROFILE = el.COMPACT = True
     mod = el.load_interpreter(a.evidence)
-    rates = (10, 13, 16, 20, 32, 39, 61, 244, 245, 511, 512, 8191, 8192,
+    rates = (1, 2, 3, 5, 9, 10, 13, 16, 20, 32, 39, 61, 244, 245, 511, 512, 8191, 8192,
              12287, 12288, 15238, 16383, 16384, 31250, 65535)
-    # 10239 and 11377 are the two binary32 regulator states at the
-    # -90% saturated target; 65535 tests full type width, not an
-    # asserted reachable controller output.
-    scales = (0, 509, 512, 768, 1024, 1025, 2048, 4295, 8590, 10239, 11377, 65535)
+    # Include the new admitted endpoint 20480. Values below 1024
+    # or above 20480 are deliberate interface-width injections only.
+    scales = (0, 509, 512, 768, 1024, 1025, 2048, 4295, 8590, 10239, 11377, 20480, 65535)
     moves = {"X":(100,0,0,0), "Y":(0,100,0,0), "E":(0,0,0,100)}
     result = {"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:

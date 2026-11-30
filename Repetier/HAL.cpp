@@ -394,7 +394,7 @@ constexpr uint32_t interpolatedPeriod(uint32_t d, uint32_t width) {
             * (d % width)) / width;
 }
 constexpr uint32_t legacyPeriod(uint32_t d) {
-    return d < 512 ? F_CPU / (d < 10 ? 10 : d) :
+    return d < 512 ? F_CPU / (d ? d : 1) :
            interpolatedPeriod(d, d < 8192 ? 32 : 4096);
 }
 
@@ -538,7 +538,9 @@ inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
 }
 } // namespace
 
-// Convert step frequency into exactly the legacy timer interval. The tables
+// Convert step frequency into the prepared timer interval. Positive rates
+// 1..9 use their real reciprocal; zero retains a finite one-step/s legacy
+// ramp fallback, not permission to move during a stop. The tables
 // live in program memory; no SRAM, variable-length division or interpolation.
 int32_t HAL::CPUDivU2(unsigned int divisor) {
     if (divisor >= 16384)
