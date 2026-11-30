@@ -308,7 +308,6 @@ long StepExecutor::performQueueMove() {
             nominalFeedrate_=move->fullSpeed;
             adjustDirections(*move);
             HAL::allowInterrupts();
-            updateAdvanceSteps(*move,0);
             return startQueuedEnergy(*move);
         }
     }
@@ -548,6 +547,9 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     auto& clock=stepClocks[FOR_QUEUE];
     clock.start(0);
     queuedRate=0;
+    // Both first activation and re-arm own a stationary entry. Release
+    // any previous lead before waiting for the first physical slot.
+    updateAdvanceSteps(move,0);
     stepsPerTimerCall=1;
     queuedCadenceScale=UINT16_MAX;
     const uint16_t maximum=RMath::min(uint16_t(31250),move.stepProfile.vMax);
