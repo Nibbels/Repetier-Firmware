@@ -21,6 +21,7 @@
 #include "MotionNumericDomain.h"
 #include "ScanProbe.h"
 #include "MotionPlanner.h"
+#include "StepExecutor.h"
 
 // ================ Sanity checks ================
 #ifdef EXTRUDER_SPEED
