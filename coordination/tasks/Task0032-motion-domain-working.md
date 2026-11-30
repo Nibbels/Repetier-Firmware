@@ -51,3 +51,22 @@ Candidate monotone conservative majorant: for q=0/1 use max(T, 3*250000/(q+1)); 
 ## Open qualification
 
 Exact linked Timer0 wrap-to-ack, final P0, physical E consolidation and lag/thermal priority, profile grouping, finite-window joint service and minimum useful CPU headroom, all four board/mode numeric min/max tables and final exact-image gates remain open. No merge, hardware experiment, compiler upgrade or reserve change.
+
+## Local deterministic pacing diagnostic (2026-11-30)
+
+Independent local C++ reconstruction of the existing planner's binary32 nominal time/axis-cap arithmetic and FastRoot98 upper root, using the exact seeded 20000 geometry generator and host fixture calibration (160/160/1280/280 steps/mm; 200/200/9/25 mm/s caps), reproduces 51 queue positives and 8 direct positives, and the 1.25% maximum absolute rate error. This is diagnostic, not the actual-source/linked qualification. Actual-source measurement has been added in c37c068.
+
+| Positive metric | Queue | Direct (every eighth geometry) |
+|---|---:|---:|
+| Count at depths 0/1 | 37/14 | 8/0 |
+| Largest absolute rate delta | +8 (10759->10767, depth 1) | +1 (3592->3593, depth 0) |
+| Largest relative rate delta | +0.07513148% (1331->1332, depth 0) | +0.07407407% (1350->1351, depth 0) |
+| Largest physical path metric speed delta (mm/s) | +0.05235004 | +0.00696444 |
+| Largest physical X/Y/Z/E axis magnitude delta (mm/s) | .01550802/.05000000/.00195471/.00714286 | .00625000/.00625000/.00073686/.00357143 |
+| Largest ceil(F_CPU/rate) cruise interval reduction (cycles) | 9 | 8 |
+| Largest nominal duration reduction | .03435411% | .01308786% |
+| Largest pre-integer-interval rate increase among positive witnesses | .03415275% | .01313914% |
+
+Every positive integer-rate witness also has a strictly smaller pre-quantization, axis-capped interval in this reconstruction: none are solely integer quantization artifacts. Integer rounding amplifies the small continuous pacing effect. These are nominal cruise limits, not measured physical pulse edges. Acceleration/reachability, actual time and transition safety remain independently qualified, not inferred from these magnitudes.
+
+The conservative monotone majorant (q<2 floor 750000/(q+1) ticks, other depths unchanged) gives zero positive witnesses but changes 926 nominal segment times, with up to 196.45675% additional time. The less conservative clamp to max(T,250000) at q<3 also yields zero positive witnesses in this local sample, changes 872 times, but reduces the short-move refill budget at depths 0/1, by up to 2/3 in the limiting case. No adoption of either solely on the basis of this replay. The observed historical positive quality deviation is much smaller than the potential pacing-policy impact; reserve monotone policy selection for actual refill/service evidence, not merely forcing zero differences in a geometry approximation test.
