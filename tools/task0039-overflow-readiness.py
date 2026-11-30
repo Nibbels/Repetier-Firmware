@@ -6,6 +6,7 @@ Inspect the exact canonical archive. Optional future same-image Task0032
 enable a conditional sufficient arithmetic check. No scheduler changes.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -39,6 +40,116 @@ def direct_writes(dump):
             rows.append(dict(address=hex(int(pc,16)),register=REGS[addr],owner=owner,
                              instruction=op,operand=operand.split(";")[0].strip()))
     return rows
+
+def audit_timer0_source(z,board):
+    """Pin explicit source owners, including aliases and clock-domain controls."""
+    token=re.compile(r"\b(?:TIMSK0|TCCR0A|TCCR0B|TCNT0|TIFR0|EXTRUDER_TIMSK|EXTRUDER_TCCR|PWM_TCCR|PWM_TIMSK|TOIE0|TOV0|GTCCR|PRR0|PRTIM0|CLKPR|PSRSYNC|TSM)\b")
+    expected={
+        "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
+        "ExtrusionOutput.h":{"EXTRUDER_TIMSK":1},
+        "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":3,"TCNT0":2},
+        "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1},
+    }
+    prefix=board+"/build/sketch/"
+    found={}
+    for path in z.namelist():
+        if path.startswith(prefix) and path.endswith((".h",".cpp",".ino")):
+            hits=Counter(token.findall(z.read(path).decode()))
+            if hits:found[path[len(prefix):]]=dict(hits)
+    assert found==expected,(board,found)
+    h=z.read(prefix+"HAL.cpp").decode()
+    for stmt in ("EXTRUDER_TCCR = 0;","TCCR0B = _BV(CS01) | _BV(CS00);",
+                 "PWM_TCCR = 0;","PWM_TIMSK |= (1 << PWM_OCIE);",
+                 "PWM_TIMSK &= ~_BV(PWM_OCIE);","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
+        assert h.count(stmt)==1,(board,stmt)
+    assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
+    assert h.count("TIFR0 = _BV(OCF0A);")==2
+    return found
+
+def audit_direct_values(board,dump):
+    """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
+
+    Startup prefix is independently proved by cold_startup. The accepted
+    runtime writes preserve TOIE0, and W1C clears only OCF0A. startTimer's
+    mask argument is checked at every actual direct call/tail call; caller
+    atomicity and absence of arbitrary indirect alias remain premises.
+    """
+    labels={int(m[1],16):m[2] for m in re.finditer(r"^([0-9a-f]+) <(.*)>:$",dump,re.M)}
+    ins={int(m[1],16):(len(bytes.fromhex(m[2])),m[3],m[4]) for m in re.finditer(
+        r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t([.a-z][a-z0-9.]*)\s*(.*?)$",dump,re.M)}
+    def args(pc):
+        return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
+    def op(pc,name,operands):
+        return pc in ins and ins[pc][1]==name and args(pc)==operands
+    def target(pc):
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2]);assert m
+        return int(m[1],16)
+    main,=[a for a,n in labels.items() if n=="main"]
+    assert ins[main][1]=="cli"
+    # The strict native initializer is the first 0xca linked bytes on
+    # these images. Verify all seven expected direct writes in that span.
+    # Fail closed on layout change rather than treating all main as cold.
+    cold_end=main+0xca
+    rows=direct_writes(dump)
+    cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
+    assert [(r["register"],r["operand"].lower()) for r in cold]==[
+        ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
+        ("TIFR0","r19"),("TCCR0B","r25"),("TIMSK0","r24")],(board,cold)
+    assert op(main+12,"ldi",("r19","0x07"))
+    assert op(main+42,"ldi",("r24","0x01"))
+    assert op(main+48,"ldi",("r25","0x03"))
+    kinds=Counter()
+    for row in rows:
+        pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
+        if row in cold:continue
+        if kind=="TIFR0":
+            assert name=="__vector_21" or name.startswith("ExtrusionOutput::startTimer(")
+            assert op(pc-2,"ldi",(reg,"0x02"))
+            kinds["w1cCompareA"]+=1
+        elif kind=="TCCR0A":
+            assert name=="main" and reg=="r1";kinds["normalMode"]+=1
+        elif kind=="TCCR0B":
+            assert name=="main" and op(pc-2,"ldi",(reg,"0x03"));kinds["sameClock"]+=1
+        elif kind=="TIMSK0":
+            if name.startswith("ExtrusionOutput::startTimer("):
+                assert reg=="r22" and op(pc-2,"ori",("r22","0x02"))
+                kinds["armAdvance"]+=1
+            else:
+                assert op(pc-6,"lds",(reg,"0x006e"))
+                if op(pc-2,"andi",(reg,"0xfd")):
+                    assert name in ("main","__vector_21","Printer::applyAdvanceSettings()")
+                    kinds["disarmAdvance"]+=1
+                elif op(pc-2,"ori",(reg,"0x04")):
+                    assert name=="main";kinds["armPwm"]+=1
+                else:
+                    assert name=="Commands::emergencyStop()" and op(pc-2,"andi",(reg,"0xfb"))
+                    kinds["disarmPwm"]+=1
+        else:raise AssertionError((board,row))
+    assert kinds==Counter(w1cCompareA=2,normalMode=2,sameClock=1,armAdvance=1,
+                          disarmAdvance=4,armPwm=1,disarmPwm=1),(board,kinds)
+    start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
+    sites=[]
+    for pc,(_,opcode,arg) in ins.items():
+        if opcode not in ("call","jmp","rcall","rjmp"):continue
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
+        if not m or int(m[1],16)!=start:continue
+        if op(pc-6,"lds",("r22","0x006e")) and op(pc-2,"sbrs",("r22","1")):
+            pass
+        else:
+            assert op(pc-12,"lds",("r22","0x006e")) and op(pc-8,"sbrc",("r22","1"))
+            assert ins[pc-6][1]=="rjmp" and target(pc-6)==pc+ins[pc][0]
+            assert op(pc-2,"movw",("r24","r28"))
+        sites.append(hex(pc))
+    assert len(sites)==6,(board,sites)
+    # No direct power reduction, prescaler reset/sync or clock scaling.
+    for pc,(_,opcode,_) in ins.items():
+        if opcode not in ("out","sts","sbi","cbi"):continue
+        addr=int(args(pc)[0],0)+(0 if opcode=="sts" else 0x20)
+        assert addr not in (0x43,0x61,0x64),(board,hex(pc),hex(addr))
+    return dict(coldWrites=cold,postStartKinds=dict(kinds),advanceMaskCallsites=sites,
+                directValuePatternsVerified=True,arbitraryIndirectAliasProof=False,
+                atomicCallersRequired=True,pairedColdProofRequired=True)
 
 def optional_bound(ledger, envelope, board):
     # No default zero for missing work. An arithmetic success is explicitly
@@ -107,6 +218,8 @@ def main():
                            sum(counts[k]*pwm["eventSurchargeCycles"][k] for k in counts))
             report["boards"][board]=dict(
                 elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(z.read(board+"/disassembly.txt").decode()),
+                sourceTimer0Owners=audit_timer0_source(z,board),
+                timer0DirectValueAudit=audit_direct_values(board,z.read(board+"/disassembly.txt").decode()),
                 linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
                                  for v,x in irq.items()},
                 foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],
