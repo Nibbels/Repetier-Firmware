@@ -111,7 +111,13 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // The integer step rate must be nonzero before its conversion.
     if (!positive(timeForMove) || uint32_t(limitInterval) > F_CPU) return false;
-    float inverseTimeS = static_cast<float>(F_CPU) / timeForMove;
+    stepProfile.vMax = F_CPU / limitInterval;
+    const bool queued = &move != &PrintLine::direct;
+    // Queue geometry must describe the actual integer primary-rate
+    // ceiling, not the pre-quantization floating request. This gives
+    // both sides of a junction the same physical speed coordinate.
+    float inverseTimeS = queued ? float(stepProfile.vMax) / primarySteps :
+        static_cast<float>(F_CPU) / timeForMove;
     if (move.isXMove()) {
         lookahead.speedX = axisDistanceMM[X_AXIS] * inverseTimeS;
         if (move.isXNegativeMove())
@@ -168,12 +174,14 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // and profile publication, in the former continuous-energy field.
     lookahead.invFullSpeed = 1.0f / move.fullSpeed;
     if (!positive(lookahead.invFullSpeed)) return false;
-    lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = safeSpeed(move, drivingAxis);
-    if (!positive(lookahead.startSpeed)) return false;
+    // Queue tails are genuinely stationary until a published successor
+    // is joined. Retain the established direct/guarded endpoint policy.
+    lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed =
+        queued ? 0.0f : safeSpeed(move, drivingAxis);
+    if (!queued && !positive(lookahead.startSpeed)) return false;
     if (lookahead.startSpeed > feedrate) {
         lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
     }
-    stepProfile.vMax = F_CPU / limitInterval;
 
     if (!move.isXYZMove() || !move.isEPositiveMove()) { // No head move or E move only or sucking filament back
         stepProfile.advanceL = 0;
@@ -219,183 +227,96 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     move.markStepProfileReady();
 }
 
+// A pair of independently stoppable segments is the deliberately
+// conservative first continuous-junction contract. Limit both sides
+// by the common physical path speed and by their own stopping distance.
+// This does not rely on a third unpublished segment or on a nonzero
+// minimum velocity. The executor must reserve the successor before
+// actually using a positive exit.
 inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& next) {
-    auto& from = previous.lookahead;
-    const auto& to = next.lookahead;
-    // The XY limit weights the angle between the two moves by the previous move's length.
-    float factor = 1.0;
-    float lengthFactor = 1.0;
-    if (from.distance < MAX_JERK_DISTANCE)
-        lengthFactor = static_cast<float>(MAX_JERK_DISTANCE * MAX_JERK_DISTANCE) / (from.distance * from.distance);
-    float maxJoinSpeed = RMath::min(next.fullSpeed, previous.fullSpeed);
+    auto& from=previous.lookahead;
+    const auto& to=next.lookahead;
+    float join=RMath::min(previous.fullSpeed,next.fullSpeed);
 
-    const float calculatedJerk = maxJoinSpeed * lengthFactor
-        * (1.0 - (to.speedX * from.speedX + to.speedY * from.speedY + to.speedZ * from.speedZ)
-            / (next.fullSpeed * previous.fullSpeed));
+    // L1 bounds the actual XY velocity-vector change conservatively.
+    // Reserve independent endpoint truncation and reduced-rate transfer
+    // error (up to three axis steps/s on each component).
+    const float xyJump=fabs(to.speedX*to.invFullSpeed-from.speedX*from.invFullSpeed)
+        +fabs(to.speedY*to.invFullSpeed-from.speedY*from.invFullSpeed);
+    const float xyBudget=Printer::xyJerkLimit()
+        -3.0f*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
+    if (xyBudget<=0) join=0;
+    else if (join*xyJump>xyBudget) join=xyBudget/xyJump;
 
-    if (calculatedJerk > Printer::xyJerkLimit()) {
-        factor = Printer::xyJerkLimit() / calculatedJerk;
-        if (factor * maxJoinSpeed * 2.0 < Printer::xyJerkLimit())
-            factor = Printer::xyJerkLimit() / (2.0 * maxJoinSpeed);
+    if ((previous.dir|next.dir)&(16<<Z_AXIS)) {
+        const float jump=fabs(to.speedZ*to.invFullSpeed-from.speedZ*from.invFullSpeed);
+        const float budget=Printer::zJerkLimit()-3.0f*Printer::mmPerStep(Z_AXIS);
+        if (budget<=0) join=0;
+        else if (join*jump>budget) join=budget/jump;
     }
-
-    if ((previous.dir | next.dir) & (16 << Z_AXIS)) {
-        const float zJerk = fabs(to.speedZ - from.speedZ);
-        if (zJerk > Printer::zJerkLimit())
-            factor = RMath::min(factor, Printer::zJerkLimit() / zJerk);
+    if ((previous.dir|next.dir)&(16<<E_AXIS)) {
+        const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
+        const float budget=Extruder::current->maxEJerk-3.0f*Printer::mmPerStep(E_AXIS);
+        if (budget<=0) join=0;
+        else if (join*jump>budget) join=budget/jump;
     }
-
-    const float eJerk = fabs(to.speedE - from.speedE);
-    if (eJerk > Extruder::current->maxEJerk) {
-        factor = RMath::min(factor, Extruder::current->maxEJerk / eJerk);
-    }
-    from.maxJunctionSpeed = maxJoinSpeed * factor;
-}
-
-inline void MotionPlanner::planDeceleration(MoveQueue& queue, uint8_t start, uint8_t first) {
-    PrintLine* next = &queue.slot(start);
-    while(start!=first) {
-        MoveQueue::previousIndex(start);
-        PrintLine& previous=queue.slot(start);
-        previous.block();
-        auto& from=previous.lookahead;
-        auto& to=next->lookahead;
-        // The backward pass limits the entry of this physical segment
-        // using its actual exit rate (not the other segment's speed).
-        const float join=MotionNumericDomain::limitProfileSpeed(
-            to.endSpeed,from.maxJunctionSpeed,to.invFullSpeed,next->stepProfile.vMax,
-            to.accelerationPrim,uint32_t(next->stepsRemaining));
-        const float exit=RMath::max(from.minSpeed,join);
-        const float entry=RMath::max(to.minSpeed,join);
-        if(from.endSpeed!=exit) {
-            from.endSpeed=exit;
-            previous.invalidateStepProfile();
-        }
-        if(to.startSpeed!=entry) {
-            to.startSpeed=entry;
-            next->invalidateStepProfile();
-        }
-        next=&previous;
-    }
-}
-
-inline void MotionPlanner::planAcceleration(MoveQueue& queue, uint8_t first, uint8_t end) {
-    PrintLine* move=&queue.slot(first);
-    while(first!=end) {
-        MoveQueue::nextIndex(first);
-        PrintLine& next=queue.slot(first);
-        auto& from=move->lookahead;
-        auto& to=next.lookahead;
-        // Keep the first entry immutable. The backward pass established
-        // an upper bound on the next entry: never raise it here, even
-        // when this move has a larger independent safe-speed floor.
-        const float exit=MotionNumericDomain::limitProfileSpeed(
-            from.startSpeed,from.endSpeed,from.invFullSpeed,move->stepProfile.vMax,
-            from.accelerationPrim,uint32_t(move->stepsRemaining));
-        const float entry=RMath::min(to.startSpeed,
-            RMath::max(to.minSpeed,RMath::min(exit,from.maxJunctionSpeed)));
-        if(exit!=from.endSpeed) {
-            from.endSpeed=exit;
-            move->invalidateStepProfile();
-            move->fixStartAndEndSpeed();
-            next.setStartSpeedFixed(true);
-        } else if(exit==from.maxJunctionSpeed) {
-            move->setEndSpeedFixed(true);
-            next.setStartSpeedFixed(true);
-        }
-        if(entry!=to.startSpeed) {
-            to.startSpeed=entry;
-            next.invalidateStepProfile();
-        }
-        move=&next;
-    }
+    // Both endpoints of every segment are bounded by that segment's
+    // own full-length rest envelope. A reduced entry or a future
+    // stop-only exit always has a reachable distance corridor.
+    join=MotionNumericDomain::limitProfileSpeed(0.0f,join,from.invFullSpeed,
+        previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining));
+    join=MotionNumericDomain::limitProfileSpeed(0.0f,join,to.invFullSpeed,
+        next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining));
+    from.maxJunctionSpeed=join;
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {
-    constexpr millis_t planningReserveTicks = 45000L;
-    const uint8_t end = queue.writeIndex();
-    PrintLine& newest = queue.writeSlot();
-
-    // The foreground is the sole producer. Timer1 may retire existing slots,
-    // but cannot wrap readIndex back to its snapshot while end is unpublished.
-    // Scan speculatively without masking IRQs; exclude the current front,
-    // whose join flags may be fixed even without a retirement.
-    uint8_t first;
-    for (;;) {
-        uint8_t read;
-        {
-            InterruptProtectedBlock lock;
-            read = queue.readIndex();
-            asm volatile("" ::: "memory");
-        }
-        // The SREG restore is not a general compiler memory barrier.
-        asm volatile("" ::: "memory");
-        // Keep the front and enough following motion available while lookahead runs.
-        uint8_t limit = read;
-        if (limit != end)
-            MoveQueue::nextIndex(limit);
-        millis_t reservedTicks = 0;
-        while (reservedTicks < planningReserveTicks && limit != end) {
-            reservedTicks += queue.slot(limit).timeInTicks;
-            MoveQueue::nextIndex(limit);
-        }
-
-        first = end;
-        while (first != limit && !queue.slot(first).isEndSpeedFixed())
-            MoveQueue::previousIndex(first);
-        if (first != end && queue.slot(first).isEndSpeedFixed())
-            MoveQueue::nextIndex(first);
-
-        // Only a retirement could have made a scanned slot active. Retry
-        // without publishing anything if that happened. At most the existing
-        // queued slots can retire; no new slot is published during this scan.
+    PrintLine& newest=queue.writeSlot();
+    // Only the foreground publishes or modifies slots. Exclude both
+    // current front and its possible reserved successor. With >=3
+    // published slots the previous tail is neither. Block it in the
+    // same short transaction as the occupancy test, before reading or
+    // rewriting any of its multi-byte planner state.
+    PrintLine* previous=nullptr;
+    {
         InterruptProtectedBlock lock;
-        if (queue.readIndex() != read)
-            continue;
-        queue.slot(first).block();
+        if (queue.count()>=3 && !newest.isEndSpeedFixed()) {
+            uint8_t index=queue.writeIndex();
+            MoveQueue::previousIndex(index);
+            PrintLine& tail=queue.slot(index);
+            if (tail.queueTaskId()==QueueTask::None && !tail.isWarmUp()
+                && !tail.isBlocked() && !tail.isEndSpeedFixed() && tail.isStepProfileReady()) {
+                tail.block();
+                previous=&tail;
+            }
+        }
         asm volatile("" ::: "memory");
-        break;
     }
-    asm volatile("" ::: "memory");
-    // Timer1 can continue up to the first move whose profile may be rewritten.
-    PrintLine& firstMove = queue.slot(first);
-
-    if (first == end) {
-        newest.setStartSpeedFixed(true);
+    newest.setStartSpeedFixed(true);
+    if (previous) {
+        // E-only/retract and Advance print/travel ownership changes
+        // remain deliberate stationary barriers, not mismatched floors.
+        if (previous->isEOnlyMove()==newest.isEOnlyMove()
+            && !(previous->isEMove() && newest.isEMove()
+                && previous->isEPositiveMove()!=newest.isEPositiveMove())
+            && !(Printer::extrusionOutput.advanceEnabled()
+                && previous->isEMove()!=newest.isEMove())) {
+            limitJunction(*previous,newest);
+            const float join=previous->lookahead.maxJunctionSpeed;
+            previous->lookahead.endSpeed=join;
+            newest.lookahead.startSpeed=join;
+            previous->invalidateStepProfile();
+            prepareStepProfile(*previous);
+            previous->setEndSpeedFixed(true);
+        }
         prepareStepProfile(newest);
-        newest.unblock();
-        return;
-    }
-
-    uint8_t previousIndex = end;
-    MoveQueue::previousIndex(previousIndex);
-    PrintLine& previous = queue.slot(previousIndex);
-
-    // E-only moves fix the join. With Advance, an extrusion boundary also
-    // keeps the conservative entry and exit so nozzle pressure can change.
-    // See Repetier-Firmware issue 837 for the fast travel to print case.
-    if (previous.isEOnlyMove() != newest.isEOnlyMove()
-        || (Printer::extrusionOutput.advanceEnabled() && previous.isEMove() != newest.isEMove())) {
-        previous.setEndSpeedFixed(true);
-        newest.setStartSpeedFixed(true);
+        // The newest slot is still unpublished. If Timer1 reaches
+        // previous before publish(), its successor reservation must
+        // fail and it must stop. No fictitious positive exit is granted.
+        asm volatile("" ::: "memory");
+        previous->unblock();
+    } else {
         prepareStepProfile(newest);
-        firstMove.unblock();
-        return;
     }
-
-    limitJunction(previous, newest);
-    planDeceleration(queue, end, first);
-    planAcceleration(queue, first, end);
-
-    // Release each recalculated move as soon as its step profile is ready.
-    do {
-        PrintLine& move = queue.slot(first);
-        prepareStepProfile(move);
-        move.unblock();
-        MoveQueue::nextIndex(first);
-        queue.slot(first).block();
-    } while (first != end);
-
-    prepareStepProfile(newest);
     newest.unblock();
 }

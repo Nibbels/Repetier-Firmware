@@ -34,8 +34,6 @@ public:
 private:
     static float safeSpeed(PrintLine& move, int8_t drivingAxis);
     static void limitJunction(PrintLine& previous, const PrintLine& next);
-    static void planDeceleration(MoveQueue& queue, uint8_t start, uint8_t first);
-    static void planAcceleration(MoveQueue& queue, uint8_t first, uint8_t end);
 };
 
 #endif
