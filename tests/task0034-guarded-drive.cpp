@@ -127,7 +127,7 @@ struct {
     bool addBaseStep(bool) { assert(false); return false; }
     void consumeExtraStep(bool) { assert(false); }
 } extrusionCompensation;
-struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } } pause;
+struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } bool allowsQueueAdvance() const { return true; } } pause;
 struct { uint16_t intervalScale() { return 0; } } digitCompensation;
 bool isAxisHomed(uint8_t) { return homed; }
 bool zStepperEnabled() { return driverEnabled; }

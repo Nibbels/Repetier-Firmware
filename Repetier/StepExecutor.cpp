@@ -294,23 +294,21 @@ long StepExecutor::performQueueMove() {
 // but never its already completed Bresenham/position prefix. On resume
 // the candidate re-arms from rest rather than consuming the stale arm.
 // Only Timer1 writes the clock. A direct-owned wait is not cancelled.
+bool StepExecutor::queuedMotionMoving() {
+    // Foreground and Timer1 may query this; only Timer1 publishes the
+    // completed boundary. Never sample a torn 16-bit rate.
+    InterruptProtectedBlock lock;
+    return PrintLine::queue.active() && directionOwner==DirectionOwner::Queued && queuedRate;
+}
+
 bool StepExecutor::suspendQueuedEnergy() {
     const auto* move=PrintLine::queue.active();
-    if (!move || directionOwner!=DirectionOwner::Queued) return false;
+    // A pending pause/direct request cannot discard a moving boundary.
+    // If already stationary, discard only the next unconsumed arm.
+    // This can run before OCIE1A is excluded; do not admit IRQs here.
+    if (!move || directionOwner!=DirectionOwner::Queued || queuedRate) return false;
     auto& clock=stepClocks[FOR_QUEUE];
-    if (!clock.epochs) {
-        clock.epochs=2;
-        // Timer1 can reach this before OCIE1A is excluded. Do not call
-        // updateAdvanceSteps(), which admits interrupts on return.
-        // Release only the completed lead; preserve nominal E debt.
-        if (queuedRate) {
-            queuedRate=0;
-            InterruptProtectedBlock lock;
-            if (Printer::extrusionOutput.advanceEnabled() &&
-                !Printer::extrusionOutput.blocked())
-                Printer::extrusionOutput.setLeadSteps(0);
-        }
-    }
+    if (!clock.epochs) clock.epochs=2;
     return true;
 }
 
@@ -579,6 +577,10 @@ uint32_t StepExecutor::queuedRestPeriod(
     return delay<floor?floor:delay;
 }
 
+static bool queuedBrakeRequested() {
+    return PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
+}
+
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     auto& clock=stepClocks[FOR_QUEUE];
     // Activation admitted these immutable bounds; each successful
@@ -590,11 +592,14 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         const uint16_t maximum=move.stepProfile.vMax;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
     }
-    const uint32_t end=queuedNextBoundary(move,clock.ticks,clock.steps,queuedCadencePeriod);
+    // Consume an already armed slot before applying a new brake request.
+    // Thereafter target zero without changing the existing stop envelope.
+    const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
+    const uint32_t end=queuedNextBoundary(move,clock.ticks,clock.steps,targetRate);
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
     // The target-rate equality avoids a square root on steady cruise.
     const uint16_t nextRoot=end==clock.ticks?clock.peak:
-        end==uint32_t(queuedCadencePeriod)*queuedCadencePeriod?queuedCadencePeriod:
+        end==uint32_t(targetRate)*targetRate?targetRate:
         queuedFloorRoot(end);
     const uint16_t denom=uint16_t(clock.peak+nextRoot);
     const uint32_t delay=denom?PreparedDirectProfile::ceilEnergyPeriod(denom):
@@ -949,6 +954,12 @@ long StepExecutor::performMove(PrintLine* move) {
         updateAdvanceSteps(*move,queuedRate);
         if (finished) {
             finishMove(*move,true);
+            return 1000;
+        }
+        if (!queuedRate && queuedBrakeRequested()) {
+            // The completed boundary is genuinely stationary. No new
+            // rest-triangle slot may be armed before direct/pause owns it.
+            clock.epochs=2;
             return 1000;
         }
         const uint32_t delay=armQueuedEnergy(*move);

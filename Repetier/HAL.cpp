@@ -921,7 +921,12 @@ ISR(TIMER1_COMPA_vect) {
             cmpWait = StepExecutor::needCmpWait();
         }
         if (!cmpWait) {
-            if (PrintLine::directMoveActive()) {
+            if ((PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+                StepExecutor::queuedMotionMoving()) {
+                // Pending direct/pause is not yet a physical owner: finish
+                // the admitted boundary and brake the queue first.
+                delay = StepExecutor::performQueueMove();
+            } else if (PrintLine::directMoveActive()) {
                 StepExecutor::suspendQueuedEnergy();
                 delay = StepExecutor::performDirectMove();
             } else if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance())

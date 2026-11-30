@@ -574,12 +574,17 @@ const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
 bool hasQueuedOvertravel() { return false; }
 
 struct StepExecutor {
+    // The lifecycle fixture has no running Timer1 trajectory. An explicit
+    // injected brake-in-progress keeps foreground pause work out.
+    static bool queueMoving;
+    static bool queuedMotionMoving() { return queueMoving; }
 #include "step-clock-firmware.inc"
     static StepErrors stepErrors[2];
     static speed_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 };
 StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};
+bool StepExecutor::queueMoving=false;
 
 struct UIDisplay {
     int activeButton() const { return lastButtonAction; }

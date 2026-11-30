@@ -129,7 +129,7 @@ void PrintPause::serviceMotion() {
     // owns a foreground wait frame. Do not start a second transition
     // until the first has unwound; periodic thermal service still runs.
     if (servicingMotion_ || !isPaused() || isAnyScanRunning() ||
-        PrintLine::directMoveActive() || Printer::blockAll)
+        PrintLine::directMoveActive() || Printer::blockAll || StepExecutor::queuedMotionMoving())
         return;
     servicingMotion_ = true;
     dispatchPendingMotion();

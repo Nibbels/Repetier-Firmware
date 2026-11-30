@@ -39,6 +39,7 @@ public:
 #endif
     static long performQueueMove();
     static long performDirectMove();
+    static bool queuedMotionMoving();
     static bool suspendQueuedEnergy();
 
 private:

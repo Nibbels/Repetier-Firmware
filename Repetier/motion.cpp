@@ -59,7 +59,12 @@ PrintLine PrintLine::direct;
 PrintLine::ActiveMove PrintLine::activeMove() {
     InterruptProtectedBlock lock;
     if (!Printer::blockAll) {
-        // Use Timer1's priority. Even a direct slot being prepared holds the queue.
+        // A pending direct slot or pause does not own motion until the
+        // queue's completed energy reaches zero.
+        if (StepExecutor::queuedMotionMoving()) {
+            const auto* move=queue.active();
+            return {ActiveMove::Source::Queued,uint8_t(move->dir >> 4)};
+        }
         if (directMoveActive()) {
             if (direct.task >= DIRECT_PREPARED && direct.task != DIRECT_PREPARED_CANCELLED && direct.stepsRemaining > 0)
                 return {ActiveMove::Source::Direct, uint8_t(direct.dir >> 4)};
