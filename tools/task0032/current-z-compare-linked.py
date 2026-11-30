@@ -43,7 +43,7 @@ def boundary(before, left, maximum, acceleration, scale):
 
 
 def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
-          profile="rest",dynamic_scale=False):
+          profile="rest",dynamic_scale=False,static_scale=0):
     remaining=max(delta)
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=1,
         phase="cruise",advance=advance,ratio=ratio,zcor=correction,
@@ -63,13 +63,14 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c.put(clock+8,math.isqrt(entry),2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",math.isqrt(entry),2)
     c.symput("StepExecutor::queuedCadenceScale",65535,2)
-    c.symput("Printer::digitCompensation",0,2,22)
+    c.symput("Printer::digitCompensation",static_scale,2,22)
     c.symput("stepperWait",0,4)
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     # Seed a published active slot, then execute the actual arm. The
     # first compare has no preceding physical edge in this isolated
     # carry-in fixture. Subsequent compares are all actual Timer1 output.
-    armed,period=boundary(entry,remaining,rate,acceleration,0)
+    initial_scale=static_scale if max(range(4),key=lambda i:delta[i])<=1 else 0
+    armed,period=boundary(entry,remaining,rate,acceleration,initial_scale)
     c.setpair(24,move);c.sreg=128
     c.run(img.symbols["StepExecutor::armQueuedEnergy(PrintLine&)"])
     assert int.from_bytes(c.r[22:26],"little")==period
@@ -89,7 +90,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     carry_pending=abs(c.symget("Printer::extrusionOutput",2,0,signed=True))
     primary_axis=max(range(4),key=lambda i:delta[i])
     primary_pin=("X","Y","Z","E0")[primary_axis]
-    armed_scale=0
+    armed_scale=initial_scale
     watched={pc:"queueDelay",img.find("StepExecutor::correctionDeadline()"):"correctionTop"}
     observedCalls=[];returned={}
     previous_boundary=c.boundary
@@ -103,12 +104,15 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
             assert c.return_stack
             observedCalls.append((watched[pc_now],c.return_stack[-1],len(c.return_stack)-1))
     c.boundary=trace_boundary
+    # At the slow boundary test every actual compare, not just the first
+    # and last. With no pending correction, all long chunks are 32768 TOP.
+    max_calls=remaining*(640000000//32769+256)+256 if rate==1 else remaining*256+256
     while done<remaining:
-        assert calls<remaining*256+256,(img.board,name,done,calls)
+        assert calls<max_calls,(img.board,name,done,calls)
         before=el.sl.lt.snapshot(c,move,errors,o)
         old_remaining=before["remaining"]
         nominal_wait=c.symget("stepperWait",4)
-        scale=(0,20480,2048,1024)[(calls//3)%4] if dynamic_scale else 0
+        scale=(0,20480,2048,1024)[(calls//3)%4] if dynamic_scale else static_scale
         c.symput("Printer::digitCompensation",scale,2,22)
         applied=scale if primary_axis<=1 else 0
         rate_before=c.symget("StepExecutor::queuedRate",2)
@@ -251,7 +255,10 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         next_wait=c.symget("stepperWait",4)
         assert top>=requested_top,(img.board,name,top,requested_top,returned)
         assert next_wait==max(0,nominal_top-top),(img.board,name,nominal_top,top,next_wait)
-        successor.append(dict(role=role,completedSlots=completed,rateBefore=rate_before,
+        # Keep all ordinary traces; compress only the long-wait trace.
+        # Every omitted compare still executed and passed all checks above.
+        if rate!=1 or calls<=4 or completed or not next_wait:
+            successor.append(dict(role=role,completedSlots=completed,rateBefore=rate_before,
             nextRate=c.symget("StepExecutor::queuedRate",2),nextBasePeriod=after["base_interval"],
             requestedNominalTop=nominal_top,correctionTop=correction_top,
             requestedFirstTop=requested_top,programmedTop=top,compareClamp=top-requested_top,
@@ -268,7 +275,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     gaps=[b-a for a,b in zip(primary_edges,primary_edges[1:])]
     assert all(g>=p for g,p in zip(gaps,armed_periods[1:])),(img.board,name,"short armed primary gap")
     return dict(name=name,delta=delta,rate=rate,negative=negative,profile=profile,
-        dynamicScale=dynamic_scale,scaleChanges=scale_changes,ratio=ratio,correction=correction,
+        dynamicScale=dynamic_scale,staticScale=static_scale,scaleChanges=scale_changes,ratio=ratio,correction=correction,
         advance=advance,calls=calls,zero_slot_deferrals=deferred,service_only=service_only,
         elapsed_ticks=epoch,max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
         own_cycles=own_cycles,own_fraction=own_cycles/epoch,counts=counts,z_net=z_net,
@@ -324,6 +331,16 @@ def main():
                     ("scale-XYE-CMP-ECMP-Advance",(100,61,0,23),0.25,4,True)):
                 for negative,profile in itertools.product((False,True),("rest","warm")):
                     rows.append(chain(mod,el,img,name,delta,15238,negative,ratio,correction,advance,profile,True))
+            # Full, isolated linked execution at the newly admitted minimum.
+            # Three ordinary slots; two reduced slots yield a complete
+            # 640e6-cycle rising-edge-to-rising-edge wait on every board.
+            for name,delta,scale in (("one-step-per-second",(3,0,0,0),0),
+                                     ("sub-unit-40s",(2,0,0,0),20480)):
+                slow=chain(mod,el,img,name,delta,1,False,0,0,False,static_scale=scale)
+                assert slow["primary_rise_count"]==delta[0]
+                assert slow["primary_min_gap"]>=(640000000 if scale else 16000000)
+                assert slow["service_only"]>=(19000 if scale else 1000)
+                rows.append(slow)
             assert sum(r["scaleChanges"] for r in rows)>0
             assert sum(r["service_only"] for r in rows)>0
             result["boards"][board]=rows
