@@ -8,6 +8,7 @@ import argparse
 import importlib.util
 import itertools
 import json
+import math
 import re
 import tempfile
 from pathlib import Path
@@ -22,7 +23,7 @@ def main():
     a=p.parse_args()
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
-    el.FAST_PROFILE=el.COMPACT=True
+    el.FAST_PROFILE=el.COMPACT=el.QUEUE_ENERGY=True
     mod=el.load_interpreter(a.evidence)
     result={"scope":__doc__,"extended":a.extended,"z_admission":a.z_admission,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
@@ -59,24 +60,31 @@ def main():
                     if delta[3]:
                         modes += [("cruise",False,0.25,4),("cruise",True,0.25,4)]
                 for rate,n,advance,(phase,negative,ratio,zcor) in itertools.product(
-                        rates,range(1,11),(False,True) if delta[3] else (False,),modes):
+                        rates,(1,),(False,True) if delta[3] else (False,),modes):
                     # One already admitted queue pack. No competing Timer0
                     # ISR; in Advance mode E debt is not a physical E pulse.
                     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=n,
                         phase=phase,advance=advance,ratio=ratio,zcor=zcor,negative=negative,remaining=100)
                     assert o==-4 and img.sizes["PrintLine::queue"]==2381
+                    assert "StepExecutor::stepsPerTimerCall" not in img.sizes
+                    # Seed a reachable armed endpoint, not the old time integrator.
+                    accel=228570;drop=2*accel;ceiling=rate**2
+                    armed=min(ceiling if phase=="cruise" else (rate//2)**2,drop*99)
+                    clock=img.addr("StepExecutor::stepClocks")+11
+                    c.put(addr+68,accel,4)
+                    c.put(clock,armed,4);c.put(clock+4,(ceiling+drop-1)//drop,4)
+                    c.put(clock+8,math.isqrt(armed),2);c.put(clock+10,0)
+                    c.symput("StepExecutor::queuedCadenceScale",65535,2)
                     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
                     c.mem[0x6f]=2;c.cy=5;c.timer_live=True;c.sreg=0
                     c.run(17*4)
                     assert c.sp==0x21ff and not c.return_stack
                     done=100-c.get(addr+98+o,4,signed=True)
-                    if a.z_single and primary==2:
-                        assert done==1,(board,name,rate,n,done)
-                        assert c.symget("StepExecutor::stepsPerTimerCall")==1
-                    elif a.z_admission and delta[2]:
-                        assert 1<=done<=n,(board,name,rate,n,done)
-                    else:
-                        assert done==n,(board,name,rate,n,done)
+                    assert done==1,(board,name,rate,n,done)
+                    expected_energy=min(ceiling,armed+drop,drop*98)
+                    assert expected_energy>=max(0,armed-drop)
+                    assert c.get(clock,4)==expected_energy
+                    assert c.get(clock+8,2)==math.isqrt(expected_energy)
                     counts={};min_high={};min_low={};min_gap={};short_gap={}
                     nominal_expected=[]
                     for axis in range(4):
@@ -145,7 +153,7 @@ def main():
                         cycles=c.cy,stack=0x21ff-c.minsp,
                         firstCompletedSlotCycles=first,additionalCompletedSlotCycles=subsequent,groupTailCycles=tail,
                         mask=max((b-a for a,b in windows),default=0),
-                        next_top=c.get(0x88,2),next_pack=c.symget("StepExecutor::stepsPerTimerCall"),
+                        next_top=c.get(0x88,2),next_pack=1,
                         counts=counts,min_high=min_high,min_low=min_low,min_gap=min_gap,
                         primary_short_gaps=short_gap,
                         exclusive_fraction_at_requested_rate=c.cy*rate/(16000000*done),

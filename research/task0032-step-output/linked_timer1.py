@@ -47,6 +47,11 @@ def load_interpreter():
     # a symbol in a fixed-policy image, but retain historical seeding.
     change("    c.symput('StepExecutor::packingInterval_',3300,2)",
            "    if 'StepExecutor::packingInterval_' in img.sizes:c.symput('StepExecutor::packingInterval_',3300,2)")
+    # Current sole-slot images have no mutable group symbol. Never fabricate one.
+    change("    c.symput('StepExecutor::stepsPerTimerCall',n);c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)",
+           "    if 'StepExecutor::stepsPerTimerCall' in img.sizes:c.symput('StepExecutor::stepsPerTimerCall',n)\n"
+           "    else:assert n==1, 'sole-slot image cannot seed a pack'\n"
+           "    c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)")
     module = types.ModuleType("step_output_archived")
     exec(compile(source,"linked_motion.instrumented.py","exec"),module.__dict__)
     parent=module.CPU

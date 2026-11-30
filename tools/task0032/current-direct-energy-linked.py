@@ -90,7 +90,8 @@ def checked_layout(elf):
         if has_cadence:
             sl.LAYOUT["StepProfile"][1]["cadence"]=20
             sl.LAYOUT["PreparedCadence"]=(2,{"physical":0,"groups":1})
-            sl.LAYOUT["CadenceCursor"]=(4,{"small":0,"smallLeft":1,"largeLeft":2,"completed":3})
+            if re.search(r"DW_AT_name\s*:.*\bCadenceCursor\s*$",raw,re.M):
+                sl.LAYOUT["CadenceCursor"]=(4,{"small":0,"smallLeft":1,"largeLeft":2,"completed":3})
         if QUEUE_ENERGY:
             sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
@@ -171,7 +172,7 @@ sl.dwarf_layout=checked_layout
 
 def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     remaining=max(delta);primary="XYZ"[delta.index(remaining)]
-    c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=5,
+    c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
     assert img.sizes["PrintLine::direct"]==(99 if COMPACT else 103) and img.sizes["PrintLine::queue"]==(2381 if COMPACT else 2477)
     assert o==(-4 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
@@ -313,7 +314,7 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     queue=img.addr("PrintLine::queue")+24*99
     c.put(queue,0,2) # inactive but one fully published queue slot
     c.put(addr+68,accel,4)
-    c.put(addr+92,0);c.put(addr+93,1) # reserved distance diagnostic marker
+    assert "StepExecutor::stepsPerTimerCall" not in img.sizes # sole-slot image
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
     c.symput("Printer::digitCompensation",initial_scale,2,22)
@@ -401,7 +402,6 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
         if left and kind not in ("pause",):
             assert c.get(clock,4)==armed and c.get(clock+8,2)==math.isqrt(armed)
             assert c.symget("StepExecutor::stepIntervalTicks",4)==armed_ticks
-            assert c.symget("StepExecutor::stepsPerTimerCall")==1
             assert c.get(clock+10)==0
         for axis,i in (("X",0),("Y",1)):
             assert c.symget("Printer::xyMotion",4,4*i,signed=True)==1000+total[axis]
@@ -453,7 +453,7 @@ def main():
     COMPACT=a.compact
     Z_DIR_OWNER=a.z_dir_owner
     FAST_PROFILE=a.optimized
-    QUEUE_ENERGY='distanceCandidate()' in (a.evidence/'RF1000/build/sketch/PreparedStepCadence.h').read_text()
+    QUEUE_ENERGY='constexpr bool energyQueued = forQueue == FOR_QUEUE;' in (a.evidence/'RF1000/build/sketch/StepExecutor.cpp').read_text()
     mod=load_interpreter(a.evidence)
     result={"scope":__doc__,"boards":{}}
     with tempfile.TemporaryDirectory() as d:
