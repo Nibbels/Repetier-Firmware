@@ -81,24 +81,44 @@ def verify(board, ins, labels, symbols, target, cost):
     # All instructions from CLI to the terminal wait are checked.
     pc=addr["Commands::emergencyStop()"]
     cycles=0
-    _,a,_=take("lds")
-    reg,adr=a.split(", ")
-    # Phase is the first byte of the five-byte PrintJob object. A change
-    # in compiler layout or in the loaded object must not silently pass.
-    assert int(adr,0)==symbol(symbols,"Printer::printJob",5)
-    if ins[pc][1]=="subi":
-        # Task0032 adds the terminal transport phase immediately after
-        # ThermalEmergency. Unsigned (phase - 5) < 2 selects exactly
-        # phases 5 and 6, including byte wraparound for 0..4.
-        take("subi",reg+", 0x05")
-        take("cpi",reg+", 0x02")
-        _,_,arg=take("brcs")
-    else:
-        # Keep the original thermal-only instruction contract for P0.
-        take("cpi",reg+", 0x05")
-        _,_,arg=take("breq")
-    normal_return=target(arg)
-    prefix=[]
+    # Atomic reset admission: save the caller's SREG before CLI, then
+    # examine both volatile fields of the actual six-byte PrintJob.
+    take("push","r28")
+    take("in","r28, 0x3f")
+    prefix=[pc]
+    take("cli")
+    prefix.append(pc)
+    _,_,arg=take("call")
+    guard=target(arg)
+    continuation=pc
+    caller_cycles=cycles
+    job=symbol(symbols,"Printer::printJob",6)
+    # Check every instruction and both branch destinations of the linked
+    # guard. No calls, writes, interrupt changes or r28 clobber are allowed.
+    # It returns 1 for any nonzero motionFault or phase 5/6; otherwise 0.
+    pc=guard
+    cycles=0
+    direct("lds",job,"r25")
+    direct("lds",job+5,"r24")
+    take("cpse","r24, r1")
+    _,_,arg=take("rjmp");fault_return=target(arg)
+    take("subi","r25, 0x05")
+    take("ldi","r24, 0x01")
+    take("cpi","r25, 0x02")
+    _,_,arg=take("brcs");phase_return=target(arg)
+    take("ldi","r24, 0x00")
+    take("ret")
+    assert pc==fault_return
+    take("ldi","r24, 0x01")
+    assert pc==phase_return
+    take("ret")
+    # Summing the entire acyclic guard is conservative for its admitted
+    # path (includes instructions exclusive to its rejected paths).
+    guard_cycles=cycles
+    pc=continuation
+    cycles=caller_cycles+guard_cycles
+    take("cpse","r24, r1")
+    _,_,arg=take("rjmp");normal_return=target(arg)
     prefix.append(pc);take("cli")
     prefix.append(pc);direct("sts",active,"r1")
     cut_call=pc
@@ -119,6 +139,8 @@ def verify(board, ins, labels, symbols, target, cost):
     restart=pc;take("eicall")
     after_restart=pc;_,_,arg=take("rjmp");assert target(arg)==after_restart
     assert pc==normal_return
+    take("out","0x3f, r28")
+    take("pop","r28")
     take("ret")
     return {"leaf":leaf,"cutCall":cut_call,"requiredPrefix":prefix,
             "loop":loop,"restart":restart,"leafCycles":leaf_cycles,
