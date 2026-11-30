@@ -518,14 +518,16 @@ struct PrintLine {
     static int queuedMoveCount() { return linesCount; }
     static bool hasStoppableDirectMove();
     static unsigned plannedMoves;
+    static float plannedFeedrate;
     static bool updatesWobble;
     static bool publishesMove;
     static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
     static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
                                                   uint8_t pathOptimize, float feedrate,
                                                   bool updateWobble=false, uint8_t clearWobbleAxes=0);
-    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float, bool wobble, uint8_t=0) {
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0) {
         ++plannedMoves;
+        plannedFeedrate = feedrate;
         updatesWobble = wobble;
         Printer::moveTarget=draft;
         return publishesMove ? QueueMoveResult::Published : QueueMoveResult::NoMotion;
@@ -566,6 +568,7 @@ int PrintLine::linesCount = 3;
 QueueTask PrintLine::queuedTask = QueueTask::None;
 int PrintLine::stopRequests = 0;
 unsigned PrintLine::plannedMoves = 0;
+float PrintLine::plannedFeedrate = 0;
 bool PrintLine::updatesWobble = false;
 const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
 bool hasQueuedOvertravel() { return false; }
@@ -2123,6 +2126,40 @@ void gcodeTarget() {
     assert(!Printer::queueInternalAxisMove(Y_AXIS, huge, 600));
     assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
     Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
+
+    // Check the actual host admission wrapper, not a copied clamp.
+    // Keep the modal request untouched, so applying M220 later is
+    // reversible. Internal calibrated/guarded movements are exempt.
+    const auto savedTarget=Printer::moveTarget;
+    const float savedFeed=Printer::feedrate;
+    const int savedMultiplier=Printer::feedrateMultiply;
+    Printer::feedrateMultiply=25;
+    GCode slow;
+    slow.X=1;
+    slow.F=60; // effective 0.25 mm/s
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::plannedFeedrate==0.5f);
+    assert(std::abs(Printer::feedrate-0.25f)<0.000001f);
+    slow.F=0; // omitted/nonpositive F retains the modal request
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::plannedFeedrate==0.5f);
+    slow.F=240; // effective 1 mm/s, unchanged
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
+    slow.internalCommand=true;
+    slow.F=60;
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    assert(Printer::queueInternalAxisMove(Y_AXIS, 1, 60));
+    assert(std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    slow.X=0;slow.internalCommand=false;slow.F=1;
+    const unsigned beforeNoMotion=PrintLine::plannedMoves;
+    assert(!Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::plannedMoves==beforeNoMotion);
+    Printer::printJob.finishPrintMotion();
+    Printer::moveTarget=savedTarget;
+    Printer::feedrate=savedFeed;
+    Printer::feedrateMultiply=savedMultiplier;
 }
 
 void queuedTransaction() {
