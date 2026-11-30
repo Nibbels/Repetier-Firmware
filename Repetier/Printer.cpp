@@ -174,15 +174,10 @@ void Printer::switchEverythingOff() {
 } // switchEverythingOff
 
 void Printer::applyAdvanceSettings() {
-    bool active = false;
-    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        if (extruder[i].advanceL != 0) {
-            active = true;
-            break;
-        }
-    }
+    // The physical owner is always ExtrusionOutput. Only the selected
+    // tool's pressure lead determines the advance policy.
     InterruptProtectedBlock lock;
-    extrusionOutput.setAdvanceEnabled(active);
+    extrusionOutput.setAdvanceEnabled(Extruder::current->advanceL != 0);
 }
 
 void Printer::updateWobbleFixOffsets() {
