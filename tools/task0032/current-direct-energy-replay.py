@@ -21,10 +21,10 @@ def main():
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
-    if "legacyPackingIntervalTicks" in (candidate/'StepExecutor.h').read_text():
-        # Keep the archived fixture source intact; the current fixed
-        # production configuration has no mutable packing symbol.
-        old='volatile uint16_t StepExecutor::packingInterval_=5000;\n'
+    # Adapt the archived fixture to current storage. Preserve the old
+    # fixture itself in Git, not a mutable group variable in firmware.
+    for old in ('volatile uint16_t StepExecutor::packingInterval_=5000;\n',
+                'uint8_t StepExecutor::stepsPerTimerCall=1;\n'):
         assert base.count(old)==1
         base=base.replace(old,'')
     # Use the actual storage definitions when the candidate separates
@@ -39,7 +39,6 @@ def main():
         else:
             assert not matches
     for symbol, pattern in (
-            ("queuedCadence", r"^MotionAdmission::CadenceCursor StepExecutor::queuedCadence[^;]*;"),
             ("queuedCadencePeriod", r"^uint16_t StepExecutor::queuedCadencePeriod[^;]*;"),
             ("queuedCadenceScale", r"^uint16_t StepExecutor::queuedCadenceScale[^;]*;")):
         matches=re.findall(pattern,e,re.M)

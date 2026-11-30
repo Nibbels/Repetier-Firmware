@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Exercise actual publication owners and exact legacy pack arithmetic.
-
-The seven-slot fixed fallback bound is a termination/range invariant, not a selection rule,
-CPU capacity or electrical timing certificate.
+"""Exercise current DigitFlow/M221 admission and single-slot source contract.
+Physical pulse/timing qualification uses actual executor and linked replays.
 """
 import argparse
 from pathlib import Path
@@ -14,7 +12,6 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--source',type=Path,required=True)
 a=p.parse_args();source=a.source.resolve()
 e=(source/'StepExecutor.cpp').read_text()
-pack=e[e.index('    // Packing keeps the legacy threshold'):e.index('    // A guarded switch or scan move gets one final settled validation')]
 header=(source/'StepExecutor.h').read_text()
 commands=(source/'Commands.cpp').read_text()
 motion=(source/'GCodeMotion.cpp').read_text()
@@ -22,7 +19,8 @@ panel=(source/'UiSettings.cpp').read_text()
 m221=commands[commands.index('void Commands::changeFlowrateMultiply('):commands.index('} // changeFlowrateMultiply')+1]
 m221_host=motion[motion.index('void setFlowMultiplier('):motion.index('void configureAdvance(')]
 m221_panel=panel[panel.index('    case UI_ACTION_FLOWRATE_MULTIPLY:'):panel.index('    case UI_ACTION_STEPPER_INACTIVE:')]
-assert re.search(r'legacyPackingIntervalTicks\s*=\s*3300\b',header)
+assert 'legacyPackingIntervalTicks' not in header+e
+assert 'const fast8_t max_loops = 1;' in e
 assert 'packingInterval_' not in header+e and 'setPackingInterval' not in header+e
 harness=r'''
 #include <cassert>
@@ -83,13 +81,6 @@ static void checkM221(){
     }
 }
 #undef INCREMENT_MIN_MAX
-uint8_t StepExecutor::stepsPerTimerCall=1;
-struct Probe:StepExecutor {
-    static uint32_t select(uint32_t interval,bool forQueue=true,bool guarded=false,bool zPrimary=false) {
-''' + pack + r'''
-        return interval;
-    }
-};
 int main() {
     checkM221();
     puts("M221 actual-source host and panel integer domain PASS");
@@ -122,25 +113,7 @@ int main() {
             ++goals;
         }
     }
-    // Every integer period in the actual reachable packing interval.
-    // The retired adjustable threshold has no publication path.
-    constexpr unsigned threshold=Probe::legacyPackingIntervalTicks;
-    unsigned long pairs=0;unsigned maxGroup=0;
-    for (unsigned period=512;period<=5000;++period) {
-        unsigned expected=(threshold+period-1)/period;
-        if(!expected)expected=1;
-        assert(Probe::select(period)==period*expected);
-        assert(Probe::stepsPerTimerCall==expected && expected<=7);
-        if (maxGroup<expected)maxGroup=expected;
-        ++pairs;
-    }
-    assert(maxGroup==7);
-    for (uint32_t period:{512U,5000U,65535U,1600000U,32000000U}) {
-        assert(Probe::select(period,true,false,true)==period && Probe::stepsPerTimerCall==1);
-        assert(Probe::select(period,true,true,false)==period && Probe::stepsPerTimerCall==1);
-        assert(Probe::select(period,false,false,false)==period && Probe::stepsPerTimerCall==1);
-    }
-    printf("65536 scale publications, %lu goal cases, %lu fixed fallback pack pairs; maximum group %u PASS\n",goals,pairs,maxGroup);
+    printf("65536 scale publications, %lu goal cases, single-slot source contract PASS\n",goals);
 }
 '''
 with tempfile.TemporaryDirectory() as d:

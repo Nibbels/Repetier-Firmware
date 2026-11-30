@@ -34,7 +34,8 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
     m.task=stoppable?DIRECT_PREPARED_STOPPABLE:DIRECT_PREPARED;
     armed=false;requested=false;visits=0;injectAt=inject;
     StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
-    StepExecutor::stepsPerTimerCall=5;StepExecutor::stepIntervalTicks=1997;
+    StepExecutor::stepIntervalTicks=1997;
+    StepExecutor::queuedCadencePeriod=77;StepExecutor::queuedCadenceScale=2048;
     if(cancelPrepared){
         InterruptProtectedBlock lock;PrintLine::stopDirectMove();
         assert(m.task==DIRECT_PREPARED_CANCELLED && m.stepsRemaining==distance);
@@ -84,12 +85,12 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
         const uint32_t bound=diff/lim.drop+uint32_t(diff%lim.drop!=0)+1;
         assert(after<=bound);maxTail=std::max(maxTail,after);
     }else assert(n==unsigned(distance));
-    // Ordinary direct reference does not overwrite suspended queue cadence.
-    assert(StepExecutor::stepsPerTimerCall==5 && StepExecutor::stepIntervalTicks==1997);
+    // Ordinary direct reference does not overwrite suspended queue state.
+    assert(StepExecutor::stepIntervalTicks==1997);
+    assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);
     ++cases;return visits;
 }
-// The same actual pulse/ledger executor, but the reserved diagnostic
-// marker selects the new distance clock. Independent uint64_t oracle
+// The sole actual queued pulse/ledger executor. Independent uint64_t oracle
 // for the armed boundary; no simulated peripheral timing claim.
 static uint32_t queueExpected(uint32_t before,uint32_t maximum,uint32_t drop,
                              uint32_t left,uint16_t scale) {
@@ -122,7 +123,6 @@ static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mix
     positive[X_AXIS]=positive[Y_AXIS]=true;
     m.lookahead.accelerationPrim=accel;
     m.stepProfile.vMax=maximum;
-    m.stepProfile.cadence={0,1};
     StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
     StepExecutor::queuedPrimarySteps=distance;
     StepExecutor::stepErrors[FOR_QUEUE].start(distance);
@@ -148,7 +148,7 @@ static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mix
         const uint32_t expected=queueExpected(previous,maximum,2*accel,distance-n,scale);
         assert(clock.ticks==expected && clock.peak==uint16_t(sqrt(double(expected))));
         assert(delay==queueExpectedPeriod(previous,expected,maximum,accel,scale));
-        assert(StepExecutor::stepsPerTimerCall==1 && queueOccupied);
+        assert(queueOccupied);
         const uint16_t completedRate=clock.peak;
         scale=n%3==0?20480:n%3==1?2048:0;
         Printer::digitCompensation.scale=scale;

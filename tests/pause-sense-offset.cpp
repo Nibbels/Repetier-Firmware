@@ -3569,7 +3569,9 @@ void shortMovePacing() {
                     const speed_t speed = StepExecutor::nextStepSpeed(move, clock, steps, interval);
                     assert(speed);
                     interval = std::max<uint32_t>(512, F_CPU / speed);
-                    batchSteps = (StepExecutor::legacyPackingIntervalTicks + interval - 1) / interval;
+                    // Historical comparison model only; the live queue is now distance-domain.
+                    constexpr uint32_t historicalPackingTicks = 3300;
+                    batchSteps = (historicalPackingTicks + interval - 1) / interval;
                     const uint32_t packed = interval * batchSteps;
                     duration += move.stepsRemaining ? packed : packed >> 1;
                     if (move.stepsRemaining)
@@ -3615,7 +3617,7 @@ void shortMovePacing() {
                 referenceDistance = distance;
             else
                 assert(distance == referenceDistance);
-            std::printf("Short moves %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
+            std::printf("Historical time-domain short-move model %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
                         "speed jumps %u, empty gaps %u (%.2f ms total, %.2f ms max), "
                         "max batch interval %.2f ms, deferred %u\n",
                         chord, groupSize, distance * F_CPU / now, prefillTicks * 1000.0 / F_CPU,
