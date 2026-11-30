@@ -3437,6 +3437,26 @@ void plannerAccelerationLimits() {
     // Printing uses a separate set of limits, including the active extruder.
     Printer::maxPrintAccelerationStepsPerSquareSecond[E_AXIS] = 5000;
     assert(plan(6400, 0, 3200, 3000000) == 10000);
+
+    // Even a representable requested duration can exceed the signed
+    // nominal tick range after an axis feed limit. Check the actual
+    // planner and the time field consumed by its reserved-window scan.
+    const float saved=Printer::maxFeedrate[X_AXIS];
+    const auto slowAxis = [&](float maximum, bool admitted) {
+        Printer::maxFeedrate[X_AXIS]=maximum;
+        PrintLine m{};
+        m.setAxisSteps(X_AXIS,16000);
+        const float distance[4]={16000*Printer::mmPerStep(X_AXIS),0,0,0};
+        m.setSegmentGeometry(distance);
+        const float feed=m.lookahead.distance; // initially exactly 1 s
+        assert(MotionPlanner::prepareMove(m,distance,feed,queue)==admitted);
+        const uint64_t ticks=uint64_t(distance[0]*(float(F_CPU)/16000)/maximum)*16000;
+        assert(admitted==(ticks<=INT32_MAX));
+        if(admitted)assert(m.timeInTicks==int32_t(ticks));
+    };
+    slowAxis(2.0f,true);
+    slowAxis(0.5f,false);
+    Printer::maxFeedrate[X_AXIS]=saved;
 }
 
 void shortMovePacing() {

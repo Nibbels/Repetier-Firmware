@@ -98,8 +98,15 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
             limitInterval = RMath::max(limitInterval, axisInterval);
         }
     }
-    if (limitInterval != requestedInterval)
-        timeForMove = float(limitInterval) * primarySteps;
+    // The final axis-limited nominal duration is the one reserved in
+    // lookahead. Check the exact integer product before multiplying;
+    // never publish the shorter pre-limit duration or a wrapped result.
+    if (limitInterval != requestedInterval) {
+        const uint32_t interval = uint32_t(limitInterval);
+        if (primarySteps > uint32_t(INT32_MAX) / interval) return false;
+        move.timeInTicks = int32_t(interval * primarySteps);
+        timeForMove = float(move.timeInTicks);
+    }
 
     // The integer step rate must be nonzero before its conversion.
     if (!positive(timeForMove) || uint32_t(limitInterval) > F_CPU) return false;
