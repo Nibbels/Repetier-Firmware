@@ -136,6 +136,86 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
                 initial_cycles=initial_cycles,service_cycles=service_cycles,retry_cycles=retry_cycles)
 
 
+def physical_trial(mod,el,img,negative,advance,interval,late):
+    """Actual T1 publication and serial T0 GPIO execution with wall timestamps.
+
+    The test intentionally suspends further T1 dispatch while draining E.
+    This is an isolated output chronology, not a simultaneous IRQ schedule.
+    No software test-side publication of individual pulses.
+    """
+    c,move,errors,o=fixture(mod,el,img,negative,0,0,False)
+    assert img.sizes[OUTPUT]==17
+    sign=-1 if negative else 1
+    c.put(move+86,0,2) # no pressure lead in this calibrated pulse test
+    c.symput(OUTPUT,int(advance),1,15)
+    c.symput(OUTPUT,interval,4,5)
+    c.symput(OUTPUT,interval,4,9)
+    c.symput(OUTPUT,0,1,13)
+    c.mem[0x6e]=5
+    def run_at(number,epoch):
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.timer0_counter_samples=[];c.cy=5;c.sreg=0
+        c.timer_live=number==17
+        c.timer0_phase=(epoch//64)&255
+        c.timer0_prescaler_phase=epoch%64
+        c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        if number==17:
+            c.mem[0x6f]=2;c.mem[0x36]=0
+        else:
+            assert c.mem[0x6e]&2
+            c.mem[0x35]&=~2
+        c.run(number*4)
+        assert c.sp==0x21ff and not c.return_stack
+        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
+        if not writes:
+            assert not(c.mem[0x6e]&2)
+            return None
+        assert len(writes)==1 and len(c.timer0_counter_samples)==1
+        sample,counter=c.timer0_counter_samples[0]
+        clear=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
+        assert len(clear)==1 and sample<=writes[0][0]<=clear[0]
+        assert clear[0]-sample<65
+        ticks=(writes[0][1]-counter)&255
+        assert 2<=ticks<=255
+        next_due=((epoch+sample)//64+ticks)*64
+        assert epoch+clear[0]<next_due
+        return next_due
+
+    old=el.sl.lt.snapshot(c,move,errors,o)
+    due=run_at(17,0)
+    assert due is not None
+    now=el.sl.lt.snapshot(c,move,errors,o)
+    assert old["remaining"]-now["remaining"]==1
+    assert not any(pin.startswith("E") for pin,state,t in c.edges)
+    assert c.symget(OUTPUT,2,0,signed=True)==2*sign
+    end=c.cy; rises=[];falls=[];services=0;worst=0
+    while due is not None:
+        epoch=max(end,due)+late
+        before=c.symget(OUTPUT,2,0,signed=True)
+        due=run_at(21,epoch)
+        after=c.symget(OUTPUT,2,0,signed=True)
+        ep=[(state,epoch+t) for pin,state,t in c.edges if pin=="E0"]
+        assert not any(pin in ("X","Y","Z","E1") for pin,state,t in c.edges)
+        assert [state for state,t in ep]==([1,0] if before!=after else [])
+        if ep:
+            assert after==before-sign
+            rises.append(ep[0][1]);falls.append(ep[1][1])
+            assert falls[-1]-rises[-1]>=31
+        if c.timer0_counter_samples:
+            sample=c.timer0_counter_samples[0][0]
+            worst=max(worst,max(t-sample for t,a,v in c.timer_writes if a==0x35 and v==2))
+        services+=1;end=epoch+c.cy
+        assert services<=3*((interval+253)//254)+4
+    assert len(rises)==2 and len(falls)==2
+    assert rises[1]-rises[0]>=interval*64
+    assert rises[1]-falls[0]>=31
+    assert end-rises[-1]>=interval*64
+    assert c.symget(OUTPUT,2,0,signed=True)==0
+    return dict(negative=negative,advance=advance,intervalTicks=interval,lateCycles=late,
+        services=services,physicalPulses=len(rises),riseGapCycles=rises[1]-rises[0],
+        minimumHighCycles=min(f-r for r,f in zip(rises,falls)),
+        finalCooldownCycles=end-rises[-1],sampleToClearCycles=worst)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -157,7 +237,9 @@ def main():
             img=mod.Image(archive,board)
             rows=[trial(mod,el,img,*args) for args in itertools.product(
                 (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
-            result["boards"][board]=rows
+            physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
+                (False,True),(False,True),(1,36,254,255,100000),(0,17000))]
+            result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical)
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 
