@@ -22,8 +22,7 @@ constexpr int heatBedScanPlaBedC = 60, heatBedScanPlaNozzleC = 210, heatBedScanA
               heatBedScanAbsNozzleC = 240, heatBedScanProbeNozzleC = 100;
 constexpr millis_t preciseBedScanWarmupSeconds = 600, preciseBedScanCalibrationSeconds = 600;
 #define PSTR(text) text
-#define strcpy_P(destination, source) std::strcpy(destination, source)
-#define strcat_P(destination, source) std::strcat(destination, source)
+#define pgm_read_byte(address) (*(address))
 #define UI_STATUS(text) ((void)(text))
 #define UI_STATUS_UPD(text) ((void)(text))
 #define UI_STATUS_UPD_RAM(text) checkHeatingStatus(text)
@@ -31,17 +30,25 @@ constexpr char UI_TEXT_HEATING[] = "Heating...", UI_TEXT_HEAT_BED_SCAN[] = "Scan
                UI_TEXT_HEAT_BED_SCAN_DONE[] = "Done", UI_TEXT_OK[] = "OK";
 constexpr char ui_text_heat_bed_scan[] = "Scan", ui_text_operation_denied[] = "Busy", ui_text_saving_success[] = "Saved";
 
+unsigned warmupMessages = 0;
 void checkHeatingStatus(const char* text) {
+    ++warmupMessages;
     const auto prefix = std::strlen(UI_TEXT_HEATING);
     assert(std::strncmp(text, UI_TEXT_HEATING, prefix) == 0);
     const char* end = text + std::strlen(text) - 3;
-    assert(end > text + prefix && std::strcmp(end, "[s]") == 0);
+    assert(end == text + prefix + 3 && std::strcmp(end, "[s]") == 0);
     unsigned seconds = 0;
+    bool started = false;
     for (auto p = text + prefix; p < end; ++p) {
+        if (*p == ' ' && !started) continue;
         assert(*p >= '0' && *p <= '9');
+        started = true;
         seconds = seconds * 10 + unsigned(*p - '0');
     }
-    assert(seconds >= 1 && seconds <= 600);
+    assert(started && seconds <= 999);
+    char reference[32];
+    std::snprintf(reference, sizeof(reference), "%s%3u[s]", UI_TEXT_HEATING, seconds);
+    assert(std::strcmp(text, reference) == 0);
 }
 
 char g_nActiveHeatBed = 2;
@@ -77,7 +84,7 @@ uint8_t g_uZMatrixMax[2] = {};
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
 bool matrixPrepared = false, matrixSaved = false, saveFailed = false;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
-         disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, warmupMessages = 0, errors = 0;
+         disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
 ScanAbort aborted = ScanAbort::None;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false;
@@ -223,10 +230,6 @@ int16_t probeDigits() {
         return pressureReads % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
-void addLong(char* text, long value, int) {
-    ++warmupMessages;
-    std::sprintf(text + std::strlen(text), "%ld", value);
-}
 } // namespace
 
 namespace EEPROM { bool settingsReady(){return true;} }
@@ -245,6 +248,12 @@ void recordScan(ScanAbort,ScanKind){}
 
 int main(int argc, char** argv) {
     assert(argc == 2);
+    if (!std::strcmp(argv[1], "countdown")) {
+        for (unsigned seconds = 0; seconds <= 999; ++seconds)
+            showHeatingCountdown(seconds);
+        assert(warmupMessages == 1000);
+        return 0;
+    }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
         heatBedScan.startOrCancel(HeatBedScanMode::Standard);

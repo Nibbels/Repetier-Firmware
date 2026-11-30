@@ -22,6 +22,7 @@
 #include "ZScrewAdjustment.h"
 #include "GCodeCommands.h"
 #include "GCodeInput.h"
+#include "ScanRandom.h"
 
 FSTRINGVALUE(ui_text_heat_bed_zoffset_search_status, UI_TEXT_HEAT_BED_ZOFFSET_SEARCH_STATUS)
 FSTRINGVALUE(ui_text_heat_bed_zoffset_fix_z1, UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1)
@@ -273,18 +274,42 @@ void ZOffsetScan::loadMatrix() {
 }
 
 void ZOffsetScan::positionProbe() {
-    // Prefer measured points inside the padded edges whenever the grid allows it.
-    const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
-    const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
     auto& point = settings_.point;
-    point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
-    point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
-    float xScanPosition = BedMatrix::entry(point.x, 0);
-    float yScanPosition = BedMatrix::entry(0, point.y);
-
-    constexpr long scanPositionJitterMm = 3;
-    xScanPosition += random(-scanPositionJitterMm, scanPositionJitterMm);
-    yScanPosition += random(-scanPositionJitterMm, scanPositionJitterMm);
+    float xScanPosition, yScanPosition;
+    // The automatic seven-point leveling pass and distance-weighted scans
+    // retain their explicit matrix anchors and no longer jitter around them.
+    if (levelingPass_ != LevelingPass::None || settings_.learningGradient != 0.0f) {
+        const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
+        const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
+        point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
+        point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
+        xScanPosition = BedMatrix::entry(point.x, 0);
+        yScanPosition = BedMatrix::entry(0, point.y);
+    } else {
+        const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
+        // A saved matrix has no real-vs-copied edge provenance bit. The
+        // helper excludes both outer headers, even if the current travel
+        // length differs from the saved one; respect current HBS margins.
+        const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
+            BedMatrix::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(X_AXIS), RMath::max(1, heatBedScanXEndMm)),
+            [](uint8_t i) { return BedMatrix::entry(i, 0); });
+        const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
+            BedMatrix::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(Y_AXIS), RMath::max(1, heatBedScanYEndMm)),
+            [](uint8_t i) { return BedMatrix::entry(0, i); });
+        if (!x.valid || !y.valid) {
+            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            abort(false);
+            return;
+        }
+        // Persist neither the chosen neighbor nor its jitter as the user's
+        // anchor. Otherwise successive scans would random-walk across the bed.
+        point.x = x.anchor;
+        point.y = y.anchor;
+        xScanPosition = x.position;
+        yScanPosition = y.position;
+    }
 
     Printer::queueRelativeMMCoordinates(xScanPosition, yScanPosition, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
     phase_ = Phase::ArmPressureRetries;
@@ -502,13 +527,14 @@ void configureZOffsetScan(GCode* pCommand) {
     if (bedMatrixAvailable()) {
         if (!pCommand->hasR()) { // Normaler ZOS, kein Auto-Matrix-Leveling.
             auto settings = zOffsetScan.settings();
+            const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (pCommand->hasX()) {
                 // test and take over the specified value
                 unsigned char nTempUC = (unsigned char)pCommand->X;
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)random((heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
 
                 // Wenn die Startposition nicht 0 ist, wird eine Dummy-Matrix-Linie ergänzt. Mit der sollten wir nicht arbeiten.
                 if (nTempUC < 1 + ((heatBedScanXStartMm == 0) ? 0 : 1))
@@ -527,7 +553,7 @@ void configureZOffsetScan(GCode* pCommand) {
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)random((heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
 
                 if (nTempUC < 1 + ((heatBedScanYStartMm == 0) ? 0 : 1))
                     nTempUC = 1 + ((heatBedScanYStartMm == 0) ? 0 : 1);
