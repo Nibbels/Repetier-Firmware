@@ -40,7 +40,7 @@ public:
         pendingSteps_ = 0;
         leadSteps_ = 0;
         cancelDrain();
-        stopTimer();
+        resetClock();
     }
 
     int16_t pendingSteps() const { return pendingSteps_; }
@@ -94,8 +94,9 @@ public:
         }
     }
 
-    void setStepInterval(uint8_t ticks) { stepInterval_ = ticks; }
-    void resetDirection() { direction_ = 0; }
+    // Cold publication under IRQ exclusion; no float math in the ISR.
+    void setStepInterval(uint32_t ticks);
+    void resetDirection() { direction_ = 0; resetClock(); }
     void serviceTimerCompare();
 
 private:
@@ -106,6 +107,7 @@ private:
     }
     void startTimer(int16_t pending, uint8_t mask);
     static void stopTimer();
+    void resetClock() { stopTimer(); cooldownRemaining_ = stepInterval_; }
     bool canChangeDirection(int16_t pending) const {
         return pending >= 2 || pending <= -2 || draining_;
     }
@@ -113,7 +115,8 @@ private:
     volatile int16_t pendingSteps_ = 0;
     volatile int16_t leadSteps_ = 0;
     volatile uint8_t relaxTicks_ = 0;
-    uint8_t stepInterval_ = 0;
+    uint32_t stepInterval_ = 0;
+    uint32_t cooldownRemaining_ = 0;
     int8_t direction_ = 0;
     volatile bool draining_ = false;
     volatile bool advanceEnabled_ = false;

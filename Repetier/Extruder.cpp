@@ -18,6 +18,7 @@
 // Tool selection, E calibration and heater target interfaces; regulation and sensor conversion are in TemperatureControl.cpp and TemperatureSensors.cpp.
 
 #include "Repetier.h"
+#include "PhysicalEClock.h"
 
 #include "Eeprom.h"
 #include "CaseFan.h"
@@ -101,16 +102,6 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     return true;
 }
 
-// Cold settings calculation, not part of the timer ISR. Bound the ratio
-// before conversion: an interval of zero divides by zero below, while a
-// ratio above 255 is not representable as uint8_t. The existing upper
-// limit is 15 ticks; negative/NaN input cannot define a valid rate.
-static uint8_t boundedExtruderStepInterval(float ratio) {
-    if (!(ratio >= 0.0f) || ratio >= 15.0f)
-        return 15;
-    return ratio < 1.0f ? 1 : uint8_t(ratio);
-}
-
 void Extruder::applyCurrentSettings() {
     Printer::applyToolMotionSettings(Extruder::current->stepsPerMM,
                                     Extruder::current->maxFeedrate, Extruder::current->maxAcceleration);
@@ -124,13 +115,19 @@ void Extruder::applyCurrentSettings() {
     Printer::manualMotion.setSteps(E_AXIS, (unsigned short)lroundf(Printer::stepsPerMm(E_AXIS) * DEFAULT_MANUAL_MM_E));
     Printer::pause.setParkSteps(E_AXIS, long(Printer::stepsPerMm(E_AXIS) * SCRIPT_RETRACT_MM));
 
-    const uint8_t stepInterval = boundedExtruderStepInterval(HAL::maxExtruderTimerFrequency() /
-        (Extruder::current->maxFeedrate * Extruder::current->stepsPerMM));
+    const uint32_t stepInterval = PhysicalEClock::prepareInterval(
+        Extruder::current->maxFeedrate, Extruder::current->stepsPerMM);
     Printer::extrusionOutput.setStepInterval(stepInterval);
-    float fmax = HAL::maxExtruderTimerFrequency() / (float(stepInterval) * Printer::stepsPerMm(E_AXIS));
-    // Limit feedrate to interrupt speed
-    if (fmax < Printer::axisMaxFeedrate(E_AXIS))
-        Printer::setAxisMaxFeedrate(E_AXIS, fmax);
+    if (!stepInterval) {
+        // Unrepresentable physical period is not permission to move faster.
+        Printer::setAxisMaxFeedrate(E_AXIS, 0);
+        Printer::latchMotionFault();
+    } else {
+        const float fmax = HAL::maxExtruderTimerFrequency() /
+            (float(stepInterval) * Printer::stepsPerMm(E_AXIS));
+        if (fmax < Printer::axisMaxFeedrate(E_AXIS))
+            Printer::setAxisMaxFeedrate(E_AXIS, fmax);
+    }
     Extruder::current->tempControl.updateTempControlVars();
 }
 
