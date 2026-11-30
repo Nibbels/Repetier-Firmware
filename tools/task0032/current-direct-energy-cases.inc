@@ -113,7 +113,7 @@ static uint32_t queueExpectedPeriod(uint32_t before,uint32_t after,uint32_t maxi
     return std::max(triangle,uint32_t((num+den-1)/den));
 }
 static unsigned long queueSlots=0,queueRestarts=0;
-static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mixed,bool restart){
+static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mixed,bool restart,bool stable=false){
     reset(X_AXIS,100);armed=false;
     PrintLine m{};
     m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=distance;
@@ -150,7 +150,7 @@ static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mix
         assert(delay==queueExpectedPeriod(previous,expected,maximum,accel,scale));
         assert(queueOccupied);
         const uint16_t completedRate=clock.peak;
-        scale=n%3==0?20480:n%3==1?2048:0;
+        scale=stable?(n<distance/3?0:n<2*distance/3?2048:0):(n%3==0?20480:n%3==1?2048:0);
         Printer::digitCompensation.scale=scale;
         {InterruptProtectedBlock lock;delay=uint32_t(StepExecutor::performMove<FOR_QUEUE>(&m));}
         assert(m.stepsRemaining==distance-n-1 && physical[X_AXIS]==101+n);
@@ -333,6 +333,9 @@ static void queueCandidateReplay(){
         for(int32_t length:{1,2,7,32,63,257})
           for(bool mixed:{false,true})for(bool restart:{false,true})
             queueTrial(max,accel,length,mixed,restart);
+    for(uint16_t rate:{uint16_t(192),uint16_t(1000),uint16_t(5000)})
+        for(bool mixed:{false,true})queueTrial(rate,228570,600,mixed,false,true);
+    printf("Actual exact steady-period reuse: six 600-slot traces with scale change and stop horizon PASS\n");
     for(bool direct:{false,true})for(bool negative:{false,true})
         for(int inject:{1,7,30,70,100,140,159})queueBrakeTrial(direct,inject,negative);
     printf("Actual queued pause/direct braking: 28 requests, exact armed prefix, zero speed and resumed geometry PASS\n");

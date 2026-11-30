@@ -612,6 +612,14 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         queuedCadenceScale=scale;
         const uint16_t maximum=move.stepProfile.vMax;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
+    } else if (queuedCadencePeriod && queuedRate==clock.peak && clock.peak==queuedCadencePeriod
+        && uint32_t(move.stepsRemaining)>clock.steps && !queuedBrakeRequested()
+        && clock.ticks==uint32_t(clock.peak)*clock.peak) {
+        // Both roots of the previous armed slot equal the next target.
+        // Outside the stopping horizon its energy and exact ceil-period
+        // are unchanged. Reuse the published period, not elapsed time.
+        // The invalidated scale on activation/re-arm excludes stale caches.
+        return stepIntervalTicks;
     }
     // Consume an already armed slot before applying a new brake request.
     // Thereafter target zero without changing the existing stop envelope.
@@ -1017,16 +1025,23 @@ long StepExecutor::performMove(PrintLine* move) {
         // Early admission retries return before this publication. No
         // future arm is exposed as completed Advance speed.
         const bool finished=move->isNoMove() || move->stepsRemaining<=0;
-        queuedRate=clock.peak;
-        if (finished) return finishQueuedSegment(*move,directAnchor);
-        updateAdvanceSteps(*move,queuedRate);
-        if (!queuedRate && queuedBrakeRequested()) {
+        const uint16_t completedRate=clock.peak;
+        if (finished) {
+            queuedRate=completedRate;
+            return finishQueuedSegment(*move,directAnchor);
+        }
+        updateAdvanceSteps(*move,completedRate);
+        if (!completedRate && queuedBrakeRequested()) {
+            queuedRate=0;
             // The completed boundary is genuinely stationary. No new
             // rest-triangle slot may be armed before direct/pause owns it.
             clock.epochs=2;
             return 1000;
         }
+        // Retain the previous completed root through arming to prove the
+        // cached interval's two roots. Foreground cannot observe Timer1 mid-vector.
         const uint32_t delay=armQueuedEnergy(*move);
+        queuedRate=completedRate;
         if (!delay) {
             Printer::latchMotionFault();
             return 1000;
