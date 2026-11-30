@@ -191,18 +191,30 @@ def landmarks(graph, ins, labels, name, dump):
     # The two tags describe the actual post-gain phase-specific loads.
     # Keep entry/exit connectivity and every data branch; do not treat
     # these tags as proof that any combination is semantically feasible.
-    for key,pattern,offset in (
-        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12),
-        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16)):
+    # LTO may specialize the sole guarded direct caller to its static
+    # PrintLine/StepClock objects. In that case require the exact absolute
+    # symbol and consecutive byte operands, not an arbitrary LDS/STS.
+    def absolute(pc, op, symbol, offset):
+        if pc not in ins or ins[pc][1]!=op:return False
+        arg=ins[pc][2]
+        suffix="" if not offset else "+0x%x"%offset
+        m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
+        return bool(m and int(m[2],16)==0x800000+int(m[1],16))
+    for key,pattern,offset,absolute_offset in (
+        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,84),
+        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,88)):
         found={pc for pc in annotated(pattern) if pc in reached and
                name(pc).startswith("StepExecutor::nextStepSpeed(") and
-               ins[pc][1]=="ldd" and
-               re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip())}
+               ((ins[pc][1]=="ldd" and
+                 re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip()))
+                or (absolute(pc,"lds","PrintLine::direct",absolute_offset)
+                    and absolute(pc+4,"lds","PrintLine::direct",absolute_offset+1)))}
         assert len(found)==1,(key,found)
         add(key,found)
     first_brake={pc for pc in annotated(r"clock\.ticks = 0;") if pc in reached and
                  name(pc).startswith("StepExecutor::nextStepSpeed(") and
-                 ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1"}
+                 ((ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1")
+                  or all(absolute(pc+4*i,"sts","StepExecutor::stepClocks",i) for i in range(4)))}
     assert len(first_brake)==1,first_brake
     add("brakingStart",first_brake)
 

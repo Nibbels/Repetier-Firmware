@@ -11,6 +11,7 @@ import itertools
 import json
 import math
 import random
+import re
 import struct
 import tempfile
 from pathlib import Path
@@ -64,6 +65,13 @@ def linked_caps(img,mod):
     name="MotionNumericDomain::limitProfileSpeed(float, float, float, unsigned int, unsigned long, unsigned long)"
     # The internal lambda also contains the function name; require the
     # actual externally callable symbol rather than a substring match.
+    clones=[n for n in img.symbols if re.fullmatch(re.escape(name)+r" \[clone \.constprop\.\d+\]",n)]
+    specialized=name not in img.symbols
+    if specialized:
+        assert len(clones)==1,clones
+        name=clones[0]
+    else:
+        assert not clones
     assert img.sizes[name] and img.symbols[name]<0x40000
     pc=img.symbols[name]
     rng=random.Random(3201575)
@@ -84,9 +92,40 @@ def linked_caps(img,mod):
     rows=[]
     for full,anchor,requested,maximum,accel,remaining in cases:
         full,anchor,requested=map(f32,(full,anchor,requested))
+        # The pair planner only calls the zero-anchor specialization.
+        # Nonzero anchors remain covered by the independent host oracle.
+        if specialized:anchor=0.0
         inverse=f32(1.0/full)
         expected=quantized_cap(anchor,requested,inverse,maximum,accel,remaining)
         c=mod.CPU(img)
+        if specialized:
+            # #1600 all four call sites: requested r22..25, inverse
+            # r18..21, maximum r16..17, acceleration r12..15,
+            # remaining r8..11. No stack argument. Check the actual
+            # arithmetic result and all callee-saved registers.
+            for reg,value in ((22,requested),(18,inverse)):
+                c.r[reg:reg+4]=struct.pack("<f",value)
+            c.r[16:18]=maximum.to_bytes(2,"little")
+            c.r[12:16]=accel.to_bytes(4,"little")
+            c.r[8:12]=remaining.to_bytes(4,"little")
+            c.sreg=128
+            saved=bytes(c.r[2:18])+bytes(c.r[28:30])
+            c.run(pc)
+            actual=int.from_bytes(c.r[22:26],"little")
+            assert actual==expected,(img.board,"zero-anchor clone",full,requested,maximum,accel,remaining,actual,expected)
+            assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
+            assert c.sp==0x21ff and c.flag(7) and not c.edges
+            start=None;masked=[]
+            for cycle,_,enabled,_,_,_ in c.timeline:
+                if not enabled and start is None:start=cycle
+                if enabled and start is not None:
+                    masked.append(cycle-start);start=None
+            assert start is None
+            rows.append(dict(input=[full,anchor,requested,maximum,accel,remaining],
+                resultBits=actual,cycles=c.cy,stack=0x21ff-c.minsp,
+                maxMaskedCycles=max(masked,default=0),specializedZeroAnchor=True,
+                clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
+            continue
         for reg,value in ((22,anchor),(18,requested),(14,inverse)):
             c.r[reg:reg+4]=struct.pack("<f",value)
         c.r[12:14]=maximum.to_bytes(2,"little")
