@@ -137,6 +137,61 @@ def response_limited_lower_bound(window, interval, own_cycles, pending_latency,
     return row
 
 
+
+def review_elapsed_arrival_source(z,root):
+    """Pin the reviewed chronology, not unrelated source or image layout.
+
+    The elapsed arrival upper bound requires more than a short W1C path:
+    after every accepted compare there is either a fresh sample/offset/W1C
+    or a disarm, and every rearm uses that same path. A pulse begins a
+    complete calibrated cooldown; all resets restart it. The selected
+    tool pulse writer must return after the physical falling edge.
+    These reviewed source slices are intentionally narrow. Any changed
+    owner behavior requires review of the arrival/supply proof before
+    updating these fingerprints. Linked writer/value/ownership and
+    valid-MMIO premises remain independently required.
+    """
+    spans=(
+        ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
+         "\n#if !defined CASE_LIGHT_PIN","58a2f07bac608f3e9583bfe57e489b80ab2386a7b30036f26ac71d35729e0cde"),
+        ("ExtrusionOutput.h","class ExtrusionOutput {","\n#endif",
+         "e0d0655dc84aaab066d31cdfe486a423c5ef73ded7f6da3f403cb76f983cb3ad"),
+        ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
+         "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
+        ("PhysicalEClock.h","inline uint8_t takeOffset","\n}\n}",
+         "9527a396ef615198483a3ec6c2cf2bf053558f39535232e2e3d7bad66a338960"),
+        ("Extruder.h","    static INLINE void timedStep",
+         "\n    /** \\brief Activates the extruder stepper and sets the direction.",
+         "52da0c52d0282e0b80a28a8a6349bf3629067d1d1426c3b3aeacf4e54966df85"),
+        ("HAL.h","    static INLINE void stepWithCount","\n    }",
+         "17246a2b9c8fe02ae99496ea450c35c0317c59394f9e9aae94facc9fe93d1617"),
+    )
+    digests={}
+    for name,start,end,expected in spans:
+        source=z.read(root+name).decode()
+        i=source.index(start)
+        j=source.index(end,i+len(start))
+        actual=hashlib.sha256(source[i:j].encode()).hexdigest()
+        assert actual==expected,(root,name,start,actual)
+        digests[name+":"+start]=actual
+    # All direct source assignments to these registers/aliases. Startup
+    # is before the first eligible E pulse; runtime W1C touches only OCF0A.
+    writes=[]
+    for name in z.namelist():
+        if not name.startswith(root) or not name.endswith((".h",".cpp",".ino")):
+            continue
+        source=z.read(name).decode()
+        for m in re.finditer(r"\b(?:TIFR0|TCNT0|OCR0A|EXTRUDER_OCR)\s*(?:=|\|=|&=|\^=)(?!=)[^;]*;",source):
+            writes.append((name[len(root):]," ".join(m[0].split())))
+    assert sorted(writes)==sorted([
+        ("FirmwareMain.cpp","TCNT0 = 0;"),
+        ("FirmwareMain.cpp","TIFR0 = _BV(TOV0) | _BV(OCF0A) | _BV(OCF0B);"),
+        ("HAL.cpp","EXTRUDER_OCR = TCNT0 + offset;"),
+        ("HAL.cpp","TIFR0 = _BV(OCF0A);"),
+    ]),(root,writes)
+    return dict(reviewed=True,sourceSpanSha256=digests,directSourceAssignments=writes,
+                linkedOwnershipStillRequired=True,releaseProof=False)
+
 def phase_replay():
     """Exhaust fresh modulo compare offsets and every prescaler phase."""
     tested, shortest = 0, None
@@ -305,6 +360,7 @@ def main():
             assert irq["unresolvedOwnCpuCycles"] == 0 and irq["interruptOpenSites"] == 0
             c = irq["ownCpuBodyCycles"]+ENTRY
             paths = linked_compare_paths(z.read(board+"/disassembly.txt").decode())
+            elapsed_source=review_elapsed_arrival_source(z,root)
             elf = hashlib.sha256(z.read(board+"/build/Repetier.ino.elf")).hexdigest()
             assert a73["boards"][board]["hashes"]["build/Repetier.ino.elf"] == elf
             admission = pending_admission_upper(report["boards"][board],
@@ -316,6 +372,7 @@ def main():
                 a.window_cycles,a.interval,c,latency,a.direction_services)
             result["boards"][board] = dict(ownInvocationUpperCycles=c,
                 linkedComparePaths=paths,elfSha256=elf,pendingAdmission=admission,
+                elapsedArrivalSourceReview=elapsed_source,
                 responseLimitedExamples10ms=[
                     response_limited_lower_bound(160000,ticks,c,latency,0)
                     for ticks in (1,2,15,36,254,255,100000,MAX_INTERVAL)],

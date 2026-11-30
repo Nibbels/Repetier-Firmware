@@ -212,6 +212,7 @@ def main():
             irq=report["boards"][board]["21"]
             assert not irq["unresolvedOwnCpuCycles"] and not irq["interruptOpenSites"]
             assert info["ownInvocationUpperCycles"] == irq["ownCpuBodyCycles"]+ENTRY
+            assert info["elapsedArrivalSourceReview"]["reviewed"] is True
             paths=info["linkedComparePaths"]
             assert len(paths)==4
             assert all(0<p["readThroughClearUpperCycles"]<65 for p in paths)
