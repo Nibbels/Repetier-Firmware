@@ -150,7 +150,7 @@ def checked_layout(elf):
         assert name(lookahead)=="LookaheadData" and size(lookahead)==(44 if COMPACT else 48)
         if COMPACT:
             la={name(c):location(c) for c in lookahead["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
-            assert la=={k:4*i for i,k in enumerate(("speedX","speedY","speedZ","speedE","accelerationDistance2","maxJunctionSpeed","startSpeed","endSpeed","minSpeed","distance","accelerationPrim"))},la
+            assert la=={k:4*i for i,k in enumerate(("speedX","speedY","speedZ","speedE","invFullSpeed","maxJunctionSpeed","startSpeed","endSpeed","minSpeed","distance","accelerationPrim"))},la
         assert name(limits)=="Limits" and size(limits)==limit_size
         actual={name(c):location(c) for c in limits["children"]
                 if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
