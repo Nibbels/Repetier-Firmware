@@ -65,7 +65,7 @@ def main():
                     # ISR; in Advance mode E debt is not a physical E pulse.
                     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=n,
                         phase=phase,advance=advance,ratio=ratio,zcor=zcor,negative=negative,remaining=100)
-                    assert o == -8 and img.sizes["PrintLine::queue"]==2285
+                    assert o == -10 and img.sizes["PrintLine::queue"]==2237
                     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
                     # Seed a reachable armed endpoint, not the old time integrator.
                     accel=228570;drop=2*accel;ceiling=rate**2

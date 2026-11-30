@@ -77,9 +77,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     const fast8_t drivingAxis = move.primaryAxis;
     auto& lookahead = move.lookahead;
     auto& stepProfile = move.stepProfile;
-    // Keep the reserved two-byte layout until final linked fixtures
-    // are migrated. There is no execution dispatch on these bytes.
-    stepProfile.cadence = {0,0};
     const bool queued = &move != &PrintLine::direct;
     if (ordinaryHost && (!queued || move.isAbortAtEndstops())) return false;
     const uint32_t primarySteps = move.stepsRemaining;

@@ -84,9 +84,12 @@ def checked_layout(elf):
         if COMPACT:
             for k in ("dir","delta","fullSpeed",None):
                 fields[k]-=4
-            for k in ("stepProfile","stepsRemaining","task"):
-                fields[k]-=8
-            sl.LAYOUT["PrintLine"]=(95,fields)
+            fields["stepProfile"]-=8
+            for k in ("stepsRemaining","task"):
+                fields[k]-=10
+            sl.LAYOUT["PrintLine"]=(93,fields)
+            sl.LAYOUT["StepProfile"]=(20,dict(sl.LAYOUT["StepProfile"][1]))
+            assert not has_cadence, "retired cadence storage reappeared"
         if re.search(r"DW_AT_name\s*:.*\bepochs\s*$",raw,re.M):
             sl.LAYOUT["StepClock"]=(11,{"ticks":0,"steps":4,"peak":8,"epochs":10})
         if has_cadence:
@@ -98,8 +101,8 @@ def checked_layout(elf):
             sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
             # The multi-segment replay seeds the actual ring layout.
-            sl.LAYOUT["MoveQueue"]=(2285,{"slots_":0,"active_":2280,
-                "readIndex_":2282,"writeIndex_":2283,"count_":2284})
+            sl.LAYOUT["MoveQueue"]=(2237,{"slots_":0,"active_":2232,
+                "readIndex_":2234,"writeIndex_":2235,"count_":2236})
         layout=copy.deepcopy(original_layout(elf))
     finally:
         sl.LAYOUT=saved
@@ -129,7 +132,7 @@ def checked_layout(elf):
     expected={"ceiling":0,"exitEnergy":4,"drop":8,"horizon":12,"valid":16}
     if FAST_PROFILE:expected["plateauTicks"]=17
     limit_size=21 if FAST_PROFILE else 17
-    if has_cadence:
+    if COMPACT or has_cadence:
         profiles=0
         for n in nodes.values():
             if n["tag"]!="DW_TAG_structure_type" or name(n)!="StepProfile" or "byte_size" not in n["attrs"]:continue
@@ -138,7 +141,11 @@ def checked_layout(elf):
             gain=target(members["advanceL"])
             while gain["tag"] in ("DW_TAG_typedef","DW_TAG_const_type","DW_TAG_volatile_type"):
                 gain=target(gain)
-            assert size(gain)==2 and name(target(members["cadence"]))=="PreparedCadence"
+            assert size(gain)==2
+            if COMPACT:
+                assert "cadence" not in members and size(n)==20
+            else:
+                assert name(target(members["cadence"]))=="PreparedCadence"
             profiles+=1
         assert profiles
     matches=0
@@ -146,7 +153,7 @@ def checked_layout(elf):
         if n["tag"]!="DW_TAG_structure_type" or name(n)!="PrintLine" or "byte_size" not in n["attrs"]:continue
         members=[c for c in n["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]]
         if not members:continue
-        assert size(n)==(95 if COMPACT else 103)
+        assert size(n)==(93 if COMPACT else 103)
         anonymous=[c for c in members if not name(c)]
         assert len(anonymous)==1 and location(anonymous[0])==(24 if COMPACT else 28)
         union=target(anonymous[0])
@@ -179,8 +186,8 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     remaining=max(delta);primary="XYZ"[delta.index(remaining)]
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
-    assert img.sizes["PrintLine::direct"]==(95 if COMPACT else 103) and img.sizes["PrintLine::queue"]==(2285 if COMPACT else 2477)
-    assert o==(-8 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
+    assert img.sizes["PrintLine::direct"]==(93 if COMPACT else 103) and img.sizes["PrintLine::queue"]==(2237 if COMPACT else 2477)
+    assert o==(-10 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
     sign=-1 if negative else 1
     c.put(addr+102+o,5)
     if Z_DIR_OWNER and delta[2]:
@@ -193,7 +200,8 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         (40,(ceiling-floor+drop-1)//drop)):c.put(addr+offset-(4 if COMPACT else 0),value,4)
     c.put(addr+44-(4 if COMPACT else 0),1)
     if FAST_PROFILE:c.put(addr+45-(4 if COMPACT else 0),(16000000+rate-1)//rate,4)
-    c.put(addr+88+o,rate,2);c.put(addr+90+o,start,2);c.put(addr+92+o,start,2)
+    profile_o=o+2 if COMPACT else o
+    c.put(addr+88+profile_o,rate,2);c.put(addr+88+profile_o,start,2);c.put(addr+92+profile_o,start,2)
     total={a:0 for a in "XYZ"};epoch=0;last_edge=None;previous_energy=floor
     armed_energy=floor;short_gaps=late_calls=0;worst_short=0
     max_cycles=max_mask=peak_energy=tail=0;request_energy=None;request_pulses=None
@@ -313,10 +321,10 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     length=max(delta)
     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=maximum,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,remaining=length)
-    assert COMPACT and o == -8 and img.sizes["PrintLine::queue"]==2285
+    assert COMPACT and o == -10 and img.sizes["PrintLine::queue"]==2237
     assert img.sizes["StepExecutor::stepClocks"]==22
     clock=img.addr("StepExecutor::stepClocks")+11
-    queue=img.addr("PrintLine::queue")+24*95
+    queue=img.addr("PrintLine::queue")+24*93
     c.put(queue,0,2) # inactive but one fully published queue slot
     c.put(addr+64,accel,4)
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes # sole-slot image
@@ -346,7 +354,7 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
             ticks=max((32000000+peak-1)//peak,(numerator+den-1)//den)
         return end,ticks
     for _ in range(3000):
-        old_left=c.get(addr+90,4,signed=True)
+        old_left=c.get(addr+88,4,signed=True)
         old_active=c.get(queue,2)
         old_wait=c.symget("stepperWait",4)
         old_epochs=c.get(clock+10)
@@ -371,7 +379,7 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
         assert c.sp==0x21ff and not c.return_stack
         max_cycles=max(max_cycles,c.cy);stack=max(stack,0x21ff-c.minsp)
         max_mask=max(max_mask,max((b-a for a,b in sl.lt.windows(c.timeline,c.cy)),default=0))
-        left=c.get(addr+90,4,signed=True)
+        left=c.get(addr+88,4,signed=True)
         rises={axis:[epoch+t for p,s,t in c.edges if p==axis and s] for axis in "XYZ"}
         for axis in "XYZ":
             states=[s for p,s,t in c.edges if p==axis]
@@ -444,15 +452,15 @@ def measure_queue_join(mod,img,mode):
     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=False,ratio=0,zcor=0)
     c,_,a,_,o=mod.setup(img,delta=first,remaining=max(first),**kw)
     d,_,seed,_,_=mod.setup(img,delta=second,remaining=max(second),**kw)
-    assert COMPACT and o == -8 and img.sizes["PrintLine::queue"]==2285
+    assert COMPACT and o == -10 and img.sizes["PrintLine::queue"]==2237
     assert a==img.addr("PrintLine::queue")
-    b=a+95
-    c.mem[b:b+95]=d.mem[seed:seed+95]
+    b=a+93
+    c.mem[b:b+93]=d.mem[seed:seed+93]
     for addr,start,end in ((a,0,nominal_exit),(b,nominal_entry,0)):
         c.put(addr+64,accel,4)
         c.put(addr+82,start,2);c.put(addr+84,end,2)
     if mode=="blocked":c.put(b+1,c.get(b+1)|128)
-    q=a+24*95
+    q=a+24*93
     c.put(q,0,2);c.put(q+2,0)
     count=1 if mode=="starved" else 2
     c.put(q+3,count);c.put(q+4,count)
@@ -485,7 +493,7 @@ def measure_queue_join(mod,img,mode):
         return end,period
     for _ in range(1500):
         active=c.get(q,2);old=active or a
-        left=c.get(old+90,4)
+        left=c.get(old+88,4)
         wait=c.symget("stepperWait",4)
         old_phase=c.get(clock+10)
         if mode=="pause" and not paused and active==a and left==1 and not wait:
@@ -498,7 +506,7 @@ def measure_queue_join(mod,img,mode):
         c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
         c.run(17*4)
         assert c.sp==0x21ff and not c.return_stack
-        now=c.get(q,2);remain=c.get(old+90,4)
+        now=c.get(q,2);remain=c.get(old+88,4)
         rises={axis:[epoch+t for p,v,t in c.edges if p==axis and v] for axis in "XYZ"}
         for axis in "XYZ":
             states=[v for p,v,t in c.edges if p==axis]
@@ -531,7 +539,7 @@ def measure_queue_join(mod,img,mode):
                 assert now==b and c.get(q+2)==1 and c.get(q+4)==1
                 entry=nominal_entry*actual//nominal_exit
                 assert entry>0 and c.symget("StepExecutor::queuedRate",2)==entry
-                assert c.get(b+90,4)==max(second)
+                assert c.get(b+88,4)==max(second)
                 assert c.symget("StepExecutor::queuedPrimarySteps",4)==max(second)
                 armed,ticks=expect(entry**2,max(second),0,braking)
                 joined=True;kind="join"

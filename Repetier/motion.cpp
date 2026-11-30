@@ -344,7 +344,6 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         // Fixed stores instead of the compiler's aggregate-clear loop.
         direct.stepProfile.accelSteps = direct.stepProfile.decelSteps = 0;
         direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
-        direct.stepProfile.cadence = {0,0};
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
         direct.task = DIRECT_PREPARED;

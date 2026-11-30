@@ -23,7 +23,6 @@
 #include <stdint.h>
 #include "QueueTask.h"
 #include "PreparedDirectProfile.h"
-#include "PreparedStepCadence.h"
 
 /** Marks the first step of a new move */
 #define FLAG_WARMUP 1
@@ -137,13 +136,11 @@ private:
         speed_t vMax;
         speed_t vStart;
         speed_t vEnd;
-        // Q16 gain <= 16384, already consumed as uint16_t by Timer1.
-        // Reuse the two former high bytes for immutable scheduling input.
+        // Q16 gain <= 16384, consumed as uint16_t by Timer1.
         uint16_t advanceL;
-        MotionAdmission::PreparedCadence cadence;
     };
 #ifdef __AVR__
-    static_assert(sizeof(StepProfile)==22, "Keep prepared slot layout and SRAM budget");
+    static_assert(sizeof(StepProfile)==20, "Compact active step profile");
 #endif
 
     // Only ordinary direct moves replace planner scratch with immutable

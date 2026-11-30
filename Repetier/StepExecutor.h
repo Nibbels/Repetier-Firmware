@@ -19,7 +19,6 @@
 #define STEP_EXECUTOR_H
 
 #include <stdint.h>
-#include "PreparedStepCadence.h"
 #include "RampArithmetic.h"
 #include "PreparedQueuedProfile.h"
 

@@ -48,7 +48,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=1,
         phase="cruise",advance=advance,ratio=ratio,zcor=correction,
         negative=negative,remaining=remaining)
-    assert o == -8 and img.sizes["PrintLine::queue"]==2285
+    assert o == -10 and img.sizes["PrintLine::queue"]==2237
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
     assert img.sizes["StepExecutor::stepClocks"]==22
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n]==[5]

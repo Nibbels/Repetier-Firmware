@@ -41,11 +41,11 @@ def fixture(mod,el,img,negative,q,lead,reverse):
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,100),
         rate=10000,n=1,phase="cruise",advance=True,ratio=1,zcor=0,
         negative=negative,remaining=100)
-    assert o == -8 and img.sizes["PrintLine::queue"]==2285
+    assert o == -10 and img.sizes["PrintLine::queue"]==2237
     assert img.sizes[OUTPUT]==10
     sign=-1 if negative else 1
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
-    c.put(move+94+o,16384,2)
+    c.put(move+88,16384,2)
     c.symput(OUTPUT,q+lead,2,0);c.symput(OUTPUT,lead,2,2)
     c.symput(OUTPUT,-sign if reverse else sign,1,6)
     c.mem[0x6e]=7
