@@ -3610,12 +3610,37 @@ void fastRootComposition() {
     uint16_t worstOld=0,worstNew=0;
     uint8_t worstDepth=0;
     bool worstDirect=false;
-    const auto rateDelta=[&](uint16_t oldRate,uint16_t newRate,uint8_t depth,bool direct) {
+    struct Positive {
+        unsigned count=0, absDelta=0, periodDrop=0, depthCount[24]={};
+        uint16_t absOld=0,absNew=0,relOld=0,relNew=0;
+        uint8_t absDepth=0,relDepth=0;
+        double rel=0,path=0,axis[4]={},durationDrop=0;
+    } positive[2];
+    const auto rateDelta=[&](uint16_t oldRate,uint16_t newRate,uint8_t depth,bool direct,
+                             uint32_t steps,float exactDistance,const float d[4],
+                             uint32_t oldTime,uint32_t newTime) {
         const double error=std::abs(double(newRate)/oldRate-1);
         if(error>maxRateError) {
             maxRateError=error;worstOld=oldRate;worstNew=newRate;worstDepth=depth;worstDirect=direct;
         }
         if(newRate>oldRate) {
+            auto& p=positive[direct];
+            const unsigned delta=unsigned(newRate)-oldRate;
+            ++p.count;++p.depthCount[depth];
+            if(delta>p.absDelta) {
+                p.absDelta=delta;p.absOld=oldRate;p.absNew=newRate;p.absDepth=depth;
+            }
+            if(error>p.rel) {
+                p.rel=error;p.relOld=oldRate;p.relNew=newRate;p.relDepth=depth;
+            }
+            p.path=std::max(p.path,double(exactDistance)*delta/steps);
+            for(unsigned axis=0;axis<4;++axis)
+                p.axis[axis]=std::max(p.axis[axis],double(d[axis])*delta/steps);
+            const unsigned periodOld=(F_CPU+oldRate-1)/oldRate;
+            const unsigned periodNew=(F_CPU+newRate-1)/newRate;
+            p.periodDrop=std::max(p.periodDrop,periodOld-periodNew);
+            if(oldTime>newTime)
+                p.durationDrop=std::max(p.durationDrop,double(oldTime-newTime)/oldTime);
             if(direct)++directIncreases;
             else {++increases;if(depth>=3)++increasesDepth3;}
         }
@@ -3675,7 +3700,8 @@ void fastRootComposition() {
         }
         ++paired;
         if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
-        rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false);
+        rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false,ref.stepsRemaining,
+                  ref.lookahead.distance,d0,ref.timeInTicks,alt.timeInTicks);
         maxFullSpeedError=std::max(maxFullSpeedError,std::abs(double(alt.fullSpeed)/ref.fullSpeed-1));
         maxTimeError=std::max(maxTimeError,std::abs(double(alt.timeInTicks)/ref.timeInTicks-1));
         // Real two-slot lookahead, in both metric variants.
@@ -3728,12 +3754,14 @@ void fastRootComposition() {
             geometry(m,s[0],d0,false);
             const bool a=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
             const auto v=m.stepProfile.vMax;
+            const auto distance=m.lookahead.distance;
+            const auto ticks=m.timeInTicks;
             const auto acceleration=m.lookahead.accelerationPrim;
             geometry(m,s[0],d0,true);
             const bool b=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
             if(a&&b) {
                 assert(acceleration==m.lookahead.accelerationPrim);
-                rateDelta(v,m.stepProfile.vMax,depth,true);
+                rateDelta(v,m.stepProfile.vMax,depth,true,m.stepsRemaining,distance,d0,ticks,m.timeInTicks);
                 ++directChecked;
             }
         }
@@ -3747,6 +3775,17 @@ void fastRootComposition() {
     // The historical low-depth pacing term has negative slope at depth
     // 0/1. This raw upper-root experiment must report increases rather
     // than falsely equating a larger metric with a slower admitted rate.
+    for(unsigned mode=0;mode<2;++mode) {
+        const auto& p=positive[mode];
+        assert(p.count==(mode?directIncreases:increases));
+        std::printf("FastRoot98 positive %s: count=%u abs=%u (%u->%u depth=%u) rel=%.9g (%u->%u depth=%u) path=%.9g mm/s axes=%.9g,%.9g,%.9g,%.9g mm/s ceil-cruise-period-drop=%u ticks nominal-duration-drop=%.9g\n",
+                    mode?"direct":"queue",p.count,p.absDelta,unsigned(p.absOld),unsigned(p.absNew),unsigned(p.absDepth),
+                    p.rel,unsigned(p.relOld),unsigned(p.relNew),unsigned(p.relDepth),p.path,
+                    p.axis[0],p.axis[1],p.axis[2],p.axis[3],p.periodDrop,p.durationDrop);
+        std::printf("FastRoot98 positive depth histogram %s:",mode?"direct":"queue");
+        for(unsigned n:p.depthCount)std::printf(" %u",n);
+        std::printf("\n");
+    }
     assert(increasesDepth3==0);
     // Continuous curved sequences. Hold actual mutable tail behind the
     // reserved prefix and retire only already published slots. Independent
