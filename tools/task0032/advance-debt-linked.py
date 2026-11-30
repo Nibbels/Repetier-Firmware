@@ -37,8 +37,8 @@ def vector(c,number):
     assert 0<=lead<=16383
     return c.cy
 
-def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1):
-    c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,100),
+def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps=100):
+    c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,e_steps),
         rate=rate,n=1,phase="cruise",advance=True,ratio=ratio,zcor=0,
         negative=negative,remaining=100,tool=tool)
     assert o == -10 and img.sizes["PrintLine::queue"]==2237
@@ -235,7 +235,7 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         finalCooldownCycles=end-rises[-1],sampleToClearCycles=worst,
         directionSetupCycles=rises[0]-dir_at)
 
-def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
+def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100):
     """Two compare sources, actual linked code, nonnested dispatch.
 
     Both sources retain their absolute release times; T1 reads its
@@ -244,7 +244,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
     Neither nesting nor a complete competing-IRQ workload is claimed.
     """
     from collections import deque
-    c,move,errors,o=fixture(mod,el,img,negative,0,0,False,rate=rate,ratio=ratio)
+    c,move,errors,o=fixture(mod,el,img,negative,0,0,False,rate=rate,ratio=ratio,e_steps=e_steps)
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
     c.put(move+86,0,2) # compensated target is base+ECMP, no pressure lead
@@ -257,7 +257,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
     pin_level=int(not negative)
     c.mem[0x22]=(c.mem[0x22]&~64)|((1-pin_level)<<6)
     now=0;t1_due=0;e_due=None
-    completed=delivered=0;max_debt=0;retries=0;services=0;retirement_waits=0
+    completed=delivered=base_requested=0;max_debt=0;retries=0;services=0;retirement_waits=0;overlap=0
     t1_calls=0;e_calls=0;max_lag=0
     own1=own0=0
     x_edges=[];e_edges=[];pending_since=deque();last_fall=None
@@ -351,13 +351,18 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
             assert count in (0,1)
             if count:
                 assert before_count
-                assert advance or before_pending==0
+                next_base=((completed+1)*e_steps+99)//100
+                new_base=next_base-base_requested
+                assert new_base in (0,1)
+                if new_base:assert advance or before_pending==0
+                elif before_pending and not advance:overlap+=1
+                base_requested=next_base
                 xe=[entry+t for name,state,t in c.edges if name=="X" and state]
                 assert len(xe)==1
                 x_edges+=xe
                 completed+=1
-                for _ in range(1+ratio):pending_since.append(xe[0])
-                assert after_pending-before_pending==sign*(1+ratio)
+                for _ in range(new_base*(1+ratio)):pending_since.append(xe[0])
+                assert after_pending-before_pending==sign*new_base*(1+ratio)
             elif before_count and before_pending and not advance:
                 retries+=int(before_remaining>0)
                 retirement_waits+=int(before_remaining==0)
@@ -380,16 +385,17 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late):
                 assert fall-rise>=31
                 max_lag=max(max_lag,rise-pending_since.popleft())
                 e_edges.append(rise);last_fall=fall;delivered+=1
-        assert after_pending==sign*(completed*(1+ratio)-delivered)
+        assert after_pending==sign*(base_requested*(1+ratio)-delivered)
         assert len(pending_since)==abs(after_pending)
         if not advance:assert len(pending_since)<=2
         max_debt=max(max_debt,len(pending_since))
-    assert completed==100 and delivered==100*(1+ratio) and not pending_since
+    assert completed==100 and base_requested==e_steps and delivered==e_steps*(1+ratio) and not pending_since
     assert e_due is None and not c.get(queue_count)
     assert now-e_edges[-1]>=36*64
     gaps=[b-a for a,b in zip(x_edges,x_edges[1:])]
     return dict(negative=negative,advance=advance,nominalPrimaryRate=rate,
-        ecmpRatio=ratio,lateCycles=late,completedSlots=completed,physicalEPulses=delivered,
+        ecmpRatio=ratio,lateCycles=late,nominalESteps=e_steps,completedSlots=completed,physicalEPulses=delivered,
+        overlapXYZSlots=overlap,
         maxPending=max_debt,maxPublicationToPhysicalCycles=max_lag,
         nominalDebtRetries=retries,retirementWaits=retirement_waits,
         minimumXGapCycles=min(gaps),maximumXGapCycles=max(gaps),
@@ -425,7 +431,8 @@ def main():
                 for negative in (False,True)
                 for case in ((False,1000,1,0),(False,5000,0,0),
                              (False,10000,1,0),(False,5000,1,17000),
-                             (True,10000,1,0),(True,10000,1,17000))]
+                             (True,10000,1,0),(True,10000,1,17000),
+                             (False,5000,1,0,23),(False,5000,1,17000,23))]
             result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
                 jointSerialCases=joint)
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
