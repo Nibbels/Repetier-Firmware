@@ -315,7 +315,9 @@ bool HAL::takeTemperatureTick() { return takeTick(temperatureTick); }
 bool HAL::temperatureTickPending() { return temperatureTick; }
 bool HAL::watchdogEnabled() { return watchdogActive; }
 
-uint16_t HAL::integerSqrt(int32_t a) {
+// Retain the single shared machine-code owner: the loop-bound audit checks
+// this exact body and all call sites, rather than recognizing arbitrary LTO copies.
+__attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
     // Fast and short 32 bits AVR sqrt routine, avr-gcc ABI compliant
