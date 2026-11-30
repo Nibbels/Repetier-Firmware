@@ -212,7 +212,6 @@ public:
     float maxFeedrate;              ///< Maximum feedrate in mm/s.
     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
     float maxEJerk;                 ///< Maximum start feedrate in mm/s.
-    volatile int8_t stepperDirection;
 
     float advanceL;
 
@@ -221,56 +220,7 @@ public:
     uint8_t coolerPWM;   ///< current PWM setting
 
 
-    /** \brief Sends the high-signal to the stepper for next extruder step.
-    Call this function only, if interrupts are disabled.
-    */
-    static INLINE void step() {
-#if NUM_EXTRUDER == 1
-        WRITE(EXT0_STEP_PIN, HIGH);
-#else
-        switch (Extruder::current->id) {
-        case 0: {
-            WRITE(EXT0_STEP_PIN, HIGH);
-
-            break;
-        }
-
-#if defined(EXT1_STEP_PIN) && NUM_EXTRUDER > 1
-        case 1: {
-            WRITE(EXT1_STEP_PIN, HIGH);
-            break;
-        }
-#endif // defined(EXT1_STEP_PIN) && NUM_EXTRUDER>1
-        }
-#endif
-    } // step
-
-    /** \brief Sets stepper signal to low for current extruder.
-    Call this function only, if interrupts are disabled.
-    */
-    static INLINE void unstep() {
-#if NUM_EXTRUDER == 1
-        WRITE(EXT0_STEP_PIN, LOW);
-#else
-        switch (Extruder::current->id) {
-        case 0: {
-            WRITE(EXT0_STEP_PIN, LOW);
-
-            break;
-        }
-
-#if defined(EXT1_STEP_PIN) && NUM_EXTRUDER > 1
-        case 1: {
-            WRITE(EXT1_STEP_PIN, LOW);
-            break;
-        }
-#endif // defined(EXT1_STEP_PIN) && NUM_EXTRUDER>1
-        }
-#endif // NUM_EXTRUDER==1
-
-    } // unstep
-
-    // Select the tool before either edge of the timed Pressure Advance pulse.
+    // Select the tool before either edge of the sole timed physical E pulse.
     static INLINE void timedStep(volatile int16_t& pending, int16_t remaining) {
 #if NUM_EXTRUDER == 1
         STEP_WITH_COUNT(EXT0_STEP_PIN, pending, remaining);
@@ -294,17 +244,9 @@ public:
     /** \brief Activates the extruder stepper and sets the direction. */
     static inline void setDirection(uint8_t dir) {
 #if NUM_EXTRUDER == 1
-        if (dir) {
-            if (Extruder::current->stepperDirection != 1) {
-                WRITE(EXT0_DIR_PIN, !EXT0_INVERSE);
-                Extruder::current->stepperDirection = 1;
-            }
-        } else {
-            if (Extruder::current->stepperDirection != -1) {
-                WRITE(EXT0_DIR_PIN, EXT0_INVERSE);
-                Extruder::current->stepperDirection = -1;
-            }
-        }
+        // ExtrusionOutput::direction_ is the sole direction cache.
+        // On owner reset/alignment always publish the actual pin level.
+        WRITE(EXT0_DIR_PIN, dir ? !EXT0_INVERSE : EXT0_INVERSE);
 #else
         switch (Extruder::current->id) {
         case 0: {
