@@ -113,6 +113,14 @@ int main(){
         assert(sequence==3 && irq==enabled && heatersOff && motorsEnabled && !targetsCleared);
         assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
         assert(Printer::printJob.emergencyLocked() && !Printer::printJob.transportEmergency());
+        // Old foreground frames may still attempt ordinary phase changes.
+        // They cannot clear the independent terminal latch.
+        Printer::printJob.finishPrintMotion();
+        Printer::printJob.finishFilamentService();
+        Printer::printJob.admitPrintMotion();
+        assert(!Printer::printJob.beginFilamentService());
+        assert(!Printer::printJob.beginStop(2));
+        assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
         Printer::latchMotionFault();
         Printer::stopForTransportFault();
         assert(sequence==3 && revokes==1);

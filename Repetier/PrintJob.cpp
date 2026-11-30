@@ -4,6 +4,7 @@
 PrintJob Printer::printJob;
 
 void PrintJob::service(uint32_t now) {
+    if(motionFault_)return;
     switch (phase_) {
     case Phase::Braking:
         GCodeInput::readFromSerial();
@@ -33,8 +34,6 @@ void PrintJob::service(uint32_t now) {
         // start a new output script; older wait/plan frames must unwind.
         return;
 
-    case Phase::MotionEmergencyPending:
-    case Phase::MotionEmergency:
     case Phase::TransportEmergency:
     case Phase::ThermalEmergency:
         return; // Never drain into outputObject or release the safety lock.
