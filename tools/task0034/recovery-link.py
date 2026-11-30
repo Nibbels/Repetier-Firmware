@@ -257,6 +257,19 @@ def proven_parser_tables(instructions):
         assert not seq[0][0]<=dest<end
         if re.fullmatch(PARSER_FUNCTION,ins[4]):assert dest>=end
         words=[2*(flash[a]|flash[a+1]<<8) for a in range(start,end,2)]
+        # Above the 128-KiB byte boundary GCC7 uses linker-generated
+        # low word-address trampolines. Only accept a single actual JMP
+        # in the named trampoline region, resolving to this same function.
+        if ins[4]=="dispatchScanWork(bool)":
+            for j,a in enumerate(words):
+                entry=by_addr.get(a)
+                if entry and entry[4]=="__trampolines_start":
+                    assert entry[2]=="jmp" and len(entry[1])==4
+                    first=int.from_bytes(entry[1][:2],"little")
+                    assert first&0xfe0e==0x940c
+                    resolved=2*(((first&0x01f0)<<13)|((first&1)<<16)|int.from_bytes(entry[1][2:],"little"))
+                    assert target(entry)==resolved
+                    words[j]=resolved
         assert all(a in by_addr and by_addr[a][4]==ins[4] and not seq[0][0]<=a<end for a in words),words
         assert all(not (x[0]<start<x[0]+len(x[1]) or x[0]<end<x[0]+len(x[1])) for x in instructions)
         tables.append((start,end))
