@@ -26,7 +26,7 @@ jobs:
     # Combined production candidate owns qualification; #121 is frozen.
     if: github.head_ref == 'task/Task0032-resend-preflight'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: arduino/setup-arduino-cli@v2.1.0
@@ -79,7 +79,10 @@ jobs:
           # Reuse the canonical job's real artifact, never rebuild it here.
           # The exact merge SHA in its name and summary is mandatory.
           id=""
-          for attempt in $(seq 1 60); do
+          # Canonical includes linked replays and can be queued independently.
+          # Allow its 25-minute execution budget plus queue skew; still fail
+          # closed if no exact-merge artifact arrives within 30 minutes.
+          for attempt in $(seq 1 180); do
             rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
               --jq '[.artifacts[] | select(.expired == false)]')
@@ -91,7 +94,10 @@ jobs:
             fi
             sleep 10
           done
-          test -n "$id"
+          if [ -z "$id" ]; then
+            echo "Timed out waiting for canonical evidence of exact merge $GITHUB_SHA" >&2
+            exit 1
+          fi
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/canonical.zip"
           actual=$(sha256sum "$RUNNER_TEMP/canonical.zip" | cut -d' ' -f1)
           test "sha256:$actual" = "$digest"
