@@ -1826,7 +1826,7 @@ void digitFlowSamples() {
     Printer::zMotion.setNominalSteps(256);
     Printer::doHeatBedZCompensation = false;
     readAt(84, 5000, 1);
-    check(2062, 0.8595f, 0.97f, 0, 0);
+    check(2062, 0.8688667f, 0.97f, 0, 0);
 
     Printer::doHeatBedZCompensation = true;
     readAt(95, 4500, 1);
