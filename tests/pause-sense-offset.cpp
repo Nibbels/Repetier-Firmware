@@ -3780,7 +3780,7 @@ void fastRootComposition() {
                 assert(MotionPlanner::prepareMove(m,d,100.0f,q));
                 MotionPlanner::updateLookahead(q);check(m);
                 for(unsigned a=0;a<4;++a) {
-                    assert(m.delta[a]==uint32_t(std::abs(delta[a])));
+                    assert(m.delta[a]==std::abs(delta[a]));
                     total[a]+=m.isMoveOfAxis(a)?(m.isPositiveMoveOfAxis(a)?int64_t(m.delta[a]):-int64_t(m.delta[a])):0;
                     previous[a]=target[a];
                 }
