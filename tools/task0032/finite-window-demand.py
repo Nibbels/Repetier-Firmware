@@ -9,6 +9,7 @@ premises require independent clock, ownership and event-frequency review.
 import argparse
 import json
 from pathlib import Path
+from advance_arrival import service_budget, MAX_INTERVAL
 
 ENTRY = 10
 BOARDS = {"RF1000", "RF2000", "RF2000v2", "RF2000-X44"}
@@ -110,18 +111,15 @@ def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
         events = uart["txEventBodyCycles"]
         known["uartTxByte"] = tx*(events["byteDelivered"]+ENTRY)
         known["uartTxEmpty"] = empty*(events["emptyRing"]+ENTRY)
-    # P = abs(pending) + directionMismatch + timerArmed. A service
-    # reduces P by at least one (pulse, direction alignment, or disarm).
-    # Each external atomic mutation can raise the last two terms by
-    # at most two, and abs(pending) by at most its absolute addition.
-    # No claim of an arrival envelope without actual motion/lead budgets.
+    # Full-width E waits add cooldown-only invocations. Without an explicit
+    # period envelope use the entire representable domain, never cap15.
     advance_events = None
     if advance_budget is None:
         unknown.append("advance")
     else:
         carry, additions, mutations = advance_budget
         assert 0 <= carry <= 32768 and min(additions, mutations) >= 0
-        advance_events = carry + 2 + additions + 2*mutations
+        advance_events = service_budget(carry, additions, mutations, MAX_INTERVAL)
         charge("advance",21,advance_events)
     if lease_expiries is None:
         unknown.append("leaseTimer3")
