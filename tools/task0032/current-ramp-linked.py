@@ -220,7 +220,7 @@ def main():
                     c.put(addr+64,accel,4)
                     c.put(addr+80,maximum,2);c.put(addr+90,remaining,4)
                     c.setpair(24,addr);c.sreg=128;c.run(planner)
-                    actual=(c.get(addr+82,2),c.get(addr+80,2),c.get(addr+68,4),c.get(addr+72,4))
+                    actual=(c.get(addr+82,2),c.get(addr+84,2),c.get(addr+68,4),c.get(addr+72,4))
                     assert actual==expected,(board,full,start,end,maximum,accel,remaining,actual,expected)
                     assert actual[2]+actual[3]<=remaining and c.get(addr)&1
                     assert c.flag(7) and not c.edges and c.sp==0x21ff
