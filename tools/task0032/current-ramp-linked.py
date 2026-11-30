@@ -62,7 +62,7 @@ def main():
                     c=mod.CPU(img);addr=img.addr("PrintLine::direct")
                     c.mem[addr:addr+99]=bytes(99)
                     c.put(addr+2,0);c.put(addr+7,17)
-                    for off,value in ((24,full),(52,start),(56,end)):
+                    for off,value in ((24,full),(44,f32(1.0/full)),(52,start),(56,end)):
                         c.mem[addr+off:addr+off+4]=struct.pack("<f",value)
                     c.put(addr+68,accel,4)
                     c.put(addr+84,maximum,2);c.put(addr+94,remaining,4)

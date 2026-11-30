@@ -3046,7 +3046,7 @@ void lookaheadMoves() {
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
         move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 4.0f;
-        move.lookahead.accelerationDistance2 = 128.0f;
+        move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
         move.stepProfile.fAcceleration = 655;
@@ -3254,7 +3254,9 @@ void lookaheadMoves() {
     const auto fixedEnd = predecessor->stepProfile.vEnd;
     PrintLine& shortMove = preparePhysicalX(1, 72 * 0.1f);
     assert(shortMove.lookahead.accelerationPrim == 100000);
-    assert(!shortMove.isNominalMove());
+    // The full rate is not reachable within the short segment.
+    assert(uint32_t(shortMove.stepProfile.vMax)*shortMove.stepProfile.vMax >
+           uint32_t(639)*639 + 2UL*shortMove.lookahead.accelerationPrim);
     MotionPlanner::updateLookahead(queue);
     queue.publish(true);
     PrintLine& successor = preparePhysicalX(1600, 8.0f);

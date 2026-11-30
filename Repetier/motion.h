@@ -121,7 +121,7 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        float accelerationDistance2;
+        float invFullSpeed; ///< Frozen binary32 reciprocal for quantized profile rates.
         float maxJunctionSpeed;
         float startSpeed;
         float endSpeed;

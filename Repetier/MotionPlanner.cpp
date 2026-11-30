@@ -156,17 +156,15 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // Scale the acceleration for the timer's fixed-point speed calculation.
     if (!scaledAcceleration(lookahead.accelerationPrim, stepProfile.fAcceleration)) return false;
-    lookahead.accelerationDistance2 = 2.0f * primaryAcceleration * RMath::sqr(lookahead.distance) / primarySteps;
-    if (!positive(lookahead.accelerationDistance2)) return false;
+    // Cache the exact binary32 reciprocal shared by both lookahead passes
+    // and profile publication, in the former continuous-energy field.
+    lookahead.invFullSpeed = 1.0f / move.fullSpeed;
+    if (!positive(lookahead.invFullSpeed)) return false;
     lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = safeSpeed(move, drivingAxis);
     if (!positive(lookahead.startSpeed)) return false;
     if (lookahead.startSpeed > feedrate) {
         lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
     }
-    // Can accelerate to full speed within the line
-    if (lookahead.startSpeed * lookahead.startSpeed + lookahead.accelerationDistance2 >= move.fullSpeed * move.fullSpeed)
-        move.setNominalMove();
-
     stepProfile.vMax = F_CPU / limitInterval;
 
     if (!move.isXYZMove() || !move.isEPositiveMove()) { // No head move or E move only or sucking filament back
@@ -192,9 +190,7 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     if (move.isStepProfileReady() || move.isWarmUp())
         return;
 
-    // Keep the original binary32 reciprocal and multiply rounding.
-    // Recompute only when a profile actually requires preparation.
-    const float invFullSpeed = 1.0 / move.fullSpeed;
+    const float invFullSpeed = lookahead.invFullSpeed;
     stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
     stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
 
@@ -259,7 +255,7 @@ inline void MotionPlanner::planDeceleration(MoveQueue& queue, uint8_t start, uin
         // The backward pass limits the entry of this physical segment
         // using its actual exit rate (not the other segment's speed).
         const float join=MotionNumericDomain::limitProfileSpeed(
-            to.endSpeed,from.maxJunctionSpeed,next->fullSpeed,next->stepProfile.vMax,
+            to.endSpeed,from.maxJunctionSpeed,to.invFullSpeed,next->stepProfile.vMax,
             to.accelerationPrim,uint32_t(next->stepsRemaining));
         const float exit=RMath::max(from.minSpeed,join);
         const float entry=RMath::max(to.minSpeed,join);
@@ -286,7 +282,7 @@ inline void MotionPlanner::planAcceleration(MoveQueue& queue, uint8_t first, uin
         // an upper bound on the next entry: never raise it here, even
         // when this move has a larger independent safe-speed floor.
         const float exit=MotionNumericDomain::limitProfileSpeed(
-            from.startSpeed,from.endSpeed,move->fullSpeed,move->stepProfile.vMax,
+            from.startSpeed,from.endSpeed,from.invFullSpeed,move->stepProfile.vMax,
             from.accelerationPrim,uint32_t(move->stepsRemaining));
         const float entry=RMath::min(to.startSpeed,
             RMath::max(to.minSpeed,RMath::min(exit,from.maxJunctionSpeed)));

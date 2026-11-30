@@ -43,10 +43,9 @@ inline float floatFromBits(uint32_t raw) {
 // acceleration < 1024000000, steps >= 1, maximum != 0, finite speeds.
 // No wide product: only multiply after proving drop*steps < rate gap.
 // The sqrt is an estimate, never the admissibility criterion.
-inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requested,float fullSpeed,
+inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requested,float inverse,
                                                           uint16_t maximum,uint32_t acceleration,uint32_t steps) {
     if(requested<=anchor)return requested;
-    const float inverse=1.0f/fullSpeed;
     const uint16_t base=quantizedProfileRate(anchor,inverse,maximum);
     const uint16_t target=quantizedProfileRate(requested,inverse,maximum);
     if(target<=base)return requested;
@@ -62,7 +61,7 @@ inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requ
     uint32_t lo=bits(anchor),hi=bits(requested);
     uint16_t root=uint16_t(sqrtf(float(energy)));
     if(uint32_t(root)*root>energy)--root;
-    const uint32_t guess=bits(((float(root)+1.0f)/maximum)*fullSpeed);
+    const uint32_t guess=bits((float(root)+1.0f)/(maximum*inverse));
     // Usually bracket the transition within eight ULPs. If the estimate
     // is inaccurate the same exact search falls back to the wider range.
     const auto admitted=[&](uint32_t raw) {

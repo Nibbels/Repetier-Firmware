@@ -87,7 +87,7 @@ int main() {
             return uint64_t(rate)*rate;
         };
         const uint64_t allowed=energy(anchor)+2ULL*accel*steps;
-        const float cap=limitProfileSpeed(anchor,requested,full,maximum,accel,steps);
+        const float cap=limitProfileSpeed(anchor,requested,inv,maximum,accel,steps);
         assert(cap<=requested && energy(cap)<=allowed);
         if(energy(requested)<=allowed)assert(cap==requested);
         else {
