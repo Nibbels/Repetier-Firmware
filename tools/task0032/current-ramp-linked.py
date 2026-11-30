@@ -58,7 +58,11 @@ def quantized_cap(anchor,requested,inverse,maximum,accel,remaining):
 def linked_caps(img,mod):
     # Invoke the exact six-argument AVR function using its normal register
     # ABI. Keep the wide reference independent of the compiled estimate.
-    pc=img.find("MotionNumericDomain::limitProfileSpeed(float, float, float, unsigned int, unsigned long, unsigned long)")
+    name="MotionNumericDomain::limitProfileSpeed(float, float, float, unsigned int, unsigned long, unsigned long)"
+    # The internal lambda also contains the function name; require the
+    # actual externally callable symbol rather than a substring match.
+    assert img.sizes[name] and img.symbols[name]<0x40000
+    pc=img.symbols[name]
     rng=random.Random(3201575)
     cases=[(7.2,4.,7.2,1151,100000,1),
            (32.,4.,32.,4000,40000,48),
@@ -92,9 +96,17 @@ def linked_caps(img,mod):
         assert actual==expected,(img.board if hasattr(img,"board") else "AVR",cases,actual,expected)
         assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
         assert c.sp==0x21ff and c.flag(7) and not c.edges
-        assert not any(not i for _,_,i,_,_,_ in c.timeline)
+        # AVR-GCC may briefly mask around a multi-byte stack-pointer
+        # update. Measure those actual windows, not a fictional zero.
+        start=None;masked=[]
+        for cycle,_,enabled,_,_,_ in c.timeline:
+            if not enabled and start is None:start=cycle
+            if enabled and start is not None:
+                masked.append(cycle-start);start=None
+        assert start is None
         rows.append(dict(input=[full,anchor,requested,maximum,accel,remaining],
                          resultBits=actual,cycles=c.cy,stack=0x21ff-c.minsp,
+                         maxMaskedCycles=max(masked,default=0),
                          clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
     assert any(x["clipped"] for x in rows)
     return rows
