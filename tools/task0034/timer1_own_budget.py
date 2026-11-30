@@ -45,6 +45,10 @@ def witnesses(dump, ins, labels, name, target):
             if arg(pc+2).endswith(', 0x02') and dest(pc+6)==pc+10:
                 assert arg(pc+4)==arg(pc)+', '+arg(pc+2).split(',')[0]
                 retry.append((pc+10,dest(pc+10),arg(pc),pc))
+    # LTO may share the identical restoring division across the direct,
+    # queue and cold-rest call sites. Prove each linked copy, not its owner name.
+    for pc in ins:
+        if not name(pc).startswith(('StepExecutor::armDirectStep(', 'StepExecutor::armQueuedEnergy(', 'StepExecutor::queuedRestPeriod(', 'PreparedDirectProfile::ceilEnergyPeriod(')):continue
         if op(pc)=='brne' and ins.get(pc-2,(0,'',''))[1]=='dec':
             d=dest(pc)
             if d<pc and ins.get(d-2,(0,'',''))[1]=='ldi' and arg(d-2)==arg(pc-2)+', 0x10':
@@ -53,12 +57,24 @@ def witnesses(dump, ins, labels, name, target):
                 assert seq[-1]==pc and dest(seq[4])==seq[8] and dest(seq[7])==seq[11]
                 assert all(arg(x).split(',')[0]!=counter for x in seq[:-2])
                 div.append((pc,d))
-    assert len(retry)==len(div)==1,(retry,div)
+    assert len(retry)==1 and div,(retry,div)
     a,b,counter,inc=retry[0]
     assert 2<=int(counter[1:])<=17 and op(b-2)=='mov' and arg(b-2)==counter+', r1'
     add(a,b,'directRetry',1,0,counter=counter,increment=hex(inc))
-    a,b=div[0]
-    add(a,b,'division16',15,2,entry=hex(b-2),body=[hex(x) for x in range(b,a+2,2)])
+    for a,b in div:
+        add(a,b,'division16',15,2,entry=hex(b-2),body=[hex(x) for x in range(b,a+2,2)])
+    # Scaling the nominal uint16 rate by 1024 is a fixed ten-shift
+    # loop. Check the actual register chain, initialized counter and entry.
+    for pc in ins:
+        if not name(pc).startswith('StepExecutor::armQueuedEnergy(') or op(pc)!='brne':continue
+        d=dest(pc)
+        if pc-d!=10 or [ins.get(d+2*k,(0,'',''))[1] for k in range(6)]!=['add','adc','adc','adc','dec','brne']:continue
+        regs=[arg(d+2*k).split(', ') for k in range(4)]
+        assert all(len(r)==2 and r[0]==r[1] for r in regs)
+        assert len({r[0] for r in regs})==4
+        counter=arg(d+8)
+        assert counter not in [r[0] for r in regs] and op(d-2)=='ldi' and arg(d-2)==counter+', 0x0A'
+        add(pc,d,'scaleShift10',9,2,entry=hex(d-2),body=[hex(x) for x in range(d,pc+2,2)],counter=counter,increment=hex(d+8))
     # libgcc's counter is initialized to 33, the first decrement occurs
     # before the first loop-body visit; precisely 32 taken backedges.
     lib=labels['__udivmodsi4'];loop=labels['__udivmodsi4_loop'];ep=labels['__udivmodsi4_ep']
@@ -237,11 +253,11 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump):
         'StepExecutor.cpp':('const fast8_t max_loops = 1;',
             'constexpr bool energyQueued = forQueue == FOR_QUEUE;',
             'fast8_t completed = 0;','for (; completed < max_loops;) {','++completed;',
-            'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;','++pulses;',
+            'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;',
             'return retry; // preserve the armed profile and all slot state',
             'return startQueuedEnergy(*move);',
-            'PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,target)',
-            'const uint32_t cap=left>=clock.steps?ceiling:drop*left;'),
+            'PreparedQueuedProfile::boundedReducedEnergy(before,drop,cap,',
+            'const uint32_t cap=left>=horizon', 'drop*left;'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512',),
         'DigitCompensation.h':('minimumIntervalScale = 1024','maximumIntervalScale = 20480','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
         'HAL.h':('typedef int8_t fast8_t;',),
