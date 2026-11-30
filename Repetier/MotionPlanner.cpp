@@ -267,6 +267,9 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& n
         previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining));
     join=MotionNumericDomain::limitProfileSpeed(0.0f,join,to.invFullSpeed,
         next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining));
+    if (!MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax)
+        || !MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax))
+        join=0.0f;
     from.maxJunctionSpeed=join;
 }
 
