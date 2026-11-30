@@ -201,7 +201,7 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     c.put(addr+44-(4 if COMPACT else 0),1)
     if FAST_PROFILE:c.put(addr+45-(4 if COMPACT else 0),(16000000+rate-1)//rate,4)
     profile_o=o+2 if COMPACT else o
-    c.put(addr+88+profile_o,rate,2);c.put(addr+88+profile_o,start,2);c.put(addr+92+profile_o,start,2)
+    c.put(addr+88+profile_o,rate,2);c.put(addr+90+profile_o,start,2);c.put(addr+92+profile_o,start,2)
     total={a:0 for a in "XYZ"};epoch=0;last_edge=None;previous_energy=floor
     armed_energy=floor;short_gaps=late_calls=0;worst_short=0
     max_cycles=max_mask=peak_energy=tail=0;request_energy=None;request_pulses=None
