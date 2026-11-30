@@ -107,8 +107,10 @@ def linked_caps(img,mod):
         instructions[addr]=(4,"call",(hex(pc),),"exact linked callee")
         addr+=4
         returnPC=addr
-        for reg in (4,5,6,7):
-            instructions[addr]=(2,"pop",(f"r{reg}",),"ABI cleanup")
+        for _ in range(4):
+            # Discard into caller-clobbered r0, so a callee-saved register
+            # violation cannot be hidden by restoring argument registers.
+            instructions[addr]=(2,"pop",("r0",),"ABI cleanup")
             addr+=2
         instructions[addr]=(2,"ret",(),"ABI caller return")
         assert not set(instructions)&set(img.code)
