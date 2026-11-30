@@ -485,6 +485,9 @@ public:
     } // serialFlush
 
     static void setupTimer();
+    // Foreground terminal/stop discard only, with both motion owners retired
+    // and interrupts excluded. Leave the currently programmed TOP intact.
+    static void discardMotionWaitLocked();
 
     static void resetPwmOutputs();
     static uint8_t outputDuty(uint8_t channel);

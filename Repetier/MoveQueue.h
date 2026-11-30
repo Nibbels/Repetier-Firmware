@@ -91,7 +91,14 @@ private:
 inline const MoveQueue& PrintLine::queuedMoves() { return queue; }
 inline uint8_t PrintLine::queuedMoveCount() { return queue.count(); }
 inline bool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }
-inline void PrintLine::discardQueuedMoves() { queue.clear(); }
+inline void PrintLine::discardQueuedMoves() {
+    // All callers have retired/aborted the direct owner as well. A
+    // stationary queue may still own a many-second unconsumed arm.
+    // Retire the slots and their timer remainder as one transaction.
+    InterruptProtectedBlock lock;
+    queue.clear();
+    HAL::discardMotionWaitLocked();
+}
 
 inline void PrintLine::queueTask(QueueTask task) { queue.publishTask(task); }
 

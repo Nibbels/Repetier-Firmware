@@ -830,6 +830,12 @@ static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
 // Reuse the legacy long-delay storage; positive means the next vector
 // services a subevent and the nominal event still has this many ticks left.
 volatile long __attribute__((used)) stepperWait = 0;
+
+void HAL::discardMotionWaitLocked() {
+    // The retired slot cannot own a future compare. No physical edge or
+    // OCR/flag write here; the next Timer1 service chooses the live owner.
+    stepperWait = 0;
+}
 #include "CompareDeadline.h"
 
 inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
