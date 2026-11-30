@@ -9,7 +9,7 @@ premises require independent clock, ownership and event-frequency review.
 import argparse
 import json
 from pathlib import Path
-from advance_arrival import service_budget, MAX_INTERVAL
+from advance_arrival import service_budget, MAX_INTERVAL, window_service_budget, window_self_test
 
 ENTRY = 10
 BOARDS = {"RF1000", "RF2000", "RF2000v2", "RF2000-X44"}
@@ -77,7 +77,7 @@ def motion_charge(timer1, budget):
     return rows
 
 def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
-           motion_budget=None, foreground_cycles=None):
+           motion_budget=None, foreground_cycles=None, advance_timing=None):
     assert window > 0 and min(rx, tx, empty) >= 0
     known, unknown = {}, []
     def charge(name, vector, count):
@@ -114,12 +114,20 @@ def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
     # Full-width E waits add cooldown-only invocations. Without an explicit
     # period envelope use the entire representable domain, never cap15.
     advance_events = None
+    advance_window = None
     if advance_budget is None:
         unknown.append("advance")
     else:
         carry, additions, mutations = advance_budget
         assert 0 <= carry <= 32768 and min(additions, mutations) >= 0
-        advance_events = service_budget(carry, additions, mutations, MAX_INTERVAL)
+        if advance_timing is None:
+            # Preserve the potential-only bound absent exact clock/compare
+            # evidence. The extra invocation charges left-edge CPU carry-in.
+            advance_events = 1+service_budget(carry, additions, mutations, MAX_INTERVAL)
+        else:
+            advance_window=window_service_budget(window,carry,additions,mutations,
+                                                **advance_timing)
+            advance_events=advance_window["upperServices"]
         charge("advance",21,advance_events)
     if lease_expiries is None:
         unknown.append("leaseTimer3")
@@ -143,6 +151,7 @@ def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
             "unallocatedAfterKnownUpperCycles":window-total,
             "unknownDemand":unknown,
             "conditionalAdvanceServiceBound":advance_events,
+            "conditionalAdvanceElapsedBounds":advance_window,
             "conditionalMotionCharges":motion_rows,
             "conditionalDemandFits":None if unknown else total <= window,
             "conditionalSlackCycles":None if unknown else window-total,
@@ -162,6 +171,16 @@ def main():
                        help="Explicit service count envelope including carry-in")
     p.add_argument("--advance-budget",type=int,nargs=3,metavar=("CARRY_PENDING","ABS_ADDITIONS","ATOMIC_MUTATIONS"),
                    help="Conditional non-overflowing pending addition and mutation envelope")
+    p.add_argument("--advance-service-report",type=Path,
+                   help="Exact same-image compare chronology and IRQ evidence; enables elapsed-time arrival bounds")
+    p.add_argument("--advance-interval-ticks",type=int,
+                   help="Explicit stable calibration including carry-in; not inferred from example demand")
+    p.add_argument("--advance-cold-starts",type=int,
+                   help="Independently bounded non-pulse cooldown block starts (defaults to all mutations)")
+    p.add_argument("--advance-direction-services",type=int,
+                   help="Independently bounded alignments incl. carry-in (defaults to mutations+1)")
+    p.add_argument("--advance-guard-arms",type=int,
+                   help="Independently bounded successful idle guard starts (defaults to all mutations)")
     p.add_argument("--lease-expiries",type=int,
                    help="Conditional Timer3 service count (at most one per boot after ownership review)")
     p.add_argument("--motion-budget",type=Path,
@@ -180,24 +199,52 @@ def main():
     report = json.loads(a.irq_report.read_text())
     assert report["sha256"] == a.archive_sha256 and report["testedMerge"] == a.tested_merge
     assert set(report["boards"]) == BOARDS
+    advance_timing=None
+    window_tests=None
+    if a.advance_service_report:
+        assert a.advance_budget is not None
+        service=json.loads(a.advance_service_report.read_text())
+        assert service["sha256"] == report["sha256"]
+        assert service["testedMerge"] == report["testedMerge"]
+        assert set(service["boards"]) == BOARDS
+        assert service["phaseReplay"]["earliestEqualityAfterCounterReadCycles"] == 65
+        for board,info in service["boards"].items():
+            irq=report["boards"][board]["21"]
+            assert not irq["unresolvedOwnCpuCycles"] and not irq["interruptOpenSites"]
+            assert info["ownInvocationUpperCycles"] == irq["ownCpuBodyCycles"]+ENTRY
+            paths=info["linkedComparePaths"]
+            assert len(paths)==4
+            assert all(0<p["readThroughClearUpperCycles"]<65 for p in paths)
+        advance_timing=dict(interval=a.advance_interval_ticks,
+            cold_starts=a.advance_cold_starts,direction_services=a.advance_direction_services,
+            guard_arms=a.advance_guard_arms)
+        window_tests=window_self_test()
+    else:
+        assert all(v is None for v in (a.advance_interval_ticks,a.advance_cold_starts,
+            a.advance_direction_services,a.advance_guard_arms))
     result = {"sha256":report["sha256"],"testedMerge":report["testedMerge"],
               "windowCycles":a.window_cycles,
               "conditionalInputServiceCounts":{"rx":a.rx,"tx":a.tx,"empty":a.empty,
                                                "leaseTimer3":a.lease_expiries},
               "conditionalAdvanceBudget":a.advance_budget,
+              "conditionalAdvanceTiming":advance_timing,
+              "advanceWindowArithmeticCases":window_tests,
               "wireEnvelopeSelected":a.wire_envelope,
               "premises":["reviewed PWM /64 compare and overflow cadence, bounded carry-in",
                           "reviewed PWM event counter frequencies",
                           "UART service count envelopes include carry-in and all empty-ring IRQs",
                           "entry allowance 10 clocks per invocation; own body excludes nested ISR work",
                           "Advance budget requires non-overflowing signed additions and atomic external mutations, including lead/drain/reset and rearm",
+                          "elapsed Advance bound requires reviewed nonnested fresh sample/OCR/W1C chronology, no other flag writer, intact clock/MMIO",
+                          "calibrated elapsed bound additionally requires a stable period including carry-in and complete cold-start/direction/guard count envelopes",
+                          "compare demand upper is not physical E pulse supply or mechanical tracking allowance",
                           "lease expiry count is an input until latched-off ownership is reviewed",
                           "motion buckets require independently established invocation counts, group cap and any linked-work predicates",
                           "foreground total includes planner, parser, LCD, ADC/DMS/thermal service, other necessary work and carry-in, excluding IRQ execution",
                           "even a complete conditional demand sum is not a response-time or production schedulability proof",
                           "unallocated is not certified capacity"],
               "boards":{b:ledger(irq,a.window_cycles,a.rx,a.tx,a.empty,a.advance_budget,a.lease_expiries,
-                                   None if motion is None else motion[b],a.foreground_cycles)
+                                   None if motion is None else motion[b],a.foreground_cycles,advance_timing)
                         for b,irq in report["boards"].items()}}
     print(json.dumps(result,indent=2))
 
