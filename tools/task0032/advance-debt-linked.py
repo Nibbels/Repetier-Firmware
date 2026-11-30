@@ -42,12 +42,13 @@ def fixture(mod,el,img,negative,q,lead,reverse):
         rate=10000,n=1,phase="cruise",advance=True,ratio=1,zcor=0,
         negative=negative,remaining=100)
     assert o == -10 and img.sizes["PrintLine::queue"]==2237
-    assert img.sizes[OUTPUT]==10
+    assert img.sizes[OUTPUT] in (10,17)
     sign=-1 if negative else 1
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.put(move+86,16384,2)
     c.symput(OUTPUT,q+lead,2,0);c.symput(OUTPUT,lead,2,2)
-    c.symput(OUTPUT,-sign if reverse else sign,1,6)
+    c.symput(OUTPUT,-sign if reverse else sign,1,13 if img.sizes[OUTPUT]==17 else 6)
+    if img.sizes[OUTPUT]==17:c.symput(OUTPUT,0,4,9) # already due carry-in
     c.mem[0x6e]=7
     accel=228570;drop=2*accel;maximum=10000
     clock=img.addr("StepExecutor::stepClocks")+11
@@ -143,6 +144,7 @@ def main():
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
     el.FAST_PROFILE=el.COMPACT=el.QUEUE_ENERGY=True
+    # checked_layout validates the complete current physical owner layout.
     el.sl.LAYOUT["ExtrusionOutput"]=(10,{"pendingSteps_":0,"leadSteps_":2,
         "relaxTicks_":4,"stepInterval_":5,"direction_":6,"draining_":7,
         "advanceEnabled_":8,"inhibitMask_":9})

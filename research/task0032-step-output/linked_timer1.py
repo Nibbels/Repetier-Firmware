@@ -60,6 +60,23 @@ def load_interpreter():
            "    if 'StepExecutor::stepsPerTimerCall' in img.sizes:c.symput('StepExecutor::stepsPerTimerCall',n)\n"
            "    else:assert n==1, 'sole-slot image cannot seed a pack'\n"
            "    c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)")
+    # Layout17 has the same signed balance, but two full-width clock
+    # fields. Never seed the former direction/advance byte offsets.
+    change("    c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\\n"
+           "    c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\\n"
+           "    c.symput('Printer::extrusionOutput',0,1,9)",
+           "    if img.sizes['Printer::extrusionOutput']==17:\\n"
+           "        c.symput('Printer::extrusionOutput',36,4,5)\\n"
+           "        c.symput('Printer::extrusionOutput',36,4,9)\\n"
+           "        c.symput('Printer::extrusionOutput',0,1,13)\\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,15)\\n"
+           "        c.symput('Printer::extrusionOutput',0,1,16)\\n"
+           "        c.mem[0x6e]=5\\n"
+           "    else:\\n"
+           "        assert img.sizes['Printer::extrusionOutput']==10\\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\\n"
+           "        c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\\n"
+           "        c.symput('Printer::extrusionOutput',0,1,9)")
     module = types.ModuleType("step_output_archived")
     exec(compile(source,"linked_motion.instrumented.py","exec"),module.__dict__)
     parent=module.CPU
@@ -72,6 +89,8 @@ def load_interpreter():
             self.tcnt_latch=0
             # Isolated Timer0 starts at phase zero, /64 prescaler. No overflow ISR.
             self.timer0_phase=0
+            self.timer0_prescaler_phase=0
+            self.timer0_counter_samples=[]
             self.timer0_reads=0
             self.stop_at_micros=False
             self.timer0_flag_cleared_at_wrap=0
@@ -86,10 +105,12 @@ def load_interpreter():
             # executed cycles, not a stubbed delay. Permit only one pending wrap;
             # a second wrap requires an overflow-service model, not fake time.
             if addr in (0x46,0x35):
-                ticks=self.timer0_phase+self.cy//64
+                ticks=self.timer0_phase+(self.cy+self.timer0_prescaler_phase)//64
                 assert ticks<512, "Timer0 second wrap outside isolated model"
                 self.timer0_reads+=1
-                if addr==0x46: return ticks&255
+                if addr==0x46:
+                    self.timer0_counter_samples.append((self.cy,ticks&255))
+                    return ticks&255
                 return (super().read(addr)&~1)|int(ticks//256>self.timer0_flag_cleared_at_wrap)
             # Single Timer1 CTC compare service: TCNT counts from zero at release.
             # No peripheral flags, matches during ISR or nested interrupts.
@@ -105,12 +126,12 @@ def load_interpreter():
             assert addr != 0x46, "TCNT0 write outside isolated model"
             if addr==0x35:
                 # TIFR0 is write-one-to-clear. Advance arm clears OCF0A, not TOV0.
-                if value&1:self.timer0_flag_cleared_at_wrap=(self.timer0_phase+self.cy//64)//256
+                if value&1:self.timer0_flag_cleared_at_wrap=(self.timer0_phase+(self.cy+self.timer0_prescaler_phase)//64)//256
                 self.mem[addr]&=~value
                 self.timer_writes.append((self.cy,addr,value&255))
                 return
             super().write(addr,value)
-            if addr in (0x88,0x89,0x6f):
+            if addr in (0x47,0x6e,0x88,0x89,0x6f):
                 self.timer_writes.append((self.cy,addr,value&255))
     module.CPU=TraceCPU
     return module
@@ -153,7 +174,7 @@ def snapshot(cpu,move,errors,o):
         "errors":[cpu.get(errors+4*i,4,signed=True) for i in range(4)],
         "next_group":group,
         "base_interval":cpu.symget("StepExecutor::stepIntervalTicks",4),
-        "e_output_bytes":cpu.mem[img.addr("Printer::extrusionOutput"):img.addr("Printer::extrusionOutput")+10].hex(),
+        "e_output_bytes":cpu.mem[img.addr("Printer::extrusionOutput"):img.addr("Printer::extrusionOutput")+img.sizes["Printer::extrusionOutput"]].hex(),
         "ecmp_bytes":cpu.mem[img.addr("Printer::extrusionCompensation"):img.addr("Printer::extrusionCompensation")+8].hex(),
         "xy_bytes":cpu.mem[img.addr("Printer::xyMotion"):img.addr("Printer::xyMotion")+36].hex(),
         "z_bytes":cpu.mem[img.addr("Printer::zMotion"):img.addr("Printer::zMotion")+42].hex(),

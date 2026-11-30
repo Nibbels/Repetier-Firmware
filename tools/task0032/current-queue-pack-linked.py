@@ -61,8 +61,8 @@ def main():
                         modes += [("cruise",False,0.25,4),("cruise",True,0.25,4)]
                 for rate,n,advance,(phase,negative,ratio,zcor) in itertools.product(
                         rates,(1,),(False,True) if delta[3] else (False,),modes):
-                    # One already admitted queue pack. No competing Timer0
-                    # ISR; in Advance mode E debt is not a physical E pulse.
+                    # One already admitted queue slot. Timer0 is not run in
+                    # this isolated admission/cost test. E output is debt.
                     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=n,
                         phase=phase,advance=advance,ratio=ratio,zcor=zcor,negative=negative,remaining=100)
                     assert o == -10 and img.sizes["PrintLine::queue"]==2237
@@ -110,7 +110,7 @@ def main():
                             expected=abs(zmotor)
                         if axis==3:
                             expected+=extra
-                        assert count==(0 if axis==3 and advance else expected),(board,name,n,phase,negative,ratio,zcor,pin,count,expected)
+                        assert count==(0 if axis==3 and (advance or img.sizes["Printer::extrusionOutput"]==17) else expected),(board,name,n,phase,negative,ratio,zcor,pin,count,expected)
                         if count:
                             min_high[pin]=min(edges[i+1][1]-edges[i][1] for i in range(0,len(edges),2))
                         if count>1:
@@ -126,7 +126,7 @@ def main():
                     # just a diagnostic count. All fitted STEP outputs.
                     assert all(v>=31 for v in min_high.values()),(board,name,n,phase,"STEP HIGH",min_high)
                     assert all(v>=31 for v in min_low.values()),(board,name,n,phase,"STEP LOW",min_low)
-                    if advance:
+                    if advance or img.sizes["Printer::extrusionOutput"]==17:
                         pending=c.symget("Printer::extrusionOutput",2,0,signed=True)
                         lead=c.symget("Printer::extrusionOutput",2,2,signed=True)
                         assert pending-lead==sign*(nominal_expected[3]+extra),(board,name,phase,n,pending,lead)

@@ -97,6 +97,10 @@ def checked_layout(elf):
             sl.LAYOUT["PreparedCadence"]=(2,{"physical":0,"groups":1})
             if re.search(r"DW_AT_name\s*:.*\bCadenceCursor\s*$",raw,re.M):
                 sl.LAYOUT["CadenceCursor"]=(4,{"small":0,"smallLeft":1,"largeLeft":2,"completed":3})
+        if re.search(r"DW_AT_name\\s*:.*\\bcooldownRemaining_\\s*$",raw,re.M):
+            sl.LAYOUT["ExtrusionOutput"]=(17,{"pendingSteps_":0,"leadSteps_":2,
+                "relaxTicks_":4,"stepInterval_":5,"cooldownRemaining_":9,
+                "direction_":13,"draining_":14,"advanceEnabled_":15,"inhibitMask_":16})
         if QUEUE_ENERGY:
             sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
