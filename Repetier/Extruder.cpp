@@ -230,7 +230,6 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT0_MAX_FEEDRATE,
       EXT0_MAX_ACCELERATION,
       EXT0_MAX_START_FEEDRATE,
-      0,
       EXT0_ADVANCE_L,
       {
           0, EXT0_TEMPSENSOR_TYPE, Hotend0AdcIndex, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
@@ -264,7 +263,6 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT1_MAX_FEEDRATE,
       EXT1_MAX_ACCELERATION,
       EXT1_MAX_START_FEEDRATE,
-      0,
       EXT1_ADVANCE_L,
       {
           1, EXT1_TEMPSENSOR_TYPE, Hotend1AdcIndex, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
