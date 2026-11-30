@@ -202,7 +202,7 @@ def decode_hex(path):
 
 
 def proven_parser_tables(instructions):
-    """Recognize the pinned GCC7 bounded inline switch word table only.
+    """Recognize pinned GCC7 bounded inline switch word tables.
 
     Linear objdump decodes table data as instructions (0x95a8 can be
     a code pointer, not a WDR). Do not whitelist a function or WDR address.
@@ -214,28 +214,66 @@ def proven_parser_tables(instructions):
     def target(ins): return int(re.search(r"(?:^|;\s*)0x([0-9a-f]+)\b",ins[3])[1],16)
     by_addr={ins[0]:ins for ins in instructions}
     flash={ins[0]+j:b for ins in instructions for j,b in enumerate(ins[1])}
-    helper=[ins[1].hex() for ins in instructions if ins[4]=="__tablejump2__"]
+    helper_ins=[ins for ins in instructions if ins[4]=="__tablejump2__"]
     tables=[]
+    dispatches=[]
     for i,ins in enumerate(instructions):
-        if not re.fullmatch(PARSER_FUNCTION, ins[4]) or ins[2]!="jmp" or "<__tablejump2__>" not in ins[3]: continue
-        seq=instructions[i-11:i+1]
-        if len(seq)!=12 or any(x[4]!=ins[4] for x in seq):continue
-        w=[word(x) for x in seq]
-        if (w[0]&0xf0f0)!=0x50e0 or (w[1]&0xf0f0)!=0x30e0 or w[2]!=0xf008 or (w[3]&0xf000)!=0xc000:continue
-        if w[4:8]!=[0x2e0e,0x0c00,0x0bff,0x2788]:continue
-        if [x&0xf0f0 for x in w[8:11]]!=[0x50e0,0x40f0,0x4080]:continue
-        assert helper==['ee0f','ff1f','881f','8bbf','0790','f691','e02d','1994'],helper
+        if ins[2]!="jmp" or "<__tablejump2__>" not in ins[3]: continue
+        if re.fullmatch(PARSER_FUNCTION, ins[4]):
+            seq=instructions[i-11:i+1]
+            if len(seq)!=12 or any(x[4]!=ins[4] for x in seq):continue
+            w=[word(x) for x in seq]
+            if (w[0]&0xf0f0)!=0x50e0 or (w[1]&0xf0f0)!=0x30e0 or w[2]!=0xf008 or (w[3]&0xf000)!=0xc000:continue
+            if w[4:8]!=[0x2e0e,0x0c00,0x0bff,0x2788]:continue
+            check,branch,default,inside=seq[1:5]
+            count=imm(w[1])
+        elif ins[4]=="dispatchScanWork(bool)":
+            # HeatBedScan::step() inlined into the dispatcher: load an
+            # 8-bit phase, subtract one, reject indices >=40, zero extend,
+            # then use the same far-flash word-table helper. Unlike the
+            # parser the default path may precede the table.
+            seq=instructions[i-10:i+1]
+            if len(seq)!=11 or any(x[4]!=ins[4] for x in seq):continue
+            w=[word(x) for x in seq]
+            if len(seq[0][1])!=4 or int.from_bytes(seq[0][1][:2],"little")!=0x91e0:continue
+            if w[1:4]!=[0x50e1,0x32e8,0xf008] or (w[4]&0xf000)!=0xc000:continue
+            if w[5:7]!=[0xe0f0,0x2788]:continue
+            check,branch,default,inside=seq[2:6]
+            count=imm(w[2])
+        else:
+            continue
+        if [x&0xf0f0 for x in w[-4:-1]]!=[0x50e0,0x40f0,0x4080]:continue
+        assert [x[1].hex() for x in helper_ins]==['ee0f','ff1f','881f','8bbf','0790','f691','e02d','1994'],helper_ins
+        assert target(ins)==helper_ins[0][0]
+        assert all(a[0]+len(a[1])==b[0] for a,b in zip(helper_ins,helper_ins[1:]))
         assert all(a[0]+len(a[1])==b[0] for a,b in zip(seq,seq[1:]))
-        assert target(seq[2])==seq[4][0]
-        count=imm(w[1]);assert 0<count<128
+        assert target(branch)==inside[0]
+        assert 0<count<128
         start=ins[0]+len(ins[1]);end=start+2*count
-        neg_base=imm(w[8])|(imm(w[9])<<8)|(imm(w[10])<<16)
+        neg_base=imm(w[-4])|(imm(w[-3])<<8)|(imm(w[-2])<<16)
         assert ((-neg_base)&0xffffff)*2==start
-        assert target(seq[3])>=end
+        dest=target(default)
+        assert dest in by_addr and by_addr[dest][4]==ins[4]
+        assert not seq[0][0]<=dest<end
+        if re.fullmatch(PARSER_FUNCTION,ins[4]):assert dest>=end
         words=[2*(flash[a]|flash[a+1]<<8) for a in range(start,end,2)]
-        assert all(a in by_addr and by_addr[a][4]==ins[4] and not start<=a<end for a in words),words
+        assert all(a in by_addr and by_addr[a][4]==ins[4] and not seq[0][0]<=a<end for a in words),words
         assert all(not (x[0]<start<x[0]+len(x[1]) or x[0]<end<x[0]+len(x[1])) for x in instructions)
         tables.append((start,end))
+        dispatches.append((seq[0][0],start,branch[0],inside[0],words))
+    # No direct transfer into a guarded dispatch interior (which could
+    # bypass its bounds check), or into any proven data range. The only
+    # interior entry is the checked branch itself. Ignore decoded data.
+    for a,b,guard,inside,words in dispatches:
+        assert all(not any(lo<=w<hi for lo,hi in tables) for w in words)
+        assert all(not any(lo<w<hi for lo,hi,_,_,_ in dispatches) for w in words)
+        for addr,raw,op,operands,fn in instructions:
+            if any(lo<=addr<hi for lo,hi in tables):continue
+            if op in ("jmp","call","rjmp","rcall") or op.startswith("br"):
+                m=re.search(r"(?:^|;\s*)0x([0-9a-f]+)\b",operands)
+                if m:
+                    dest=int(m[1],16)
+                    assert not a<dest<b or (addr==guard and dest==inside), (addr,op,operands,fn)
     return tables
 
 
