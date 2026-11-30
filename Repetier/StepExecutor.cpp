@@ -298,7 +298,19 @@ bool StepExecutor::suspendQueuedEnergy() {
     const auto* move=PrintLine::queue.active();
     if (!move || directionOwner!=DirectionOwner::Queued) return false;
     auto& clock=stepClocks[FOR_QUEUE];
-    if (!clock.epochs) clock.epochs=2;
+    if (!clock.epochs) {
+        clock.epochs=2;
+        // Timer1 can reach this before OCIE1A is excluded. Do not call
+        // updateAdvanceSteps(), which admits interrupts on return.
+        // Release only the completed lead; preserve nominal E debt.
+        if (queuedRate) {
+            queuedRate=0;
+            InterruptProtectedBlock lock;
+            if (Printer::extrusionOutput.advanceEnabled() &&
+                !Printer::extrusionOutput.blocked())
+                Printer::extrusionOutput.setLeadSteps(0);
+        }
+    }
     return true;
 }
 

@@ -105,8 +105,6 @@ StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
 uint16_t StepExecutor::queuedRate = 0;
-uint8_t StepExecutor::stepsPerTimerCall = 1;
-MotionAdmission::CadenceCursor StepExecutor::queuedCadence{};
 uint16_t StepExecutor::queuedCadencePeriod=0;
 uint16_t StepExecutor::queuedCadenceScale=0;
 volatile int32_t StepExecutor::queuedPrimarySteps;
@@ -273,7 +271,10 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     const unsigned before = pulses;
     const bool guarded=guard!=GuardedStop::Normal;
     const int32_t origin = motor(axis), oldLedger = ledger(axis).steps(), oldNominal = nominal(axis);
-    StepExecutor::stepsPerTimerCall = 4;
+    // Seed actual suspended queue state, not the retired group variable.
+    auto& suspended=StepExecutor::stepClocks[FOR_QUEUE];
+    suspended.ticks=123456; suspended.steps=789; suspended.peak=351; suspended.epochs=2;
+    StepExecutor::queuedCadencePeriod=77; StepExecutor::queuedCadenceScale=2048;
     for (unsigned tick=0; PrintLine::directMoveActive(); ++tick) {
         assert(tick < 2000);
         if (cancelAt >= 0 && pulses-before == static_cast<unsigned>(cancelAt)) {
@@ -291,7 +292,9 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         assert(nominal(axis) == oldNominal);
         assert(ledger(axis).steps() - oldLedger == motor(axis) - origin);
         if (guarded || PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt() == 1);
-        assert(StepExecutor::stepsPerTimerCall==4);
+        assert(suspended.ticks==123456 && suspended.steps==789 &&
+               suspended.peak==351 && suspended.epochs==2);
+        assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);
         assert(StepExecutor::stepIntervalTicks==10000);
     }
     assert(ledger(axis).steps() == ledger(axis).target());

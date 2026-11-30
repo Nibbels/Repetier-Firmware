@@ -28,13 +28,18 @@ assert "errors.account(X_AXIS, queuedPrimarySteps)" not in executor
 assert "errors.account(E_AXIS, queuedPrimarySteps)" not in executor
 assert "errors.account(Y_AXIS, queuedPrimarySteps)" not in executor
 assert "errors.account(Z_AXIS, queuedPrimarySteps)" not in executor
-# The actual activation sites must occur before the first-step half interval,
-# not on the direction-owner switch/resume path.
-for source, target in (("FOR_QUEUE", "queued"), ("FOR_DIRECT", "direct")):
-    init = executor.index(f"stepErrors[{source}].start({target}PrimarySteps);")
-    period = "stepIntervalTicks" if source == "FOR_QUEUE" else "guardedIntervalTicks"
-    assert init < executor.index(f"return ({period} >> 1);", init)
-    assert init < executor.index("if (directionOwner !=", init)
+# Initialize exactly once before first arming. Re-arming a suspended
+# queue must not reset its completed Bresenham prefix.
+init = executor.index("stepErrors[FOR_QUEUE].start(queuedPrimarySteps);")
+first = executor.index("return startQueuedEnergy(*move);", init)
+resume = executor.index("if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued)", first)
+assert init < first < resume < executor.index("return startQueuedEnergy(*move);", resume)
+assert "stepErrors" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
+arm = executor[executor.index("uint32_t StepExecutor::startQueuedEnergy("):executor.index("// Share the actual elapsed-time")]
+assert "stepErrors" not in arm
+init = executor.index("stepErrors[FOR_DIRECT].start(directPrimarySteps);")
+assert init < executor.index("return (guardedIntervalTicks >> 1);", init)
+assert init < executor.index("if (directionOwner !=", init)
 
 program = r'''
 #include <cassert>
