@@ -16,11 +16,22 @@ def main():
     a=p.parse_args();fw=a.source.resolve();candidate=a.candidate.resolve();out=a.out.resolve()
     out.mkdir(parents=True,exist_ok=True)
     z=(fw/'ZMotion.cpp').read_text();e=(candidate/'StepExecutor.cpp').read_text();m=(candidate/'motion.cpp').read_text()
-    (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+e[e.index('template <int8_t limitDirection>'):]+'\n'+
+    e_guards=''
+    if 'static inline bool pendingNominalExtrusionLocked()' in e:
+        start=e.index('static inline bool pendingNominalExtrusionLocked()')
+        e_guards=e[start:e.index('/**',start)]+'\n'
+    (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+e_guards+e[e.index('template <int8_t limitDirection>'):]+'\n'+
         m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    if e_guards:
+        # The XYZ-only fixture does not admit or deliver E; the actual
+        # common-owner replay independently exercises its debt and GPIO.
+        assert base.count('bool advanceEnabled()const{return false;}')==1
+        base=base.replace('bool advanceEnabled()const{return false;}',
+            'bool advanceEnabled()const{return false;}bool nominalDebtLocked()const{return false;}')
+        base=base.replace('namespace HAL {','namespace HAL {\\nbool heaterLeaseFault(){return false;}',1)
     # Adapt the archived fixture to current storage. Preserve the old
     # fixture itself in Git, not a mutable group variable in firmware.
     for old in ('volatile uint16_t StepExecutor::packingInterval_=5000;\n',
