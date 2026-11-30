@@ -97,8 +97,8 @@ def audit_direct_values(board,dump):
         ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
         ("TIFR0","r19"),("TCCR0B","r25"),("TIMSK0","r24")],(board,cold)
     assert op(main+12,"ldi",("r19","0x07"))
-    assert op(main+42,"ldi",("r24","0x01"))
-    assert op(main+48,"ldi",("r25","0x03"))
+    assert op(main+44,"ldi",("r24","0x01"))
+    assert op(main+50,"ldi",("r25","0x03"))
     kinds=Counter()
     for row in rows:
         pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
@@ -137,8 +137,8 @@ def audit_direct_values(board,dump):
         if op(pc-6,"lds",("r22","0x006e")) and op(pc-2,"sbrs",("r22","1")):
             pass
         else:
-            assert op(pc-12,"lds",("r22","0x006e")) and op(pc-8,"sbrc",("r22","1"))
-            assert ins[pc-6][1]=="rjmp" and target(pc-6)==pc+ins[pc][0]
+            assert op(pc-10,"lds",("r22","0x006e")) and op(pc-6,"sbrc",("r22","1"))
+            assert ins[pc-4][1]=="rjmp" and target(pc-4)==pc+ins[pc][0]
             assert op(pc-2,"movw",("r24","r28"))
         sites.append(hex(pc))
     assert len(sites)==6,(board,sites)
