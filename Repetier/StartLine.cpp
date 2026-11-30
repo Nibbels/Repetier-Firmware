@@ -12,7 +12,7 @@ struct Settings {
 };
 
 Settings readSettings(GCode& command) {
-    Settings settings{{1500, 4500, -75, -90}, 20, 15, 2, 23.0f + Extruder::current->id};
+    Settings settings{{1500, 4500, -70, -83}, 20, 15, 2, 23.0f + Extruder::current->id};
     if (command.hasS() && command.hasP()) {
         const int16_t s = abs(int16_t(command.S));
         const int16_t p = abs(int16_t(command.P));

@@ -23,16 +23,16 @@ static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
               "StepErrors initialization requires the established axis order");
 // CPUDivU2 clamps the legacy divisor to at least ten. The complete
 // Q10-scaled period fits the signed Timer1 return/storage contract.
-static_assert((uint64_t(F_CPU) / 10 * UINT16_MAX >> 10) <= INT32_MAX,
+static_assert((uint64_t(F_CPU) / 10 * DigitCompensation::maximumIntervalScale >> 10) <= INT32_MAX,
               "scaled legacy period fits timer return type");
 // All nonzero pressure scales are bounded at their sole publisher.
 // The unscaled period is at least minimumStepIntervalTicks. Therefore
 // the packed interval is positive and the group count fits fast8_t.
 constexpr uint16_t minimumScaledPeriodTicks =
     uint32_t(StepExecutor::minimumStepIntervalTicks) * DigitCompensation::minimumIntervalScale / 1024;
-static_assert(minimumScaledPeriodTicks == 250, "requalify packing bound");
+static_assert(minimumScaledPeriodTicks == 512, "requalify packing bound");
 static_assert((StepExecutor::legacyPackingIntervalTicks + minimumScaledPeriodTicks - 1) /
-                  minimumScaledPeriodTicks == 14, "fixed fallback has at most fourteen slots");
+                  minimumScaledPeriodTicks == 7, "fixed fallback has at most seven slots");
 StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;

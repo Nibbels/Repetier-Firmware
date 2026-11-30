@@ -7,16 +7,21 @@
 // only the published interval scale.
 class DigitCompensation {
 public:
-    // A configured maximum of +99% and the 0.01 regulator increment
-    // keep the valid speed factor at about 2 or less. Guard the published
-    // nonzero scale below that range, in the foreground rather than Timer1.
-    static constexpr uint16_t minimumIntervalScale = 500;
-    // Owner: continuous DMS pressure regulation never reduces feed or
-    // extrusion below 10%. Independent stop/pause/inhibit paths are not
-    // governed by this floor. A speed factor >= 0.1 implies Q10 <= 10240.
-    static constexpr int8_t minimumPercent = -90;
-    static constexpr float minimumFactor = 0.1f;
-    static constexpr uint16_t maximumIntervalScale = 10240;
+    // Reduction only. The zero scale is the neutral sentinel; nonzero
+    // Q10 intervals are never shorter than the unregulated interval.
+    static constexpr uint16_t minimumIntervalScale = 1024;
+    static constexpr uint16_t maximumIntervalScale = 20480;
+    static constexpr int8_t minimumExtrusionPercent = -70;
+    static constexpr int8_t minimumSpeedPercent = -95;
+    static constexpr int8_t maximumPercent = 0;
+
+    // Nominal steady DMS-only E throughput >=5%. This config policy
+    // does not modify queued E amounts or force acceleration during
+    // pressure events, ramps, pauses or emergency stops.
+    static int8_t speedMinimum(int8_t extrusionPercent) {
+        const uint8_t amount = uint8_t(100 + extrusionPercent);
+        return int8_t((500U + amount - 1) / amount) - 100;
+    }
 
     struct FlowProfile {
         int16_t minDigits;
@@ -32,8 +37,8 @@ public:
 
     FlowProfile flowProfile() const { return profile_; }
     void setFlowProfile(FlowProfile profile) {
-        profile.extrusionPercent = boundedPercent(profile.extrusionPercent);
-        profile.speedPercent = boundedPercent(profile.speedPercent);
+        profile.extrusionPercent = boundedPercent(profile.extrusionPercent, minimumExtrusionPercent);
+        profile.speedPercent = boundedPercent(profile.speedPercent, speedMinimum(profile.extrusionPercent));
         profile_ = profile;
     }
 
@@ -66,11 +71,8 @@ public:
     }
 
 private:
-    static int8_t boundedPercent(int8_t percent) {
-        return percent < minimumPercent ? minimumPercent : percent > 99 ? 99 : percent;
-    }
-    static float floorFactor(float factor) {
-        return factor < minimumFactor ? minimumFactor : factor;
+    static int8_t boundedPercent(int8_t percent, int8_t minimum) {
+        return percent < minimum ? minimum : percent > maximumPercent ? maximumPercent : percent;
     }
 
     bool filter(int16_t digits) {
@@ -116,15 +118,23 @@ private:
     float factorAt(int16_t magnitude, int8_t percent, bool allowed) const {
         if (!allowed || !percent || magnitude <= profile_.minDigits)
             return 1.0f;
+        // Form the positive integer percentage first: avoids cancellation
+        // below .05/.30 at saturation. Interpolation is a convex blend.
+        const float minimum = (100 + percent) / 100.0f;
         if (magnitude >= profile_.maxDigits)
-            return floorFactor(1.0f + 0.01f * percent);
-        return floorFactor(1.0f + 0.01f * percent * (magnitude - profile_.minDigits)
-            / (profile_.maxDigits - profile_.minDigits));
+            return minimum;
+        const float goal = 1.0f + 0.01f * percent * (magnitude - profile_.minDigits)
+            / (profile_.maxDigits - profile_.minDigits);
+        return goal < minimum ? minimum : goal;
     }
 
     void publishIntervalScale(uint16_t scale) {
+        // Caller publishes zero or a reciprocal of an admitted factor.
+        // Also bound the uint16_t publication interface itself.
         if (scale && scale < minimumIntervalScale)
             scale = minimumIntervalScale;
+        if (scale > maximumIntervalScale)
+            scale = maximumIntervalScale;
         // AVR stores the two bytes separately. Mask interrupts only when the
         // foreground actually changes the value consumed by the step timer.
         if (intervalScale_ != scale) {

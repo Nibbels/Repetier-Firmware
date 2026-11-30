@@ -399,17 +399,18 @@ void setDigitFlowParameters(GCode* pCommand) {
 
     if (pCommand->hasE()) {
         int32_t e;
-        if (!MotionNumericDomain::clampTruncated(pCommand->E, DigitCompensation::minimumPercent, 99, e)) return;
+        if (!MotionNumericDomain::clampTruncated(pCommand->E, DigitCompensation::minimumExtrusionPercent, DigitCompensation::maximumPercent, e)) return;
         profile.extrusionPercent = int8_t(e);
     }
 
     if (pCommand->hasF()) {
         int32_t f;
-        if (!MotionNumericDomain::clampTruncated(pCommand->F, DigitCompensation::minimumPercent, 99, f)) return;
+        if (!MotionNumericDomain::clampTruncated(pCommand->F, DigitCompensation::minimumSpeedPercent, DigitCompensation::maximumPercent, f)) return;
         profile.speedPercent = int8_t(f);
     }
 
     Printer::digitCompensation.setFlowProfile(profile);
+    profile = Printer::digitCompensation.flowProfile(); // report the admitted coupled pair
     Com::printFLN(PSTR("[S|P] Flow CMP min: "), profile.minDigits);
     Com::printFLN(PSTR("[S|P] Flow CMP max: "), profile.maxDigits);
     Com::printFLN(PSTR("[E]   Flow CMP %: "), profile.extrusionPercent);

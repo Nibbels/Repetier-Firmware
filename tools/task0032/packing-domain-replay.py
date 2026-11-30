@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise actual publication owners and exact legacy pack arithmetic.
 
-The 14-slot fixed fallback bound is a termination/range invariant, not a selection rule,
+The seven-slot fixed fallback bound is a termination/range invariant, not a selection rule,
 CPU capacity or electrical timing certificate.
 """
 import argparse
@@ -40,19 +40,28 @@ int main() {
     // Test the sole publication path across its entire uint16_t interface.
     for (uint32_t scale=0;scale<=65535;++scale) {
         regulator.publishIntervalScale(uint16_t(scale));
-        assert(regulator.intervalScale()==(scale && scale<500?500:scale));
+        assert(regulator.intervalScale()==(scale && scale<1024?1024:scale>20480?20480:scale));
     }
     // All interpolated goals for the widest legal threshold interval,
     // all speed percentages, both saturation endpoints, binary32 math.
     unsigned long goals=0;
-    for (int16_t percent=-90;percent<=99;++percent) {
+    for (int16_t e=-128;e<=127;++e) for(int16_t f=-128;f<=127;++f) {
+        regulator.setFlowProfile({0,32767,int8_t(e),int8_t(f)});
+        const auto p=regulator.flowProfile();
+        assert(p.extrusionPercent>=-70 && p.extrusionPercent<=0);
+        assert(p.speedPercent>=-95 && p.speedPercent<=0);
+        assert((100+p.extrusionPercent)*(100+p.speedPercent)>=500);
+        const int eExpected=e<-70?-70:e>0?0:e;
+        assert(p.extrusionPercent==eExpected);
+        const int speed=100+p.speedPercent;
+        const int requested=f<-95?5:f>0?100:100+f;
+        assert(speed>=requested);
+        assert(speed==requested || (100+eExpected)*(speed-1)<500);
+    }
+    for (int16_t percent=-95;percent<=0;++percent) {
         for (int32_t magnitude=0;magnitude<=32767;++magnitude) {
             float goal=regulator.factorAt(int16_t(magnitude),int8_t(percent),true);
-            assert(goal>=0.09999f && goal<=1.99001f);
-            // Upper/lower invariants also hold when the goal changes on
-            // each observation; no assumption of steady-state approach.
-            assert(goal+0.010f<2.048f);
-            assert(goal-0.010f>0.08f);
+            assert(goal>=(100+percent)/100.0f && goal<=1.0f);
             ++goals;
         }
     }
@@ -60,16 +69,16 @@ int main() {
     // The retired adjustable threshold has no publication path.
     constexpr unsigned threshold=Probe::legacyPackingIntervalTicks;
     unsigned long pairs=0;unsigned maxGroup=0;
-    for (unsigned period=250;period<=5000;++period) {
+    for (unsigned period=512;period<=5000;++period) {
         unsigned expected=(threshold+period-1)/period;
         if(!expected)expected=1;
         assert(Probe::select(period)==period*expected);
-        assert(Probe::stepsPerTimerCall==expected && expected<=14);
+        assert(Probe::stepsPerTimerCall==expected && expected<=7);
         if (maxGroup<expected)maxGroup=expected;
         ++pairs;
     }
-    assert(maxGroup==14);
-    for (uint32_t period:{250U,512U,5000U,65535U,1600000U,102398437U}) {
+    assert(maxGroup==7);
+    for (uint32_t period:{512U,5000U,65535U,1600000U,32000000U}) {
         assert(Probe::select(period,true,false,true)==period && Probe::stepsPerTimerCall==1);
         assert(Probe::select(period,true,true,false)==period && Probe::stepsPerTimerCall==1);
         assert(Probe::select(period,false,false,false)==period && Probe::stepsPerTimerCall==1);

@@ -1742,28 +1742,35 @@ void digitFlowSamples() {
         DigitCompensation regulator(1500,4500);
         volatile char enabled=1;
         regulator.setFlowProfile({1500,4500,-99,-128});
-        assert(regulator.flowProfile().extrusionPercent==-90);
-        assert(regulator.flowProfile().speedPercent==-90);
+        assert(regulator.flowProfile().extrusionPercent==-70);
+        assert(regulator.flowProfile().speedPercent==-83);
         const auto checkBound=[&]() {
-            assert(regulator.extrusionFactor()>=0.1f);
-            assert(regulator.feedrateFactor()>=0.1f);
-            assert(regulator.intervalScale()<=10240);
-            assert(!regulator.intervalScale() || regulator.intervalScale()>=500);
+            assert(regulator.extrusionFactor()>=0.30f && regulator.extrusionFactor()<=1.0f);
+            assert(regulator.feedrateFactor()>=0.05f && regulator.feedrateFactor()<=1.0f);
+            assert(regulator.intervalScale()<=20480);
+            assert(!regulator.intervalScale() || regulator.intervalScale()>=1024);
         };
         for(unsigned n=0;n<400;++n) {
             regulator.observe(4500,enabled,[]{return true;});
             checkBound();
         }
-        assert(regulator.extrusionFactor()<0.100001f);
-        assert(regulator.feedrateFactor()<0.100001f);
-        assert(regulator.intervalScale()>=10239);
+        assert(regulator.extrusionFactor()<0.300001f);
+        assert(regulator.feedrateFactor()>=0.17f && regulator.feedrateFactor()<0.170001f);
+        assert(regulator.intervalScale()>=6023 && regulator.intervalScale()<=6024);
+        regulator.setFlowProfile({1500,4500,0,-95});
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        assert(regulator.extrusionFactor()==1.0f && regulator.feedrateFactor()==0.05f);
+        assert(regulator.intervalScale()==20480);
         for(unsigned n=0;n<400;++n) {
             regulator.observe(n%2?4499:2000,enabled,[]{return true;});
             checkBound();
         }
         regulator.setFlowProfile({1500,4500,127,127});
-        assert(regulator.flowProfile().extrusionPercent==99);
-        assert(regulator.flowProfile().speedPercent==99);
+        assert(regulator.flowProfile().extrusionPercent==0);
+        assert(regulator.flowProfile().speedPercent==0);
         for(unsigned n=0;n<400;++n) {
             regulator.observe(4500,enabled,[]{return true;});
             checkBound();
@@ -1775,7 +1782,7 @@ void digitFlowSamples() {
         assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
     }
     auto& compensation = Printer::digitCompensation;
-    compensation.setFlowProfile({1500, 4500, -75, -90});
+    compensation.setFlowProfile({1500, 4500, -70, -83});
     planMove(256, true);
     Printer::zMotion.setNominalSteps(256);
 
@@ -1807,14 +1814,14 @@ void digitFlowSamples() {
     // SenseOffset's 50 ms deadline also feeds the shared Digit-Z filter.
     Printer::zMotion.setNominalSteps(257);
     readAt(51, 4500, 1);
-    check(4500, 0.25f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 81);
     readAt(54, 7000, 0);
-    check(4500, 0.25f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 81);
     readAt(62, 1500, 1);
-    check(3750, 0.4375f, 0.98f, 1044, 74);
+    check(3750, 0.475f, 0.98f, 1044, 74);
 
     readAt(73, -3000, 1);
-    check(2062, 0.8595f, 0.97f, 1055, 58);
+    check(2062, 0.8688667f, 0.97f, 1055, 58);
 
     Printer::zMotion.setNominalSteps(256);
     Printer::doHeatBedZCompensation = false;
@@ -1877,7 +1884,7 @@ void primeFlowCleanup(unsigned skipAt, unsigned abortAt) {
     assert((skipAt || abortAt) ? primeMoves == (skipAt ? skipAt : abortAt) : primeMoves > 300);
     const auto profile = compensation.flowProfile();
     assert(profile.minDigits == 2000 && profile.maxDigits == 6100);
-    assert(profile.extrusionPercent == 21 && profile.speedPercent == -30);
+    assert(profile.extrusionPercent == 0 && profile.speedPercent == -30);
     assert(compensation.extrusionFactor() == 1 && compensation.feedrateFactor() == 1 && !compensation.intervalScale());
     assert(!Printer::startLine.active() && Printer::gcodeModes.relativeEOverride());
     assert(Printer::feedrateMultiply == 85 && Printer::menuExtrusionFactor == 0.93f);
