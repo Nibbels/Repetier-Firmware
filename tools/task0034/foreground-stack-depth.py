@@ -56,14 +56,26 @@ def decode_linked(s,board):
             # Linear objdump may interpret the final table word as the
             # first word of a four-byte instruction and consume the real
             # first instruction of the following case. Recover only the
-            # witnessed two-byte LDI encoding; reject any other case.
+            # witnessed LDI or full-width STS encodings, checking the
+            # complete instruction boundary and preserving actual operands.
             assert end-2>=base and end-2 in ins and ins[end-2][0]==4
             assert end+2 in ins, (board,hex(end),"missing table boundary")
             word=raw[end]+256*raw[end+1]
-            assert word & 0xf000 == 0xe000, (board,hex(end),hex(word))
-            reg=16+((word>>4)&15)
-            imm=((word>>4)&0xf0)|(word&15)
-            ins[end]=(2,"ldi",f"r{reg}, 0x{imm:02X}")
+            if word & 0xf000 == 0xe000:
+                reg=16+((word>>4)&15)
+                imm=((word>>4)&0xf0)|(word&15)
+                ins[end]=(2,"ldi",f"r{reg}, 0x{imm:02X}")
+            else:
+                # ATmega2560 STS k,Rr: 1001 001r rrrr 0000 / k16.
+                # RF2000v2 #1647: 0x9210 0x186d, store r1 in SRAM.
+                # Do not silently hide writes to I/O, SP or SREG:
+                # this recovery is explicitly limited to ordinary SRAM.
+                assert word & 0xfe0f == 0x9200, (board,hex(end),hex(word))
+                assert ins[end+2][0]==2 and end+4 in ins, (board,hex(end),"STS boundary")
+                address=raw[end+2]+256*raw[end+3]
+                assert 0x200<=address<=0x21ff,(board,hex(end),hex(address))
+                ins[end]=(4,"sts",f"0x{address:04X}, r{(word>>4)&31}")
+                del ins[end+2]
         ts=[2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(count)]
         assert all(t in ins for t in ts),(board,hex(j),"target")
         tables[j]=ts
