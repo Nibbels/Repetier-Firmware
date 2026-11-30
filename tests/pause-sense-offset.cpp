@@ -491,8 +491,8 @@ struct PrintLine {
     void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
     void setWaitTicks(long ticks) { warmupTicks = ticks; }
     void setAxisSteps(uint8_t axis, int32_t steps);
-    void setSegmentGeometry(const float axisDistanceMM[]);
-    void setSegmentGeometryFast(const float axisDistanceMM[]);
+    void setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper = false);
+    void setSegmentGeometryFast(const float axisDistanceMM[]) { setSegmentGeometry(axisDistanceMM,true); }
     bool isMoveOfAxis(uint8_t axis) const { return dir & (16 << axis); }
     bool isNoMove() const { return (dir & 240) == 0; }
     bool isXMove() const { return isMoveOfAxis(X_AXIS); }
@@ -3599,8 +3599,8 @@ void lookaheadMoves() {
     std::printf("lookahead append energy and fixed joins: %u exact profile checks\n",checked);
 }
 
-// Compare the real current planner with a fixture-only root substitution.
-// No production selection, altered slot layout, or approximate energy root.
+// Compare the actual production geometry owner in both modes. Raw forced
+// upper cases include the deliberately excluded short-queue/direct paths.
 void fastRootComposition() {
     uint32_t state=0x32003998;
     const auto next=[&]() { state^=state<<13;state^=state>>17;state^=state<<5;return state; };
@@ -3673,6 +3673,16 @@ void fastRootComposition() {
             const float interval=d1[axis]*(float(F_CPU)/alt.stepsRemaining)/Printer::axisMaxFeedrate(axis);
             if(interval>=1)assert(alt.stepProfile.vMax<=F_CPU/uint32_t(interval));
         }
+        PrintLine gated{}; float dg[4];
+        geometry(gated,s[0],dg,depth>=MOVE_CACHE_LOW);
+        assert(MotionPlanner::prepareCheckedMove(gated,dg,f[0],depth));
+        assert(gated.stepProfile.vMax<=ref.stepProfile.vMax);
+        assert(gated.timeInTicks>=ref.timeInTicks);
+        if(depth<MOVE_CACHE_LOW) {
+            assert(gated.lookahead.distance==ref.lookahead.distance);
+            assert(gated.stepProfile.vMax==ref.stepProfile.vMax);
+            assert(gated.timeInTicks==ref.timeInTicks);
+        }
         ++paired;
         if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
         rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false);
@@ -3688,14 +3698,14 @@ void fastRootComposition() {
             const int32_t prefix[4]={160,0,0,0};
             for(unsigned j=0;j<2;++j) {
                 auto& m=q.writeSlot();
-                geometry(m,prefix,ds,fast);
+                geometry(m,prefix,ds,fast && q.count()>=MOVE_CACHE_LOW);
                 assert(MotionPlanner::prepareMove(m,ds,10.0f,q));
                 MotionPlanner::updateLookahead(q);
                 q.publish(true);
             }
             for(unsigned j=0;j<2;++j) {
                 auto& m=q.writeSlot();
-                geometry(m,s[j],ds,fast);
+                geometry(m,s[j],ds,fast && q.count()>=MOVE_CACHE_LOW);
                 if(!MotionPlanner::prepareMove(m,ds,f[j],q))break;
                 MotionPlanner::updateLookahead(q);
                 q.publish(true);
@@ -3776,7 +3786,7 @@ void fastRootComposition() {
                 }
                 if(q.count()&&!q.active())q.activateFront()->fixStartAndEndSpeed();
                 auto& m=q.writeSlot();float d[4];
-                geometry(m,delta,d,fast);
+                geometry(m,delta,d,fast && q.count()>=MOVE_CACHE_LOW);
                 assert(MotionPlanner::prepareMove(m,d,100.0f,q));
                 MotionPlanner::updateLookahead(q);check(m);
                 for(unsigned a=0;a<4;++a) {
