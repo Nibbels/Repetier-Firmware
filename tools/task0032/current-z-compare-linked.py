@@ -2,7 +2,9 @@
 """Chained linked Timer1 distance-queue execution, including Z/CMP and Advance.
 
 Actual instruction and GPIO traces; isolated vector entries, no competing
-interrupts or missed matches. Verify CTC chronology and every admitted energy
+interrupts or missed matches. Nominal E debts are drained by serial actual
+Compare-A vectors between isolated Timer1 entries; this is not a joint IRQ
+schedule. Timer1 time metrics exclude inserted E service. Verify CTC chronology and every admitted energy
 boundary. No legacy packing cursor, threshold, or time-domain queue clock.
 """
 import argparse
@@ -88,6 +90,35 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     z_gaps=[];primary_edges=[];armed_periods=[];profile_publications=[]
     advance_publications=[];successor=[];dir_setup=[];dir_hold=[];high=[];low=[]
     carry_pending=abs(c.symget("Printer::extrusionOutput",2,0,signed=True))
+    common_e=img.sizes["Printer::extrusionOutput"]==17
+    e_services=e_cycles=0
+    def drain_nominal():
+        nonlocal e_services,e_cycles
+        # Preserve the just-executed T1 trace for its independent chronology.
+        attrs=("timeline","edges","calls","timer_writes","cy","timer_live",
+               "timer0_phase","timer0_prescaler_phase","timer0_counter_samples",
+               "timer0_reads","timer0_flag_cleared_at_wrap","sreg")
+        saved={a:getattr(c,a) for a in attrs}
+        local=0
+        while c.mem[0x6e]&2:
+            before=c.symget("Printer::extrusionOutput",2,0,signed=True)
+            c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+            c.cy=5;c.sreg=0;c.timer_live=False
+            c.timer0_phase=c.get(0x47);c.timer0_prescaler_phase=0
+            c.timer0_counter_samples=[];c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+            c.mem[0x35]&=~2
+            c.run(21*4)
+            assert c.sp==0x21ff and not c.return_stack
+            after=c.symget("Printer::extrusionOutput",2,0,signed=True)
+            assert after in (before,before-sign)
+            assert not any(pin in ("X","Y","Z","E1") for pin,state,t in c.edges)
+            e=[state for pin,state,t in c.edges if pin=="E0"]
+            assert e==([1,0] if before!=after else [])
+            counts["E0"]+=len(e)//2
+            e_services+=1;e_cycles+=c.cy;local+=1
+            assert local<=6,(img.board,name,before,after,local)
+        assert c.symget("Printer::extrusionOutput",2,0,signed=True)==0
+        for a,v in saved.items():setattr(c,a,v)
     primary_axis=max(range(4),key=lambda i:delta[i])
     primary_pin=("X","Y","Z","E0")[primary_axis]
     armed_scale=initial_scale
@@ -202,7 +233,12 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         assert z_motor==z_net==z_nominal+z_applied
         assert z_nominal==sign*wanted[2]
         extra=(wanted[3]//4 if not negative else (wanted[3]+3)//4) if ratio else 0
-        if advance:
+        if common_e and not advance:
+            assert not any(pin.startswith("E") for pin,state,t in c.edges)
+            assert c.symget("Printer::extrusionOutput",2,2,signed=True)==0
+            drain_nominal()
+            assert counts["E0"]==wanted[3]+extra
+        elif advance:
             assert not counts["E0"]
             pending=c.symget("Printer::extrusionOutput",2,0,signed=True)
             lead=c.symget("Printer::extrusionOutput",2,2,signed=True)
@@ -277,6 +313,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     return dict(name=name,delta=delta,rate=rate,negative=negative,profile=profile,
         dynamicScale=dynamic_scale,staticScale=static_scale,scaleChanges=scale_changes,ratio=ratio,correction=correction,
         advance=advance,calls=calls,zero_slot_deferrals=deferred,service_only=service_only,
+        serialNominalEServices=e_services,serialNominalECycles=e_cycles,
         elapsed_ticks=epoch,max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
         own_cycles=own_cycles,own_fraction=own_cycles/epoch,counts=counts,z_net=z_net,
         primary_rise_count=len(primary_edges),primary_min_gap=min(gaps,default=None),
@@ -284,7 +321,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         primary_steps_per_second=(16000000*(len(primary_edges)-1)/(primary_edges[-1]-primary_edges[0])),
         logical_publications=len(profile_publications),
         logical_profile_sha256=hashlib.sha256(json.dumps(profile_publications,separators=(",",":")).encode()).hexdigest(),
-        advanceArrival=ordered_budget(advance_publications,carry_pending) if advance else None,
+        advanceArrival=ordered_budget(advance_publications,carry_pending,36 if common_e else 15) if advance else None,
         successorDeadlines=successor,z_min_gap=min(z_gaps,default=None),z_min_high=min(high,default=None),
         z_min_low=min(low,default=None),z_min_dir_setup=min(dir_setup,default=None),
         z_min_dir_hold=min(dir_hold,default=None))
