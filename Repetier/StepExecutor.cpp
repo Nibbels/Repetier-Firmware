@@ -829,10 +829,12 @@ long StepExecutor::performMove(PrintLine* move) {
         finishMove(*move,forQueue);
         return 1000;
     }
-    // No-Advance debt is at most the two same-sign pulses from the
-    // preceding slot. Do not let even an XYZ-only successor run ahead.
-    // Inhibit/terminal cancellation is handled above, not by waiting.
-    if (pendingNominalExtrusionLocked()) return 1000;
+    // A direct owner must not overtake an old queued E suffix. Within
+    // the same queue segment, only slots which will actually publish E
+    // need the two-pulse reservation below. XYZ-only Bresenham slots may
+    // progress while the previous physical E pulses are delivered.
+    // Segment completion still waits for the nominal E suffix.
+    if (!forQueue && pendingNominalExtrusionLocked()) return 1000;
     const fast8_t max_loops = 1;
 
     fast8_t completed = 0;
