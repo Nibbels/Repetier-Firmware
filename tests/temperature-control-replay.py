@@ -1048,7 +1048,7 @@ def main():
             + section(commands, "static void serviceThermalEmergency()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join("constexpr int " + n + " = 0;" for n in sorted(set(re.findall(r"Com::(t[A-Z]\w*)", control)))),
         "hal.inc": (
-            "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "HAL::HAL()")
+            "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "uint16_t HAL::integerSqrt(")
             + section(hal, "uint16_t HAL::temperatureAdcSample(", "void HAL::analogStart(")
             + section(hal, "constexpr uint8_t heaterPwmStep", "constexpr uint8_t partFanPwmStep")
             + "static volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];\n"

@@ -24,20 +24,20 @@ namespace ExternalEeprom {
 bool writeByte(int addressI2C, unsigned int addressEEPROM, unsigned char data) {
     TwiTransfer::finishActive();
     HAL::delayMilliseconds(EEPROM_DELAY);
-    const uint8_t bytes[] = {byte(addressEEPROM >> 8), byte(addressEEPROM), data};
+    const uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM), data};
     TwiTransfer transfer;
     return transfer.write(addressI2C, bytes, sizeof(bytes), HAL::timeInMilliseconds()) && transfer.wait();
 }
 
 bool writeWord(int addressI2C, unsigned int addressEEPROM, unsigned short data) {
-    return writeByte(addressI2C, addressEEPROM, byte(data >> 8))
-        && writeByte(addressI2C, addressEEPROM + 1, byte(data));
+    return writeByte(addressI2C, addressEEPROM, uint8_t(data >> 8))
+        && writeByte(addressI2C, addressEEPROM + 1, uint8_t(data));
 }
 
 static bool readByte(int addressI2C, unsigned int addressEEPROM, uint8_t& data) {
     TwiTransfer::finishActive();
     HAL::delayMilliseconds(EEPROM_DELAY);
-    const uint8_t bytes[] = {byte(addressEEPROM >> 8), byte(addressEEPROM)};
+    const uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM)};
     TwiTransfer transfer;
     if (!transfer.write(addressI2C, bytes, sizeof(bytes), HAL::timeInMilliseconds()) || !transfer.wait()
         || !transfer.read(addressI2C, 1, HAL::timeInMilliseconds()) || !transfer.wait())

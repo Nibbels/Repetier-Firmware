@@ -206,20 +206,25 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
         x, n = names[bisect.bisect_right(addresses, a)-1]
         return n + "+" + hex(a-x)
 
-    # Same reviewed Arduino digitalWrite -> turnOffPWM table as irq-stack-cfg.
-    start = labels["digitalWrite"]
-    jumps = [a for a in range(start, start+0x200, 2)
-             if a in ins and ins[a][1] == "jmp" and "<__tablejump2__>" in ins[a][2]]
-    assert len(jumps) == 1
-    j = jumps[0]
-    assert any(ins.get(k, (0, "", ""))[1] == "cpi" and "0x12" in ins[k][2]
-               for k in range(j-24, j, 2))
-    base = j + ins[j][0]
-    targets = [2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(18)]
-    assert all(start <= t < start+0x200 or
-               (ins[t][1] == "jmp" and start <= target(ins[t][2]) < start+0x200) for t in targets)
-    table = labels["__tablejump2__"]
-    endpoint = next(a for a in range(table, table+24, 2) if ins[a][1] == "eijmp")
+    # Without the Arduino GPIO wrapper, no indirect ISR dispatch is admitted.
+    # Retain the previous narrowly checked switch model for historical images.
+    # An unexpected indirect transfer still fails the graph traversal below.
+    endpoint, targets = None, []
+    if "digitalWrite" in labels:
+        # Same reviewed Arduino digitalWrite -> turnOffPWM table as irq-stack-cfg.
+        start = labels["digitalWrite"]
+        jumps = [a for a in range(start, start+0x200, 2)
+                 if a in ins and ins[a][1] == "jmp" and "<__tablejump2__>" in ins[a][2]]
+        assert len(jumps) == 1
+        j = jumps[0]
+        assert any(ins.get(k, (0, "", ""))[1] == "cpi" and "0x12" in ins[k][2]
+                   for k in range(j-24, j, 2))
+        base = j + ins[j][0]
+        targets = [2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(18)]
+        assert all(start <= t < start+0x200 or
+                   (ins[t][1] == "jmp" and start <= target(ins[t][2]) < start+0x200) for t in targets)
+        table = labels["__tablejump2__"]
+        endpoint = next(a for a in range(table, table+24, 2) if ins[a][1] == "eijmp")
     strong = {int(m[1],16) for m in re.finditer(r"^([0-9a-f]+)\s+[0-9a-f]+\s+T __vector_\d+$", z.read(p+"symbols.txt").decode(), re.M)}
     assert strong == {labels["__vector_"+str(v)] for v in VECTORS}
     delay = labels["HAL::delayMilliseconds(unsigned int)"]

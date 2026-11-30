@@ -314,14 +314,6 @@ bool HAL::takeTemperatureTick() { return takeTick(temperatureTick); }
 bool HAL::temperatureTickPending() { return temperatureTick; }
 bool HAL::watchdogEnabled() { return watchdogActive; }
 
-HAL::HAL() {
-    //ctor
-} // HAL
-
-HAL::~HAL() {
-    //dtor
-} // ~HAL
-
 uint16_t HAL::integerSqrt(int32_t a) {
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
