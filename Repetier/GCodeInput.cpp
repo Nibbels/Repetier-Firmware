@@ -117,8 +117,12 @@ static inline int32_t parseDecimal32(const char* p) {
         // Test the threshold before multiplying. For negative values the
         // final allowed digit is eight, otherwise seven. Once saturated,
         // consuming the remaining digits cannot change the returned value.
-        if(value>214748364UL || (value==214748364UL && digit>(negative?8:7)))
-            return negative?INT32_MIN:INT32_MAX;
+        // Most digits are below the cutoff. Compare once on that path;
+        // resolve the equality/last-digit case only at the boundary.
+        if(value>=214748364UL) {
+            if(value!=214748364UL || digit>uint8_t(negative?8:7))
+                return negative?INT32_MIN:INT32_MAX;
+        }
         value=value*10u+digit;
         c=uint8_t(*++p);
     }
