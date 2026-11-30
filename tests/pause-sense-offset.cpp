@@ -28,6 +28,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "ZOffset.h"
 #include "ExtrusionCompensation.h"
 #include "ExtrusionOutput.h"
+#include "PhysicalEClock.h"
 #include "MachineInactivity.h"
 #include "IdleStatus.h"
 #include "PrintLayers.h"
@@ -746,6 +747,7 @@ const Ledger& faultLedger(){static Ledger l;return l;}
 constexpr uint8_t OCIE3A=1, OCIE3B=2, OCIE3C=3;
 static uint8_t TIFR3=0, TIMSK3=0;
 static bool heaterLeaseFailed=false;
+namespace HAL { bool heaterLeaseFault() { return heaterLeaseFailed; } }
 static uint8_t heaterGrantProgress=0;
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
@@ -778,6 +780,22 @@ bool fireAdvanceCompare(uint8_t latency = 0) {
     TIFR0.pending &= ~_BV(OCF0A); // The AVR clears this flag on vector entry.
     advanceCompareInterrupt();
     return true;
+}
+
+// The lifecycle fixture injects a settled motor slot, not a Timer1 GPIO edge.
+void settleECompare() {
+    unsigned n=0;
+    while (advanceTimerArmed()) {
+        assert(fireAdvanceCompare());
+        assert(++n<100000);
+    }
+}
+void executeSettledNominalSlot(PrintLine* move, bool queued) {
+    auto& output=Printer::extrusionOutput;
+    assert(!output.advanceEnabled() && !output.pendingSteps());
+    executeExtrusionStep(move,queued);
+    settleECompare();
+    assert(!output.pendingSteps());
 }
 
 void withStartLine(const std::function<void()>& action) {
@@ -1129,8 +1147,12 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
             for (long pulse = 0; pulse < std::labs(e); ++pulse)
                 executeExtrusionStep(&move, false);
         } else {
+            PrintLine move;
+            move.moveE = true;
+            move.positiveE = e > 0;
+            move.delta[E_AXIS] = 1;
             for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                pause.recordDirectExtrusion(e > 0 ? 1 : -1);
+                executeSettledNominalSlot(&move, false);
         }
         if (duringMove)
             duringMove(x, y, z, e);
@@ -2298,12 +2320,12 @@ void ecmpStepping() {
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.25f));
 
     for (unsigned i = 0; i < 3; ++i)
-        executeExtrusionStep(&move, true);
+        executeSettledNominalSlot(&move, true);
     assert(Extruder::stepPulses == 3 && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.75f));
-    executeExtrusionStep(&move, false);
+    executeSettledNominalSlot(&move, false);
     assert(Extruder::stepPulses == 4 && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.75f));
-    executeExtrusionStep(&move, true);
-    assert(Extruder::stepPulses == 6 && Extruder::trailingEdges == 1);
+    executeSettledNominalSlot(&move, true);
+    assert(Extruder::stepPulses == 6 && Extruder::trailingEdges == 6);
     assert(Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
 
     auto replayReversal = [&](bool advance, float ratio, float remainder, unsigned count, int expectedSteps) {
@@ -2314,14 +2336,18 @@ void ecmpStepping() {
         const unsigned before = Extruder::stepPulses;
 
         move.positiveE = false;
-        for (unsigned i = 0; i < count; ++i)
-            executeExtrusionStep(&move, true);
+        for (unsigned i = 0; i < count; ++i) {
+            if (advance) executeExtrusionStep(&move, true);
+            else executeSettledNominalSlot(&move, true);
+        }
         const unsigned afterRetract = Extruder::stepPulses;
         const int retracted = advance ? -Printer::extrusionOutput.pendingSteps() : int(afterRetract - before);
 
         move.positiveE = true;
-        for (unsigned i = 0; i < count; ++i)
-            executeExtrusionStep(&move, true);
+        for (unsigned i = 0; i < count; ++i) {
+            if (advance) executeExtrusionStep(&move, true);
+            else executeSettledNominalSlot(&move, true);
+        }
         const int returned = advance ? Printer::extrusionOutput.pendingSteps() + retracted
                                       : int(Extruder::stepPulses - afterRetract);
         assert(retracted == expectedSteps && returned == retracted);
@@ -2369,27 +2395,24 @@ void advanceTimer() {
     const unsigned baseTrailingEdges = Extruder::trailingEdges;
     InterruptProtectedBlock lock;
     advance.setStepInterval(12);
-    assert(!advanceTimerArmed());
     advance.setAdvanceEnabled(true);
     assert(!advanceTimerArmed());
-
     advance.addSteps(1);
     assert(!fireAdvanceCompare() && advance.pendingSteps() == 1);
-    assert(Extruder::stepPulses == basePulses && Extruder::trailingEdges == baseTrailingEdges);
     TCNT0 = 250;
-    TIFR0.pending = 0x07; // Stale A and pending B and overflow flags.
+    TIFR0.pending = 0x07;
     advance.addSteps(1);
-    assert(advanceTimerArmed() && EXTRUDER_OCR == 6 && TIFR0.pending == 0x05);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 58 && Extruder::current->stepperDirection == 1);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 70 && advance.pendingSteps() == 1);
-    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(advanceTimerArmed() && EXTRUDER_OCR == 7 && TIFR0.pending == 0x05);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 48 && Extruder::current->stepperDirection == 1);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 61 && advance.pendingSteps() == 1);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 74 && advance.pendingSteps() == 0 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
     assert(Extruder::stepPulses == basePulses + 2);
 
     advance.setLeadSteps(3);
     advance.setLeadSteps(5);
-    for (int i = 0; i < 5; ++i)
-        assert(fireAdvanceCompare());
-    assert(advance.pendingSteps() == 0 && !advanceTimerArmed());
+    settleECompare();
+    assert(advance.pendingSteps() == 0 && Extruder::stepPulses == basePulses+7);
     advance.postponeRelaxation();
     for (int tick = 0; tick < 70; ++tick) {
         assert(!advance.relaxDelayElapsed());
@@ -2399,26 +2422,25 @@ void advanceTimer() {
     assert(advance.relaxDelayElapsed());
     TCNT0 = 228;
     advance.onIdleTick();
-    assert(advance.pendingSteps() == -5 && advanceTimerArmed() && EXTRUDER_OCR == 240);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 36 && Extruder::current->stepperDirection == -1);
-    for (int i = 0; i < 5; ++i)
-        assert(fireAdvanceCompare());
-    assert(advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(advance.pendingSteps() == -5 && advanceTimerArmed() && EXTRUDER_OCR == 230);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 15 && Extruder::current->stepperDirection == -1);
+    settleECompare();
+    assert(advance.pendingSteps() == 0 && Extruder::stepPulses == basePulses+12);
 
-    // A single reversal wakes for a drain. Canceling the drain lets the
-    // pending compare retire without a pulse.
     advance.addSteps(1);
     assert(!advanceTimerArmed() && !advance.drain() && advanceTimerArmed());
     advance.cancelDrain();
     assert(fireAdvanceCompare() && !advanceTimerArmed() && advance.pendingSteps() == 1);
     assert(!advance.drain());
     assert(fireAdvanceCompare() && Extruder::current->stepperDirection == 1);
-    assert(fireAdvanceCompare() && advance.drain() && !advanceTimerArmed());
+    assert(fireAdvanceCompare() && advance.drain() && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
 
     TCNT0 = 229;
     advance.addSteps(2);
-    assert(EXTRUDER_OCR == 241);
-    assert(fireAdvanceCompare(17) && EXTRUDER_OCR == 14);
+    assert(EXTRUDER_OCR == 231);
+    assert(fireAdvanceCompare(17) && EXTRUDER_OCR == 5); // fresh sample, no repayment
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 18 && advanceTimerArmed());
     assert(fireAdvanceCompare() && !advanceTimerArmed());
     assert(Extruder::stepPulses == basePulses + 15 && Extruder::trailingEdges == baseTrailingEdges + 15);
 
@@ -2430,18 +2452,23 @@ void advanceTimer() {
     assert(!fireAdvanceCompare() && !advance.pendingSteps());
     advance.addSteps(1);
     assert(advanceTimerArmed());
+    // Changing lead policy no longer changes physical writer.
     advance.setAdvanceEnabled(false);
-    assert(!fireAdvanceCompare());
+    settleECompare();
+    assert(Extruder::stepPulses == basePulses + 16);
     advance.clearSteps();
 
     advance.setStepInterval(1);
+    advance.resetDirection();
     advance.setAdvanceEnabled(true);
     TCNT0 = 255;
     advance.addSteps(2);
     assert(EXTRUDER_OCR == 1);
     assert(fireAdvanceCompare() && EXTRUDER_OCR == 42);
     assert(fireAdvanceCompare() && EXTRUDER_OCR == 44 && TIFR0.pending == otherTimer0Interrupts);
-    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
+    assert(Extruder::stepPulses == basePulses + 18 && Extruder::stepPulses == Extruder::trailingEdges);
 }
 
 #if NUM_EXTRUDER > 1
@@ -2449,6 +2476,7 @@ void advanceToolChange() {
     auto& advance = Printer::extrusionOutput;
     advance.setAdvanceEnabled(true);
     advance.setStepInterval(12);
+    extruder[0].advanceL = 20;
     extruder[1].id = 1;
     extruder[1].offsetMM[X_AXIS] = 2.0f;
     motorWake.reset();
@@ -2485,7 +2513,7 @@ void advanceToolChange() {
     assert(motorWake.readyFor(8) && !motorWake.readyFor(16) && extruder[0].deliveredSteps == 2);
     assert(Extruder::current == &extruder[1] && extruder[1].deliveredSteps == 0);
 
-    assert(advance.blocked());
+    assert(advance.blocked() && !advance.advanceEnabled());
     motorWake.afterAsserted(16,27);
     motorWake.service(54);
     assert(motorWake.readyFor(16));
@@ -2501,7 +2529,7 @@ void advanceToolChange() {
     duringPeriodicActions = tick;
     assert(Extruder::selectExtruderById(0));
     duringPeriodicActions = nullptr;
-    assert(advance.pendingSteps() == 0);
+    assert(advance.pendingSteps() == 0 && advance.advanceEnabled());
     assert(extruder[0].deliveredSteps == 2 && extruder[1].deliveredSteps == -1);
 
     Printer::pause.request(PrintPause::Destination::InPlace);
@@ -2736,7 +2764,8 @@ void stopDrainWaitHandoff(bool pauseWait) {
     assert(calls==1 && Printer::printJob.stopBraking() && !output.blocked());
     assert(fireAdvanceCompare() && output.pendingSteps()==-1); // reversal
     assert(fireAdvanceCompare() && !output.pendingSteps());
-    assert(Extruder::current->deliveredSteps==2 && !advanceTimerArmed());
+    assert(Extruder::current->deliveredSteps==2 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
     Printer::printJob.service(clockMs);
     assert(output.blocked() && !Printer::printJob.stopBraking());
     assert(!fireAdvanceCompare());
@@ -4229,6 +4258,7 @@ int main(int argc, char** argv) {
     for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
         Printer::manualMotion.setMode(axis, MOVE_MODE_SINGLE_STEPS);
     assert(argc == 2);
+    Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture
     Printer::xyMotion.setNominalSteps(X_AXIS, 6400);
     Printer::xyMotion.setNominalSteps(Y_AXIS, 12800);
     const bool digitFlowReplay = !std::strcmp(argv[1], "digit-flow");
