@@ -13,7 +13,7 @@ src=(root/"Repetier/RF.cpp").read_text()
 body=src[src.index("void doEmergencyStop("):src.index("} // doEmergencyStop")+1]
 hal=(root/"Repetier/HAL.cpp").read_text()
 vector=hal[hal.index("ISR(TIMER1_COMPA_vect)"):hal.index("} // ISR(TIMER1_COMPA_vect)")]
-assert vector.index("if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())") < min(vector.index("const uint32_t remaining = stepperWait;"), vector.index("StepExecutor::serviceCorrectionBetweenSlots()"), vector.index("StepExecutor::performDirectMove()"), vector.index("StepExecutor::performQueueMove()"))
+assert vector.index("if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())") < min(vector.index("uint32_t remaining = stepperWait;"), vector.index("StepExecutor::suspendQueuedEnergy()"), vector.index("StepExecutor::serviceCorrectionBetweenSlots()"), vector.index("StepExecutor::performDirectMove()"), vector.index("StepExecutor::performQueueMove()"))
 assert vector.index("if(Printer::printJob.emergencyLocked())") < vector.index("if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
 harness=r'''
 #include <cassert>
