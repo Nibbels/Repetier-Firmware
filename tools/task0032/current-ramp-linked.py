@@ -33,6 +33,72 @@ def prepared(full,start,end,maximum,accel,remaining):
     ra=max(excess-d,min(a,(excess+1)//2))
     return (s,e,a-ra,d-(excess-ra)),abs(s*s-e*e)<=2*accel*remaining
 
+def quantized_cap(anchor,requested,inverse,maximum,accel,remaining):
+    # Independent wide-integer energy oracle. Bisection covers the entire
+    # positive binary32 interval; no production sqrt estimate or bracket.
+    def raw(x):
+        return struct.unpack("<I",struct.pack("<f",x))[0]
+    def real(x):
+        return struct.unpack("<f",struct.pack("<I",x))[0]
+    def rate(x):
+        return min(maximum,int(f32(maximum*f32(x*inverse))))
+    allowed=rate(anchor)**2+2*accel*remaining
+    lo,hi=raw(anchor),raw(requested)
+    if rate(requested)**2<=allowed:
+        return hi
+    assert lo<hi
+    while hi-lo>1:
+        mid=(lo+hi)//2
+        if rate(real(mid))**2<=allowed:
+            lo=mid
+        else:
+            hi=mid
+    return lo
+
+def linked_caps(img,mod):
+    # Invoke the exact six-argument AVR function using its normal register
+    # ABI. Keep the wide reference independent of the compiled estimate.
+    pc=img.find("MotionNumericDomain::limitProfileSpeed(float, float, float, unsigned int, unsigned long, unsigned long)")
+    rng=random.Random(3201575)
+    cases=[(7.2,4.,7.2,1151,100000,1),
+           (32.,4.,32.,4000,40000,48),
+           (32.,32.,4.,4000,40000,48),
+           (1.,.00001,1.,65535,62,1),
+           (1.,.9999,1.,65535,62,1),
+           (1.,.00001,1.,65535,1023999000,2147483647)]
+    for i in range(128):
+        full=math.ldexp(.5+rng.random()*.5,rng.randrange(-19,17))
+        maximum=rng.randrange(1,65536)
+        accel=rng.randrange(62,1<<rng.randrange(7,30))
+        accel=min(accel,1023999999)
+        remaining=rng.randrange(1,17) if i&1 else rng.randrange(1,2147483648)
+        cases.append((full,full*rng.uniform(.0001,1.),full*rng.uniform(.0001,1.),
+                      maximum,accel,remaining))
+    rows=[]
+    for full,anchor,requested,maximum,accel,remaining in cases:
+        full,anchor,requested=map(f32,(full,anchor,requested))
+        inverse=f32(1.0/full)
+        expected=quantized_cap(anchor,requested,inverse,maximum,accel,remaining)
+        c=mod.CPU(img)
+        for reg,value in ((22,anchor),(18,requested),(14,inverse)):
+            c.r[reg:reg+4]=struct.pack("<f",value)
+        c.r[12:14]=maximum.to_bytes(2,"little")
+        c.r[8:12]=accel.to_bytes(4,"little")
+        c.r[4:8]=remaining.to_bytes(4,"little")
+        c.sreg=128
+        saved=bytes(c.r[2:18])+bytes(c.r[28:30])
+        c.run(pc)
+        actual=int.from_bytes(c.r[22:26],"little")
+        assert actual==expected,(img.board if hasattr(img,"board") else "AVR",cases,actual,expected)
+        assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
+        assert c.sp==0x21ff and c.flag(7) and not c.edges
+        assert not any(not i for _,_,i,_,_,_ in c.timeline)
+        rows.append(dict(input=[full,anchor,requested,maximum,accel,remaining],
+                         resultBits=actual,cycles=c.cy,stack=0x21ff-c.minsp,
+                         clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
+    assert any(x["clipped"] for x in rows)
+    return rows
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -128,7 +194,9 @@ def main():
                 assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
                 assert c.flag(7) and not c.edges and not any("di3" in name for name,_ in c.calls)
                 gain_rows.append(dict(low=low,acceleration=a,epoch=epoch,gain=expected,cycles=c.cy,stack=0x21ff-c.minsp))
-            result["boards"][board]=dict(planner=rows,ramp=ramp,gain=gain_rows)
+            caps=linked_caps(img,mod)
+            result["boards"][board]=dict(planner=rows,ramp=ramp,gain=gain_rows,quantizedCaps=caps)
+            print(board,len(caps),"exact linked quantized caps;",sum(x["clipped"] for x in caps),"clipped;",max(x["cycles"] for x in caps),"max sampled cycles",flush=True)
             print(board,len(rows),"exact linked preparations;",sum(not x["energyReachable"] for x in rows),
                 "infeasible endpoint probes;",len(ramp),"linked ramp publications;",len(gain_rows),"gain calls;",
                 "gain cycles",min(x["cycles"] for x in gain_rows),max(x["cycles"] for x in gain_rows),
