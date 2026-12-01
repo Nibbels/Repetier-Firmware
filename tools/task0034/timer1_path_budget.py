@@ -247,7 +247,7 @@ def landmarks(graph, ins, labels, name, dump):
     return tags,sites
 
 
-def analyze(graph, ins, labels, name, dump, cuts, cost, coarse):
+def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocked):
     self_test()
     roots = [x for x in graph if graph.in_degree(x)==0]
     assert len(roots)==1 and roots[0][0]==labels["__vector_17"]
@@ -256,23 +256,39 @@ def analyze(graph, ins, labels, name, dump, cuts, cost, coarse):
     assert terminals and all(ins[x[0]][1]=="reti" for x in terminals)
     tags,sites = landmarks(graph,ins,labels,name,dump)
     charges = {x:cost(ins[x[0]][1]) for x in graph}
+    assert set(admission_blocked)<=set(graph) and root in admission_blocked
+    blocked_charges={x:charges[x] if x in admission_blocked else 0 for x in graph}
     plan = Plan(graph,cuts)
     out = {}
     for group in sorted(map(int,coarse)):
         result = plan.run({root:{0:0}},charges,tags,group)
-        ends = {}
+        # Reuse the same connected CFG/loop witness and work masks,
+        # but charge only instructions whose boundaries block nested
+        # admission. This is total own blocked execution per vector,
+        # NOT a longest blackout or compare response in wall time.
+        blocked_result=plan.run({root:{0:0}},blocked_charges,tags,group)
+        ends = {};blocked_ends={}
         for x in terminals:
             if x in result:
                 merge(ends,result[x])
+            if x in blocked_result:
+                merge(blocked_ends,blocked_result[x])
+        assert ends.keys()==blocked_ends.keys()
+        assert all(0<blocked_ends[k]<=v for k,v in ends.items())
         assert ends and max(ends.values()) <= coarse[str(group)]
         classes = []
         for mask,cycles in sorted(ends.items()):
             events = [key for i,key in enumerate(sites) if mask & (1<<i)]
-            classes.append({"visitedLinkedWork":events,"bodyUpperCycles":cycles})
-        out[str(group)]={"bodyUpperCycles":max(ends.values()),"classes":classes}
+            classes.append({"visitedLinkedWork":events,"bodyUpperCycles":cycles,
+                            "admissionBlockedBodyUpperCycles":blocked_ends[mask]})
+        out[str(group)]={"bodyUpperCycles":max(ends.values()),
+                         "admissionBlockedBodyUpperCycles":max(blocked_ends.values()),
+                         "classes":classes}
     return {"closedConditionalPaths":True,
             "landmarks":{k:[hex(pc) for pc in pcs] for k,pcs in sites.items()},
             "byAssumedMaxGroup":out,"releaseProof":False,
             "premises":["reviewed feedback budgets and valid object state",
                         "unconstrained ordinary data branches retained; linked-work tags not proof of semantic feasibility",
-                        "own CPU only; no nested IRQ, arrival or foreground capacity certificate"]}
+                        "own CPU only; no nested IRQ, arrival or foreground capacity certificate",
+                        "admission-blocked charge includes I=0 and SEI/SREG enabling delay states; caller adds vector entry, in-flight instructions and resumed instructions after nested RETI",
+                        "blocked own work excludes unblocked math and all other IRQs; not a wall-wait bound without complete arrivals and priority/foreground proof"]}

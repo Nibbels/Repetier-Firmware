@@ -524,7 +524,8 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             if timer1_budget:
                 from timer1_own_budget import diagnostic
                 results[v]["conditionalOwnCpuBudget"] = diagnostic(
-                    z,p,g,ins,labels,name,target,cost,dump)
+                    z,p,g,ins,labels,name,target,cost,dump,
+                    admission_blocked_states(g,ins))
                 results[v]["pendingAdvanceGate"] = pending_advance_gate(z,p,g,root,ins)
         if v == 22 and constant_pwm and not timer3_wrap:
             results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
