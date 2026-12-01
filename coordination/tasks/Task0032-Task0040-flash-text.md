@@ -1,6 +1,6 @@
 # Task0040 restoration record — targeted Task0032 Flash text changes
 
-Owner authorization in TASKS.md (771185b1): shorten noncritical explanatory verbosity only as needed for qualified performance. Parent 025668b985a4114066e8d48f97f652b6c2e921f6. These are human-readable labels/status messages, not numeric settings, commands, EPR record prefixes, values, units, safety warnings, actionable procedures, or LCD placeholders. No language-wide cleanup. Exact previous content is retained by the parent SHA. Restore/review in Task0040 after the final resource comparison. Nominal ASCII literal reduction 313 bytes; actual linked delta must be measured, including dead strings, pooling and LTO.
+Owner authorization in TASKS.md (771185b1): shorten noncritical explanatory verbosity only as needed for qualified performance. Parent 025668b985a4114066e8d48f97f652b6c2e921f6. These are human-readable labels/status messages, not numeric settings, commands, EPR record prefixes, values, units, safety warnings, actionable procedures, or LCD placeholders. No language-wide cleanup. Exact previous content is retained by the parent SHA. Restore/review in Task0040 after the final resource comparison. Nominal ASCII literal reduction 300 bytes; actual linked delta must be measured, including dead strings, pooling and LTO.
 
 | File | Old literal | New literal | Source bytes saved |
 |---|---|---|---:|
@@ -38,7 +38,7 @@ Owner authorization in TASKS.md (771185b1): shorten noncritical explanatory verb
 | Communication.cpp | 24V-Port X42 default [0=off 1=on] | 24V X42 default [0=off 1=on] | 5 |
 | Communication.cpp | 24V-Port X44 default [0=off 1=on] | 24V X44 default [0=off 1=on] | 5 |
 | Communication.cpp | 24V-Port X45/board fan default [0=off 1=on] | 24V X45/board fan [0=off 1=on] | 13 |
-| Communication.cpp | 24V-Port X19/case light default [0=off 1=on] | 24V X19/light default [0=off 1=on] | 10 |
+| Communication.cpp | 24V-Port X19/case light default [0=off 1=on] | 24V X19/case light default [0=off 1=on] | 5 |
 | Communication.cpp | Bed max PWM power [0-255] | Bed PWM max [0-255] | 6 |
 | Communication.cpp | max PWM power [0-255] | PWM max [0-255] | 6 |
 | BedMatrixCommands.h | M3902: -Z Bett hoch/Abstand kleiner; +Z Bett runter/Abstand groesser. | M3902: -Z Bett hoch (Abstand kleiner); +Z umgekehrt. | 17 |
