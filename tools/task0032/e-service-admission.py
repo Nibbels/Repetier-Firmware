@@ -148,7 +148,10 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
     publications, direction resets, all overlapping segment fragments,
     and carry-in. The bound concerns an eligible continuously busy
     suffix. Opposite cancellation can only decrease absolute debt.
-    It cannot guarantee the age of a held, ineligible singleton.
+    The horizontal deviation is a service-equivalent delay; a FIFO
+    attribution of surviving demands needs an explicit cancellation
+    convention (as in the linked replay). It cannot guarantee the age
+    of a held, ineligible singleton.
 
     Use per-compare pending response, OR a proven bound on total
     competing unavailable wall cycles in every window (not mean CPU
@@ -272,7 +275,9 @@ def main():
     output=dict(sha256=args.archive_sha256,testedMerge=args.tested_merge,
         arithmeticCases=self_test(),boards={},releaseProof=False,
         scope="Conditional synthetic inputs, no production admission or selected tolerance")
+    assert set(service["boards"])=={"RF1000","RF2000","RF2000v2","RF2000-X44"}
     for board,s in service["boards"].items():
+        assert s["elapsedArrivalSourceReview"]["reviewed"] is True
         own=s["ownInvocationUpperCycles"];lat=s["pendingAdmission"]["pendingToSelectionUpperCycles"]
         interval=40 if board=="RF2000v2" else 36
         steps=256 if board=="RF2000v2" else 280
