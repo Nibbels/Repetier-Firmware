@@ -94,7 +94,7 @@ def main():
         assert elf==summary["targets"][board]["elf_sha256"]==a73["boards"][board]["hashes"]["build/Repetier.ino.elf"]
         assert elf==advance["boards"][board]["elfSha256"]==transport["boards"][board]["elf_sha256"]==chain["metadata"][board]["elf_sha256"]
         q=irq["boards"][board];fg=a73["boards"][board]["foregroundMask"]
-        motion_upper=demand.motion_charge(q,[dict(count=1,maxGroup=1)])[0]["chargedCycles"]
+        motion_upper=demand.motion_charge(q["17"],[dict(count=1,maxGroup=1)])[0]["chargedCycles"]
         e_own=advance["boards"][board]["ownInvocationUpperCycles"]
         latency=advance["boards"][board]["pendingAdmission"]["pendingToSelectionUpperCycles"]
         rows=[]
