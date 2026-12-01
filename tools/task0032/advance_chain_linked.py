@@ -24,7 +24,10 @@ class MotionPathCharge:
             for address in addresses:
                 self.landmarks.setdefault(int(address,16),set()).add(name)
         rows=paths["byAssumedMaxGroup"]["1"]["classes"]
-        self.costs={tuple(sorted(row["visitedLinkedWork"])):row["bodyUpperCycles"]+ENTRY for row in rows}
+        self.costs={tuple(sorted(row["visitedLinkedWork"])):
+                    (row["bodyUpperCycles"]+ENTRY,row["admissionBlockedBodyUpperCycles"]+ENTRY)
+                    for row in rows}
+        assert all(0<blocked<=own for own,blocked in self.costs.values())
         assert len(self.costs)==len(rows)
         assert not irq["21"]["unresolvedOwnCpuCycles"] and not irq["21"]["interruptOpenSites"]
         self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
@@ -35,9 +38,9 @@ class MotionPathCharge:
             if pc in self.landmarks:tags.update(self.landmarks[pc])
         key=tuple(sorted(tags))
         assert key in self.costs,(key,"no matching CFG class")
-        cost=self.costs[key]
+        cost,blocked=self.costs[key]
         assert observed<=cost,(key,observed,cost)
-        return key,cost
+        return key,cost,blocked
 
 def signed_epoch_trace(publications, alignments):
     """Check the serial linked owner's same-sign |pending|>=2 epochs.
@@ -121,9 +124,10 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         assert 0<=total<=end-start
         return total
     assert len(motion_classes)==len(motion) and e_own>0
-    cfg=[0];class_vectors={}
-    for (start,end),(key,cost) in zip(motion,motion_classes):
+    cfg=[0];blocked_cfg=[0];class_vectors={}
+    for (start,end),(key,cost,blocked) in zip(motion,motion_classes):
         cfg.append(cfg[-1]+cost)
+        blocked_cfg.append(blocked_cfg[-1]+blocked)
         label=','.join(key) if key else 'none'
         starts,ends=class_vectors.setdefault(label,([],[]))
         starts.append(start);ends.append(end)
@@ -142,7 +146,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                     comparePendingWaitCycles=0,directionServicesIntersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
                     ratioPublications=0,conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
-                    jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0)
+                    jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0,
+                    cfgMotionAdmissionBlockedUpperCycles=0)
         class_max={name:0 for name in class_vectors}
         slack=None
         tested=0
@@ -184,7 +189,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
                 scaleChanges=sc,ratioPublications=rp,conditionalServices=bound,timer1OwnCycles=c1,
                 timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0,
-                cfgMotionUpperCycles=cfg_cycles,jointCfgChargeUpperCycles=cfg_cycles+n0*e_own)
+                cfgMotionUpperCycles=cfg_cycles,jointCfgChargeUpperCycles=cfg_cycles+n0*e_own,
+                cfgMotionAdmissionBlockedUpperCycles=blocked_cfg[thi]-blocked_cfg[tlo])
             for k,v in values.items():maxima[k]=max(maxima[k],v)
         envelope=nominal_envelope.base_upper(w,ratio_upper)
         assert maxima["nominalFirstStores"]<=envelope["nominalFirstStoresUpper"]

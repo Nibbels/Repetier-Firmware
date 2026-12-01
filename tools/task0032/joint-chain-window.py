@@ -66,6 +66,58 @@ def response_cover(irq,foreground,window,timer1_count,timer0a_count,
         conditionalAckWithinWindow=fixed+fg_budget<=window,
         releaseProof=False)
 
+def conditional_e_pending_unavailable(window, irq, foreground, motion_count, e_count,
+                                      blocked_motion_cycles, lower_count, lower_own,
+                                      foreground_mask_cycles=None):
+    """Charge only work that can block an already pending E compare.
+
+    All counts include intersecting vectors/carry-in; T1 is self-masked
+    while active, and all lower-priority handlers are nonnested. With
+    a continuously visible enabled E compare, no fresh lower handler
+    can win at an actual admission point. T1's own admission-blocked
+    work includes its entry, I=0 and delayed SEI/SREG states. Charge
+    at most one in-flight instruction at each pending release and one
+    mandatory resumed instruction per competing RETI, conservatively
+    including T1 and lower handlers. Charge an additional release for
+    an unfinished pending wait at the right boundary. E handler own
+    execution is excluded from unavailable time: the service curve
+    charges it itself. Timer flag visibility delay (<=64 clocks,
+    conditional clock premise) is separate. Foreground mask time must
+    be independently bounded across the same window, not inferred
+    from CPU slack. Counts from a trace are only hypothetical inputs.
+    """
+    assert window>0
+    assert min(motion_count,e_count,blocked_motion_cycles,lower_count,lower_own)>=0
+    assert not foreground["unresolvedContexts"] and not foreground["changedReturnIContexts"]
+    assert foreground["maskedCalleesAllClosed"]
+    assert irq["17"]["selfMask"]["statePairs"]>0
+    lower=[q["ownCpuBodyCycles"]+demand.ENTRY for v,q in irq.items() if int(v)>21]
+    assert all(not q["interruptOpenSites"] and not q["unresolvedOwnCpuCycles"]
+               for v,q in irq.items() if int(v)>=21)
+    # A lower handler can be in flight when the visible flag arrives.
+    # Also include one release already pending at the left boundary
+    # and one whose vector has not yet been selected at the right.
+    releases=e_count+2
+    lower_carry=min(lower_own,releases*max(lower))
+    # Foreground max-in-flight covers the audited AVR instruction
+    # domain, but never use a smaller value than the architecture bound.
+    instruction=max(5,foreground["maxInFlightInstructionCycles"])
+    resumed=instruction*(releases+motion_count+lower_count)
+    visibility=64*releases
+    fixed=blocked_motion_cycles+lower_carry+resumed+visibility
+    if foreground_mask_cycles is not None:
+        assert type(foreground_mask_cycles) is int and foreground_mask_cycles>=0
+    return dict(windowCycles=window,conditional=True,releaseProof=False,
+        timer1BlockedOwnUpperCycles=blocked_motion_cycles,
+        lowerCarryOwnUpperCycles=lower_carry,inFlightAndResumedUpperCycles=resumed,
+        visibilityUpperCycles=visibility,foregroundMaskedUpperCycles=foreground_mask_cycles,
+        knownConditionalUnavailableUpperCycles=min(window,fixed),
+        completeConditionalUnavailableUpperCycles=None if foreground_mask_cycles is None
+            else min(window,fixed+foreground_mask_cycles),
+        missing=[] if foreground_mask_cycles is not None else ["all-window foreground mask envelope"],
+        premises="Exact priority/ownership, complete vector arrivals and stable eligible pending clock; observed substitutions are not production envelopes")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -114,8 +166,14 @@ def main():
                 conditional=m["timer1Intersecting"]*motion_upper+m["timer0Intersecting"]*e_own
                 assert m["cfgMotionUpperCycles"]<=m["timer1Intersecting"]*motion_upper
                 assert m["jointMotionOwnCycles"]<=m["jointCfgChargeUpperCycles"]<=conditional
+                assert m["cfgMotionAdmissionBlockedUpperCycles"]<=m["cfgMotionUpperCycles"]
+                lower_count=wire["rx"]+wire["tx"]+wire["empty"]+n//4096+3+n//16384+3+1
                 row=dict(windowCycles=n,traceObservedMaxima=m,
                          observedClassCountMaxima=w["observedClassCountMaxima"],
+                         conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
+                         observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
+                             n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
+                             m["cfgMotionAdmissionBlockedUpperCycles"],lower_count,other_cost),
                          residualAfterObservedClassChargeAndOther=n-m["jointCfgChargeUpperCycles"]-other_cost,
                          otherConditionalOwnCycles=other_cost,
                          residualAfterObservedMotionAndOther= n-observed-other_cost,
