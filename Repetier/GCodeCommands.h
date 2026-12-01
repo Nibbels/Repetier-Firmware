@@ -65,6 +65,7 @@ void readOptionalTemperature();
 
 // Configuration, diagnostics and panel access.
 bool rejectLegacySimulation(GCode* com);
+void reportRejectedJob(const char* reason);
 void reportPosition();
 void reportFirmware();
 void setPanelMessage(GCode* com);

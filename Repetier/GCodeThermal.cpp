@@ -233,6 +233,13 @@ void scheduleCaseFanOff(GCode* pCommand) {
 #endif
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output output, uint8_t index, bool on, const char* label) {
+    AccessoryOutputs::set(output, on);
+    Com::printF(label);
+    Com::printFLN(on ? PSTR(" on") : PSTR(" off"));
+    EEPROM::storeFet(index, AccessoryOutputs::state(output));
+}
+
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
         if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
@@ -244,14 +251,7 @@ void setAccessoryFet(GCode* pCommand) {
 #if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
         case 1: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 0);
-                    Com::printFLN(PSTR("24V X42 FET1 off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 1);
-                    Com::printFLN(PSTR("24V X42 FET1 on"));
-                }
-                EEPROM::storeFet(1,AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
+                setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
             }
             break;
         }
@@ -259,14 +259,7 @@ void setAccessoryFet(GCode* pCommand) {
 #if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
         case 2: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 0);
-                    Com::printFLN(PSTR("24V X44 FET2 off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 1);
-                    Com::printFLN(PSTR("24V X44 FET2 on"));
-                }
-                EEPROM::storeFet(2,AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+                setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
             }
             break;
         }
@@ -274,14 +267,7 @@ void setAccessoryFet(GCode* pCommand) {
 #if FET3 > -1
         case 3: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 0);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3 off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 1);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3 on"));
-                }
-                EEPROM::storeFet(3,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+                setFetAndReport(AccessoryOutputs::Output::Fet3, 3, pCommand->S != 0, PSTR("24V X45/BoardFan FET3"));
             }
             break;
         }
@@ -294,13 +280,10 @@ void setAccessoryFet(GCode* pCommand) {
 
 void setMainsOutput(GCode* pCommand) {
     if (pCommand->hasS()) {
-        if (pCommand->S == 0) {
-            AccessoryOutputs::set(AccessoryOutputs::Output::Mains, 0);
-            Com::printFLN(PSTR("230V output = off"));
-        } else {
-            AccessoryOutputs::set(AccessoryOutputs::Output::Mains, 1);
-            Com::printFLN(PSTR("230V output = on"));
-        }
+        const bool on = pCommand->S != 0;
+        AccessoryOutputs::set(AccessoryOutputs::Output::Mains, on);
+        Com::printF(PSTR("230V output ="));
+        Com::printFLN(on ? PSTR(" on") : PSTR(" off"));
     } else {
         showInvalidSyntax(pCommand->M);
     }

@@ -125,7 +125,7 @@ __attribute__((noinline)) void Commands::executeGCode(GCode* com) {
     if (Printer::legacySimulationRejected()
         && (com->hasG() || !com->hasM()
             || (com->M != 105 && com->M != 114 && com->M != 115))) {
-        Com::printErrorFLN(PSTR("Job rejected; stop host and restart printer."));
+        GCodeCommands::reportRejectedJob(PSTR("Job rejected"));
         return;
     }
     if(!EEPROM::settingsReady()) {

@@ -28,12 +28,12 @@ def main():
     command_loop = command_loop[command_loop.index("static bool serviceTransportFailure()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
     system = (firmware / "GCodeSystem.cpp").read_text(encoding="utf-8")
     dispatch = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
-    legacy = system[system.index("bool rejectLegacySimulation("):system.index("void reportPosition()")]
+    legacy = system[system.index("__attribute__((noinline)) void reportRejectedJob("):system.index("void reportPosition()")]
     entry = dispatch[dispatch.index("void Commands::executeGCode("):]
     uart = (firmware / "UsbSerial.cpp").read_text(encoding="utf-8")
     communication = (firmware / "Communication.cpp").read_text(encoding="utf-8")
     configuration = (firmware / "Configuration.h").read_text(encoding="utf-8")
-    names = set(re.findall(r"\bCom::(t\w+)\b", commands + receiver + entry)) | {"tError"}
+    names = set(re.findall(r"\bCom::(t\w+)\b", commands + receiver + entry + legacy)) | {"tError"}
     constants = {
         name: value for name, value in re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("[^"]*")\)', communication, re.M)
         if name in names
