@@ -9,3 +9,16 @@ Applies to the combined Task0032/0039 production candidate (#117) and subsequent
 5. Reevaluate wide quotient hint from S3.98/C25, including explicit 16x16 product avoiding compiler reassociation, representative ramps and fallback costs. Adjacent variant is not favored merely for its 26-byte saving. Preserve exact interval/count behavior and evaluate same-image CPU/IRQ/foreground effects before selection.
 
 Last green #1662/#98/#618 remains reference. Failed #1663/#1664 layouts and measured quotient comparison in [C25](Task0032-quotient-hint-C25.md). No hardware experiments, compiler upgrade or premature merge. #121 frozen.
+
+## First cleanup measurement #1667/#103/#623
+
+Head 5575d244518d67e348a0917fd645c257beb2f7f7, tested merge 4da1d80c3b3f0a76e39baf3b0ba1fbaf645bce16. All four canonical/native recovery links passed. Canonical run46629801571 failed host/pause-sense-offset.cpp:2936 on old exact filament text, native run46629801227 failed only final comparison due canonical failures. Supplemental run46629801279 success. Independently downloaded SHA256/CRC: canonical artifact15479033168 2f5083df6a2db2d50eee93eff575404827e4ec87abd725915637af81f3736533; native artifact15479602994 acc58caba5106d63ee3ae3167e907465feb81d9e835aa75452b20fe8094024f1.
+
+| Board | Raw #1664 sizing | Raw #1667 | Delta | Padded | Padding | SRAM |
+|---|---:|---:|---:|---:|---:|---:|
+|RF1000|247072|246590|-482|248732|2142|5779|
+|RF2000|253474|253048|-426|253304|256|5743|
+|RF2000v2|253478|253052|-426|253310|258|5861|
+|X44|249170|248736|-434|249446|710|5758|
+
+Raw savings include LTO/layout and output call changes. v2 raw ceiling253440 before partition granularity: 388 B arithmetic headroom, not guaranteed for every layout. e26936d factors rejected-job suffix and cold FET reporting; 590d698 removes seven already unlinked definitions and corrects exact filament text assertions without relaxing behavior. Guarded time-domain nextStepSpeed still serves actual endstop/calibration/scan pulses; not dead. Idle shutdown timeout remains actual menu/EEPROM/RF behavior despite removed M85. %op remains grouping display for upcoming automatic grouping. Preserve WobbleFix and useful outputs.
