@@ -246,10 +246,10 @@ void setAccessoryFet(GCode* pCommand) {
             if (pCommand->hasS()) {
                 if (pCommand->S == 0) {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 0);
-                    Com::printFLN(PSTR("24V X42 FET1 = off"));
+                    Com::printFLN(PSTR("24V X42 FET1 off"));
                 } else {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 1);
-                    Com::printFLN(PSTR("24V X42 FET1 = on"));
+                    Com::printFLN(PSTR("24V X42 FET1 on"));
                 }
                 EEPROM::storeFet(1,AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
             }
@@ -261,10 +261,10 @@ void setAccessoryFet(GCode* pCommand) {
             if (pCommand->hasS()) {
                 if (pCommand->S == 0) {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 0);
-                    Com::printFLN(PSTR("24V X44 FET2 = off"));
+                    Com::printFLN(PSTR("24V X44 FET2 off"));
                 } else {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 1);
-                    Com::printFLN(PSTR("24V X44 FET2 = on"));
+                    Com::printFLN(PSTR("24V X44 FET2 on"));
                 }
                 EEPROM::storeFet(2,AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
             }
@@ -276,10 +276,10 @@ void setAccessoryFet(GCode* pCommand) {
             if (pCommand->hasS()) {
                 if (pCommand->S == 0) {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 0);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3 = off"));
+                    Com::printFLN(PSTR("24V X45/BoardFan FET3 off"));
                 } else {
                     AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 1);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3 = on"));
+                    Com::printFLN(PSTR("24V X45/BoardFan FET3 on"));
                 }
                 EEPROM::storeFet(3,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
             }

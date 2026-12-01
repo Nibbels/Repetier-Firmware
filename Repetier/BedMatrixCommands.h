@@ -137,7 +137,7 @@ void reportBedMatrix(GCode* pCommand) {
 
 void adjustBedMatrix(GCode* pCommand) {
     if (isAnyScanRunning()) {
-        Com::printFLN(PSTR("M3902: scan in progress"));
+        Com::printFLN(PSTR("M3902: scan active"));
         return;
     }
     // NMM Funktion 1 - R=Repair
@@ -186,7 +186,7 @@ void adjustBedMatrix(GCode* pCommand) {
                 // Wenn Z=0.0 soll alles so bleibenk aber das Offset ins Matrix-Offset reingerechnet und genullt werden.
                 // Das Offset muss negativ eingehen, denn wenn die Matrix "weniger tief" ist, bleibt die Düse weiter weg vom Bett.
                 hochrunterSteps = Printer::zOffset.manualSteps(Printer::stepsPerMm(Z_AXIS));
-                Com::printFLN(PSTR("M3902: manual offset -> matrix"));
+                Com::printFLN(PSTR("M3902: offset -> matrix"));
             }
 
             // Das ist ein negativer wert! Je mehr Abstand, desto negativer. Positiv verboten.

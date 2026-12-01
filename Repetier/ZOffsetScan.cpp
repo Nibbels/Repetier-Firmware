@@ -254,13 +254,13 @@ void ZOffsetScan::liftForProbe() {
 void ZOffsetScan::loadMatrix() {
     // load the unaltered compensation matrix from the EEPROM
     if (!bedMatrixAvailable() || settings_.learningRate == 1.0) {
-        Com::printFLN(PSTR("Loading zMatrix from EEPROM"));
+        Com::printFLN(PSTR("Loading zMatrix (EEPROM)"));
         if (!BedMatrix::reloadActive()) {
             // Error: there is no valid compensation matrix available
             BedMatrix::clearWorking();
         }
     } else {
-        Com::printFLN(PSTR("Reusing existing zMatrix"));
+        Com::printFLN(PSTR("Reusing zMatrix"));
     }
 
     // safety check on the current matrix
@@ -345,7 +345,7 @@ void ZOffsetScan::measureBaseline() {
 
     Calibration::scanProbe.setPressureLimits(baseline, zOffsetScanContactPressureDelta, zOffsetScanRetryPressureDelta);
 
-    Com::printFLN(PSTR("Approaching HeatBed"));
+    Com::printFLN(PSTR("Approaching bed"));
     Calibration::scanProbe.forgetPreviousPoint();
     phase_ = Phase::MeasureSurface;
 }
@@ -603,7 +603,7 @@ void configureZOffsetScan(GCode* pCommand) {
             //M3901
             //M3900 wird nicht gestartet - nur preconfig, kein mhier-Scan!
             if (pCommand->hasR())
-                Com::printFLN(PSTR("M3901: Use M3900 for Auto-Matrix-Leveling!"));
+                Com::printFLN(PSTR("M3901: use M3900 for auto matrix!"));
         } else {
             if (err3900r) {
                 Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
