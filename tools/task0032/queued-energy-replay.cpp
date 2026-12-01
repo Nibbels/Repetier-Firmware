@@ -117,10 +117,25 @@ static void quotientHintReplay(){
             ++cases;accepted+=bool(got);
         }
     }
-    for(uint32_t d=0;d<=65535;++d)
-      for(uint16_t h:{uint16_t(0),uint16_t(4097),uint16_t(65535)})
-        assert(!PreparedDirectProfile::tryHintedEnergyPeriod(uint16_t(d),h));
-    assert(cases==234881024ULL && accepted==272631ULL);
+    assert(cases==234881024ULL && accepted==172032ULL);
+    for(uint32_t d=0;d<=65535;++d){
+        const uint32_t q=d?(32000000UL+d-1)/d:0;
+        for(uint32_t h:{0u,1u,65535u,65534u,q?q-1:0,q,q+1,q+2}){
+            if(h>65535)continue;
+            const auto got=PreparedDirectProfile::tryHintedEnergyPeriod(uint16_t(d),uint16_t(h));
+            assert(bool(got)==(d>=489 && h+1>=q && h<=q+1));
+            assert(!got || got==q);
+            ++cases;
+        }
+    }
+    std::mt19937 rng(320039);
+    for(unsigned i=0;i<1000000;++i){
+        const uint16_t d=rng(),h=rng();
+        const auto got=PreparedDirectProfile::tryHintedEnergyPeriod(d,h);
+        assert(!got || (d && got==(32000000UL+d-1)/d));
+        ++cases;
+    }
+    assert(cases==236403360ULL);
     printf("%llu exact quotient hint pairs, %llu accepted, no mismatch\\n",
            (unsigned long long)cases,(unsigned long long)accepted);
 }
