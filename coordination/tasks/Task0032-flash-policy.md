@@ -1,0 +1,11 @@
+# Binding owner direction, 2026-12-01 — Flash cleanup before print-core compromises
+
+Applies to the combined Task0032/0039 production candidate (#117) and subsequent optimizations. Owner explicitly prioritizes safety, motion quality, sustainable CPU performance, SRAM/stack, then Flash optimization of the print core itself. Preserve both 256-byte recovery margins, physical microsteps and all functional/safety requirements. No artificial speed/acceleration restriction.
+
+1. Audit and remove surviving previously retired implementations and their UI actions, formatters, menu, G-code, EEPROM and compatibility remnants. Qualified new execution paths replace the obsolete implementations completely. Distinguish required rejection of retired unsafe modes from a resurrected execution mode.
+2. Eliminate nonfunctional menus, redundant diagnostics/implementations, unnecessary library dependencies. Consolidate cold semantically identical functions without measured hot-path loss.
+3. Review BedMatrixCommands.h, ZScrewAdjustment.cpp (compact English, all quantities/units/directions/warnings), GCodeSystem.cpp/GCodeCommands.cpp (G20/M111/rejected-job messages, intact safety), GCodeThermal.cpp (filament and output status), Communication.cpp (real redundant output), common Direct/Queue arithmetic and validation. Unnecessary text/dead implementations/nonfunctional menus may be removed now; usable functionality not already retired needs owner decision with measured savings.
+4. Distinguish actual linked unpadded Flash and recovery layout from source-only removal. Aim for several hundred bytes of usable headroom, not repeated single-byte rescue. Preserve exact old/new operator guidance in Task0040 or linked evidence.
+5. Reevaluate wide quotient hint from S3.98/C25, including explicit 16x16 product avoiding compiler reassociation, representative ramps and fallback costs. Adjacent variant is not favored merely for its 26-byte saving. Preserve exact interval/count behavior and evaluate same-image CPU/IRQ/foreground effects before selection.
+
+Last green #1662/#98/#618 remains reference. Failed #1663/#1664 layouts and measured quotient comparison in [C25](Task0032-quotient-hint-C25.md). No hardware experiments, compiler upgrade or premature merge. #121 frozen.
