@@ -69,9 +69,9 @@ static void discardScans(){
 int main(){
     for(bool enabled:{false,true})for(unsigned phase:{0u,1u,2u,3u}){
         Printer::printJob=PrintJob{};
-        if(phase==1||phase==3)Printer::printJob.admitPrintMotion();
-        if(phase==2)Printer::printJob.beginFilamentService();
-        if(phase==3)assert(Printer::printJob.beginStop(1));
+        if(phase>=1)Printer::printJob.admitPrintMotion();
+        if(phase>=2)assert(Printer::printJob.beginStop(1));
+        if(phase==3)assert(Printer::printJob.finishStop(2));
         Printer::blockAll=Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=motorsEnabled=true;sequence=revokes=clears=0;
         Printer::stopForThermalFault();
@@ -83,7 +83,6 @@ int main(){
         assert(Printer::printJob.thermalEmergency());
         // Ordinary foreground phase stores cannot erase any terminal cause.
         Printer::printJob.finishPrintMotion();
-        Printer::printJob.finishFilamentService();
         Printer::printJob.admitPrintMotion();
         assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
         assert(Printer::printJob.commandsBlocked() && Printer::printJob.thermalEmergency());
@@ -91,9 +90,9 @@ int main(){
         assert(sequence==7 && irq==enabled && !Printer::printJob.transportEmergency());
 
         Printer::printJob=PrintJob{};
-        if(phase==1||phase==3)Printer::printJob.admitPrintMotion();
-        if(phase==2)Printer::printJob.beginFilamentService();
-        if(phase==3)assert(Printer::printJob.beginStop(1));
+        if(phase>=1)Printer::printJob.admitPrintMotion();
+        if(phase>=2)assert(Printer::printJob.beginStop(1));
+        if(phase==3)assert(Printer::printJob.finishStop(2));
         Printer::blockAll=Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
@@ -104,7 +103,6 @@ int main(){
         assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
         assert(Printer::printJob.transportEmergency());
         Printer::printJob.finishPrintMotion();
-        Printer::printJob.finishFilamentService();
         Printer::printJob.admitPrintMotion();
         assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
         assert(Printer::printJob.commandsBlocked() && Printer::printJob.transportEmergency());
@@ -127,9 +125,7 @@ int main(){
         // Old foreground frames may still attempt ordinary phase changes.
         // They cannot clear the independent terminal latch.
         Printer::printJob.finishPrintMotion();
-        Printer::printJob.finishFilamentService();
         Printer::printJob.admitPrintMotion();
-        assert(!Printer::printJob.beginFilamentService());
         assert(!Printer::printJob.beginStop(2));
         assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
         Printer::latchMotionFault();
