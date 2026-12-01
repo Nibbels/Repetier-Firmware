@@ -68,7 +68,7 @@ def audit(z, board):
     flash=native["startup"].elf_text(elf)
     assert all(image[i]==b for i,b in enumerate(flash))
     symbols=z.read(board+"/symbols.txt").decode()
-    linked,tables,linked_labels=native["fg"].decode_linked(dump,board)
+    linked,tables,linked_labels=native["fg"].decode_linked(dump,board,flash=flash)
     crt=native["startup"].verify(board,flash,dump,symbols,native["fg"])
     # No verified switch target may enter the cold prefix.
     verified=native["switches"].prove_tables(linked,tables,linked_labels,native["fg"].target)
@@ -78,11 +78,10 @@ def audit(z, board):
         assert not any(lo<=t<hi for t in targets)
     cold_uart=int(cold["uartDisableAddress"],16)
     labels=sorted((int(m[1],16),m[2]) for m in re.finditer(r"^([0-9a-f]+) <(.*)>:$",dump,re.M))
-    ins={}
-    for line in dump.splitlines():
-        m=re.match(r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t([.a-z][a-z0-9.]*)\s*(.*?)$",line)
-        if m:
-            ins[int(m[1],16)]=(len(bytes.fromhex(m[2])),m[3],m[4])
+    # Enumerate only the already validated executable instruction graph.
+    # Linear objdump may spell table words as stores or consume a real
+    # LDS/STS opcode at a table boundary; never reintroduce those records.
+    ins=linked
     def args(pc):
         return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
     addresses=[a for a,n in labels]
