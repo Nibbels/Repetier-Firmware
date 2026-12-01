@@ -118,6 +118,57 @@ def conditional_e_pending_unavailable(window, irq, foreground, motion_count, e_c
         premises="Exact priority/ownership, complete vector arrivals and stable eligible pending clock; observed substitutions are not production envelopes")
 
 
+def window_row(q,fg,motion_upper,e_own,latency,interval,w):
+    n=w["windowCycles"];m=w["observedMaxima"]
+    wire=demand.uart_wire_envelope(n)
+    # Full saturation cost, independent of the representative
+    # 20k RX B/s target. This is not a forecast of simultaneous traffic.
+    other=demand.ledger(q,n,wire["rx"],wire["tx"],wire["empty"],lease_expiries=1)
+    other_cost=other["knownConditionalSumCycles"]
+    # A finite trace is not a future upper bound. Even here,
+    # independent maxima are allowed to overcharge.
+    observed=m["jointMotionOwnCycles"]
+    conditional=m["timer1Intersecting"]*motion_upper+m["timer0Intersecting"]*e_own
+    assert m["cfgMotionUpperCycles"]<=m["timer1Intersecting"]*motion_upper
+    assert m["jointMotionOwnCycles"]<=m["jointCfgChargeUpperCycles"]<=conditional
+    assert m["cfgMotionAdmissionBlockedUpperCycles"]<=m["cfgMotionUpperCycles"]
+    lower_count=wire["rx"]+wire["tx"]+wire["empty"]+n//4096+3+n//16384+3+1
+    row=dict(windowCycles=n,traceObservedMaxima=m,
+             observedClassCountMaxima=w["observedClassCountMaxima"],
+             conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
+             observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
+                 n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
+                 m["cfgMotionAdmissionBlockedUpperCycles"],lower_count,other_cost),
+             residualAfterObservedClassChargeAndOther=n-m["jointCfgChargeUpperCycles"]-other_cost,
+             otherConditionalOwnCycles=other_cost,
+             residualAfterObservedMotionAndOther= n-observed-other_cost,
+             residualAfterFullPathChargeAndOther=n-conditional-other_cost,
+             representativeRxBytesAt20k=n*20000//16000000,
+             foregroundDemandUpper=None,productionAdmission=None)
+    if n==16384:
+        # Counts from the longer 16384-cycle window would
+        # cover a 16383-cycle response window IF independently
+        # established as true workload envelopes.
+        row["overflowHypotheticalCover"]=response_cover(q,fg,n-1,
+            m["timer1Intersecting"],m["timer0Intersecting"],
+            m["timer1Intersecting"]*motion_upper,m["timer0Intersecting"]*e_own,23)
+        # Class-restricted costs are still hypothetical until
+        # all intersecting arrivals have independent bounds.
+        row["overflowObservedClassHypotheticalCover"]=response_cover(q,fg,n-1,
+            m["timer1Intersecting"],m["timer0Intersecting"],
+            m["cfgMotionUpperCycles"],m["timer0Intersecting"]*e_own,23)
+    row["conditionalEligiblePulseSupply"]=response_limited_lower_bound(
+        n,interval,e_own,latency,m["atomicAdditions"]+1)
+    # Charge actual compare-pending wall wait, not all CPU
+    # execution during calibrated cooldowns. Diagnostic only:
+    # the trace is serial, and future all-window waiting and
+    # direction-service envelopes remain to be established.
+    row["observedWaitHypotheticalEligibleSupply"]=service_lower_bound(
+        n,interval,e_own,m["comparePendingWaitCycles"],
+        m["directionServicesIntersecting"])
+    return row
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -137,7 +188,7 @@ def main():
     assert transport["uart_baud"]==250000 and transport["character_cycles"]==640
     result=dict(testedMerge=merge,archiveSha256=irq["sha256"],boards={},
                 releaseProof=False,
-                scope="Observed serial trace costs and hypothetical independently bounded count substitution; not a concurrent workload certificate",
+                scope="Observed serial and T0A-in-T1 trace costs and hypothetical independently bounded count substitution; not a complete concurrent workload certificate",
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
@@ -154,54 +205,7 @@ def main():
         for case in chain["boards"][board]["continuousChainCases"]:
             case_rows=[]
             for w in case["observedWindows"]:
-                n=w["windowCycles"];m=w["observedMaxima"]
-                wire=demand.uart_wire_envelope(n)
-                # Full saturation cost, independent of the representative
-                # 20k RX B/s target. This is not a forecast of simultaneous traffic.
-                other=demand.ledger(q,n,wire["rx"],wire["tx"],wire["empty"],lease_expiries=1)
-                other_cost=other["knownConditionalSumCycles"]
-                # A finite trace is not a future upper bound. Even here,
-                # independent maxima are allowed to overcharge.
-                observed=m["jointMotionOwnCycles"]
-                conditional=m["timer1Intersecting"]*motion_upper+m["timer0Intersecting"]*e_own
-                assert m["cfgMotionUpperCycles"]<=m["timer1Intersecting"]*motion_upper
-                assert m["jointMotionOwnCycles"]<=m["jointCfgChargeUpperCycles"]<=conditional
-                assert m["cfgMotionAdmissionBlockedUpperCycles"]<=m["cfgMotionUpperCycles"]
-                lower_count=wire["rx"]+wire["tx"]+wire["empty"]+n//4096+3+n//16384+3+1
-                row=dict(windowCycles=n,traceObservedMaxima=m,
-                         observedClassCountMaxima=w["observedClassCountMaxima"],
-                         conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
-                         observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
-                             n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
-                             m["cfgMotionAdmissionBlockedUpperCycles"],lower_count,other_cost),
-                         residualAfterObservedClassChargeAndOther=n-m["jointCfgChargeUpperCycles"]-other_cost,
-                         otherConditionalOwnCycles=other_cost,
-                         residualAfterObservedMotionAndOther= n-observed-other_cost,
-                         residualAfterFullPathChargeAndOther=n-conditional-other_cost,
-                         representativeRxBytesAt20k=n*20000//16000000,
-                         foregroundDemandUpper=None,productionAdmission=None)
-                if n==16384:
-                    # Counts from the longer 16384-cycle window would
-                    # cover a 16383-cycle response window IF independently
-                    # established as true workload envelopes.
-                    row["overflowHypotheticalCover"]=response_cover(q,fg,n-1,
-                        m["timer1Intersecting"],m["timer0Intersecting"],
-                        m["timer1Intersecting"]*motion_upper,m["timer0Intersecting"]*e_own,23)
-                    # Class-restricted costs are still hypothetical until
-                    # all intersecting arrivals have independent bounds.
-                    row["overflowObservedClassHypotheticalCover"]=response_cover(q,fg,n-1,
-                        m["timer1Intersecting"],m["timer0Intersecting"],
-                        m["cfgMotionUpperCycles"],m["timer0Intersecting"]*e_own,23)
-                row["conditionalEligiblePulseSupply"]=response_limited_lower_bound(
-                    n,case["intervalTicks"],e_own,latency,m["atomicAdditions"]+1)
-                # Charge actual compare-pending wall wait, not all CPU
-                # execution during calibrated cooldowns. Diagnostic only:
-                # the trace is serial, and future all-window waiting and
-                # direction-service envelopes remain to be established.
-                row["observedWaitHypotheticalEligibleSupply"]=service_lower_bound(
-                    n,case["intervalTicks"],e_own,m["comparePendingWaitCycles"],
-                    m["directionServicesIntersecting"])
-                case_rows.append(row)
+                case_rows.append(window_row(q,fg,motion_upper,e_own,latency,case["intervalTicks"],w))
             rows.append(dict(segments=case["segments"],advance=case["advance"],
                              ratioUnits=case["ratioUnits"],finalRatioUnits=case["finalRatioUnits"],
                              initialEcmpRemainder=case["initialEcmpRemainder"],
@@ -220,9 +224,24 @@ def main():
                              maximumObservedCompareResponseCycles=case["maximumObservedCompareResponseCycles"],
                              maximumOutstandingAgeCycles=case["maximumObservedOutstandingAgeCycles"],
                              windows=case_rows))
+        nested_rows=[]
+        for case in chain["boards"][board]["nestedChainCases"]:
+            # Exact same prepared input, distinct E admission scheduling.
+            serial,=[c for c in chain["boards"][board]["continuousChainCases"]
+                if c["segments"]==case["segments"] and c["advance"]==case["advance"]
+                and c["ratioUnits"]==case["ratioUnits"] and c["maximum"]==case["maximum"]
+                and c["lateCycles"]==0 and not c["scaleChanges"] and not c["ratioChanges"]]
+            nw=[window_row(q,fg,motion_upper,e_own,latency,case["intervalTicks"],w)
+                for w in case["observedWindows"]]
+            nested_rows.append(dict({k:v for k,v in case.items() if k!="observedWindows"},
+                windows=nw,serialElapsedCycles=serial["elapsedCycles"],
+                serialMaximumOutstandingAgeCycles=serial["maximumObservedOutstandingAgeCycles"],
+                serialMaximumCompareResponseCycles=serial["maximumObservedCompareResponseCycles"],
+                serialWindowMaxima=[w["observedMaxima"] for w in serial["observedWindows"]],
+                scope="Actual nested T0A/T1 on prepared queue; excludes all other IRQs and foreground"))
         result["boards"][board]=dict(elfSha256=elf,timer1FullPathUpperIncludingEntry=motion_upper,
             timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
-            cases=rows)
+            cases=rows,nestedCases=nested_rows)
     a.out.write_text(json.dumps(result,indent=2)+"\n")
 
 if __name__=="__main__":main()
