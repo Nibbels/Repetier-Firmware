@@ -886,9 +886,10 @@ void HeatBedScan::measureThermalProbe() {
 
 void HeatBedScan::applyThermalOffset() {
     // adjust the current z-position to the compensation matrix in order to consider the different length of the extruder at higher temperatures
-    BedMatrix::applyThermalOffset((short)Calibration::scanProbe.measuredZ());
-
-
+    if (!BedMatrix::applyThermalOffset(Calibration::scanProbe.measuredZ())) {
+        Calibration::scanSession.requestAbort(ScanAbort::MatrixOverflow);
+        return;
+    }
     phase_ = Phase::HomeAfterThermalProbe;
 }
 

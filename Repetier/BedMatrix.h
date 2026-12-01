@@ -24,7 +24,7 @@ short entry(uint8_t x, uint8_t y);
 char prepareWorking();
 void updateExtents();
 void report(char format = 0);
-void applyThermalOffset(short zSteps);
+bool applyThermalOffset(long zSteps);
 bool saveScannedGrid();
 
 struct ZOffsetResult {

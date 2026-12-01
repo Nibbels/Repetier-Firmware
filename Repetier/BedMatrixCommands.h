@@ -186,8 +186,7 @@ void adjustBedMatrix(GCode* pCommand) {
             Com::printFLN(PSTR("M3902: Delta Z [Steps]="), deltaZ);
 
             // A uniform shift preserves the order of the matrix extrema.
-            if (deltaZ < INT16_MIN - long(g_ZCompensationMax) ||
-                deltaZ >= INT16_MAX - g_offsetZCompensationSteps) {
+            if (!matrixShiftFits(deltaZ)) {
                 Com::printFLN(PSTR("M3902: ERROR overflow"));
                 return;
             }
@@ -201,8 +200,6 @@ void adjustBedMatrix(GCode* pCommand) {
             }
 
             shiftMatrixDepths(deltaZ);
-            g_offsetZCompensationSteps = newTop;
-            g_ZCompensationMax = short(g_ZCompensationMax + deltaZ);
             if (transfer)
                 Printer::zOffset.beginMatrixTransfer(stepsPerMm);
             g_ZMatrixChangedInRam = 1;

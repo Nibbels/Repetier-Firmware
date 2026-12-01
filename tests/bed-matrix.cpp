@@ -355,9 +355,34 @@ int main() {
     assert(getZMatrixDepth(9999, 1500) == -27);
     assert(getZMatrixDepth(9999, 9999) == -37);
 
-    adjustCompensationMatrix(-20);
+    assert(adjustCompensationMatrix(-20));
     assert(g_offsetZCompensationSteps == -20 && g_ZCompensationMax == -56);
     assert(getZMatrixDepth(1500, 1500) == -25 && !g_ZMatrixChangedInRam);
+    // A representable measured contact is insufficient: every shifted
+    // cell must fit, including the reserved positive endpoint.
+    short beforeShift[COMPENSATION_MATRIX_MAX_X][COMPENSATION_MATRIX_MAX_Y];
+    std::memcpy(beforeShift, g_ZCompensationMatrix, sizeof(beforeShift));
+    for (long rejected : {-32769L, -32768L, 32767L, 32768L, 2147483647L, -2147483647L-1}) {
+        assert(!adjustCompensationMatrix(rejected));
+        assert(!std::memcmp(beforeShift, g_ZCompensationMatrix, sizeof(beforeShift)));
+        assert(g_offsetZCompensationSteps == -20 && g_ZCompensationMax == -56);
+    }
+    assert(adjustCompensationMatrix(-32732));
+    assert(g_offsetZCompensationSteps == -32732 && g_ZCompensationMax == INT16_MIN);
+    // A delta > INT16_MAX can legitimately move all cells without
+    // overflowing an individual depth; retain full-width subtraction.
+    assert(adjustCompensationMatrix(32766));
+    assert(g_offsetZCompensationSteps == 32766 && g_ZCompensationMax == 32730);
+    assert(adjustCompensationMatrix(-20));
+    assert(!std::memcmp(beforeShift, g_ZCompensationMatrix, sizeof(beforeShift)));
+    // A representable local target can overflow a higher neighboring cell.
+    g_ZCompensationMatrix[1][1] = -56;
+    g_ZCompensationMatrix[2][1] = -20;
+    determineCompensationOffsetZ();
+    std::memcpy(beforeShift, g_ZCompensationMatrix, sizeof(beforeShift));
+    assert(!adjustCompensationMatrix(32766));
+    assert(!std::memcmp(beforeShift, g_ZCompensationMatrix, sizeof(beforeShift)));
+    assert(g_offsetZCompensationSteps == -20 && g_ZCompensationMax == -56);
     setMatrixNull();
     assert(g_ZMatrixChangedInRam && g_offsetZCompensationSteps == 0 && g_ZCompensationMax == 0);
     g_ZCompensationMatrix[3][2] = -250;

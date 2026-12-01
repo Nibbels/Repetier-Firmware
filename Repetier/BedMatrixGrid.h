@@ -149,16 +149,33 @@ static void determineCompensationOffsetZ(void) {
     g_offsetZCompensationSteps = uMax;
 } // determineCompensationOffsetZ
 
+// INT16_MAX is reserved by the stored matrix format. Preflight both
+// extrema in the wide domain before changing any depth.
+static bool matrixShiftFits(long deltaZ) {
+    return deltaZ >= INT16_MIN - long(g_ZCompensationMax) &&
+           deltaZ < INT16_MAX - g_offsetZCompensationSteps;
+}
+
 static __attribute__((noinline)) void shiftMatrixDepths(long deltaZ) {
     for (uint8_t x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x)
         for (uint8_t y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y)
             g_ZCompensationMatrix[x][y] = short(g_ZCompensationMatrix[x][y] + deltaZ);
+    g_offsetZCompensationSteps += deltaZ;
+    g_ZCompensationMax = short(g_ZCompensationMax + deltaZ);
 }
 
-static void adjustCompensationMatrix(short nZ) {
-    const short deltaZ = short(nZ - getZMatrixDepth_CurrentXY());
+static bool adjustCompensationMatrix(long nZ) {
+    // The prepared grid and its extrema were validated before the hot
+    // probe. Check the measured value before subtraction, never narrow
+    // a signed16-to-signed16 difference to signed16.
+    if (g_ZCompensationMatrix[0][0] != EEPROM_FORMAT ||
+        nZ < INT16_MIN || nZ >= INT16_MAX)
+        return false;
+    const long deltaZ = nZ - getZMatrixDepth_CurrentXY();
+    if (!matrixShiftFits(deltaZ))
+        return false;
     shiftMatrixDepths(deltaZ);
-    determineCompensationOffsetZ();
+    return true;
 } // adjustCompensationMatrix
 
 #endif // BED_MATRIX_GRID_H

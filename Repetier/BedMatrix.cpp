@@ -44,7 +44,7 @@ static void initCompensationMatrix();
 static void outputCompensationMatrix(char format = 0);
 static char prepareCompensationMatrix();
 static void determineCompensationOffsetZ();
-static void adjustCompensationMatrix(short steps);
+static bool adjustCompensationMatrix(long steps);
 static char loadCompensationMatrix(unsigned int address, void (*progress)() = nullptr);
 static bool saveWorkingMatrix(unsigned int address);
 
@@ -162,7 +162,7 @@ short entry(uint8_t x, uint8_t y) { return g_ZCompensationMatrix[x][y]; }
 char prepareWorking() { return prepareCompensationMatrix(); }
 void updateExtents() { determineCompensationOffsetZ(); }
 void report(char format) { outputCompensationMatrix(format); }
-void applyThermalOffset(short zSteps) { adjustCompensationMatrix(zSteps); }
+bool applyThermalOffset(long zSteps) { return adjustCompensationMatrix(zSteps); }
 
 bool saveScannedGrid() {
     g_ZMatrixChangedInRam = 1;

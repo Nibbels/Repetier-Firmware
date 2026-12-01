@@ -83,7 +83,7 @@ short g_ZCompensationMatrix[COMPENSATION_MATRIX_MAX_X][COMPENSATION_MATRIX_MAX_Y
 uint8_t g_uZMatrixMax[2] = {};
 
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
-bool matrixPrepared = false, matrixSaved = false, saveFailed = false;
+bool matrixPrepared = false, matrixSaved = false, saveFailed = false, thermalOverflow = false;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
          disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
 ScanAbort aborted = ScanAbort::None;
@@ -191,7 +191,7 @@ char prepareCompensationMatrix() {
     return invalidGrid ? -1 : 0;
 }
 void determineCompensationOffsetZ() {}
-void adjustCompensationMatrix(short steps) { assert(steps == -123); ++thermalOffsets; }
+bool adjustCompensationMatrix(long steps) { assert(steps == -123); ++thermalOffsets; return !thermalOverflow; }
 int loadCompensationMatrix(unsigned int address) {
     assert(address == static_cast<unsigned int>(EEPROM_SECTOR_SIZE * g_nActiveHeatBed));
     ++loaded;
@@ -313,7 +313,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     HeatBedScanMode mode = HeatBedScanMode::Standard;
-    if (!std::strcmp(argv[1], "pla"))
+    thermalOverflow = !std::strcmp(argv[1], "thermal-overflow");
+    if (!std::strcmp(argv[1], "pla") || thermalOverflow)
         mode = HeatBedScanMode::Pla;
     if (!std::strcmp(argv[1], "abs"))
         mode = HeatBedScanMode::Abs;
@@ -357,6 +358,10 @@ int main(int argc, char** argv) {
     } else if (invalidGrid) {
         assert(aborted == ScanAbort::MatrixDimensions && loaded == 1 && disabled == 1);
         assert(!matrixPrepared && !matrixSaved && !completed);
+    } else if (thermalOverflow) {
+        assert(aborted == ScanAbort::MatrixOverflow && thermalOffsets == 1);
+        assert(matrixPrepared && !matrixSaved && !completed && loaded == 1 && disabled == 1);
+        assert(bedTarget == 0 && !nozzleTargets.empty() && nozzleTargets.back() == 0);
     } else if (saveFailed) {
         assert(aborted == ScanAbort::None && errors == 1 && disabled == 1);
         assert(matrixPrepared && !matrixSaved && !completed && !loaded && g_ZMatrixChangedInRam);
