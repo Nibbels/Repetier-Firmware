@@ -55,8 +55,39 @@ def maximum_rate_jump(acceleration,maximum):
     r=isqrt(drop)
     return min(maximum,r+int(r*r!=drop))
 
+def fixed_target_run_bound(n,start,end,gain,acceleration,maximum):
+    """Lead variation during one constant-target run of the queued owner.
+
+    For a fixed desired energy and nonincreasing remaining-distance cap,
+    the effective target is nonincreasing. Once a valid slot decreases
+    energy, its endpoint is at least that slot's target, so no following
+    slot in the run can increase it. Thus the exact root/lead sequence
+    is unimodal, including plateaux. No assertion that the entire move
+    is monotone, or that DigitFlow cannot publish a different target.
+
+    For every peak reached in n slots, two reachable-energy inequalities
+    give 2*peak <= startEnergy+endEnergy+n*drop. Endpoints here are
+    integer floor roots, so upper-bound their unknown residual energy.
+    This is valid for both acceleration and braking and caps at maximum.
+    """
+    assert type(n) is int and n>0 and 0<=start<=maximum and 0<=end<=maximum
+    jump=maximum_rate_jump(acceleration,maximum)
+    assert abs(end-start)<=n*jump
+    ceiling=maximum*maximum
+    upper_start=min(ceiling,(start+1)**2-1)
+    upper_end=min(ceiling,(end+1)**2-1)
+    peak=isqrt(min(ceiling,(upper_start+upper_end+2*acceleration*n)//2))
+    assert peak>=max(start,end)
+    lp,ls,le=lead(peak,gain),lead(start,gain),lead(end,gain)
+    return dict(peakRateUpper=peak,positiveVariationUpper=lp-ls,
+                negativeVariationUpper=lp-le,
+                absoluteVariationUpper=2*lp-ls-le,
+                positiveMutationUpper=min(n,lp-ls),
+                negativeMutationUpper=min(n,lp-le))
+
 def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
-             offset=None,monotone_runs=None,boundary_jumps=(),forward=None):
+             offset=None,monotone_runs=None,boundary_jumps=(),forward=None,
+             fixed_target_runs=None):
     """Bound one intersecting same-sign segment fragment.
 
     With no independent monotonicity/variation proof, charge the maximum
@@ -74,6 +105,12 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
     forward is a proven nominal E direction (None if unknown). Lead
     updates may have either sign independently of nominal E direction.
     """
+    # fixed_target_runs, mutually exclusive with monotone_runs, covers
+    # every slot with (length,startRoot,endRoot). The caller establishes
+    # fixed requested target, immutable gain/acceleration and the real
+    # nonincreasing cap in each run. Split at every scale/brake/owner
+    # change; charge lead publications between runs separately.
+    assert monotone_runs is None or fixed_target_runs is None
     assert forward is None or type(forward) is bool
     base=base_count(primary,e,slots,offset)
     extra=ecmp_upper(base,ratio)
@@ -98,6 +135,18 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
             negative_lead_mutations+=min(n,max(0,-change))
             last=end
         ordinary_lead=min(ordinary_lead,telescoped)
+    if fixed_target_runs is not None:
+        assert sum(r[0] for r in fixed_target_runs)==slots
+        last=None;variation=0
+        positive_lead_mutations=negative_lead_mutations=0
+        for n,start,end in fixed_target_runs:
+            assert last is None or start==last
+            b=fixed_target_run_bound(n,start,end,gain,acceleration,maximum)
+            variation+=b["absoluteVariationUpper"]
+            positive_lead_mutations+=b["positiveMutationUpper"]
+            negative_lead_mutations+=b["negativeMutationUpper"]
+            last=end
+        ordinary_lead=min(ordinary_lead,variation)
     assert all(type(v) is int and 0<=v<=16383 for v in boundary_jumps)
     boundary=sum(boundary_jumps)
     # Each nonzero signed lead publication consumes at least one unit of
@@ -119,7 +168,7 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
         atomicMutationsUpper=mutations,positiveMutationUpper=positive_mutations,
         negativeMutationUpper=negative_mutations,maximumRateJumpPerSlot=rate_jump,
         maximumOrdinaryLeadJumpPerSlot=max_lead_jump,
-        fragmentBurstUpper=burst,monotoneRuns=monotone_runs,
+        fragmentBurstUpper=burst,monotoneRuns=monotone_runs,fixedTargetRuns=fixed_target_runs,
         boundaryJumps=list(boundary_jumps),releaseProof=False)
 
 def lead_boundary_upper(old_gain,old_low,old_high,new_gain,new_low,new_high):
@@ -247,6 +296,36 @@ def self_test():
         rate_jump=maximum_rate_jump(a,vmax)
         assert abs(isqrt(y)-isqrt(x))<=rate_jump
         assert abs(lead(isqrt(y),gain)-lead(isqrt(x),gain))<=ceildiv(gain*rate_jump,Q16)
+        tested+=1
+    # Independent interval-intersection oracle for constant target runs,
+    # including falling caps, arbitrary initial energy and plateau turns.
+    for _ in range(16000):
+        vmax=rng.randint(1,31250);ceiling=vmax*vmax
+        a=rng.randint(1,1023999999);drop=2*a
+        gain=rng.randint(0,16384)
+        start=rng.randint(0,ceiling);energy=start;cap=ceiling
+        target=rng.randint(0,ceiling);n=rng.randint(1,64)
+        positive=negative=pm=nm=0;descending=False;peak=isqrt(start)
+        for k in range(n):
+            low=max(0,energy-drop)
+            cap=rng.randint(low,cap)
+            end=max(low,min(energy+drop,cap,target))
+            assert 0<=end<=cap and abs(end-energy)<=drop
+            if end<energy:descending=True
+            if end>energy:assert not descending
+            change=lead(isqrt(end),gain)-lead(isqrt(energy),gain)
+            positive+=max(0,change);negative+=max(0,-change)
+            pm+=int(change>0);nm+=int(change<0)
+            peak=max(peak,isqrt(end));energy=end
+        b=fixed_target_run_bound(n,isqrt(start),isqrt(energy),gain,a,vmax)
+        assert peak<=b["peakRateUpper"]
+        assert positive<=b["positiveVariationUpper"] and negative<=b["negativeVariationUpper"]
+        assert pm<=b["positiveMutationUpper"] and nm<=b["negativeMutationUpper"]
+        assert positive+negative<=b["absoluteVariationUpper"]
+        fragment_bound=fragment(n,n,n,0,gain,a,vmax,forward=True,
+                fixed_target_runs=((n,isqrt(start),isqrt(energy)),))
+        assert positive+negative<=fragment_bound["ordinaryLeadVariationUpper"]
+        assert pm+n<=fragment_bound["positiveMutationUpper"] and nm<=fragment_bound["negativeMutationUpper"]
         tested+=1
     # The worst discrete lead jump can be much larger than one E step.
     assert fragment(100,100,1,ECMP_UNIT,1310,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==14
