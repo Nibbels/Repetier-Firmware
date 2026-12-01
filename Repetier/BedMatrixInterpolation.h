@@ -5,10 +5,10 @@
 namespace {
 struct MatrixSpan {
     uint8_t low, high;
-    long distance, width;
+    uint32_t distance, width;
 
     long depth(long lowDepth, long highDepth) const {
-        return width ? lowDepth + (highDepth - lowDepth) * distance / width : lowDepth;
+        return lowDepth + BedCompensation::scaledDelta(int32_t(highDepth-lowDepth), distance, width);
     }
 };
 
@@ -25,7 +25,7 @@ MatrixSpan matrixSpan(uint8_t axis, long position) {
         for (uint8_t high = 2; high <= g_uZMatrixMax[axis]; ++high) {
             const long end = coordinate(high);
             if (position <= end)
-                return {low, high, position - start, end - start};
+                return {low, high, uint32_t(position) - uint32_t(start), uint32_t(end) - uint32_t(start)};
             low = high;
             start = end;
         }

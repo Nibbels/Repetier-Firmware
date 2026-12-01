@@ -18,8 +18,31 @@ struct Result {
     float extraExtrusionPerStep;
 };
 
-inline float extrusionRatio(int32_t riseSteps, int32_t spanSteps) {
-    return riseSteps && spanSteps ? float(riseSteps) / float(spanSteps) : 0.0f;
+// Exact truncation toward zero for two signed16 depths and an ordered
+// coordinate interval. The 16x16 product is sufficient in normal cells;
+// the full-width coordinate domain needs a 48-bit numerator.
+inline int32_t scaledDelta(int32_t delta, uint32_t distance, uint32_t width) {
+    if (!width || !delta || !distance) return 0;
+    const uint32_t magnitude = delta < 0 ? uint32_t(-delta) : uint32_t(delta);
+    const uint32_t scaled = distance <= UINT16_MAX
+        ? (magnitude * distance) / width
+        : uint32_t((uint64_t(magnitude) * distance) / width);
+    return delta < 0 ? -int32_t(scaled) : int32_t(scaled);
+}
+
+inline float extrusionRatio(int32_t riseSteps, uint32_t spanSteps) {
+    return riseSteps > 0 && spanSteps ? float(riseSteps) / float(spanSteps) : 0.0f;
+}
+
+// At a crossing, preserve the original integer-products-then-float
+// operation order without the signed32 overflow. The ordered differences
+// are unsigned even if the previous nominal layer was below zero.
+inline float crossingRatio(int32_t rise, uint32_t fadeSpan,
+                           uint32_t overlap, uint32_t layerSpan) {
+    return rise > 0 && fadeSpan && layerSpan
+        ? float(uint64_t(uint32_t(rise)) * overlap) /
+          float(uint64_t(fadeSpan) * layerSpan)
+        : 0.0f;
 }
 
 // The matrix reader supplies the local bed height only when the active region needs it.
@@ -34,10 +57,10 @@ Result calculate(const Geometry& geometry, MatrixReader readMatrixDepth) {
         float extraExtrusion = 0.0f;
         if (geometry.previousLayerSteps < geometry.fadeEndSteps && geometry.fadeEndSteps <= geometry.currentLayerSteps) {
             const int32_t rise = geometry.matrixTopSteps - readMatrixDepth();
-            const int32_t overlap = geometry.fadeEndSteps - geometry.previousLayerSteps;
-            const int32_t layerSpan = geometry.currentLayerSteps - geometry.previousLayerSteps;
-            const int32_t fadeSpan = geometry.fadeEndSteps - geometry.fadeStartSteps;
-            extraExtrusion = extrusionRatio(rise * overlap, fadeSpan * layerSpan);
+            const uint32_t overlap = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.previousLayerSteps);
+            const uint32_t layerSpan = uint32_t(geometry.currentLayerSteps) - uint32_t(geometry.previousLayerSteps);
+            const uint32_t fadeSpan = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.fadeStartSteps);
+            extraExtrusion = crossingRatio(rise, fadeSpan, overlap, layerSpan);
         }
         return {geometry.matrixTopSteps, extraExtrusion};
     }
@@ -46,19 +69,18 @@ Result calculate(const Geometry& geometry, MatrixReader readMatrixDepth) {
     if (z <= geometry.fadeStartSteps)
         return {bedDepth + (z == 0 ? zeroZClearanceSteps : 0), 0.0f};
 
-    const int32_t fadeSpan = geometry.fadeEndSteps - geometry.fadeStartSteps;
+    const uint32_t fadeSpan = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.fadeStartSteps);
     const int32_t localDelta = bedDepth - geometry.matrixTopSteps;
-    const int32_t remainingFade = geometry.fadeEndSteps - z;
-    const int32_t correction = geometry.matrixTopSteps + (localDelta * remainingFade) / fadeSpan;
+    const uint32_t remainingFade = uint32_t(geometry.fadeEndSteps) - uint32_t(z);
+    const int32_t correction = geometry.matrixTopSteps + scaledDelta(localDelta, remainingFade, fadeSpan);
 
     // At the first crossing only the part of the layer inside the fade stretches.
-    int32_t rise = geometry.matrixTopSteps - bedDepth;
-    int32_t span = fadeSpan;
-    if (geometry.previousLayerSteps < geometry.fadeStartSteps && geometry.fadeStartSteps < geometry.currentLayerSteps) {
-        rise *= geometry.currentLayerSteps - geometry.fadeStartSteps;
-        span *= geometry.currentLayerSteps - geometry.previousLayerSteps;
-    }
-    return {correction, extrusionRatio(rise, span)};
+    const int32_t rise = geometry.matrixTopSteps - bedDepth;
+    if (geometry.previousLayerSteps < geometry.fadeStartSteps && geometry.fadeStartSteps < geometry.currentLayerSteps)
+        return {correction, crossingRatio(rise, fadeSpan,
+            uint32_t(geometry.currentLayerSteps) - uint32_t(geometry.fadeStartSteps),
+            uint32_t(geometry.currentLayerSteps) - uint32_t(geometry.previousLayerSteps))};
+    return {correction, extrusionRatio(rise, fadeSpan)};
 }
 
 inline int32_t digitZSteps(float digits, float stepsPerMm) {
