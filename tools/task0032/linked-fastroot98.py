@@ -5,8 +5,8 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"avr-motion-diagnostics"))
 from linked_motion import Image, CPU
 
-# Independently recover the historical table by rounding sqrt(k/16)*16384.
-TABLE=tuple(round(math.sqrt(1+i/16)*16384) for i in range(49))
+# Independently recover the historical table by flooring sqrt(k/16)*16384.
+TABLE=tuple(math.isqrt((16+i)<<24) for i in range(49))
 
 def oracle(bits):
     e=bits>>23&255
