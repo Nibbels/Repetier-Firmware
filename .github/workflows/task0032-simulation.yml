@@ -1,10 +1,13 @@
 name: Task0032 simulation checks
 on:
+  push:
+    branches: [ai-firmware-review]
   pull_request:
     branches: [ai-firmware-review]
-    paths:
-      - 'tools/task0032/**'
-      - '.github/workflows/task0032-simulation.yml'
+    paths-ignore:
+      - 'coordination/**'
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
     inputs:
       historical:
@@ -16,7 +19,7 @@ permissions:
 # Superseded commits must not consume the whole runner pool. This group
 # belongs only to the Task0032 supplemental workflow, not canonical/P0 CI.
 concurrency:
-  group: task0032-simulation-${{ github.event.pull_request.number || github.ref }}-forward
+  group: task0032-simulation-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}-forward
   cancel-in-progress: true
 jobs:
   simulation:
@@ -112,6 +115,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '22.23.0'
@@ -2028,11 +2036,17 @@ jobs:
           if-no-files-found: error
 
   current-compare-phase-clock:
-    if: github.head_ref == 'task/Task0032-resend-preflight' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight')
+    # Active production replay; also retained on PRs and direct integration pushes.
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'task/Task0032-resend-preflight' || github.ref_name == 'ai-firmware-review'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Replay CTC phase accounting against independent elapsed time
         shell: bash
         run: |

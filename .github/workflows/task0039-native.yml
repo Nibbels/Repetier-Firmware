@@ -1,34 +1,32 @@
 name: RFx000 native AVR candidate
 on:
+  push:
+    branches: [ai-firmware-review]
   pull_request:
     branches: [ai-firmware-review]
-    paths:
-      - 'Repetier/**'
-      - 'tools/task0039-native-build.py'
-      - 'tools/task0039-math-candidates.py'
-      - 'research/task0039/**'
-      - 'tools/task0039-ascii-candidates.py'
-      - 'tools/task0039-matrix-cost.py'
-      - 'tools/task0039-overflow-readiness.py'
-      - 'tools/task0039-linked-inventory.py'
-      - 'tools/task0039-compare-builds.py'
-      - 'tests/task0039-*.py'
-      - 'tools/task0034/**'
-      - '.github/workflows/task0039-native.yml'
+    paths-ignore:
+      - 'coordination/**'
+      - 'docs/**'
+      - '**/*.md'
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: rfx000-native-pr-${{ github.event.pull_request.number }}
+  # PR updates supersede obsolete candidates; each pushed SHA retains its own pair.
+  group: rfx000-native-pr-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   native:
-    # Combined production candidate owns qualification; #121 is frozen.
-    if: github.head_ref == 'task/Task0032-resend-preflight'
+    # All PRs targeting the integration branch and all pushes to it qualify.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
@@ -77,11 +75,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Reuse the canonical job's real artifact, never rebuild it here.
-          # The exact merge SHA in its name and summary is mandatory.
+          # The event SHA in its name and both summaries is mandatory.
           id=""
           # Canonical includes linked replays and can be queued independently.
           # Allow its 25-minute execution budget plus queue skew; still fail
-          # closed if no exact-merge artifact arrives within 30 minutes.
+          # closed if no exact-SHA artifact arrives within 30 minutes.
           for attempt in $(seq 1 180); do
             rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
@@ -95,7 +93,7 @@ jobs:
             sleep 10
           done
           if [ -z "$id" ]; then
-            echo "Timed out waiting for canonical evidence of exact merge $GITHUB_SHA" >&2
+            echo "Timed out waiting for canonical evidence of exact SHA $GITHUB_SHA" >&2
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/canonical.zip"
@@ -105,6 +103,7 @@ jobs:
           native=$(sha256sum "$RUNNER_TEMP/native-pair.zip" | cut -d' ' -f1)
           python3 tools/task0039-compare-builds.py "$RUNNER_TEMP/canonical.zip" "$actual" \
             "$RUNNER_TEMP/native-pair.zip" "$native" > "$RUNNER_TEMP/native-evidence/build-comparison.json"
+          jq -e --arg sha "$GITHUB_SHA" '.testedMerge == $sha' "$RUNNER_TEMP/native-evidence/build-comparison.json" >/dev/null
           cat "$RUNNER_TEMP/native-evidence/build-comparison.json"
           python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/canonical.zip" "$actual" \
             > "$RUNNER_TEMP/native-evidence/canonical-library-inventory.json"

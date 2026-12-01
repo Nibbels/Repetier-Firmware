@@ -1,5 +1,7 @@
 name: RFx000 firmware
 on:
+  push:
+    branches: [ai-firmware-review]
   pull_request:
     branches: [ai-firmware-review]
     paths-ignore:
@@ -9,7 +11,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: rfx000-firmware-pr-${{ github.event.pull_request.number }}
+  # PR updates supersede obsolete candidates; each pushed SHA retains its own pair.
+  group: rfx000-firmware-pr-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   verify:
@@ -18,6 +21,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
@@ -25,7 +33,7 @@ jobs:
         run: |
           arduino-cli core update-index
           arduino-cli core install arduino:avr@1.8.6
-      - name: Verify merge candidate
+      - name: Verify event candidate
         id: build
         run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/firmware-evidence"
       - name: Install linked-audit dependency
