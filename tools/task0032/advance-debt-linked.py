@@ -269,6 +269,15 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
     x_edges=[];e_edges=[];pending_since=deque();last_fall=None
     net_delivered=0;lead_variation=0;max_lead=initial_lead
     max_lead_jump=0;cancelled=0;alignments=0
+    # In addition to the historical edge-referenced age, measure the
+    # exact linked volatile int16 publication. Neither byte is alone
+    # a visible new debt: both stores must execute with I=0.
+    debt_addr=img.addr(OUTPUT)
+    debt_bytes=set();debt_before=0;debt_publications=[]
+    exact_pending_since=deque()
+    exact_max_lag=0;exact_cancelled=0;exact_max_debt=0
+    base_publication_offsets=[];base_publication_times=[];base_primary_times=[]
+    maximum_retry_pending=0
     def publish(delta,timestamp):
         nonlocal cancelled,max_debt
         if not delta:return
@@ -299,9 +308,17 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             value|=2
         return value
     def write(addr,value):
-        nonlocal visible_due
+        nonlocal visible_due,debt_before
         if addr==0x35 and value&2:visible_due=None
+        if debt_addr<=addr<debt_addr+2:
+            assert not c.flag(7),(img.board,"unmasked signed E store",hex(c.pc))
+            assert addr not in debt_bytes,(img.board,"incomplete 16-bit E publication",hex(c.pc))
+            if not debt_bytes:debt_before=c.get(debt_addr,2,signed=True)
+            debt_bytes.add(addr)
         original_write(addr,value)
+        if len(debt_bytes)==2:
+            debt_publications.append((entry+c.cy,c.get(debt_addr,2,signed=True)-debt_before))
+            debt_bytes.clear()
     c.read=read;c.write=write
     while c.get(queue_count) or c.mem[0x6e]&2:
         assert services<12000,(img.board,negative,advance,rate,ratio,late,completed,delivered)
@@ -317,6 +334,8 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         before_remaining=c.get(move+88,4,signed=True)
         before_count=c.get(queue_count)
         before_errors=[c.get(errors+4*a,4,signed=True) for a in range(4)]
+        assert not debt_bytes
+        debt_publications.clear()
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.timer0_counter_samples=[];c.cy=5;c.sreg=0
         c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
@@ -333,7 +352,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             assert c.mem[0x6e]&2
             c.mem[0x35]&=~2;visible_due=None
         c.run(number*4)
-        assert c.sp==0x21ff and not c.return_stack
+        assert c.sp==0x21ff and not c.return_stack and not debt_bytes
         now=entry+c.cy;services+=1
         after_pending=c.symget(OUTPUT,2,0,signed=True)
         after_lead=c.symget(OUTPUT,2,2,signed=True)
@@ -394,6 +413,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                 # actual publications and conservatively overstates their age.
                 publish(base_add,entry if gain else xe[0])
             elif before_count and before_pending and not advance:
+                maximum_retry_pending=max(maximum_retry_pending,abs(before_pending))
                 retries+=int(before_remaining>0)
                 retirement_waits+=int(before_remaining==0)
                 assert not any(name in ("X","Y","Z") for name,state,t in c.edges)
@@ -412,6 +432,27 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             max_lead=max(max_lead,after_lead)
             max_lead_jump=max(max_lead_jump,abs(lead_add))
             assert after_pending-before_pending==base_add+lead_add
+            expected=[sign]*abs(base_add)+([lead_add] if lead_add else [])
+            actual=[v for _,v in debt_publications if v]
+            assert actual==expected,(img.board,"actual publication order",actual,expected)
+            # Ignore a zero-delta store, but never invent a publication
+            # from an edge or from a change in the reference ledger.
+            actual_publications=[(t,v) for t,v in debt_publications if v]
+            if base_add:
+                assert count and len(xe)==1
+                first=actual_publications[0][0]
+                last=actual_publications[abs(base_add)-1][0]
+                base_publication_offsets.extend((first-xe[0],last-xe[0]))
+                base_publication_times.append((first,last))
+                base_primary_times.append(xe[0])
+            for t,delta in actual_publications:
+                polarity=1 if delta>0 else -1
+                for _ in range(abs(delta)):
+                    if exact_pending_since and exact_pending_since[-1][0]!=polarity:
+                        exact_pending_since.pop();exact_cancelled+=1
+                    else:
+                        exact_pending_since.append((polarity,t))
+                    exact_max_debt=max(exact_max_debt,len(exact_pending_since))
             if before_count and not c.get(queue_count) and not advance:
                 assert after_pending==0 and not pending_since
         else:
@@ -433,11 +474,19 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                 request_sign,stamp=pending_since.popleft()
                 assert request_sign==pulse_sign
                 max_lag=max(max_lag,rise-stamp)
+                assert [v for _,v in debt_publications if v]==[-pulse_sign]
+                exact_sign,exact_stamp=exact_pending_since.popleft()
+                assert exact_sign==pulse_sign and rise>=exact_stamp
+                exact_max_lag=max(exact_max_lag,rise-exact_stamp)
                 e_edges.append(rise);last_fall=fall;delivered+=1
                 net_delivered+=pulse_sign
+            else:
+                assert not any(v for _,v in debt_publications)
         assert after_pending==sign*base_requested*(1+ratio)+after_lead-initial_lead-net_delivered
-        assert len(pending_since)==abs(after_pending)
-        if pending_since:assert pending_since[0][0]==(1 if after_pending>0 else -1)
+        assert len(pending_since)==len(exact_pending_since)==abs(after_pending)
+        assert exact_cancelled==cancelled
+        if pending_since:
+            assert pending_since[0][0]==exact_pending_since[0][0]==(1 if after_pending>0 else -1)
         if not advance:assert len(pending_since)<=2
         max_debt=max(max_debt,len(pending_since))
     assert completed==100 and base_requested==e_steps
@@ -452,6 +501,11 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
     if not gain:assert delivered==e_steps*(1+ratio) and not held
     if e_edges:assert now-e_edges[-1]>=interval*64
     gaps=[b-a for a,b in zip(x_edges,x_edges[1:])]
+    assert len(base_publication_times)==len(base_primary_times)==e_steps
+    assert exact_max_debt>=max_debt
+    base_gaps=[b[0]-a[1] for a,b in zip(base_publication_times,base_publication_times[1:])]
+    edge_gaps=[b-a for a,b in zip(base_primary_times,base_primary_times[1:])]
+    jitter=max([0]+[edge-gap for edge,gap in zip(edge_gaps,base_gaps)])
     return dict(negative=negative,advance=advance,nominalPrimaryRate=rate,
         ecmpRatio=ratio,lateCycles=late,nominalESteps=e_steps,completedSlots=completed,physicalEPulses=delivered,
         overlapXYZSlots=overlap,
@@ -466,6 +520,15 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         directionAlignments=alignments,heldMismatchSingleton=held,
         oldestUndeliveredAgeAtEnd=(now-pending_since[0][1] if held else 0),
         lagReference=("vectorEntryUpper" if gain else "primaryRisingEdge"),
+        exactAtomicPublication=dict(maximumLagCycles=exact_max_lag,
+            maximumPendingDuringPublications=exact_max_debt,
+            oldestUndeliveredAgeAtEnd=(now-exact_pending_since[0][1] if held else 0),
+            minBasePublicationOffsetFromPrimaryEdge=min(base_publication_offsets),
+            maxBasePublicationOffsetFromPrimaryEdge=max(base_publication_offsets),
+            minLastToFirstBasePublicationGap=min(base_gaps) if base_gaps else None,
+            maximumObservedBaseGapReductionCycles=jitter,
+            maximumPendingAtRetry=maximum_retry_pending,
+            conditionalNoNesting=True,notAProductionJitterBound=True),
         releaseProof=False)
 
 def main():
