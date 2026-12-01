@@ -322,11 +322,10 @@ __attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
     // Fast and short 32 bits AVR sqrt routine, avr-gcc ABI compliant
-    // R25:R24 = SQRT (R25:R24:R23:R22) rounded to the
-    // nearest integer (0.5 rounds up)
+    // R25:R24 = floor(SQRT(R25:R24:R23:R22)), nonnegative int32 input.
+    // Last-bit test includes residual bit 15; no nearest-root rounding.
     // Destroys R18-R19,R22-R23,R26-R27
-    // Cycles incl call & ret = 265-310
-    // Stack incl call = 2-3
+    // Exact linked cost is checked by the Timer1 CPU audit.
     //-----------------------------------------------------------
 
     uint16_t b;
@@ -354,23 +353,13 @@ __attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
         "rol   %D1 \n\t"    // Shift left remaining argument (C used at 1:)
         "sbrs  %A1, 0 \n\t" // Skip if 15 bits developed
         "rjmp  1b \n\t"     // Develop 15 bits of the sqrt
-        "brcs  4f \n\t"     // C--> Last bits always 1
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t"     // Test for last bit 1
-        "brcc  5f \n\t"           // NC --> bit is 0
-        "4:  sbc   %B1, R19 \n\t" // Subtract C (any value from 1 to 0x7f will do)
-        "sbc   %C1, R26 \n\t"
-        "sbc   %D1, R27 \n\t" // Update argument for test
-        "inc   R26 \n\t"      // Last bit is 1
-        "5:  lsl   %B1 \n\t"  // Only bit 7 matters
-        "rol   %C1 \n\t"
-        "rol   %D1 \n\t" // Remainder * 2 + C
-        "brcs  6f \n\t"  // C --> Always round up
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t" // C decides rounding
-        "6:  adc   R26, R19 \n\t"
-        "adc   R27, R19 \n\t" // Round up if C (R19=0)
-        "mov   %B0, R27 \n\t" // return in R25:R24 for avr-gcc ABI compliance
+        "brcs  4f \n\t"     // High carry always admits the final bit
+        "lsl   %B1 \n\t"    // Include residual bit 15 in the strict comparison
+        "cpc   R26, %C1 \n\t"
+        "cpc   R27, %D1 \n\t"
+        "brcc  5f \n\t"
+        "4:  inc   R26 \n\t" // Developing root is even, no high-byte carry
+        "5:  mov   %B0, R27 \n\t" // return in R25:R24
         "mov   %A0, R26 \n\t"
         : "=r"(b), "+r"(a)
         :
@@ -380,8 +369,7 @@ __attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
 
 uint16_t MotionNumericDomain::floorEnergyRoot(uint32_t energy) {
     if (!energy) return 0;
-    const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
-    return uint32_t(r)*r>energy ? uint16_t(r-1) : r;
+    return HAL::integerSqrt(static_cast<int32_t>(energy));
 }
 
 // Task0025 period tables: preserve the legacy interpolation exactly.

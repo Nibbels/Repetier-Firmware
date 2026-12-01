@@ -473,8 +473,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     if (!limits.valid || move.stepsRemaining<=0) return 0;
     const auto root=[](uint32_t energy) -> uint16_t {
         if (!energy) return 0;
-        const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
-        return uint32_t(r)*r>energy ? uint16_t(r-1) : r;
+        return HAL::integerSqrt(static_cast<int32_t>(energy));
     };
     // Scalar candidate, not an address-taken lambda and eleven-byte
     // aggregate result. The stopped-state recheck can cause at most one
@@ -610,8 +609,7 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t target
 
 static uint16_t queuedFloorRoot(uint32_t energy) {
     if (!energy) return 0;
-    const uint16_t r=HAL::integerSqrt(static_cast<int32_t>(energy));
-    return uint32_t(r)*r>energy ? uint16_t(r-1):r;
+    return HAL::integerSqrt(static_cast<int32_t>(energy));
 }
 
 uint32_t StepExecutor::queuedRestPeriod(

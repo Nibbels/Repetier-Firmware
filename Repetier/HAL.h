@@ -192,7 +192,7 @@ class HAL {
 public:
     HAL() = delete;
 
-    // return val'val
+    // Exact floor of sqrt(a), for nonnegative signed 32-bit input.
     static uint16_t integerSqrt(int32_t a);
 
     /** \brief Optimized division

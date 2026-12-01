@@ -105,7 +105,7 @@ bool heaterLeaseFault(){++leaseChecks;return leaseFault;}''',1)
     base=base.replace('constexpr int32_t upper=1000;','constexpr int32_t upper=10000;')
     base=base.replace('z.configureTravel(100,10);','z.configureTravel(100,100);')
     base=base.replace('uint16_t ComputeV(uint32_t,uint32_t){return 0;}','''uint16_t ComputeV(uint32_t,uint32_t){return 0;}
-uint16_t integerSqrt(int32_t x){assert(interruptsEnabled && x>0);maybeStop();return uint16_t(sqrt(double(x))+0.5);}''')
+uint16_t integerSqrt(int32_t x){assert(interruptsEnabled && x>0);maybeStop();return uint16_t(sqrt(double(x)));}''')
     base=base.replace('static int32_t xAt=0;','''static int32_t xAt=0;
 static uint8_t primaryAxis=0;
 static int32_t primaryAt=0;
