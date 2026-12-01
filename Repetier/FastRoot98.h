@@ -33,8 +33,8 @@ static __attribute__((noinline,noclone)) float fastGeometryUpperRoot(float input
     uint16_t m=uint16_t(b>>8)|0x8000U;
     if (e&1) m >>= 1;
     const uint8_t i=uint8_t((m-16384U)>>10);
-    const uint16_t a=pgm_read_word(roots1024+i);
-    const uint16_t delta=pgm_read_word(roots1024+i+1)-a;
+    const uint16_t a=pgm_read_word(roots1024Upper+i);
+    const uint16_t delta=pgm_read_word(roots1024Upper+i+1)-a;
     const uint8_t fraction=uint8_t(m>>2);
     uint16_t r=a+uint16_t((uint32_t(delta)*fraction)>>8);
     uint8_t outE=(e>>1)+63+(e&1);
