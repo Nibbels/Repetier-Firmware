@@ -32,7 +32,7 @@ def check_period_hint(img):
         hs={0,1,4096,4097,65535}
         hs.update(h for h in range(q-8,q+9) if 0<=h<=65535)
         for h in sorted(hs):
-            accepted=d>=489 and abs(h-q)<=1
+            accepted=d>=8192 and 1<=h<=4096 and -65536<=h*d-32000000<=65535
             cost,stack=run_period(img,img.symbols[hint],d,h)
             ref,refstack=full_costs[d]
             groups["accepted" if accepted else "rejected"].append((cost,stack,cost-ref,refstack))

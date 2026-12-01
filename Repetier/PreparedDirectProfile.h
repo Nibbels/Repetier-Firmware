@@ -46,17 +46,21 @@ static inline uint32_t ceilEnergyPeriod(uint16_t d) {
 // segment, retry or truncated long-period state) is admissible input.
 // A zero return is not an interval: the caller must divide exactly.
 static inline uint16_t tryHintedEnergyPeriod(uint16_t d,uint16_t hint) {
-    // At d>=489 the exact quotient fits uint16_t. Use the previous
-    // quotient and its immediate neighbours only, avoiding the wider
-    // residual correction and all its extra branches on AVR.
-    if(d<489)return 0;
-    uint32_t residual=uint32_t(hint)*d-(32000000UL-d);
-    if(residual<d)return hint+1;
-    residual-=d;
-    if(residual<d)return hint;
-    residual-=d;
-    if(residual<d)return hint-1;
-    return 0;
+    if(d<8192 || !hint || hint>4096) return 0;
+    const int32_t delta=int32_t(uint32_t(hint)*d)-32000000L;
+    if(delta< -65536L || delta>65535L)return 0;
+    uint16_t r=uint16_t(delta<0 ? -1-delta : delta);
+    uint8_t correction=0;
+    if(d<16384){
+        const uint16_t four=uint16_t(d<<2);
+        if(r>=four){r-=four;correction=4;}
+    }
+    if(d<32768){
+        const uint16_t two=uint16_t(d<<1);
+        if(r>=two){r-=two;correction+=2;}
+    }
+    if(r>=d)++correction;
+    return uint16_t(delta<0 ? hint+correction+1 : hint-correction);
 }
 
 struct Limits {
