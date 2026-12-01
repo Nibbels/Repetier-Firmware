@@ -150,6 +150,7 @@ def main():
                              heldSingletonObservations=case["heldSingletonObservations"],
                              maximumObservedHeldAgeCycles=case["maximumObservedHeldAgeCycles"],
                              cancelledOppositePairs=case["cancelledOppositePairs"],
+                             signedEpochTrace=case["signedEpochTrace"],
                              lateCycles=case["lateCycles"],scaleChanges=case["scaleChanges"],
                              maximumObservedCompareResponseCycles=case["maximumObservedCompareResponseCycles"],
                              maximumOutstandingAgeCycles=case["maximumObservedOutstandingAgeCycles"],

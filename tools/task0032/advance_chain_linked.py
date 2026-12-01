@@ -39,8 +39,46 @@ class MotionPathCharge:
         assert observed<=cost,(key,observed,cost)
         return key,cost
 
+def signed_epoch_trace(publications, alignments):
+    """Check the serial linked owner's same-sign |pending|>=2 epochs.
+
+    Direction changes cannot recur within such an epoch; sign changes
+    or a return to singleton/zero end it. Includes intermediate debt
+    after each committed 16-bit publication, not only ISR exit values.
+    """
+    pending=lead=epoch_sign=epoch_alignments=epoch_count=max_alignments=0
+    peak_lead=0;peak_pending=0;min_q=max_q=0
+    events=sorted(publications+[(t,sign,"alignment") for t,sign in alignments])
+    assert len({t for t,_,_ in events})==len(events)
+    for _,value,kind in events:
+        if kind=="alignment":
+            assert value in (-1,1) and value*pending>0
+            if epoch_sign:
+                assert value==epoch_sign
+                epoch_alignments+=1
+                assert epoch_alignments<=1
+                max_alignments=max(max_alignments,epoch_alignments)
+            continue
+        pending+=value
+        if kind=="lead":
+            lead+=value
+            assert 0<=lead<=16383
+        peak_lead=max(peak_lead,lead)
+        peak_pending=max(peak_pending,abs(pending))
+        min_q=min(min_q,pending-lead);max_q=max(max_q,pending-lead)
+        sign=(1 if pending>0 else -1) if abs(pending)>=2 else 0
+        if sign!=epoch_sign:
+            epoch_count+=int(bool(sign))
+            epoch_sign=sign
+            epoch_alignments=0
+    return dict(highDebtEpochs=epoch_count,maximumAlignmentsPerHighDebtEpoch=max_alignments,
+                totalDirectionChanges=len(alignments),maximumObservedLead=peak_lead,
+                maximumAtomicPending=peak_pending,minimumAtomicBaseResidual=min_q,
+                maximumAtomicBaseResidual=max_q,releaseProof=False)
+
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
-                     ratio_publications=(), motion_classes=(), e_own=0):
+                     ratio_publications, motion_classes, e_own, base_times,
+                     ratio_upper, lead_upper):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -52,12 +90,19 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     stamps=[t for t,_,_ in publications]
     assert stamps==sorted(stamps)
     signed=[0];magnitude=[0];mutations=[0];base=[0];lead=[0]
+    net_base=[0];net_lead=[0]
+    firsts=[first for _,first,last in base_times]
+    assert firsts==sorted(firsts) and all(first<=last for _,first,last in base_times)
+    assert all(prev[2]<cur[1] for prev,cur in zip(base_times,base_times[1:]))
+    assert 0<=ratio_upper<=1<<23 and 0<=lead_upper<=16383
     for _,v,kind in publications:
         signed.append(signed[-1]+v)
         magnitude.append(magnitude[-1]+(abs(v) if kind!="service" else 0))
         mutations.append(mutations[-1]+int(kind!="service"))
         base.append(base[-1]+(abs(v) if kind=="base" else 0))
         lead.append(lead[-1]+(abs(v) if kind=="lead" else 0))
+        net_base.append(net_base[-1]+(v if kind=="base" else 0))
+        net_lead.append(net_lead[-1]+(v if kind=="lead" else 0))
     def vector_arrays(v):
         starts=[a for a,b in v];ends=[b for a,b in v]
         assert all(a<b for a,b in v)
@@ -81,7 +126,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for t in boundaries:
             starts.update((t,t+1,t-w+1))
         maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
-                    baseAdditions=0,leadVariation=0,timer1Intersecting=0,
+                    baseAdditions=0,leadVariation=0,absoluteNetBase=0,
+                    absoluteNetLead=0,nominalFirstStores=0,timer1Intersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
                     ratioPublications=0,conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
                     jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0)
@@ -93,6 +139,13 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             i=bisect_left(stamps,start);j=bisect_left(stamps,end)
             carry=abs(signed[i])
             mag=magnitude[j]-magnitude[i];mut=mutations[j]-mutations[i]
+            nbase=bisect_left(firsts,end)-bisect_left(firsts,start)
+            signed_base=net_base[j]-net_base[i];signed_lead=net_lead[j]-net_lead[i]
+            # Independent signed conservation check including at most
+            # one split extra store per boundary. Opposite signs may
+            # inflate absolute additions but not this net sum.
+            assert abs(signed_base)<=nbase+(nbase*ratio_upper+(1<<23)-1)//(1<<23)+2*int(ratio_upper>0)
+            assert abs(signed_lead)<=lead_upper
             tlo,thi=bisect_right(te,start),bisect_left(ts,end)
             elo,ehi=bisect_right(ee,start),bisect_left(es,end)
             n1=thi-tlo;n0=ehi-elo
@@ -111,6 +164,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             slack=bound-n0 if slack is None else min(slack,bound-n0)
             values=dict(carryPending=carry,absoluteAdditions=mag,atomicAdditions=mut,
                 baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
+                absoluteNetBase=abs(signed_base),absoluteNetLead=abs(signed_lead),
+                nominalFirstStores=nbase,
                 timer1Intersecting=n1,timer0Intersecting=n0,
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
                 scaleChanges=sc,ratioPublications=rp,conditionalServices=bound,timer1OwnCycles=c1,
@@ -206,7 +261,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     max_held_age=0;held_observations=0
     assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==initial_remainder
     assert c.symget("Printer::extrusionCompensation",4,signed=True)==initial_ratio_units
-    publications=[];services=[];motion=[];rises=[];changes=[]
+    publications=[];services=[];motion=[];rises=[];changes=[];alignments=[]
     due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
     assert len(due_scales)==len(scale_changes)
     assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
@@ -228,6 +283,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         entry=now
         before_pending=c.symget(OUTPUT,2,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
+        before_direction=c.symget(OUTPUT,1,13,signed=True)
         old_active=c.get(q,2);old_count=c.get(q+4)
         idx=(old_active-base)//93 if old_active else None
         before_left=c.get(old_active+88,4) if old_active else None
@@ -267,6 +323,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             services.append((entry,now))
             max_e_response=max(max_e_response,entry-e_due)
         pending=c.symget(OUTPUT,2,signed=True);lead=c.symget(OUTPUT,2,2,signed=True)
+        direction=c.symget(OUTPUT,1,13,signed=True)
+        if direction!=before_direction:
+            assert number==21 and direction in (-1,1)
+            alignments.append((entry,direction))
         writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
         if writes:
             assert len(writes)==len(c.timer0_counter_samples)==1
@@ -400,6 +460,11 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         assert c.symget(OUTPUT,1,13,signed=True)!=(1 if pending>0 else -1)
     else:assert net_e==net_base
     if last_rise is not None:assert now-last_rise>=interval*64
+    epoch=signed_epoch_trace(publications,alignments)
+    assert epoch["maximumAtomicPending"]==max_pending
+    assert epoch["minimumAtomicBaseResidual"]<=min_base_residual
+    assert epoch["maximumAtomicBaseResidual"]>=max_base_residual
+    ratio_upper=max([initial_ratio_units]+[value for _,_,value in ratio_changes])
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
                 initialEcmpRemainder=initial_remainder,finalEcmpRemainder=ecmp_remainder,
@@ -415,8 +480,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 scaleChanges=list(scale_changes),maximumObservedCompareResponseCycles=max_e_response,
                 maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
                 oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
+                signedEpochTrace=epoch,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
-                                                 ratio_publications,motion_classes,path_charge.e_own),
+                    ratio_publications,motion_classes,path_charge.e_own,base_times,
+                    ratio_upper,epoch["maximumObservedLead"]),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
