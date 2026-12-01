@@ -4,6 +4,7 @@
 #include <math.h>
 #include <initializer_list>
 #include "Constants.h"
+#include "ExactQueuedPeriod.h"
 #include <algorithm>
 namespace RMath { using std::min; }
 

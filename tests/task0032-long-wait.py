@@ -51,6 +51,7 @@ harness=r'''
 #include <cstdio>
 #include <initializer_list>
 #include "PreparedQueuedProfile.h"
+#include "ExactQueuedPeriod.h"
 #include "QueueTask.h"
 #include "PrintJob.h"
 #include "ComparePhaseClock.h"
