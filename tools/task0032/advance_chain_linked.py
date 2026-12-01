@@ -11,7 +11,8 @@ from advance_arrival import window_service_budget
 
 OUTPUT="Printer::extrusionOutput"
 
-def observed_windows(publications, services, motion, rises, changes, elapsed, interval):
+def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
+                     ratio_publications=()):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -37,7 +38,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for a,b in v:own.append(own[-1]+b-a)
         return starts,ends,own
     es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
-    boundaries=set(stamps+es+ee+ts+te+rises+changes)
+    assert list(ratio_publications)==sorted(ratio_publications)
+    boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications))
     rows=[]
     for w in (640,4096,16384,160000):
         starts={0,elapsed}
@@ -46,7 +48,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
                     baseAdditions=0,leadVariation=0,timer1Intersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
-                    conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
+                    ratioPublications=0,conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
                     jointMotionOwnCycles=0)
         slack=None
         tested=0
@@ -60,6 +62,9 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             n1=thi-tlo;n0=ehi-elo
             c1=tc[thi]-tc[tlo];c0=ec[ehi]-ec[elo]
             sc=bisect_left(changes,end)-bisect_left(changes,start)
+            rp=bisect_left(ratio_publications,end)-bisect_left(ratio_publications,start)
+            # Ratio publication changes future base additions, not the E clock.
+            # Its own foreground work remains an external timing obligation.
             bound=window_service_budget(w,carry,mag,mut+n1+sc,interval)["upperServices"]
             assert n0<=bound,(w,start,n0,bound,carry,mag,mut,n1)
             tested+=1
@@ -68,7 +73,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
                 timer1Intersecting=n1,timer0Intersecting=n0,
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
-                scaleChanges=sc,conditionalServices=bound,timer1OwnCycles=c1,
+                scaleChanges=sc,ratioPublications=rp,conditionalServices=bound,timer1OwnCycles=c1,
                 timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0)
             for k,v in values.items():maxima[k]=max(maxima[k],v)
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
@@ -76,12 +81,14 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     return rows
 
 def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
-                      scale_changes=()):
+                      scale_changes=(),ratio_changes=(),initial_remainder=0):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     units=1<<23
     ratio_units=round(ratio*units)
     assert 2<=len(segments)<=24 and 0<=ratio_units<=units
     assert ratio_units/units==ratio
+    assert type(initial_remainder) is int and 0<=initial_remainder<units
+    initial_ratio_units=ratio_units
     assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
     accel=228570
@@ -149,16 +156,24 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[]
     net_base=net_e=0;max_pending=max_age=cancelled=0
-    ecmp_remainder=0
+    ecmp_remainder=initial_remainder
+    signed_ratio_sum=initial_remainder
+    c.symput("Printer::extrusionCompensation",initial_remainder,4,4)
     min_pending=max_signed_pending=0
     min_base_residual=max_base_residual=0
     max_held_age=0;held_observations=0
-    assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==0
+    assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==initial_remainder
+    assert c.symget("Printer::extrusionCompensation",4,signed=True)==initial_ratio_units
     publications=[];services=[];motion=[];rises=[];changes=[]
     due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
     assert len(due_scales)==len(scale_changes)
     assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
                (scale==0 or 1024<=scale<=20480) for (idx,slot),scale in due_scales.items())
+    due_ratios={(idx,slot):value for idx,slot,value in ratio_changes}
+    assert len(due_ratios)==len(ratio_changes)
+    assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
+               type(value) is int and 0<=value<=units for (idx,slot),value in due_ratios.items())
+    ratio_publications=[]
     max_e_response=max_outstanding_age=0
     min_anchor_slack=None
     retries=retirement_waits=overlap=0
@@ -178,6 +193,12 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             scale=due_scales.pop((idx,slots[idx]))
             c.symput("Printer::digitCompensation",scale,2,22)
             changes.append(entry)
+        if number==17 and idx is not None and (idx,slots[idx]) in due_ratios:
+            # Same atomic ratio word as the real foreground owner; no
+            # claim about publication latency or geometry admission.
+            ratio_units=due_ratios.pop((idx,slots[idx]))
+            c.symput("Printer::extrusionCompensation",ratio_units,4)
+            ratio_publications.append(entry)
         before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
         period=c.symget("StepExecutor::stepIntervalTicks",4)
         wait=c.symget("stepperWait",4)
@@ -240,6 +261,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 if due:
                     assert advance or not before_pending
                     # Independent signed fixed-point conservation oracle.
+                    signed_ratio_sum+=sign*ratio_units
                     extra,ecmp_remainder=divmod(ecmp_remainder+sign*ratio_units,units)
                     assert extra in (0,sign)
                     base_add=sign+extra
@@ -304,6 +326,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 max_age=max(max_age,rise-stamp);net_e+=sign
             else:assert not stores
         if requests:max_outstanding_age=max(max_outstanding_age,now-requests[0][1])
+        assert c.symget("Printer::extrusionCompensation",4,signed=True)==ratio_units
         assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==ecmp_remainder
         assert pending==net_base+lead-net_e
         min_pending=min(min_pending,pending)
@@ -317,11 +340,13 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         assert len(requests)==abs(pending)
         if requests:assert requests[0][0]==(1 if pending>0 else -1)
         if not advance:assert abs(pending)<=2
-    assert not due_scales,(img.board,due_scales)
+    assert not due_scales and not due_ratios,(img.board,due_scales,due_ratios)
     assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
     assert len(joins)==len(segments)-1 and len(base_times)==sum(nominal)
     signed_nominal=sum(e*sign for _,e,sign,_ in segments)
-    extra,remainder=divmod(signed_nominal*ratio_units,units)
+    if not ratio_changes:
+        assert signed_ratio_sum==initial_remainder+signed_nominal*initial_ratio_units
+    extra,remainder=divmod(signed_ratio_sum,units)
     assert net_base==signed_nominal+extra and ecmp_remainder==remainder
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
@@ -332,7 +357,9 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     else:assert net_e==net_base
     if last_rise is not None:assert now-last_rise>=interval*64
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
-                ratioUnits=ratio_units,finalEcmpRemainder=ecmp_remainder,advance=advance,
+                ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
+                initialEcmpRemainder=initial_remainder,finalEcmpRemainder=ecmp_remainder,
+                signedEcmpNumerator=signed_ratio_sum,ratioChanges=list(ratio_changes),advance=advance,
                 minimumSignedPending=min_pending,maximumSignedPending=max_signed_pending,
                 minimumBaseResidual=min_base_residual,maximumBaseResidual=max_base_residual,
                 heldSingletonObservations=held_observations,maximumObservedHeldAgeCycles=max_held_age,
@@ -344,7 +371,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 scaleChanges=list(scale_changes),maximumObservedCompareResponseCycles=max_e_response,
                 maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
                 oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
-                observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval),
+                observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
+                                                 ratio_publications),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
@@ -372,6 +400,14 @@ def replay_chains(mod,img):
     mixed=((96,96,1,1310),(96,0,1,0),(96,31,-1,301),(96,96,-1,1310))
     for chain,advance in ((dense,False),(dense_lead,True),(mixed,True)):
         rows.append(joint_chain_trial(mod,img,chain,5000,1000,nominal_ratio,advance,0,interval))
+    # Dynamic ECMP, including a publication in an E-free segment and
+    # arbitrary normalized initial carry. Keep the 100% stress cases.
+    dynamic=((32,32,1,0),(32,0,1,0),(32,17,-1,0),(32,32,1,0))
+    ratios=((0,4,0),(0,14,419430),(1,4,1),(2,0,419430),
+            (2,12,1),(3,0,419430),(3,16,0))
+    for use_advance,carry in ((False,(1<<23)-1),(True,1)):
+        rows.append(joint_chain_trial(mod,img,dynamic,1000,1000,nominal_ratio,
+                    use_advance,0,interval,ratio_changes=ratios,initial_remainder=carry))
     # A held reverse singleton is not a finite-age service guarantee.
     held=((32,32,1,0),(32,1,-1,0),(64,0,1,0))
     for tail,final in (((),-1),(((32,1,-1,0),(32,0,1,0)),0),

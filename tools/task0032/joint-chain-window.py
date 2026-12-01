@@ -129,7 +129,10 @@ def main():
                     n,case["intervalTicks"],e_own,latency,m["atomicAdditions"]+1)
                 case_rows.append(row)
             rows.append(dict(segments=case["segments"],advance=case["advance"],
-                             ratioUnits=case["ratioUnits"],finalEcmpRemainder=case["finalEcmpRemainder"],
+                             ratioUnits=case["ratioUnits"],finalRatioUnits=case["finalRatioUnits"],
+                             initialEcmpRemainder=case["initialEcmpRemainder"],
+                             finalEcmpRemainder=case["finalEcmpRemainder"],
+                             signedEcmpNumerator=case["signedEcmpNumerator"],ratioChanges=case["ratioChanges"],
                              minimumSignedPending=case["minimumSignedPending"],
                              maximumSignedPending=case["maximumSignedPending"],
                              minimumBaseResidual=case["minimumBaseResidual"],
