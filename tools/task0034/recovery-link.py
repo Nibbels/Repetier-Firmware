@@ -270,6 +270,30 @@ def proven_parser_tables(instructions):
                     resolved=2*(((first&0x01f0)<<13)|((first&1)<<16)|int.from_bytes(entry[1][2:],"little"))
                     assert target(entry)==resolved
                     words[j]=resolved
+        # Objdump's linear decode can consume the first real opcode as
+        # the second word of a four-byte pseudo-instruction at table end.
+        # Recognize the observed GCC7 scan switch boundary explicitly:
+        # the final table word looks like LDS, and the next real opcode
+        # is STS r1 followed by its address operand. Reconstruct both
+        # instructions from the existing contiguous bytes, not from a
+        # source comment or a whitelisted code address.
+        crossing=[x for x in instructions if x[0]<end<x[0]+len(x[1])]
+        if crossing:
+            assert ins[4]=="dispatchScanWork(bool)" and len(crossing)==1 and end in words,crossing
+            tail=crossing[0]
+            operand=by_addr.get(end+2)
+            assert tail[0]==end-2 and len(tail[1])==4 and tail[2]=="lds" and tail[4]==ins[4],tail
+            assert tail[1][2:]==b"\\x10\\x92" and operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
+            assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
+            data=(end-2,tail[1][:2],".word","",ins[4])
+            real=(end,tail[1][2:]+operand[1],"sts",f"0x{int.from_bytes(operand[1],'little'):04x}, r1",ins[4])
+            assert data[1]+real[1]==tail[1]+operand[1]
+            pos=instructions.index(tail)
+            assert instructions[pos+1]==operand
+            instructions[pos:pos+2]=[data,real]
+            del by_addr[end+2]
+            by_addr[end-2]=data
+            by_addr[end]=real
         assert all(a in by_addr and by_addr[a][4]==ins[4] and not seq[0][0]<=a<end for a in words),words
         assert all(not (x[0]<start<x[0]+len(x[1]) or x[0]<end<x[0]+len(x[1])) for x in instructions)
         tables.append((start,end))
