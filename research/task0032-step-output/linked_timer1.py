@@ -5,7 +5,7 @@ import argparse, bisect, collections, hashlib, itertools, json, math, pathlib, s
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CLOCK = 16_000_000
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
-ARCHIVE_BLOB = "6bcb6bd965b77ebc284bc88f16808817164dcf17"
+ARCHIVE_BLOB = "8728ea63b8cfac7ceceff04021787e742ac9b6dc"
 CONTRACT_BLOB = "003d9cf4a256ef99b46441c3b017fa6bc29bae57"
 VECTORS = {"X":(100,0,0,0), "XY":(100,70,0,0), "XYE":(100,70,0,30),
            "denseXYE":(100,70,0,100), "E":(0,0,0,100), "Z":(0,0,100,0),
@@ -31,13 +31,9 @@ def load_interpreter():
     # Capture instruction boundaries, including after final return. No elapsed
     # time injection here. Preserve original instruction semantics otherwise.
     change("pc=self.pc\n            if pc==", "pc=self.pc\n            self.boundary(pc)\n            if pc==")
-    # GCC AVR reserves three frame bytes with RCALL .+0: the CPU pushes
-    # the next word PC, then continues there. The function epilogue may
-    # discard these bytes by adjusting SP rather than RET. Preserve the
-    # real push and cycle cost, but do not register a logical call frame.
-    change("self.pushreturn(self.pc);self.cy+=4 if op=='call' else 3",
-           "self.pushreturn(self.pc);self.cy+=4 if op=='call' else 3\n"
-           "                    if op=='rcall' and int(a[0][1:])==0:self.return_stack.pop()")
+    # RCALL .+0 frame allocation is now handled by the pinned base
+    # interpreter itself (7ca5f215). Do not apply a second logical-pop
+    # transformation: it would discard the caller's genuine return.
     # Accept only explicitly supported PrintLine layouts; caller independently
     # verifies DWARF field offsets before running the compact fixture.
     change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
