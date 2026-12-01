@@ -46,16 +46,9 @@ The integrated [heater-safety work (Task0034)](coordination/tasks/Task0034.md) p
 
 These are software-analysis bounds for the reviewed images under the stated clock, execution, memory, peripheral and hardware assumptions. They are **not measured heater-power cutoff times**. The lease-expiry response is not the time from loss of thermal progress: the latter has a separate conservative bound of approximately 401.46 ms from the last progress renewal under the reviewed contract. A failed power stage, incorrect wiring or arbitrary hardware corruption is not covered. The remaining SRAM is an analyzed reserve, not unrestricted free allocation space. Later executable changes require fresh evidence.
 
-### In progress — not yet integrated
+### In progress
 
-| Task | Objective |
-|---|---|
-| [Task0032 / PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) | Optimize the print core, UART and planner/executor interaction; unify physical step ownership, improve Advance service and derive automatic quality-first step grouping and speed admission from actual CPU costs. Separate physical pulse grouping from logical profile updates. Preserve physical microsteps and the 24-slot motion queue. The final automatic scheduler and full combined qualification are still open. |
-| [Task0039 / PR #121](https://github.com/Nibbels/Repetier-Firmware/pull/121) | Own the remaining Arduino services: startup, GPIO, timebase and delays. The isolated candidate has demonstrated native AVR builds and Arduino-compatible builds without linked Arduino-core members. Investigate application-specific mathematical simplifications and library costs. Production integration follows Task0032; isolated results are not part of this branch yet. |
-| [Task0038](coordination/tasks/Task0038.md) | Compare newer AVR compilers and optimization settings after the preceding work is integrated, selecting only a demonstrably better qualified configuration. |
-| [Task0036](coordination/tasks/Task0036.md) | Final whole-firmware analysis of interrupt masking, service deadlines, stack, SRAM and safety on the selected integrated toolchain. |
-
-Production integration order: Task0032 → Task0039 → Task0038 → Task0036 → independent final review. Physical printer acceptance and explicit release authorization remain separate requirements.
+The combined [Task0032 / Task0039 PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) covers print-core, transport and native AVR integration. The [task checkpoint](coordination/tasks/Task0032.md) records verification and open work. Follow [current coordination](coordination/TASKS.md#task-index) for the subsequent toolchain, operator guidance and final audit work. Physical printer acceptance and explicit release authorization remain separate requirements.
 
 ## Build and verification
 

@@ -14,19 +14,19 @@ The relevant original decisions were documented over years. Read these before re
 | **2019-02-17**, 01.43.81 | M3912 clears `Current`/`Last` after prime for first model layers higher than priming; fallback upper bound enlarged from 3 to 10 mm. [Commit ffdcc65](https://github.com/Nibbels/Repetier-Firmware/commit/ffdcc65844b4) |
 | **2026**, third-party experiment | RF2000v2-only post-prime state/boundary reset proposed but not yet validated on this branch. [Patch](https://github.com/r3dacto/Repetier-FirmwareCodex/commit/d59ca5e53c1351c47a9ab67606806968c82f976e) |
 
-## Code entry points
+## Current source entry points (candidate 2026-12-01)
 
 | Topic | Source |
 | --- | --- |
 | Compile-time DMS features, time/offset constants | [Configuration.h](../../Repetier/Configuration.h#L86-L100) |
-| Common nominal boundaries / special prime height | [RF1000.h](../../Repetier/RF1000.h#L762-L773), [RF2000 family](../../Repetier/RF2000.h) |
-| Planner first-layer detector, auto bounds | [motion.cpp](../../Repetier/motion.cpp#L173-L219) |
+| Common nominal boundaries / special prime height | [PrintLayers](../../Repetier/PrintLayers.h) · [StartLine](../../Repetier/StartLine.cpp) |
+| Planner first-layer detector, auto bounds | [motion.cpp](../../Repetier/motion.cpp#L190-L210) · [PrintLayers](../../Repetier/PrintLayers.h) |
 | Matrix Z interpolation, fade-out, ECMP | [BedMatrix.cpp](../../Repetier/BedMatrix.cpp) · [BedCompensation.h](../../Repetier/BedCompensation.h) |
-| Realized E-stepping / material correction | [motion.cpp](../../Repetier/motion.cpp#L1385-L1500) |
+| Realized E-stepping / material correction | [StepExecutor](../../Repetier/StepExecutor.cpp#L867-L903) → [ExtrusionOutput](../../Repetier/ExtrusionOutput.h) → [Timer0 COMPA](../../Repetier/HAL.cpp#L1440-L1520); [owner contract](../motion-timing.md#step-and-direction-ownership) |
 | DMS feed/material adjustment | [PressureFeatures.cpp](../../Repetier/PressureFeatures.cpp) |
 | SenseOffset control | [PressureFeatures.cpp](../../Repetier/PressureFeatures.cpp) |
 | M3909 / M3912 | [GCodeMotion.cpp](../../Repetier/GCodeMotion.cpp) · [StartLine.cpp](../../Repetier/StartLine.cpp) |
 | M3001 optional SenseOffset auto-enable | [BedMatrix.cpp](../../Repetier/BedMatrix.cpp) |
-| Layer marker reset on Z disabling | [Printer.h](../../Repetier/Printer.h#L355-L371) |
+| Layer marker reset on Z disabling | [Printer.h](../../Repetier/Printer.h) |
 
 **Terminology:** SenseOffset adjusts clearance from excessive force. Digit Flow Compensation adjusts extrusion and feed from DMS. ECMP adjusts extrusion for geometric layer-thickness changes through the Z fade. These are three distinct mechanisms.
