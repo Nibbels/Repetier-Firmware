@@ -31,7 +31,7 @@ def elf_text(data):
 
 
 def verify(board, flash, dump, symbols, fg):
-    ins, _, labels = fg.decode_linked(dump, board)
+    ins, _, labels = fg.decode_linked(dump, board, flash=flash)
     # Compare every decoded instruction used here against actual ELF bytes.
     raw = {int(m[1], 16): bytes.fromhex(m[2]) for m in re.finditer(
         r'^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t', dump, re.M)}
