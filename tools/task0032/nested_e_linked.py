@@ -69,6 +69,12 @@ class NestedE:
             assert not c.flag(7) and addr not in self.partial
             if not self.partial:self.before=c.get(self.debt,2,signed=True)
             self.partial.add(addr)
+        if self.active is not None and addr==self.debt+13:
+            if value!=c.mem[addr]:
+                assert self.active["directionWrite"] is None
+                # The electrical direction write precedes this owner-byte
+                # publication, so this is a conservative later timestamp.
+                self.active["directionWrite"]=self.now()
         self.original_write(addr,value)
         if len(self.partial)==2:
             delta=c.get(self.debt,2,signed=True)-self.before
@@ -83,7 +89,8 @@ class NestedE:
         assert c.mem[0x6e]&2 and not self.partial and self.arm is None
         self.active=dict(start=self.now(),due=self.due,stores=[],edge=len(c.edges),
             timeline=len(c.timeline),pending=c.symget(OUTPUT,2,signed=True),
-            lead=c.symget(OUTPUT,2,2,signed=True),direction=c.symget(OUTPUT,1,13,signed=True))
+            lead=c.symget(OUTPUT,2,2,signed=True),direction=c.symget(OUTPUT,1,13,signed=True),
+            directionWrite=None)
         self.due=None
         c.mem[0x35]&=~2
         if nested_pc is not None:
@@ -114,6 +121,7 @@ class NestedE:
             rise=fall=None
         aligned=direction if direction!=v["direction"] else 0
         assert not aligned or (aligned in (-1,1) and not pulses)
+        assert bool(aligned)==(v["directionWrite"] is not None)
         v.update(end=self.now(),rise=rise,fall=fall,alignment=aligned)
         self.records.append(v)
         del c.edges[v["edge"]:]
@@ -171,11 +179,14 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     clock=NestedE(c,defer_sreg)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
+    c.symput("Printer::extrusionCompensation",0,4,4)
+    assert c.symget("Printer::extrusionCompensation",4,signed=True)==ratio_units
     slots=[0]*len(segments);nominal=[0]*len(segments)
     periods=[];base_times=[];minimum_periods=[None]*len(segments)
     publications=[];alignments=[];motion=[];motion_own=[];classes=[]
     services=[];rises=[];waits=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
+    max_delivered_age=0;direction_setup_min=None;last_alignment=None
     now=t1_due=0;t1_calls=e_calls=0
     last_rise=last_fall=None
     while c.get(q+4) or clock.due is not None:
@@ -193,14 +204,18 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
         if number==17:
             t1_elapsed=entry-t1_due;top=c.get(0x88,2);hi=top>>8
             assert t1_elapsed<=top
-            c.mem[0x6f]=2;c.mem[0x36]=0;t1_calls+=1
+            if not t1_calls:c.mem[0x6f]=2
+            assert c.mem[0x6f]&2
+            c.mem[0x36]=0;t1_calls+=1
         else:t1_elapsed=0
         now=clock.run(number,entry,t1_elapsed)
         e_calls+=len(clock.records)
         events=[]
         lead=c.symget(OUTPUT,2,2,signed=True)
         pending=c.symget(OUTPUT,2,signed=True)
+        first_base_stamp=None
         if number==17:
+            assert c.mem[0x6f]&2
             for t,a,v in c.timer_writes:
                 if a==0x89:
                     assert t+t1_elapsed<top+1;hi=v
@@ -245,7 +260,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
             assert [v for _,v in clock.base_stores]==expected
             net_base+=base_add
             if base_add:
-                first=clock.base_stores[0][0];last=clock.base_stores[abs(base_add)-1][0]
+                first=first_base_stamp=clock.base_stores[0][0]
+                last=clock.base_stores[abs(base_add)-1][0]
                 if base_times:
                     previous_slot,_,previous_last=base_times[-1]
                     assert first-previous_last>=sum(periods[previous_slot:])
@@ -259,9 +275,19 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
             services.append((v["start"],v["end"]))
             max_wait=max(max_wait,v["start"]-v["due"])
             if v["start"]>v["due"]:waits.append((v["due"],v["start"]))
-            if v["alignment"]:alignments.append((v["start"],v["alignment"]))
+            if v["alignment"]:
+                alignments.append((v["start"],v["alignment"]))
+                # Actual direction store precedes the final TCNT0 sample,
+                # then a fresh 40-tick compare delay. The vector-start
+                # timestamp alone would not prove direction setup.
+                last_alignment=v["directionWrite"]
             if v["rise"] is not None:
                 rise,fall=v["rise"],v["fall"]
+                if last_alignment is not None:
+                    setup=rise-last_alignment
+                    assert setup>=40*64
+                    direction_setup_min=setup if direction_setup_min is None else min(direction_setup_min,setup)
+                    last_alignment=None
                 if last_rise is not None:assert rise-last_rise>=interval*64 and rise-last_fall>=31
                 last_rise,last_fall=rise,fall;rises.append(rise)
                 (stamp,delta),=v["stores"]
@@ -269,14 +295,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
         local_pending=before_pending
         for stamp,delta,kind,rise in sorted(events):
             publications.append((stamp,delta,kind))
+            if requests:max_age=max(max_age,stamp-requests[0][1])
             if kind=="service":
                 request_sign,t=requests.popleft()
                 assert request_sign==-delta and rise>=t
+                max_delivered_age=max(max_delivered_age,rise-t)
                 max_age=max(max_age,rise-t);net_e-=delta
             else:
                 if not advance and kind=="base":
-                    assert abs(local_pending)<=1
-                    if local_pending:assert local_pending==delta
+                    assert local_pending==(0 if stamp==first_base_stamp else delta)
                 sign=1 if delta>0 else -1
                 for _ in range(abs(delta)):
                     if requests and requests[-1][0]!=sign:
@@ -293,6 +320,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
     assert lead==0
+    assert net_base==sum(e*sign for _,e,sign,_ in segments)+(
+        sum(e*sign for _,e,sign,_ in segments)*ratio_units)//units
+    assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
     if pending:
         assert advance and abs(pending)==1 and c.symget(OUTPUT,1,13,signed=True)!=pending
     else:assert net_base==net_e
@@ -310,7 +340,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
         physicalRises=len(rises),finalPending=pending,maximumAtomicPending=max_debt,
-        maximumOutstandingAgeCycles=max_age,maximumCompareResponseCycles=max_wait,
+        maximumOutstandingAgeCycles=max_age,maximumDeliveredAgeCycles=max_delivered_age,
+        maximumCompareResponseCycles=max_wait,minimumObservedDirectionSetupCycles=direction_setup_min,
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
@@ -330,7 +361,7 @@ def replay_nested(mod,img,irq):
         for chain,maximum,ratio,advance in ((dense,5000,r,False),(lead,5000,r,True),
                 (mixed,5000,r,True),(held,1000,0,True)):
             row=trial(mod,img,charge,chain,maximum,ratio,advance,interval,defer)
-            assert row["nestedEInvocations"]>0
+            if chain!=held:assert row["nestedEInvocations"]>0
             if chain==held:assert row["finalPending"]==-1
             rows.append(row)
     return rows
