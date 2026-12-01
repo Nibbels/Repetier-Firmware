@@ -32,10 +32,13 @@ PROGRAM_WORKERS = {
 }
 
 HOST_MACHINE = "GCodeCommands::(anonymous namespace)::dispatchMachine("
+HOST_MOTION = "GCodeCommands::(anonymous namespace)::dispatchMotion("
+HOST_DISPATCH = (HOST_MACHINE, HOST_MOTION)
 HOMING_MASK = 1 << 9
 HOMING_CALLERS = {
+    # LTO can inline the guarded G28 handler into the motion dispatcher.
     "Printer::homeAxis(": ("Commands::executeGCode(", "GCodeCommands::homeAxes(",
-        "UIDisplay::executeCommandAction(", "dispatchScanWork(",
+        HOST_MOTION, "UIDisplay::executeCommandAction(", "dispatchScanWork(",
         "(anonymous namespace)::ZOffsetScan::abort(", "(anonymous namespace)::HeatBedScan::"),
     "Printer::checkHome(": ("Commands::executeGCode(", HOST_MACHINE,
         "GCodeCommands::testHomingRepeatability("),
@@ -104,6 +107,7 @@ ANCHORS = {
                         "if (!isHomingAllowed(pCommand))",
                         "Printer::doHeatBedZCompensation || !Printer::zMotion.correctionCleared()"),
     "GCodeCommands.cpp": ("__attribute__((noinline)) void Commands::executeGCode(",
+                          "GCodeCommands::dispatchMotion(com);", "case 28: homeAxes(com); break;",
                           "GCodeCommands::dispatchMachine(com);", "case 3028: return testHomingRepeatability(com);"),
     "ZMotion.h": ("return correctionTarget_ == 0 && appliedCorrection_ == 0;",),
     "UiActions.cpp": ("if (!isHomingAllowed(NULL, 1))",),
@@ -149,7 +153,7 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             assert not target.startswith(tuple(REVIEWED_ENTRY_CALLERS)), ("unreviewed lifetime tail entry", jump)
         assert not target.startswith("UIDisplay::parse("), ("unreviewed tail LCD entry", jump)
         assert not homing_owner(target), ("unreviewed tail homing entry", jump)
-        if target.startswith(HOST_MACHINE):
+        if target.startswith(HOST_DISPATCH):
             assert jump["physicalCaller"].startswith("Commands::executeGCode("), ("unreviewed host dispatch tail", jump)
     for edge in frame["calls"]:
         a, b = edge["caller"], edge["callee"]
@@ -157,10 +161,11 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             # Stack bytes belong to the root frame; admission is reviewed
             # against the actual instruction's containing linked symbol.
             caller = site["physicalCaller"]
-            if names[b].startswith(HOST_MACHINE):
+            if names[b].startswith(HOST_DISPATCH):
                 assert caller.startswith("Commands::executeGCode("), ("unreviewed host dispatch entry", caller)
-            if caller.startswith(HOST_MACHINE):
-                assert names[a].startswith(("Commands::executeGCode(", HOST_MACHINE)), ("unreviewed host dispatch owner", names[a], caller)
+            for dispatch in HOST_DISPATCH:
+                if caller.startswith(dispatch):
+                    assert names[a].startswith(("Commands::executeGCode(", dispatch)), ("unreviewed host dispatch owner", names[a], caller)
             if homing_owner(names[b]):
                 key = next(k for k in HOMING_CALLERS if names[b].startswith(k))
                 assert caller.startswith(HOMING_CALLERS[key]), ("unreviewed homing caller", caller, names[b])
