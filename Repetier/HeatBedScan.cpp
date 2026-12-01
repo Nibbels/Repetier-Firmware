@@ -560,7 +560,12 @@ void HeatBedScan::startColumn() {
     // safety checks
     if (xSteps_ <= Calibration::probeSettings().x.maxPositionSteps) {
         // remember also the exact x-position of this row/column
-        BedMatrix::recordScanColumn(xIndex_, (short)((float)xSteps_ / Printer::stepsPerMm(X_AXIS) + 0.5)); // convert to mm
+        const float mm = float(xSteps_) / Printer::stepsPerMm(X_AXIS) + 0.5f;
+        if (!(mm >= 0.0f && mm < 32768.0f)) {
+            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            return;
+        }
+        BedMatrix::recordScanColumn(xIndex_, int16_t(mm));
 
         phase_ = Phase::ArmPointRetries;
         lastCheckMs_ = HAL::timeInMilliseconds();
@@ -651,8 +656,12 @@ void HeatBedScan::measureMeshPoint() {
 
 void HeatBedScan::recordMeshPoint() {
     // remember the z-position and the exact y-position of this row/column
-    const short yMm = (short)((float)ySteps_ / Printer::stepsPerMm(Y_AXIS) + 0.5);
-    BedMatrix::recordScanPoint(xIndex_, yIndex_, yMm, (short)Calibration::scanProbe.measuredZ());
+    const float mm = float(ySteps_) / Printer::stepsPerMm(Y_AXIS) + 0.5f;
+    if (!(mm >= 0.0f && mm < 32768.0f)) {
+        Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+        return;
+    }
+    BedMatrix::recordScanPoint(xIndex_, yIndex_, int16_t(mm), (short)Calibration::scanProbe.measuredZ());
 
     phase_ = Phase::AdvanceRow;
 }

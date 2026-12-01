@@ -7,10 +7,10 @@ static char prepareCompensationMatrix(void) {
     short y;
 
     // perform some safety checks first
-    if (g_ZCompensationMatrix[0][0] != EEPROM_FORMAT) {
+    if (g_ZCompensationMatrix[0][0] != BedMatrix::scanGridMarker) {
         {
             Com::printF(PSTR("zCMP: invalid version: "), g_ZCompensationMatrix[0][0]);
-            Com::printF(PSTR(" (expected: "), EEPROM_FORMAT);
+            Com::printF(PSTR(" (expected raw grid: "), BedMatrix::scanGridMarker);
             Com::printFLN(PSTR(")"));
         }
         return -1;
@@ -34,6 +34,15 @@ static char prepareCompensationMatrix(void) {
         return -1;
     }
 
+    // Padding stores the machine extents as signed16 millimetres.
+    // Reject an unrepresentable scan grid, not the general motion setting.
+    const float lengthX = Printer::axisLengthMm(X_AXIS);
+    const float lengthY = Printer::axisLengthMm(Y_AXIS);
+    if (!(lengthX > 0.0f && lengthX < 32768.0f &&
+          lengthY > 0.0f && lengthY < 32768.0f)) {
+        g_ZCompensationMatrix[0][0] = 0;
+        return -1;
+    }
     const bool padLeft = g_ZCompensationMatrix[2][0] > 0;
     const bool padFront = g_ZCompensationMatrix[0][2] > 0;
     const bool padRight = g_ZCompensationMatrix[g_uZMatrixMax[X_AXIS]][0] < short(Printer::axisLengthMm(X_AXIS));
@@ -105,8 +114,17 @@ static char prepareCompensationMatrix(void) {
         g_uZMatrixMax[Y_AXIS]++;
     }
 
+    // The final padded grid (not the raw scan indices) is the
+    // interpolation domain. A collapsed cell is invalid even when its
+    // millimetre headers differ.
+    if (!validMatrixCoordinates(g_uZMatrixMax[X_AXIS], g_uZMatrixMax[Y_AXIS])) {
+        g_ZCompensationMatrix[0][0] = 0;
+        Com::printFLN(PSTR("Matrix: invalid XY coordinates"));
+        return -1;
+    }
     // determine the minimal distance between extruder and heat bed
     determineCompensationOffsetZ();
+    g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
 
     return 0;
 } // prepareCompensationMatrix

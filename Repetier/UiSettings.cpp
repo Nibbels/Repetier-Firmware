@@ -21,6 +21,7 @@
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
+#include "BedMatrix.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -596,6 +597,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
             if (updateextruder)
                 Extruder::applyCurrentSettings();
         }
+        if (changedMask & ((1U << X_AXIS) | (1U << Y_AXIS)))
+            BedMatrix::revalidateCoordinates();
         if (changedMask & (1U << Z_AXIS))
             Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
 

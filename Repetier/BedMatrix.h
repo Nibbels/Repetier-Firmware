@@ -5,8 +5,14 @@
 
 namespace BedMatrix {
 
+// A raw scan is not an available compensation matrix. Only completed,
+// validated preparation may publish the EEPROM format marker.
+constexpr int16_t scanGridMarker = -1;
+
 void restoreAtStartup(void (*progress)() = nullptr);
 void clearWorking();
+// Cold XY calibration change, with compensation disabled.
+void revalidateCoordinates();
 // Caller owns idle motion and heater admission and must not acknowledge
 // the associated settings recovery until this durable invalidation succeeds.
 bool invalidateAllStored(void (*progress)() = nullptr);

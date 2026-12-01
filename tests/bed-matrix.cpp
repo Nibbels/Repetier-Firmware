@@ -3,6 +3,7 @@
 #include <cstring>
 #include "TwiTransfer.h"
 #include "BedCompensation.h"
+#include "BedMatrix.h"
 #include "ExtrusionCompensation.h"
 #include "PrintLayers.h"
 #include <random>
@@ -210,6 +211,45 @@ static void wideGeometry() {
 
 int main() {
     wideGeometry();
+
+    // Reject malformed EEPROM headers before publishing availability.
+    // In a 2x2 payload, index (x,y) is x*3+y; headers are signed16 mm.
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 10); // duplicate X
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * 2, 9); // descending Y
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 11);
+    Printer::axisStepsPerMM[X_AXIS] = 0.25f; // distinct mm, identical truncated steps
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
+    // Force exactly +2^31 after binary32 scaling: host long would accept it.
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 16384);
+    Printer::axisStepsPerMM[X_AXIS] = 131072.0f;
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    // The negative signed endpoint itself is representable.
+    storeWord(payload + 2 * (1 * 3), uint16_t(-16384));
+    storeWord(payload + 2 * (2 * 3), 0);
+    assert(loadCompensationMatrix(sector) == 0);
+    assert(getZMatrixDepth(-2147483647L-1, 1000) == -1);
+    // Negative underflow must be rejected before the conversion.
+    storeWord(payload + 2 * (1 * 3), uint16_t(-16385));
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
+    // Final padded-grid acceptance must repeat the same calibrated check.
+    storeMatrix(2, 2);
+    assert(loadCompensationMatrix(sector) == 0);
+    Printer::axisStepsPerMM[X_AXIS] = 0.01f;
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
+    assert(prepareCompensationMatrix() != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 1, COMPENSATION_MATRIX_MAX_Y - 1);
     g_ZMatrixChangedInRam = true;
     assert(loadCompensationMatrix(sector, matrixProgress) == 0);
@@ -269,13 +309,17 @@ int main() {
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 1, COMPENSATION_MATRIX_MAX_Y - 1);
     assert(loadCompensationMatrix(sector) == 0);
     Printer::setAxisLengthMm(X_AXIS, 51);
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
     assert(prepareCompensationMatrix() != 0 && g_ZCompensationMatrix[1][0] == 10);
     Printer::setAxisLengthMm(X_AXIS, 50);
     Printer::setAxisLengthMm(Y_AXIS, 41);
     assert(prepareCompensationMatrix() != 0 && g_ZCompensationMatrix[0][1] == 10);
 
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 2, COMPENSATION_MATRIX_MAX_Y - 2);
-    assert(loadCompensationMatrix(sector) == 0 && prepareCompensationMatrix() == 0);
+    assert(loadCompensationMatrix(sector) == 0);
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
+    assert(prepareCompensationMatrix() == 0);
+    assert(g_ZCompensationMatrix[0][0] == EEPROM_FORMAT);
     assert(g_uZMatrixMax[X_AXIS] == COMPENSATION_MATRIX_MAX_X - 1);
     assert(g_uZMatrixMax[Y_AXIS] == COMPENSATION_MATRIX_MAX_Y - 1);
     assert(g_ZCompensationMatrix[1][0] == 0 && g_ZCompensationMatrix[0][1] == 0);

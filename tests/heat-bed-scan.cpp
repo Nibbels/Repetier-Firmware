@@ -6,6 +6,7 @@
 #include <cstring>
 #include <vector>
 #include "CalibrationScan.h"
+#include "BedMatrix.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
@@ -184,7 +185,9 @@ void initCompensationMatrix() {
 }
 void outputCompensationMatrix(char) {}
 char prepareCompensationMatrix() {
+    assert(g_ZCompensationMatrix[0][0] == BedMatrix::scanGridMarker);
     matrixPrepared = !invalidGrid;
+    if (matrixPrepared) g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
     return invalidGrid ? -1 : 0;
 }
 void determineCompensationOffsetZ() {}
@@ -343,7 +346,7 @@ int main(int argc, char** argv) {
         if (cancel && ticks == 3)
             heatBedScan.startOrCancel(HeatBedScanMode::Abs);
         if (stop && negativeMoves) {
-            assert(g_ZCompensationMatrix[0][0] == EEPROM_FORMAT);
+            assert(g_ZCompensationMatrix[0][0] == BedMatrix::scanGridMarker);
             heatBedScan.discard();
         }
         HAL::now += 200000;

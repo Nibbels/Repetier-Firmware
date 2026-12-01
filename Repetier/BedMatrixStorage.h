@@ -249,6 +249,10 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         GCodeInput::keepAlive(Processing);
     }
 
+    if (!validMatrixCoordinates(uDimensionX, uDimensionY)) {
+        Com::printFLN(PSTR("Matrix: invalid XY coordinates"));
+        return -1;
+    }
     g_uZMatrixMax[X_AXIS] = uDimensionX;
     g_uZMatrixMax[Y_AXIS] = uDimensionY;
     determineCompensationOffsetZ();

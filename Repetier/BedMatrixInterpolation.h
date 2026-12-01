@@ -12,11 +12,36 @@ struct MatrixSpan {
     }
 };
 
+// Share the actual binary32 coordinate calculation between admission and
+// interpolation. Never validate a host long (which can be wider than AVR).
+inline float matrixCoordinate(uint8_t axis, uint8_t index, float stepsPerMm) {
+    const int16_t mm = axis == X_AXIS ? g_ZCompensationMatrix[index][0] : g_ZCompensationMatrix[0][index];
+    return float(mm) * stepsPerMm;
+}
+
+inline bool validMatrixCoordinates(uint8_t lastX, uint8_t lastY) {
+    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        const float steps = Printer::stepsPerMm(axis);
+        if (!(steps > 0.0f)) return false;
+        const uint8_t last = axis == X_AXIS ? lastX : lastY;
+        int32_t previous = 0;
+        for (uint8_t i = 1; i <= last; ++i) {
+            const float scaled = matrixCoordinate(axis, i, steps);
+            // Upper bound is exclusive: binary32 rounds INT32_MAX up.
+            if (!(scaled >= -2147483648.0f && scaled < 2147483648.0f)) return false;
+            const int32_t current = int32_t(scaled);
+            if (i != 1 && current <= previous) return false;
+            previous = current;
+        }
+    }
+    return true;
+}
+
 MatrixSpan matrixSpan(uint8_t axis, long position) {
     const float stepsPerMm = Printer::stepsPerMm(axis);
     const auto coordinate = [axis, stepsPerMm](uint8_t index) {
-        const short mm = axis == X_AXIS ? g_ZCompensationMatrix[index][0] : g_ZCompensationMatrix[0][index];
-        return long(mm * stepsPerMm);
+        // Only admitted coordinates reach interpolation.
+        return int32_t(matrixCoordinate(axis, index, stepsPerMm));
     };
 
     uint8_t low = 1;

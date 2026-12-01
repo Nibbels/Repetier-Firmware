@@ -120,6 +120,16 @@ static void initCompensationMatrix(void) {
 
 namespace BedMatrix {
 
+void revalidateCoordinates() {
+    // Caller has disabled CMP and owns idle calibration. Retain the
+    // current RAM matrix, including unsaved edits, if still admissible.
+    if (bedMatrixAvailable() &&
+        !validMatrixCoordinates(g_uZMatrixMax[X_AXIS], g_uZMatrixMax[Y_AXIS])) {
+        g_ZCompensationMatrix[0][0] = 0;
+        Com::printFLN(PSTR("Matrix: invalid XY coordinates"));
+    }
+}
+
 void restoreAtStartup(void (*progress)()) {
     loadActiveHeatBedFromExtEEPROM();
     if (!bedMatrixAvailable())
@@ -133,7 +143,7 @@ bool invalidateAllStored(void (*progress)()) {
     return invalidateStoredMatrixMarkers(progress);
 }
 bool reloadActive() { return loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed)) == 0; }
-void beginScanGrid() { g_ZCompensationMatrix[0][0] = EEPROM_FORMAT; }
+void beginScanGrid() { g_ZCompensationMatrix[0][0] = scanGridMarker; }
 void recordScanColumn(uint8_t x, short positionMm) { g_ZCompensationMatrix[x][0] = positionMm; }
 
 void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps) {
@@ -209,6 +219,7 @@ void finishZOffset() {
     determineCompensationOffsetZ();
     g_ZMatrixChangedInRam = 1;
 }
+
 
 } // namespace BedMatrix
 
