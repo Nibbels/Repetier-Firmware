@@ -200,10 +200,7 @@ void adjustBedMatrix(GCode* pCommand) {
                 return;
             }
 
-            for (uint8_t x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x)
-                for (uint8_t y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y)
-                    g_ZCompensationMatrix[x][y] = short(g_ZCompensationMatrix[x][y] + deltaZ);
-
+            shiftMatrixDepths(deltaZ);
             g_offsetZCompensationSteps = newTop;
             g_ZCompensationMax = short(g_ZCompensationMax + deltaZ);
             if (transfer)

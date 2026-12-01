@@ -52,55 +52,43 @@ void fixKeramikLochInMatrix(void) {
         prepareZCompensation();
     }
     if (g_ZCompensationMatrix[0][0] == EEPROM_FORMAT) {
-        // search for deepest hole in bed-z-matrix and fix it according to surrounding values
-
-        long peak_hole = 0;
-        long peak_x = 0;
-        long peak_y = 0;
-
-        long deepness = 0;
-        long heights = 0;
-        char div = 0;
-
-        for (short x = 1; x <= g_uZMatrixMax[X_AXIS]; x++) { // In der matrix ist alles von 1 an (?) -> also vermutlich anzahl = indexmax.
-            for (short y = 1; y <= g_uZMatrixMax[Y_AXIS]; y++) {
-
-                heights = 0;
-                div = 0;
-
-                // Circle around matrixposition
-                for (short xx = x - 1; xx <= x + 1; xx++) {
-                    for (short yy = y - 1; yy <= y + 1; yy++) {                                                     // Iterate all points
-                        if (xx != x || yy != y) {                                                                   // Nicht den punkt in der mitte
-                            if (xx <= g_uZMatrixMax[X_AXIS] && xx >= 1 && yy <= g_uZMatrixMax[Y_AXIS] && yy >= 1) { // Nicht punkte ausserhalb der matrix
-                                heights += (long)g_ZCompensationMatrix[xx][yy];
-                                div += 1;
-                            }
-                        }
+        long deepest = 0;
+        uint8_t peakX = 0, peakY = 0;
+        const uint8_t lastX = g_uZMatrixMax[X_AXIS], lastY = g_uZMatrixMax[Y_AXIS];
+        for (uint8_t x = 1; x <= lastX; ++x) {
+            const uint8_t firstNeighborX = x > 1 ? x - 1 : x;
+            const uint8_t lastNeighborX = x < lastX ? x + 1 : x;
+            for (uint8_t y = 1; y <= lastY; ++y) {
+                const uint8_t firstNeighborY = y > 1 ? y - 1 : y;
+                const uint8_t lastNeighborY = y < lastY ? y + 1 : y;
+                const short center = g_ZCompensationMatrix[x][y];
+                long heights = -long(center);
+                uint8_t neighbors = 0;
+                for (uint8_t xx = firstNeighborX; xx <= lastNeighborX; ++xx)
+                    for (uint8_t yy = firstNeighborY; yy <= lastNeighborY; ++yy) {
+                        heights += g_ZCompensationMatrix[xx][yy];
+                        ++neighbors;
                     }
-                }
-                deepness = (long)((float)heights / div) - g_ZCompensationMatrix[x][y]; // Nur täler, negative werte.
-                if (deepness > peak_hole && div > 3) {                                 // Nicht an ecken, sonst immer das tiefste loch suchen.
-                    peak_hole = deepness;
-                    peak_x = x;
-                    peak_y = y;
+                --neighbors; // Exclude the center.
+                if (neighbors <= 3)
+                    continue;
+                // At most eight int16_t depths. Binary32 division on this
+                // domain cannot round across an integer truncation boundary.
+                const long depth = heights / neighbors - center;
+                if (depth > deepest) {
+                    deepest = depth;
+                    peakX = x;
+                    peakY = y;
                 }
             }
         }
 
-        //Com::printFLN( PSTR( "fixKeramikLochInMatrix(): 3 Extremwert" ) );
-        //Com::printF( PSTR( "peak_x = " ), peak_x );
-        //Com::printF( PSTR( "; peak_y = " ), peak_y );
-        //Com::printF( PSTR( "; peak_hole = " ), peak_hole );
-        //Com::printFLN( PSTR( "g_ZCompensationMatrix[peak_x,peak_y] =" ), g_ZCompensationMatrix[peak_x][peak_y] );
-
-        if (peak_hole > 100 && peak_x > 0 && peak_y > 0) {
-            // Loch groß genug
-            g_ZCompensationMatrix[peak_x][peak_y] += peak_hole;
-            Com::printF(PSTR("Fixed: [peak_x,peak_y]="), g_ZCompensationMatrix[peak_x][peak_y]);
+        if (deepest > 100) {
+            g_ZCompensationMatrix[peakX][peakY] += deepest;
+            Com::printF(PSTR("Fixed: [peak_x,peak_y]="), g_ZCompensationMatrix[peakX][peakY]);
             g_ZMatrixChangedInRam = 1;
         } else {
-            Com::printF(PSTR("Fix not needed dh<100 dh="), peak_hole);
+            Com::printF(PSTR("Fix not needed dh<100 dh="), deepest);
         }
 
     } else {

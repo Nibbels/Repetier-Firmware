@@ -2,6 +2,13 @@
 #ifndef BED_MATRIX_STORAGE_H
 #define BED_MATRIX_STORAGE_H
 
+static __attribute__((noinline)) bool writeVerifiedMatrixWord(unsigned int address, unsigned short value) {
+    const uint8_t device = I2C_ADDRESS_EXTERNAL_EEPROM;
+    unsigned short stored;
+    return ExternalEeprom::writeWord(device, address, value)
+        && ExternalEeprom::readWord(device, address, stored) && stored == value;
+}
+
 static bool writeMatrixSector(unsigned int address, bool clear) {
     const uint8_t eeprom = I2C_ADDRESS_EXTERNAL_EEPROM;
     const unsigned int formatAddress = address + EEPROM_OFFSET_SECTOR_FORMAT;
@@ -12,9 +19,7 @@ static bool writeMatrixSector(unsigned int address, bool clear) {
 
     // Invalidate the sector before replacing any payload. A reset mid-save
     // must leave this sector unavailable to the loader.
-    unsigned short storedFormat;
-    if (!ExternalEeprom::writeWord(eeprom, formatAddress, 0)
-        || !ExternalEeprom::readWord(eeprom, formatAddress, storedFormat) || storedFormat != 0
+    if (!writeVerifiedMatrixWord(formatAddress, 0)
         || !ExternalEeprom::writeWord(eeprom, EEPROM_OFFSET_HEADER_FORMAT, EEPROM_FORMAT)
         || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_DIMENSION_X, clear ? 0 : lastX)
         || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_DIMENSION_Y, clear ? 0 : lastY)
@@ -33,8 +38,10 @@ static bool writeMatrixSector(unsigned int address, bool clear) {
     }
 
     // A read after the marker write also waits for the last EEPROM write cycle.
-    return (clear || ExternalEeprom::writeWord(eeprom, formatAddress, format))
-        && ExternalEeprom::readWord(eeprom, formatAddress, storedFormat) && storedFormat == format;
+    if (!clear)
+        return writeVerifiedMatrixWord(formatAddress, format);
+    unsigned short storedFormat;
+    return ExternalEeprom::readWord(eeprom, formatAddress, storedFormat) && storedFormat == format;
 }
 
 // Invalidate every eligible sector, not just the global header. A later
@@ -45,10 +52,7 @@ static bool invalidateStoredMatrixMarkers(void (*progress)()) {
         const unsigned int pos=EEPROM_SECTOR_SIZE*slot+EEPROM_OFFSET_SECTOR_FORMAT;
         unsigned short marker;
         if(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,pos,marker))return false;
-        if(marker==EEPROM_FORMAT) {
-            if(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM,pos,0) ||
-               !ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,pos,marker) || marker!=0)return false;
-        }
+        if(marker==EEPROM_FORMAT && !writeVerifiedMatrixWord(pos,0))return false;
         if(progress)progress();
     }
     return true;
@@ -103,8 +107,7 @@ static bool saveActiveHeatBedToExtEEPROM(char newActiveHeatBed) {
     unsigned short stored;
     if (ExternalEeprom::readWord(device, address, stored) && stored == static_cast<unsigned short>(newActiveHeatBed))
         return true;
-    if (ExternalEeprom::writeWord(device, address, newActiveHeatBed)
-        && ExternalEeprom::readWord(device, address, stored) && stored == static_cast<unsigned short>(newActiveHeatBed))
+    if (writeVerifiedMatrixWord(address, static_cast<unsigned short>(newActiveHeatBed)))
         return true;
     Com::printFLN(PSTR("selectMatrix(): EEPROM write failed"));
     return false;
@@ -127,6 +130,19 @@ static bool loadActiveHeatBedFromExtEEPROM() {
     return true;
 }
 
+static __attribute__((noinline)) bool readMatrixMetadata(unsigned int address, unsigned short& value,
+                                                          uint16_t minimum, uint16_t maximum,
+                                                          const char* invalidValue) {
+    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, address, value))
+        return false;
+    if (value >= minimum && value <= maximum)
+        return true;
+    Com::printF(invalidValue, int(value));
+    Com::printF(minimum == maximum ? PSTR(" (expected: ") : PSTR(" (max expected: "), int(maximum));
+    Com::printFLN(PSTR(")"));
+    return false;
+}
+
 static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
     if (uAddress == 0) {
         Com::printFLN(PSTR("loadMatrix(): valid uAddress - aborted!"));
@@ -138,10 +154,6 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
     unsigned short uDimensionX;
     unsigned short uDimensionY;
     unsigned short uMicroSteps;
-    unsigned int uOffset;
-    short x;
-    short y;
-    float fMicroStepCorrection;
 
     Printer::disableCMPnow(true); // vorher, nicht nachher ausschalten, sonst arbeitet unter Umständen die alte matrix.
     discardMatrixOffsetTransfer();
@@ -149,52 +161,14 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
     // and dimensions only after the whole sector has been accepted.
     g_ZCompensationMatrix[0][0] = 0;
 
-    // check the stored header format
-    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, EEPROM_OFFSET_HEADER_FORMAT, uTemp))
-        return -1;
-    if (uTemp != EEPROM_FORMAT) {
-        {
-            Com::printF(PSTR("Matrix: bad header format: "), (int)uTemp);
-            Com::printF(PSTR(" (expected: "), EEPROM_FORMAT);
-            Com::printFLN(PSTR(")"));
-        }
-        return -1;
-    }
-
-
-    // check the stored sector format
-    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uAddress + EEPROM_OFFSET_SECTOR_FORMAT, uTemp))
-        return -1;
-    if (uTemp != EEPROM_FORMAT) {
-        {
-            Com::printF(PSTR("Matrix: bad sector format: "), (int)uTemp);
-            Com::printF(PSTR(" (expected: "), EEPROM_FORMAT);
-            Com::printFLN(PSTR(")"));
-        }
-        return -1;
-    }
-
-    // check the stored x dimension
-    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uAddress + EEPROM_OFFSET_DIMENSION_X, uDimensionX))
-        return -1;
-    if (uDimensionX < 2 || uDimensionX >= COMPENSATION_MATRIX_MAX_X) {
-        {
-            Com::printF(PSTR("Matrix: bad X size: "), (int)uDimensionX);
-            Com::printF(PSTR(" (max expected: "), COMPENSATION_MATRIX_MAX_X - 1);
-            Com::printFLN(PSTR(")"));
-        }
-        return -1;
-    }
-
-    // check the stored y dimension
-    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uAddress + EEPROM_OFFSET_DIMENSION_Y, uDimensionY))
-        return -1;
-    if (uDimensionY < 2 || uDimensionY >= COMPENSATION_MATRIX_MAX_Y) {
-        {
-            Com::printF(PSTR("Matrix: bad Y size: "), (int)uDimensionY);
-            Com::printF(PSTR(" (max expected: "), COMPENSATION_MATRIX_MAX_Y - 1);
-            Com::printFLN(PSTR(")"));
-        }
+    if (!readMatrixMetadata(EEPROM_OFFSET_HEADER_FORMAT, uTemp, EEPROM_FORMAT, EEPROM_FORMAT,
+                            PSTR("Matrix: bad header format: "))
+        || !readMatrixMetadata(uAddress + EEPROM_OFFSET_SECTOR_FORMAT, uTemp, EEPROM_FORMAT, EEPROM_FORMAT,
+                               PSTR("Matrix: bad sector format: "))
+        || !readMatrixMetadata(uAddress + EEPROM_OFFSET_DIMENSION_X, uDimensionX, 2, COMPENSATION_MATRIX_MAX_X - 1,
+                               PSTR("Matrix: bad X size: "))
+        || !readMatrixMetadata(uAddress + EEPROM_OFFSET_DIMENSION_Y, uDimensionY, 2, COMPENSATION_MATRIX_MAX_Y - 1,
+                               PSTR("Matrix: bad Y size: "))) {
         return -1;
     }
 
@@ -206,29 +180,20 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
         return -1;
     }
 
-    if (uMicroSteps ==
-        drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS))
-    ) {
-        // the current z-compensation matrix has been determined with the current micro step setting, there is nothing to recalculate
-        fMicroStepCorrection = 1.0;
-    } else {
-        // the current z-compensation matrix has been determined with a higher than the current micro step setting, we must divide all z-correction values
-        fMicroStepCorrection = (float)
-                                   drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS))
-            / (float)uMicroSteps;
-
+    const unsigned short currentMicrosteps = drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS));
+    float fMicroStepCorrection = 1.0f;
+    if (uMicroSteps != currentMicrosteps) {
+        fMicroStepCorrection = float(currentMicrosteps) / uMicroSteps;
         Com::printF(PSTR("Matrix: microstep factor = "), fMicroStepCorrection);
         Com::printF(PSTR(" (stored="), (int)uMicroSteps);
-        Com::printF(PSTR(", current="), (int)
-                                            drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS))
-        );
+        Com::printF(PSTR(", current="), int(currentMicrosteps));
         Com::printFLN(PSTR(")"));
     }
 
     // read out the actual compensation values
-    uOffset = uAddress + EEPROM_OFFSET_MATRIX_START;
-    for (x = 0; x <= uDimensionX; x++) {
-        for (y = 0; y <= uDimensionY; y++) {
+    unsigned int uOffset = uAddress + EEPROM_OFFSET_MATRIX_START;
+    for (uint8_t x = 0; x <= uDimensionX; ++x) {
+        for (uint8_t y = 0; y <= uDimensionY; ++y) {
             if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uOffset, uTemp)) {
                 Com::printFLN(PSTR("loadMatrix(): EEPROM read failed"));
                 return -1;

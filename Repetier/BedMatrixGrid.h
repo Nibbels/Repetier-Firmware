@@ -149,19 +149,15 @@ static void determineCompensationOffsetZ(void) {
     g_offsetZCompensationSteps = uMax;
 } // determineCompensationOffsetZ
 
+static __attribute__((noinline)) void shiftMatrixDepths(long deltaZ) {
+    for (uint8_t x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x)
+        for (uint8_t y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y)
+            g_ZCompensationMatrix[x][y] = short(g_ZCompensationMatrix[x][y] + deltaZ);
+}
+
 static void adjustCompensationMatrix(short nZ) {
-    short x;
-    short y;
-    short nOffset = getZMatrixDepth_CurrentXY();
-    short deltaZ = nZ - nOffset;
-
-    for (x = 1; x <= g_uZMatrixMax[X_AXIS]; x++) {
-        for (y = 1; y <= g_uZMatrixMax[Y_AXIS]; y++) {
-            g_ZCompensationMatrix[x][y] += deltaZ;
-        }
-    }
-
-    // determine the minimal distance between extruder and heat bed
+    const short deltaZ = short(nZ - getZMatrixDepth_CurrentXY());
+    shiftMatrixDepths(deltaZ);
     determineCompensationOffsetZ();
 } // adjustCompensationMatrix
 

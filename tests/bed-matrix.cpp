@@ -373,6 +373,13 @@ int main() {
     fixKeramikLochInMatrix();
     assert(g_ZCompensationMatrix[1][1] == -250 && !g_ZMatrixChangedInRam);
 
+    setMatrixNull();
+    g_ZMatrixChangedInRam = false;
+    g_ZCompensationMatrix[2][2] = INT16_MIN;
+    g_ZCompensationMatrix[1][2] = -9;
+    fixKeramikLochInMatrix();
+    assert(g_ZCompensationMatrix[2][2] == -1 && g_ZMatrixChangedInRam);
+
     storeMatrix(COMPENSATION_MATRIX_MAX_X, 2);
     assert(loadCompensationMatrix(sector) != 0 && payloadReads == 0 && !g_ZCompensationMatrix[0][0]);
     storeMatrix(2, COMPENSATION_MATRIX_MAX_Y);
