@@ -2,6 +2,21 @@
 
 Keep the connector designators and signal definitions in [pins.h](../Repetier/pins.h) even when a factory profile leaves the connector free. They describe the board and let a retrofit name the connector in its configuration. RF2000 and RF2000v2 use the same firmware pin map and share [RF2000.h](../Repetier/RF2000.h). `MOTHERBOARD` still selects the model defaults and identifies the machine.
 
+## Supported build profiles and hardware exceptions
+
+The build matrix is defined by [task0003-baseline.py](../tools/task0003-baseline.py), the same profiles used by the native route. Check [RF1000.h](../Repetier/RF1000.h), [RF2000.h](../Repetier/RF2000.h), [pins.h](../Repetier/pins.h) and [ui.h](../Repetier/ui.h); the following are firmware defaults, not measured travel or all possible retrofits.
+
+| Build | Tools | LCD | Z-max switch / default Z travel | External 0x51 identity |
+|---|---:|---|---|---|
+| RF1000 | 1 | 16 × 4 | absent / 195 mm | absent |
+| RF2000 | 2 | 20 × 4 | X36 / 200 mm | present |
+| RF2000v2 | 2 | 20 × 4 | X36 / 185 mm | present |
+| RF2000-X44 | 1 | 20 × 4 | X36 / 200 mm | present; RF2000 identity |
+
+All have external 0x50 for matrix storage and DMS 0x49. RF2000-X44 is the RF2000 pin map and single-tool configuration with T0 cooler on X44, not another motherboard. [RF.cpp hardwareTypeMatches](../Repetier/RF.cpp) treats absent 0x51 as expected on RF1000 and a mismatch on RF2000 family, and maintains the family identity word. This is not a physical board revision detector or proof of wiring; do not erase identity or repurpose connector definitions. The RF2000v2 firmware Z default is 185 mm, distinct from physical switch travel; EEPROM can affect configured limits. Preserve model-specific homing, switch and heater routing. All stock LCDs have four rows, as mandated in [AGENTS.md](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#2-current-priorities-and-invariant-safety-rules); no 16×2 fallback.
+
+The four builds and X44 configuration were checked on the exact [#117 candidate evidence](native-avr.md#exact-combined-candidate-evidence-2026-12-01). `WATCHDOG_PIN` is 37 on RF1000 and 29 on the RF2000 family; the RF2000 drawing/PA7 discrepancy is not resolved by the pin definition. Physical acceptance, including WDI routing and reset bias, remains open ([heater safety](heater-safety.md)).
+
 ## Switched outputs
 
 The numbers below are firmware digital pin numbers. Connector contact numbers and wiring are in the drawings.
@@ -13,7 +28,7 @@ The numbers below are firmware digital pin numbers. Connector contact numbers an
 | X42 / OUT3 | — | `X42_PIN = 33` (`FET1`) | `M3300 P1 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
 | X44 / OUT4 | — | `X44_PIN = 32` (`FET2`) | `M3300 P2 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
 | X45 / OUT5 | — | `X45_PIN = 58` (`FET3`) | Automatic case fan. `M3120` / `M3121` and the existing `M3300 P3` address this same output. |
-| X43 | — | `X43_R_PIN = 6`, `X43_G_PIN = 7`, `X43_B_PIN = 8` | RGB lighting. |
+| X43 | — | `X43_R_PIN = 6`, `X43_G_PIN = 7`, `X43_B_PIN = 8` | Physical RGB connector; legacy RGB control/persisted profiles are retired, pin definitions retained. |
 | X4 / HZ1 and X8 / HZ2 | `X4_PIN = 10`, `X8_PIN = 9` | Same | Heater circuits for T0 and T1. The active second heater depends on `NUM_EXTRUDER`. |
 | X10 / HZ3 | `X10_PIN = 8` | `X10_PIN = 91` | Shared with the bed heater control signal. X10 is optional in the RF1000 drawing. |
 
@@ -49,11 +64,11 @@ The sensor ID selects the ADC-to-temperature conversion. Set the hotend sensor d
 
 The RF1000 and RF2000 hotends default to `3`, and the RF2000v2 hotend defaults to `13`. The heated bed defaults to `3` on all three models. The RF2000 family's X35 input defaults to `14`.
 
-The LCD offers `1`, `3`, `8` and `13` for hotends and `3` and `4` for the bed. For hotends and the bed, the other conversions can be selected through the build defaults or EEPROM. A configured EEPROM sensor value takes precedence at startup. [Conversion code](../Repetier/Extruder.cpp)
+The LCD offers `1`, `3`, `8` and `13` for hotends and `3` and `4` for the bed. For hotends and the bed, the other conversions can be selected through the build defaults or EEPROM. A configured EEPROM sensor value takes precedence at startup. [Conversion code](../Repetier/TemperatureSensors.cpp)
 
 ## RF2000 single-extruder example with an E3D V6 or Volcano
 
-This reproduces the documented retrofit with the T0 heatsink fan on X44. Add the settings near the model selection in [Configuration.h](../Repetier/Configuration.h), or pass the same definitions to the compiler.
+This records the documented retrofit with the T0 heatsink fan on X44. The profile uses the following definitions (configuration reference, not a request to change a printer):
 
 ```cpp
 #define MOTHERBOARD DEVICE_TYPE_RF2000
@@ -62,7 +77,7 @@ This reproduces the documented retrofit with the T0 heatsink fan on X44. Add the
 #define MAX_ROOM_TEMPERATURE 25
 ```
 
-`X44_PIN` resolves to the same `32` as the previous configuration. The two-extruder RF2000 factory profile still defaults to both cooler pins unassigned. An assigned heatsink fan uses the existing per-tool cooler setting and temperature logic. The cooler owns X44 in this example, so `M3300 P2` and the X44 accessory menu cannot switch it off. The same ownership rule applies to X42 and X19.
+`X44_PIN` resolves to the same `32` as the previous configuration. The two-extruder RF2000 factory profile still defaults to both cooler pins unassigned. The CI X44 profile selects RF2000, one extruder and X44 cooler, but does not override the common room-temperature threshold; the 25 °C value above belongs to the documented individual retrofit. An assigned heatsink fan uses the existing per-tool cooler setting and temperature logic. The cooler owns X44 in this example, so `M3300 P2` and the X44 accessory menu cannot switch it off. The same ownership rule applies to X42 and X19.
 
 Choose the [sensor ID](#temperature-sensor-ids) for the installed sensor. The shipped hotend profiles are defined in [Configuration.h](../Repetier/Configuration.h). Stored PID settings take precedence at boot.
 
@@ -73,3 +88,13 @@ This machine uses a room-temperature threshold of 25 °C. The common default is 
 - Conrad I851 CTC V2.1 main-board drawing for RF1000, sheets 1–2, supplied as `001197630-sp-01-en-HAUPTPLATINE_I851_CTC_V2_1_KOMPLETT.pdf`. [RF1000 schematic](https://asset.conrad.com/media10/add/160267/c1/-/en/001007508CD01/circuit-diagramm-1007508-renkforce-rf1000-3d-printer.pdf)
 - Conrad I851 CTC V3.0 drawing for RF2000, sheets 1–2 and 6, supplied as `001395717-sp-01-en-RENKFORCE_3D_DRUCKER_RF2000.pdf`. The firmware numbers in the table follow the board mapping used by `fastio` and the RF profiles. [RF2000 schematic](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf)
 - Conrad RF2000v2 installation and conversion guide, main PCB wiring diagram, page 66. [RF2000v2 wiring diagram](https://www.manualslib.de/manual/488186/Renkforce-Rf2000-V2-1563101.html?page=66)
+
+
+[Previous connector document](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/board-connectors.md) preserves the original connector table, sensor descriptions, retrofit and schematic references. The only functional-role correction is X43 (retain the physical definitions, not the retired RGB runtime); the sensor link now points to its actual owner. The LCD and EEPROM exceptions above are source-verified, not new physical measurements. The original drawing references remain unmodified; no schematic reinspection was performed for this documentation review.
+
+### Source trace for RF2000 board facts
+
+| Board and drawing | Verified fact and firmware relation | Evidence |
+| --- | --- | --- |
+| RF2000 I851 CTC V3.0, sheet 6 | X44 is OUT4. The firmware names it `X44_PIN` (digital number 32, AVR PC5). The retrofit profile can assign the cooler to this output. | [Conrad drawing](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf#page=6) · [pins.h](../Repetier/pins.h) · [fastio.h](../Repetier/fastio.h) |
+| RF2000 I851 CTC V3.0, sheet 1 | QZ1 is specified as 16 MHz. The core clock also depends on clock selection and `CLKPR`. | [Conrad drawing](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf#page=1) · [ATmega2560 datasheet](https://ww1.microchip.com/downloads/en/devicedoc/atmega640-1280-1281-2560-2561-datasheet-ds40002211a.pdf#page=47) |

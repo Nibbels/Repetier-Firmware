@@ -22,7 +22,7 @@ The matrix reader runs within the bed-profile region and during the last ECMP cr
 
 ## Why g_min and g_max are dynamic
 
-All three models use nominal fallback settings of 0.33 mm and 10 mm for the start and end of the fade.
+All four candidate variants use nominal fallback settings of 0.33 mm and 10 mm for the start and end of the fade.
 
 `PrintLayers` detects model layers as the planner queues moves.
 
@@ -43,9 +43,9 @@ The 2018 changelog describes this as spreading bed-profile correction out so it 
 
 Following an uneven first-layer surface then gradually printing flat upper layers alters the *physical layer thickness* at a given XY location. To maintain material deposition, the firmware computes an extra extrusion ratio from the interpolated matrix, `g_min`, `g_max` and the accepted current and previous layer heights. First and last layers crossing a fade boundary have special interpolation.
 
-The foreground rounds the ratio to integer units of 2⁻²³ and limits it to one extra pulse per base step. The timer uses signed 32-bit integer arithmetic on that same grid, adding the published units for each forward queued E step and subtracting them for each reverse step. This avoids binary32 helper calls under the step-output mask; the LCD alone converts the ratio back to float. Crossing a whole-step boundary emits or queues an extra step in that direction and leaves a remainder in `[0, 1)`. Equal opposite base moves at the same ratio therefore restore the original remainder and cancel all extra steps exactly. [ECMP accumulator](../../Repetier/ExtrusionCompensation.h)
+The foreground rounds the ratio to integer units of 2⁻²³ and limits it to one extra pulse per base step. The timer uses signed 32-bit integer arithmetic on that same grid, adding the published units for each forward queued E step and subtracting them for each reverse step. This avoids binary32 helper calls under the step-output mask; the LCD alone converts the ratio back to float. Crossing a whole-step boundary admits an extra signed step to ExtrusionOutput through Timer1 and leaves a remainder in `[0, 1)`. Physical E pulses are delivered by Timer0 COMPA in both Advance modes; the base/extra pair is subject to shared E admission and inhibit. See [common E writer](../motion-timing.md#step-and-direction-ownership). Equal opposite base moves at the same ratio therefore restore the original remainder and cancel all extra steps exactly. [ECMP accumulator](../../Repetier/ExtrusionCompensation.h)
 
-Digit Flow Compensation reacts to DMS force and also affects material deposition.
+[Digit Flow](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override) reacts to force; it is not ECMP and does not change the matrix geometry.
 
 ## Interaction with M3912 and lifecycle
 
@@ -58,7 +58,7 @@ An untested fork's RF2000v2-only reset-after-M3912 is not backed by model-specif
 - [Layer detector and dynamic boundaries](../../Repetier/PrintLayers.h)
 - [Fade interpolation and material correction](../../Repetier/BedCompensation.h)
 - [Offset composition and publication](../../Repetier/BedMatrix.cpp)
-- [Stepper E compensation](../../Repetier/motion.cpp#L1093)
+- [Stepper E compensation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903)
 - [M3912 reset](../../Repetier/StartLine.cpp)
-- [Z-stepper reset](../../Repetier/Printer.h#L355-L371)
+- [Z-stepper and position owner](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/ZMotion.h) · [Z homing](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Homing.cpp#L213-L288)
 - [RF1000](../../Repetier/RF1000.h) · [RF2000 family](../../Repetier/RF2000.h)

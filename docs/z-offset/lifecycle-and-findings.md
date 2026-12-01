@@ -1,31 +1,32 @@
 # Z state lifecycle and source-backed risk register
 
-**Status:** code-traced observations, not reproduced physical-print failures. These findings are candidate explanations for reports that the effective total Z-offset sometimes changes unexpectedly. Do not casually fix any of them in the motor-control path; see safe validation steps below.
+**Status (2026-12-01, PR #117 `0de751f`):** code-traced observations, not reproduced physical-print failures. These findings are candidate explanations for reports that the effective total Z-offset sometimes changes unexpectedly. Do not casually fix any of them in the motor-control path; see safe validation steps below.
 
 ## Lifecycle: where values begin and when they change
 
 | Event | Saved manual Z offset | Live SenseOffset | Learned `g_min` / `g_max` | Bed matrix |
 | --- | --- | --- | --- | --- |
 | **Power-up / firmware reset** | Restored from MCU EEPROM and converted to steps | RAM initializes **0** | Restored to header defaults (0.33/10 mm with live steps/mm) by EEPROM load | Selected sector loaded from external I²C EEPROM; extrema recalculated |
-| **EEPROM reload (`M501` / `M206`)** | Reloaded from EEPROM and combined with live SenseOffset using the loaded Z steps/mm | Preserved | Restored to the scaled defaults | Preserved |
+| **Admitted M206 ZOffset field edit** | Sets/persists manual value through zone owner | Setter preserves live component | No blanket reload/fade reset | Preserved |
+| **Full initialization/default restore or motion-block reconfiguration** | Recomputed at current Z steps/mm | Boot starts at zero; other paths are not a new-print guarantee | Motion finalization resets scaled defaults | Geometry changes invalidate stored matrices |
 | **Ordinary Z homing (`homeZAxis`)** | Preserved | Cleared with sample history and the active threshold after bed compensation is disabled | Defaults restored and all three layer markers and ECMP cleared | Preserved |
 | **Disable Z stepper (`disableZStepper`)** | Preserved | No dedicated reset | Confirmed layers cleared. The pending candidate and fade bounds persist across motor disable | Preserved |
 | **M3001 enable compensation** | Preserved | Auto-enable from EEPROM threshold possible | Preserved | Valid matrix required |
 | **M3912 adaptive priming** | Preserved | Applied correction retained and new SenseOffset increments suspended | Phase flag suspends learning and all three markers are reset. Learned limits stay in effect during priming | Preserved |
 | **First real layer recognized** | Preserved | Potentially increasing, if active and eligible | Newly learned from model first-layer height | Preserved |
-| **Normal printing finishes / stopPrint()** | Preserved | **No unconditional cleanup** | **No unconditional cleanup** | Preserved |
+| **Normal finish / explicit stop** | Preserved | No unconditional reset at stop request; compensation-off service clears live state | No unconditional fade reset | Preserved |
 | **M3000 (compensation disabled)** | Preserved | **FIXED:** remaining SenseOffset cleared regardless of active digits, with pressure history reset | **No boundary reset** | Matrix remains |
 | **M3909 P0** | Preserved | Applied positive offset **intentionally remains** while CMP is enabled; pressure-history cleared; CMP disable then removes offset | Preserved | Preserved |
 | **M3006 change** | Updates and immediately saves | Variable unchanged | Preserved | Preserved |
 | **M3902 Z0 then matrix save** | Sets and saves menu offset to 0 | Variable unchanged | Preserved | Transfers former manual offset to RAM matrix; external save is separate |
 
-`handleStartPrint()` marks printing status when queue depth exceeds two. `Printer::stopPrint()` and the stop sequence clear job motion and turn off the heaters. Z homing initializes layer and live SenseOffset state for the next print.
+`PrintJob::admitPrintMotion()` owns printing admission. Explicit stop enters Braking, cancels direct motion/pause, waits for stationary queued/direct owners and E drain (unless already safety-blocked), then discards the queue and resynchronizes the retained nominal planner coordinates (logical E zero, XY wobble reset). Draining/output and heater shutdown follow through `PrintJob::service()`; thermal emergency is separate and dominates. See [motion timing](../motion-timing.md) and [stop implementation](../../Repetier/Printer.cpp#L793-L849), [job service](../../Repetier/PrintJob.cpp). Z homing establishes a fresh first-layer boundary.
 
 ### Finding F1 (FIXED ON REVIEW BRANCH): M3006 must preserve live SenseOffset
 
 **Fixed in [b4ae1dc](https://github.com/Nibbels/Repetier-Firmware/commit/b4ae1dc53a184c7a866db987f4419413912a58d5)** on `ai-firmware-review`. Before this patch, both `M3006 Z<mm>` and `M3006 S<um>` set `g_staticZSteps` from only the requested manual offset even when `g_nSensiblePressureOffset` was nonzero. The dynamic variable remained unchanged, causing the effective Z correction to temporarily omit the accumulated SenseOffset until another update recomputed the full sum.
 
-The original patch added the live value to the manual offset when handling `M3006`. The current firmware performs that calculation in `Printer::zOffset` for both `M3006` and EEPROM reloads. EEPROM stores the manual portion. [Offset ledger and regression](offset-ledger.md)
+The original patch added the live value to the manual offset when handling `M3006`. The current firmware performs that calculation in `Printer::zOffset` for `M3006` and application of the manual EEPROM zone field. EEPROM stores the manual portion. [Offset ledger and regression](offset-ledger.md)
 
 **Regression scenarios**
 
@@ -60,17 +61,11 @@ If the printer resets or power is lost before that external write, the persisten
 
 No implicit transaction or rollback makes both stores atomic. **Treat an offset transfer as an unsafe two-step operation unless both parts are verified saved.**
 
-[M3902 Z0 and matrix save](../../Repetier/BedMatrix.cpp) · [External EEPROM transport](../../Repetier/ExternalEeprom.cpp).
+[M3902 Z0 and matrix save](../../Repetier/BedMatrixCommands.h) · [External EEPROM transport](../../Repetier/ExternalEeprom.cpp).
 
 ### Finding F5 (INTENTIONAL FEATURE, NOT A BUG): repeated Z-up/down transfers transient SenseOffset into saved manual Z-offset
 
-This behavior is explicitly documented in **RF.01.37.mod (2017-01-25)**: the Mod Menu lets the operator “push SenseOffset to your Z-Offset with the Z-Up and Z-Down Button.”
-
-Within Mod Menu page 2, bed DOWN adds +5 µm to the saved manual offset. Bed UP consumes up to 5 µm from live SenseOffset first. Therefore a completed pair transfers 5 µm into EEPROM and restores approximately the original total clearance. For example: static 0 / dynamic 200 / total 200 → DOWN static +5 / dynamic 200 / total 205 → UP static +5 / dynamic 195 / total 200. This is an intentional live calibration technique for sheet-thickness differences or small physical shifts, and must be retained.
-
-The invariant is approximate around clamps, zero snapping and concurrently rising SenseOffset. Each persistent increment writes internal EEPROM. The real risk is **changing or resetting either component without preserving this operator-controlled state transfer**, not the asymmetric button mapping itself.
-
-[Detailed workflow, pitfalls and test cases](history-and-workflows.md) · [Button implementation](../../Repetier/UiActions.cpp) · [Button mapping](../../Repetier/UiActions.cpp) · [Original 2017 changelog](../../changelog.txt#L1760-L1768).
+Intentional operator behavior, not a defect. The single authoritative [5 µm DOWN→UP procedure, historical intent, example, clamps and persistence rules](history-and-workflows.md) replaces the duplicate explanation here. F5's original explanation remains [archived](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/z-offset/lifecycle-and-findings.md#finding-f5-intentional-feature-not-a-bug-repeated-z-updown-transfers-transient-senseoffset-into-saved-manual-z-offset). Preserve the durable/manual vs disposable/live distinction in every reset.
 
 ### Finding F6 (MEDIUM): Z-offset scan uses volatile RAM matrix state
 
@@ -80,9 +75,9 @@ The point Z-offset scan (`M3900`) updates the current RAM matrix. For a full lea
 
 ### Finding F7 (FIXED FOR Z HOME): homing resets all layer markers
 
-The pre-patch `homeZAxis()` did not clear layer markers or learned min/max. **It now does** after disabling CMP, whether or not the stepper was disabled first ([ba93708](https://github.com/Nibbels/Repetier-Firmware/commit/ba93708d41c84fcce16872720b6b954da70ea157)). `disableZStepper()` still clears only `Current` and `Last`; a subsequent Z home resolves this discrepancy. X-only and Y-only homing deliberately do not reset Z first-layer state.
+The pre-patch `homeZAxis()` did not clear layer markers or learned min/max. **It now does** after disabling CMP, whether or not the stepper was disabled first ([ba93708](https://github.com/Nibbels/Repetier-Firmware/commit/ba93708d41c84fcce16872720b6b954da70ea157)). `disableZStepper()` still clears only `Current` and `Last`; a subsequent Z home resolves this discrepancy. X-only and Y-only homing do not reset Z first-layer state. Current Z home explicitly replaces the reference, including correction that could not unwind at a limit; it does not promise that all correction pulses unwind physically before reference replacement. It publishes the new reference only after the switch, cancellation and enabled-driver checks. [Current path](../../Repetier/Homing.cpp#L213-L282).
 
-[Source: homeZAxis](../../Repetier/Homing.cpp) · [disableZStepper](../../Repetier/Printer.h#L333-L370).
+[Source: homeZAxis](../../Repetier/Homing.cpp) · [disableZStepper](../../Repetier/Printer.h).
 
 ### Finding F8 (DESIGN CONSTRAINT): future lifecycle reset must distinguish durable takeover from disposable correction
 

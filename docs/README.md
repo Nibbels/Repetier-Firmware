@@ -4,6 +4,19 @@ These are source-grounded design documents, complementary to [README.md](../READ
 
 Start with the [development roadmap](development-roadmap.md) for the active coordinate and motion-compensation block and the intended firmware architecture. The [maintenance list](maintenance-tasks.md) tracks fixes and open tasks by development block.
 
+## Code and topic map
+
+| Topic | Main source entry points |
+| --- | --- |
+| [G-code behavior and references](gcodes.md) | `gcode.cpp`, `GCodeCommands.cpp` and the domain handlers |
+| [Serial communication](communication.md) | `UsbSerial.cpp`, `GCodeInput.cpp`, `gcode.cpp` |
+| [Drive system](drive-system.md) and [motion timing](motion-timing.md) | `MotionPlanner.cpp`, `MoveQueue.cpp`, `StepExecutor.cpp`, `ExtrusionOutput.h` |
+| [Board circuits and connectors](board-connectors.md) | `pins.h`, `fastio.h`, RF profiles |
+| [AVR optimizations](avr-optimizations.md) and [native AVR](native-avr.md) | `ExactQueuedPeriod.h`, `ExactEnergyRoot.h`, `HAL.cpp`, `AvrClock.cpp` |
+| [CI and regression gates](ci-regression-map.md) | `.github/workflows/`, `tests/`, `tools/` |
+
+The [module reference](firmware-worker-reference.md) maps code areas back to their contracts. The [engineering rationale](engineering-rationale.md) records why these boundaries and measurements matter.
+
 ## Build, licensing and diagnostics
 
 Doxygen API generation is retired; use the maintained Markdown notes and source. Completed private research CI definitions have been retired without removing their source-pinned evidence. The canonical firmware and active Task0032 simulation workflows remain.

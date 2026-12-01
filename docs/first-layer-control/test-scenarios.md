@@ -1,5 +1,7 @@
 # Validation matrix and open questions
 
+Candidate `0de751f`; historical scenarios are retained as regression obligations, not fresh hardware results. See [exact merged-image evidence](../motion-timing.md#performance-measurements-and-acceptance). For pressure/ECMP/Advance combinations extend the existing scenarios to record signed E arrivals, physically serviced pulses, debt/lead, cooldown/direction, non-Advance suffix barriers, zero-E transitions, inhibit and actual phase boundaries. Same four images, finite-window service and thermal priority remain open. No printer run authorized.
+
 **M3912 implemented patch:** [priming lifecycle and regression tests](m3912-state-boundary.md), [firmware commit 5f848c9](https://github.com/Nibbels/Repetier-Firmware/commit/5f848c9a5cd0347c6d45fd9d3f13afd7344cb775). Physical tests pending.
 
 Also review the [Z-offset lifecycle risk register](../z-offset/lifecycle-and-findings.md). The M3006 omission of accumulated SenseOffset was **fixed in [b4ae1dc](https://github.com/Nibbels/Repetier-Firmware/commit/b4ae1dc53a184c7a866db987f4419413912a58d5)** on the review branch; M3909 P0 retaining the existing correction and cross-print state remain open for validation.
@@ -50,4 +52,4 @@ This is **analysis, not confirmation from a physical printer**.
 
 ### Patch strategy
 
-Trace the planned layer candidate, both confirmed layers, the fade boundaries, executing nominal Z, DMS force, active SenseOffset and Digit Flow factors. Check tracking resets and boundary resets at each lifecycle event, then replay them on all three models. Use the printer's loaded EEPROM settings for physical checks.
+Trace the planned layer candidate, both confirmed layers, the fade boundaries, executing nominal Z, DMS force, active SenseOffset and Digit Flow factors. Check tracking resets and boundary resets at each lifecycle event, then replay them on all four supported variants. Use the printer's loaded EEPROM settings for physical checks.

@@ -15,7 +15,7 @@ The behavior applies only on **Mod Menu / page 2** (`uid.menuLevel == 0 && uid.m
 In the Mod Menu:
 - Physical **Z / heat-bed DOWN** action `UI_ACTION_RF_HEAT_BED_DOWN` calls `zOffsetPlusAction()` and **increases the saved manual offset by 5 µm**; dynamic SenseOffset is unchanged, total clearance increases 5 µm.
 - Physical **Z / heat-bed UP** action `UI_ACTION_RF_HEAT_BED_UP` calls `zOffsetMinusAction()`. When dynamic SenseOffset is positive, it **consumes up to 5 µm of dynamic correction first**, leaving manual Z-offset unchanged as long as sufficient dynamic correction remains. Net clearance decreases by up to 5 µm.
-- Each actual change in the manual offset is written to the **MCU's internal EEPROM**, with checksum update if the value changed. Dynamic SenseOffset remains RAM-only.
+- Each actual change in the manual offset is written to the **MCU's internal EEPROM**, through `EEPROM::storeManualZOffset()` in the checksummed ZOffset zone; both actions call the store function, not a raw EEPROM address. Dynamic SenseOffset remains RAM-only.
 
 The step size is `Z_OFFSET_BUTTON_STEPS=5` µm (not the regular menu's `Z_OFFSET_MENU_STEPS=25` µm).
 
@@ -38,7 +38,7 @@ After 40 completed pairs, approximately +200 µm has moved from dynamic to manua
 1. **Active pressure regulation is asynchronous.** SenseOffset may increase again between button presses if force stays above threshold. The simple invariant applies only when no new dynamic correction is added during the pair.
 2. **Clamps and zero snapping:** buttons clamp the menu offset to the configured range and snap near zero to zero; the arithmetic is not exact at all arbitrary offset values (especially values entered through G-code that are not multiples of 5 µm). Do not assert perfectly constant combined correction in all edge cases.
 3. **Dynamic near zero:** once the remaining dynamic correction is below 5 µm, the last UP press consumes it and can also change the saved manual offset. A fully paired sequence must be reviewed at this boundary.
-4. **EEPROM writes:** the accumulating manual correction is committed at each actual manual-offset change. This is by design, but many repeated cycles generate repeated EEPROM writes; avoid treating this as a high-frequency automatic control loop.
+4. **EEPROM writes:** both button actions request persistence of the manual field; a failed write is not durable. This is by design, but many repeated cycles generate repeated EEPROM writes; avoid treating this as a high-frequency automatic control loop.
 5. **Do not reset dynamic offset when enabling or editing the manual offset** without honoring this transfer operation. A general “always zero dynamic on adjustment” fix would destroy the feature.
 6. **Transfer is a decision, not proof of correct calibration.** Thermal drift, ooze/clogging, filament pressure and sensor bias can produce temporary SenseOffset increases. Taking them into permanent EEPROM could make future *cold* or *warm* prints worse. The operator may want a calibration scan or visual first-layer check before retaining a large correction.
 
@@ -51,7 +51,7 @@ After 40 completed pairs, approximately +200 µm has moved from dynamic to manua
 ## Source and history
 
 - [Mod-menu buttons mapped to plus/minus](../../Repetier/UiActions.cpp)
-- [Offset plus/minus logic and immediate EEPROM persistence](../../Repetier/UiActions.cpp)
-- [5 µm per Mod-menu button](../../Repetier/Configuration.h#L901-L908)
+- [Offset arithmetic and snapping](../../Repetier/ZOffset.h#L51-L73) · [Immediate persistence](../../Repetier/EepromZoneRuntime.cpp#L295)
+- [5 µm per Mod-menu button](../../Repetier/Configuration.h)
 - [Historical first-hand design intent, January 25, 2017](../../changelog.txt#L1760-L1768)
 - [All offset terms and storage](offset-ledger.md) · [Lifecycle risks](lifecycle-and-findings.md)

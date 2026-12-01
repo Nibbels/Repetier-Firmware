@@ -1,10 +1,10 @@
 # Z homing as safe first-layer lifecycle boundary
 
-**Status:** code committed on `ai-firmware-review`. Static inspections done; no AVR firmware build or physical-printer test. All three machine models share the modified code. This intentionally does **not** claim to fix consecutive prints without Z homing.
+**Historical change record**, not current implementation authority. Original patch inspection did not include a new AVR build or physical-printer test. The candidate lifecycle and evidence status are now in [lifecycle and findings](lifecycle-and-findings.md) and [motion timing](../motion-timing.md).
 
 ## Implementation
 
-- `homeZAxis()` disables compensation and waits for its applied correction to unwind. It resets `Printer::layers` and restores the 0.33 and 10 mm limits at the current Z steps/mm. The SenseOffset reset clears the live value, threshold and sample history. `ZOffset` derives effective steps from the stored manual offset. The float conversions run before the motor reference update under interrupt protection. [Homing code](../../Repetier/Homing.cpp) · [Original homing fix](https://github.com/Nibbels/Repetier-Firmware/commit/ba93708d41c84fcce16872720b6b954da70ea157)
+- The historical change disabled compensation before resetting state. In the current candidate `homeZAxis()` replaces the reference, including correction that could not unwind at a limit; no universal physical-unwind promise. It resets `Printer::layers` and restores the 0.33 and 10 mm limits at the current Z steps/mm. The SenseOffset reset clears the live value, threshold and sample history. `ZOffset` derives effective steps from the stored manual offset. The float conversions run before the motor reference update under interrupt protection. [Homing code](../../Repetier/Homing.cpp) · [Original homing fix](https://github.com/Nibbels/Repetier-Firmware/commit/ba93708d41c84fcce16872720b6b954da70ea157)
 - [`handleStrainGaugeFeatures()`](../../Repetier/PressureFeatures.cpp), [733833a](https://github.com/Nibbels/Repetier-Firmware/commit/733833a7c062b461c9fbb9de8a72ea202a65c812): whenever bed CMP is disabled, drop any remaining dynamic SenseOffset, regardless of whether `M3909 P0` already deactivated it. While CMP is active, `M3909 P0` **retains** the already-applied positive correction for safety. Clear stale sample sum/count and previous-pressure reading whenever pressure regulation is inactive.
 
 These two changes preserve the Mod Menu transfer: any portion of SenseOffset deliberately moved into the saved manual Z-offset using Z-up/down remains in EEPROM and survives homing. The untransferred RAM remainder is discarded.
@@ -14,7 +14,7 @@ These two changes preserve the Mod Menu transfer: any portion of SenseOffset del
 - A second print started without `G28 Z` or full `G28` can inherit old learned `g_min`/`g_max` during priming. `M3000` clears SenseOffset. `M3912` clears all layer markers and uses its phase flag to select the DMS brake, with fade geometry inherited until the next layer is learned.
 - X-only/Y-only homing must not reset Z state.
 - `M3902 Z0` moves a manual offset into RAM matrix with separate EEPROM persistence; not addressed.
-- `stopPrint()` marks cancellation. The queue-depth printing flag tracks activity.
+- `stopPrint()` marks cancellation. The current `PrintJob` admission and braking/settlement state supersede the historical queue-depth printing flag; see [lifecycle](lifecycle-and-findings.md).
 
 ## Regression tests to run on hardware
 

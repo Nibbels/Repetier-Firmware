@@ -4,7 +4,7 @@
 
 | Term | Unit | Persistence | Writer / update | Consumer / effect |
 | --- | --- | --- | --- | --- |
-| `Printer::zOffset.manualMicrometers()` | µm, signed `int32_t` | **Internal MCU EEPROM** `EPR_RF_Z_OFFSET` | EEPROM reload, `M3006 S<um>` / `Z<mm>`, Z-offset menu and keys, `M3902 Z0` | Manual portion of the effective offset |
+| `Printer::zOffset.manualMicrometers()` | µm, signed `int32_t` | **Internal MCU EEPROM** zone field `F_RF_Z_OFFSET` | EEPROM initialization / admitted field edit, `M3006 S<um>` / `Z<mm>`, Z-offset menu and keys, `M3902 Z0` | Manual portion of the effective offset |
 | `Printer::zOffset.senseMicrometers()` | µm, nonnegative `int16_t` | **RAM only**, starts at 0 on boot | Force-based learning, Mod Menu Bed UP, Z homing and compensation-off cleanup | Adds clearance to the manual offset |
 | `Printer::zOffset.effectiveSteps()` | Z motor steps | Derived RAM | `ZOffset` computes it from both inputs and the current Z steps/mm | Added to the print Z compensation target |
 | `g_ZCompensationMatrix[x][y]` | signed Z motor steps (header XY in other units) | Working RAM; saved separately to **external I²C EEPROM** matrix sector | Heat-bed scan, Z-offset scan M3900, M3902 matrix manipulation, matrix load | Interpolated bed topography `B(x,y)` |
@@ -40,7 +40,7 @@ This formula describes the compensation target. Endstop constraints and the exec
 
 ## Operator's intended live transfer
 
-In the Mod Menu (page 2), **alternating the Z/bed DOWN and UP buttons transfers 5 µm per completed pair from RAM SenseOffset to the EEPROM-backed manual offset** while maintaining approximately the same total correction. The January 2017 changelog documents this workflow for persistent live calibration. Ordinary menu editing and `M3006` set the manual value and preserve the live portion. [Button examples and edge cases](history-and-workflows.md)
+The authoritative [DOWN→UP transfer procedure, examples and edge cases](history-and-workflows.md#the-buttons-and-their-direction-matter) describe the 5 µm per-pair operation. Ordinary menu editing and `M3006` set the manual value and preserve the live portion.
 
 ## Examples of 'same look, different stored state'
 
@@ -49,21 +49,18 @@ In the Mod Menu (page 2), **alternating the Z/bed DOWN and UP buttons transfers 
 - If the menu offset is zeroed/persisted but the RAM matrix **is not saved**, reboot restores zero manual offset and the old external matrix. The nozzle gap is now missing the transferred +50 µm. This is a **real non-atomic persistence mismatch**, not random mechanical expansion.
 - For `M3902 Z0`, the matrix shift uses the manual portion and the +30 µm remains live.
 
-## EEPROM reload and steps/mm
+## EEPROM zones and steps/mm
 
-`M501` and `M206` reload the saved manual value and use the current live SenseOffset to derive the combined steps. With +50 µm saved and +30 µm live at 1,280 steps/mm, a reload now keeps 102 steps. The previous calculation dropped to 64 steps while retaining +30 µm in RAM. Firmware startup begins with zero live offset. Changes to Z steps/mm, including the microstep menu and factory restore, recompute from the two micrometer values. The step timer still consumes the published compensation target. [Offset owner](../../Repetier/ZOffset.h) · [EEPROM reload](../../Repetier/Eeprom.cpp#L404) · [Compensation target](../../Repetier/BedMatrix.cpp)
+The MCU zone field `F_RF_Z_OFFSET` contains the signed manual micrometre value. `EEPROM::storeManualZOffset()` persists that field. On boot the live offset starts at zero; applying the ZOffset block uses the current Z calibration and recomputes the sum. `M501` and `M500` are retired. `M206` is a validated, whitelisted field edit, **not** a global reload; the address/type must come from the current M205 inventory, not from a legacy address. A manual offset field edit preserves the live component in the setter, but ordinary M206 admission requires idle motion and heaters off. Motion-block edits additionally disable steppers, revoke homed state and finish motion reconfiguration; geometry edits invalidate stored matrices. Full initialization/default restore and the motion reconfiguration path refresh the combined offset and reset the fade bounds.
 
-Run the host regression from the repository root.
+Historical regression: +50 µm manual and +30 µm live at 1,280 steps/mm produce trunc(80 × 1.28) = 102 steps rather than the old erroneous 64. This is a calculation/example, not a new replay or an instruction to reload during printing. The timer consumes the published compensation target.
 
-```sh
-c++ -std=c++11 -Wall -Wextra -Werror tests/z-offset.cpp -o /tmp/rfx-z-offset-test
-/tmp/rfx-z-offset-test
-```
+[Zone runtime](../../Repetier/EepromZoneRuntime.cpp#L247-L295) · [Live zone application](../../Repetier/EepromZoneLive.cpp#L204) · [Motion finalization](../../Repetier/EepromZoneLive.cpp#L282-L294) · [M205/M206 inventory](../../Repetier/EepromZoneHostFields.h#L40-L57) · [Historical reload regression](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/z-offset/offset-ledger.md#eeprom-reload-and-stepsmm) · [Existing host test](../../tests/z-offset.cpp).
 
 ## Code paths
 
 - [Mod Menu buttons](../../Repetier/UiActions.cpp) and [M3006](../../Repetier/GCodeMotion.cpp) edit the manual and live values through the owner.
-- [M3902 Z0](../../Repetier/BedMatrix.cpp) transfers the manual offset into the matrix. [Matrix extrema](../../Repetier/BedMatrix.cpp) determine the baseline for the interpolated correction.
-- [Layer detection](../../Repetier/motion.cpp#L173) sets the learned fade boundaries.
+- [M3902 Z0](../../Repetier/BedMatrixCommands.h) transfers the manual offset into the matrix. [Matrix extrema](../../Repetier/BedMatrix.cpp) determine the baseline for the interpolated correction.
+- [Layer detection](../../Repetier/PrintLayers.h) sets the learned fade boundaries.
 
 Related: [lifecycle and findings](lifecycle-and-findings.md).

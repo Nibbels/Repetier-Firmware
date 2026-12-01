@@ -1,6 +1,6 @@
 # Z-offset and compensation subsystem — engineering map
 
-> **New-chat entry point.** Reviewed against `ai-firmware-review` on 2026-11-21. Read this together with [the first-layer handover](../first-layer-control/README.md). No firmware changes or live-printer tests were made as part of this review. The shared core applies to RF1000, RF2000 and RF2000v2.
+> **Candidate engineering entry point (2026-12-01).** Reviewed against PR #117 source `0de751f` and integration owner rules `2e89bbc`. See [motion timing and exact-image evidence](../motion-timing.md) and [first-layer handover](../first-layer-control/README.md). No firmware change, new test run or printer experiment was made for this documentation patch. RF1000, RF2000, RF2000v2 and X44 are the build scope.
 
 ## What the mechanics do
 
@@ -8,20 +8,7 @@ The print gap depends on nominal Z, the scanned heat-bed shape, the saved manual
 
 **SenseOffset is not a replacement for the scan or for calibration.** An excessively close nozzle can increase extrusion force because the gap provides less outlet space for polymer. A DMS strain gauge measures force, not melt pressure. Pressure can also rise due to a clog, speed, material, temperature, filament/cable preload or a dirty nozzle.
 
-### The software Z stack (conceptual, not a complete machine coordinate transformation)
-
-```text
-Commanded Z (the print's planned geometric height)
-  + scanned-bed correction B(x,y), progressively faded to its baseline O
-  + Printer::zOffset.effectiveSteps() = trunc((manual µm + SenseOffset µm)*Z_steps_per_mm/1000)
-  + optional force-sensitive Digit-Z correction
-  + other mechanical effects and Z endstop limits
-  → ZMotion::requestCorrection() → applied correction and Z motor pulses
-```
-
-The **nominal Z** selects the fade region. Below `g_min` the correction follows the full matrix, and above `g_max` it uses the matrix baseline. Z endstops constrain the result. [Offset ledger](offset-ledger.md)
-
-`Printer::layers.fadeStartSteps()` is both the full-profile fade boundary and the SenseOffset eligibility height. Ordinary Digit Flow is eligible above this boundary. SenseOffset is eligible at or below it. The `M3912` phase flag enables Digit Flow and suspends SenseOffset during generated priming independently of these limits. `homeZAxis()` resets the learned limits.
+The authoritative formula and coordinate/state ledger are in [offset-ledger.md](offset-ledger.md#simplified-formula-for-printing-normal-z--0); the nominal fade bounds, ECMP and the distinction between planner, correction target and applied motor steps are in [first-layer geometry](../first-layer-control/z-compensation-and-ecmp.md). Eligibility and priming exceptions belong to [SenseOffset](../first-layer-control/sense-offset.md) and [DigitFlow](../first-layer-control/coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override). The motor pulse owner is described in [motion timing](../motion-timing.md).
 
 ## Files to read
 

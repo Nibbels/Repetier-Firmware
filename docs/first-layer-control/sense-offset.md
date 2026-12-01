@@ -21,7 +21,7 @@ Digit-Z uses a reversible force-to-Z estimate for elastic hotend deflection. Sen
 - `Printer::zOffset` converts the sum of the manual and live values to `effectiveSteps()`. [Offset ledger](../z-offset/offset-ledger.md)
 - Below the pressure threshold, the additional offset **does not decrease**. It persists when leaving the low-Z region; loss/disable of bed compensation is a separate deactivation/reset path.
 
-`M3909 P` stores a positive threshold for activation when the queue reaches the enable task. `P0` disables learning immediately and retains the stored threshold for later activation. The queue can also enable learning through `M3001` AutoStart. A poll snapshots the active limit pair and checks it again when committing a calculated increment. This rejects a pending increase if the queue changes either limit during the calculation. [Command](../../Repetier/GCodeMotion.cpp) · [Queued settings load](../../Repetier/Printer.cpp#L778)
+`M3909 P` stores a positive threshold for activation when the queue reaches the enable task. `P0` disables learning immediately and retains the stored threshold for later activation. The queue can also enable learning through `M3001` AutoStart. A poll snapshots the active limit pair and checks it again when committing a calculated increment. This rejects a pending increase if the queue changes either limit during the calculation. [Command](../../Repetier/GCodeMotion.cpp) · [Queued activation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp)
 
 This is deliberately **not** a bidirectional PID loop. It is a bounded, positive-only first-layer clearance correction; the cap limits inappropriate reactions to a clogged nozzle or sensor error.
 
@@ -33,22 +33,18 @@ SenseOffset checks the executing nominal Z against the learned limit. The G-code
 
 ## Pause and resume
 
-An accepted pause suspends automatic SenseOffset learning through the retract, park, jog, reheat and return. `Printer::pause` records the boundary for the next DMS poll, which resets the pressure average, sample count and previous average even if the pause ended between polls. The live offset and threshold are retained while bed compensation is active. The Mod Menu can still adjust the offset manually. [Pause transitions](../development-roadmap.md#pause-and-stop-transitions)
+An accepted pause suspends automatic SenseOffset learning through the retract, park, jog, reheat and return. `Printer::pause` records the boundary for the next DMS poll, which resets the pressure average, sample count and previous average even if the pause ended between polls. The live offset and threshold are retained while bed compensation is active. The Mod Menu can still adjust the offset manually. [Pause and stop arbitration](../motion-timing.md#planner-and-executor-boundary) · [PrintPause](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/PrintPause.cpp)
 
 The bed profile and fade use the frozen print position. Digit-Z continues to follow live force, including force from parked manual extrusion. After return, SenseOffset needs ten fresh eligible samples before it can add clearance. [Pressure handler](../../Repetier/PressureFeatures.cpp)
 
-Run the host replay from the repository root with Python 3 and a C++11 compiler.
-
-```sh
-python3 tests/pause-sense-offset.py
-```
+Existing [pause/sense regression](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/tests/pause-sense-offset.py) and [canonical evidence scope](../motion-timing.md#performance-measurements-and-acceptance). The shared pressure handler also inhibits the common physical E writer on a completed out-of-range stop average; a subsequent valid in-range average releases that reason. Pause, stop and SenseOffset control are not the same mechanism. [Pressure path](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/PressureFeatures.cpp#L92-L122).
 
 ## Intentional manual persistence of learned clearance
 
-The operator can use alternating Z/bed DOWN and UP buttons in Mod Menu page 2 to transfer the positive SenseOffset adjustment into the saved manual Z offset in 5 µm increments while approximately maintaining the combined correction. This is explicitly documented in the original 2017 changelog and must survive future fixes. See [live transfer procedure and conditions](../z-offset/history-and-workflows.md).
+The intentional live transfer of learned clearance is specified once in [Mod Menu DOWN→UP procedure and edge cases](../z-offset/history-and-workflows.md). Preserve this owner invariant.
 
 ## Relevant source
 - [Controller and runtime state](../../Repetier/SenseOffsetControl.h)
 - [Shared strain-gauge sampling](../../Repetier/StrainGauge.cpp)
-- [Configuration defaults](../../Repetier/Configuration.h#L73)
+- [Configuration defaults](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Configuration.h)
 - [Original intention in changelog](../../changelog.txt#L1775-L1784)
