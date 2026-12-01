@@ -53,13 +53,9 @@ Tests still required on a physical printer: `M3909 P0` during a first layer, sub
 
 The standard serial workflow uses `G28` as its start boundary and `M3079` as its end sequence. Output finishes its move and disables the motors and bed compensation. Z homing restores the unlearned 1 mm start and clears tracking before the next prime or model move. The host replay checks homing between different first-layer heights and model extrusion without automatic priming. A workflow that skips every tracking reset can still carry learned layer state into a subsequent print; M3912 and motor disable now reset the start, but neither establishes a homed coordinate reference. [USB print start](../first-layer-control/README.md#usb-print-start)
 
-### Finding F4 (HIGH): matrix-offset transfer is not an atomic persistent transaction
+### Finding F4 (FIXED): manual offset was persisted before the matrix
 
-`M3902 Z0` transfers the current manual offset to the **RAM** bed matrix and immediately saves a manual offset of zero in **internal MCU EEPROM**. The matrix remains marked `g_ZMatrixChangedInRam=1` until `M3902 S<sector>` or the Save Matrix UI explicitly writes the **external I²C EEPROM**.
-
-If the printer resets or power is lost before that external write, the persistent pair is inconsistent: old matrix + zero manual offset. If the matrix is deliberately saved to a sector that is **not** the active boot sector, restart can also pick up a different effective baseline. Even a normal ZOS scan can change the RAM matrix without committing it automatically.
-
-No implicit transaction or rollback makes both stores atomic. **Treat an offset transfer as an unsafe two-step operation unless both parts are verified saved.**
+The G-code and menu now persist the new manual offset after the active matrix has been saved successfully. Until saving begins, a restart uses the original stored pair. The brief interval between the two EEPROM writes remains relevant to interrupted saves. [Transfer sequence](scans-and-persistence.md#critical-transfer-operation-m3902-z0)
 
 [M3902 Z0 and matrix save](../../Repetier/BedMatrixCommands.h) · [External EEPROM transport](../../Repetier/ExternalEeprom.cpp).
 

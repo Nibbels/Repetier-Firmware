@@ -4,8 +4,11 @@
 #include "TwiTransfer.h"
 #include "BedCompensation.h"
 #include "BedMatrix.h"
+#include "Eeprom.h"
 #include "ExtrusionCompensation.h"
 #include "PrintLayers.h"
+#include "ScanSettings.h"
+#include "ZOffset.h"
 #include <random>
 #include <cmath>
 
@@ -39,15 +42,20 @@ void matrixProgress() { ++progressCalls; assert(payloadReads == progressCalls * 
 unsigned writes = 0;
 bool writeProtected = false;
 bool scanning = false;
+int32_t savedManualOffset = 0;
+unsigned offsetSaveAttempts = 0;
+bool offsetSaveFails = false;
 
 namespace HAL {
 uint32_t timeInMilliseconds() { return 0; }
 void delayMilliseconds(unsigned int) {}
 }
 namespace Printer {
+ZOffset zOffset;
 float axisLengthMM[3] = {50, 40, 200};
 float axisStepsPerMM[3] = {100, 100, 100};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
+float mmPerStep(uint8_t axis) { return 1.0f / stepsPerMm(axis); }
 float axisLengthMm(uint8_t axis) { return axisLengthMM[axis]; }
 void setAxisLengthMm(uint8_t axis, float value) { axisLengthMM[axis] = value; }
 
@@ -59,6 +67,7 @@ namespace Com {
 constexpr const char* tError = "error";
 template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
+void printSharpLine() {}
 }
 enum { Processing };
 namespace GCodeInput {
@@ -100,6 +109,33 @@ bool TwiTransfer::wait() { return succeeded(); }
 long getZMatrixDepth_CurrentXY();
 void prepareZCompensation() { assert(false && "unexpected reload in diagnostic replay"); }
 static char loadCompensationMatrix(unsigned int, void (*progress)() = nullptr);
+
+struct GCode {
+    float Z;
+    int32_t S;
+    bool transfer;
+    bool hasR() const { return false; }
+    bool hasE() const { return false; }
+    bool hasZ() const { return transfer; }
+    bool hasS() const { return S != 0; }
+};
+
+namespace Calibration {
+const ScanSettings& probeSettings() {
+    static const ScanSettings settings(5.0f);
+    return settings;
+}
+}
+
+bool EEPROM::storeManualZOffset(bool matrixSaved) {
+    assert(matrixSaved && eeprom[sector + 1] == EEPROM_FORMAT);
+    ++offsetSaveAttempts;
+    if (offsetSaveFails)
+        return false;
+    savedManualOffset = Printer::zOffset.manualMicrometers();
+    return true;
+}
+
 #include "bed-matrix-firmware.inc"
 long getZMatrixDepth_CurrentXY() { return getZMatrixDepth(0, 0); }
 
@@ -209,8 +245,62 @@ static void wideGeometry() {
     }
 }
 
+static void saveMatrixOffsetTransfer() {
+    storeMatrix(2, 2);
+    assert(loadCompensationMatrix(sector) == 0);
+    const short storedDepth = g_ZCompensationMatrix[2][2];
+    auto& offset = Printer::zOffset;
+    savedManualOffset = -150;
+    offset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
+    GCode transfer{0.0f, 0, true};
+    GCodeCommands::Calibration::adjustBedMatrix(&transfer);
+    assert(offset.matrixTransferPending() && offset.manualMicrometers() == 0);
+    assert(g_ZCompensationMatrix[2][2] == storedDepth - 15);
+    assert(savedManualOffset == -150 && offsetSaveAttempts == 0);
+
+    // Discarding the working matrix restores the original manual offset.
+    assert(loadCompensationMatrix(sector) == 0);
+    assert(!offset.matrixTransferPending() && offset.manualMicrometers() == -150);
+    assert(g_ZCompensationMatrix[2][2] == storedDepth);
+    GCodeCommands::Calibration::adjustBedMatrix(&transfer);
+
+    const unsigned beforeWrongSlot = writes;
+    assert(!saveCompensationMatrix(sector * 2) && writes == beforeWrongSlot);
+    writeFailure = payload + 7;
+    assert(!saveActiveBedMatrix());
+    assert(savedManualOffset == -150 && offsetSaveAttempts == 0);
+    assert(offset.matrixTransferPending() && g_ZMatrixChangedInRam);
+    writeFailure = -1;
+
+    // The internal write runs only after the external sector is committed.
+    offsetSaveFails = true;
+    assert(!saveActiveBedMatrix());
+    assert(savedManualOffset == -150 && offsetSaveAttempts == 1);
+    assert(offset.matrixTransferPending() && g_ZMatrixChangedInRam);
+    offsetSaveFails = false;
+    GCode save{0.0f, 1, false};
+    GCodeCommands::Calibration::adjustBedMatrix(&save);
+    assert(savedManualOffset == 0 && offsetSaveAttempts == 2);
+    assert(!offset.matrixTransferPending() && !g_ZMatrixChangedInRam);
+    assert(loadCompensationMatrix(sector) == 0);
+    assert(g_ZCompensationMatrix[2][2] == storedDepth - 15);
+    assert(saveActiveBedMatrix() && offsetSaveAttempts == 2);
+
+    // A transfer with an unrepresentable result leaves both stores alone.
+    g_ZCompensationMatrix[2][2] = INT16_MIN;
+    offset.setManualMicrometers(-150, Printer::stepsPerMm(Z_AXIS));
+    const unsigned beforeRejectedTransfer = writes;
+    transfer.S = 1;
+    GCodeCommands::Calibration::adjustBedMatrix(&transfer);
+    assert(!offset.matrixTransferPending() && offset.manualMicrometers() == -150);
+    assert(g_ZCompensationMatrix[2][2] == INT16_MIN && writes == beforeRejectedTransfer);
+    assert(savedManualOffset == 0 && offsetSaveAttempts == 2);
+    offset.setManualMicrometers(0, Printer::stepsPerMm(Z_AXIS));
+}
+
 int main() {
     wideGeometry();
+    saveMatrixOffsetTransfer();
 
     // Reject malformed EEPROM headers before publishing availability.
     // In a 2x2 payload, index (x,y) is x*3+y; headers are signed16 mm.

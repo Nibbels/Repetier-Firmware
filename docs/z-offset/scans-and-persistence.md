@@ -76,7 +76,7 @@ The measurement requires a bounded spread within each sample window. Slow baseli
 
 | Item | Nonvolatile storage | How it is written |
 | --- | --- | --- |
-| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | Changed by M3006 / UI, immediately requests a checksummed zone write; `M3902 Z0` also writes zero here |
+| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | M3006 and UI changes normally request a checksummed zone write immediately. A pending matrix transfer defers this write until the matrix is saved. |
 | Bed matrix (multiple slots and chosen active slot) | **External I²C EEPROM** | HBS saves on completion; `M3902 S<n>` or UI 'Save Matrix' for RAM modifications; matrix selection in M3009 / menu |
 
 Stored dimensions are inclusive last indices. Loading checks both indices, the microstep count and the format markers before activating the payload. A failed I²C byte read leaves the matrix unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
@@ -85,9 +85,11 @@ External matrix availability is board/hardware dependent; do not infer a physica
 
 ### Critical transfer operation: M3902 Z0
 
-`M3902 Z0` shifts **the RAM matrix by the existing manual offset in steps**, changes the menu offset to zero and **immediately persists zero in internal EEPROM**. However the matrix is *only in RAM* until a separate save is issued.
+`M3902 Z0` folds the manual offset in steps into the working matrix and zeroes the manual offset in RAM. The live SenseOffset contribution stays separate. The stored offset stays paired with the previously saved matrix until the transfer is saved.
 
-For a consistent restart, save the corrected matrix to the intended **active boot slot**, verify the write/slot, and *then* regard the transfer as durable. There is no atomic transaction across the two chips. If the printer resets between steps the effective physical Z baseline changes. The dynamic SenseOffset portion is **not** included in this transfer.
+Both the G-code and menu save paths write and verify the **active boot slot** first, then persist the resulting manual offset. A transfer pending in RAM requires a save to the active slot. Manual offset adjustments during that time remain in RAM, and direct host EEPROM edits of that field are rejected. Reloading or replacing the working matrix before saving restores the original manual offset.
+
+A restart before saving retains the previously saved pair. An interruption during the external write can leave the destination sector unavailable. If it occurs after the external write succeeds and before the internal offset is durable, the new matrix can be paired with the old offset on restart.
 
 **M3902 Z<nonzero>** shifts the matrix without changing the stored manual menu offset. `M3902 S<n>` writes the working RAM matrix into slot `n`. `M3009 S<n>` selects the active slot but refuses changes while Z compensation is active. A different selected slot can make the whole correction appear shifted.
 

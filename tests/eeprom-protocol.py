@@ -42,6 +42,7 @@ pre=r'''
 #include "BoardConfiguration.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneSession.h"
+#include "ZOffset.h"
 #undef str
 #undef xstr
 using namespace EepromZones;
@@ -82,6 +83,7 @@ void printFLN(const char*,int){}
 void printErrorFLN(const char*){++errors;}
 }
 namespace Printer {
+::ZOffset zOffset;
 bool blockAll=false;
 struct Job{bool emergencyLocked(){return terminal;}}printJob;
 void disableAllSteppersNow(){assert(idleAllowed&&cold);++admissions;}
@@ -195,6 +197,13 @@ int main(){
     c.X=BlockDecoder(Hotend0,data,length(Hotend0)).f32(Field::F_E0_PID_PGAIN)==1.5f?2.f:1.5f;rejected(c);
     c.T=0;c.P=address(Field::F_RF_MOTOR_CURRENT);c.S=1;rejected(c);
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
+    c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
+    Printer::zOffset.setManualMicrometers(100, 100.0f);
+    Printer::zOffset.beginMatrixTransfer(100.0f);
+    rejected(c);
+    Printer::zOffset.finishMatrixTransfer();
+    EEPROM::update(&c);assert(lastOk);
+    c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);

@@ -252,6 +252,7 @@ void EEPROM::update(GCode* com) {
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
+        if(id==EepromZones::ZOffset && Printer::zOffset.matrixTransferPending())return false;
         if(id==Geometry && !invalidateMatrices())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {
@@ -292,7 +293,11 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-void EEPROM::storeManualZOffset(){persist(Patch::dword(Field::F_RF_Z_OFFSET,Printer::zOffset.manualMicrometers()));}
+bool EEPROM::storeManualZOffset(bool matrixSaved) {
+    if (!matrixSaved && Printer::zOffset.matrixTransferPending())
+        return false;
+    return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
+}
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);

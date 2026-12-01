@@ -114,6 +114,7 @@ void fixKeramikLochInMatrix(void) {
 } // fixKeramikLochInMatrix
 
 void setMatrixNull(void) {
+    discardMatrixOffsetTransfer();
     // Damit kann die Matrix eingeebnet werden. Anschließend mit M3902 Zx.x verschoben, dann mit dem M3900/M3901 mit Distance-Schalter ein Auto-Bed-Leveling auf die Alte Art gemacht werden.
     // Man hätte dann eine total ebene Matrix. Die Z-Kompensation ist dann faktisch aus, kann aber weiterlaufen.
 

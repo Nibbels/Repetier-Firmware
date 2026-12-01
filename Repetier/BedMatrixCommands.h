@@ -177,74 +177,46 @@ void adjustBedMatrix(GCode* pCommand) {
             determineCompensationOffsetZ(); // -> schreibt kleinsten abstand in g_offsetZCompensationSteps, sollte schon drin sein, aber man weiß nie.
             Com::printFLN(PSTR("M3902: old min gap [steps]="), -1 * (int)g_offsetZCompensationSteps);
 
-            long hochrunterSteps = long(hochrunter * Printer::stepsPerMm(Z_AXIS)); // axissteps ist auch float
+            const bool transfer = hochrunter == 0.0f;
+            const float stepsPerMm = Printer::stepsPerMm(Z_AXIS);
+            const long deltaZ = transfer ? Printer::zOffset.manualSteps(stepsPerMm)
+                                         : long(hochrunter * stepsPerMm);
 
             Com::printFLN(PSTR("M3902: Delta Z [mm]="), hochrunter);
-            Com::printFLN(PSTR("M3902: Delta Z [Steps]="), hochrunterSteps);
+            Com::printFLN(PSTR("M3902: Delta Z [Steps]="), deltaZ);
 
-            if (hochrunter == 0.00f) {
-                // Wenn Z=0.0 soll alles so bleibenk aber das Offset ins Matrix-Offset reingerechnet und genullt werden.
-                // Das Offset muss negativ eingehen, denn wenn die Matrix "weniger tief" ist, bleibt die Düse weiter weg vom Bett.
-                hochrunterSteps = Printer::zOffset.manualSteps(Printer::stepsPerMm(Z_AXIS));
+            // A uniform shift preserves the order of the matrix extrema.
+            if (deltaZ < INT16_MIN - long(g_ZCompensationMax) ||
+                deltaZ >= INT16_MAX - g_offsetZCompensationSteps) {
+                Com::printFLN(PSTR("M3902: ERROR overflow"));
+                return;
             }
-
-            // Das ist ein negativer wert! Je mehr Abstand, desto negativer. Positiv verboten.
-            if (g_offsetZCompensationSteps + hochrunterSteps > (long(Printer::stepsPerMm(Z_AXIS) * ::Calibration::probeSettings().startLiftMm) - -1 * ::Calibration::probeSettings().fastApproachSteps)) {
-                Com::printF(PSTR("M3902: ERROR collision, positive matrix: "), (int)(g_offsetZCompensationSteps + hochrunterSteps));
-                Com::printFLN(PSTR(" steps / "), Printer::mmPerStep(Z_AXIS) * (float)(g_offsetZCompensationSteps + hochrunterSteps), 2);
+            const long newTop = g_offsetZCompensationSteps + deltaZ;
+            const auto& probe = ::Calibration::probeSettings();
+            if (newTop > long(stepsPerMm * probe.startLiftMm) + probe.fastApproachSteps) {
+                Com::printF(PSTR("M3902: ERROR collision, positive matrix: "), int(newTop));
+                Com::printFLN(PSTR(" steps / "), Printer::mmPerStep(Z_AXIS) * float(newTop), 2);
                 Com::printFLN(PSTR(" [mm]"));
-            } else {
-
-                short x;
-                short y;
-                short deltaZ = (short)hochrunterSteps;
-                bool overflow = false;
-                bool overnull = false;
-                bool overH = false;
-
-                for (x = 1; x <= g_uZMatrixMax[X_AXIS]; x++) {
-                    for (y = 1; y <= g_uZMatrixMax[Y_AXIS]; y++) {
-                        if ((long)g_ZCompensationMatrix[x][y] + (long)deltaZ >= 32767) {
-                            overflow = true;
-                        } else {
-                            g_ZCompensationMatrix[x][y] += deltaZ;
-                            if (g_ZCompensationMatrix[x][y] > 0)
-                                overnull = true; // Overflow oder kollision, kann einfach nicht sein und abfrage ist kurz.
-                            if (g_ZCompensationMatrix[x][y] > (long(Printer::stepsPerMm(Z_AXIS) * ::Calibration::probeSettings().startLiftMm) - -1 * ::Calibration::probeSettings().fastApproachSteps))
-                                overH = true;
-                        }
-                    }
-                }
-                if (overnull) {
-                    Com::printFLN(PSTR("M3902: WARNING positive matrix; Z-screw!"));
-                }
-                if (overH) {
-                    Com::printFLN(PSTR("M3902: ERROR collision risk; reload matrix"));
-                    if (loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed))) {
-                        // Error: there is no valid compensation matrix available
-                        initCompensationMatrix();
-                    }
-                } else if (overflow) {
-                    Com::printFLN(PSTR("M3902: ERROR overflow; reload matrix"));
-                    if (loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed))) {
-                        // Error: there is no valid compensation matrix available
-                        initCompensationMatrix();
-                    }
-                } else {
-                    if (hochrunter == 0.00f) {
-                        Printer::zOffset.setManualMicrometers(0, Printer::stepsPerMm(Z_AXIS));
-                        EEPROM::storeManualZOffset();
-                    }
-                    g_ZMatrixChangedInRam = 1;
-                }
+                return;
             }
 
-            // determine the minimal distance between extruder and heat bed
-            determineCompensationOffsetZ();
+            for (uint8_t x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x)
+                for (uint8_t y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y)
+                    g_ZCompensationMatrix[x][y] = short(g_ZCompensationMatrix[x][y] + deltaZ);
+
+            g_offsetZCompensationSteps = newTop;
+            g_ZCompensationMax = short(g_ZCompensationMax + deltaZ);
+            if (transfer)
+                Printer::zOffset.beginMatrixTransfer(stepsPerMm);
+            g_ZMatrixChangedInRam = 1;
+
+            if (newTop > 0)
+                Com::printFLN(PSTR("M3902: WARNING positive matrix; Z-screw!"));
             Com::printFLN(PSTR("M3902: new min gap [steps]="), -1 * (int)g_offsetZCompensationSteps);
             Com::printFLN(PSTR("M3902: new min gap [mm]="), -1 * Printer::mmPerStep(Z_AXIS) * (float)g_offsetZCompensationSteps, 2);
         } else {
             Com::printFLN(PSTR("M3902: ERROR matrix unavailable; run bed scan"));
+            return;
         }
     }
 

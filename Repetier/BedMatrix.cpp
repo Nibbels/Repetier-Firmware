@@ -50,6 +50,10 @@ static bool saveWorkingMatrix(unsigned int address);
 
 #include "BedMatrixInterpolation.h"
 
+static __attribute__((noinline)) void discardMatrixOffsetTransfer() {
+    Printer::zOffset.discardMatrixTransfer(Printer::stepsPerMm(Z_AXIS));
+}
+
 long getZMatrixDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
     // We need to insert where the nozzle is, relative to 0 homing coordinates which are always min endstop because we dropped axis offsets.
@@ -104,6 +108,7 @@ void recalculateZCompensation(void) {
 }
 
 static void initCompensationMatrix(void) {
+    discardMatrixOffsetTransfer();
     // clear all fields of the compensation matrix
     memset(g_ZCompensationMatrix, 0, sizeof(g_ZCompensationMatrix));
     g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 0;

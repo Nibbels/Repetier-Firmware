@@ -61,14 +61,23 @@ static bool saveWorkingMatrix(unsigned int address) {
         Com::printFLN(PSTR("saveMatrix(): invalid matrix"));
         return false;
     }
+    const bool activeSlot = address == static_cast<unsigned int>(EEPROM_SECTOR_SIZE * g_nActiveHeatBed);
+    if (!activeSlot && Printer::zOffset.matrixTransferPending())
+        return false;
     if (!writeMatrixSector(address, false)) {
         Com::printFLN(PSTR("saveMatrix(): EEPROM write failed"));
         return false;
     }
 
     determineCompensationOffsetZ();
-    if (address == static_cast<unsigned int>(EEPROM_SECTOR_SIZE * g_nActiveHeatBed))
+    if (activeSlot) {
+        if (Printer::zOffset.matrixTransferPending()) {
+            if (!EEPROM::storeManualZOffset(true))
+                return false;
+            Printer::zOffset.finishMatrixTransfer();
+        }
         g_ZMatrixChangedInRam = 0;
+    }
     return true;
 }
 
@@ -135,6 +144,7 @@ static char loadCompensationMatrix(unsigned int uAddress, void (*progress)()) {
     float fMicroStepCorrection;
 
     Printer::disableCMPnow(true); // vorher, nicht nachher ausschalten, sonst arbeitet unter Umständen die alte matrix.
+    discardMatrixOffsetTransfer();
     // The payload is read into the working buffer. Publish the format marker
     // and dimensions only after the whole sector has been accepted.
     g_ZCompensationMatrix[0][0] = 0;
