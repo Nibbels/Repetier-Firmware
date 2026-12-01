@@ -536,9 +536,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                     return;
                 if(axis==Z_AXIS) {
                     const float jog=Printer::manualMotion.steps(Z_AXIS)*factor;
-                    if(!(jog>=1 && jog<float(jogSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1])+1) ||
-                       !signedStepFits(Printer::layers.fadeStartSteps()*factor) ||
-                       !signedStepFits(Printer::layers.fadeEndSteps()*factor))
+                    if(!(jog>=1 && jog<float(jogSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1])+1))
                         return;
                 }
             } else if(axis-E_AXIS<NUM_EXTRUDER) {
@@ -551,7 +549,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         // This established disable transaction clears CMP, inhibits E,
         // invalidates homing and sets all XYZ planner/motor references to
         // zero. These discarded references need no rescaling or overflow
-        // checks. Park and fade settings survive and were checked above.
+        // checks. Park survives; Z calibration resets layer tracking.
         Printer::disableAllSteppersNow();
         if (!idle()) return;
         // No queued/direct/scan owner can consume the new calibration.
@@ -574,7 +572,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
                     Printer::pause.scaleParkSteps(axis, factor);
                     if (axis == Z_AXIS) {
-                        Printer::layers.rescaleFadeBounds(factor);
+                        Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
                         Printer::manualMotion.rescaleSteps(Z_AXIS, factor);
                         invalidateBedMatrixForReload();
                     } else {

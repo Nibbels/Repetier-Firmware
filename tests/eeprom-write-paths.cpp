@@ -89,10 +89,9 @@ namespace Printer {
         void scaleParkSteps(int axis,float f){assert(!masked && driveDisabled);parked[axis]*=f;}
     } pause;
     struct Layers {
-        int32_t start=100,end=200;
-        int32_t fadeStartSteps()const{return start;}
-        int32_t fadeEndSteps()const{return end;}
-        void rescaleFadeBounds(float f){assert(!masked && driveDisabled);start*=f;end*=f;}
+        int32_t start=100;
+        unsigned resets=0;
+        void resetTracking(int32_t oneMM){assert(!masked && driveDisabled);start=oneMM;++resets;}
     } layers;
     struct Manual {
         uint16_t z=100,xy[2]={10,10};
@@ -184,7 +183,7 @@ static void setup() {
     for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
     Printer::pause.parked[0]=0;Printer::pause.parked[1]=Printer::pause.parked[2]=100;
-    Printer::layers.start=100;Printer::layers.end=200;
+    Printer::layers.start=100;Printer::layers.resets=0;
     Printer::manualMotion.z=100;Printer::manualMotion.xy[0]=Printer::manualMotion.xy[1]=10;
     Printer::printJob.busy=false; Printer::pause.allowed=true;
     Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=script=false;
@@ -215,6 +214,7 @@ int main() {
     // Z coupled steps, jog increment, matrix invalidation and IRQ-enabled save.
     edit(UI_ACTION_MICROSTEPS_Z,-1);
     assert(Printer::steps[2]==50 && Printer::manualMotion.z==50);
+    assert(Printer::layers.start==50 && Printer::layers.resets==1);
     assert(saves==3 && matrixInvalidations==3 && savedMask==blockBit(Geometry));
     // E1 is a physical driver on one-tool configurations, not an Extruder object.
     edit(UI_ACTION_MICROSTEPS_E,2);

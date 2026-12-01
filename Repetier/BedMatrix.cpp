@@ -63,9 +63,16 @@ long getZMatrixDepth_CurrentXY(void) {
     return getZMatrixDepth(x,y);
 }
 
+long bedMatrixFadeEndSteps() {
+    const auto& layers = Printer::layers;
+    return bedMatrixAvailable()
+        ? layers.fadeEndSteps(g_offsetZCompensationSteps, g_ZCompensationMax)
+        : layers.fadeStartSteps();
+}
+
 void recalculateZCompensation(void) {
     BedCompensation::Result result{0, 0.0f};
-    if (Printer::doHeatBedZCompensation) {
+    if (Printer::doHeatBedZCompensation && bedMatrixAvailable()) {
         int32_t x,y,z;
         {
             InterruptProtectedBlock lock;
@@ -77,7 +84,7 @@ void recalculateZCompensation(void) {
         const BedCompensation::Geometry geometry{
             z,
             layers.fadeStartSteps(),
-            layers.fadeEndSteps(),
+            layers.fadeEndSteps(g_offsetZCompensationSteps, g_ZCompensationMax),
             layers.previousLayerSteps(),
             layers.currentLayerSteps(),
             g_offsetZCompensationSteps,

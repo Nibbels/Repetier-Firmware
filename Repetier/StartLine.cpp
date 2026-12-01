@@ -125,11 +125,12 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
     const auto savedFlow = Printer::digitCompensation.flowProfile();
     const bool savedRelativeE = Printer::gcodeModes.relativeEOverride();
     ExtrusionState savedE;
+    const int32_t calibratedOneMM = int32_t(Printer::stepsPerMm(Z_AXIS));
     {
         InterruptProtectedBlock lock;
         savedE = {Printer::moveTarget.machineMM(E_AXIS), Printer::moveTarget.remainderMM(E_AXIS),
                   Printer::extrusionPlanner.stepRemainder(), Printer::extrusionCompensation.remainderUnits()};
-        Printer::layers.resetTracking();
+        Printer::layers.resetTracking(calibratedOneMM);
         active_ = true;
     }
 
@@ -149,7 +150,7 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
             Printer::extrusionPlanner.restoreStepRemainder(savedE.stepRemainder);
             Printer::extrusionCompensation.restoreRemainderUnits(savedE.ecmpRemainder);
         }
-        Printer::layers.resetTracking();
+        Printer::layers.resetTracking(calibratedOneMM);
         active_ = false;
     }
     Printer::gcodeModes.setRelativeEOverride(savedRelativeE);

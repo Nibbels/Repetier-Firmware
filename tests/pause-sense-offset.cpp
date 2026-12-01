@@ -57,6 +57,8 @@ millis_t clockMs = 0;
 char g_nHeatBedScanStatus = 0, g_nZOSScanStatus = 0;
 int32_t g_offsetZCompensationSteps = 250;
 short g_ZCompensationMax = 200;
+bool matrixAvailable = true;
+bool bedMatrixAvailable() { return matrixAvailable; }
 long bedMatrixHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMatrixLowestZSteps() { return g_ZCompensationMax; }
 short forceDigits = 0;
@@ -1582,12 +1584,12 @@ void homeBetweenPrints() {
     const long oldLayer = 512; // 0.40 mm
     const long newLayer = 256; // 0.20 mm
     const long primeZ = 448; // 0.35 mm
-    const long defaultMin = 422;
+    const long defaultMin = int32_t(Printer::stepsPerMm(Z_AXIS));
     const long fadeSpan = (g_offsetZCompensationSteps - g_ZCompensationMax) * 20;
     PrintLine::linesCount = 0;
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(oldLayer, true);
-    assert(layers.fadeStartSteps() == oldLayer && layers.fadeEndSteps() == oldLayer + fadeSpan);
+    assert(layers.fadeStartSteps() == oldLayer && bedMatrixFadeEndSteps() == oldLayer + fadeSpan);
     sample(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
@@ -1604,7 +1606,7 @@ void homeBetweenPrints() {
     assert(Printer::zMotion.correctionTarget() == 0);
     assert(Printer::extrusionCompensation.ratio() == 0.0f && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
     assert(Printer::senseOffsetControl.limits().thresholdDigits == 0 && !Printer::senseOffsetControl.inLearningRange());
-    assert(layers.fadeStartSteps() == defaultMin && layers.fadeEndSteps() == 12800);
+    assert(layers.fadeStartSteps() == defaultMin && bedMatrixFadeEndSteps() == defaultMin + fadeSpan);
     planMove(0, false, true, false); // An E-only move must not confirm the pre-home candidate.
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
 
@@ -1614,7 +1616,7 @@ void homeBetweenPrints() {
         assert(layers.fadeStartSteps() == defaultMin && !layers.currentLayerSteps());
     });
     planMove(newLayer, true);
-    assert(layers.fadeStartSteps() == newLayer && layers.fadeEndSteps() == newLayer + fadeSpan);
+    assert(layers.fadeStartSteps() == newLayer && bedMatrixFadeEndSteps() == newLayer + fadeSpan);
     assert(layers.currentLayerSteps() == newLayer && !layers.previousLayerSteps());
 
     // Re-enable SenseOffset before the first DMS poll of the new job.
@@ -1647,7 +1649,7 @@ void layerFadeAndZHop() {
     auto& layers = Printer::layers;
     const long primeZ = 448; // 0.35 mm
     const long fadeEnd = primeZ + 1000; // 50 steps of matrix relief.
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
@@ -1662,7 +1664,7 @@ void layerFadeAndZHop() {
     assert(!layers.currentLayerSteps());
     planMove(primeZ, false);
     assert(layers.currentLayerSteps() == primeZ && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == primeZ && layers.fadeEndSteps() == fadeEnd);
+    assert(layers.fadeStartSteps() == primeZ && bedMatrixFadeEndSteps() == fadeEnd);
     expectCompensation(primeZ, 202 + offset, 0.0f, 1);
 
     // Travel and return to the same layer before XY extrusion resumes.
@@ -1670,7 +1672,7 @@ void layerFadeAndZHop() {
     planMove(primeZ, true, false, false);
     planMove(primeZ, false);
     assert(layers.currentLayerSteps() == primeZ && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == primeZ && layers.fadeEndSteps() == fadeEnd);
+    assert(layers.fadeStartSteps() == primeZ && bedMatrixFadeEndSteps() == fadeEnd);
 
     planMove(fadeEnd - 50, true);
     // The executor is still within the fade even though the planner is farther ahead.
@@ -1688,7 +1690,7 @@ void compensationBoundaries() {
     Printer::digitCompensation.setDigitZEnabled(false);
     const long offset = Printer::zOffset.effectiveSteps();
     const long fadeStart = layers.fadeStartSteps();
-    const long fadeEnd = layers.fadeEndSteps();
+    const long fadeEnd = bedMatrixFadeEndSteps();
 
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.048f));
     const float previousRatio = Printer::extrusionCompensation.ratio();
@@ -1701,10 +1703,18 @@ void compensationBoundaries() {
     expectCompensation(fadeEnd - 1, 250 + offset, 0.048f, 1);
     expectCompensation(fadeEnd, 250 + offset, 0.0f, 0);
 
-    // Reloading the defaults puts the fade start at 422, inside the planned layer from 256 to 512.
+    // Preserve the first-boundary partial-layer arithmetic assertion
+    // independently of the retired fixed-height defaults.
+    const BedCompensation::Geometry crossing{448,422,1422,256,512,250};
+    const auto partial = BedCompensation::calculate(crossing, [] { return int32_t(202); });
+    assert(partial.zCorrectionSteps == 204);
+    assert(std::abs(partial.extraExtrusionPerStep - 4320.0f/(1000.0f*256.0f)) < 0.000001f);
+    // Reload discards old layer coordinates, not the live clearance offset.
     planMove(512, true);
-    layers.resetFadeBounds(zStepsPerMm);
-    expectCompensation(448, 203 + offset, 4320.0f / (12378.0f * 256.0f), 1);
+    layers.resetTracking(int32_t(zStepsPerMm));
+    assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 1280 && bedMatrixFadeEndSteps() == 2280);
+    expectCompensation(448, 202 + offset, 0.0f, 1);
 
     auto settleDigitZ = [](short digits) {
         for (int i = 0; i < 40; ++i)
@@ -1727,7 +1737,7 @@ void compensationBoundaries() {
     }
 
     Printer::setStepsPerMm(Z_AXIS, 2560.0f);
-    layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
     const long scaledOffset = Printer::zOffset.effectiveSteps();
     settleDigitZ(32767);
@@ -1741,9 +1751,17 @@ void compensationBoundaries() {
     Printer::digitCompensation.setDigitZEnabled(false);
     g_ZCompensationMax = g_offsetZCompensationSteps;
     Printer::xyMotion.setNominalSteps(X_AXIS, 6816); // Interpolated bed depth of 250 steps.
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(256, true);
-    assert(layers.fadeStartSteps() == 256 && layers.fadeEndSteps() == 256);
+    assert(layers.fadeStartSteps() == 256 && bedMatrixFadeEndSteps() == 256);
+    expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
+    // No interpolation from an invalidated matrix or stale extrema.
+    matrixAvailable = false;
+    g_ZCompensationMax = 200;
+    assert(bedMatrixFadeEndSteps() == layers.fadeStartSteps());
+    expectCompensation(256, 0, 0.0f, 0);
+    matrixAvailable = true;
+    assert(bedMatrixFadeEndSteps() == 1256);
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
 }
 
@@ -1751,24 +1769,64 @@ void layerScaleTransitions() {
     auto& layers = Printer::layers;
     planMove(253, true); // A near-bed descent starts a new model layer sequence.
     assert(layers.currentLayerSteps() == 253 && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == 253 && layers.fadeEndSteps() == 1253);
+    assert(layers.fadeStartSteps() == 253 && bedMatrixFadeEndSteps() == 1253);
     planMove(511, true);
     planMove(601, true, false, false);
 
-    Printer::setStepsPerMm(Z_AXIS, 640.0f);
-    layers.rescaleFadeBounds(0.5f);
-    assert(layers.fadeStartSteps() == 126 && layers.fadeEndSteps() == 626);
-    assert(layers.currentLayerSteps() == 511 && layers.previousLayerSteps() == 253);
-
-    layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
-    assert(layers.fadeStartSteps() == 211 && layers.fadeEndSteps() == 6400);
-    assert(layers.currentLayerSteps() == 511 && layers.previousLayerSteps() == 253);
-
-    // Motor disable clears the confirmed layers and retains the candidate.
-    layers.clearConfirmedLayers();
+    // Motor disable clears confirmed layers and retains the pending candidate.
+    layers.clearConfirmedLayers(int32_t(Printer::stepsPerMm(Z_AXIS)));
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 1280);
     planMove(601, false, true, false);
     assert(layers.currentLayerSteps() == 601 && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 601);
+    // A calibration change invalidates both the old coordinate candidate
+    // and the matrix; no rescaled stale fade endpoints survive.
+    planMove(603, true, false, false);
+    Printer::setStepsPerMm(Z_AXIS, 640.0f);
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
+    matrixAvailable = false;
+    assert(layers.fadeStartSteps() == 640 && bedMatrixFadeEndSteps() == 640);
+    planMove(0, false, true, false);
+    assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    matrixAvailable = true;
+    g_offsetZCompensationSteps = 125; g_ZCompensationMax = 100;
+    assert(bedMatrixFadeEndSteps() == 1140);
+    planMove(253, true);
+    assert(layers.currentLayerSteps() == 253 && bedMatrixFadeEndSteps() == 753);
+}
+
+void preLayerFade() {
+    auto& layers = Printer::layers;
+    Printer::homeZAxis();
+    Printer::doHeatBedZCompensation = true;
+    Printer::digitCompensation.setFlowProfile({1000, 2000, -50, -50});
+    Printer::digitCompensation.setDigitZEnabled(false);
+    Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
+    Printer::zMotion.setNominalSteps(640); // 0.5mm: formerly above 0.33mm.
+    sample(printingForce, 20);
+    assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+    assert(Printer::digitCompensation.feedrateFactor() == 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() == 1.0f);
+    assert(Printer::zOffset.senseMicrometers() > 0);
+    Printer::zMotion.setNominalSteps(1280);
+    sample(printingForce, 4);
+    assert(Printer::digitCompensation.feedrateFactor() == 1.0f);
+    const auto clearance = Printer::zOffset.senseMicrometers();
+    Printer::zMotion.setNominalSteps(1281);
+    sample(printingForce, 20);
+    assert(Printer::digitCompensation.feedrateFactor() < 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() < 1.0f);
+    assert(Printer::zOffset.senseMicrometers() == clearance);
+    assert(!Printer::senseOffsetControl.inLearningRange());
+    // M3912 independently permits Digit Flow and blocks SenseOffset.
+    withStartLine([&] {
+        assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+        assert(Printer::startLine.active());
+    });
+    assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+    planMove(448, false);
+    assert(layers.currentLayerSteps() == 448 && layers.fadeStartSteps() == 448);
 }
 
 void digitFlowSamples() {
@@ -1888,7 +1946,7 @@ void primeFlowCleanup(unsigned skipAt, unsigned abortAt) {
     auto& compensation = Printer::digitCompensation;
     compensation.setFlowProfile({2000, 6100, 21, -30});
     // The prime lies below this learned boundary and still enables Digit Flow.
-    Printer::layers.resetTracking();
+    Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(512, true);
     Printer::setEPositionMM(10.0f, 0.00001f);
     Printer::extrusionPlanner.restoreStepRemainder(0.125f);
@@ -4284,6 +4342,8 @@ int main(int argc, char** argv) {
         layerFadeAndZHop();
     else if (!std::strcmp(argv[1], "layer-scale"))
         layerScaleTransitions();
+    else if (!std::strcmp(argv[1], "pre-layer-fade"))
+        preLayerFade();
     else if (!std::strcmp(argv[1], "compensation-bounds"))
         compensationBoundaries();
     else if (digitFlowReplay)

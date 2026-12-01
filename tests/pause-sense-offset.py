@@ -204,7 +204,7 @@ def main():
         for scenario in (
             "park", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
             "jog", "cancel", "queue", "home", "layer-fade",
-            "layer-scale", "compensation-bounds",
+            "layer-scale", "compensation-bounds", "pre-layer-fade",
             "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",

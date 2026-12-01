@@ -1233,7 +1233,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
                 break;
             } else if (c2 == 'M') // %LM : Fade end
             {
-                addFloat(layers.fadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
+                addFloat(bedMatrixFadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
                 break;
             }
             break;

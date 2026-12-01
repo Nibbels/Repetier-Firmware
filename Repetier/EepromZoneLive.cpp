@@ -286,7 +286,7 @@ void LiveSettings::finishMotion() {
     Printer::manualMotion.setSteps(Y_AXIS,uint16_t(lroundf(Printer::stepsPerMm(Y_AXIS)*DEFAULT_MANUAL_MM_Y)));
     Printer::manualMotion.setSteps(E_AXIS,uint16_t(lroundf(Extruder::current->stepsPerMM*DEFAULT_MANUAL_MM_E)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
-    Printer::layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
+    Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::updateDerivedParameter();
     Extruder::applyCurrentSettings();
     Printer::applyAdvanceSettings();

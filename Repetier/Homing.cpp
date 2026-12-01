@@ -219,9 +219,8 @@ void Printer::homeZAxis() {
         // Homing ausschalten und zCMP (...) auch.
         setHomed(-1, -1, false);
 
-        // Establish the first-layer defaults for the print that follows this Z home.
-        layers.resetFadeBounds(axisStepsPerMM_[Z_AXIS]);
-        layers.resetTracking();
+        // Establish the unlearned first-layer state for the next print.
+        layers.resetTracking(int32_t(axisStepsPerMM_[Z_AXIS]));
         zOffset.clearSenseOffset(axisStepsPerMM_[Z_AXIS]);
         senseOffsetControl.setThresholdDigits(0);
         senseOffsetControl.resetWindow();

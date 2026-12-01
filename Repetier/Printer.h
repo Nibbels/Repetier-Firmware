@@ -274,12 +274,13 @@ public:
 #endif // (Z_ENABLE_PIN > -1)
         }
 
+        const int32_t calibratedOneMM = int32_t(stepsPerMm(Z_AXIS));
         noInts.protect();
         Printer::setZAxisSteps(0, 0.0f);
         zMotion.setMotorReference(0);
         zMotion.resetDirectPosition();
 
-        layers.clearConfirmedLayers();
+        layers.clearConfirmedLayers(calibratedOneMM);
 
         pause.cancel();
 
