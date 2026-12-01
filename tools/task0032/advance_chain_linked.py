@@ -33,8 +33,10 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         starts=[a for a,b in v];ends=[b for a,b in v]
         assert all(a<b for a,b in v)
         assert all(b<=c for (_,b),(c,_) in zip(v,v[1:]))
-        return starts,ends
-    es,ee=vector_arrays(services);ts,te=vector_arrays(motion)
+        own=[0]
+        for a,b in v:own.append(own[-1]+b-a)
+        return starts,ends,own
+    es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
     boundaries=set(stamps+es+ee+ts+te+rises+changes)
     rows=[]
     for w in (640,4096,16384,160000):
@@ -44,7 +46,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
                     baseAdditions=0,leadVariation=0,timer1Intersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
-                    conditionalServices=0)
+                    conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
+                    jointMotionOwnCycles=0)
         slack=None
         tested=0
         for start in sorted(t for t in starts if 0<=t<=elapsed):
@@ -52,8 +55,10 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             i=bisect_left(stamps,start);j=bisect_left(stamps,end)
             carry=abs(signed[i])
             mag=magnitude[j]-magnitude[i];mut=mutations[j]-mutations[i]
-            n1=bisect_left(ts,end)-bisect_right(te,start)
-            n0=bisect_left(es,end)-bisect_right(ee,start)
+            tlo,thi=bisect_right(te,start),bisect_left(ts,end)
+            elo,ehi=bisect_right(ee,start),bisect_left(es,end)
+            n1=thi-tlo;n0=ehi-elo
+            c1=tc[thi]-tc[tlo];c0=ec[ehi]-ec[elo]
             sc=bisect_left(changes,end)-bisect_left(changes,start)
             bound=window_service_budget(w,carry,mag,mut+n1+sc,interval)["upperServices"]
             assert n0<=bound,(w,start,n0,bound,carry,mag,mut,n1)
@@ -63,7 +68,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
                 timer1Intersecting=n1,timer0Intersecting=n0,
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
-                scaleChanges=sc,conditionalServices=bound)
+                scaleChanges=sc,conditionalServices=bound,timer1OwnCycles=c1,
+                timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0)
             for k,v in values.items():maxima[k]=max(maxima[k],v)
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
                          minimumConditionalServiceSlack=slack,releaseProof=False))
