@@ -123,7 +123,7 @@ static void quotientTableReplay(){
         const uint8_t i=uint8_t(d>>8)-32;
         const uint16_t a=tableWord(i);
         const uint16_t q=a-((uint16_t(a-tableWord(uint8_t(i+1)))*uint8_t(d))>>8);
-        assert(q+1>=expected && q<=expected+1);
+        assert(uint32_t(q)+1>=expected && uint32_t(q)<=expected+1);
         below+=q<expected;exact+=q==expected;above+=q>expected;
         assert(got==expected);
     }

@@ -25,6 +25,8 @@ def main():
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    if "ExactQueuedPeriod::" in e:
+        base='#include "ExactQueuedPeriod.h"\n'+base
     if e_guards:
         # The XYZ-only fixture does not admit or deliver E; the actual
         # common-owner replay independently exercises its debt and GPIO.
