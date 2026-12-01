@@ -427,17 +427,39 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
         # The isolated emulator does not model a compare arriving while
         # Timer1 is self-masked. Do not silently continue past that bound.
         assert c.cy<period or not left,(img.board,kind,c.cy,period)
+        # Cost of the actual full vector, classified by the NEXT armed
+        # energy transition (not by requested nominal velocity).
+        profile_phase=None;denominator=None
+        if kind=="slot":
+            profile_phase="accel" if armed>before else "brake" if armed<before else "plateau"
+            denominator=math.isqrt(before)+math.isqrt(armed)
         rows.append(dict(kind=kind,remaining=left,cycles=c.cy,top=period-1,
-                         wait=c.symget("stepperWait",4),scale=scale))
+                         wait=c.symget("stepperWait",4),scale=scale,profilePhase=profile_phase,
+                         denominator=denominator,
+                         quotientCalls=sum("queuedEnergyPeriod(" in n for n,_ in c.calls),
+                         integerRootCalls=sum("HAL::integerSqrt(" in n for n,_ in c.calls)))
         epoch+=period
         if not left:
             assert c.get(queue,2)==0 and c.get(queue+4)==0
             break
     assert pulse_count==length and total["X"]==delta[0] and total["Y"]==delta[1]
     if pause:assert restarts==1 and pause_state==3
+    phase_cost={}
+    for phase in ("accel","plateau","brake"):
+        samples=[r for r in rows if r["profilePhase"]==phase]
+        if samples:
+            phase_cost[phase]=dict(calls=len(samples),cyclesSum=sum(r["cycles"] for r in samples),
+                cyclesMax=max(r["cycles"] for r in samples),cyclesMin=min(r["cycles"] for r in samples),
+                quotientCalls=sum(r["quotientCalls"] for r in samples),
+                fastDenominatorCalls=sum(r["quotientCalls"] for r in samples if r["denominator"]>=8192),
+                integerRootCalls=sum(r["integerRootCalls"] for r in samples))
+    if maximum>=5000:
+        assert set(phase_cost)=={"accel","plateau","brake"},(img.board,phase_cost)
+        assert any(p["fastDenominatorCalls"] for p in phase_cost.values()),(img.board,phase_cost)
     return dict(delta=delta,maximum=maximum,acceleration=accel,initialScale=initial_scale,
                 paused=pause,calls=len(rows),waits=waits,restarts=restarts,maxCycles=max_cycles,
-                maxMask=max_mask,stack=stack,minimumArmedSlack=shortest_slack,trace=rows)
+                maxMask=max_mask,stack=stack,minimumArmedSlack=shortest_slack,
+                profileCosts=phase_cost,trace=rows)
 
 def measure_queue_join(mod,img,mode):
     """Two published AVR queue slots; actual vector execution and GPIO.
@@ -635,7 +657,9 @@ def main():
                     for delta,rate,accel,scale,pause in (
                         ((8,0,0,0),1000,100000,20480,True),
                         ((17,7,0,0),1000,100000,0,False),
-                        ((32,11,0,0),4000,228570,0,False))]
+                        ((32,11,0,0),4000,228570,0,False),
+                        ((224,0,0,0),6000,228570,0,False),
+                        ((128,63,0,0),5000,512000,0,False))]
                 result["boards"][board]["queueEnergy"]=queue_rows
                 if "StepExecutor::queuedExitEnergy" in img.sizes:
                     joins=[measure_queue_join(mod,img,mode) for mode in

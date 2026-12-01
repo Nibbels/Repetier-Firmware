@@ -4,6 +4,7 @@ import math, random, statistics, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"avr-motion-diagnostics"))
 from linked_motion import CPU
+from linked_arithmetic_bounds import acyclic_bounds
 
 def run_period(img,address,d,h=None):
     c=CPU(img)
@@ -87,6 +88,10 @@ def check_period_hint(img):
                     maxStackIncludingEntryPc=max(r[1] for r in rows),
                     deltaToFull=dict(min=min(r[2] for r in rows),median=statistics.median(r[2] for r in rows),max=max(r[2] for r in rows)),
                     fullMaxStackIncludingEntryPc=max(r[3] for r in rows))
-    return dict(algorithm="exact-corrected-reciprocal-table",hintSymbol=candidate,hintBytes=img.sizes[candidate],fullSymbol=full,fullBytes=img.sizes[full],
+    upper=acyclic_bounds(img,candidate,full)
+    assert set(upper)=={"fast","fallback"},(img.board,upper)
+    assert max(r[0] for r in groups["accepted"])<=upper["fast"]
+    assert max(r[2] for r in groups["rejected"])<=upper["fallback"]
+    return dict(acyclicOwnCycles=upper,algorithm="exact-corrected-reciprocal-table",hintSymbol=candidate,hintBytes=img.sizes[candidate],fullSymbol=full,fullBytes=img.sizes[full],
                 tableSymbol=table,tableStart=start,tableBytes=450,profiles=profiles,
                 accepted=summarize(groups["accepted"]),rejected=summarize(groups["rejected"]),numericMismatches=0)
