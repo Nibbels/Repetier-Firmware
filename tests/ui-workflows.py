@@ -24,24 +24,24 @@ def main():
     fw = tests.parent / "Repetier"
     def read(name):
         return (fw / name).read_text(encoding="utf-8")
-    header, menu, ui = read("ui.h"), read("uimenu.h"), read("ui.cpp")
+    header, menu, ui = read("Ui.h"), read("UiMenu.h"), read("Ui.cpp")
     fmt, act, settings, epr = (read(n) for n in
         ("UiFormatting.cpp", "UiActions.cpp", "UiSettings.cpp", "EepromZoneRuntime.cpp"))
     defs = "\n".join(read(n) for n in
-        ("Configuration.h", "HAL.h", "RF.h", "ui.h", "uilang.h"))
+        ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
         r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|RF_MICRO_STEPS_Z|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION)|MAX_COLS|UI_TEXT_PREHEAT_\w+)\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^#define UI_ACTION_\w+\s+[^\n]+", header + "\n" + read("RF.h"), re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"uilang.h\"\n#define MAX_MENU_LEVELS 6\n"
+    macros += "\n#include \"DisplayModes.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
     # Both character ROMs (only the cursor glyphs are relevant).
-    rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("uilang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("uilang.h"))[1]
+    rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
     # Keep the actual source condition rather than assigning UI_COLS directly.
     macros += "\n" + re.search(r"^constexpr millis_t menuAutoReturnDelayMs[^\n]+", ui, re.M)[0] + "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
-    macros += "\n" + section(header, "#if UI_COLS == 16", "\n#include \"uilang.h\"") + "\n"
+    macros += "\n" + section(header, "#if UI_COLS == 16", "\n#include \"UiLang.h\"") + "\n"
     macros += "\n" + re.search(r"^constexpr int32_t maxManualZOffsetMicrometers[^\n]+", read("RF.h"), re.M)[0] + "\n"
     # Exactly two tune actions, shared menu mapped to the selected heater in settings.
     pid_menu = next(line for line in menu.splitlines() if line.startswith("#define UI_MENU_PID_CHOOSE "))

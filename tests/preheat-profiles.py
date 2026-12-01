@@ -18,9 +18,9 @@ def main():
     settings = (firmware / "UiSettings.cpp").read_text(encoding="utf-8")
     actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
     formatting = (firmware / "UiFormatting.cpp").read_text(encoding="utf-8")
-    menu = (firmware / "uimenu.h").read_text(encoding="utf-8")
+    menu = (firmware / "UiMenu.h").read_text(encoding="utf-8")
     definitions = "\n".join((firmware / name).read_text(encoding="utf-8")
-                            for name in ("Configuration.h", "ui.h", "uilang.h"))
+                            for name in ("Configuration.h", "Ui.h", "UiLang.h"))
     with TemporaryDirectory(prefix="rfx-preheat-") as directory:
         build = Path(directory)
         (build / "preheat-settings.inc").write_text("\n".join(re.findall(

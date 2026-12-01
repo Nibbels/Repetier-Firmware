@@ -20,7 +20,7 @@
 #define EXT0_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
-#include "pins.h"
+#include "Pins.h"
 #include "ManualMotion.h"
 #include "PrintLayers.h"
 #include "MachineInactivity.h"

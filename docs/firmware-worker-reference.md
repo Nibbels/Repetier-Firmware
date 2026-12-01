@@ -64,7 +64,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 ## Panel, print accounting and serial input
 
-**Panel.** The LCD transport, key sampling and navigation are in `ui.cpp`. `UiFormatting.cpp` renders live values, `UiSettings.cpp` handles edits and `UiActions.cpp` executes commands. The menu tables in `uimenu.h` are instantiated once in the LCD translation unit.
+**Panel.** The LCD transport, key sampling and navigation are in `Ui.cpp`. `UiFormatting.cpp` renders live values, `UiSettings.cpp` handles edits and `UiActions.cpp` executes commands. The menu tables in `UiMenu.h` are instantiated once in the LCD translation unit.
 
 **Print usage.** Legacy print-time/filament counters were retired in Task0034; the exact removal provenance is recorded in [Task0035](../coordination/tasks/Task0035.md).
 

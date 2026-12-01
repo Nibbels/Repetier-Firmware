@@ -22,9 +22,9 @@
 
 #include "BoardConfiguration.h"
 #include "HAL.h"
-#include "gcode.h"
+#include "GCode.h"
 #include "RF.h"
-#include "ui.h"
+#include "Ui.h"
 #include "Communication.h"
 
 #include "RMath.h"
@@ -34,7 +34,7 @@
 
 
 #include "Printer.h"
-#include "motion.h"
+#include "Motion.h"
 #include "MoveQueue.h"
 
 

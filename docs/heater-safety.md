@@ -41,7 +41,7 @@ The old full-duty PWM, generic heartbeat and interrupt-only WDT descriptions are
 
 ## Board-level reset and output constraints (still open)
 
-- The RF1000 and RF2000 board drawings show a TPS3820-50 on the reset circuit. TI lists a nominal 0.2 s watchdog interval for that part while WDI is driven. The published RF2000 drawing labels WDI PC0, and the RF2000-family firmware selects PA7. Verify the fitted board revision, WDI routing, reset path and heater gate levels through reset and boot before using that supervisor in a timing guarantee. [Board drawings](board-connectors.md#board-references) · [Pin definitions](../Repetier/pins.h) · [TI TPS3820 datasheet](https://www.ti.com/lit/ds/symlink/tps3820.pdf)
+- The RF1000 and RF2000 board drawings show a TPS3820-50 on the reset circuit. TI lists a nominal 0.2 s watchdog interval for that part while WDI is driven. The published RF2000 drawing labels WDI PC0, and the RF2000-family firmware selects PA7. Verify the fitted board revision, WDI routing, reset path and heater gate levels through reset and boot before using that supervisor in a timing guarantee. [Board drawings](board-connectors.md#board-references) · [Pin definitions](../Repetier/Pins.h) · [TI TPS3820 datasheet](https://www.ti.com/lit/ds/symlink/tps3820.pdf)
 
 Keep calibration and scan waits yielding to periodic services. Do not copy the historical per-16-pulse lift/retreat implementation into the unified drive architecture. The current [motion timing](motion-timing.md) and [scan mechanism](z-offset/scans-and-persistence.md#shared-dms-acquisition) own those details; the previous deadline and pulse-group description is [archived here](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/heater-safety.md#board-level-reset-and-output-constraints-still-open). EEPROM, homing, calibration and other foreground services remain in the joint latency qualification.
 
@@ -56,7 +56,7 @@ An AVR timer can clear its OC output on compare while interrupts are masked, pro
 | RF1000 bed | PH5 | OC4C |
 | RF2000 and RF2000v2 bed | PE2 | No OC output on PE2. An interrupt-independent falling edge here would require different wiring or an external gate. |
 
-Verify Timer2 mode and channel sharing, Timer4 assignments and board routing before allocating a compare output. Keep the timing budget for step generation, ADC, UART and fans in the comparison. For a closed switch fault, evaluate a separate sensing and power-interruption path sized for the heater. [RF pin assignments](../Repetier/pins.h) · [Example of independent heater limit protection](https://www.watlow.com/-/media/documents/user-manuals/watlow-flange-and-circulation-heater-installation-and-maintenance-manual.ashx)
+Verify Timer2 mode and channel sharing, Timer4 assignments and board routing before allocating a compare output. Keep the timing budget for step generation, ADC, UART and fans in the comparison. For a closed switch fault, evaluate a separate sensing and power-interruption path sized for the heater. [RF pin assignments](../Repetier/Pins.h) · [Example of independent heater limit protection](https://www.watlow.com/-/media/documents/user-manuals/watlow-flange-and-circulation-heater-installation-and-maintenance-manual.ashx)
 
 ## Verification and scan refactoring
 

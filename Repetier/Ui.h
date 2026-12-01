@@ -15,7 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Panel interface and action identifiers; implemented across ui.cpp and the Ui* modules.
+// Panel interface and action identifiers; implemented across Ui.cpp and the Ui* modules.
 
 #ifndef UI_H
 #define UI_H
@@ -23,7 +23,7 @@
 #include "HAL.h"
 #include "DisplayModes.h"
 
-#include "gcode.h"
+#include "GCode.h"
 
 // ----------------------------------------------------------------------------
 //                          Action codes
@@ -181,7 +181,7 @@
 
 
 // Load basic language definition to make sure all values are defined
-#include "uilang.h"
+#include "UiLang.h"
 
 // Stock LCD geometry, with separate widths for the two panels.
 #define UI_ROWS 4
@@ -382,7 +382,7 @@ extern UIDisplay uid;
 #error Unknown combination of rows/columns - define UI_LINE_OFFSETS manually.
 #endif // UI_COLS==16
 
-#include "uilang.h"
+#include "UiLang.h"
 
 #define UI_STATUS(status) uid.setStatusP(PSTR(status));
 #define UI_STATUS_UPD(status) \

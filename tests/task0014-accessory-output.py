@@ -27,7 +27,7 @@ prefix = r"""
 #define EXT0_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
-#include "pins.h"
+#include "Pins.h"
 using Event = std::pair<int,int>;
 std::vector<Event> actual;
 #define WRITE(pin,val) actual.emplace_back(pin, !!(val))

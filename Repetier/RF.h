@@ -21,7 +21,7 @@
 #define RF_H
 
 #include "HAL.h"
-#include "gcode.h"
+#include "GCode.h"
 #include "QueueTask.h"
 
 #include "CalibrationScan.h"
@@ -31,7 +31,7 @@
 // ##   RF specific UI Actions
 // ##########################################################################################
 
-// Action IDs are consumed by the panel dispatcher (UiActions.cpp) and menu definitions; see ui.h.
+// Action IDs are consumed by the panel dispatcher (UiActions.cpp) and menu definitions; see Ui.h.
 
 #define UI_ACTION_RF_MIN_REPEATABLE 500
 

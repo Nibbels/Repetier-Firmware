@@ -15,7 +15,7 @@ root = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parent
 hal = (root/'HAL.cpp').read_text()
 executor = (root/'StepExecutor.cpp').read_text()
 queue = (root/'MoveQueue.h').read_text()
-motion = (root/'motion.cpp').read_text()
+motion = (root/'Motion.cpp').read_text()
 commands = (root/'Commands.cpp').read_text()
 
 def section(s, start, end):

@@ -89,7 +89,7 @@ uint16_t integerSqrt(int32_t x) {
 #include "CalibrationScan.h"
 namespace Calibration { ScanSession scanSession; }
 #define private public
-#include "motion.h"
+#include "Motion.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
 #undef private

@@ -7,7 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
-h = (fw / "ui.h").read_text()
+h = (fw / "Ui.h").read_text()
 fmt = (fw / "UiFormatting.cpp").read_text()
 
 def section(s, first, last):

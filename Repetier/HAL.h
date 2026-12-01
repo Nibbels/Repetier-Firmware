@@ -56,7 +56,7 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 #include <math.h>
 #include <avr/interrupt.h>
 #include "AvrClock.h"
-#include "fastio.h"
+#include "FastIO.h"
 
 // Firmware GPIO levels and legacy numeric expression semantics. Retain
 // integer promotions and floating-point handling of existing call sites.

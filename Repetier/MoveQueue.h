@@ -3,7 +3,7 @@
 
 #include "Printer.h"
 
-#include "motion.h"
+#include "Motion.h"
 
 // The foreground fills and publishes slots. The step timer activates and retires them.
 class MoveQueue {

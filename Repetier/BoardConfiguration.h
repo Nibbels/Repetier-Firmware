@@ -31,6 +31,6 @@
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #endif
 
-#include "pins.h"
+#include "Pins.h"
 
 #endif // BOARD_CONFIGURATION_H

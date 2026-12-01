@@ -20,7 +20,7 @@
 #ifndef COMMANDS_H
 #define COMMANDS_H
 
-#include "gcode.h"
+#include "GCode.h"
 
 class Commands {
 public:

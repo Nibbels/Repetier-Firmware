@@ -22,10 +22,10 @@ Use the source/module map for a file-specific question and the topic pages for c
 
 | Topic | Main source entry points |
 | --- | --- |
-| [G-code behavior and references](gcodes.md) | `gcode.cpp`, `GCodeCommands.cpp` and the domain handlers |
-| [Serial communication](communication.md) | `UsbSerial.cpp`, `GCodeInput.cpp`, `gcode.cpp` |
+| [G-code behavior and references](gcodes.md) | `GCode.cpp`, `GCodeCommands.cpp` and the domain handlers |
+| [Serial communication](communication.md) | `UsbSerial.cpp`, `GCodeInput.cpp`, `GCode.cpp` |
 | [Drive system](drive-system.md) and [motion timing](motion-timing.md) | `MotionPlanner.cpp`, `MoveQueue.cpp`, `StepExecutor.cpp`, `ExtrusionOutput.h` |
-| [Board circuits and connectors](board-connectors.md) | `pins.h`, `fastio.h`, RF profiles |
+| [Board circuits and connectors](board-connectors.md) | `Pins.h`, `FastIO.h`, RF profiles |
 | [Heater safety](heater-safety.md) and [EEPROM zones](eeprom-zones.md) | `HAL.cpp`, `TemperatureControl.cpp`, `EepromZoneRuntime.cpp`, `EepromZoneLive.cpp` |
 | [First-layer control](first-layer-control/README.md) and [Z offset](z-offset/README.md) | `PressureFeatures.cpp`, `BedMatrix.cpp`, `ZOffsetScan.cpp` |
 | [AVR optimizations](avr-optimizations.md) and [native AVR](native-avr.md) | `ExactQueuedPeriod.h`, `ExactEnergyRoot.h`, `HAL.cpp`, `AvrClock.cpp` |

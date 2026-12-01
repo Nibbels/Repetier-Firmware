@@ -1,6 +1,6 @@
 # G-code implementation guide
 
-The [parser](../Repetier/gcode.cpp) and [G/M/T dispatcher](../Repetier/GCodeCommands.cpp) define implemented forms in the checked source. Domain handlers implement command semantics. Per-board availability also depends on the active build profile and owner conditions. The [serial communication reference](communication.md) explains what is accepted on the wire and when protocol responses appear.
+The [parser](../Repetier/GCode.cpp) and [G/M/T dispatcher](../Repetier/GCodeCommands.cpp) define implemented forms in the checked source. Domain handlers implement command semantics. Per-board availability also depends on the active build profile and owner conditions. The [serial communication reference](communication.md) explains what is accepted on the wire and when protocol responses appear.
 
 | Area | Source and behavior |
 | --- | --- |

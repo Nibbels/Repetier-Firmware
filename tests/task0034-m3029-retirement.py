@@ -11,7 +11,7 @@ start = source.index("void dispatchMachine(GCode* com)")
 dispatch = source[start:source.index("} // namespace", start)]
 # There must be no special branch or legacy helper for the retired command.
 assert not re.search(r"\b3029\b|\baccessPanel\b", dispatch)
-for file in ("GCodeSystem.cpp", "GCodeCommands.h", "ui.h", "ui.cpp"):
+for file in ("GCodeSystem.cpp", "GCodeCommands.h", "Ui.h", "Ui.cpp"):
     assert not re.search(r"\b(?:accessPanel|executeRemoteAction|cachedRow|requiresLocalSafetyConfirmation)\b", (fw / file).read_text()), file
 handlers = sorted(set(re.findall(r"return (\w+(?:::\w+)?)\(", dispatch)))
 # Replace only the handler bodies, not the switch or its control flow.

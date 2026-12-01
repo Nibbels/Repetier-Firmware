@@ -93,7 +93,7 @@ FIXTURE = r'''
 #include "Repetier.h"
 #include "UsbSerial.cpp"
 #include "GCodeInput.cpp"
-#include "gcode.cpp"
+#include "GCode.cpp"
 #include "com-fixture.inc"
 #include "samples.inc"
 
@@ -265,7 +265,7 @@ def main():
     args=p.parse_args()
     out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
     cc=args.compiler.resolve(); rows=sample_data()
-    files=["GCodeInput.cpp","GCodeInput.h","gcode.cpp","gcode.h","UsbSerial.cpp","UsbSerial.h","Communication.h","GCodeCommands.h"]
+    files=["GCodeInput.cpp","GCodeInput.h","GCode.cpp","GCode.h","UsbSerial.cpp","UsbSerial.h","Communication.h","GCodeCommands.h"]
     with TemporaryDirectory(prefix="task0032-parser-avr-") as directory:
         d=Path(directory)
         for name in files:shutil.copyfile(FW/name,d/name)
@@ -277,7 +277,7 @@ def main():
             begin=functions.index("void Com::printNumber(")
             end=functions.index("} // printNumber",begin)+len("} // printNumber")
             functions=functions[:begin]+DECIMAL_CANDIDATE+functions[end:]
-        names=set(re.findall(r"\bCom::(t\w+)\b", "\n".join((d/n).read_text() for n in ("GCodeInput.cpp","gcode.cpp"))+functions))
+        names=set(re.findall(r"\bCom::(t\w+)\b", "\n".join((d/n).read_text() for n in ("GCodeInput.cpp","GCode.cpp"))+functions))
         names.update(["tWarning","tInfo","tError","tNAN","tINF"])
         constants=[line for line in com.splitlines() if any(line.startswith("FSTRINGVALUE(Com::"+n+",") for n in names)]
         assert len(constants)==len(names),(names,constants)

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
-src=(root/"Repetier/ui.cpp").read_text()
+src=(root/"Repetier/Ui.cpp").read_text()
 hal=(root/"Repetier/HAL.cpp").read_text()
 callers=[]
 for path in (root/"Repetier").iterdir():

@@ -1,10 +1,10 @@
 # RFx000 board connectors and retrofits
 
-Keep the connector designators and signal definitions in [pins.h](../Repetier/pins.h) even when a factory profile leaves the connector free. They describe the board and let a retrofit name the connector in its configuration. RF2000 and RF2000v2 use the same firmware pin map and share [RF2000.h](../Repetier/RF2000.h). `MOTHERBOARD` still selects the model defaults and identifies the machine.
+Keep the connector designators and signal definitions in [Pins.h](../Repetier/Pins.h) even when a factory profile leaves the connector free. They describe the board and let a retrofit name the connector in its configuration. RF2000 and RF2000v2 use the same firmware pin map and share [RF2000.h](../Repetier/RF2000.h). `MOTHERBOARD` still selects the model defaults and identifies the machine.
 
 ## Supported build profiles and hardware exceptions
 
-The build matrix is defined by [task0003-baseline.py](../tools/task0003-baseline.py), the same profiles used by the native route. Check [RF1000.h](../Repetier/RF1000.h), [RF2000.h](../Repetier/RF2000.h), [pins.h](../Repetier/pins.h) and [ui.h](../Repetier/ui.h); the following are firmware defaults, not measured travel or all possible retrofits.
+The build matrix is defined by [task0003-baseline.py](../tools/task0003-baseline.py), the same profiles used by the native route. Check [RF1000.h](../Repetier/RF1000.h), [RF2000.h](../Repetier/RF2000.h), [Pins.h](../Repetier/Pins.h) and [Ui.h](../Repetier/Ui.h); the following are firmware defaults, not measured travel or all possible retrofits.
 
 | Build | Tools | LCD | Z-max switch / default Z travel | External 0x51 identity |
 |---|---:|---|---|---|
@@ -37,7 +37,7 @@ X42 and X44 are independently switched outputs. For instance, when X44 runs the 
 ## Sensor and expansion connections
 
 - X5, X6 and X9 use ADC channels 13, 14 and 15. X35 on the RF2000 family uses ADC channel 12 (`X35_ADC_CHANNEL`) for the optional temperature sensor read by `M105` and `M3941`.
-- The RF1000 X25 optional I/O header and the RF2000 family X33 and X34 expansion headers have `RESERVE_*` definitions in `pins.h`. The comments identify the connector contacts. On the RF1000 board, X25 also exposes signals shared with the watchdog and bed heater. On the RF2000 family, X34 carries the existing I²C bus for the DMS and board EEPROMs.
+- The RF1000 X25 optional I/O header and the RF2000 family X33 and X34 expansion headers have `RESERVE_*` definitions in `Pins.h`. The comments identify the connector contacts. On the RF1000 board, X25 also exposes signals shared with the watchdog and bed heater. On the RF2000 family, X34 carries the existing I²C bus for the DMS and board EEPROMs.
 - The RF1000 uses X13, X14 and X15 for X-min, Y-min and Z-min. The RF2000 family adds X36 for Z-max. The installed switches use active-low inputs with pull-ups.
 - X21 is the stock four-line character LCD connector. The stock LCD wiring ties R/W low, so firmware writes use the existing 320 μs delay.
 
@@ -96,5 +96,5 @@ This machine uses a room-temperature threshold of 25 °C. The common default is 
 
 | Board and drawing | Verified fact and firmware relation | Evidence |
 | --- | --- | --- |
-| RF2000 I851 CTC V3.0, sheet 6 | X44 is OUT4. The firmware names it `X44_PIN` (digital number 32, AVR PC5). The retrofit profile can assign the cooler to this output. | [Conrad drawing](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf#page=6) · [pins.h](../Repetier/pins.h) · [fastio.h](../Repetier/fastio.h) |
+| RF2000 I851 CTC V3.0, sheet 6 | X44 is OUT4. The firmware names it `X44_PIN` (digital number 32, AVR PC5). The retrofit profile can assign the cooler to this output. | [Conrad drawing](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf#page=6) · [Pins.h](../Repetier/Pins.h) · [FastIO.h](../Repetier/FastIO.h) |
 | RF2000 I851 CTC V3.0, sheet 1 | QZ1 is specified as 16 MHz. The core clock also depends on clock selection and `CLKPR`. | [Conrad drawing](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf#page=1) · [ATmega2560 datasheet](https://ww1.microchip.com/downloads/en/devicedoc/atmega640-1280-1281-2560-2561-datasheet-ds40002211a.pdf#page=47) |

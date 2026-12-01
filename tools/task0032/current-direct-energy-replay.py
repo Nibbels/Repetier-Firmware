@@ -15,7 +15,13 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     a=p.parse_args();fw=a.source.resolve();candidate=a.candidate.resolve();out=a.out.resolve()
     out.mkdir(parents=True,exist_ok=True)
-    z=(fw/'ZMotion.cpp').read_text();e=(candidate/'StepExecutor.cpp').read_text();m=(candidate/'motion.cpp').read_text()
+    motion_file = candidate / 'Motion.cpp'
+    if not motion_file.is_file():
+        # Historical Supplemental runs load pre-rename source snapshots.
+        motion_file = candidate / 'motion.cpp'
+    z = (fw / 'ZMotion.cpp').read_text()
+    e = (candidate / 'StepExecutor.cpp').read_text()
+    m = motion_file.read_text()
     e_guards=''
     if 'static inline bool pendingNominalExtrusionLocked()' in e:
         start=e.index('static inline bool pendingNominalExtrusionLocked()')
@@ -23,6 +29,7 @@ def main():
     (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+e_guards+e[e.index('template <int8_t limitDirection>'):]+'\n'+
         m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
+    base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
     if "ExactQueuedPeriod::" in e:

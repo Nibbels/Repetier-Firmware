@@ -92,7 +92,7 @@ def stage_instrument(s):
     return s
 
 def create_fixture(d,capacity,instrument,ledger=False):
-    for name in ("motion.h","MoveQueue.h","MotionPlanner.h","QueueTask.h","StepExecutor.h","RMath.h","ExtrusionOutput.h","IdleStatus.h","MoveQueue.cpp"):
+    for name in ("Motion.h","MoveQueue.h","MotionPlanner.h","QueueTask.h","StepExecutor.h","RMath.h","ExtrusionOutput.h","IdleStatus.h","MoveQueue.cpp"):
         shutil.copyfile(FW/name,d/name)
     hal=load("HAL.h")
     header=HEADER+"\n#define MOVE_CACHE_SIZE "+str(capacity)+"\n"
@@ -101,7 +101,7 @@ def create_fixture(d,capacity,instrument,ledger=False):
     header+=section(hal,"class InterruptProtectedBlock {","\n#define EEPROM_OFFSET")
     header+="\nclass HAL { public: static inline void forbidInterrupts(){cli();}\n"
     header+=section(hal,"    static inline unsigned long U16SquaredToU32(","\n    static inline speed_t ComputeV(")+"\n};\n"
-    header+='\n#define private public\n#include "RMath.h"\n#include "Printer.h"\n#include "motion.h"\n#include "MoveQueue.h"\n#undef private\n'
+    header+='\n#define private public\n#include "RMath.h"\n#include "Printer.h"\n#include "Motion.h"\n#include "MoveQueue.h"\n#undef private\n'
     header+=TRACE
     if ledger: header+="\nvoid researchLedgerHook(PrintLine&);\n"
     (d/"Repetier.h").write_text(header)
@@ -111,7 +111,7 @@ def create_fixture(d,capacity,instrument,ledger=False):
         assert planner.count("move.markStepProfileReady();")==1
         planner=planner.replace("move.markStepProfileReady();","move.markStepProfileReady();\n    researchLedgerHook(move);")
     (d/"MotionPlanner.cpp").write_text(stage_instrument(planner) if instrument else planner)
-    motion=load("motion.cpp")
+    motion=load("Motion.cpp")
     geometry='#include "Repetier.h"\n'+section(motion,"void PrintLine::setAxisSteps(","\n/** \\brief Put a move")+section(motion,"void PrintLine::fitRampToRemainingSteps()","\n/** \\brief Check if move is new.")
     (d/"geometry.cpp").write_text(geometry)
     shutil.copyfile(HERE/"avr-fixture.cpp",d/"avr-fixture.cpp")
@@ -167,7 +167,7 @@ def main():
     out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
     report=dict(schema=1,qualification="isolated compiled AVR actual-source fixture, simavr cycles including marker overhead; not final linked firmware or concurrent timing/WCET",
                 compiler=run([cc,"--version"]).splitlines()[0],flags=FLAGS,variants={},
-                source_sha256={n:hashlib.sha256((FW/n).read_bytes()).hexdigest() for n in ["MotionPlanner.cpp","MoveQueue.cpp","MoveQueue.h","motion.h","motion.cpp","HAL.h","RMath.h"]})
+                source_sha256={n:hashlib.sha256((FW/n).read_bytes()).hexdigest() for n in ["MotionPlanner.cpp","MoveQueue.cpp","MoveQueue.h","Motion.h","Motion.cpp","HAL.h","RMath.h"]})
     with TemporaryDirectory(prefix="planner-avr-") as temp:
         t=Path(temp);runner=t/"simavr-trace"
         # libsimavr and libelf are installed by the task-private hosted workflow.

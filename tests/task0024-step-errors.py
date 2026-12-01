@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 header = (ROOT / "Repetier/StepExecutor.h").read_text()
 executor = (ROOT / "Repetier/StepExecutor.cpp").read_text()
 planner = (ROOT / "Repetier/MotionPlanner.cpp").read_text()
-move = (ROOT / "Repetier/motion.h").read_text()
+move = (ROOT / "Repetier/Motion.h").read_text()
 
 start = header.index("    struct StepErrors {")
 end = header.index("    enum class DirectionOwner", start)

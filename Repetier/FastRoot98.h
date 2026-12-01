@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Task0039 upper geometry owner. Include only from motion.cpp.
+// Task0039 upper geometry owner. Include only from Motion.cpp.
 // A uniform +6 table bias gives the exact historical upper result
 // without a runtime lower/upper selector or separate geometry path.
 // Based on the project's Task0032 Q14 root table; independently derived

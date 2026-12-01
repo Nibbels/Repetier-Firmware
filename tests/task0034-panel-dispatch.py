@@ -5,8 +5,8 @@ import subprocess
 import tempfile
 
 SRC = Path(__file__).resolve().parents[1] / "Repetier"
-header = (SRC / "ui.h").read_text()
-ui = (SRC / "ui.cpp").read_text()
+header = (SRC / "Ui.h").read_text()
+ui = (SRC / "Ui.cpp").read_text()
 system = (SRC / "GCodeSystem.cpp").read_text()
 
 def section(source, first, last):

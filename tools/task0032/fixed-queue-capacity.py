@@ -30,9 +30,13 @@ def once(text, old, new):
 
 
 def apply(fw):
+    # Historical preflight jobs also pass in a pinned pre-rename source tree.
+    motion_file = fw / "Motion.cpp"
+    if not motion_file.is_file():
+        motion_file = fw / "motion.cpp"
     # Fail on a new consumer instead of blindly changing preprocessor semantics.
     allowed = {"Configuration.h", "MoveQueue.h", "MotionPlanner.cpp",
-               "motion.cpp", "Printer.cpp", "PrintPause.cpp"}
+               motion_file.name, "Printer.cpp", "PrintPause.cpp"}
     found = {p.name for p in fw.rglob("*")
              if p.is_file() and p.suffix in (".h", ".cpp", ".ino", ".c")
              and TOKEN.search(p.read_text(encoding="utf-8"))}
@@ -53,7 +57,7 @@ def apply(fw):
         assert n == 1
         return once(s, "queue.count() + slots <= MOVE_CACHE_SIZE",
                        "queue.count() + slots <= MoveQueue::capacity")
-    edit(fw / "motion.cpp", motion)
+    edit(motion_file, motion)
     edit(fw / "Printer.cpp", lambda s: once(s,
         'Com::config(PSTR("PrintlineCache:"), MOVE_CACHE_SIZE);',
         'Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);'))

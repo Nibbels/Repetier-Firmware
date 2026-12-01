@@ -56,4 +56,4 @@ Current source profile is −83% speed and −70% E; at thresholds 1500/4500 the
 
 ## Source
 
-[M3912](../../Repetier/StartLine.cpp) · [Digit Flow controller](../../Repetier/DigitCompensation.h) · [SenseOffset](sense-offset.md) · [first-layer planner](../../Repetier/motion.cpp) · [coordinate frames and ECMP](coordinate-frames-and-extrusion.md).
+[M3912](../../Repetier/StartLine.cpp) · [Digit Flow controller](../../Repetier/DigitCompensation.h) · [SenseOffset](sense-offset.md) · [first-layer planner](../../Repetier/Motion.cpp) · [coordinate frames and ECMP](coordinate-frames-and-extrusion.md).

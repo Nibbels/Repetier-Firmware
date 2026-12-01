@@ -11,7 +11,7 @@ import subprocess
 def main():
     tests = Path(__file__).resolve().parent
     firmware = tests.parent / "Repetier"
-    commands = (firmware / "gcode.cpp").read_text(encoding="utf-8")
+    commands = (firmware / "GCode.cpp").read_text(encoding="utf-8")
     receiver = (firmware / "GCodeInput.cpp").read_text(encoding="utf-8")
     def inject(old,new):
         nonlocal receiver

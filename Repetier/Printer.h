@@ -25,7 +25,7 @@
 #include "RMath.h"
 #include "Commands.h"
 #include "Extruder.h"
-#include "ui.h"
+#include "Ui.h"
 #include "RF.h"
 
 #include "ManualMotion.h"

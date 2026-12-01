@@ -12,7 +12,7 @@ tests = Path(__file__).resolve().parent
 firmware = tests.parent / "Repetier"
 executor = (firmware / "StepExecutor.cpp").read_text()
 z = (firmware / "ZMotion.cpp").read_text()
-motion = (firmware / "motion.cpp").read_text()
+motion = (firmware / "Motion.cpp").read_text()
 with TemporaryDirectory(prefix="rfx-guarded-") as directory:
     build = Path(directory)
     (build / "guarded-firmware.inc").write_text(

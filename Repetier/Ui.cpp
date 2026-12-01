@@ -19,7 +19,7 @@
 
 #include "Repetier.h"
 #include "UiMenus.h"
-#include "uimenu.h"
+#include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
 constexpr millis_t menuAutoReturnDelayMs = 120000;
@@ -1107,7 +1107,7 @@ void UIDisplay::executeAction(int action) {
 
 void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
-    // Direct entries are compile-time checked in uimenu.h: no navigation,
+    // Direct entries are compile-time checked in UiMenu.h: no navigation,
     // top-menu jump or restart key. A fault after selection denies the command.
     if (Printer::blockAll) return;
     executeCommandAction(action);

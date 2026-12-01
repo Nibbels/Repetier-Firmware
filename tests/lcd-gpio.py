@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
-source=(fw/"ui.cpp").read_text()
+source=(fw/"Ui.cpp").read_text()
 assert not re.search(r"\bWRITE\(UI_DISPLAY_",source), "LCD write bypasses the shared-port helper"
 start=source.index("#define LCD_WRITE(pin, value)")
 end=source.index("void UIDisplay::loadStartupCharacters()",start)

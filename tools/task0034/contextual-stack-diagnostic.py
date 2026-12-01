@@ -86,9 +86,9 @@ PHASE_ANCHORS = {
                                "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
 }
 ANCHORS = {
-    "ui.cpp": ("if ((flags & UI_FLAG_SLOW_ACTION_RUNNING) == 0)", "flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
+    "Ui.cpp": ("if ((flags & UI_FLAG_SLOW_ACTION_RUNNING) == 0)", "flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
                "flags &= ~UI_FLAG_SLOW_ACTION_RUNNING;"),
-    "ui.h": ("class ScopedActionExclusion", "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))",
+    "Ui.h": ("class ScopedActionExclusion", "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))",
              "if (owns_) display_.flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
              "if (owns_) display_.flags &= ~UI_FLAG_SLOW_ACTION_RUNNING;"),
     "PrintPause.cpp": ("if (servicingMotion_", "servicingMotion_ = true;",
@@ -269,15 +269,19 @@ def validate_owner_snapshot(z, prefix):
 
 def inventory(z, board, phase=False, reviewed_owners=False):
     p = board + "/"
+    sketch = p + "build/sketch/"
+    # Read the original names in evidence bundles from before the rename.
+    ui_names = {name: name if sketch + name in z.namelist() else name.lower()
+                for name in ("Ui.h", "Ui.cpp")}
     assert json.loads(z.read(p + "verification.json"))["status"] == "verified"
     for filename, anchors in (list(ANCHORS.items()) + (list(PHASE_ANCHORS.items()) if phase else [])):
-        source = z.read(p + "build/sketch/" + filename).decode()
+        source = z.read(sketch + ui_names.get(filename, filename)).decode()
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
     # The remote panel entry was retired in a4294bda. Fail closed if it
     # reappears; the only reviewed executeAction caller is local slowAction.
-    for filename in ("ui.h", "ui.cpp", "GCodeSystem.cpp", "GCodeCommands.cpp", "GCodeCommands.h"):
-        source = z.read(p + "build/sketch/" + filename).decode()
+    for filename in ("Ui.h", "Ui.cpp", "GCodeSystem.cpp", "GCodeCommands.cpp", "GCodeCommands.h"):
+        source = z.read(sketch + ui_names.get(filename, filename)).decode()
         assert not re.search(r"\b(?:executeRemoteAction|accessPanel|cachedRow|requiresLocalSafetyConfirmation)\b|\bcase\s+3029\s*:", source), (board, filename, "retired panel entry")
     symbols = z.read(p + "symbols.txt").decode()
     for retired in ("runFlashScript", "executeFlashScript", "tMountFilamentSoft",

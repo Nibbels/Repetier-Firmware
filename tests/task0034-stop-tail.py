@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
-src=(root/"Repetier/motion.cpp").read_text()
+src=(root/"Repetier/Motion.cpp").read_text()
 body=src[src.index("void PrintLine::fitRampToRemainingSteps("):src.index("/** \\brief Check if move is new.")]
 harness=r'''
 #include <algorithm>

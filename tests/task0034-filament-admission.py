@@ -18,7 +18,7 @@ for path in root.rglob("*"):
 dispatch=(root/"GCodeCommands.cpp").read_text()
 for anchor in ("case 3912:", "case 3079:", "case 104:", "case 109:", "case 3075:"):
     assert anchor in dispatch
-menu=(root/"uimenu.h").read_text()
+menu=(root/"UiMenu.h").read_text()
 for anchor in ("&ui_menu_go_epos","&ui_menu_quick_preheat_a","&ui_menu_quick_preheat_b","&ui_menu_quick_cooldown"):
     assert anchor in menu
 job=(root/"PrintJob.h").read_text()

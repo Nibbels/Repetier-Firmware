@@ -2,7 +2,7 @@
 #define EXTRUDER_ENABLE_PINS_H
 
 #include <stdint.h>
-#include "fastio.h"
+#include "FastIO.h"
 
 // Only board-defined stepper enable pins are supported. Both supported Mega
 // enable pins are ordinary GPIO (not output-compare pins).

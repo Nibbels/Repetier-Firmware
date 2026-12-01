@@ -18,7 +18,7 @@
 #ifndef GCODE_INPUT_H
 #define GCODE_INPUT_H
 
-#include "gcode.h"
+#include "GCode.h"
 struct ResendEnvelope;
 
 class GCodeInput {

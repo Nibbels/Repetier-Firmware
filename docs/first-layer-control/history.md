@@ -20,7 +20,7 @@ The relevant original decisions were documented over years. Read these before re
 | --- | --- |
 | Compile-time DMS features, time/offset constants | [Configuration.h](../../Repetier/Configuration.h#L86-L100) |
 | Common nominal boundaries / special prime height | [PrintLayers](../../Repetier/PrintLayers.h) · [StartLine](../../Repetier/StartLine.cpp) |
-| Planner first-layer detector, auto bounds | [motion.cpp](../../Repetier/motion.cpp#L190-L210) · [PrintLayers](../../Repetier/PrintLayers.h) |
+| Planner first-layer detector, auto bounds | [motion.cpp](../../Repetier/Motion.cpp#L190-L210) · [PrintLayers](../../Repetier/PrintLayers.h) |
 | Matrix Z interpolation, fade-out, ECMP | [BedMatrix.cpp](../../Repetier/BedMatrix.cpp) · [BedCompensation.h](../../Repetier/BedCompensation.h) |
 | Realized E-stepping / material correction | [StepExecutor](../../Repetier/StepExecutor.cpp#L867-L903) → [ExtrusionOutput](../../Repetier/ExtrusionOutput.h) → [Timer0 COMPA](../../Repetier/HAL.cpp#L1440-L1520); [owner contract](../motion-timing.md#step-and-direction-ownership) |
 | DMS feed/material adjustment | [PressureFeatures.cpp](../../Repetier/PressureFeatures.cpp) |
