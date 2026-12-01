@@ -202,15 +202,12 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                          minimumConditionalServiceSlack=slack,releaseProof=False))
     return rows
 
-def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
-                      scale_changes=(),ratio_changes=(),initial_remainder=0,*,path_charge):
+def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     units=1<<23
     ratio_units=round(ratio*units)
     assert 2<=len(segments)<=24 and 0<=ratio_units<=units
     assert ratio_units/units==ratio
-    assert type(initial_remainder) is int and 0<=initial_remainder<units
-    initial_ratio_units=ratio_units
     assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
     accel=228570
@@ -248,6 +245,16 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     c.symput(OUTPUT,interval,4,5);c.symput(OUTPUT,interval,4,9)
     c.symput(OUTPUT,0,1,13);c.symput(OUTPUT,int(advance),1,15)
     c.mem[0x6e]=5;c.put(0x88,3000,2)
+    return c,base,q
+
+
+def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
+                      scale_changes=(),ratio_changes=(),initial_remainder=0,*,path_charge):
+    units=1<<23
+    ratio_units=round(ratio*units)
+    initial_ratio_units=ratio_units
+    assert type(initial_remainder) is int and 0<=initial_remainder<units
+    c,base,q=prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval)
     debt_addr=img.addr(OUTPUT)
     now=t1_due=0;e_due=None;entry=t1_elapsed=0
     visible_due=None
