@@ -65,7 +65,6 @@ bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
     return !locked;
 }
 }
-static bool isAnyScanRunning(){return false;}
 namespace Extruder{
 void setHeatedBedTemperature(int){}
 void setTemperatureForAllExtruders(int){}
