@@ -4,12 +4,73 @@
 No nested service, foreground publication, or release claim. All queue
 slots are prepared before starting. Never inject physical E deliveries.
 """
+from bisect import bisect_left, bisect_right
 from collections import deque
 import math
+from advance_arrival import window_service_budget
 
 OUTPUT="Printer::extrusionOutput"
 
-def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval):
+def observed_windows(publications, services, motion, rises, changes, elapsed, interval):
+    """Exact maxima for finite serial traces, not workload arrival bounds.
+
+    All event counts use half-open integer-cycle windows. A vector
+    intersecting the left boundary is charged in full as carry-in.
+    Enumerate every breakpoint of every count/carry function. The
+    conditional service contract overcharges every intersecting T1
+    vector as a possible control mutation; no assumed future arrivals.
+    """
+    stamps=[t for t,_,_ in publications]
+    assert stamps==sorted(stamps)
+    signed=[0];magnitude=[0];mutations=[0];base=[0];lead=[0]
+    for _,v,kind in publications:
+        signed.append(signed[-1]+v)
+        magnitude.append(magnitude[-1]+(abs(v) if kind!="service" else 0))
+        mutations.append(mutations[-1]+int(kind!="service"))
+        base.append(base[-1]+(abs(v) if kind=="base" else 0))
+        lead.append(lead[-1]+(abs(v) if kind=="lead" else 0))
+    def vector_arrays(v):
+        starts=[a for a,b in v];ends=[b for a,b in v]
+        assert all(a<b for a,b in v)
+        assert all(b<=c for (_,b),(c,_) in zip(v,v[1:]))
+        return starts,ends
+    es,ee=vector_arrays(services);ts,te=vector_arrays(motion)
+    boundaries=set(stamps+es+ee+ts+te+rises+changes)
+    rows=[]
+    for w in (640,4096,16384,160000):
+        starts={0,elapsed}
+        for t in boundaries:
+            starts.update((t,t+1,t-w+1))
+        maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
+                    baseAdditions=0,leadVariation=0,timer1Intersecting=0,
+                    timer0Intersecting=0,physicalRises=0,scaleChanges=0,
+                    conditionalServices=0)
+        slack=None
+        tested=0
+        for start in sorted(t for t in starts if 0<=t<=elapsed):
+            end=start+w
+            i=bisect_left(stamps,start);j=bisect_left(stamps,end)
+            carry=abs(signed[i])
+            mag=magnitude[j]-magnitude[i];mut=mutations[j]-mutations[i]
+            n1=bisect_left(ts,end)-bisect_right(te,start)
+            n0=bisect_left(es,end)-bisect_right(ee,start)
+            sc=bisect_left(changes,end)-bisect_left(changes,start)
+            bound=window_service_budget(w,carry,mag,mut+n1+sc,interval)["upperServices"]
+            assert n0<=bound,(w,start,n0,bound,carry,mag,mut,n1)
+            tested+=1
+            slack=bound-n0 if slack is None else min(slack,bound-n0)
+            values=dict(carryPending=carry,absoluteAdditions=mag,atomicAdditions=mut,
+                baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
+                timer1Intersecting=n1,timer0Intersecting=n0,
+                physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
+                scaleChanges=sc,conditionalServices=bound)
+            for k,v in values.items():maxima[k]=max(maxima[k],v)
+        rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         minimumConditionalServiceSlack=slack,releaseProof=False))
+    return rows
+
+def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
+                      scale_changes=()):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     assert 2<=len(segments)<=24 and ratio in (0,1)
     assert 0<join_rate<=maximum
@@ -78,6 +139,13 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[]
     net_base=net_e=0;max_pending=max_age=cancelled=0
+    publications=[];services=[];motion=[];rises=[];changes=[]
+    due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
+    assert len(due_scales)==len(scale_changes)
+    assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
+               (scale==0 or 1024<=scale<=20480) for (idx,slot),scale in due_scales.items())
+    max_e_response=max_outstanding_age=0
+    min_anchor_slack=None
     retries=retirement_waits=overlap=0
     t1_calls=e_calls=0;last_rise=last_fall=None
     while c.get(q+4) or c.mem[0x6e]&2:
@@ -91,6 +159,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         old_active=c.get(q,2);old_count=c.get(q+4)
         idx=(old_active-base)//93 if old_active else None
         before_left=c.get(old_active+88,4) if old_active else None
+        if number==17 and idx is not None and (idx,slots[idx]) in due_scales:
+            scale=due_scales.pop((idx,slots[idx]))
+            c.symput("Printer::digitCompensation",scale,2,22)
+            changes.append(entry)
         before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
         period=c.symget("StepExecutor::stepIntervalTicks",4)
         wait=c.symget("stepperWait",4)
@@ -110,6 +182,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         c.run(number*4)
         assert c.sp==0x21ff and not c.return_stack and not partial
         now=entry+c.cy
+        if number==17:motion.append((entry,now))
+        else:
+            services.append((entry,now))
+            max_e_response=max(max_e_response,entry-e_due)
         pending=c.symget(OUTPUT,2,signed=True);lead=c.symget(OUTPUT,2,2,signed=True)
         writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
         if writes:
@@ -177,9 +253,13 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 if base_times:
                     previous_slot,_,previous_last=base_times[-1]
                     nominal_gap=sum(periods[previous_slot:len(periods)])
-                    assert first-previous_last>=nominal_gap,(img.board,idx,first-previous_last,nominal_gap)
+                    slack=first-previous_last-nominal_gap
+                    assert slack>=0,(img.board,idx,first-previous_last,nominal_gap)
+                    min_anchor_slack=slack if min_anchor_slack is None else min(min_anchor_slack,slack)
                 base_times.append((len(periods),first,last))
-            for stamp,delta in stores:
+            for j,(stamp,delta) in enumerate(stores):
+                publications.append((stamp,delta,"base" if j<abs(base_add) else "lead"))
+                if requests:max_outstanding_age=max(max_outstanding_age,stamp-requests[0][1])
                 sign=1 if delta>0 else -1
                 for _ in range(abs(delta)):
                     if requests and requests[-1][0]!=sign:
@@ -199,14 +279,18 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 assert fall-rise>=31
                 if last_rise is not None:assert rise-last_rise>=interval*64 and rise-last_fall>=31
                 last_rise,last_fall=rise,fall
+                rises.append(rise)
+                publications.extend((t,v,"service") for t,v in stores)
                 request_sign,stamp=requests.popleft()
                 assert request_sign==sign and rise>=stamp
                 max_age=max(max_age,rise-stamp);net_e+=sign
             else:assert not stores
+        if requests:max_outstanding_age=max(max_outstanding_age,now-requests[0][1])
         assert pending==net_base+lead-net_e
         assert len(requests)==abs(pending)
         if requests:assert requests[0][0]==(1 if pending>0 else -1)
         if not advance:assert abs(pending)<=2
+    assert not due_scales,(img.board,due_scales)
     assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
     assert len(joins)==len(segments)-1 and len(base_times)==sum(nominal)
     assert net_base==sum(e*sign*(1+ratio) for _,e,sign,_ in segments)
@@ -223,7 +307,12 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 netBase=net_base,netPhysicalE=net_e,heldSingleton=pending,maximumPending=max_pending,
                 maximumExactLagCycles=max_age,cancelledOppositePairs=cancelled,joins=joins,
                 nominalDebtRetries=retries,retirementWaits=retirement_waits,overlapXYZSlots=overlap,
-                compareAnchorGapChecks=max(0,len(base_times)-1),timer1Invocations=t1_calls,
+                compareAnchorGapChecks=max(0,len(base_times)-1),minimumCompareAnchorSlack=min_anchor_slack,
+                scaleChanges=list(scale_changes),maximumObservedCompareResponseCycles=max_e_response,
+                maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
+                oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
+                observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval),
+                timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
 def replay_chains(mod,img):
@@ -232,8 +321,15 @@ def replay_chains(mod,img):
     reverse=((32,32,1,0),(32,0,1,0),(32,32,-1,0))
     lead=((32,32,1,1310),(32,7,1,301),(32,32,1,1310))
     release=((32,32,1,1310),(32,0,1,0),(32,32,-1,0))
-    return [joint_chain_trial(mod,img,chain,rate,1000,ratio,advance,late,interval)
+    rows=[joint_chain_trial(mod,img,chain,rate,1000,ratio,advance,late,interval)
             for chain,rate,ratio,advance,late in (
                 (forward,1000,1,False,0),(forward,5000,1,False,0),
                 (reverse,5000,1,False,17000),(reverse,1000,0,False,0),
                 (lead,5000,1,True,0),(release,5000,1,True,17000))]
+    # Foreground publication is modeled at an IRQ boundary, not a
+    # DMS/ADC foreground timing proof. Real executor reads the scale.
+    # Return to unity before each nonzero reserved join.
+    schedule=((0,4,2048),(0,14,0),(1,4,3072),(1,16,0),(2,4,2048),(2,16,0))
+    for chain,advance in ((reverse,False),(release,True),(lead,True)):
+        rows.append(joint_chain_trial(mod,img,chain,5000,1000,1,advance,0,interval,schedule))
+    return rows
