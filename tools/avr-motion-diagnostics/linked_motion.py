@@ -155,7 +155,14 @@ class CPU:
                 if self.flag(k)==truth:self.pc+=int(a[-1][1:]);self.cy+=1
             elif op in ('call','rcall','jmp','rjmp','icall','eicall','ijmp','eijmp'):
                 if op in ('call','rcall','icall','eicall'):
-                    self.pushreturn(self.pc);self.cy+=4 if op=='call' else 3
+                    # GCC uses RCALL .+0 to allocate three frame bytes.
+                    # Hardware pushes the next word address, but this is
+                    # not a logical subroutine and is discarded by POPs.
+                    if op=='rcall' and int(a[0][1:])==0:
+                        w=self.pc//2
+                        for shift in (0,8,16):self.push(w>>shift)
+                    else:self.pushreturn(self.pc)
+                    self.cy+=4 if op=='call' else 3
                 else:self.cy+=2 if op=='jmp' else 1
                 self.pc=(self.pc+int(a[0][1:])) if op in ('rcall','rjmp') else (int(a[0],0) if op in ('call','jmp') else (self.pair(30)+((self.mem[0x5c]<<16) if op.startswith('ei') else 0))*2)
                 if op in ('call','rcall','icall','eicall'):self.calls.append((self.img.labels.get(self.pc,hex(self.pc)),self.cy))
