@@ -61,7 +61,8 @@ def response_cover(irq,foreground,window,timer1_count,timer0a_count,
         foregroundBlockEpisodesUpper=1+competing,
         conditionalForegroundBlockedCycles=fg_budget,
         remainingCyclesForAggregateForegroundBlock=window-fixed,
-        conditionalPendingToAckUpperCycles=fixed+fg_budget,
+        conditionalBusyWindowWorkCoverCycles=fixed+fg_budget,
+        conditionalPendingToAckUpperCycles=fixed+fg_budget if fixed+fg_budget<=window else None,
         conditionalAckWithinWindow=fixed+fg_budget<=window,
         releaseProof=False)
 
