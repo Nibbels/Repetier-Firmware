@@ -263,6 +263,83 @@ def dense_fixed_sign_affine(minimum_period, ratio_units):
     factor=Fraction(ECMP_UNIT+ratio_units,ECMP_UNIT)
     return ceildiv(factor.numerator,factor.denominator),factor/minimum_period
 
+def net_base_arrival(window, minimum_period, ratio_units):
+    """Bound either SIGNED net base sum, not absolute IRQ demand.
+
+    For complete slots: extra = floor((r0 + sum(sign*ratio))/U).
+    Thus opposite signs cancel in this balance even when each slot
+    causes an extra step. Only the first store of each nominal slot
+    is counted by the minimum-period premise. Charge at most one
+    split extra store at each window boundary. No resets of the Q23
+    remainder or overlapping base transactions are permitted.
+    """
+    return dense_arrival(window, minimum_period, ratio_units) + 2*int(ratio_units>0)
+
+
+def signed_epoch_contract(minimum_period, ratio_units, maximum_lead,
+                          initial_carry, initial_arm_upper, interval, own,
+                          latency=None, competing_burst=None, competing_rate=None):
+    """Bound signed debt even with arbitrary E sign and lead changes.
+
+    A high-debt epoch has a constant pending sign and |pending|>=2.
+    Start it just before the crossing publication: signed carry in
+    the NEW direction is <=1 (possibly negative), or the separately
+    bounded initial debt. All subsequent pulses in that epoch have
+    the epoch sign. With no reset/inhibition/calibration change,
+    arming completes within initial_arm_upper and at most one new
+    direction alignment is necessary, regardless of lead variation.
+    Charge a possible in-flight direction wait separately.
+
+    At each prefix, p = p0 + netBase + lead - lead0 - signedService.
+    For q = p-lead, lead telescopes. Positive q <= B, negative q >=
+    -B-L, where B bounds signed carry plus base arrivals minus service
+    and 0<=lead<=L. At |p|<=1 the same inequalities hold directly.
+    This is NOT a bound on absolute additions, compare invocation
+    demand, or arbitrary request age: a held singleton can outlive
+    any finite window. Require complete, independently established
+    service premises and publication spacing for every such epoch.
+    """
+    assert type(maximum_lead) is int and 0<=maximum_lead<=16383
+    assert type(initial_carry) is int and 0<=initial_carry<=32768
+    assert type(initial_arm_upper) is int and initial_arm_upper>=0
+    burst,a=dense_fixed_sign_affine(minimum_period,ratio_units)
+    burst+=2*int(ratio_units>0)
+    carry=max(1,initial_carry)
+    # Reuse the service curve: signed net base is not the physical
+    # absolute arrival workload. This use only bounds base minus S
+    # within a fixed-sign high-debt epoch, not across disarmed gaps.
+    service=affine_busy_contract(burst,a,carry,interval,own,1,Fraction(0),
+        latency=latency,competing_burst=competing_burst,competing_rate=competing_rate)
+    out=dict(conditional=True,releaseProof=False,
+        minimumFirstStoreGapCycles=minimum_period,diagnosticRatioUpperUnits=ratio_units,
+        netBaseBurst=burst,netBaseRateStepsPerCycle=str(a),
+        netBaseUpperByWindow={str(w):net_base_arrival(w,minimum_period,ratio_units)
+                             for w in (640,4096,16383,160000)},
+        maximumLeadSteps=maximum_lead,epochSignedCarryUpperSteps=carry,
+        initialArmUpperCycles=initial_arm_upper,
+        serviceCurve=service,conditionalSustainedRateFits=service["conditionalSustainedRateFits"],
+        baseResidualLowerSteps=None,baseResidualUpperSteps=None,
+        absolutePendingUpperSteps=None,highDebtEpochDeliveryOrExitUpperCycles=None,
+        heldSingletonWallAgeUpperCycles=None,physicalToleranceSelected=False)
+    if not service["conditionalSustainedRateFits"]:
+        return out
+    # Include first publication->arm plus integer endpoint convention.
+    # Ceil the underlying rate-latency curve before the backlog algebra.
+    L=service["serviceLatencyUpperCycles"]+initial_arm_upper+1
+    sigma=burst+carry+int(a>0)
+    b=sigma+a*L
+    B=max(carry,b.numerator//b.denominator)
+    mu=Fraction(service["serviceRateStepsPerCycle"])
+    # If the high-debt epoch continues without sign change, all older
+    # requests are serviced or cancelled; otherwise the epoch ends.
+    # The same request may survive the exit, so no wall-age assertion.
+    bound=B+maximum_lead
+    out.update(baseResidualLowerSteps=-bound,baseResidualUpperSteps=B,
+               absolutePendingUpperSteps=bound,
+               highDebtEpochDeliveryOrExitUpperCycles=L+ceildiv(bound*mu.denominator,mu.numerator))
+    return out
+
+
 def signed_tracking_contract(busy, maximum_lead, may_hold_singleton, initial_carry=0):
     """Lift an eligible-busy bound to a conditional signed position bound.
 
@@ -402,6 +479,52 @@ def self_test():
     assert held["newSurvivingRequestWallAgeUpperCycles"] is None
     ordinary=signed_tracking_contract(busy,0,False)
     assert ordinary["newSurvivingRequestWallAgeUpperCycles"]==ordinary["continuouslyEligibleDeliveryUpperCycles"]
+    # Independent integer chronology: include either boundary of the
+    # two stores, arbitrary signs, varying ratio and sparse E slots.
+    # The alternating-sign 1-unit case is a worst absolute-arrival
+    # witness but has zero signed net over every complete pair.
+    for _ in range(500):
+        P=rng.randint(2,30)
+        cap=rng.choice((0,1,419430,ECMP_UNIT-1,ECMP_UNIT))
+        rem=rng.randrange(ECMP_UNIT)
+        events=[];time=0
+        for slot in range(rng.randint(2,24)):
+            time+=P+rng.randrange(P)
+            sign=rng.choice((-1,1))
+            ratio=rng.randrange(cap+1)
+            extra,rem=divmod(rem+sign*ratio,ECMP_UNIT)
+            events.append((time,sign))
+            if extra:events.append((time+rng.randrange(1,P),extra))
+        boundaries={0}
+        for t,_ in events:boundaries.update((t,t+1))
+        for left in boundaries:
+            for right in boundaries:
+                if right<=left:continue
+                net=sum(v for t,v in events if left<=t<right)
+                assert abs(net)<=net_base_arrival(right-left,P,cap)
+                cases+=1
+    # Check the telescoping epoch bound against the discrete lower
+    # supply curve, including variable lead extrema and both signs.
+    for _ in range(5000):
+        P=rng.randrange(1000,40000)
+        cap=rng.choice((0,1,419430,ECMP_UNIT))
+        lead=rng.randrange(16384);carry=rng.randrange(8)
+        arm=rng.randrange(3000);own=rng.randrange(100,300)
+        latency=rng.randrange(6000);interval=rng.choice((36,40,255))
+        row=signed_epoch_contract(P,cap,lead,carry,arm,interval,own,latency=latency)
+        if row["conditionalSustainedRateFits"]:
+            service=row["serviceCurve"];B=row["baseResidualUpperSteps"]
+            block=service["pulseBlockUpperCycles"]
+            align=service["alignmentUpperCycles"]
+            for t in (1,64,1000,16383,160000,10000000):
+                arrivals=net_base_arrival(t,P,cap)
+                supply=max(0,ceildiv(t-arm-1-2*align,block)-2)
+                # Max positive q at lead0=0, max negative q at lead0=L.
+                assert max(1,carry)+arrivals-supply<=B
+                assert max(1,carry)+arrivals+lead-supply<=row["absolutePendingUpperSteps"]
+            assert row["baseResidualLowerSteps"]==-B-lead
+            assert row["heldSingletonWallAgeUpperCycles"] is None
+        cases+=1
     return cases+2
 
 def main():
@@ -427,13 +550,21 @@ def main():
                 minimumSlotCycles=3200,maxPulsesPerESlot=pulses)
             rows[name]=no_advance_chain([seg,seg],interval,own,lat,initial_direction=True,
                 initial_direction_wait_possible=False,publication_jitter=0)
-        plateau={}
+        plateau={};signed_epochs={}
+        charges=s["pendingAdmission"]["charges"]
+        # Conditional normal queued arm in the same-image reviewed
+        # masked contexts, not an independently proved admission bound.
+        arm_upper=max(charges["currentTimer1BlackoutIncludingEntry"],
+                      charges["oneNonTimer1CarryIn"],
+                      charges["oneForegroundBlackout"])
         for rate in (1000,5000):
             period=CLOCK//rate
             for ratio in (0,419430,ECMP_UNIT):
                 burst,slope=dense_fixed_sign_affine(period,ratio)
                 busy=affine_busy_contract(burst,slope,1,interval,own,1,Fraction(0),latency=lat)
                 key=f"{rate}-{ratio}"
+                signed_epochs[key]=signed_epoch_contract(period,ratio,
+                    rate*1310//65536,0,arm_upper,interval,own,latency=lat)
                 plateau[key]=dict(minimumPeriodCycles=period,diagnosticRatioUnits=ratio,
                     absoluteAdditionsUpperByWindow={str(w):dense_arrival(w,period,ratio)
                         for w in (640,4096,16383,160000)},
@@ -444,6 +575,7 @@ def main():
                     scope="Hypothetical fixed-sign plateau with constant lead, proved minimum publication gap required; not general workload or group selection")
         output["boards"][board]=dict(factoryStepsPerMM=steps,periodTicks=interval,
             conditionalDensePlateau=plateau,
+            conditionalSignedHighDebtEpoch=signed_epochs,
             syntheticNoAdvanceChains=rows,
             onePulseSameDirectionUpperCycles=burst_complete_upper(1,interval,own,lat,False),
             twoPulsesReversalUpperCycles=burst_complete_upper(2,interval,own,lat,True),
