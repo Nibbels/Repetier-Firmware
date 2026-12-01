@@ -491,7 +491,7 @@ struct PrintLine {
     void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
     void setAxisSteps(uint8_t axis, int32_t steps);
     void setSegmentGeometry(const float axisDistanceMM[]);
-    void setSegmentGeometryFast(const float axisDistanceMM[]);
+    void setSegmentGeometryExact(const float axisDistanceMM[]);
     bool isMoveOfAxis(uint8_t axis) const { return dir & (16 << axis); }
     bool isNoMove() const { return (dir & 240) == 0; }
     bool isXMove() const { return isMoveOfAxis(X_AXIS); }
@@ -3093,15 +3093,15 @@ void segmentGeometry() {
     const float distances[] = {3, 4, 12, 2};
     move.setSegmentGeometry(distances);
     assert(move.isNegativeMoveOfAxis(X_AXIS) && move.isPositiveMoveOfAxis(Y_AXIS));
-    assert(move.primaryAxis == X_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 5);
+    assert(move.primaryAxis == X_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 5 && move.lookahead.distance <= 5*1.000367f);
 
     move.setAxisSteps(Z_AXIS, 10);
     move.setSegmentGeometry(distances);
-    assert(move.primaryAxis == Z_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 13);
+    assert(move.primaryAxis == Z_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 13 && move.lookahead.distance <= 13*1.000367f);
 
     move.setAxisSteps(E_AXIS, -10);
     move.setSegmentGeometry(distances);
-    assert(move.primaryAxis == E_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 13);
+    assert(move.primaryAxis == E_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 13 && move.lookahead.distance <= 13*1.000367f);
 
     PrintLine retract;
     retract.setAxisSteps(E_AXIS, -1);
@@ -3635,6 +3635,21 @@ void lookaheadMoves() {
 // Compare the real current planner with a fixture-only root substitution.
 // No production selection, altered slot layout, or approximate energy root.
 void fastRootComposition() {
+    // Both exponent parities and every binary32 mantissa. Uniformly
+    // biased table must reproduce the historical upper output exactly.
+    for(uint32_t exponent:{126UL,127UL})for(uint32_t mantissa=0;mantissa<(1UL<<23);++mantissa) {
+        const uint32_t bits=(exponent<<23)|mantissa;
+        float input; std::memcpy(&input,&bits,4);
+        const float got=fastGeometryUpperRoot(input), prior=shared98(input,true);
+        uint32_t a,b; std::memcpy(&a,&got,4);std::memcpy(&b,&prior,4);
+        assert(a==b);
+    }
+    for(uint32_t bits:{0UL,0x80000000UL,1UL,0x007fffffUL,0x7f800000UL,0xbf800000UL,0x7fc00000UL}) {
+        float input; std::memcpy(&input,&bits,4);
+        const float a=fastGeometryUpperRoot(input),b=shared98(input,true);
+        assert((std::isnan(a)&&std::isnan(b)) || a==b);
+    }
+    std::printf("FastRoot98 upper-only: 16777216 parity/mantissa bit equivalences and exceptional values PASS\\n");
     uint32_t state=0x32003998;
     const auto next=[&]() { state^=state<<13;state^=state>>17;state^=state<<5;return state; };
     unsigned paired=0, changed=0, directChecked=0, joins=0, movingJoins=0, rejected=0;
@@ -3684,7 +3699,7 @@ void fastRootComposition() {
             m.setAxisSteps(a,steps[a]);
             d[a]=std::abs(steps[a])*Printer::mmPerStep(a);
         }
-        if(fast)m.setSegmentGeometryFast(d);else m.setSegmentGeometry(d);
+        if(fast)m.setSegmentGeometry(d);else m.setSegmentGeometryExact(d);
     };
     const auto check=[&](const PrintLine& m) {
         const auto& p=m.stepProfile;

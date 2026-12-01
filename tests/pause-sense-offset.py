@@ -44,18 +44,22 @@ def main():
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     thermal_commands = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
-    # Research-only paired geometry: use the actual planner and exact
-    # existing geometry body, changing only the root expression. The
-    # candidate's table reads become ordinary reads in the host fixture.
-    root = (tests.parent / "research/task0039/FastRoot98.h").read_text(encoding="utf-8")
-    root = root.replace("#pragma once", "").replace("#include <avr/pgmspace.h>", "")
-    root = root.replace("[] PROGMEM", "[]")
-    root = root.replace("pgm_read_word(roots1024+i+1)", "roots1024[i+1]")
-    root = root.replace("pgm_read_word(roots1024+i)", "roots1024[i]")
+    # Compile the actual production upper geometry owner and the frozen
+    # research implementation for exact bit-equivalence. Ordinary host
+    # tests use the production geometry; only the comparison builds the
+    # former sqrt geometry as a separate fixture method.
+    def host_root(path, table):
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("#pragma once", "").replace("#include <avr/pgmspace.h>", "")
+        text = text.replace("[] PROGMEM", "[]")
+        text = text.replace(f"pgm_read_word({table}+i+1)", f"{table}[i+1]")
+        return text.replace(f"pgm_read_word({table}+i)", f"{table}[i]")
+    root = host_root(firmware / "FastRoot98.h", "roots1024Upper")
+    reference_root = host_root(tests.parent / "research/task0039/FastRoot98.h", "roots1024")
     geometry = section(move_planner, "void PrintLine::setSegmentGeometry(", "\n/**")
-    assert geometry.count("(float)sqrt(distanceSquared)") == 1
-    alternate = geometry.replace("PrintLine::setSegmentGeometry(", "PrintLine::setSegmentGeometryFast(", 1)
-    alternate = alternate.replace("(float)sqrt(distanceSquared)", "shared98(distanceSquared, true)")
+    assert geometry.count("fastGeometryUpperRoot(distanceSquared)") == 1
+    alternate = geometry.replace("PrintLine::setSegmentGeometry(", "PrintLine::setSegmentGeometryExact(", 1)
+    alternate = alternate.replace("fastGeometryUpperRoot(distanceSquared)", "(float)sqrt(distanceSquared)")
     # Observe the actual planner's local nominal time, without retaining
     # a duration field or a signed total-time limit in the firmware slot.
     # This is diagnostic only: the production step profile is untouched.
@@ -65,7 +69,7 @@ def main():
     planner_body = planner_body.replace(marker,
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
         " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
-    fragments = [root, alternate,
+    fragments = [root, reference_root, alternate,
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),

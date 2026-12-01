@@ -19,6 +19,7 @@
 
 #include "Repetier.h"
 #include "MotionNumericDomain.h"
+#include "FastRoot98.h"
 #include "ScanProbe.h"
 #include "MotionPlanner.h"
 #include "StepExecutor.h"
@@ -106,7 +107,7 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
             + axisDistanceMM[Y_AXIS] * axisDistanceMM[Y_AXIS];
         if (isZMove())
             distanceSquared += axisDistanceMM[Z_AXIS] * axisDistanceMM[Z_AXIS];
-        lookahead.distance = RMath::max((float)sqrt(distanceSquared), lookahead.distance);
+        lookahead.distance = RMath::max(fastGeometryUpperRoot(distanceSquared), lookahead.distance);
     }
 }
 
