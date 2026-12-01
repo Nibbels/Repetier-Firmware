@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"avr-motion-diagnostics"))
 from linked_motion import Image, CPU
 from linked_exact_floor import check_exact_floor
+from linked_period_hint import check_period_hint
 
 # Independently recover the historical table by flooring sqrt(k/16)*16384.
 TABLE=tuple(math.isqrt((16+i)<<24) for i in range(49))
@@ -159,6 +160,7 @@ def main():
                 rootBytes=img.sizes[root],tableAddress=start,tableBytes=98,
                 normalCases=len(cases),numericMismatches=0,
                 exactEnergyFloor=check_exact_floor(img),
+                exactPeriodHint=check_period_hint(img),
                 ownCycles=dict(min=min(costs),median=statistics.median(costs),max=max(costs)),
                 normalPathCosts=[dict(exponentParity=p,normalized=bool(n),cycles=cy,stackIncludingEntryPc=st)
                     for (p,n),(cy,st) in sorted(paths.items())],

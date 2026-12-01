@@ -48,7 +48,7 @@ def witnesses(dump, ins, labels, name, target):
     # LTO may share the identical restoring division across the direct,
     # queue and cold-rest call sites. Prove each linked copy, not its owner name.
     for pc in ins:
-        if not name(pc).startswith(('StepExecutor::armDirectStep(', 'StepExecutor::armQueuedEnergy(', 'StepExecutor::queuedRestPeriod(', 'PreparedDirectProfile::ceilEnergyPeriod(')):continue
+        if not name(pc).startswith(('StepExecutor::armDirectStep(', 'StepExecutor::armQueuedEnergy(', 'StepExecutor::queuedRestPeriod(', 'PreparedDirectProfile::ceilEnergyPeriod(', 'queuedEnergyPeriod(')):continue
         if op(pc)=='brne' and ins.get(pc-2,(0,'',''))[1]=='dec':
             d=dest(pc)
             if d<pc and ins.get(d-2,(0,'',''))[1]=='ldi' and arg(d-2)==arg(pc-2)+', 0x10':

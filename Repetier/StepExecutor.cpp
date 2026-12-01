@@ -624,6 +624,14 @@ uint32_t StepExecutor::queuedRestPeriod(
     return delay<floor?floor:delay;
 }
 
+// Only ordinary queued arms have a published previous interval. A
+// stale hint cannot change the result; rejected hints use the same
+// exact full division as direct/rest arms. Keep the two paths auditable.
+static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d,uint16_t hint) {
+    const uint16_t fast=PreparedDirectProfile::tryHintedEnergyPeriod(d,hint);
+    return fast?fast:PreparedDirectProfile::ceilEnergyPeriod(d);
+}
+
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     auto& clock=stepClocks[FOR_QUEUE];
     // Activation admitted these immutable bounds; each successful
@@ -653,7 +661,7 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         end==uint32_t(targetRate)*targetRate?targetRate:
         queuedFloorRoot(end);
     const uint16_t denom=uint16_t(clock.peak+nextRoot);
-    const uint32_t delay=denom?PreparedDirectProfile::ceilEnergyPeriod(denom):
+    const uint32_t delay=denom?queuedEnergyPeriod(denom,uint16_t(stepIntervalTicks)):
         queuedRestPeriod(move,scale);
     if (!delay) return 0;
     clock.ticks=end;

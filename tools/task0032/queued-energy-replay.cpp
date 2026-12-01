@@ -107,7 +107,25 @@ static void reducedJoinReplay(){
     printf("reduced join arithmetic: %lu slots, %lu joins, %lu reduced exits PASS\\n",
            count,joins,lowerExits);
 }
+static void quotientHintReplay(){
+    uint64_t cases=0,accepted=0;
+    for(uint32_t d=8192;d<=65535;++d){
+        const uint32_t expected=(32000000UL+d-1)/d;
+        for(uint32_t h=1;h<=4096;++h){
+            const auto got=PreparedDirectProfile::tryHintedEnergyPeriod(uint16_t(d),uint16_t(h));
+            assert(!got || got==expected);
+            ++cases;accepted+=bool(got);
+        }
+    }
+    for(uint32_t d=0;d<=65535;++d)
+      for(uint16_t h:{uint16_t(0),uint16_t(4097),uint16_t(65535)})
+        assert(!PreparedDirectProfile::tryHintedEnergyPeriod(uint16_t(d),h));
+    assert(cases==234881024ULL && accepted==272631ULL);
+    printf("%llu exact quotient hint pairs, %llu accepted, no mismatch\\n",
+           (unsigned long long)cases,(unsigned long long)accepted);
+}
 int main(){
+    quotientHintReplay();
     reducedJoinReplay();
     const auto slow=prepare<false>(1,0,1);
     assert(targetEnergy(1,20480)==0 && reductionRestFloor(1,20480)==640000000UL);
