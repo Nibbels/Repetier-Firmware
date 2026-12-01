@@ -35,7 +35,7 @@ fade start = first model layer in steps
 fade end = fade start + (maximum matrix value - minimum matrix value) * 20
 ```
 
-The 2018 changelog describes this as spreading bed-profile correction out so it changes by no more than roughly **5% per layer**. Interpret this as an original engineering heuristic; actual outcome depends on real layer thickness and matrix values. Do not replace it with the 10 mm fallback unconditionally. Check that the computed fade interval stays valid and nonzero.
+The multiplier **20 is a fixed design constant**, not a runtime, EEPROM, menu or G-code setting ([owner clarification, 2026-12-01](https://github.com/Nibbels/Repetier-Firmware/pull/117#issuecomment-7316482737); [actual PrintLayers source](https://github.com/Nibbels/Repetier-Firmware/blob/77567db553dc445ec8d927de8b8827361302ebf0/Repetier/PrintLayers.h)). Keep 20 unless a separately measured improvement justifies a deliberate fixed replacement. For regular automatic fade with an unchanged valid matrix, its relief divided by the fade span is 1/20: the intended geometric ECMP upper ratio is nominally +5%. Verify nonzero/representable span, matrix extrema, calibration, initialization, layer crossing and numerical rounding premises before using that bound for E service admission. The historical default 0.33–10 mm fade and matrix/calibration changes are separate cases, not covered automatically. The 100% ECMP clamp/stress fixture is not the regular automatic-fade bound; do not blanket-halve E feed. Preserve boundary and abnormal-case behavior.
 
 **Crucial:** this detector runs during **queue planning**. The pressure controller uses **current executed Z steps**. Resetting/changing shared boundaries at an inappropriate time can affect already executing segments.
 
