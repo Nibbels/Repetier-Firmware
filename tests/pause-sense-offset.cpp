@@ -1287,11 +1287,13 @@ void senseOffsetWindow() {
     sample(-9000, 5);
     assert(offset.senseMicrometers() == 76);
 
-    // The legacy window clears positive sums above the first layer.
-    Printer::zMotion.setNominalSteps(257);
+    // M3912 cleared learned layers. The same positive-sum window
+    // must close above the explicit pre-layer 1mm boundary now.
+    assert(!Printer::layers.currentLayerSteps() && Printer::layers.fadeStartSteps()==1280);
+    Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps()+1);
     sample(-9000);
     assert(offset.senseMicrometers() == 76 && !controller.inLearningRange());
-    Printer::zMotion.setNominalSteps(256);
+    Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps());
     sample(-9000, 4);
     assert(offset.senseMicrometers() == 76);
     sample(-9000);

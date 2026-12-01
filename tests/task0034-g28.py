@@ -101,7 +101,7 @@ struct {
     void setMotorReference(int32_t s){assert(masked);motor[Z_AXIS]=s;}
     void setHomed(bool value){assert(masked);homed[Z_AXIS]=value;}
 } zMotion;
-struct { void resetFadeBounds(float){} void resetTracking(){} } layers;
+struct { void resetTracking(int32_t oneMM){assert(!masked && oneMM==int32_t(axisStepsPerMM_[Z_AXIS]));} } layers;
 struct { void clearSenseOffset(float){} } zOffset;
 struct { void setThresholdDigits(int){} void resetWindow(){} } senseOffsetControl;
 struct { void reset(){assert(masked);} } extrusionCompensation;
