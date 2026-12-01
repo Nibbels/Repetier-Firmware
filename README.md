@@ -35,3 +35,7 @@ These files record test executions. Their scope and the remaining system-level p
 ## Push checkpoints #1691–1693 / Native #127–129
 
 Exact tested integration SHAs, original artifact digests and retained member hashes: [push evidence manifest](task0032/2026-12-01/push-evidence/manifest.json). Latest #1693/#129 and Supplemental artifacts retained byte-for-byte; earlier canonical/native ZIPs are explicitly selected-member bundles, not original uploads. All original uploads, CRCs, image/ELF/map hashes and exact pair bindings verified before retention. Development evidence only; FLASH FORBIDDEN.
+
+## Push #1694 / Native #130 / Supplemental #650
+
+[Manifest](task0032/2026-12-01/push-evidence-1694/manifest.json): selected canonical/native members and original Supplemental uploads. Original SHA256, exact checkout and four-board pair checks verified. Development evidence; FLASH FORBIDDEN.
