@@ -273,7 +273,7 @@ def proven_parser_tables(instructions):
         # Objdump's linear decode can consume the first real opcode as
         # the second word of a four-byte pseudo-instruction at table end.
         # Recognize the observed GCC7 scan switch boundary explicitly:
-        # the final table word looks like LDS, and the next real opcode
+        # the final table word looks like LDS or STS, and the next real opcode
         # is STS r1 followed by its address operand. Reconstruct both
         # instructions from the existing contiguous bytes, not from a
         # source comment or a whitelisted code address.
@@ -282,7 +282,13 @@ def proven_parser_tables(instructions):
             assert ins[4]=="dispatchScanWork(bool)" and len(crossing)==1 and end in words,crossing
             tail=crossing[0]
             operand=by_addr.get(end+2)
-            assert tail[0]==end-2 and len(tail[1])==4 and tail[2]=="lds" and tail[4]==ins[4],tail
+            assert tail[0]==end-2 and len(tail[1])==4 and tail[4]==ins[4],tail
+            # The last proven table word is itself a destination word
+            # address. X44 #97 moves it to 0x93d0 (STS encoding); the
+            # real instruction still starts at the same checked boundary.
+            assert tail[2] in ("lds","sts"),tail
+            assert int.from_bytes(tail[1][:2],"little")&0xfe0f==(
+                0x9000 if tail[2]=="lds" else 0x9200),tail
             assert tail[1][2:]==bytes.fromhex("1092") and operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
             assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
             data=(end-2,tail[1][:2],".word","",ins[4])
