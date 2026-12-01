@@ -27,7 +27,7 @@ def main():
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
-            ("void report(char format)", "void applyThermalOffset("),
+            ("void report(char format)", "bool applyThermalOffset("),
             ("ZOffsetResult applyZOffset(", "} // namespace BedMatrix"),
         )
         (build / "bed-matrix-scan-firmware.inc").write_text(
