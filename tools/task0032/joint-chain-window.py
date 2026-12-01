@@ -14,7 +14,7 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
-from advance_service import response_limited_lower_bound
+from advance_service import response_limited_lower_bound, service_lower_bound
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -136,6 +136,13 @@ def main():
                         m["cfgMotionUpperCycles"],m["timer0Intersecting"]*e_own,23)
                 row["conditionalEligiblePulseSupply"]=response_limited_lower_bound(
                     n,case["intervalTicks"],e_own,latency,m["atomicAdditions"]+1)
+                # Charge actual compare-pending wall wait, not all CPU
+                # execution during calibrated cooldowns. Diagnostic only:
+                # the trace is serial, and future all-window waiting and
+                # direction-service envelopes remain to be established.
+                row["observedWaitHypotheticalEligibleSupply"]=service_lower_bound(
+                    n,case["intervalTicks"],e_own,m["comparePendingWaitCycles"],
+                    m["directionServicesIntersecting"])
                 case_rows.append(row)
             rows.append(dict(segments=case["segments"],advance=case["advance"],
                              ratioUnits=case["ratioUnits"],finalRatioUnits=case["finalRatioUnits"],

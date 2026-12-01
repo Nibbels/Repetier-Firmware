@@ -78,7 +78,7 @@ def signed_epoch_trace(publications, alignments):
 
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
                      ratio_publications, motion_classes, e_own, base_times,
-                     ratio_upper, lead_upper):
+                     ratio_upper, lead_upper, response_waits, alignments):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -111,6 +111,15 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for a,b in v:own.append(own[-1]+b-a)
         return starts,ends,own
     es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
+    ws,we,wc=vector_arrays(response_waits)
+    service_ends=dict(services)
+    ds,de,_=vector_arrays([(t,service_ends[t]) for t,_ in alignments])
+    def clipped_wait(start,end):
+        lo,hi=bisect_right(we,start),bisect_left(ws,end)
+        if lo==hi:return 0
+        total=wc[hi]-wc[lo]-max(0,start-ws[lo])-max(0,we[hi-1]-end)
+        assert 0<=total<=end-start
+        return total
     assert len(motion_classes)==len(motion) and e_own>0
     cfg=[0];class_vectors={}
     for (start,end),(key,cost) in zip(motion,motion_classes):
@@ -119,15 +128,18 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         starts,ends=class_vectors.setdefault(label,([],[]))
         starts.append(start);ends.append(end)
     assert list(ratio_publications)==sorted(ratio_publications)
-    boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications))
+    boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications)+ws+we)
     rows=[]
     for w in (640,4096,16384,160000):
         starts={0,elapsed}
         for t in boundaries:
-            starts.update((t,t+1,t-w+1))
+            # Count breakpoints plus the clipped response-overlap slope
+            # changes when either window endpoint crosses an interval.
+            starts.update((t,t+1,t-w,t-w+1))
         maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
                     baseAdditions=0,leadVariation=0,absoluteNetBase=0,
                     absoluteNetLead=0,nominalFirstStores=0,timer1Intersecting=0,
+                    comparePendingWaitCycles=0,directionServicesIntersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
                     ratioPublications=0,conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
                     jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0)
@@ -151,8 +163,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             n1=thi-tlo;n0=ehi-elo
             c1=tc[thi]-tc[tlo];c0=ec[ehi]-ec[elo]
             cfg_cycles=cfg[thi]-cfg[tlo]
-            for name,(starts,ends) in class_vectors.items():
-                n=bisect_left(starts,end)-bisect_right(ends,start)
+            for name,(class_starts,class_ends) in class_vectors.items():
+                n=bisect_left(class_starts,end)-bisect_right(class_ends,start)
                 class_max[name]=max(class_max[name],n)
             sc=bisect_left(changes,end)-bisect_left(changes,start)
             rp=bisect_left(ratio_publications,end)-bisect_left(ratio_publications,start)
@@ -166,6 +178,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
                 absoluteNetBase=abs(signed_base),absoluteNetLead=abs(signed_lead),
                 nominalFirstStores=nbase,
+                comparePendingWaitCycles=clipped_wait(start,end),
+                directionServicesIntersecting=bisect_left(ds,end)-bisect_right(de,start),
                 timer1Intersecting=n1,timer0Intersecting=n0,
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
                 scaleChanges=sc,ratioPublications=rp,conditionalServices=bound,timer1OwnCycles=c1,
@@ -261,7 +275,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     max_held_age=0;held_observations=0
     assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==initial_remainder
     assert c.symget("Printer::extrusionCompensation",4,signed=True)==initial_ratio_units
-    publications=[];services=[];motion=[];rises=[];changes=[];alignments=[]
+    publications=[];services=[];motion=[];rises=[];changes=[];alignments=[];response_waits=[]
     due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
     assert len(due_scales)==len(scale_changes)
     assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
@@ -322,6 +336,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         else:
             services.append((entry,now))
             max_e_response=max(max_e_response,entry-e_due)
+            if entry>e_due:response_waits.append((e_due,entry))
         pending=c.symget(OUTPUT,2,signed=True);lead=c.symget(OUTPUT,2,2,signed=True)
         direction=c.symget(OUTPUT,1,13,signed=True)
         if direction!=before_direction:
@@ -483,7 +498,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 signedEpochTrace=epoch,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
                     ratio_publications,motion_classes,path_charge.e_own,base_times,
-                    ratio_upper,epoch["maximumObservedLead"]),
+                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
