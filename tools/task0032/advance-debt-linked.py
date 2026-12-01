@@ -278,6 +278,9 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
     exact_max_lag=0;exact_cancelled=0;exact_max_debt=0
     base_publication_offsets=[];base_publication_times=[];base_primary_times=[]
     maximum_retry_pending=0
+    # Compare-anchor period lower bounds are distinct from physical
+    # edge gaps. Index by completed logical slot (not vector number).
+    base_slots=[];armed_next_periods=[]
     def publish(delta,timestamp):
         nonlocal cancelled,max_debt
         if not delta:return
@@ -407,6 +410,10 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                 assert len(xe)==1
                 x_edges+=xe
                 completed+=1
+                if before_remaining>1:
+                    period=c.symget("StepExecutor::stepIntervalTicks",4)
+                    assert 0<period<=640000000,(img.board,period)
+                    armed_next_periods.append(period)
                 base_add=sign*new_base*(1+ratio)
                 # Retain the historical edge-referenced metric for gain=0.
                 # For nonzero gain use vector entry, which precedes both
@@ -444,7 +451,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                 last=actual_publications[abs(base_add)-1][0]
                 base_publication_offsets.extend((first-xe[0],last-xe[0]))
                 base_publication_times.append((first,last))
-                base_primary_times.append(xe[0])
+                base_primary_times.append(xe[0]);base_slots.append(completed)
             for t,delta in actual_publications:
                 polarity=1 if delta>0 else -1
                 for _ in range(abs(delta)):
@@ -506,6 +513,15 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
     base_gaps=[b[0]-a[1] for a,b in zip(base_publication_times,base_publication_times[1:])]
     edge_gaps=[b-a for a,b in zip(base_primary_times,base_primary_times[1:])]
     jitter=max([0]+[edge-gap for edge,gap in zip(edge_gaps,base_gaps)])
+    assert len(armed_next_periods)==99 and len(base_slots)==e_steps
+    nominal_gaps=[sum(armed_next_periods[a-1:b-1])
+                  for a,b in zip(base_slots,base_slots[1:])]
+    anchor_slacks=[actual-nominal for actual,nominal in zip(base_gaps,nominal_gaps)]
+    # Ordinary queued single-slot timing: base E publication precedes
+    # the previous primary anchor, and the next publication follows
+    # the next nominal compare. The current isolated fixture verifies
+    # the resulting lower bound without subtracting edge jitter.
+    assert all(v>=0 for v in anchor_slacks),(img.board,rate,ratio,late,anchor_slacks)
     return dict(negative=negative,advance=advance,nominalPrimaryRate=rate,
         ecmpRatio=ratio,lateCycles=late,nominalESteps=e_steps,completedSlots=completed,physicalEPulses=delivered,
         overlapXYZSlots=overlap,
@@ -527,6 +543,10 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             maxBasePublicationOffsetFromPrimaryEdge=max(base_publication_offsets),
             minLastToFirstBasePublicationGap=min(base_gaps) if base_gaps else None,
             maximumObservedBaseGapReductionCycles=jitter,
+            minimumArmedPeriodSumBetweenBasePublications=min(nominal_gaps) if nominal_gaps else None,
+            minimumObservedCompareAnchorSlackCycles=min(anchor_slacks) if anchor_slacks else None,
+            compareAnchorGapChecks=len(anchor_slacks),
+            compareAnchorScope="single queued X-primary segment, ordinary sole-slot timing, no nested IRQs",
             maximumPendingAtRetry=maximum_retry_pending,
             conditionalNoNesting=True,notAProductionJitterBound=True),
         releaseProof=False)

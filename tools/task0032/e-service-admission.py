@@ -137,6 +137,31 @@ def no_advance_chain(segments,interval,own,latency,initial_direction=None,
         primaryTimeSinceFinalPublicationEdgeLowerCycles=since,
         additionalStationaryDrainUpperCycles=tail,releaseProof=False)
 
+def queue_compare_anchor_chain(segments,interval,own,latency,initial_direction=None,
+                               initial_direction_wait_possible=True):
+    """Same no-Advance calculation, using nominal logical-slot periods.
+
+    External premises: sole-slot ordinary QUEUE owner, no prefix
+    repayment, each prior base E publication finishes before its
+    sampled Timer1 anchor, next base publication follows its nominal
+    compare. Stable current owner/clock, no temporary TOP wrap,
+    no stale early flag admission; compare split/clamp must preserve
+    every armed delay. At a join use the destination slot's admitted
+    period and an anchor no earlier than the previous publication.
+    Every segment must supply a lower bound on those *armed periods*,
+    not measured physical edge spacings, and cover all intervening
+    slots. This is not a claim that physical-edge publication jitter
+    is zero. Direct prefix repayment and future packed groups are
+    excluded. Actual linked replays and concurrent response evidence
+    are separate prerequisites.
+    """
+    row=no_advance_chain(segments,interval,own,latency,initial_direction,
+                        initial_direction_wait_possible,publication_jitter=0)
+    row["timingReference"]="conditionalQueueCompareAnchor"
+    row["physicalEdgeJitterBoundCycles"]=None
+    row["requiresReviewedAnchorPremises"]=True
+    return row
+
 def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
                          direction_burst,direction_rate,latency=None,
                          competing_burst=None,competing_rate=None):
@@ -228,6 +253,9 @@ def self_test():
                 forward=rng.choice((True,False)),minimumSlotCycles=rng.randrange(1,30000),
                 maxPulsesPerESlot=rng.choice((1,2))))
         got=no_advance_chain(segments,interval,own,latency,initial,wait,jitter)
+        anchored=queue_compare_anchor_chain(segments,interval,own,latency,initial,wait)
+        assert not got["conditionalNoNominalERetry"] or anchored["conditionalNoNominalERetry"]
+        assert anchored["requiresReviewedAnchorPremises"] and anchored["physicalEdgeJitterBoundCycles"] is None
         direction=initial;end=0;prior_time=prior_need=None;fits=True
         for seg in segments:
             n,e,t,b=(seg[k] for k in ("primarySteps","nominalESteps","minimumSlotCycles","maxPulsesPerESlot"))
