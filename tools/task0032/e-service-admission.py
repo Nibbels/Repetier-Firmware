@@ -17,6 +17,7 @@ CLOCK=16000000
 PRESCALE=64
 CHUNK=254
 ALIGNMENT_TICKS=41
+ECMP_UNIT=1<<23
 
 def ceildiv(n,d):
     assert d>0
@@ -206,6 +207,7 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
     fixed=unavailable_burst+align*(direction_burst+1+int(d>0))+2*block
     unavailable_rate+=align*d
     out=dict(conditional=True,releaseProof=False,mode="pendingResponse" if latency is not None else "competingEnvelope",
+        carryPendingUpperSteps=carry,
         pulseBlockUpperCycles=block,alignmentUpperCycles=align,
         arrivalRateStepsPerCycle=str(a),unavailableRate=str(unavailable_rate),
         serviceRateStepsPerCycle=None,serviceLatencyUpperCycles=None,
@@ -226,6 +228,88 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
     out.update(conditionalSustainedRateFits=True,
         conditionalEligibleBacklogUpperSteps=backlog.numerator//backlog.denominator,
         conditionalEligibleDelayUpperCycles=ceildiv(delay.numerator,delay.denominator))
+    return out
+
+def dense_arrival(window, minimum_period, ratio_units, sign_runs=1):
+    """Absolute E additions in a dense ordinary single-slot chain.
+
+    External premises: adjacent nominal base publications are separated
+    by at least minimum_period, including all joins. No prefix repayment,
+    premature compare, packed slot, or additional owner publication.
+    The ratio is bounded at every slot. Sign runs bound the number of
+    nonempty same-direction nominal runs intersecting the window; a run
+    starts with an arbitrary normalized Q23 remainder. Lead changes,
+    control publications and carry-in debt are charged separately.
+    """
+    assert type(window) is int and window>0
+    assert type(minimum_period) is int and minimum_period>0
+    assert type(ratio_units) is int and 0<=ratio_units<=ECMP_UNIT
+    assert type(sign_runs) is int and sign_runs>=1
+    n=ceildiv(window,minimum_period)
+    # sum ceil(n_i*r/U) <= ceil(n*r/U)+k-1, and each nominal
+    # slot can request at most one extra step. Zero ratio is exact.
+    extra=min(n,ceildiv(n*ratio_units,ECMP_UNIT)+min(n,sign_runs)-1) if ratio_units else 0
+    return n+extra
+
+def dense_fixed_sign_affine(minimum_period, ratio_units):
+    """All integer half-open windows: A(t) <= burst + ceil(rate*t).
+
+    N <= ceil(t/P), A <= ceil((1+r/U)*N). Since N < t/P+1,
+    rounding once more costs at most ceil(1+r/U) extra steps.
+    Not a production rate, and never apply to mixed-sign runs.
+    """
+    assert type(minimum_period) is int and minimum_period>0
+    assert type(ratio_units) is int and 0<=ratio_units<=ECMP_UNIT
+    factor=Fraction(ECMP_UNIT+ratio_units,ECMP_UNIT)
+    return ceildiv(factor.numerator,factor.denominator),factor/minimum_period
+
+def signed_tracking_contract(busy, maximum_lead, may_hold_singleton, initial_carry=0):
+    """Lift an eligible-busy bound to a conditional signed position bound.
+
+    Required for EVERY eligible busy epoch, not just a sampled window:
+    all-window absolute arrivals, alignment/control and competing-work
+    envelopes; stable calibration; non-inhibited owner; no uncharged
+    changes or lost compares. At an epoch start carry is zero, a held
+    mismatch singleton, or the independently bounded initial debt.
+    A sign reversal cancels older opposite demand. FIFO delivery of
+    surviving requests is an attribution convention, not a physical
+    per-request identity.
+
+    A held singleton breaks eligibility, not count conservation.
+    Its wall age (including a later release) is unbounded unless the
+    caller separately proves release or cancellation within a deadline.
+    A finite eligible-service bound must not be reported as that age.
+    """
+    assert type(maximum_lead) is int and 0<=maximum_lead<=16383
+    assert type(may_hold_singleton) is bool
+    assert type(initial_carry) is int and 0<=initial_carry<=32768
+    carry=max(initial_carry,int(may_hold_singleton))
+    assert busy["carryPendingUpperSteps"]>=carry
+    out=dict(conditional=True,releaseProof=False,
+             heldMismatchDebtUpperSteps=int(may_hold_singleton),
+             initialCarryUpperSteps=initial_carry,
+             maximumLeadSteps=maximum_lead,
+             absolutePendingUpperSteps=None,signedPendingLowerSteps=None,
+             signedPendingUpperSteps=None,baseResidualLowerSteps=None,
+             baseResidualUpperSteps=None,
+             continuouslyEligibleDeliveryUpperCycles=None,
+             newSurvivingRequestWallAgeUpperCycles=None,
+             heldSingletonWallAgeUpperCycles=None if may_hold_singleton else 0,
+             requiresAllEligibleEpochs=True,physicalToleranceSelected=False)
+    if not busy["conditionalSustainedRateFits"]:
+        return out
+    bound=max(carry,busy["conditionalEligibleBacklogUpperSteps"])
+    mu=Fraction(busy["serviceRateStepsPerCycle"])
+    # At publication a surviving request has at most bound requests
+    # including itself ahead of the next service. Subsequent requests
+    # cannot get ahead of it. Charge a fresh service latency plus B/mu.
+    service=busy["serviceLatencyUpperCycles"]+ceildiv(bound*mu.denominator,mu.numerator)
+    out.update(absolutePendingUpperSteps=bound,signedPendingLowerSteps=-bound,
+               signedPendingUpperSteps=bound,
+               baseResidualLowerSteps=-bound-maximum_lead,
+               baseResidualUpperSteps=bound,
+               continuouslyEligibleDeliveryUpperCycles=service,
+               newSurvivingRequestWallAgeUpperCycles=None if may_hold_singleton else service)
     return out
 
 def self_test():
@@ -290,7 +374,35 @@ def self_test():
                 lower=max(0,ceildiv(t-D*(aligns+1),P)-2)
                 assert arrivals-lower<=row["conditionalEligibleBacklogUpperSteps"]
         cases+=1
-    return cases
+    # Exact half-open count and affine rounding. Exercise both small
+    # fractions and the stress ratio; no 419430 production admission.
+    for period in (1,2,63,512,3200,16000):
+        for ratio in (0,1,419430,ECMP_UNIT-1,ECMP_UNIT):
+            burst,rate=dense_fixed_sign_affine(period,ratio)
+            for t in (1,period,period+1,2*period-1,2*period,16383,160000):
+                n=ceildiv(t,period)
+                bound=dense_arrival(t,period,ratio)
+                assert bound==n+ceildiv(n*ratio,ECMP_UNIT)
+                assert bound<=burst+ceildiv((rate*t).numerator,(rate*t).denominator)
+                assert dense_arrival(t,period,ratio,n)<=2*n
+                cases+=1
+    # Alternate signs across the carry boundary. Even 1 Q23 unit can
+    # cause an extra pulse on every slot (initial remainder U-1).
+    rem=ECMP_UNIT-1
+    for i in range(100):
+        sign=1 if i%2==0 else -1
+        extra,rem=divmod(rem+sign,ECMP_UNIT)
+        assert extra==sign
+    assert dense_arrival(100,1,1,100)==200
+    busy=affine_busy_contract(2,Fraction(1000,CLOCK),1,36,283,1,Fraction(0),latency=5804)
+    held=signed_tracking_contract(busy,100,True)
+    assert held["absolutePendingUpperSteps"]>=1
+    assert held["baseResidualLowerSteps"]==-held["absolutePendingUpperSteps"]-100
+    assert held["continuouslyEligibleDeliveryUpperCycles"]>0
+    assert held["newSurvivingRequestWallAgeUpperCycles"] is None
+    ordinary=signed_tracking_contract(busy,0,False)
+    assert ordinary["newSurvivingRequestWallAgeUpperCycles"]==ordinary["continuouslyEligibleDeliveryUpperCycles"]
+    return cases+2
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -315,7 +427,23 @@ def main():
                 minimumSlotCycles=3200,maxPulsesPerESlot=pulses)
             rows[name]=no_advance_chain([seg,seg],interval,own,lat,initial_direction=True,
                 initial_direction_wait_possible=False,publication_jitter=0)
+        plateau={}
+        for rate in (1000,5000):
+            period=CLOCK//rate
+            for ratio in (0,419430,ECMP_UNIT):
+                burst,slope=dense_fixed_sign_affine(period,ratio)
+                busy=affine_busy_contract(burst,slope,1,interval,own,1,Fraction(0),latency=lat)
+                key=f"{rate}-{ratio}"
+                plateau[key]=dict(minimumPeriodCycles=period,diagnosticRatioUnits=ratio,
+                    absoluteAdditionsUpperByWindow={str(w):dense_arrival(w,period,ratio)
+                        for w in (640,4096,16383,160000)},
+                    mixedDirectionUpperByWindow={str(w):dense_arrival(w,period,ratio,ceildiv(w,period))
+                        for w in (640,4096,16383,160000)},
+                    conditionalEligibleBusy=busy,
+                    conditionalSignedTracking=signed_tracking_contract(busy,rate*1310//65536,True),
+                    scope="Hypothetical fixed-sign plateau with constant lead, proved minimum publication gap required; not general workload or group selection")
         output["boards"][board]=dict(factoryStepsPerMM=steps,periodTicks=interval,
+            conditionalDensePlateau=plateau,
             syntheticNoAdvanceChains=rows,
             onePulseSameDirectionUpperCycles=burst_complete_upper(1,interval,own,lat,False),
             twoPulsesReversalUpperCycles=burst_complete_upper(2,interval,own,lat,True),
