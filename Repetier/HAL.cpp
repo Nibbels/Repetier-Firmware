@@ -19,6 +19,7 @@
 #include "PhysicalEClock.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
+#include "ExactEnergyRoot.h"
 
 // Non-release candidate. AVR CRT .init2 has initialized SP and r1.
 // Capture reset cause before disabling a watchdog inherited from reset.
@@ -319,6 +320,10 @@ bool HAL::watchdogEnabled() { return watchdogActive; }
 // Retain the single shared machine-code owner: the loop-bound audit checks
 // this exact body and all call sites, rather than recognizing arbitrary LTO copies.
 __attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
+    const uint32_t x=static_cast<uint32_t>(a);
+    if(x>=0x01000000UL && x<0x40000000UL)
+        return ExactEnergyRoot::fastEnergyRoot(x);
+    // Exact restoring fallback for the remaining nonnegative signed domain.
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
     // Fast and short 32 bits AVR sqrt routine, avr-gcc ABI compliant

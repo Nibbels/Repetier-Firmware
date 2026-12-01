@@ -113,7 +113,8 @@ def witnesses(dump, ins, labels, name, target):
     # byte supplies C; EOR/EOR preserve C, ROL inserts C into argument
     # bit0, which SBRS then tests. First set bit after 15 iterations.
     sqrt=labels['HAL::integerSqrt(long)']
-    candidates=[pc for pc in range(sqrt,sqrt+20,2) if ins.get(pc,(0,'',''))[1]=='ldi' and arg(pc)=='r19, 0xC0']
+    candidates=[pc for pc in ins if pc>=sqrt and name(pc).startswith('HAL::integerSqrt(')
+                and op(pc)=='ldi' and arg(pc)=='r19, 0xC0']
     assert len(candidates)==1
     p=candidates[0];initial=sequence(p,'ldi eor ldi sub')
     assert arg(initial[1])=='r18, r18' and arg(initial[2])=='r27, 0x40' and arg(initial[3])=='r26, r26'

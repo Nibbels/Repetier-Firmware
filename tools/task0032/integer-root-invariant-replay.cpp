@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <random>
+#include "../../Repetier/ExactEnergyRoot.h"
 static uint16_t floorPrefix(uint32_t n) {
  uint32_t a=n;uint16_t mask=0xc000,b=0x4000;bool carry=false;
  uint32_t q=0;
@@ -32,4 +33,16 @@ int main(){unsigned long cases=0;uint32_t cap=0x7fffffff;
  for(uint32_t r=0;r<=46340;r++){uint32_t sq=r*r;for(int k=-3;k<=3;k++){int64_t x=int64_t(sq)+k;if(x>=0&&x<=cap)check(x);}for(uint32_t x:{sq+r,sq+r+1})if(x<=cap)check(x);}
  check(cap);check(cap-1);std::mt19937 rng(320039);for(int i=0;i<1000000;i++)check(rng()&cap);
  printf("%lu cases, 15-round residual/partial-root invariant and exact final bit PASS\n",cases);
+ using namespace ExactEnergyRoot;
+ for(uint32_t i=0;i<193;++i) {
+    const uint64_t n=uint64_t(i+64)<<24, q=uint32_t(knot(uint8_t(i)))+32768;
+    assert(q*q>=n && (q-1)*(q-1)<n);
+    if(i)assert(knot(uint8_t(i))>knot(uint8_t(i-1)) &&
+                knot(uint8_t(i))-knot(uint8_t(i-1))<=(i==1?256:255));
+ }
+ for(uint32_t x=1UL<<24;x<(1UL<<30);++x){
+    const uint32_t q=fastEnergyRoot(x);
+    assert(q*q<=x && (q+1)*(q+1)>x);
+ }
+ puts("1056964608 actual-source fast energy root inputs PASS");
 }
