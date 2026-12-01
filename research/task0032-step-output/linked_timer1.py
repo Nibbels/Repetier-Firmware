@@ -30,7 +30,10 @@ def load_interpreter():
     # Preserve these 22-bit PC timings; tested by the synthetic CALL/RET fixture.
     # Capture instruction boundaries, including after final return. No elapsed
     # time injection here. Preserve original instruction semantics otherwise.
-    change("pc=self.pc\n            if pc==", "pc=self.pc\n            self.boundary(pc)\n            if pc==")
+    change("pc=self.pc\n            if pc==", "pc=self.pc\n            self.boundary(pc)\n            pc=self.pc\n            if pc==")
+    # The boundary hook may select a nested vector by changing self.pc.
+    # Existing observers never change it; the pinned base instruction
+    # interpreter and its cycle/stack semantics remain unchanged.
     # RCALL .+0 frame allocation is now handled by the pinned base
     # interpreter itself (7ca5f215). Do not apply a second logical-pop
     # transformation: it would discard the caller's genuine return.
