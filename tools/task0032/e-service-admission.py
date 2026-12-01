@@ -12,6 +12,7 @@ from fractions import Fraction
 import json
 from pathlib import Path
 import random
+from advance_arrival import chain_envelope_self_test
 
 CLOCK=16000000
 PRESCALE=64
@@ -582,7 +583,7 @@ def main():
     service=json.loads(args.advance_service_report.read_text())
     assert service["sha256"]==args.archive_sha256 and service["testedMerge"]==args.tested_merge
     output=dict(sha256=args.archive_sha256,testedMerge=args.tested_merge,
-        arithmeticCases=self_test(),boards={},releaseProof=False,
+        arithmeticCases=self_test(),compressedChainEnvelopeCases=chain_envelope_self_test(),boards={},releaseProof=False,
         scope="Conditional synthetic inputs, no production admission or selected tolerance")
     assert set(service["boards"])=={"RF1000","RF2000","RF2000v2","RF2000-X44"}
     for board,s in service["boards"].items():

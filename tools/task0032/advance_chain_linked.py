@@ -7,7 +7,7 @@ slots are prepared before starting. Never inject physical E deliveries.
 from bisect import bisect_left, bisect_right
 from collections import deque
 from functools import partial
-from advance_arrival import window_service_budget
+from advance_arrival import window_service_budget, NominalChainEnvelope
 from advance_service import ENTRY
 
 OUTPUT="Printer::extrusionOutput"
@@ -78,7 +78,7 @@ def signed_epoch_trace(publications, alignments):
 
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
                      ratio_publications, motion_classes, e_own, base_times,
-                     ratio_upper, lead_upper, response_waits, alignments):
+                     ratio_upper, lead_upper, response_waits, alignments, nominal_envelope):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -186,7 +186,12 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0,
                 cfgMotionUpperCycles=cfg_cycles,jointCfgChargeUpperCycles=cfg_cycles+n0*e_own)
             for k,v in values.items():maxima[k]=max(maxima[k],v)
+        envelope=nominal_envelope.base_upper(w,ratio_upper)
+        assert maxima["nominalFirstStores"]<=envelope["nominalFirstStoresUpper"]
+        assert maxima["baseAdditions"]<=envelope["absoluteBaseAdditionsUpper"]
+        assert maxima["absoluteNetBase"]<=envelope["absoluteNetBaseUpper"]
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         conditionalPreparedChainEnvelope=envelope,
                          observedClassCountMaxima=class_max,
                          minimumConditionalServiceSlack=slack,releaseProof=False))
     return rows
@@ -266,6 +271,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     c.read=read;c.write=write
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[]
+    minimum_periods=[None]*len(segments)
     net_base=net_e=0;max_pending=max_age=cancelled=0
     ecmp_remainder=initial_remainder
     signed_ratio_sum=initial_remainder
@@ -376,7 +382,9 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 expected=(slots[idx]*e+n-1)//n
                 due=expected-nominal[idx];assert due in (0,1)
                 nominal[idx]=expected
+                assert period>0
                 periods.append(period)
+                minimum_periods[idx]=period if minimum_periods[idx] is None else min(minimum_periods[idx],period)
                 if due:
                     assert advance or not before_pending
                     # Independent signed fixed-point conservation oracle.
@@ -480,6 +488,12 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     assert epoch["minimumAtomicBaseResidual"]<=min_base_residual
     assert epoch["maximumAtomicBaseResidual"]>=max_base_residual
     ratio_upper=max([initial_ratio_units]+[value for _,_,value in ratio_changes])
+    assert all(v is not None for v in minimum_periods)
+    # Minimum armed periods from this trace only. The arithmetic bound
+    # applies independently to the entire prepared chain provided those
+    # minima and anchor chronology are independently established.
+    nominal_envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p
+                                            in zip(segments,minimum_periods)])
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
                 initialEcmpRemainder=initial_remainder,finalEcmpRemainder=ecmp_remainder,
@@ -495,10 +509,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 scaleChanges=list(scale_changes),maximumObservedCompareResponseCycles=max_e_response,
                 maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
                 oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
-                signedEpochTrace=epoch,
+                signedEpochTrace=epoch,minimumObservedArmedPeriodBySegment=minimum_periods,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
                     ratio_publications,motion_classes,path_charge.e_own,base_times,
-                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments),
+                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
