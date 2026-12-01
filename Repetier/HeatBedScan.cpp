@@ -17,7 +17,7 @@
 
 #include "Repetier.h"
 #include "DiagnosticHistory.h"
-#include "BedMatrix.h"
+#include "BedMesh.h"
 #include "ScanProbe.h"
 #include "GCodeInput.h"
 
@@ -150,9 +150,9 @@ private:
         RecordMeshPoint,
         AdvanceRow,
         HomeAfterMesh,
-        ReportRawMatrix,
-        YieldBeforeMatrixPreparation,
-        PrepareMatrix,
+        ReportRawMesh,
+        YieldBeforeMeshPreparation,
+        PrepareMesh,
         CheckFinalPressure,
         MoveToThermalProbe,
         LiftForThermalProbe,
@@ -169,7 +169,7 @@ private:
         ApplyThermalOffset,
         HomeAfterThermalProbe,
         SwitchOffAfterScan,
-        SaveMatrix,
+        SaveMesh,
         Aborting,
     };
 
@@ -196,8 +196,8 @@ private:
     void recordMeshPoint();
     void advanceRow();
     void homeAfterMesh();
-    void reportRawMatrix();
-    void prepareMatrix();
+    void reportRawMesh();
+    void prepareMesh();
     void checkFinalPressure();
     void moveToThermalProbe();
     void liftForThermalProbe();
@@ -213,7 +213,7 @@ private:
     void applyThermalOffset();
     void homeAfterThermalProbe();
     void switchOffAfterScan();
-    void saveMatrix();
+    void saveMesh();
 
 
 
@@ -307,9 +307,9 @@ void HeatBedScan::tick() {
     case Phase::RecordMeshPoint: recordMeshPoint(); break;
     case Phase::AdvanceRow: advanceRow(); break;
     case Phase::HomeAfterMesh: homeAfterMesh(); break;
-    case Phase::ReportRawMatrix: reportRawMatrix(); break;
-    case Phase::YieldBeforeMatrixPreparation: phase_ = Phase::PrepareMatrix; break;
-    case Phase::PrepareMatrix: prepareMatrix(); break;
+    case Phase::ReportRawMesh: reportRawMesh(); break;
+    case Phase::YieldBeforeMeshPreparation: phase_ = Phase::PrepareMesh; break;
+    case Phase::PrepareMesh: prepareMesh(); break;
     case Phase::CheckFinalPressure: checkFinalPressure(); break;
     case Phase::MoveToThermalProbe: moveToThermalProbe(); break;
     case Phase::LiftForThermalProbe: liftForThermalProbe(); break;
@@ -326,7 +326,7 @@ void HeatBedScan::tick() {
     case Phase::ApplyThermalOffset: applyThermalOffset(); break;
     case Phase::HomeAfterThermalProbe: homeAfterThermalProbe(); break;
     case Phase::SwitchOffAfterScan: switchOffAfterScan(); break;
-    case Phase::SaveMatrix: saveMatrix(); break;
+    case Phase::SaveMesh: saveMesh(); break;
     }
 }
 
@@ -361,16 +361,16 @@ void HeatBedScan::abort() {
 
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
-    if (!BedMatrix::reloadActive())
-        BedMatrix::clearWorking();
+    if (!BedMesh::reloadActive())
+        BedMesh::clearWorking();
 
     finish();
 }
 
 void HeatBedScan::discard() {
-    // An admitted scan has replaced the RAM matrix once initialization ran.
+    // An admitted scan has replaced the RAM mesh once initialization ran.
     if (active() && phase_ != Phase::Initialize)
-        BedMatrix::clearWorking();
+        BedMesh::clearWorking();
     finish();
 }
 
@@ -386,9 +386,9 @@ void HeatBedScan::initialize() {
     Printer::idleStatus.cancel();
 
 
-    // Suspend compensation before replacing its working matrix.
+    // Suspend compensation before replacing its working mesh.
     Printer::disableCMPnow(false);
-    BedMatrix::clearWorking();
+    BedMesh::clearWorking();
 
 
     phase_ = Phase::PrepareProbeTemperature;
@@ -518,8 +518,8 @@ void HeatBedScan::initializeGrid() {
     xIndex_ = 2;
     yIndex_ = 2;
 
-    // store also the version of this heat bed compensation matrix
-    BedMatrix::beginScanGrid();
+    // store also the version of this heat bed compensation mesh
+    BedMesh::beginScanGrid();
 
     phase_ = Phase::StartColumn;
 }
@@ -538,8 +538,8 @@ void HeatBedScan::advanceColumn() {
     xSteps_ += Calibration::probeSettings().x.strideSteps;
     xIndex_++;
 
-    if (xIndex_ >= COMPENSATION_MATRIX_MAX_X) {
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+    if (xIndex_ >= COMPENSATION_MESH_MAX_X) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         return;
     }
 
@@ -562,10 +562,10 @@ void HeatBedScan::startColumn() {
         // remember also the exact x-position of this row/column
         const float mm = float(xSteps_) / Printer::stepsPerMm(X_AXIS) + 0.5f;
         if (!(mm >= 0.0f && mm < 32768.0f)) {
-            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
             return;
         }
-        BedMatrix::recordScanColumn(xIndex_, int16_t(mm));
+        BedMesh::recordScanColumn(xIndex_, int16_t(mm));
 
         phase_ = Phase::ArmPointRetries;
         lastCheckMs_ = HAL::timeInMilliseconds();
@@ -658,10 +658,10 @@ void HeatBedScan::recordMeshPoint() {
     // remember the z-position and the exact y-position of this row/column
     const float mm = float(ySteps_) / Printer::stepsPerMm(Y_AXIS) + 0.5f;
     if (!(mm >= 0.0f && mm < 32768.0f)) {
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+        Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         return;
     }
-    BedMatrix::recordScanPoint(xIndex_, yIndex_, int16_t(mm), (short)Calibration::scanProbe.measuredZ());
+    BedMesh::recordScanPoint(xIndex_, yIndex_, int16_t(mm), (short)Calibration::scanProbe.measuredZ());
 
     phase_ = Phase::AdvanceRow;
 }
@@ -683,8 +683,8 @@ void HeatBedScan::advanceRow() {
     ySteps_ += yStrideSteps_;
     yIndex_ += yIndexDirection_;
 
-    if (yIndex_ >= COMPENSATION_MATRIX_MAX_Y) {
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+    if (yIndex_ >= COMPENSATION_MESH_MAX_Y) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         return;
     }
 
@@ -708,21 +708,21 @@ void HeatBedScan::homeAfterMesh() {
         Extruder::setTemperatureForAllExtruders(0);
     }
 
-    phase_ = Phase::ReportRawMatrix;
+    phase_ = Phase::ReportRawMesh;
 }
 
-void HeatBedScan::reportRawMatrix() {
-    BedMatrix::updateExtents();
+void HeatBedScan::reportRawMesh() {
+    BedMesh::updateExtents();
 
-    phase_ = Phase::YieldBeforeMatrixPreparation;
+    phase_ = Phase::YieldBeforeMeshPreparation;
 }
 
-void HeatBedScan::prepareMatrix() {
+void HeatBedScan::prepareMesh() {
 
 
-    // prepare the heat bed compensation matrix for fast usage during the actual printing
-    if (BedMatrix::prepareWorking()) {
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+    // prepare the heat bed compensation mesh for fast usage during the actual printing
+    if (BedMesh::prepareWorking()) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         return;
     }
 
@@ -885,9 +885,9 @@ void HeatBedScan::measureThermalProbe() {
 }
 
 void HeatBedScan::applyThermalOffset() {
-    // adjust the current z-position to the compensation matrix in order to consider the different length of the extruder at higher temperatures
-    if (!BedMatrix::applyThermalOffset(Calibration::scanProbe.measuredZ())) {
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixOverflow);
+    // Align the mesh to the contact measured with the hot nozzle.
+    if (!BedMesh::applyThermalOffset(Calibration::scanProbe.measuredZ())) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
         return;
     }
     phase_ = Phase::HomeAfterThermalProbe;
@@ -913,15 +913,15 @@ void HeatBedScan::switchOffAfterScan() {
     Extruder::setHeatedBedTemperature(0);
     Extruder::setTemperatureForAllExtruders(0);
 
-    phase_ = Phase::SaveMatrix;
+    phase_ = Phase::SaveMesh;
 }
 
-void HeatBedScan::saveMatrix() {
+void HeatBedScan::saveMesh() {
     // save the determined values to the EEPROM
-    const bool saved = BedMatrix::saveScannedGrid();
+    const bool saved = BedMesh::saveScannedGrid();
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
     if (!saved) {
-        showError(ui_text_heat_bed_scan, PSTR("Matrix save failed"));
+        showError(ui_text_heat_bed_scan, ui_text_mesh_save_failed);
         finish();
         return;
     }

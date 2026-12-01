@@ -394,8 +394,8 @@ public:
     static inline uint8_t isZHomeSafe() // Experimentelle funktion, die nicht viel abdeckt, das ist ein test. ... TODO: merge with function isHomingAllowed
     {
         bool problematisch = false;
-        if (bedMatrixHighestZSteps() > 0)
-            problematisch = true; // Wenn matrix positiv, dann evtl. problem
+        if (bedMeshHighestZSteps() > 0)
+            problematisch = true; // Wenn mesh positiv, dann evtl. problem
         if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)
             problematisch = false; // Vorherige Probleme egal, wenn bett nach hinten gefahren
         if (heatBedScanRunning())

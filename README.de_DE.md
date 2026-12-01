@@ -22,7 +22,7 @@ Zielhardware ist der ATmega2560 im RF1000, RF2000 und RF2000v2 einschließlich d
 
 | Bereich | Änderungen und angestrebter Nutzen |
 |---|---|
-| Firmwarearchitektur | Historisch große Module in klar abgegrenzte Zuständigkeiten für Bewegung, Temperaturregelung, Einstellungen, G-Code-Eingang, Display, Bettmatrix, Sensoren und boardspezifische Hardware aufgeteilt. Weniger doppelte Zustände und besser überprüfbare Verantwortlichkeiten. |
+| Firmwarearchitektur | Historisch große Module in klar abgegrenzte Zuständigkeiten für Bewegung, Temperaturregelung, Einstellungen, G-Code-Eingang, Display, Bettgitter, Sensoren und boardspezifische Hardware aufgeteilt. Weniger doppelte Zustände und besser überprüfbare Verantwortlichkeiten. |
 | Heizungs- und Watchdog-Sicherheit | Zeitlich begrenzte Heizfreigaben, Überwachung des thermischen Programmfortschritts, terminale Fehlerzustände, begrenzte Abschaltreaktion sowie Watchdog- und Recovery-Verhalten. Fehlerursachen besser vom Normalbetrieb getrennt. |
 | Einstellungen und Persistenz | Neues zoniertes internes EEPROM-Format mit Integritätsprüfungen und Wertevalidierung. Host-Schreibzugriffe auf unterstützte typisierte Einstellfelder begrenzt. Altes Rohdatenformat entfernt, persistentes Fehler-/Ereignisprotokoll ergänzt. |
 | AVR-Ressourcen | Kompaktere Bewegungsdaten, geeignete unveränderliche Daten im Flash statt SRAM, weniger redundante Zustände und temporäre Objekte, Vermeidung unnötiger dynamischer Speicherallokation sowie optimierte Rechen- und Registerzugriffe. |
@@ -31,7 +31,7 @@ Zielhardware ist der ATmega2560 im RF1000, RF2000 und RF2000v2 einschließlich d
 | Funktionsbereinigung | SD-Druck, Fräsen, nicht mehr benötigte optionale Funktionen, Betriebszeit-/Verbrauchszähler und die alte M3029-Fernbedienung entfernt. USB-Druck, lokale Bedienung und unterstützte Boardausgänge bleiben erhalten. |
 | Build und Prüfung | Reproduzierbare AVR-Builds für vier Varianten, Recovery-Linkerbelegung, funktionale Host-Replays, Analyse des gelinkten Maschinencodes, Ressourcen-/Stack-Inventare und Fehler-Injektionstests. Veraltete Visual-Micro- und Doxygen-Integration entfernt. |
 
-Die besonderen Funktionen der Community-Mod bleiben wichtig: SenseOffset, DMS-basierte Z-/Flow-Kompensation, Bettmatrix und Z-Offset-Scan, ECMP, Advance, WobbleFix, adaptive Startline und die etablierten lokalen Bedienabläufe sollen erhalten bleiben. Physische Microsteps, Druckergeometrie und Matrixauflösung werden nicht für Performancegewinne reduziert.
+Die besonderen Funktionen der Community-Mod bleiben wichtig: SenseOffset, DMS-basierte Z-/Flow-Kompensation, Bettgitter und Z-Offset-Scan, ECMP, Advance, WobbleFix, adaptive Startline und die etablierten lokalen Bedienabläufe sollen erhalten bleiben. Physische Microsteps, Druckergeometrie und Gitterauflösung werden nicht für Performancegewinne reduziert.
 
 ### Ausgewählte nachgewiesene Ergebnisse
 

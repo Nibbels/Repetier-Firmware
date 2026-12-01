@@ -151,6 +151,25 @@ def terminal_reset_site(ins, pc, owner):
         return False
 
 
+def mesh_boot_progress_site(ins, pc, owner):
+    # LTO can inline the EEPROM-word loop into the slot reload method.
+    if not re.fullmatch(
+        r"\(anonymous namespace\)::WorkingBedMesh::"
+        r"(?:loadSector\(unsigned int, void \(\*\)\(\)\)|reload\(void \(\*\)\(\)\))"
+        r"(?: \[clone \.(?:lto_priv|constprop)\.\d+\])?", owner
+    ):
+        return False
+    guard = [ins.get(pc + offset, (0, "", "")) for offset in (-8, -6, -4, -2)]
+    if [(width, op) for width, op, _ in guard] != [(2, "cp"), (2, "cpc"), (2, "breq"), (2, "movw")]:
+        return False
+    args = [arg.split(";")[0].strip() for _, _, arg in guard]
+    pair = re.fullmatch(r"r30, r(\d+)", args[3])
+    if not pair:
+        return False
+    low = int(pair[1])
+    return args[:2] == [f"r{low}, r1", f"r{low+1}, r1"] and target(guard[2][2]) == pc + 2
+
+
 
 def inventory(z,board,canonical=False,trace=None):
     p=board+"/" if canonical else "host/experimental-avr/emergency/"+board+"/"
@@ -164,8 +183,7 @@ def inventory(z,board,canonical=False,trace=None):
         i=bisect.bisect_right(label_addrs,pc)-1
         assert i>=0,(board,hex(pc),"missing physical label")
         return labels[label_addrs[i]]
-    # Source inventory: loadCompensationMatrix's optional callback is the
-    # startup boot-eye lambda or null. emergencyStop's indirect call is reset.
+    # The bed-mesh loader's optional callback is the boot-eye lambda or null.
     boot=next(a for a,n in labels.items() if n.startswith("setupForPrinting()::{lambda()#1}::_FUN"))
     main=next(a for a,n in labels.items() if n=="main")
     # Re-evaluate the weak Arduino serialEventRun guard in each image.
@@ -259,7 +277,9 @@ def inventory(z,board,canonical=False,trace=None):
                     # Charge it before CRT resets SP; no returning edge.
                     peak=max(peak,d+3)
                     continue
-                if name(root).startswith("loadCompensationMatrix(") and op in ("icall","eicall"):
+                if op in ("icall", "eicall") and (
+                    name(root).startswith("loadCompensationMatrix(") or mesh_boot_progress_site(ins, pc, name(root))
+                ):
                     t=boot
                 else:errors.add((name(root),hex(pc),"indirect",op));continue
             elif op in ("call","rcall"):

@@ -43,7 +43,7 @@ int main() {
             for (unsigned n : row)
                 assert(n >= 42u*42u && n <= 43u*43u);
     }
-    // Every possible matrix maxIndex byte, both historical minimums,
+    // Every possible mesh maxIndex byte, both historical minimums,
     // and all source samples. Empty ranges retain the old first value.
     for (int first : {1, 2}) {
         for (int end = 0; end < 256; ++end) {
@@ -175,7 +175,7 @@ int main() {
     auto last = ScanPointSpread::fromMillis(UINT32_MAX);
     auto zero = ScanPointSpread::fromMillis(0);
     assert(last.x == zero.x && last.y == zero.y);
-    std::puts("Scan point spreading: 393216 clock samples, all 36 pairs, all matrix ranges PASS");
+    std::puts("Scan point spreading: 393216 clock samples, all 36 pairs, all mesh ranges PASS");
 }
 """
 

@@ -704,7 +704,7 @@ void Printer::enableSenseOffsetnow(void) {
 }
 
 void Printer::enableCMPnow(void) {
-    if (doHeatBedZCompensation || !areAxisHomed() || !bedMatrixAvailable() || isAnyScanRunning()) {
+    if (doHeatBedZCompensation || !areAxisHomed() || !bedMeshAvailable() || isAnyScanRunning()) {
         return;
     }
     doHeatBedZCompensation = 1;

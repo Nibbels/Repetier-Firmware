@@ -83,11 +83,11 @@ void dispatchMachine(GCode* com) {
     // Bed compensation, mesh and calibration.
     case 3000: return Calibration::disableBedCompensation();
     case 3001: return Calibration::enableBedCompensation();
-    case 3009: return Calibration::selectBedMatrix(com);
-    case 3013: return Calibration::reportBedMatrix(com);
+    case 3009: return Calibration::selectBedMesh(com);
+    case 3013: return Calibration::reportBedMesh(com);
     case 3900:
     case 3901: return Calibration::configureZOffsetScan(com);
-    case 3902: return Calibration::adjustBedMatrix(com);
+    case 3902: return Calibration::adjustBedMesh(com);
 
     // Strain gauge and pressure limits.
     case 3075: return setEmergencyPauseDigits(com);

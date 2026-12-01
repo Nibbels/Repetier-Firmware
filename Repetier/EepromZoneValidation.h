@@ -164,7 +164,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     }
     case Scan: {
         // Same grid capacity formulas as RF.h; a zero index is the existing
-        // unselected sentinel. Actual matrix extents must be checked later.
+        // unselected sentinel. Actual mesh extents must be checked later.
         const int xmax=(int(X_MAX_LENGTH_PRINT)-(NUM_EXTRUDER==2?0:20))/10+4;
         const int ymax=(int(Y_MAX_LENGTH)-35)/10+4;
         const uint8_t x=d.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_X), y=d.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_Y);

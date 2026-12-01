@@ -118,7 +118,7 @@ FSTRINGVALUE(Com::tZJerkColon, "Z-Jerk:")
 FSTRINGVALUE(Com::tEEPROMUpdated, "EEPROM updated")
 FSTRINGVALUE(Com::tLinearLColon, "linear L:")
 FSTRINGVALUE(Com::tscanHeatBed, "scanHeatBed(): ")
-FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto matrix leveling X:")
+FSTRINGVALUE(Com::tAutoMeshLeveling, "Auto mesh leveling X:")
 
 
 FSTRINGVALUE(Com::tTargetExtr, "TargetExtr")

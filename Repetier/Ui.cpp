@@ -946,7 +946,7 @@ void UIDisplay::rightAction() {
 
 void UIDisplay::backAction() {
     if (menuLevel == 0 && menuPos[0] == 1) {
-        // Wenn im Mod-Menü für Z-Offset/Matrix Sense-Offset/Limiter, dann anders!
+        // Wenn im Mod-Menü für Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
         // We are in the Mod menu
         // Verkleinern des Digit-Limits
         senseOffsetDownAction();

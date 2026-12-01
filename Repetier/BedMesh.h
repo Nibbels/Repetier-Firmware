@@ -1,11 +1,11 @@
-#ifndef BED_MATRIX_H
-#define BED_MATRIX_H
+#ifndef BED_MESH_H
+#define BED_MESH_H
 
 #include "CalibrationScan.h"
 
-namespace BedMatrix {
+namespace BedMesh {
 
-// A raw scan is not an available compensation matrix. Only completed,
+// A raw scan is not an available compensation mesh. Only completed,
 // validated preparation may publish the EEPROM format marker.
 constexpr int16_t scanGridMarker = -1;
 
@@ -36,6 +36,6 @@ struct ZOffsetResult {
 ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight);
 void finishZOffset();
 
-} // namespace BedMatrix
+} // namespace BedMesh
 
 #endif

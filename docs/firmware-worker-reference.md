@@ -18,7 +18,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Design essentials.** DMS measures strain-gauge force. Excess force may indicate inadequate nozzle clearance, a clog or material, temperature or speed differences. SenseOffset (`M3909`) adds bounded positive clearance on the first layer. Bed-profile compensation follows the scanned bed, then fades its XY variation across later layers with geometric E-material compensation (ECMP). `M3912` primes at nominal Z=0.35 mm and suspends layer learning and SenseOffset for the duration of the line. The learned `fadeStartSteps()` boundary controls both the start of profile fade and eligibility for SenseOffset.
 
-**Bed compensation.** `BedCompensation` calculates the bed-profile correction and ECMP ratio from executing nominal Z, planned layer bounds and a matrix reader. `recalculateZCompensation()` adds the effective offset and active Digit-Z, then publishes the Z target and ECMP ratio together under interrupt protection. [Calculation and test cases](../docs/first-layer-control/z-compensation-and-ecmp.md)
+**Bed compensation.** `BedCompensation` calculates the bed-profile correction and ECMP ratio from executing nominal Z, planned layer bounds and a mesh reader. `recalculateZCompensation()` adds the effective offset and active Digit-Z, then publishes the Z target and ECMP ratio together under interrupt protection. [Calculation and test cases](../docs/first-layer-control/z-compensation-and-ecmp.md)
 
 **Digit compensation.** `Printer::digitCompensation` owns the DMS filter, the Digit-Z switch, the Digit Flow profile and its live factors. Keep sampling and regulation in the foreground. Timer1 reads the atomically published `intervalScale()` for queued XY moves. M220 and M221 still control the user speed and flow overrides. Run `python3 tests/pause-sense-offset.py` for the DMS sample and M3912 replays. [DMS controls](../docs/development-roadmap.md#job-boundaries-and-dms)
 
@@ -60,7 +60,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Scan parameters.** `ScanSettings.cpp` owns the active probe and grid settings. The panel reads the scan stride and changes the starting lift through the scan interface. [Scan settings](../Repetier/ScanSettings.h)
 
-**Bed matrix.** `BedMatrix.cpp` owns the working mesh, extents, active sector and pending save. Use the matrix queries from the planner and panel. Mutations go through the slot, reload and save operations. Run `python3 tests/bed-matrix.py` for persistence and grid boundary replays. [Matrix storage](../docs/z-offset/scans-and-persistence.md)
+**Bed mesh.** `BedMesh.cpp` owns the working mesh, extents, active sector and pending save. Use the mesh queries from the planner and panel. Mutations go through the slot, reload and save operations. Run `python3 tests/bed-mesh.py` for persistence and grid boundary replays. [Mesh storage](../docs/z-offset/scans-and-persistence.md)
 
 ## Panel, print accounting and serial input
 

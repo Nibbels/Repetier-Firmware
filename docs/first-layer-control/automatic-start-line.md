@@ -43,7 +43,7 @@ Outside `M3912`, Digit Flow uses `currentZ > g_min` and SenseOffset uses `curren
 ## Distinctions to preserve
 - Priming line: **pressure → reduce speed / reduce E**.
 - True first model layer: **pressure above limit → bounded increase of clearance via SenseOffset**.
-- Heat-bed matrix applies in both cases; adaptive first-layer height must refer to the **model**, not the priming line.
+- Heat-bed mesh applies in both cases; adaptive first-layer height must refer to the **model**, not the priming line.
 - Normal emergency pause/stop thresholds are additional independent protections.
 
 ## Manual start lines

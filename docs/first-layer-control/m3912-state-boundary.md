@@ -36,13 +36,13 @@ The current candidate resets the fade start to calibrated 1 mm both entering and
 | Planned layer tracking and fade start in `Printer::layers` | Reset all three markers and provisional 1 mm start; exclude prime movement from learning | Reset tracking and provisional start |
 | `Printer::startLine.active()` | Set before first prime move | Clear after queue/Z wait (including unsuccessful wait) |
 | User `feedrateMultiply`, flow multiplier, `Printer::feedrate` | **Never modified** | Unchanged |
-| Manual offset, existing SenseOffset, matrix, XY/Z position | **Preserve** | Unchanged by layer reset logic |
+| Manual offset, existing SenseOffset, mesh, XY/Z position | **Preserve** | Unchanged by layer reset logic |
 
 **Logical E example:** if the slicer has already reached absolute **E10**, the internal prime can physically push many additional millimetres of filament using its own temporary E0-based coordinates. Afterwards the firmware **restores logical E10**; the next slicer `E11` requests only 1 mm. With conventional entry E0, restoring E0 behaves like the original start code. On cancellation the stop handler's intentional E0 reset is preserved; play-key skip is treated as successful cleanup without extra Y travel.
 
 ## Bed compensation and Digit-Z
 
-With the provisional 1 mm start the normal 0.35 mm prime follows the valid scanned matrix fully: geometric fade ECMP is zero at that height. Instantaneous Digit-Z correction can still apply. The M3912 phase independently enables Digit Flow and suspends new SenseOffset increments.
+With the provisional 1 mm start the normal 0.35 mm prime follows the valid scanned mesh fully: geometric fade ECMP is zero at that height. Instantaneous Digit-Z correction can still apply. The M3912 phase independently enables Digit Flow and suspends new SenseOffset increments.
 
 M3912 and Digit Flow are shared by all four candidate variants.
 

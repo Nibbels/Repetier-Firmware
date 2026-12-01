@@ -6,14 +6,14 @@
 #include <cstring>
 #include <vector>
 #include "CalibrationScan.h"
-#include "BedMatrix.h"
+#include "BedMesh.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
 namespace {
 using millis_t = uint32_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
-enum { EEPROM_FORMAT = 42, COMPENSATION_MATRIX_MAX_X = 8, COMPENSATION_MATRIX_MAX_Y = 8 };
+enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 8, COMPENSATION_MESH_MAX_Y = 8 };
 enum { EEPROM_SECTOR_SIZE = 1536 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
@@ -30,6 +30,7 @@ constexpr millis_t preciseBedScanWarmupSeconds = 600, preciseBedScanCalibrationS
 constexpr char UI_TEXT_HEATING[] = "Heating...", UI_TEXT_HEAT_BED_SCAN[] = "Scan",
                UI_TEXT_HEAT_BED_SCAN_DONE[] = "Done", UI_TEXT_OK[] = "OK";
 constexpr char ui_text_heat_bed_scan[] = "Scan", ui_text_operation_denied[] = "Busy", ui_text_saving_success[] = "Saved";
+constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
 
 unsigned warmupMessages = 0;
 void checkHeatingStatus(const char* text) {
@@ -52,8 +53,6 @@ void checkHeatingStatus(const char* text) {
     assert(std::strcmp(text, reference) == 0);
 }
 
-char g_nActiveHeatBed = 2;
-bool g_ZMatrixChangedInRam = false;
 ScanSettings scanSettings = [] {
     ScanSettings settings(1.0f);
     settings.fastApproachSteps = -4;
@@ -79,11 +78,9 @@ ScanSettings scanSettings = [] {
     settings.y.maxPositionSteps = 300;
     return settings;
 }();
-short g_ZCompensationMatrix[COMPENSATION_MATRIX_MAX_X][COMPENSATION_MATRIX_MAX_Y];
-uint8_t g_uZMatrixMax[2] = {};
 
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
-bool matrixPrepared = false, matrixSaved = false, saveFailed = false, thermalOverflow = false;
+bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflow = false;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
          disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
 ScanAbort aborted = ScanAbort::None;
@@ -178,33 +175,6 @@ namespace RMath { using std::min; using std::max; }
 void showError(const void*, const void*) { ++errors; }
 void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
 void showInformation(const void*, const void*, const void*) { ++completed; }
-void initCompensationMatrix() {
-    std::memset(g_ZCompensationMatrix, 0, sizeof(g_ZCompensationMatrix));
-    g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 0;
-    g_ZMatrixChangedInRam = false;
-}
-void outputCompensationMatrix(char) {}
-char prepareCompensationMatrix() {
-    assert(g_ZCompensationMatrix[0][0] == BedMatrix::scanGridMarker);
-    matrixPrepared = !invalidGrid;
-    if (matrixPrepared) g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
-    return invalidGrid ? -1 : 0;
-}
-void determineCompensationOffsetZ() {}
-bool adjustCompensationMatrix(long steps) { assert(steps == -123); ++thermalOffsets; return !thermalOverflow; }
-int loadCompensationMatrix(unsigned int address) {
-    assert(address == static_cast<unsigned int>(EEPROM_SECTOR_SIZE * g_nActiveHeatBed));
-    ++loaded;
-    return 0;
-}
-bool saveWorkingMatrix(unsigned int address) {
-    assert(matrixPrepared && address == static_cast<unsigned int>(EEPROM_SECTOR_SIZE * g_nActiveHeatBed));
-    if (saveFailed)
-        return false;
-    matrixSaved = true;
-    g_ZMatrixChangedInRam = false;
-    return true;
-}
 int testHeatBedTemperature() { return 0; }
 int testExtruderTemperature() { return 0; }
 bool moveZ(long distance) {
@@ -237,7 +207,47 @@ int16_t probeDigits() {
 
 namespace EEPROM { bool settingsReady(){return true;} }
 #include "scan-pressure-firmware.inc"
-#include "bed-matrix-scan-firmware.inc"
+#include "BedMeshState.h"
+
+namespace {
+WorkingBedMesh workingMesh{};
+void discardMeshOffsetTransfer() {}
+}
+
+char WorkingBedMesh::prepareGrid() {
+    assert(format() == BedMesh::scanGridMarker);
+    meshPrepared = !invalidGrid;
+    if (meshPrepared)
+        cells_[0][0] = EEPROM_FORMAT;
+    return invalidGrid ? -1 : 0;
+}
+void WorkingBedMesh::updateExtents() {}
+void WorkingBedMesh::report(char) const {}
+bool WorkingBedMesh::alignThermalDepth(long target) {
+    assert(meshPrepared && target == -123);
+    ++thermalOffsets;
+    return !thermalOverflow;
+}
+char WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
+    assert(address == EEPROM_SECTOR_SIZE * 2);
+    ++loaded;
+    return 0;
+}
+bool WorkingBedMesh::saveSector(unsigned int address) {
+    assert(meshPrepared && address == EEPROM_SECTOR_SIZE * 2);
+    if (saveFailed)
+        return false;
+    meshSaved = true;
+    dirty_ = 0;
+    return true;
+}
+bool WorkingBedMesh::selectSlot(char slot) {
+    assert(slot == 2);
+    activeSlotIndex_ = slot - 1;
+    return true;
+}
+
+#include "bed-mesh-scan-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
@@ -250,6 +260,7 @@ void recordScan(ScanAbort,ScanKind){}
 #include "heat-bed-scan-firmware.inc"
 
 int main(int argc, char** argv) {
+    assert(workingMesh.selectSlot(2));
     assert(argc == 2);
     if (!std::strcmp(argv[1], "countdown")) {
         for (unsigned seconds = 0; seconds <= 999; ++seconds)
@@ -308,7 +319,7 @@ int main(int argc, char** argv) {
         if(targetChanged){assert(bedTarget==60);bedTarget=0;heatBedScan.tick();}
         assert(Calibration::scanSession.aborting()&&!negativeMoves);
         heatBedScan.tick();
-        assert(!heatBedScan.active()&&!negativeMoves&&!matrixSaved&&!bedTarget);
+        assert(!heatBedScan.active()&&!negativeMoves&&!meshSaved&&!bedTarget);
         assert(aborted==(targetRejected?ScanAbort::HeaterTargetRejected:ScanAbort::HeaterTargetChanged));
         return 0;
     }
@@ -347,36 +358,36 @@ int main(int argc, char** argv) {
         if (cancel && ticks == 3)
             heatBedScan.startOrCancel(HeatBedScanMode::Abs);
         if (stop && negativeMoves) {
-            assert(g_ZCompensationMatrix[0][0] == BedMatrix::scanGridMarker);
+            assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker);
             heatBedScan.discard();
         }
         HAL::now += 200000;
     }
     if (injectDisconnection || injectOverload) {
         assert(aborted == (injectOverload ? ScanAbort::DmsOverload : ScanAbort::DmsUnavailable) && negativeMoves == 1);
-        assert(homedZ == 1 && disabled == 1 && loaded == 1 && !matrixSaved);
+        assert(homedZ == 1 && disabled == 1 && loaded == 1 && !meshSaved);
     } else if (invalidGrid) {
-        assert(aborted == ScanAbort::MatrixDimensions && loaded == 1 && disabled == 1);
-        assert(!matrixPrepared && !matrixSaved && !completed);
+        assert(aborted == ScanAbort::MeshDimensions && loaded == 1 && disabled == 1);
+        assert(!meshPrepared && !meshSaved && !completed);
     } else if (thermalOverflow) {
-        assert(aborted == ScanAbort::MatrixOverflow && thermalOffsets == 1);
-        assert(matrixPrepared && !matrixSaved && !completed && loaded == 1 && disabled == 1);
+        assert(aborted == ScanAbort::MeshOverflow && thermalOffsets == 1);
+        assert(meshPrepared && !meshSaved && !completed && loaded == 1 && disabled == 1);
         assert(bedTarget == 0 && !nozzleTargets.empty() && nozzleTargets.back() == 0);
     } else if (saveFailed) {
         assert(aborted == ScanAbort::None && errors == 1 && disabled == 1);
-        assert(matrixPrepared && !matrixSaved && !completed && !loaded && g_ZMatrixChangedInRam);
+        assert(meshPrepared && !meshSaved && !completed && !loaded && workingMesh.hasUnsavedChanges());
     } else if (stop) {
-        assert(aborted == ScanAbort::None && !g_ZCompensationMatrix[0][0] && !matrixSaved);
+        assert(aborted == ScanAbort::None && !workingMesh.entry(0, 0) && !meshSaved);
     } else if (cancel) {
         assert(aborted == ScanAbort::Canceled && loaded == 1 && disabled == 1);
-        assert(!matrixSaved && !completed && ticks == 4 && keepAlives == 3);
+        assert(!meshSaved && !completed && ticks == 4 && keepAlives == 3);
     } else {
-        assert(aborted == ScanAbort::None && !errors && !loaded && matrixSaved && completed == 1 && disabled == 1);
-        assert(g_uZMatrixMax[X_AXIS] == 4 && g_uZMatrixMax[Y_AXIS] == 4);
+        assert(aborted == ScanAbort::None && !errors && !loaded && meshSaved && completed == 1 && disabled == 1);
+        assert(workingMesh.maxIndex(X_AXIS) == 4 && workingMesh.maxIndex(Y_AXIS) == 4);
         for (int x = 2; x <= 4; ++x) {
-            assert(g_ZCompensationMatrix[x][0] == x - 1);
+            assert(workingMesh.entry(x, 0) == x - 1);
             for (int y = 2; y <= 4; ++y)
-                assert(g_ZCompensationMatrix[x][y] == -123);
+                assert(workingMesh.entry(x, y) == -123);
         }
         assert(keepAlives == ticks && bedTarget == 0 && negativeMoves > 9);
         if (mode != HeatBedScanMode::Standard) {

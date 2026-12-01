@@ -12,7 +12,7 @@ def extract(file,start,end):
 
 motion=extract("GCodeMotion.cpp","void dwellMilliseconds(","void homeAxes(")
 bed=extract("HeatBedScan.cpp","void HeatBedScan::abort()","void HeatBedScan::discard()")
-offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort(bool reloadMatrix) {","} // namespace")
+offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort(bool reloadMesh) {","} // namespace")
 prelude=r"""
 #include <cassert>
 #include <cstdint>
@@ -86,7 +86,7 @@ bool moveZ(int steps){
     return !locked&&!retreatFails;
 }
 }
-namespace BedMatrix{
+namespace BedMesh{
 bool reloadActive(){assert(!locked);++reloads;return true;}
 void clearWorking(){assert(!locked);}
 }

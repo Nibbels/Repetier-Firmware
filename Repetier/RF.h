@@ -39,7 +39,7 @@
 #define UI_ACTION_RF_HEAT_BED_DOWN 515
 #define UI_ACTION_RF_EXTRUDER_OUTPUT 516
 #define UI_ACTION_RF_EXTRUDER_RETRACT 517
-#define UI_ACTION_RF_SET_Z_MATRIX_HEAT_BED 518
+#define UI_ACTION_RF_SET_Z_MESH_HEAT_BED 518
 #define UI_ACTION_RF_SET_SCAN_DELTA_X 520
 #define UI_ACTION_RF_SET_SCAN_DELTA_Y 521
 #define UI_ACTION_RF_SCAN_START_HEIGHT 530
@@ -94,17 +94,17 @@
   - M3008 S5000 ; sets the max z-compensation scope to 5000 [um] (= 5.0 [mm])
   - M3008 Z5 ; sets the max z-compensation scope to 5.0 [mm]
 
-- M3009 [S] - get/choose the active heat bed z-compensation matrix
+- M3009 [S] - get/choose the active heat bed z-compensation mesh
   - Examples:
-  - M3009 ; outputs a log entry which informs about the currently active heat bed z matrix
-  - M3009 S3 ; loads the heat bed z matrix no. 3 and applies it as currenlty active heat bed z matrix
+  - M3009 ; outputs a log entry which informs about the currently active heat bed z mesh
+  - M3009 S3 ; loads the heat bed z mesh no. 3 and applies it as currenlty active heat bed z mesh
 
-- M3013 [S] [P] - output the current heat bed z-compensation matrix
+- M3013 [S] [P] - output the current heat bed z-compensation mesh
   - Examples:
-  - M3013 ; outputs the currently active heat bed z matrix, the unit of the output z offset is [steps]
-  - M3013 P1 ; outputs the currently active heat bed z matrix, the unit of the output z offset is [mm]
-  - M3013 S3 ; outputs the heat bed z matrix no. 3, the unit of the output z offset is [steps]
-  - M3013 S3 P1 ; outputs the heat bed z matrix no. 3, the unit of the output z offset is [mm]
+  - M3013 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [steps]
+  - M3013 P1 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [mm]
+  - M3013 S3 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [steps]
+  - M3013 S3 P1 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [mm]
 
 // ##########################################################################################
 // ##   the following M codes are for the general configuration
@@ -252,7 +252,8 @@ extern const char ui_text_saving_needless[] PROGMEM;
 extern const char ui_text_operation_denied[] PROGMEM;
 extern const char ui_text_emergency_pause[] PROGMEM;
 extern const char ui_text_emergency_stop[] PROGMEM;
-extern const char ui_text_invalid_matrix[] PROGMEM;
+extern const char ui_text_invalid_mesh[] PROGMEM;
+extern const char ui_text_mesh_save_failed[] PROGMEM;
 extern const char ui_text_min_reached[] PROGMEM;
 extern const char ui_text_max_reached[] PROGMEM;
 extern const char ui_text_temperature_wrong[] PROGMEM;
@@ -269,16 +270,16 @@ constexpr int heatBedScanYStartMm = 30;
 constexpr int heatBedScanYEndMm = 5;
 constexpr int heatBedScanMinStepMm = 10;
 constexpr float defaultHeatBedScanLiftMm = 1.0f;
-constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based matrix index, for both X and Y.
+constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based mesh index, for both X and Y.
 constexpr int heatBedScanPlaBedC = 60;
 constexpr int heatBedScanPlaNozzleC = 210;
 
 constexpr int32_t maxManualZOffsetMicrometers = 10000;
 
 // determine the maximal needed size for the heat bed compensation
-#define COMPENSATION_MATRIX_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanMinStepMm + 4)
-#define COMPENSATION_MATRIX_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanMinStepMm + 4)
-#define COMPENSATION_MATRIX_SIZE long(COMPENSATION_MATRIX_MAX_X * COMPENSATION_MATRIX_MAX_Y * 2 + EEPROM_OFFSET_MATRIX_START) // [bytes]
+#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanMinStepMm + 4)
+#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanMinStepMm + 4)
+#define COMPENSATION_MESH_SIZE long(COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y * 2 + EEPROM_OFFSET_MESH_START) // [bytes]
 
 
 float scanStartLiftMm();
@@ -292,24 +293,24 @@ extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();
 extern void handleScanWorkTasks(bool tickDue);
-extern void startZOScan(bool automatrixleveling = false);
+extern void startZOScan(bool automeshleveling = false);
 ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 
 // Menüumschalter für Z-Step-Höhe
 extern void configureMANUAL_STEPS_Z(int8_t increment);
 
-extern long getZMatrixDepth_CurrentXY(void);
+extern long getZMeshDepth_CurrentXY(void);
 
 extern bool switchActiveHeatBed(char newActiveHeatBed);
-uint8_t activeBedMatrixSlot();
-bool bedMatrixAvailable();
-bool bedMatrixHasUnsavedChanges();
-long bedMatrixHighestZSteps();
-short bedMatrixLowestZSteps();
-long bedMatrixFadeEndSteps();
-void invalidateBedMatrixForReload();
-bool saveActiveBedMatrix();
+uint8_t activeBedMeshSlot();
+bool bedMeshAvailable();
+bool bedMeshHasUnsavedChanges();
+long bedMeshHighestZSteps();
+short bedMeshLowestZSteps();
+long bedMeshFadeEndSteps();
+void invalidateBedMeshForReload();
+bool saveActiveBedMesh();
 
 extern short readAveragePressure(short* pnAveragePressure);
 

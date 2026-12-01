@@ -10,7 +10,7 @@ struct Geometry {
     int32_t fadeEndSteps;
     int32_t previousLayerSteps;
     int32_t currentLayerSteps;
-    int32_t matrixTopSteps;
+    int32_t meshTopSteps;
 };
 
 struct Result {
@@ -45,37 +45,37 @@ inline float crossingRatio(int32_t rise, uint32_t fadeSpan,
         : 0.0f;
 }
 
-// The matrix reader supplies the local bed height only when the active region needs it.
-template <typename MatrixReader>
-Result calculate(const Geometry& geometry, MatrixReader readMatrixDepth) {
+// The mesh reader supplies the local bed height only when the active region needs it.
+template <typename MeshReader>
+Result calculate(const Geometry& geometry, MeshReader readMeshDepth) {
     constexpr int32_t zeroZClearanceSteps = 13;
     const int32_t z = geometry.nominalZSteps;
     if (z < 0)
-        return {geometry.matrixTopSteps + zeroZClearanceSteps, 0.0f};
+        return {geometry.meshTopSteps + zeroZClearanceSteps, 0.0f};
 
     if (z >= geometry.fadeEndSteps) {
         float extraExtrusion = 0.0f;
         if (geometry.previousLayerSteps < geometry.fadeEndSteps && geometry.fadeEndSteps <= geometry.currentLayerSteps) {
-            const int32_t rise = geometry.matrixTopSteps - readMatrixDepth();
+            const int32_t rise = geometry.meshTopSteps - readMeshDepth();
             const uint32_t overlap = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.previousLayerSteps);
             const uint32_t layerSpan = uint32_t(geometry.currentLayerSteps) - uint32_t(geometry.previousLayerSteps);
             const uint32_t fadeSpan = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.fadeStartSteps);
             extraExtrusion = crossingRatio(rise, fadeSpan, overlap, layerSpan);
         }
-        return {geometry.matrixTopSteps, extraExtrusion};
+        return {geometry.meshTopSteps, extraExtrusion};
     }
 
-    const int32_t bedDepth = readMatrixDepth();
+    const int32_t bedDepth = readMeshDepth();
     if (z <= geometry.fadeStartSteps)
         return {bedDepth + (z == 0 ? zeroZClearanceSteps : 0), 0.0f};
 
     const uint32_t fadeSpan = uint32_t(geometry.fadeEndSteps) - uint32_t(geometry.fadeStartSteps);
-    const int32_t localDelta = bedDepth - geometry.matrixTopSteps;
+    const int32_t localDelta = bedDepth - geometry.meshTopSteps;
     const uint32_t remainingFade = uint32_t(geometry.fadeEndSteps) - uint32_t(z);
-    const int32_t correction = geometry.matrixTopSteps + scaledDelta(localDelta, remainingFade, fadeSpan);
+    const int32_t correction = geometry.meshTopSteps + scaledDelta(localDelta, remainingFade, fadeSpan);
 
     // At the first crossing only the part of the layer inside the fade stretches.
-    const int32_t rise = geometry.matrixTopSteps - bedDepth;
+    const int32_t rise = geometry.meshTopSteps - bedDepth;
     if (geometry.previousLayerSteps < geometry.fadeStartSteps && geometry.fadeStartSteps < geometry.currentLayerSteps)
         return {correction, crossingRatio(rise, fadeSpan,
             uint32_t(geometry.currentLayerSteps) - uint32_t(geometry.fadeStartSteps),

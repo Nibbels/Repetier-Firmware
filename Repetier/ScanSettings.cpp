@@ -64,7 +64,7 @@ void restoreDefaultScanParameters(void) {
 
     /* Maximum number of steps to scan after the Z-min switch has been reached. If the probe cannot find the surface
        within this travel, it retries before aborting.
-       Note that the head bed scan matrix consists of 16 bit signed values, thus more then 32767 steps will lead to an overflow! */
+       Note that the head bed scan mesh consists of 16 bit signed values, thus more then 32767 steps will lead to an overflow! */
     scanSettings.maxTravelSteps = short(Z_ENDSTOP_DRIVE_OVER * Printer::stepsPerMm(Z_AXIS));
 
     scanSettings.fastStepDelayMs = heatBedScanFastStepDelayMs;

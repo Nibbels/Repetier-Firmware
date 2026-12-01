@@ -17,7 +17,7 @@ def main():
     rf = (firmware / "RF.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
-    matrix = (firmware / "BedMatrix.cpp").read_text(encoding="utf-8")
+    mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     panel_motion = (firmware / "PanelMotion.cpp").read_text(encoding="utf-8")
     rf_header = (firmware / "RF.h").read_text(encoding="utf-8")
     ui = (firmware / "Ui.cpp").read_text(encoding="utf-8")
@@ -76,7 +76,7 @@ def main():
         section(probe, "constexpr int16_t scanOverloadDigits =", "\n"),
         section(probe, "static PressureMeasurement::Settings pressureMeasurementSettings() {", "PressureResult ScanPressure::average"),
         probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
-        section(matrix, "long getZMatrixDepth_CurrentXY(", "static void initCompensationMatrix(void) {"),
+        section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
         pressure[pressure.index("static void serviceSenseOffset("):],
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",

@@ -22,7 +22,7 @@ The target hardware is the ATmega2560 in the RF1000, RF2000 and RF2000v2, includ
 
 | Area | Changes and intended benefit |
 |---|---|
-| Firmware architecture | Split historically large modules into focused responsibilities for motion, temperature control, settings, G-code input, display, bed matrix, sensors and board-specific hardware. Reduce duplicated state and make ownership easier to audit. |
+| Firmware architecture | Split historically large modules into focused responsibilities for motion, temperature control, settings, G-code input, display, bed mesh, sensors and board-specific hardware. Reduce duplicated state and make ownership easier to audit. |
 | Heater and watchdog safety | Time-limited heater authorization, thermal-progress supervision, terminal fault handling, bounded output shutdown and watchdog/recovery handling. Better separation of fault causes and normal operation. |
 | Settings and persistence | New zoned internal EEPROM format with integrity checks and validation; restrict host settings writes to supported typed fields. Remove the obsolete raw settings layout. Add persistent fault/event logging. |
 | AVR resource use | Compact motion data, move suitable immutable data to Flash, reduce redundant SRAM state and temporary objects, eliminate unnecessary dynamic allocation, and optimize selected arithmetic and register operations. |
@@ -31,7 +31,7 @@ The target hardware is the ATmega2560 in the RF1000, RF2000 and RF2000v2, includ
 | Feature cleanup | Remove SD printing, milling, obsolete optional features, lifetime usage counters and the legacy M3029 remote-panel interface. Keep USB printing, local panel operation and supported board outputs. |
 | Build and verification | Reproducible four-variant AVR builds, recovery-link layout, functional host replays, linked instruction analysis, resource/stack inventories and fault-injection tests. Retire obsolete Visual Micro and Doxygen integration. |
 
-The printer-specific capabilities remain important: SenseOffset, DMS-based Z/flow compensation, bed matrix and Z-offset scanning, ECMP, Advance, WobbleFix, adaptive start-line functionality and the existing local-panel workflows are intended to be preserved. The configured physical microsteps, printer geometry and matrix resolution are not reduced to obtain performance gains.
+The printer-specific capabilities remain important: SenseOffset, DMS-based Z/flow compensation, bed mesh and Z-offset scanning, ECMP, Advance, WobbleFix, adaptive start-line functionality and the existing local-panel workflows are intended to be preserved. The configured physical microsteps, printer geometry and mesh resolution are not reduced to obtain performance gains.
 
 ### Selected measured results
 

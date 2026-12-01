@@ -25,7 +25,7 @@
 /** \brief Defines the I2C address for the strain gauge */
 #define I2C_ADDRESS_STRAIN_GAUGE            0x49
 
-/** \brief Defines the I2C address for the external EEPROM which stores the z-compensation matrix */
+/** \brief Defines the I2C address for the external EEPROM which stores the z-compensation mesh */
 #define I2C_ADDRESS_EXTERNAL_EEPROM         0x50
 
 /** \brief Defines the I2C address for the external EEPROM which stores type information */
@@ -452,7 +452,7 @@
 #define RESERVE_DIGITAL_PIN_PE4 2
 // RF2000 X34.2 "EXT_IRQ"/INT3
 #define RESERVE_DIGITAL_PIN_PD3 18
-/* X34.3=SCL und X34.4=SDA ist I²C siehe TwiTransfer.cpp. (X34.1=5V und X34.5/X34.6=VSS) An diesem Bus sind auch die DMS und EEPROMs für Geräteidentifikation (EEPROM 2) und das EEPROM für die Z-Matrix (EEPROM 1) angeschlossen. */
+/* X34.3=SCL und X34.4=SDA ist I²C siehe TwiTransfer.cpp. (X34.1=5V und X34.5/X34.6=VSS) An diesem Bus sind auch die DMS und EEPROMs für Geräteidentifikation (EEPROM 2) und das EEPROM für die Z mesh (EEPROM 1) angeschlossen. */
 #endif // RF2000 / RF2000v2
 
 #ifndef FAN_BOARD_PIN

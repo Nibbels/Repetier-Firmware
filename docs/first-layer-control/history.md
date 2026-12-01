@@ -21,12 +21,12 @@ The relevant original decisions were documented over years. Read these before re
 | Compile-time DMS features, time/offset constants | [Configuration.h](../../Repetier/Configuration.h#L86-L100) |
 | Common nominal boundaries / special prime height | [PrintLayers](../../Repetier/PrintLayers.h) · [StartLine](../../Repetier/StartLine.cpp) |
 | Planner first-layer detector, auto bounds | [motion.cpp](../../Repetier/Motion.cpp#L190-L210) · [PrintLayers](../../Repetier/PrintLayers.h) |
-| Matrix Z interpolation, fade-out, ECMP | [BedMatrix.cpp](../../Repetier/BedMatrix.cpp) · [BedCompensation.h](../../Repetier/BedCompensation.h) |
+| Mesh Z interpolation, fade-out, ECMP | [BedMesh.cpp](../../Repetier/BedMesh.cpp) · [BedCompensation.h](../../Repetier/BedCompensation.h) |
 | Realized E-stepping / material correction | [StepExecutor](../../Repetier/StepExecutor.cpp#L867-L903) → [ExtrusionOutput](../../Repetier/ExtrusionOutput.h) → [Timer0 COMPA](../../Repetier/HAL.cpp#L1440-L1520); [owner contract](../motion-timing.md#step-and-direction-ownership) |
 | DMS feed/material adjustment | [PressureFeatures.cpp](../../Repetier/PressureFeatures.cpp) |
 | SenseOffset control | [PressureFeatures.cpp](../../Repetier/PressureFeatures.cpp) |
 | M3909 / M3912 | [GCodeMotion.cpp](../../Repetier/GCodeMotion.cpp) · [StartLine.cpp](../../Repetier/StartLine.cpp) |
-| M3001 optional SenseOffset auto-enable | [BedMatrix.cpp](../../Repetier/BedMatrix.cpp) |
+| M3001 optional SenseOffset auto-enable | [BedMesh.cpp](../../Repetier/BedMesh.cpp) |
 | Layer marker reset on Z disabling | [Printer.h](../../Repetier/Printer.h) |
 
 **Terminology:** SenseOffset adjusts clearance from excessive force. Digit Flow Compensation adjusts extrusion and feed from DMS. ECMP adjusts extrusion for geometric layer-thickness changes through the Z fade. These are three distinct mechanisms.

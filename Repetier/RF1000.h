@@ -33,7 +33,7 @@ Z-EndStop button crash RF1000: ~ >0.8f
 Z-EndStop optical button crash RF2000: ~ >1.3f
 Crash with Einhausung/Plexiglas backside RFx000: ~ >5.0 .. 6.0f
 Crash with backside metal RFx000: ~ >10.0..12.0f
-Overflow in Z-Matrix: >12.7f
+Overflow in Z mesh: >12.7f
 */
 #define Z_ENDSTOP_DRIVE_OVER 0.8f //mm
 

@@ -29,13 +29,13 @@ void calculate() {
 
     /*IDEAL ist es, wenn mand den Drucker "kalt" und frisch aufgeheizt einstellt.*/
 
-    // Gerade eben muss ein Z-Scan die Matrix korrigiert haben.
+    // Gerade eben muss ein Z-Scan die Mesh korrigiert haben.
     // Der Extruder darf sich seither nicht verändert (T0 -> T1) und nicht abgekühlt haben
     // Dann wird pro °C des aktiven Extruders ~0.001mm Längung angenommen.
     // Dann wird pro °C des Heizbettes ~0.0015mm Längung angenommen.
 
     // Wegen der unbekannten Nachlängung werden 0.15mm Puffer auf Z=0 angestrebt.
-    // Einfach so: wird ein Puffer von 0.05 angestrebt. Die ideale Matrix-Verschiebung wird auf 260°C Hotend / 120°C Bett, was ein Extremwert darstellen soll auf -0.05mm angepeilt.
+    // Einfach so: wird ein Puffer von 0.05 angestrebt. Die ideale Mesh-Verschiebung wird auf 260°C Hotend / 120°C Bett, was ein Extremwert darstellen soll auf -0.05mm angepeilt.
 
     //Config
     const float maxExtruderTemperature = Extruder::current->tempControl.heaterCutoffC;
@@ -46,7 +46,7 @@ void calculate() {
     float RestAbstandInMikrons = 50.0f;
 
     //Ist-Abstand.
-    float MatrixMaximumInMikrons = (float)bedMatrixHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f;
+    float MeshMaximumInMikrons = (float)bedMeshHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f;
 
     float ExtruderTemperature = Extruder::current->tempControl.currentTemperatureC;
     if (ExtruderTemperature < 20.0f)
@@ -55,17 +55,17 @@ void calculate() {
     float BedTemperature = Extruder::getHeatedBedTemperature();
 
     // Umrechnung des aktuellen Zustandes auf die heißesten Werte:
-    float MinDistanceInMikronsKalt = MatrixMaximumInMikrons
+    float MinDistanceInMikronsKalt = MeshMaximumInMikrons
         + (maxExtruderTemperature - ExtruderTemperature) * ExtruderThermalExpansionInMikrons
         + (maxBedTemperature - BedTemperature) * BedThermalExplansionInMikrons;
     float MinDistanceInMikronsWarm = MinDistanceInMikronsKalt + maxNachdehnungInMikrons;
 
     Com::printFLN(PSTR("[um]:"));
-    Com::printFLN(PSTR("Matrix min: "), MatrixMaximumInMikrons);
+    Com::printFLN(PSTR("Mesh min: "), MeshMaximumInMikrons);
     Com::printFLN(PSTR("Max E expansion: "), (maxExtruderTemperature - ExtruderTemperature) * ExtruderThermalExpansionInMikrons);
     Com::printFLN(PSTR("Max bed expansion: "), (maxBedTemperature - BedTemperature) * BedThermalExplansionInMikrons);
-    Com::printFLN(PSTR("Matrix max at Tmax (cold): "), MinDistanceInMikronsKalt);
-    Com::printFLN(PSTR("Matrix max at Tmax (warm): "), MinDistanceInMikronsWarm);
+    Com::printFLN(PSTR("Mesh max at Tmax (cold): "), MinDistanceInMikronsKalt);
+    Com::printFLN(PSTR("Mesh max at Tmax (warm): "), MinDistanceInMikronsWarm);
 
     //z.B. -200 <-- um diesen Wert dürfte man korrigieren, wenn der Drucker zum Messzeitpunkt voll durchgewärmt wäre. Weiß er aber nicht!
     // Ein vorgewärmter Drucker justiert das Heizbett eher auf -0.2, ein kalter Drucker justiert es eher auf -0.05 bei Spitzentemperaturen. Beides ist ok.
@@ -105,7 +105,7 @@ void calculate() {
         Com::printFLN(PSTR(" (- in/CW, bed up)")); // Bett wird nach oben justiert
 
     Com::printFLN(PSTR("Start cold; adjust just heated."));
-    advice.status = Status::Ok;                                                             // Neg -> Matrix negativ -> ok. ausser, wenn:
+    advice.status = Status::Ok;                                                             // Neg -> Mesh negativ -> ok. ausser, wenn:
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2        // TODO: Prüfen ob das beim RF2000v2 stimmen wird.
     if (-0.5f <= ZSchraubenDrehungenWarm && SollkorrekturWarm < 40.0f /* [um] */) { // < 0.25mm = 0.5Umdrehungen ist mit dem RF2000 nicht machbar.
         Com::printFLN(PSTR(" (Z screw OK)"));                           // Das ist die Änderung in M3-Regelgewinde-Z-Schrauben-Umdrehungen

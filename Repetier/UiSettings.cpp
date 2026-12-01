@@ -370,14 +370,14 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_EXTR_START_FEEDRATE_E1:
         return changeExtruderSetting(action, increment);
 
-    case UI_ACTION_RF_SET_Z_MATRIX_HEAT_BED: {
+    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
         if (Printer::doHeatBedZCompensation) {
-            // do not allow to change the current heat bed z-compensation matrix while the z-compensation is active
+            // do not allow to change the current heat bed z-compensation mesh while the z-compensation is active
             showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);
             break;
         }
 
-        char nextHeatBed = activeBedMatrixSlot();
+        char nextHeatBed = activeBedMeshSlot();
         INCREMENT_MIN_MAX(nextHeatBed, 1, 1, EEPROM_MAX_HEAT_BED_SECTORS);
         switchActiveHeatBed(nextHeatBed);
         break;
@@ -574,7 +574,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                     if (axis == Z_AXIS) {
                         Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
                         Printer::manualMotion.rescaleSteps(Z_AXIS, factor);
-                        invalidateBedMatrixForReload();
+                        invalidateBedMeshForReload();
                     } else {
                         // XY manual jog represents a fixed physical
                         // increment, just as on a fresh EEPROM load.

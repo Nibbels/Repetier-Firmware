@@ -40,8 +40,8 @@ static uint16_t pgm_read_word(const uint16_t* p) { return *p; }
 #define PART_FAN_MODE_PDM 1
 #define KOSYS_GCODE true
 #define FEEDRATE_DIRECTCONFIG false
-#define COMPENSATION_MATRIX_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
-#define COMPENSATION_MATRIX_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
+#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
+#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
 constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15, heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5, heatBedScanYStartMm = 30;
 constexpr float defaultHeatBedScanLiftMm = 1.0f;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
@@ -70,7 +70,7 @@ namespace Com { const char* tEPRConfigResetDefaults="defaults"; const char* tEPR
 #define UI_TEXT_FAIL "fail"
 #define UI_TEXT_EXTRUDER1_ADD "add"
 #define UI_TEXT_EXTRUDER1_REMOVED "remove"
-#define UI_TEXT_UPDATE_MATRIX "matrix"
+#define UI_TEXT_UPDATE_MESH "mesh"
 void showInformation(const char*,const char*,const char*){}
 struct Controller {
     uint8_t pidDriveMax=0,pidDriveMin=0,pidMax=0,sensorType=0,tunedSensorType=0,tunedPowerLimit=0;

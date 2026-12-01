@@ -265,7 +265,7 @@ Z-EndStop button crash RF1000: ~ >0.8f
 Z-EndStop optical button crash RF2000: ~ >1.3f
 Crash with Einhausung/Plexiglas backside RFx000: ~ >5.0 .. 6.0f
 Crash with backside metal RFx000: ~ >10.0..12.0f
-Overflow in Z-Matrix: >12.7f
+Overflow in Z mesh: >12.7f
 */
 
 /** \brief If during homing the endstop is reached, how many mm should the printer move back for the second try */

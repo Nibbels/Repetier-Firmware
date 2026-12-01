@@ -10,13 +10,14 @@
 #include <vector>
 #include "CalibrationScan.h"
 #include "BedCompensation.h"
+#include "BedMesh.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
 namespace {
 using millis_t = uint32_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
-enum { EEPROM_FORMAT = 42, COMPENSATION_MATRIX_MAX_X = 10, COMPENSATION_MATRIX_MAX_Y = 10 };
+enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
 enum { EEPROM_SECTOR_SIZE = 4096, EEPROM_OFFSET_DIMENSION_X = 2, EEPROM_OFFSET_DIMENSION_Y = 4 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
@@ -31,7 +32,6 @@ constexpr char UI_TEXT_ZCALIB[] = "z calibrate", UI_TEXT_DO_MHIER_BED_SCAN[] = "
 constexpr char ui_text_heat_bed_zoffset_search_status[] = "status", ui_text_heat_bed_zoffset_fix_z1[] = "z1",
                ui_text_heat_bed_zoffset_fix_z2[] = "z2", ui_text_statusmsg[] = "message";
 
-char g_nActiveHeatBed = 1;
 ScanSettings scanSettings = [] {
     ScanSettings settings(1.0f);
     settings.fastApproachSteps = -4;
@@ -48,8 +48,7 @@ ScanSettings scanSettings = [] {
     settings.fastStepDelayMs = 1;
     return settings;
 }();
-uint8_t g_uZMatrixMax[2] = {9, 9}, g_ZMatrixChangedInRam = 0;
-short g_ZCompensationMatrix[COMPENSATION_MATRIX_MAX_X][COMPENSATION_MATRIX_MAX_Y];
+uint8_t fixtureLast = 9;
 struct {
     uint32_t messageReturnAt = 0;
     void scheduleMessageReturn(uint32_t deadline) { messageReturnAt = deadline; }
@@ -62,7 +61,7 @@ uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
 ScanAbort abortedWith = ScanAbort::None;
-bool matrixAvailable = true, tinyFixture = false;
+bool meshAvailable = true, tinyFixture = false;
 void (*onHome)() = nullptr;
 std::vector<std::pair<float, float>> probePoints;
 std::vector<uint32_t> probeTimes;
@@ -138,29 +137,13 @@ using std::min;
 using std::max;
 }
 namespace Com {
-const char* tAutoMatrixLeveling = "Auto";
+const char* tAutoMeshLeveling = "Auto";
 template<class... Args> void printF(Args...) {}
 template<class... Args> void printFLN(Args...) {}
 }
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
 void showMyPage(void*, void*, void*, void*) {}
-void initCompensationMatrix() { g_ZCompensationMatrix[0][0] = 0; }
-int loadCompensationMatrix(unsigned int address) {
-    assert(address == EEPROM_SECTOR_SIZE);
-    ++loaded;
-    if (!matrixAvailable)
-        return 1;
-    g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
-    for (unsigned x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x) {
-        g_ZCompensationMatrix[x][0] = x == 1 ? 0 : x == g_uZMatrixMax[X_AXIS] ? 100 : tinyFixture ? 40 : x * 10;
-        for (unsigned y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y) {
-            g_ZCompensationMatrix[0][y] = y == 1 ? 0 : y == g_uZMatrixMax[Y_AXIS] ? 100 : tinyFixture ? 50 : y * 10 + 10;
-            g_ZCompensationMatrix[x][y] = -100;
-        }
-    }
-    return 0;
-}
 namespace ExternalEeprom {
 uint16_t readWord(int address, unsigned int offset) {
     assert(address == I2C_ADDRESS_EXTERNAL_EEPROM);
@@ -197,16 +180,6 @@ int16_t probeDigits() {
         return Printer::strainGauge.conversionsStarted() % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
-#include "BedMatrixInterpolation.h"
-long getZMatrixDepth_CurrentXY() {
-    assert(!probePoints.empty());
-    const auto point = probePoints.back();
-    // Exercise the real bilinear interpolation at executed nominal XY.
-    return getZMatrixDepth(std::lround(point.first * Printer::stepsPerMm(X_AXIS)),
-                           std::lround(point.second * Printer::stepsPerMm(Y_AXIS)));
-}
-void determineCompensationOffsetZ() { ++corrected; }
-void outputCompensationMatrix(int mode) { assert(mode == 1); }
 namespace ZScrewAdjustment {
 void calculate() {
     assert(Printer::zMotion.scanSteps() == 0);
@@ -217,7 +190,38 @@ void calculate() {
 
 namespace EEPROM { bool settingsReady(){return true;} }
 #include "scan-pressure-firmware.inc"
-#include "bed-matrix-scan-firmware.inc"
+#include "BedMeshState.h"
+#include "BedMeshInterpolation.h"
+
+namespace {
+WorkingBedMesh workingMesh{};
+void discardMeshOffsetTransfer() {}
+long getZMeshDepth_CurrentXY() {
+    assert(!probePoints.empty());
+    const auto point = probePoints.back();
+    // Exercise the real bilinear interpolation at executed nominal XY.
+    return workingMesh.depthAt(std::lround(point.first * Printer::stepsPerMm(X_AXIS)),
+                                 std::lround(point.second * Printer::stepsPerMm(Y_AXIS)));
+}
+}
+
+char WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
+    assert(address == EEPROM_SECTOR_SIZE);
+    ++loaded;
+    if (!meshAvailable)
+        return 1;
+    cells_[0][0] = EEPROM_FORMAT;
+    for (unsigned x = 1; x <= fixtureLast; ++x) {
+        recordScanColumn(x, x == 1 ? 0 : x == fixtureLast ? 100 : tinyFixture ? 40 : x * 10);
+        for (unsigned y = 1; y <= fixtureLast; ++y)
+            recordScanPoint(x, y, y == 1 ? 0 : y == fixtureLast ? 100 : tinyFixture ? 50 : y * 10 + 10, -100);
+    }
+    return 0;
+}
+void WorkingBedMesh::updateExtents() { ++corrected; }
+void WorkingBedMesh::report(char mode) const { assert(mode == 1); }
+
+#include "bed-mesh-scan-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
@@ -279,15 +283,15 @@ int main(int argc, char** argv) {
     }
     const bool level = !std::strcmp(argv[1], "level");
     const bool retry = !std::strcmp(argv[1], "retry");
-    const bool missing = !std::strcmp(argv[1], "missing-matrix");
+    const bool missing = !std::strcmp(argv[1], "missing-mesh");
     const bool cancel = !std::strcmp(argv[1], "cancel-during-home");
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
-    const bool tinyMatrix = !std::strcmp(argv[1], "tiny-matrix");
+    const bool tinyMesh = !std::strcmp(argv[1], "tiny-mesh");
     const bool noInterior = !std::strcmp(argv[1], "no-interior");
     const bool weighted = !std::strcmp(argv[1], "weighted");
-    tinyFixture = tinyMatrix || noInterior;
+    tinyFixture = tinyMesh || noInterior;
     if (tinyFixture)
-        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = noInterior ? 2 : 3;
+        fixtureLast = noInterior ? 2 : 3;
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
@@ -303,7 +307,7 @@ int main(int argc, char** argv) {
             assert(zOffsetScan.active());
         };
     }
-    matrixAvailable = !missing;
+    meshAvailable = !missing;
     injectNoise = retry;
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = !std::strcmp(argv[1], "overload");
@@ -332,22 +336,22 @@ int main(int argc, char** argv) {
         assert(abortedWith == ScanAbort::None && tickCount == 2 && homedZ == 1);
         assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
     } else if (noInterior) {
-        assert(abortedWith == ScanAbort::MatrixDimensions && shutdowns == 1);
+        assert(abortedWith == ScanAbort::MeshDimensions && shutdowns == 1);
         assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
     } else if (missing) {
-        assert(abortedWith == ScanAbort::MissingMatrix && shutdowns == 1);
+        assert(abortedWith == ScanAbort::MissingMesh && shutdowns == 1);
         assert(tickCount == 4 && loaded == 1 && homedZ == 2 && !reported && !corrected);
     } else {
-        assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && g_ZMatrixChangedInRam);
+        assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && workingMesh.hasUnsavedChanges());
         assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
-        const int checkX = tinyMatrix ? 2 : weighted ? 3 : 4;
-        const int checkY = tinyMatrix ? 2 : 4;
-        assert(g_ZCompensationMatrix[checkX][checkY] == -123);
+        const int checkX = tinyMesh ? 2 : weighted ? 3 : 4;
+        const int checkY = tinyMesh ? 2 : 4;
+        assert(workingMesh.entry(checkX, checkY) == -123);
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
             ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
-            : tinyMatrix ? std::vector<std::pair<float, float>>{{40, 50}}
+            : tinyMesh ? std::vector<std::pair<float, float>>{{40, 50}}
                          : std::vector<std::pair<float, float>>{{30, 50}};
         assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
         for (unsigned i = 0; i < expected.size(); ++i) {
@@ -359,7 +363,7 @@ int main(int argc, char** argv) {
                 y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
             }
 
-            if (level || weighted || tinyMatrix) {
+            if (level || weighted || tinyMesh) {
                 assert(probePoints[i] == expected[i]);
             } else {
                 const std::vector<int> xs{28,29,30,31,32,38,39,40,41,42};

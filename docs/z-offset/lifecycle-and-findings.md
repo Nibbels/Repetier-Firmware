@@ -4,21 +4,21 @@
 
 ## Lifecycle: where values begin and when they change
 
-| Event | Saved manual Z offset | Live SenseOffset | Learned `g_min` / `g_max` | Bed matrix |
+| Event | Saved manual Z offset | Live SenseOffset | Learned `g_min` / `g_max` | Bed mesh |
 | --- | --- | --- | --- | --- |
-| **Power-up / firmware reset** | Restored from MCU EEPROM and converted to steps | RAM initializes **0** | Unlearned 1 mm start in current Z steps; derived matrix end; tracking cleared by EEPROM motion finalization | Selected sector loaded from external I²C EEPROM; extrema recalculated |
+| **Power-up / firmware reset** | Restored from MCU EEPROM and converted to steps | RAM initializes **0** | Unlearned 1 mm start in current Z steps; derived mesh end; tracking cleared by EEPROM motion finalization | Selected sector loaded from external I²C EEPROM; extrema recalculated |
 | **Admitted M206 ZOffset field edit** | Sets/persists manual value through zone owner | Setter preserves live component | No blanket reload/fade reset | Preserved |
-| **Full initialization/default restore or motion-block reconfiguration** | Recomputed at current Z steps/mm | Boot starts at zero; other paths are not a new-print guarantee | Motion finalization resets tracking and calibrated 1 mm start; Z microstep change likewise resets tracking | Geometry changes invalidate stored matrices |
+| **Full initialization/default restore or motion-block reconfiguration** | Recomputed at current Z steps/mm | Boot starts at zero; other paths are not a new-print guarantee | Motion finalization resets tracking and calibrated 1 mm start; Z microstep change likewise resets tracking | Geometry changes invalidate stored meshes |
 | **Ordinary Z homing (`homeZAxis`)** | Preserved | Cleared with sample history and the active threshold after bed compensation is disabled | Provisional 1 mm start restored and all three layer markers and ECMP cleared | Preserved |
 | **Disable Z stepper (`disableZStepper`)** | Preserved | No dedicated reset | Confirmed layers cleared and provisional 1 mm start restored. Pending candidate retained | Preserved |
-| **M3001 enable compensation** | Preserved | Auto-enable from EEPROM threshold possible | Preserved | Valid matrix required |
+| **M3001 enable compensation** | Preserved | Auto-enable from EEPROM threshold possible | Preserved | Valid mesh required |
 | **M3912 adaptive priming** | Preserved | Applied correction retained and new SenseOffset increments suspended | Phase flag suspends learning; all three markers and the provisional 1 mm start reset at entry/exit | Preserved |
 | **First real layer recognized** | Preserved | Potentially increasing, if active and eligible | Newly learned from model first-layer height | Preserved |
 | **Normal finish / explicit stop** | Preserved | No unconditional reset at stop request; compensation-off service clears live state | No unconditional fade reset | Preserved |
-| **M3000 (compensation disabled)** | Preserved | **FIXED:** remaining SenseOffset cleared regardless of active digits, with pressure history reset | **No boundary reset** | Matrix remains |
+| **M3000 (compensation disabled)** | Preserved | **FIXED:** remaining SenseOffset cleared regardless of active digits, with pressure history reset | **No boundary reset** | Mesh remains |
 | **M3909 P0** | Preserved | Applied positive offset **intentionally remains** while CMP is enabled; pressure-history cleared; CMP disable then removes offset | Preserved | Preserved |
 | **M3006 change** | Updates and immediately saves | Variable unchanged | Preserved | Preserved |
-| **M3902 Z0 then matrix save** | Sets and saves menu offset to 0 | Variable unchanged | Preserved | Transfers former manual offset to RAM matrix; external save is separate |
+| **M3902 Z0 then mesh save** | Sets and saves menu offset to 0 | Variable unchanged | Preserved | Transfers former manual offset to RAM mesh; external save is separate |
 
 `PrintJob::admitPrintMotion()` owns printing admission. Explicit stop enters Braking, cancels direct motion/pause, waits for stationary queued/direct owners and E drain (unless already safety-blocked), then discards the queue and resynchronizes the retained nominal planner coordinates (logical E zero, XY wobble reset). Draining/output and heater shutdown follow through `PrintJob::service()`; thermal emergency is separate and dominates. See [motion timing](../motion-timing.md) and [stop implementation](../../Repetier/Printer.cpp#L793-L849), [job service](../../Repetier/PrintJob.cpp). Z homing establishes a fresh first-layer boundary.
 
@@ -53,21 +53,21 @@ Tests still required on a physical printer: `M3909 P0` during a first layer, sub
 
 The standard serial workflow uses `G28` as its start boundary and `M3079` as its end sequence. Output finishes its move and disables the motors and bed compensation. Z homing restores the unlearned 1 mm start and clears tracking before the next prime or model move. The host replay checks homing between different first-layer heights and model extrusion without automatic priming. A workflow that skips every tracking reset can still carry learned layer state into a subsequent print; M3912 and motor disable now reset the start, but neither establishes a homed coordinate reference. [USB print start](../first-layer-control/README.md#usb-print-start)
 
-### Finding F4 (FIXED): manual offset was persisted before the matrix
+### Finding F4 (FIXED): manual offset was persisted before the mesh
 
-The G-code and menu now persist the new manual offset after the active matrix has been saved successfully. Until saving begins, a restart uses the original stored pair. The brief interval between the two EEPROM writes remains relevant to interrupted saves. [Transfer sequence](scans-and-persistence.md#critical-transfer-operation-m3902-z0)
+The G-code and menu now persist the new manual offset after the active mesh has been saved successfully. Until saving begins, a restart uses the original stored pair. The brief interval between the two EEPROM writes remains relevant to interrupted saves. [Transfer sequence](scans-and-persistence.md#critical-transfer-operation-m3902-z0)
 
-[M3902 Z0 and matrix save](../../Repetier/BedMatrixCommands.h) · [External EEPROM transport](../../Repetier/ExternalEeprom.cpp).
+[M3902 Z0 and mesh save](../../Repetier/BedMeshCommands.h) · [External EEPROM transport](../../Repetier/ExternalEeprom.cpp).
 
 ### Finding F5 (INTENTIONAL FEATURE, NOT A BUG): repeated Z-up/down transfers transient SenseOffset into saved manual Z-offset
 
 Intentional operator behavior, not a defect. The single authoritative [5 µm DOWN→UP procedure, historical intent, example, clamps and persistence rules](history-and-workflows.md) replaces the duplicate explanation here. F5's original explanation remains [archived](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/z-offset/lifecycle-and-findings.md#finding-f5-intentional-feature-not-a-bug-repeated-z-updown-transfers-transient-senseoffset-into-saved-manual-z-offset). Preserve the durable/manual vs disposable/live distinction in every reset.
 
-### Finding F6 (MEDIUM): Z-offset scan uses volatile RAM matrix state
+### Finding F6 (MEDIUM): Z-offset scan uses volatile RAM mesh state
 
-The point Z-offset scan (`M3900`) updates the current RAM matrix. For a full learning rate, it first reloads the unmodified matrix from external EEPROM; unsaved RAM edits can be discarded on the next scan. After a successful scan, the matrix is marked dirty and must be **explicitly saved**. `g_offsetZCompensationSteps` and `g_ZCompensationMax` are recomputed, affecting the current Z baseline even if menu Z-offset stays constant.
+The point Z-offset scan (`M3900`) updates the current RAM mesh. For a full learning rate, it first reloads the unmodified mesh from external EEPROM; unsaved RAM edits can be discarded on the next scan. After a successful scan, the mesh is marked dirty and must be **explicitly saved**. `bedMeshHighestZSteps()` and `bedMeshLowestZSteps()` are recomputed, affecting the current Z baseline even if menu Z-offset stays constant.
 
-[Z-offset scan](../../Repetier/ZOffsetScan.cpp) · [Matrix edit and pending save](../../Repetier/BedMatrix.cpp).
+[Z-offset scan](../../Repetier/ZOffsetScan.cpp) · [Mesh edit and pending save](../../Repetier/BedMesh.cpp).
 
 ### Finding F7 (FIXED FOR Z HOME): homing resets all layer markers
 
@@ -77,20 +77,20 @@ The pre-patch `homeZAxis()` did not clear layer markers or learned min/max. **It
 
 ### Finding F8 (DESIGN CONSTRAINT): future lifecycle reset must distinguish durable takeover from disposable correction
 
-Because the operator may transfer dynamic SenseOffset into EEPROM-backed manual Z-offset while printing, Z homing **preserves the manual offset** and discards only the untransferred RAM remainder after disabling CMP. No automatic EEPROM/matrix writes occur. Any future no-homing reset must honor the same physical safety and manual-transfer invariants.
+Because the operator may transfer dynamic SenseOffset into EEPROM-backed manual Z-offset while printing, Z homing **preserves the manual offset** and discards only the untransferred RAM remainder after disabling CMP. No automatic EEPROM/mesh writes occur. Any future no-homing reset must honor the same physical safety and manual-transfer invariants.
 
 [Documented live transfer](history-and-workflows.md).
 
 ## What has *not* been established
 
 - No evidence yet identifies which of F1–F6 caused the user's historical intermittent Z changes.
-- No direct runtime instrumentation of the combined Z target, sensor digits, matrix sector, EEPROM offset and active state.
+- No direct runtime instrumentation of the combined Z target, sensor digits, mesh sector, EEPROM offset and active state.
 - No hardware verification of the motor's physical clearance after specific transitions.
 
 ## Safe diagnostic plan before modifying behavior
 
-Instrument **events**, not high-rate ISR cycles: after boot, after EEPROM/matrix load, after homing, before and after M3001/M3000, before/after M3912, upon M3909/M3006, on ordinary Z homing (with vs. without prior stepper disable), on print stop/finish, after ZOS and matrix save. Report:
+Instrument **events**, not high-rate ISR cycles: after boot, after EEPROM/mesh load, after homing, before and after M3001/M3000, before/after M3912, upon M3909/M3006, on ordinary Z homing (with vs. without prior stepper disable), on print stop/finish, after ZOS and mesh save. Report:
 
-Include the offset owner's manual and live values in µm and its effective step count. Record `g_offsetZCompensationSteps`, `g_ZCompensationMax`, `g_min` and `g_max` in steps. Include the active matrix sector and dirty flag, nominal Z, target and applied compensation, enabled CMP and SenseOffset, tool, DMS force, and bed and nozzle temperatures.
+Include the offset owner's manual and live values in µm and its effective step count. Record `bedMeshHighestZSteps()`, `bedMeshLowestZSteps()`, `g_min` and `g_max` in steps. Include the active mesh sector and dirty flag, nominal Z, target and applied compensation, enabled CMP and SenseOffset, tool, DMS force, and bed and nozzle temperatures.
 
 A test must not abruptly remove a stored positive clearance correction near the bed. First define the safe new-print boundary and whether controlled Z retraction/homing/compensation-off is needed. Develop isolated commits only after the state transitions are understood.

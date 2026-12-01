@@ -4,7 +4,7 @@
 #include "EepromZoneSession.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneLive.h"
-#include "BedMatrix.h"
+#include "BedMesh.h"
 #include "GCodeInput.h"
 
 using namespace EepromZones;
@@ -70,8 +70,8 @@ bool saveLive(uint32_t mask) {
     return accept(s.save(mask,provider));
 }
 void progress(){device.service();GCodeInput::keepAlive(Processing);}
-bool invalidateMatrices() {
-    if(!BedMatrix::invalidateAllStored(progress)) {
+bool invalidateMeshes() {
+    if(!BedMesh::invalidateAllStored(progress)) {
         failSettings(Result::TransportFault);return false;
     }
     return true;
@@ -90,9 +90,9 @@ bool loadFull(bool reset,bool startup) {
     FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
     auto s=session();Inspection state;
     if(!accept(s.restore(defaults,state,reset)))return false;
-    // Keep recovery alerts durable until all external matrix markers have
+    // Keep recovery alerts durable until all external mesh markers have
     // been invalidated. A power cut here repeats this work on next boot.
-    if((state.alerts&blockBit(Geometry)) && !invalidateMatrices())return false;
+    if((state.alerts&blockBit(Geometry)) && !invalidateMeshes())return false;
     LiveSettings live;
     auto consumer=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts){
         if(Printer::printJob.emergencyLocked())return false;
@@ -252,8 +252,8 @@ void EEPROM::update(GCode* com) {
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
-        if(id==EepromZones::ZOffset && Printer::zOffset.matrixTransferPending())return false;
-        if(id==Geometry && !invalidateMatrices())return false;
+        if(id==EepromZones::ZOffset && Printer::zOffset.meshTransferPending())return false;
+        if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {
             Printer::disableAllSteppersNow();
@@ -293,8 +293,8 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-bool EEPROM::storeManualZOffset(bool matrixSaved) {
-    if (!matrixSaved && Printer::zOffset.matrixTransferPending())
+bool EEPROM::storeManualZOffset(bool meshSaved) {
+    if (!meshSaved && Printer::zOffset.meshTransferPending())
         return false;
     return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
 }
@@ -341,7 +341,7 @@ void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
     if(!mask)return;
     uint32_t blocks=0;
     if(mask&7) {
-        if(!invalidateMatrices())return;
+        if(!invalidateMeshes())return;
         blocks|=blockBit(Geometry);
     }
     if(mask&(1<<E_AXIS))blocks|=blockBit(Extruder0Motion);

@@ -170,7 +170,7 @@ List of placeholder:
 %sK : Feedrate source config for direct positioning moves
 %sf : Feedrate for menu postition xy
 %sF : Feedrate for menu postition z
-%SM : Matrix has changed in Ram and is ready to Save. -> *)
+%SM : Mesh has changed in Ram and is ready to Save. -> *)
 %Ss : active current value of defaultHeatBedScanLiftMm
 %is : Stepper inactive time in seconds
 %ip : Max. inactive time in seconds
@@ -221,7 +221,7 @@ List of placeholder:
 %ph : Emergency pause maximum [DMS digits]
 %pL : Z stop and extrusion inhibit minimum [DMS digits]
 %pH : Z stop and extrusion inhibit maximum [DMS digits]
-%HB : active heat bed z matrix
+%HB : active heat bed z mesh
 %HO : active heat bed min z offset in um
 
 %wx : current wobblefix offset in x [um] (Bauchtanz)
@@ -391,22 +391,22 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan_pla,UI_TEXT_HEAT_BED_SCAN_PLA
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan_abs,UI_TEXT_HEAT_BED_SCAN_ABS,UI_ACTION_RF_SCAN_HEAT_BED_ABS,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_z_scan,UI_TEXT_DO_MHIER_BED_SCAN,UI_ACTION_RF_DO_MHIER_BED_SCAN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_auto_matrix_leveling,UI_TEXT_DO_MHIER_AUTO_MATRIX_LEVELING,UI_ACTION_RF_DO_MHIER_AUTO_MATRIX_LEVELING,0,MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_auto_mesh_leveling,UI_TEXT_DO_MHIER_AUTO_MESH_LEVELING,UI_ACTION_RF_DO_MHIER_AUTO_MESH_LEVELING,0,MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_save_active_zMatrix,UI_TEXT_DO_SAVE_ACTIVE_ZMATRIX,UI_ACTION_RF_DO_SAVE_ACTIVE_ZMATRIX,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_save_active_zMesh,UI_TEXT_DO_SAVE_ACTIVE_ZMESH,UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_ACTION4(ui_menu_zoffset,UI_ACTION_ZOFFSET, UI_TEXT_ACTION_ZOFFSET, "", "", "")
 UI_MENU_ACTIONSELECTOR(ui_menu_zoffset_z,UI_TEXT_Z_OFFSET,ui_menu_zoffset)
 
-UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_matrix_heat_bed,UI_TEXT_SET_Z_MATRIX_HEAT_BED,UI_ACTION_RF_SET_Z_MATRIX_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_mesh_heat_bed,UI_TEXT_SET_Z_MESH_HEAT_BED,UI_ACTION_RF_SET_Z_MESH_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_scan_start_lift,UI_TEXT_SCAN_START_HEIGHT,UI_ACTION_RF_SCAN_START_HEIGHT, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 /** \brief Z calibration menu */
 
 #define UI_MENU_Z {&ui_menu_heat_bed_scan, &ui_menu_heat_bed_scan_pla, &ui_menu_heat_bed_scan_abs, \
-    &ui_menu_mhier_z_scan, &ui_menu_mhier_auto_matrix_leveling, &ui_menu_zoffset_z, \
-    &ui_menu_z_mode, &ui_menu_set_z_matrix_heat_bed, &ui_menu_set_z_scan_start_lift, &ui_menu_save_active_zMatrix}
+    &ui_menu_mhier_z_scan, &ui_menu_mhier_auto_mesh_leveling, &ui_menu_zoffset_z, \
+    &ui_menu_z_mode, &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift, &ui_menu_save_active_zMesh}
 UI_MENU(ui_menu_z,UI_MENU_Z)
 /** \brief Extruder menu */
 UI_MENU_CHANGEACTION(ui_menu_quick_flowmultiply,UI_TEXT_FLOW_MULTIPLY,UI_ACTION_FLOWRATE_MULTIPLY)

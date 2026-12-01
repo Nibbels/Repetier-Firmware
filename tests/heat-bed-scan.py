@@ -11,7 +11,8 @@ def main():
     firmware = tests.parent / "Repetier"
     source = (firmware / "HeatBedScan.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
-    matrix = (firmware / "BedMatrix.cpp").read_text(encoding="utf-8")
+    mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
+    storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
     start = source.index("static void showHeatingCountdown(")
     end = source.index("\nbool heatBedScanRunning(", start)
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
@@ -23,17 +24,19 @@ def main():
             + "} // namespace Calibration\n",
             encoding="utf-8",
         )
-        matrix_sections = (
+        mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "uint8_t storedMaxIndex("),
             ("char prepareWorking()", "ZOffsetResult applyZOffset("),
         )
-        (build / "bed-matrix-scan-firmware.inc").write_text(
-            '#include "BedMatrix.h"\n'
-            + "namespace BedMatrix {\n"
-            + "\n".join(matrix[matrix.index(first):matrix.index(last, matrix.index(first))]
-                        for first, last in matrix_sections)
-            + "\n} // namespace BedMatrix\n",
+        (build / "bed-mesh-scan-firmware.inc").write_text(
+            mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
+            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::restoreAtStartup(")]
+            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
+            + "namespace BedMesh {\n"
+            + "\n".join(mesh[mesh.index(first):mesh.index(last, mesh.index(first))]
+                        for first, last in mesh_sections)
+            + "\n} // namespace BedMesh\n",
             encoding="utf-8",
         )
         executable = build / "scan"

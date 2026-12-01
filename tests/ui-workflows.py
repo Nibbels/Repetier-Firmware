@@ -212,7 +212,7 @@ void setTemperatureForAllExtruders(int v) { hotend=v; }
 void setHeatedBedTemperature(int v) { bed=v; }
 }
 namespace EEPROM {
-void storePreheatProfiles(); bool storeManualZOffset(bool matrixSaved = false);
+void storePreheatProfiles(); bool storeManualZOffset(bool meshSaved = false);
 const char* recoveryDialogTag(){return "EEPROM recovery";}
 bool pending=false, ackOK=false;
 unsigned ackCalls=0;
@@ -412,13 +412,13 @@ void offset() {
     press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
     assert(HAL::eprGetInt32(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
-    // Saving a live adjustment with the old matrix would lose the transferred offset.
-    set(25,100); z.beginMatrixTransfer(scale);
+    // Saving a live adjustment with the old mesh would lose the transferred offset.
+    set(25,100); z.beginMeshTransfer(scale);
     press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==5 && z.senseMicrometers()==95);
     assert(HAL::eprGetInt32(offsetPos)==25 && HAL::writes.empty());
     assert(EEPROM::storeManualZOffset(true) && HAL::eprGetInt32(offsetPos)==5);
-    z.finishMatrixTransfer();
+    z.finishMeshTransfer();
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);

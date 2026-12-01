@@ -236,9 +236,9 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
 
         case 'H': {
             if (c2 == 'B')
-                addLong(activeBedMatrixSlot(), 1); // %HB : active heat bed z matrix
+                addLong(activeBedMeshSlot(), 1); // %HB : active heat bed z mesh
             else if (c2 == 'O')
-                addFloat((float)bedMatrixHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f, 3, 0); // %HO : active heat bed min z offset in um
+                addFloat((float)bedMeshHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f, 3, 0); // %HO : active heat bed min z offset in um
             break;
         }
 
@@ -1044,9 +1044,9 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             else if (c2 == 'z')
                 addFloat(Printer::manualMotion.steps(Z_AXIS) * Printer::mmPerStep(Z_AXIS) * 1000.0f, 4, 1); // %Sz : Mikrometer per Z-Single_Step (Z_Axis)
             else if (c2 == 'M' && col < MAX_COLS) {
-                if (bedMatrixHasUnsavedChanges())
+                if (bedMeshHasUnsavedChanges())
                     printCols[col++] = '*';
-            } // %SM : Matrix has changed in Ram and is ready to Save. -> *)
+            } // %SM : Mesh has changed in Ram and is ready to Save. -> *)
             else if (c2 == 's')
                 addFloat(scanStartLiftMm(), 1, 1); // %Ss : active current value of defaultHeatBedScanLiftMm
             break;
@@ -1233,7 +1233,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
                 break;
             } else if (c2 == 'M') // %LM : Fade end
             {
-                addFloat(bedMatrixFadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
+                addFloat(bedMeshFadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
                 break;
             }
             break;

@@ -17,7 +17,7 @@
 
 #include "Repetier.h"
 #include "DiagnosticHistory.h"
-#include "BedMatrix.h"
+#include "BedMesh.h"
 #include "ScanProbe.h"
 #include "ZScrewAdjustment.h"
 #include "GCodeCommands.h"
@@ -51,7 +51,7 @@ public:
     void restorePoint(ZOffsetScanPoint point) { settings_.point = point; }
 
     bool active() const { return phase_ != Phase::Idle; }
-    void startOrCancel(bool levelMatrix);
+    void startOrCancel(bool levelMesh);
     void tick();
     void discard() {
         phase_ = Phase::Idle;
@@ -67,13 +67,13 @@ private:
         Initialize,
         HomeForProbe,
         LiftForProbe,
-        LoadMatrix,
+        LoadMesh,
         PositionProbe,
         ArmPressureRetries,
         RetreatForRetry,
         MeasureBaseline,
         MeasureSurface,
-        ApplyMatrixCorrection,
+        ApplyMeshCorrection,
         ContinueLeveling,
         RetreatForFinish,
         ReportScrewAdjustment,
@@ -83,19 +83,19 @@ private:
         None, Center, MinXMinY, MaxXMaxY, CenterYMinusOne, MinXMaxY, MaxXMinY, CenterYPlusOne
     };
 
-    void abort(bool reloadMatrix);
+    void abort(bool reloadMesh);
     void selectLevelingPoint(unsigned short maxX, unsigned short maxY);
     void initialize();
     void homeForProbe();
     void liftForProbe();
-    void loadMatrix();
+    void loadMesh();
     void positionProbe();
     void armPressureRetries();
     void beginRetryWait();
     void retreatForRetry();
     void measureBaseline();
     void measureSurface();
-    void applyMatrixCorrection();
+    void applyMeshCorrection();
     void continueLeveling();
     void retreatForFinish();
     void reportScrewAdjustment();
@@ -114,7 +114,7 @@ private:
 
 ZOffsetScan zOffsetScan;
 
-void ZOffsetScan::startOrCancel(bool levelMatrix) {
+void ZOffsetScan::startOrCancel(bool levelMesh) {
     if (phase_ == Phase::Aborting)
         return;
     if (active()) {
@@ -134,7 +134,7 @@ void ZOffsetScan::startOrCancel(bool levelMatrix) {
         if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
             return;
         Calibration::scanSession.reset();
-        levelingPass_ = levelMatrix ? LevelingPass::Center : LevelingPass::None;
+        levelingPass_ = levelMesh ? LevelingPass::Center : LevelingPass::None;
         phase_ = Phase::Initialize;
     }
     Com::printFLN(PSTR("ZOS started"));
@@ -158,13 +158,13 @@ void ZOffsetScan::tick() {
     case Phase::Initialize: initialize(); break;
     case Phase::HomeForProbe: homeForProbe(); break;
     case Phase::LiftForProbe: liftForProbe(); break;
-    case Phase::LoadMatrix: loadMatrix(); break;
+    case Phase::LoadMesh: loadMesh(); break;
     case Phase::PositionProbe: positionProbe(); break;
     case Phase::ArmPressureRetries: armPressureRetries(); break;
     case Phase::RetreatForRetry: retreatForRetry(); break;
     case Phase::MeasureBaseline: measureBaseline(); break;
     case Phase::MeasureSurface: measureSurface(); break;
-    case Phase::ApplyMatrixCorrection: applyMatrixCorrection(); break;
+    case Phase::ApplyMeshCorrection: applyMeshCorrection(); break;
     case Phase::ContinueLeveling: continueLeveling(); break;
     case Phase::RetreatForFinish: retreatForFinish(); break;
     case Phase::ReportScrewAdjustment: reportScrewAdjustment(); break;
@@ -208,7 +208,7 @@ void ZOffsetScan::selectLevelingPoint(unsigned short maxX, unsigned short maxY) 
     settings_.learningRate = pass == LevelingPass::Center ? 1.0f : 0.8f;
     settings_.learningGradient = pass == LevelingPass::Center ? 0.0f : 1.0f;
     probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm);
-    Com::printF(Com::tAutoMatrixLeveling, settings_.point.x);
+    Com::printF(Com::tAutoMeshLeveling, settings_.point.x);
     Com::printFLN(PSTR(" Y:"), settings_.point.y);
 }
 
@@ -220,19 +220,19 @@ void ZOffsetScan::initialize() {
 }
 
 void ZOffsetScan::homeForProbe() {
-    // Bissel übertrieben, sollte aber jede eventualität abfangen: Wir brauchen die maximale Matrix-Dimension auch schon hier (ganz grob) und wollen nicht so lange warten.
+    // Bissel übertrieben, sollte aber jede eventualität abfangen: Wir brauchen die maximale Mesh-Dimension auch schon hier (ganz grob) und wollen nicht so lange warten.
     unsigned short uDimensionX, uDimensionY;
-    if (bedMatrixAvailable()) {
-        uDimensionX = BedMatrix::maxIndex(X_AXIS) - 1;
-        uDimensionY = BedMatrix::maxIndex(Y_AXIS) - 1;
+    if (bedMeshAvailable()) {
+        uDimensionX = BedMesh::maxIndex(X_AXIS) - 1;
+        uDimensionY = BedMesh::maxIndex(Y_AXIS) - 1;
     } else {
-        uDimensionX = BedMatrix::storedMaxIndex(X_AXIS) - 1;
-        uDimensionY = BedMatrix::storedMaxIndex(Y_AXIS) - 1;
+        uDimensionX = BedMesh::storedMaxIndex(X_AXIS) - 1;
+        uDimensionY = BedMesh::storedMaxIndex(Y_AXIS) - 1;
     }
-    if (uDimensionX > COMPENSATION_MATRIX_MAX_X - 1)
-        uDimensionX = (unsigned char)(COMPENSATION_MATRIX_MAX_X - 1);
-    if (uDimensionY > COMPENSATION_MATRIX_MAX_Y - 1)
-        uDimensionY = (unsigned char)(COMPENSATION_MATRIX_MAX_Y - 1);
+    if (uDimensionX > COMPENSATION_MESH_MAX_X - 1)
+        uDimensionX = (unsigned char)(COMPENSATION_MESH_MAX_X - 1);
+    if (uDimensionY > COMPENSATION_MESH_MAX_Y - 1)
+        uDimensionY = (unsigned char)(COMPENSATION_MESH_MAX_Y - 1);
 
     selectLevelingPoint(uDimensionX, uDimensionY);
 
@@ -248,25 +248,25 @@ void ZOffsetScan::liftForProbe() {
     if (!Calibration::moveZ(probeZSteps_))
         return;
     UI_STATUS_UPD(UI_TEXT_ZCALIB);
-    phase_ = Phase::LoadMatrix;
+    phase_ = Phase::LoadMesh;
 }
 
-void ZOffsetScan::loadMatrix() {
-    // load the unaltered compensation matrix from the EEPROM
-    if (!bedMatrixAvailable() || settings_.learningRate == 1.0) {
-        Com::printFLN(PSTR("Loading zMatrix (EEPROM)"));
-        if (!BedMatrix::reloadActive()) {
-            // Error: there is no valid compensation matrix available
-            BedMatrix::clearWorking();
+void ZOffsetScan::loadMesh() {
+    // load the unaltered compensation mesh from the EEPROM
+    if (!bedMeshAvailable() || settings_.learningRate == 1.0) {
+        Com::printFLN(PSTR("Loading saved bed mesh"));
+        if (!BedMesh::reloadActive()) {
+            // Error: there is no valid compensation mesh available
+            BedMesh::clearWorking();
         }
     } else {
-        Com::printFLN(PSTR("Reusing zMatrix"));
+        Com::printFLN(PSTR("Reusing bed mesh"));
     }
 
-    // safety check on the current matrix
-    if (!bedMatrixAvailable()) {
-        Com::printFLN(PSTR("ERROR::prev. matrix invalid!"));
-        Calibration::scanSession.requestAbort(ScanAbort::MissingMatrix);
+    // safety check on the current mesh
+    if (!bedMeshAvailable()) {
+        Com::printFLN(PSTR("Bed mesh unavailable"));
+        Calibration::scanSession.requestAbort(ScanAbort::MissingMesh);
         abort(false);
         return;
     }
@@ -277,29 +277,29 @@ void ZOffsetScan::positionProbe() {
     auto& point = settings_.point;
     float xScanPosition, yScanPosition;
     // The automatic seven-point leveling pass and distance-weighted scans
-    // retain their explicit matrix anchors and no longer jitter around them.
+    // retain their explicit mesh anchors and no longer jitter around them.
     if (levelingPass_ != LevelingPass::None || settings_.learningGradient != 0.0f) {
         const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
         const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
-        point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
-        point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
-        xScanPosition = BedMatrix::entry(point.x, 0);
-        yScanPosition = BedMatrix::entry(0, point.y);
+        point.x = RMath::min(RMath::max(int(point.x), minX), BedMesh::maxIndex(X_AXIS) - 1);
+        point.y = RMath::min(RMath::max(int(point.y), minY), BedMesh::maxIndex(Y_AXIS) - 1);
+        xScanPosition = BedMesh::entry(point.x, 0);
+        yScanPosition = BedMesh::entry(0, point.y);
     } else {
         const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-        // A saved matrix has no real-vs-copied edge provenance bit. The
+        // A saved mesh has no real-vs-copied edge provenance bit. The
         // helper excludes both outer headers, even if the current travel
         // length differs from the saved one; respect current HBS margins.
         const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
-            BedMatrix::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
+            BedMesh::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
             ScanPointSpread::safeUpperMm(Printer::axisLengthMm(X_AXIS), RMath::max(1, heatBedScanXEndMm)),
-            [](uint8_t i) { return BedMatrix::entry(i, 0); });
+            [](uint8_t i) { return BedMesh::entry(i, 0); });
         const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
-            BedMatrix::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
+            BedMesh::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
             ScanPointSpread::safeUpperMm(Printer::axisLengthMm(Y_AXIS), RMath::max(1, heatBedScanYEndMm)),
-            [](uint8_t i) { return BedMatrix::entry(0, i); });
+            [](uint8_t i) { return BedMesh::entry(0, i); });
         if (!x.valid || !y.valid) {
-            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
             abort(false);
             return;
         }
@@ -371,47 +371,47 @@ void ZOffsetScan::measureSurface() {
     if (measuredZ < probeZSteps_)
         probeZSteps_ = measuredZ;
     Com::printFLN(PSTR("Z = "), measuredZ * Printer::mmPerStep(Z_AXIS), 4);
-    phase_ = Phase::ApplyMatrixCorrection;
+    phase_ = Phase::ApplyMeshCorrection;
 }
 
-void ZOffsetScan::applyMatrixCorrection() {
-    // compute number of steps we need to shift the entire matrix by
-    long matrixwert = getZMatrixDepth_CurrentXY();
-    long nZ = probeZSteps_ - matrixwert;
+void ZOffsetScan::applyMeshCorrection() {
+    // compute number of steps we need to shift the entire mesh by
+    const long meshDepth = getZMeshDepth_CurrentXY();
+    long nZ = probeZSteps_ - meshDepth;
 
-    Com::printFLN(PSTR("Matrix-Wert Z = "), matrixwert);
-    Com::printF(PSTR("Minimum Z = "), probeZSteps_);
-    Com::printFLN(PSTR(" dZ = "), nZ);
+    Com::printFLN(PSTR("Mesh Z [steps] "), meshDepth);
+    Com::printF(PSTR("Probe Z [steps] "), probeZSteps_);
+    Com::printFLN(PSTR(" shift "), nZ);
 
     nZ = (long)((float)nZ * settings_.learningRate);
     const auto& settings = Calibration::probeSettings();
     const long maximumHeight = long(Printer::stepsPerMm(Z_AXIS) * settings.startLiftMm) + settings.fastApproachSteps;
-    const auto result = BedMatrix::applyZOffset(nZ, settings_.point, settings_.learningGradient, maximumHeight);
+    const auto result = BedMesh::applyZOffset(nZ, settings_.point, settings_.learningGradient, maximumHeight);
 
     // fail if overflow occurred
     if (result.overflow) {
-        // load the unaltered compensation matrix from the EEPROM since the current in-memory matrix is invalid
-        Com::printFLN(PSTR("Matrix Overflow!"));
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixOverflow);
+        // load the unaltered compensation mesh from the EEPROM since the current in-memory mesh is invalid
+        Com::printFLN(PSTR("Bed mesh shift out of range"));
+        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
         abort(true);
         return;
     }
     // fail if z>(Starthöhe - ein bisschen) occurred
     if (result.tooHigh) {
-        // load the unaltered compensation matrix from the EEPROM since the current in-memory matrix is bigger than z=zero
-        Com::printFLN(PSTR("ERROR::Z-Matrix höher Start-Z!"));
-        Calibration::scanSession.requestAbort(ScanAbort::MatrixHeight);
+        // load the unaltered compensation mesh from the EEPROM since the current in-memory mesh is bigger than z=zero
+        Com::printFLN(PSTR("Bed mesh too high for probe start"));
+        Calibration::scanSession.requestAbort(ScanAbort::MeshHeight);
         abort(true);
         return;
     }
     // fail if z>0 occurred
     if (result.aboveZero) {
-        // load the unaltered compensation matrix from the EEPROM since the current in-memory matrix is bigger than z=zero
+        // load the unaltered compensation mesh from the EEPROM since the current in-memory mesh is bigger than z=zero
         Com::printFLN(PSTR("FIX::Clean Hotend-Nozzle"));
         Com::printFLN(PSTR("FIX::Fix Z-Schraube"));
     }
     // determine the minimal distance between extruder and heat bed
-    BedMatrix::finishZOffset();
+    BedMesh::finishZOffset();
 
     phase_ = Phase::ContinueLeveling;
 }
@@ -429,7 +429,7 @@ void ZOffsetScan::continueLeveling() {
         return;
     if (!Calibration::moveZ(-Printer::zMotion.scanSteps()))
         return;
-    BedMatrix::report(1);
+    BedMesh::report(1);
 }
 
 void ZOffsetScan::retreatForFinish() {
@@ -440,7 +440,7 @@ void ZOffsetScan::retreatForFinish() {
         return;
     if (!Calibration::moveZ(-Printer::zMotion.scanSteps()))
         return;
-    phase_ = Phase::ReportScrewAdjustment;    // No AUTO_MATRIX_LEVELING
+    phase_ = Phase::ReportScrewAdjustment;    // No AUTO_MESH_LEVELING
 }
 
 void ZOffsetScan::reportScrewAdjustment() {
@@ -455,16 +455,16 @@ void ZOffsetScan::reportScrewAdjustment() {
     Com::printFLN(PSTR("ZOS finished"));
 }
 
-void ZOffsetScan::abort(bool reloadMatrix) {
+void ZOffsetScan::abort(bool reloadMesh) {
     phase_ = Phase::Aborting;
     const auto reason = Calibration::scanSession.takeAbort();
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::ZOffset);
     Calibration::showAbortScanReason(PSTR(UI_TEXT_DO_MHIER_BED_SCAN), reason);
 
-    if (reloadMatrix) {
-        if (!BedMatrix::reloadActive()) {
-            // Error: there is no valid compensation matrix available
-            BedMatrix::clearWorking();
+    if (reloadMesh) {
+        if (!BedMesh::reloadActive()) {
+            // Error: there is no valid compensation mesh available
+            BedMesh::clearWorking();
         }
     }
     // the search has been aborted
@@ -488,9 +488,9 @@ void ZOffsetScan::abort(bool reloadMatrix) {
 
 } // namespace
 
-void startZOScan(bool autoLevelMatrix) {
+void startZOScan(bool autoLevelMesh) {
     if (!heatBedScanRunning())
-        zOffsetScan.startOrCancel(autoLevelMatrix);
+        zOffsetScan.startOrCancel(autoLevelMesh);
 }
 
 bool Calibration::zOffsetScanRunning() {
@@ -518,14 +518,14 @@ void configureZOffsetScan(GCode* pCommand) {
         return;
     }
     bool err3900r = false;
-    if (!bedMatrixAvailable()) {
-        // we load the z compensation matrix before its first usage because this can take some time
-        Com::printFLN(PSTR("M3900/M3901: loading matrix"));
+    if (!bedMeshAvailable()) {
+        // we load the z compensation mesh before its first usage because this can take some time
+        Com::printFLN(PSTR("Loading bed mesh"));
         prepareZCompensation();
     }
 
-    if (bedMatrixAvailable()) {
-        if (!pCommand->hasR()) { // Normaler ZOS, kein Auto-Matrix-Leveling.
+    if (bedMeshAvailable()) {
+        if (!pCommand->hasR()) { // Normaler ZOS, kein Auto-Mesh-Leveling.
             auto settings = zOffsetScan.settings();
             const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (pCommand->hasX()) {
@@ -534,13 +534,13 @@ void configureZOffsetScan(GCode* pCommand) {
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMesh::maxIndex(X_AXIS)); // ergibt min bis max-1
 
-                // Wenn die Startposition nicht 0 ist, wird eine Dummy-Matrix-Linie ergänzt. Mit der sollten wir nicht arbeiten.
+                // Wenn die Startposition nicht 0 ist, wird eine Dummy-Mesh-Linie ergänzt. Mit der sollten wir nicht arbeiten.
                 if (nTempUC < 1 + ((heatBedScanXStartMm == 0) ? 0 : 1))
                     nTempUC = 1 + ((heatBedScanXStartMm == 0) ? 0 : 1);
-                if (nTempUC > BedMatrix::maxIndex(X_AXIS) - 1)
-                    nTempUC = BedMatrix::maxIndex(X_AXIS) - 1; //2..n-1
+                if (nTempUC > BedMesh::maxIndex(X_AXIS) - 1)
+                    nTempUC = BedMesh::maxIndex(X_AXIS) - 1; //2..n-1
 
                 settings.point.x = nTempUC;
 
@@ -553,12 +553,12 @@ void configureZOffsetScan(GCode* pCommand) {
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMesh::maxIndex(Y_AXIS)); // ergibt min bis max-1
 
                 if (nTempUC < 1 + ((heatBedScanYStartMm == 0) ? 0 : 1))
                     nTempUC = 1 + ((heatBedScanYStartMm == 0) ? 0 : 1);
-                if (nTempUC > BedMatrix::maxIndex(Y_AXIS) - 1)
-                    nTempUC = BedMatrix::maxIndex(Y_AXIS) - 1; //2..n-1
+                if (nTempUC > BedMesh::maxIndex(Y_AXIS) - 1)
+                    nTempUC = BedMesh::maxIndex(Y_AXIS) - 1; //2..n-1
 
                 settings.point.y = nTempUC;
 
@@ -577,7 +577,7 @@ void configureZOffsetScan(GCode* pCommand) {
             }
 
             if (pCommand->hasP()) {
-                // M3900 P set distance weight: This can be used as something like the auto-bed-leveling (if used in all corners) but technically affects the Z_Matrix
+                // M3900 P set distance weight: This can be used as something like the auto-bed-leveling (if used in all corners) but technically affects the Z_Mesh
                 if (pCommand->P >= 0 && pCommand->P <= 100) {
                     settings.learningGradient = (float)pCommand->P * 0.01f;
                     Com::printFLN(PSTR("M3900/M3901 P:"), settings.learningGradient);
@@ -603,13 +603,13 @@ void configureZOffsetScan(GCode* pCommand) {
             //M3901
             //M3900 wird nicht gestartet - nur preconfig, kein mhier-Scan!
             if (pCommand->hasR())
-                Com::printFLN(PSTR("M3901: use M3900 for auto matrix leveling!"));
+                Com::printFLN(PSTR("Use M3900 for auto mesh leveling"));
         } else {
             if (err3900r) {
                 Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
             } else {
                 // M3900:
-                // mit R im GCode macht der Scan ein Auto-Matrix-Leveling, anstatt die anderen Schalter zu bedienen.
+                // mit R im GCode macht der Scan ein Auto-Mesh-Leveling, anstatt die anderen Schalter zu bedienen.
                 startZOScan(pCommand->hasR());
                 // Warte bis Z-Offset-Scan beendet wurde.
                 while (::Calibration::zOffsetScanRunning()) {
@@ -618,7 +618,7 @@ void configureZOffsetScan(GCode* pCommand) {
             }
         }
     } else {
-        Com::printErrorFLN(PSTR("M3900/M3901: matrix unavailable; run bed scan"));
+        Com::printErrorFLN(PSTR(" Run a bed scan first"));
     }
 }
 

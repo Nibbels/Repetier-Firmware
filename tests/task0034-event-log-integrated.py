@@ -107,7 +107,7 @@ int main() {
     recordScan(ScanAbort::Canceled,ScanKind::HeatBed);
     drain(10);assert(reads==0&&launches==0);
     recordScan(ScanAbort::DmsOverload,ScanKind::HeatBed);
-    recordScan(ScanAbort::MissingMatrix,ScanKind::ZOffset); // one compact slot
+    recordScan(ScanAbort::MissingMesh,ScanKind::ZOffset); // one compact slot
     assert(reads==0&&launches==0);
     for(unsigned bit=1;bit<=64;bit<<=1){
         conditions=bit;drain(3);assert(reads==0&&launches==0);

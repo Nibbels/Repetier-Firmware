@@ -39,18 +39,18 @@ The Z residual reflects the precision of each parsed binary32 input. Actual moto
 
 ```text
 g_min = layers.fadeStartSteps()
-g_max = g_min + (g_offsetZCompensationSteps - g_ZCompensationMax) * 20
+g_max = g_min + (bedMeshHighestZSteps() - bedMeshLowestZSteps()) * 20
 ```
 
 - **`g_min` = provisional calibrated 1 mm, then the recognized near-bed first model layer's nominal planned Z** (not the distance from the *physically uneven* bed at every XY point). Full bed-shape following extends through that nominal layer.
-- **`g_max` = the nominal Z at which XY-dependent bed-shape variation has completely faded**. It depends on matrix relief, not a fixed number of model layers.
+- **`g_max` = the nominal Z at which XY-dependent bed-shape variation has completely faded**. It depends on mesh relief, not a fixed number of model layers.
 - These are **boundaries in the *input* nominal Z frame**, not Z corrections themselves or already-compensated physical positions. They are expressed in motor **steps**, not mm or raw G-code strings. Only the fade start is stored; the end is derived.
 - Before layer learning, the provisional start is `int32_t(Z_steps_per_mm)` and the confirmed layer is zero. The same fixed factor 20 sets the span before and after learning. See [the authoritative fade rule and proof status](z-compensation-and-ecmp.md#why-g_min-and-g_max-are-dynamic).
 - The `M3912` phase flag suspends learning while generated prime moves are queued. The model can establish a first layer at the same height as the prime.
 
 ### Why the model can become physically higher in bed valleys
 
-Let `B(x,y)` be the interpolated matrix correction and `O = g_offsetZCompensationSteps = max(matrix values)`. The code also stores `g_ZCompensationMax = min(matrix values)`. Because `B <= O`, fading from `B` to `O` makes the correction at local bed valleys increase toward the common flat plane:
+Let `B(x,y)` be the interpolated mesh correction and `O = bedMeshHighestZSteps() = max(mesh values)`. The code also stores `bedMeshLowestZSteps() = min(mesh values)`. Because `B <= O`, fading from `B` to `O` makes the correction at local bed valleys increase toward the common flat plane:
 
 ```text
 C(x,y,z) =
@@ -59,13 +59,13 @@ C(x,y,z) =
   O                                               z >= g_max
 ```
 
-Example with 2560 Z steps/mm, first layer 0.20 mm, matrix minimum −100 steps and maximum +100 steps:
+Example with 2560 Z steps/mm, first layer 0.20 mm, mesh minimum −100 steps and maximum +100 steps:
 - `g_min=512 steps` (=0.20 mm).
 - `g_max=512+(100-(-100))*20=4512 steps` (1.7625 mm), so fade span is 1.5625 mm.
 - At a bed location `B=-100`, the correction progresses from −100 at first layer through 0 halfway to +100 above max. **The top above this local bed point is lifted by 200 steps ≈0.0781 mm relative to the original local bed-following plane.**
-- At `B=O=+100`, no such extra local lift is needed. The resulting upper print surface is level relative to the chosen common matrix reference.
+- At `B=O=+100`, no such extra local lift is needed. The resulting upper print surface is level relative to the chosen common mesh reference.
 
-This validates the user's qualitative point: **printing flat layers over a locally depressed bed area can require additional deposited material and extra height relative to the local bed**. It does *not* mean that every dimension or every XY location universally grows by the same absolute amount: it depends on how the matrix is referenced, Z-offsets, and the local bed relief.
+This validates the user's qualitative point: **printing flat layers over a locally depressed bed area can require additional deposited material and extra height relative to the local bed**. It does *not* mean that every dimension or every XY location universally grows by the same absolute amount: it depends on how the mesh is referenced, Z-offsets, and the local bed relief.
 
 ### Why ECMP exists
 
@@ -117,7 +117,7 @@ Both remainders are saved and restored on settled M3912 completion; authoritativ
 
 ## Full bed following during the normal priming line
 
-M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid matrix is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake and optional Digit-Z remain active. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
+M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid mesh is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake and optional Digit-Z remain active. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
 
 [ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
 
@@ -129,8 +129,8 @@ Digit-Z is built into all four candidate variants and enabled by default in `Pri
 
 - [G-code transform and origin handling](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Printer.cpp)
 - [Nominal position](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/ZMotion.h) · [layer recognition](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L190-L210)
-- [Fade and ECMP](../../Repetier/BedCompensation.h) · [Matrix interpolation and extrema](../../Repetier/BedMatrix.cpp)
+- [Fade and ECMP](../../Repetier/BedCompensation.h) · [Mesh interpolation and extrema](../../Repetier/BedMesh.cpp)
 - [Actual E-step multiplier](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L149-L168) · [ECMP admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903)
 - [Logical E reset](../../Repetier/Printer.h), [M3912 entry and exit](../../Repetier/StartLine.cpp)
 - [User speed/flow overrides](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Commands.cpp) · [runtime XY timing](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L638-L669)
-- [Digit-Z and Digit Flow state](../../Repetier/DigitCompensation.h), [additive Z correction](../../Repetier/BedMatrix.cpp)
+- [Digit-Z and Digit Flow state](../../Repetier/DigitCompensation.h), [additive Z correction](../../Repetier/BedMesh.cpp)

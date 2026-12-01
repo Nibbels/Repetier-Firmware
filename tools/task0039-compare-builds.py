@@ -19,6 +19,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "task0034"))
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 CORE = re.compile(r"(?:[/\\](?:cores[/\\]arduino|variants[/\\][^/\\\s]+)[/\\]|[/\\]libraries[/\\])", re.I)
+BOOT_MESH_CALLBACK = re.compile(
+    r"<(?:prepareZCompensationWithProgress|\(anonymous namespace\)::WorkingBedMesh::prepareForUse)"
+    r"\(void \(\*\)\(\)\)(?: \[clone \.(?:lto_priv|constprop)\.\d+\])?>$"
+)
 
 
 def load(name, file):
@@ -290,11 +294,11 @@ def compare(a, n):
             assert pointer(a, pos) == pointer(n, pos)
             allowed.update((pos, pos + 1))
     # The only non-table relocated immediate allowed is the startup
-    # boot-eye callback passed in r25:r24 directly to the matrix routine.
+    # boot-eye callback passed in r25:r24 directly to the mesh routine.
     callbacks = []
     remaining = changed - allowed
     for pc, (width, op, arg) in a["ins"].items():
-        if op != "call" or not re.search(r"<prepareZCompensationWithProgress\(void \(\*\)\(\)\)(?: \[clone \.lto_priv\.\d+\])?>$",arg):
+        if op != "call" or not BOOT_MESH_CALLBACK.search(arg):
             continue
         if not remaining.intersection(range(pc-4, pc)):
             continue

@@ -30,7 +30,7 @@ inline Sample fromMillis(uint32_t uptimeMs) {
     return {evenBits(bits), evenBits(bits >> 1)};
 }
 
-// Only signed millimetre offsets and byte-sized matrix indices are
+// Only signed millimetre offsets and byte-sized mesh indices are
 // supported (0..255 span). Scaling by multiply-high avoids division;
 // all values in a nonempty interval are reachable.
 inline int16_t inRange(uint8_t sample, int16_t first, int16_t end) {
@@ -40,7 +40,7 @@ inline int16_t inRange(uint8_t sample, int16_t first, int16_t end) {
 }
  
 // Geometry settings can represent lengths beyond the signed 16-bit
-// matrix header format (notably Y retrofits). Clip the usable upper
+// mesh header format (notably Y retrofits). Clip the usable upper
 // bound before narrowing, never wrap a valid length into a negative
 // or unrelated coordinate. Invalid lengths admit no support.
 inline int16_t safeUpperMm(float length, int16_t margin) {
@@ -52,7 +52,7 @@ inline int16_t safeUpperMm(float length, int16_t margin) {
     return int16_t(upper);
 }
 
-// Matrix headers are the authoritative coordinates, not the current default
+// Mesh headers are the authoritative coordinates, not the current default
 // stride. Caller excludes potentially copied boundary headers and supplies
 // the current mechanically permissible interval. Do not select a point if
 // no valid measured interior exists. All distances below are in integer mm.
@@ -75,7 +75,7 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
         if (mm < 0 || (i > 1 && mm <= previous))
             return {0, 0, false};
         previous = mm;
-        // Prepared matrices always have outer boundary headers. The
+        // Prepared meshes always have outer boundary headers. The
         // persisted format cannot tell whether those were measured or
         // copied, even if the configured axis length has since changed.
         if (i > 1 && i < last && mm >= safeMin && mm <= safeMax) {

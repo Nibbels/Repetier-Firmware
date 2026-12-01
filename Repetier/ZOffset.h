@@ -24,20 +24,20 @@ public:
         refreshSteps(stepsPerMm);
     }
 
-    bool matrixTransferPending() const { return beforeMatrixTransfer_ != 0; }
+    bool meshTransferPending() const { return beforeMeshTransfer_ != 0; }
 
-    void beginMatrixTransfer(float stepsPerMm) {
-        if (!matrixTransferPending())
-            beforeMatrixTransfer_ = int16_t(manualMicrometers_); // Validated range: ±10000 µm.
+    void beginMeshTransfer(float stepsPerMm) {
+        if (!meshTransferPending())
+            beforeMeshTransfer_ = int16_t(manualMicrometers_); // Validated range: ±10000 µm.
         setManualMicrometers(0, stepsPerMm);
     }
 
-    void finishMatrixTransfer() { beforeMatrixTransfer_ = 0; }
+    void finishMeshTransfer() { beforeMeshTransfer_ = 0; }
 
-    void discardMatrixTransfer(float stepsPerMm) {
-        if (matrixTransferPending()) {
-            setManualMicrometers(beforeMatrixTransfer_, stepsPerMm);
-            finishMatrixTransfer();
+    void discardMeshTransfer(float stepsPerMm) {
+        if (meshTransferPending()) {
+            setManualMicrometers(beforeMeshTransfer_, stepsPerMm);
+            finishMeshTransfer();
         }
     }
 
@@ -95,7 +95,7 @@ private:
     }
 
     int32_t manualMicrometers_ = 0;
-    int16_t beforeMatrixTransfer_ = 0;
+    int16_t beforeMeshTransfer_ = 0;
     int16_t senseMicrometers_ = 0;
     int32_t effectiveSteps_ = 0;
 };

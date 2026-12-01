@@ -36,7 +36,7 @@ static bool queued = false, direct = false, scanning = false, script = false, dr
 static unsigned drains = 0, reports = 0;
 static void reportJerk() { assert(!masked && driveDisabled && panelExcluded); ++reports; }
 static std::array<uint8_t, 4096> image{};
-static unsigned writes = 0, reads = 0, saves = 0, matrixInvalidations = 0;
+static unsigned writes = 0, reads = 0, saves = 0, meshInvalidations = 0;
 static uint32_t savedMask = 0;
 static size_t address(const void* ptr) { return reinterpret_cast<uintptr_t>(ptr); }
 static void get(void* dest, const void* src, size_t n) {
@@ -118,13 +118,13 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
 bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++drains; return drainOk;}
 }
-static void invalidateBedMatrixForReload(){assert(!masked && driveDisabled);}
+static void invalidateBedMeshForReload(){assert(!masked && driveDisabled);}
 #define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<int>(hi,std::max<int>(lo,(a + increment * steps)))
 #include "EepromZoneLayout.h"
 using namespace EepromZones;
 // Exercise actual runtime's selection of durable blocks. LiveSettings
 // payload encoding and checked storage are covered separately on all boards.
-static bool invalidateMatrices(){assert(!masked && driveDisabled && panelExcluded);++matrixInvalidations;return true;}
+static bool invalidateMeshes(){assert(!masked && driveDisabled && panelExcluded);++meshInvalidations;return true;}
 static bool saveLive(uint32_t mask){assert(!masked && driveDisabled && panelExcluded);++saves;savedMask=mask;return true;}
 #include "microstep-persist.inc"
 struct UIDisplay {
@@ -177,7 +177,7 @@ static void feedrateAdmission(){
 static UIDisplay display;
 static void edit(int action, int8_t increment){display.edit(action,increment);}
 static void setup() {
-    image.fill(0xff); writes=reads=saves=matrixInvalidations=0; savedMask=0;
+    image.fill(0xff); writes=reads=saves=meshInvalidations=0; savedMask=0;
     for (auto& m:Drv8711::modes) m=5;
     for (auto& s:Printer::steps) s=100;
     for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
@@ -202,20 +202,20 @@ int main() {
     HAL::eprSetFloat(520,2.0f); assert(writes==2);
     setup();
     edit(UI_ACTION_MICROSTEPS_XY,1);
-    assert(!masked && saves==1 && matrixInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
+    assert(!masked && saves==1 && meshInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
     assert(Printer::manualMotion.xy[0]==20 && Printer::manualMotion.xy[1]==20);
-    edit(UI_ACTION_MICROSTEPS_XY,1); assert(saves==1 && matrixInvalidations==1);
+    edit(UI_ACTION_MICROSTEPS_XY,1); assert(saves==1 && meshInvalidations==1);
     // Mismatched pair: secondary already at target, primary still changes.
     Drv8711::modes[0]=4; Drv8711::modes[1]=5; Printer::steps[0]=100; Printer::steps[1]=200;
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
-    // Z coupled steps, jog increment, matrix invalidation and IRQ-enabled save.
+    // Z coupled steps, jog increment, mesh invalidation and IRQ-enabled save.
     edit(UI_ACTION_MICROSTEPS_Z,-1);
     assert(Printer::steps[2]==50 && Printer::manualMotion.z==50);
     assert(Printer::layers.start==50 && Printer::layers.resets==1);
-    assert(saves==3 && matrixInvalidations==3 && savedMask==blockBit(Geometry));
+    assert(saves==3 && meshInvalidations==3 && savedMask==blockBit(Geometry));
     // E1 is a physical driver on one-tool configurations, not an Extruder object.
     edit(UI_ACTION_MICROSTEPS_E,2);
     assert(Drv8711::modes[3]==7 && Drv8711::modes[4]==7);
@@ -223,7 +223,7 @@ int main() {
         assert(extruder.at(i).stepsPerMM==400);
     }
     // Even an absent E1 tool has a physical DRV channel and persistent mode.
-    assert(saves==4 && matrixInvalidations==3 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
+    assert(saves==4 && meshInvalidations==3 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
     unsigned before=saves; writes=0;
     Printer::printJob.busy=true; edit(UI_ACTION_MICROSTEPS_E,-1);
     assert(writes==0 && saves==before);
@@ -254,6 +254,6 @@ int main() {
     assert(drains==1 && !driveDisabled && !reports && !writes && !panelExcluded);
     setup();edit(UI_ACTION_MICROSTEPS_XY,1);edit(UI_ACTION_MICROSTEPS_E,1);
     assert(reports==2 && drains==2 && !masked && !panelExcluded);
-    assert(saves==2 && matrixInvalidations==1 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
+    assert(saves==2 && meshInvalidations==1 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
     printf("EEPROM byte updates / new-schema microstep IRQ boundary, %d tool(s): PASS\n",NUM_EXTRUDER);
 }

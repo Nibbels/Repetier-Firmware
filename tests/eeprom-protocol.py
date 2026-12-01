@@ -96,7 +96,7 @@ struct TemperatureController{
 TemperatureController& controller(uint8_t id){return controllers[id==BedPid?NUM_EXTRUDER:id-Hotend0];}
 bool idle(){return idleAllowed;}
 bool heatersOff(){return cold;}
-bool invalidateMatrices(){return true;}
+bool invalidateMeshes(){return true;}
 namespace AccessoryOutputs {
 void initializeBoardOutputs(){}
 void initializeCaseLight(){}
@@ -199,9 +199,9 @@ int main(){
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
     c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
     Printer::zOffset.setManualMicrometers(100, 100.0f);
-    Printer::zOffset.beginMatrixTransfer(100.0f);
+    Printer::zOffset.beginMeshTransfer(100.0f);
     rejected(c);
-    Printer::zOffset.finishMatrixTransfer();
+    Printer::zOffset.finishMeshTransfer();
     EEPROM::update(&c);assert(lastOk);
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);

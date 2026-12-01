@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Replay actual matrix offset function and compare old binary32 weighting."""
+"""Replay actual mesh offset function and compare old binary32 weighting."""
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-src = (ROOT / "Repetier/BedMatrix.cpp").read_text()
-start = src.index("ZOffsetResult applyZOffset(")
-end = src.index("void finishZOffset()", start)
+src = (ROOT / "Repetier/BedMesh.cpp").read_text()
+start = src.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(")
+end = src.index("void WorkingBedMesh::finishZOffset()", start)
 program = r"""
 #include <algorithm>
 #include <cassert>
@@ -17,18 +17,17 @@ program = r"""
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
-#include "BedMatrix.h"
+#include "BedMesh.h"
 enum { X_AXIS, Y_AXIS };
-uint8_t g_uZMatrixMax[2];
-int16_t g_ZCompensationMatrix[32][32];
+enum { EEPROM_FORMAT = 8, EEPROM_SECTOR_SIZE = 4096,
+       COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
+#include "BedMeshState.h"
 namespace RMath { using std::max; }
 static unsigned long rootCalls;
 static float countedRoot(float x) { ++rootCalls; return sqrtf(x); }
-namespace BedMatrix {
 #define sqrtf countedRoot
 """ + src[start:end] + r"""
 #undef sqrtf
-}
 static float oldWeight(int x, int y, int nx, int ny) {
     const float dx = sqrtf(float(x*x) / float(nx*nx));
     const float dy = sqrtf(float(y*y) / float(ny*ny));
@@ -40,7 +39,7 @@ static float newWeight(int x, int y, int nx, int ny) {
 }
 int main() {
     // All possible normalized absolute index differences for dimensions
-    // 2..31 (includes every supported matrix), regardless of chosen anchor.
+    // 2..31 (includes every supported mesh), regardless of chosen anchor.
     float maxError=0;
     unsigned long count=0;
     for(int nx=1;nx<=29;++nx)
@@ -64,12 +63,12 @@ int main() {
                 for(int ay : {1,(ny+1)/2,ny})
                     for(long dz : {-65535L,-32768L,-23L,-1L,0L,1L,23L,32767L,65535L})
                         for(float g : {0.0f,0.01f,0.5f,0.99f,1.0f}) {
-                            g_uZMatrixMax[0]=nx; g_uZMatrixMax[1]=ny;
+                            WorkingBedMesh mesh{};
                             for(int x=1;x<=nx;++x)
                                 for(int y=1;y<=ny;++y)
-                                    g_ZCompensationMatrix[x][y] = int16_t((x*313+y*127)%65536-32768);
+                                    mesh.recordScanPoint(x, y, y, int16_t((x*313+y*127)%65536-32768));
                             rootCalls=0;
-                            const auto result=BedMatrix::applyZOffset(dz,{uint8_t(ax),uint8_t(ay)},g,-100);
+                            const auto result=mesh.applyZOffset(dz,{uint8_t(ax),uint8_t(ay)},g,-100);
                             unsigned expectedRoots=0;
                             bool overflow=false, above=false, high=false;
                             for(int x=1;x<=nx;++x)
@@ -84,7 +83,7 @@ int main() {
                                     const long baseline=initial+long(g*old*float(dz)+(1.0f-g)*float(dz));
                                     assert(std::labs(expected-baseline)<=(g==0.0f?0:1));
                                     changed+=expected!=baseline;
-                                    assert(g_ZCompensationMatrix[x][y]==int16_t(expected));
+                                    assert(mesh.entry(x, y)==int16_t(expected));
                                     overflow|=expected>32767 || expected<-32768;
                                     above|=expected>0;
                                     high|=expected>-100;
@@ -96,10 +95,10 @@ int main() {
                             ++cases;
                         }
     assert(totalRoots<oldRoots);
-    std::printf("Matrix weighting: %lu distance combinations, %u actual-source cases, max weight difference %.9g, changed cells %u; roots %lu -> %lu\n",count,cases,double(maxError),changed,oldRoots,totalRoots);
+    std::printf("Mesh weighting: %lu distance combinations, %u actual-source cases, max weight difference %.9g, changed cells %u; roots %lu -> %lu\n",count,cases,double(maxError),changed,oldRoots,totalRoots);
 }
 """
-with TemporaryDirectory(prefix="rfx-matrix-weight-") as directory:
+with TemporaryDirectory(prefix="rfx-mesh-weight-") as directory:
     src = Path(directory) / "test.cpp"
     exe = Path(directory) / "test"
     src.write_text(program)

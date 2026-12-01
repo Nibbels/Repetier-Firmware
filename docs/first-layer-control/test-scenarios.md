@@ -20,7 +20,7 @@ This is **analysis, not confirmation from a physical printer**.
 
 ## Suspected faults (not yet demonstrated)
 
-**H1: previous-print threshold leak when Z homing is skipped.** A fresh Z home before priming restores the unlearned 1 mm start and the end derived from matrix relief. The generated `M3912` phase forces the DMS brake and suspends SenseOffset during priming, independently of the learned layer.
+**H1: previous-print threshold leak when Z homing is skipped.** A fresh Z home before priming restores the unlearned 1 mm start and the end derived from mesh relief. The generated `M3912` phase forces the DMS brake and suspends SenseOffset during priming, independently of the learned layer.
 
 **H2: layer-state cleanup.** `homeZAxis()` and `M3912` reset pending and confirmed layer tracking through `Printer::layers`. The priming phase bypasses model-layer detection. Disabling the motor clears the confirmed layers and resets the provisional start, retaining the pending candidate.
 
@@ -28,7 +28,7 @@ This is **analysis, not confirmation from a physical printer**.
 
 **H4: manual start-line ordering.** Keep SenseOffset disabled until after the manual prime. With a manual line above the model's first layer, the descent lets the planner relearn the limit. A line below the model's first layer can be learned as the first layer.
 
-**H5: geometry and mode.** Sequential objects, prints without M3912, changing tools, manual offsets and printer-specific Z origins may challenge the present height checks. The `g_max` dynamic formula assumes a valid positive fade span; flat and unavailable matrices are tested separately. The wide-product and Q23 bound remain open. The new host `pre-layer-fade` replay verifies 0.5 mm, the inclusive 1 mm pressure boundary, M3912 override and first model layer. Existing home, layer-fade, layer-scale, compensation-bounds, EEPROM storage and G28 replays pass at #1685; see [task checkpoint](../../coordination/tasks/Task0032.md).
+**H5: geometry and mode.** Sequential objects, prints without M3912, changing tools, manual offsets and printer-specific Z origins may challenge the present height checks. The `g_max` dynamic formula assumes a valid positive fade span; flat and unavailable meshes are tested separately. The wide-product and Q23 bound remain open. The new host `pre-layer-fade` replay verifies 0.5 mm, the inclusive 1 mm pressure boundary, M3912 override and first model layer. Existing home, layer-fade, layer-scale, compensation-bounds, EEPROM storage and G28 replays pass at #1685; see [task checkpoint](../../coordination/tasks/Task0032.md).
 
 ## Suggested bench/print scenarios
 

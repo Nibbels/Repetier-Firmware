@@ -1,4 +1,4 @@
-# Full bed scan, one-point Z-offset scan and matrix persistence
+# Full bed scan, one-point Z-offset scan and mesh persistence
 
 ## One point probe for both scan jobs
 
@@ -7,7 +7,7 @@
 | Caller | Use of the measured point |
 | --- | --- |
 | Heat-bed scan, HBS panel actions (standard/PLA/ABS; `M3010` retired) | Fill a mesh cell. The hot-nozzle calibration uses the same probe to measure the change in nozzle length. |
-| Z-offset scan, `M3900` | Adjust an existing matrix using the measured Z and the interpolated Z at the chosen XY. Automatic leveling repeats the same probe at seven points. |
+| Z-offset scan, `M3900` | Adjust an existing mesh using the measured Z and the interpolated Z at the chosen XY. Automatic leveling repeats the same probe at seven points. |
 
 The current contact deltas are 10 digits by default for the mesh and 33 for Z-offset, relative to the measured idle value. The probe uses the same configured fine increment for both. A lost DMS read or a sample at or beyond ±10,000 corrected digits aborts the scan, permits retreat and prevents automatic homing in the abort path. The 10,000-digit backstop uses the conservative end of the maintainer's 10,000–11,000 digit estimate for protecting the strain strips. Bed contact uses the much smaller deltas above. Establish the bed's permissible contact force for each mounted surface.
 
@@ -19,7 +19,7 @@ Repeatability depends on nozzle cleanliness, surface compliance, filament, cable
 
 `Printer::strainGauge` starts individual 16-bit ADS1100 conversions on its foreground schedule. It waits for the busy indication to clear and fetches the result in a separate I²C frame. This covers a conversion completing between the result bytes and the status byte. The maximum start rate defaults to 8 Hz. Firmware code can lower it to 1–7 Hz through `setSampleRateHz()`. TI specifies 6.5 to 11.5 conversions/s at this resolution, with 8 typical. Conversion time and foreground scheduling determine the delivered rate. [ADC settings and timing](https://www.ti.com/lit/ds/symlink/ads1100.pdf) · [Acquisition code](../../Repetier/StrainGauge.cpp)
 
-The AVR TWI peripheral clocks the I²C bytes at 100 kHz. The foreground handles each byte completion as it services the printer and resumes the transfer. It returns while events are pending and leaves the TWI interrupt disabled. The external matrix EEPROM shares the bus and still waits for its own reads and writes. [Bus driver](../../Repetier/TwiTransfer.cpp) · [Foreground schedule](../../Repetier/Commands.cpp) · [Bus and ADC replay](../../tests/twi-transfer.py)
+The AVR TWI peripheral clocks the I²C bytes at 100 kHz. The foreground handles each byte completion as it services the printer and resumes the transfer. It returns while events are pending and leaves the TWI interrupt disabled. The external mesh EEPROM shares the bus and still waits for its own reads and writes. [Bus driver](../../Repetier/TwiTransfer.cpp) · [Foreground schedule](../../Repetier/Commands.cpp) · [Bus and ADC replay](../../tests/twi-transfer.py)
 
 Each new conversion adds its raw digits, sequence number, earliest possible conversion start and read time to an eight-entry ring. A new entry overwrites the oldest when full, and `history(0, sample)` copies the newest without removing it. The bytes of a new entry are written outside the brief publication lock. Foreground modules or an interrupt can copy a published snapshot. The current motion timers use the existing prepared compensation values.
 
@@ -49,24 +49,24 @@ The Z-min switch establishes physical motor Z zero during homing. Adjust the tri
 
 The screw adjustment minimizes unnecessary approach distance. An early trigger puts the bed farther from the nozzle at home. Extra travel on approaches from that reference costs additional moves, settling delays and DMS reads. Both scans use the same coarse and fine approach. The scan uses `Z_ENDSTOP_DRIVE_OVER` to derive the mechanical approach limit. The time spent probing depends on the distance and the sampling delays at each increment. [Scan probe and limits](../../Repetier/ScanProbe.cpp)
 
-After ZOS updates the matrix, `ZScrewAdjustment::calculate()` uses its largest signed contact value, `g_offsetZCompensationSteps`, which represents the closest point to the nozzle at Z zero. It estimates further thermal expansion and aims for about 50 µm of clearance there under the projected warm conditions. It converts the suggested shift to screw turns assuming 0.5 mm per turn. Full-bed reach still depends on the most negative contact value and the switch assembly's configured overtravel. Both extrema matter when evaluating the adjustment. [Matrix extrema](../../Repetier/BedMatrix.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
+After ZOS updates the mesh, `ZScrewAdjustment::calculate()` uses its largest signed contact value, `bedMeshHighestZSteps()`, which represents the closest point to the nozzle at Z zero. It estimates further thermal expansion and aims for about 50 µm of clearance there under the projected warm conditions. It converts the suggested shift to screw turns assuming 0.5 mm per turn. Full-bed reach still depends on the most negative contact value and the switch assembly's configured overtravel. Both extrema matter when evaluating the adjustment. [Mesh extrema](../../Repetier/BedMesh.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
 
 ## The HBS heating sequence
 
-In heated scan modes, the firmware sets scan bed targets around **60 °C PLA** or **100 °C ABS** and initially brings the nozzle to a lower **100 °C** scanning temperature; a later step heats the nozzle to **210 °C PLA** or **240 °C ABS** and corrects the matrix for the hot nozzle's changed length (`adjustCompensationMatrix`). It waits for temperature tolerance, not an independently validated **10+ minute heat-soak** of the entire mechanism. These setpoints and temperature behavior are code defaults, not a general prescription for other hotends/filaments.
+In heated scan modes, the firmware sets scan bed targets around **60 °C PLA** or **100 °C ABS** and initially brings the nozzle to a lower **100 °C** scanning temperature; a later step heats the nozzle to **210 °C PLA** or **240 °C ABS** and corrects the mesh for the hot nozzle's changed length (`BedMesh::applyThermalOffset()`). It waits for temperature tolerance, not an independently validated **10+ minute heat-soak** of the entire mechanism. These setpoints and temperature behavior are code defaults, not a general prescription for other hotends/filaments.
 
-For repeatability, record bed and nozzle temperature, heating duration, material in the nozzle, sensor idle force and the matrix slot. A cold-state scan can be repeatable, as can a properly heat-soaked scan, but don't blend drifting mechanical states unknowingly. Heating conditions depend on machine build and the intended printing process.
+For repeatability, record bed and nozzle temperature, heating duration, material in the nozzle, sensor idle force and the mesh slot. A cold-state scan can be repeatable, as can a properly heat-soaked scan, but don't blend drifting mechanical states unknowingly. Heating conditions depend on machine build and the intended printing process.
 
-[Scan heating stages and temperature checks](../../Repetier/HeatBedScan.cpp) · [Matrix shift](../../Repetier/BedMatrix.cpp).
+[Scan heating stages and temperature checks](../../Repetier/HeatBedScan.cpp) · [Mesh shift](../../Repetier/BedMesh.cpp).
 
 ## ZOS (M3900) details
 
 The firmware:
-1. Disables bed Z compensation for calibration and loads the active matrix from external EEPROM if the current matrix is not valid **or the learning rate is 1.0** (default).
-2. Uses the selected matrix point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
+1. Disables bed Z compensation for calibration and loads the active mesh from external EEPROM if the current mesh is not valid **or the learning rate is 1.0** (default).
+2. Uses the selected mesh point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
 3. Acquires a stable DMS idle reference and uses the shared point probe. Force must return to the idle band during release.
-4. Estimates an offset `dZ=measuredZ - interpolatedMatrixZAtXY`. In ordinary mode, applies `learningRate*dZ` uniformly to matrix elements. Distance-weighted learning and repeated auto-level scans are optional distinct modes.
-5. Recalculates matrix extrema, marks `g_ZMatrixChangedInRam=1`, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the matrix to external EEPROM**.
+4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. Distance-weighted learning and repeated auto-level scans are optional distinct modes.
+5. Recalculates mesh extrema, marks the working mesh as unsaved, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the mesh to external EEPROM**.
 
 The measurement requires a bounded spread within each sample window. Slow baseline drift remains possible even when each window is stable.
 
@@ -76,31 +76,31 @@ The measurement requires a bounded spread within each sample window. Slow baseli
 
 | Item | Nonvolatile storage | How it is written |
 | --- | --- | --- |
-| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | M3006 and UI changes normally request a checksummed zone write immediately. A pending matrix transfer defers this write until the matrix is saved. |
-| Bed matrix (multiple slots and chosen active slot) | **External I²C EEPROM** | HBS saves on completion; `M3902 S<n>` or UI 'Save Matrix' for RAM modifications; matrix selection in M3009 / menu |
+| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | M3006 and UI changes normally request a checksummed zone write immediately. A pending mesh transfer defers this write until the mesh is saved. |
+| Bed mesh (multiple slots and chosen active slot) | **External I²C EEPROM** | HBS saves on completion; `M3902 S<n>` or UI ‘Save Bed Mesh’ for RAM modifications; mesh selection in M3009 / menu |
 
-Stored dimensions are inclusive last indices. Loading checks both indices, the microstep count and the format markers before activating the payload. A failed I²C byte read leaves the matrix unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
+Stored dimensions are inclusive last indices. Loading checks both indices, the microstep count and the format markers before activating the payload. A failed I²C byte read leaves the mesh unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
 
-External matrix availability is board/hardware dependent; do not infer a physically fitted 0x51 EEPROM from a successful build (in particular RF1000). A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
+External mesh availability is board/hardware dependent; do not infer a physically fitted 0x51 EEPROM from a successful build (in particular RF1000). A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
 
 ### Critical transfer operation: M3902 Z0
 
-`M3902 Z0` folds the manual offset in steps into the working matrix and zeroes the manual offset in RAM. The live SenseOffset contribution stays separate. The stored offset stays paired with the previously saved matrix until the transfer is saved.
+`M3902 Z0` folds the manual offset in steps into the working mesh and zeroes the manual offset in RAM. The live SenseOffset contribution stays separate. The stored offset stays paired with the previously saved mesh until the transfer is saved.
 
-Both the G-code and menu save paths write and verify the **active boot slot** first, then persist the resulting manual offset. A transfer pending in RAM requires a save to the active slot. Manual offset adjustments during that time remain in RAM, and direct host EEPROM edits of that field are rejected. Reloading or replacing the working matrix before saving restores the original manual offset.
+Both the G-code and menu save paths write and verify the **active boot slot** first, then persist the resulting manual offset. A transfer pending in RAM requires a save to the active slot. Manual offset adjustments during that time remain in RAM, and direct host EEPROM edits of that field are rejected. Reloading or replacing the working mesh before saving restores the original manual offset.
 
-A restart before saving retains the previously saved pair. An interruption during the external write can leave the destination sector unavailable. If it occurs after the external write succeeds and before the internal offset is durable, the new matrix can be paired with the old offset on restart.
+A restart before saving retains the previously saved pair. An interruption during the external write can leave the destination sector unavailable. If it occurs after the external write succeeds and before the internal offset is durable, the new mesh can be paired with the old offset on restart.
 
-**M3902 Z<nonzero>** shifts the matrix without changing the stored manual menu offset. `M3902 S<n>` writes the working RAM matrix into slot `n`. `M3009 S<n>` selects the active slot but refuses changes while Z compensation is active. A different selected slot can make the whole correction appear shifted.
+**M3902 Z<nonzero>** shifts the mesh without changing the stored manual menu offset. `M3902 S<n>` writes the working RAM mesh into slot `n`. `M3009 S<n>` selects the active slot but refuses changes while Z compensation is active. A different selected slot can make the whole correction appear shifted.
 
 ### Safe operator practices (not firmware guarantees)
 
-- Prefer clean and stable thermal conditions, a clean nozzle, tautness-free cables and filament path, and a known matrix slot for comparison.
-- Inspect the matrix's effective offset / warpage and ZOS dZ before committing; large unexpected dZ is a reason to investigate contamination or sensor drift, not to blindly accept.
-- Save after modifying RAM matrix and verify the active slot. Reboot/reload verification can reveal RAM-vs-EEPROM divergence, but never do so while the nozzle is very near the bed.
-- Avoid transferring the manual offset into the matrix while printing or when uncertain about which store will be committed.
+- Prefer clean and stable thermal conditions, a clean nozzle, tautness-free cables and filament path, and a known mesh slot for comparison.
+- Inspect the mesh's effective offset / warpage and ZOS dZ before committing; large unexpected dZ is a reason to investigate contamination or sensor drift, not to blindly accept.
+- Save after modifying RAM mesh and verify the active slot. Reboot/reload verification can reveal RAM-vs-EEPROM divergence, but never do so while the nozzle is very near the bed.
+- Avoid transferring the manual offset into the mesh while printing or when uncertain about which store will be committed.
 
-[Matrix operations](../../Repetier/BedMatrix.cpp) · [G-code handlers](../../Repetier/BedMatrixCommands.h) · [EEPROM transfers](../../Repetier/ExternalEeprom.cpp).
+[Mesh operations](../../Repetier/BedMesh.cpp) · [G-code handlers](../../Repetier/BedMeshCommands.h) · [EEPROM transfers](../../Repetier/ExternalEeprom.cpp).
 
 ## Reliability issues to investigate later
 

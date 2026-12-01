@@ -55,6 +55,6 @@ Whether learned clearance reflects durable setup error or reversible thermal/mat
 
 ## Observational troubleshooting
 
-Record **temperature and elapsed time** alongside the Z ledger: bed/nozzle actual and target temps, time since heating started, last HBS/ZOS temperature profile, tool, scanned matrix slot, menu ZOffset, dynamic SenseOffset, active compensation and measured DMS digits. Distinguish (1) software state jump, (2) continuous thermal drift, and (3) a bad scan that installed a biased matrix.
+Record **temperature and elapsed time** alongside the Z ledger: bed/nozzle actual and target temps, time since heating started, last HBS/ZOS temperature profile, tool, scanned mesh slot, menu ZOffset, dynamic SenseOffset, active compensation and measured DMS digits. Distinguish (1) software state jump, (2) continuous thermal drift, and (3) a bad scan that installed a biased mesh.
 
 Relevant technical details: [scan reliability](scans-and-persistence.md), [offset lifecycle](lifecycle-and-findings.md), [SenseOffset](../first-layer-control/sense-offset.md).

@@ -21,15 +21,15 @@ struct ZOffsetScanPoint {
     X(AveragePressure,      5, 14, "Bad force signal",   "") \
     X(AboveStart,           6, 15, "Bug SOS",            "") \
     X(StepDeltaOutOfRange,   7, 16, "Leftovers, snot",    "incrustation") \
-    X(MatrixDimensions,     8, 17, "Bug MDO",            "") \
+    X(MeshDimensions,     8, 17, "Invalid Mesh",       "Dimensions") \
     X(UnevenBed,            9, 18, "Uneven bed, dirt",   "hole, bad ground") \
     X(MinEndstop,          10, 19, "Min Endstop",        "") \
     X(MaxEndstop,          11, 20, "Max Endstop",        "") \
     X(MaxCompensation,    12, 21, "Reached limit",      "max compensation") \
     X(EndstopProtection,   13, 22, "Reached endstop",    "protection limit") \
-    X(MissingMatrix,       14, 23, "Missing or",         "Invalid Matrix") \
-    X(MatrixOverflow,      15, 24, "Correction would",   "overflow matrix") \
-    X(MatrixHeight,        16, 25, "Badly wrong",        "Z-Screw/Z-Start") \
+    X(MissingMesh,       14, 23, "Missing or",         "Invalid Mesh") \
+    X(MeshOverflow,      15, 24, "Correction would",   "overflow mesh") \
+    X(MeshHeight,        16, 25, "Badly wrong",        "Z-Screw/Z-Start") \
     X(DmsUnavailable,      17, 26, "DMS read failed",    "") \
     X(DmsOverload,         18, 27, "DMS overload",       "") \
     X(HeaterTargetRejected,19, 28, "Bed target",         "not admitted") \

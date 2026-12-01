@@ -15,11 +15,11 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// RF board integration and accessory outputs; scan, pressure, matrix and lighting services live in their own modules.
+// RF board integration and accessory outputs; scan, pressure, mesh and lighting services live in their own modules.
 
 #include "Repetier.h"
 #include "EepromZoneAvr.h"
-#include "BedMatrix.h"
+#include "BedMesh.h"
 #include "CaseFan.h"
 #include "ExternalEeprom.h"
 #include "ScanProbe.h"
@@ -100,7 +100,7 @@ void initializeCaseLight() {
 
 static void setupForPrinting() {
     uid.beginBootEye();
-    BedMatrix::restoreAtStartup([]() { uid.serviceBootEye(); });
+    BedMesh::restoreAtStartup([]() { uid.serviceBootEye(); });
     uid.finishBootEye();
     EEPROM::reportRecovery();
 
@@ -113,7 +113,7 @@ static void setupForPrinting() {
 
 void initRF(void) {
     // Recovery was recognized by startWatchdog() at the end of setup.
-    // Do not run the normal matrix/boot-animation/idle initialization
+    // Do not run the normal mesh/boot-animation/idle initialization
     // after that terminal state. Diagnostic-only scheduler owns progress.
     if(Printer::printJob.emergencyLocked())return;
     Printer::strainGauge.begin(HAL::timeInMilliseconds());

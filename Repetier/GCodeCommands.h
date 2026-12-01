@@ -73,10 +73,10 @@ void restoreConfigurationDefaults();
 namespace Calibration {
 void disableBedCompensation();
 void enableBedCompensation();
-void selectBedMatrix(GCode* pCommand);
-void reportBedMatrix(GCode* pCommand);
+void selectBedMesh(GCode* pCommand);
+void reportBedMesh(GCode* pCommand);
 void configureZOffsetScan(GCode* pCommand);
-void adjustBedMatrix(GCode* pCommand);
+void adjustBedMesh(GCode* pCommand);
 } // namespace Calibration
 
 } // namespace GCodeCommands

@@ -393,22 +393,22 @@ Each sector is 1536 bytes.
 Sector 0 holds the EEPROM format at byte 0 and the active heat-bed sector at byte 4.
 Bytes 2 and 3 and sectors starting at sector 10 are reserved for legacy data.
 
-Sectors 1 through 9 hold heat-bed matrices. Each starts with the format at byte 0,
+Sectors 1 through 9 hold heat-bed meshes. Each starts with the format at byte 0,
 the X and Y dimensions at bytes 2 and 4, and the microstep setting at byte 6.
-Bytes 8 through 27 are reserved. The matrix starts at byte 28.
+Bytes 8 through 27 are reserved. The mesh starts at byte 28.
 */
 
 #define EEPROM_OFFSET_SECTOR_FORMAT                 0
 #define EEPROM_OFFSET_DIMENSION_X                   2
 #define EEPROM_OFFSET_DIMENSION_Y                   4
 #define EEPROM_OFFSET_MICRO_STEPS                   6
-#define EEPROM_OFFSET_MATRIX_START                  28
+#define EEPROM_OFFSET_MESH_START                  28
 
 #define EEPROM_SECTOR_SIZE                          1536                                        // [bytes]
 #define EEPROM_MAX_HEAT_BED_SECTORS                 9
 
 #define EEPROM_OFFSET_HEADER_FORMAT                 0                                           // [bytes]
-#define EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MATRIX      4                                           // [bytes]
+#define EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH      4                                           // [bytes]
 
 #define EEPROM_FORMAT                               8
 

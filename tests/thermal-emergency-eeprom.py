@@ -28,7 +28,7 @@ pre=r'''
 #define UI_TEXT_RESTORE_DEFAULTS "defaults"
 #define UI_TEXT_OK "ok"
 static bool terminal=false,block=false,resetWithAlerts=true;
-static unsigned injection=0,steps=0,applied=0,motionFinished=0,diagnostics=0,normal=0,cleared=0,initOutputs=0,restoreCalls=0,loadCalls=0,matrixInvalidations=0;
+static unsigned injection=0,steps=0,applied=0,motionFinished=0,diagnostics=0,normal=0,cleared=0,initOutputs=0,restoreCalls=0,loadCalls=0,meshInvalidations=0;
 static void faultPoint(){if(++steps==injection)terminal=true;}
 static void normalOutput(){assert(!terminal);++normal;}
 #define UI_STATUS(x) do { if(!terminal) ++diagnostics; } while(0)
@@ -98,7 +98,7 @@ struct Session{
     }
 };
 Session session(){return {};}
-bool invalidateMatrices(){++matrixInvalidations;faultPoint();return true;}
+bool invalidateMeshes(){++meshInvalidations;faultPoint();return true;}
 struct EEPROM{
     static bool settingsReady();static bool recoveryPending();static bool lastOperationSucceeded();
     static const void* recoveryDialogTag();static void restoreEEPROMSettingsFromConfiguration();
@@ -118,7 +118,7 @@ pre=pre.replace('#define UI_STATUS(x) do { if(!terminal) ++diagnostics; } while(
 main=r'''
 static void reset(unsigned at,bool alerts){
     terminal=block=false;loaded=outputsAdmitted=lastOk=true;settingsFaultLatched=false;
-    pending=0;injection=at;steps=applied=motionFinished=diagnostics=normal=cleared=initOutputs=restoreCalls=loadCalls=matrixInvalidations=0;
+    pending=0;injection=at;steps=applied=motionFinished=diagnostics=normal=cleared=initOutputs=restoreCalls=loadCalls=meshInvalidations=0;
     resetWithAlerts=alerts;heatedBedController.cutoff=100;
 }
 int main(){
@@ -131,7 +131,7 @@ int main(){
         assert(heatedBedController.cutoff==0);
     }
     reset(0,true);restoreConfigurationDefaults();
-    assert(!EEPROM::settingsReady()&&lastOk&&EEPROM::recoveryPending()&&!normal&&matrixInvalidations==1);
+    assert(!EEPROM::settingsReady()&&lastOk&&EEPROM::recoveryPending()&&!normal&&meshInvalidations==1);
     const unsigned withAlerts=steps;
     for(unsigned at=1;at<=withAlerts;++at){
         reset(at,true);restoreConfigurationDefaults();

@@ -11,7 +11,8 @@ def main():
     firmware = tests.parent / "Repetier"
     source = (firmware / "ZOffsetScan.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
-    matrix = (firmware / "BedMatrix.cpp").read_text(encoding="utf-8")
+    mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
+    storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
     start = source.rindex("namespace {", 0, source.index("class ZOffsetScan"))
     end = source.index("\nvoid startZOScan(", start)
     with TemporaryDirectory(prefix="rfx-z-offset-scan-") as temp:
@@ -23,21 +24,24 @@ def main():
             + "} // namespace Calibration\n",
             encoding="utf-8",
         )
-        matrix_sections = (
+        mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
             ("void report(char format)", "bool applyThermalOffset("),
-            ("ZOffsetResult applyZOffset(", "} // namespace BedMatrix"),
+            ("ZOffsetResult applyZOffset(", "} // namespace BedMesh"),
         )
-        (build / "bed-matrix-scan-firmware.inc").write_text(
-            '#include "BedMatrix.h"\n'
-            + matrix[matrix.index("bool bedMatrixAvailable()"):matrix.index("\n", matrix.index("bool bedMatrixAvailable()"))]
+        (build / "bed-mesh-scan-firmware.inc").write_text(
+            mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
+            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::restoreAtStartup(")]
+            + storage[storage.index("uint8_t WorkingBedMesh::storedMaxIndex("):storage.index("#endif")]
+            + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
+            + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]
             + "\n"
-            + "namespace BedMatrix {\n"
-            + "\n".join(matrix[matrix.index(first):matrix.index(last, matrix.index(first))]
-                        for first, last in matrix_sections)
-            + "\n} // namespace BedMatrix\n",
+            + "namespace BedMesh {\n"
+            + "\n".join(mesh[mesh.index(first):mesh.index(last, mesh.index(first))]
+                        for first, last in mesh_sections)
+            + "\n} // namespace BedMesh\n",
             encoding="utf-8",
         )
         runtime = (firmware / "RF.cpp").read_text(encoding="utf-8")
@@ -51,7 +55,7 @@ def main():
             "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o", str(executable),
         ], check=True)
         for scenario in (
-            "normal", "retry", "missing-matrix", "level", "tiny-matrix", "cancel-during-home",
+            "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)

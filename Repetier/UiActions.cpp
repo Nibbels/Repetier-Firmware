@@ -127,7 +127,7 @@ void UIDisplay::executeCommandAction(int action) {
 
         // DO NOT MOVE Z: ALTER Z-OFFSET
         if (uid.menuLevel == 0 && uid.menuPos[0] == 1) {
-            // Wenn im Mod-Menü für Z-Offset/Matrix Sense-Offset/Limiter, dann anders!
+            // Wenn im Mod-Menü für Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
             zOffsetMinusAction();
         } //ELSE DO MOVE Z:
         else {
@@ -139,7 +139,7 @@ void UIDisplay::executeCommandAction(int action) {
         // show that we are active
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
                                                          // DO NOT MOVE Z: ALTER Z-OFFSET
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1) { // Wenn im Mod-Menü für Z-Offset/Matrix Z-Offset/Matrix Sense-Offset/Limiter, dann anders!
+        if (uid.menuLevel == 0 && uid.menuPos[0] == 1) { // Wenn im Mod-Menü für Z-Offset/Mesh Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
             zOffsetPlusAction();
         } //ELSE DO MOVE Z:
         else {
@@ -353,19 +353,19 @@ void UIDisplay::executeCommandAction(int action) {
         exitmenu();
         break;
     }
-    case UI_ACTION_RF_DO_MHIER_AUTO_MATRIX_LEVELING: {
+    case UI_ACTION_RF_DO_MHIER_AUTO_MESH_LEVELING: {
         // Macht an, wenn an, macht aus:
         startZOScan(true); // Scan aber an vielen Punkten und Gewichtet.
                            // Gehe zurück und zeige dem User was passiert.
         exitmenu();
         break;
     }
-    case UI_ACTION_RF_DO_SAVE_ACTIVE_ZMATRIX: {
+    case UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH: {
         // save the determined values to the EEPROM
-        if (bedMatrixHasUnsavedChanges()) {
+        if (bedMeshHasUnsavedChanges()) {
             exitmenu();
-            if (!saveActiveBedMatrix()) {
-                showError(ui_text_manual, PSTR("Matrix save failed"));
+            if (!saveActiveBedMesh()) {
+                showError(ui_text_manual, ui_text_mesh_save_failed);
                 break;
             }
             showInformation((void*)ui_text_manual, (void*)ui_text_saving_success);

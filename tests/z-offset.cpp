@@ -77,7 +77,7 @@ void clearAndTransferUseTheExpectedPortion() {
     assert(offset.senseMicrometers() == 30);
     assert(offset.manualSteps(stepsPerMm) == 64);
 
-    // M3902 Z0 shifts the matrix by the manual portion before zeroing it.
+    // M3902 Z0 shifts the mesh by the manual portion before zeroing it.
     offset.setManualMicrometers(0, stepsPerMm);
     assert(offset.senseMicrometers() == 30);
     assert(offset.effectiveSteps() == 38);

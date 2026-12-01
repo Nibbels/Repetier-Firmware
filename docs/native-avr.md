@@ -67,7 +67,7 @@ the actual busy loop uses AVR-libc. No Arduino core runtime source file is impor
 Scan point wear spreading is deliberately not general-purpose randomness.
 A single 32-bit uptime sample is folded by XOR of its two 16-bit halves;
 even bits supply X and odd bits Y. Multiply-high maps each byte to the
-requested matrix-index range or the union of allowed integer-millimetre
+requested mesh-index range or the union of allowed integer-millimetre
 positions close to measured mesh supports. No PRNG state, seed, libc
 random() or modulo division is needed. A repeated timing pattern can
 still repeat positions. Do not use this mapping for security or safety
@@ -81,7 +81,7 @@ the current scan margins; if it is empty, the scan fails closed. For an
 ordinary 20 mm grid and interior anchor, the envelope is 24 by 24 mm,
 with up to 100 distinct integer XY positions (not a continuously sampled
 rectangle). Edge/sparse/single-interior grids have fewer positions.
-Weighted and seven-point leveling retain their explicit matrix anchors.
+Weighted and seven-point leveling retain their explicit mesh anchors.
 No widening past actual measured support neighborhoods to satisfy a
 nominal wear-area target. Physical acceptance remains separate.
 

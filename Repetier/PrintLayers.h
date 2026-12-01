@@ -24,12 +24,12 @@ public:
     int32_t currentLayerSteps() const { return currentLayerSteps_; }
     int32_t previousLayerSteps() const { return previousLayerSteps_; }
     int32_t fadeStartSteps() const { return fadeStartSteps_; }
-    // Valid matrix extrema are signed16; the near-bed start is <65536.
+    // Valid mesh extrema are signed16; the near-bed start is <65536.
     // Derive the end from the CURRENT relief, never keep a stale span.
     static constexpr int32_t fadeMultiplier = 20;
-    int32_t fadeEndSteps(int32_t matrixMaxSteps, int16_t matrixMinSteps) const {
-        return fadeStartSteps_ + (matrixMaxSteps > matrixMinSteps
-            ? (matrixMaxSteps - matrixMinSteps) * fadeMultiplier : 0);
+    int32_t fadeEndSteps(int32_t meshMaxSteps, int16_t meshMinSteps) const {
+        return fadeStartSteps_ + (meshMaxSteps > meshMinSteps
+            ? (meshMaxSteps - meshMinSteps) * fadeMultiplier : 0);
     }
 
     void recordPlannedMove(const PlannedMove& move, float stepsPerMm) {

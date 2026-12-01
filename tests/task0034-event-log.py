@@ -220,7 +220,7 @@ void compactServiceTest(){
     assert(!service.submitScan(ScanAbort(255),ScanContext::HeatBed,3));
     assert(!service.submitScan(ScanAbort::DmsOverload,ScanContext(0),4));
     assert(service.submitScan(ScanAbort::UnevenBed,ScanContext::HeatBed,1234567));
-    assert(!service.submitScan(ScanAbort::MatrixHeight,ScanContext::ZOffset,5));
+    assert(!service.submitScan(ScanAbort::MeshHeight,ScanContext::ZOffset,5));
     assert(store.launches==0&&store.reads==0);
     store.otherOwner=true;
     for(unsigned i=0;i<20;++i)service.service(store,ledger);

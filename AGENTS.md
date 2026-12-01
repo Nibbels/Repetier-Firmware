@@ -55,13 +55,13 @@ This is shared AVR/ATmega2560 Repetier firmware for **RF1000, RF2000 and RF2000v
 
 ## 4. Required module-specific reading
 
-**Start with [docs/first-layer-control/README.md](docs/first-layer-control/README.md) before editing first-layer, Z compensation, DMS or priming behavior. For the full Z-offset sum, boot/print lifecycle, matrix EEPROM and thermal/scanning risks, read [docs/z-offset/README.md](docs/z-offset/README.md).** The linked documentation explains original intent, actual execution paths, risks and test scenarios.
+**Start with [docs/first-layer-control/README.md](docs/first-layer-control/README.md) before editing first-layer, Z compensation, DMS or priming behavior. For the full Z-offset sum, boot/print lifecycle, mesh EEPROM and thermal/scanning risks, read [docs/z-offset/README.md](docs/z-offset/README.md).** The linked documentation explains original intent, actual execution paths, risks and test scenarios.
 
 The [firmware module reference](docs/firmware-worker-reference.md) preserves the detailed architecture, state ownership, behavior constraints and replay entry points formerly embedded here. Select all affected sections before implementation:
 
 - [First-layer, coordinate frames and extrusion](docs/firmware-worker-reference.md#first-layer-coordinate-frames-and-extrusion): M3912, SenseOffset, DMS, ECMP, Z compensation, print start.
 - [Motion planning, execution and travel](docs/firmware-worker-reference.md#motion-planning-execution-and-travel): planner, queue, Advance, step execution, travel limits, pause and shutdown.
-- [HAL, calibration and persistence](docs/firmware-worker-reference.md#hal-calibration-and-persistence): ADC, watchdog/periodic state, PWM, RGB, scans, bed matrix.
+- [HAL, calibration and persistence](docs/firmware-worker-reference.md#hal-calibration-and-persistence): ADC, watchdog/periodic state, PWM, RGB, scans, bed mesh.
 - [Panel, print accounting and serial input](docs/firmware-worker-reference.md#panel-print-accounting-and-serial-input): LCD ownership, usage EEPROM, UsbSerial/GCodeInput and serial replay.
 
 These are binding module-specific instructions, not optional background. All applicable invariants and test requirements remain in force.

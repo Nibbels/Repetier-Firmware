@@ -27,7 +27,7 @@ Use the source/module map for a file-specific question and the topic pages for c
 | [Drive system](drive-system.md) and [motion timing](motion-timing.md) | `MotionPlanner.cpp`, `MoveQueue.cpp`, `StepExecutor.cpp`, `ExtrusionOutput.h` |
 | [Board circuits and connectors](board-connectors.md) | `Pins.h`, `FastIO.h`, RF profiles |
 | [Heater safety](heater-safety.md) and [EEPROM zones](eeprom-zones.md) | `HAL.cpp`, `TemperatureControl.cpp`, `EepromZoneRuntime.cpp`, `EepromZoneLive.cpp` |
-| [First-layer control](first-layer-control/README.md) and [Z offset](z-offset/README.md) | `PressureFeatures.cpp`, `BedMatrix.cpp`, `ZOffsetScan.cpp` |
+| [First-layer control](first-layer-control/README.md) and [Z offset](z-offset/README.md) | `PressureFeatures.cpp`, `BedMesh.cpp`, `ZOffsetScan.cpp` |
 | [AVR optimizations](avr-optimizations.md) and [native AVR](native-avr.md) | `ExactQueuedPeriod.h`, `ExactEnergyRoot.h`, `HAL.cpp`, `AvrClock.cpp` |
 | [CI and regression gates](ci-regression-map.md) | `.github/workflows/`, `tests/`, `tools/` |
 
