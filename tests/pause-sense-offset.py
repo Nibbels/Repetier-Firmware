@@ -56,10 +56,8 @@ def main():
         return text.replace(f"pgm_read_word({table}+i)", f"{table}[i]")
     root = host_root(firmware / "FastRoot98.h", "roots1024Upper")
     reference_root = host_root(tests.parent / "research/task0039/FastRoot98.h", "roots1024")
-    geometry = section(move_planner, "void PrintLine::setSegmentGeometry(", "\n/**")
-    assert geometry.count("fastGeometryUpperRoot(distanceSquared)") == 1
-    alternate = geometry.replace("PrintLine::setSegmentGeometry(", "PrintLine::setSegmentGeometryExact(", 1)
-    alternate = alternate.replace("fastGeometryUpperRoot(distanceSquared)", "(float)sqrt(distanceSquared)")
+    assert "ordinaryHost && occupancy >= MOVE_CACHE_LOW" in move_planner
+    assert "conservativeUpper ? fastGeometryUpperRoot(distanceSquared)" in move_planner
     # Observe the actual planner's local nominal time, without retaining
     # a duration field or a signed total-time limit in the firmware slot.
     # This is diagnostic only: the production step profile is untouched.
@@ -69,7 +67,7 @@ def main():
     planner_body = planner_body.replace(marker,
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
         " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
-    fragments = [root, reference_root, alternate,
+    fragments = [root, reference_root,
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),

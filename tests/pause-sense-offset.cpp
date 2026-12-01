@@ -490,8 +490,7 @@ struct PrintLine {
     uint8_t warmupDepth = 0;
     void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
     void setAxisSteps(uint8_t axis, int32_t steps);
-    void setSegmentGeometry(const float axisDistanceMM[]);
-    void setSegmentGeometryExact(const float axisDistanceMM[]);
+    void setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper = false);
     bool isMoveOfAxis(uint8_t axis) const { return dir & (16 << axis); }
     bool isNoMove() const { return (dir & 240) == 0; }
     bool isXMove() const { return isMoveOfAxis(X_AXIS); }
@@ -3093,15 +3092,15 @@ void segmentGeometry() {
     const float distances[] = {3, 4, 12, 2};
     move.setSegmentGeometry(distances);
     assert(move.isNegativeMoveOfAxis(X_AXIS) && move.isPositiveMoveOfAxis(Y_AXIS));
-    assert(move.primaryAxis == X_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 5 && move.lookahead.distance <= 5*1.000367f);
+    assert(move.primaryAxis == X_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 5);
 
     move.setAxisSteps(Z_AXIS, 10);
     move.setSegmentGeometry(distances);
-    assert(move.primaryAxis == Z_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 13 && move.lookahead.distance <= 13*1.000367f);
+    assert(move.primaryAxis == Z_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 13);
 
     move.setAxisSteps(E_AXIS, -10);
     move.setSegmentGeometry(distances);
-    assert(move.primaryAxis == E_AXIS && move.stepsRemaining == 10 && move.lookahead.distance >= 13 && move.lookahead.distance <= 13*1.000367f);
+    assert(move.primaryAxis == E_AXIS && move.stepsRemaining == 10 && move.lookahead.distance == 13);
 
     PrintLine retract;
     retract.setAxisSteps(E_AXIS, -1);
@@ -3699,7 +3698,7 @@ void fastRootComposition() {
             m.setAxisSteps(a,steps[a]);
             d[a]=std::abs(steps[a])*Printer::mmPerStep(a);
         }
-        if(fast)m.setSegmentGeometry(d);else m.setSegmentGeometryExact(d);
+        m.setSegmentGeometry(d,fast);
     };
     const auto check=[&](const PrintLine& m) {
         const auto& p=m.stepProfile;
@@ -3746,6 +3745,12 @@ void fastRootComposition() {
             const float interval=d1[axis]*(float(F_CPU)/alt.stepsRemaining)/Printer::axisMaxFeedrate(axis);
             if(interval>=1)assert(alt.stepProfile.vMax<=F_CPU/uint32_t(interval));
         }
+        PrintLine gated{}; float dg[4];
+        geometry(gated,s[0],dg,depth>=MOVE_CACHE_LOW);
+        assert(MotionPlanner::prepareCheckedMove(gated,dg,f[0],depth));
+        assert(gated.stepProfile.vMax<=ref.stepProfile.vMax);
+        assert(gated.timeInTicks>=ref.timeInTicks);
+        if(depth<MOVE_CACHE_LOW)assert(gated.lookahead.distance==ref.lookahead.distance);
         ++paired;
         if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
         rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false,ref.stepsRemaining,

@@ -89,7 +89,7 @@ void PrintLine::setAxisSteps(uint8_t axis, int32_t steps) {
         setMoveOfAxis(axis);
 }
 
-void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
+void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper) {
     // The largest step count drives Bresenham, with ties ordered E, Z, X, Y.
     if (delta[Y_AXIS] > delta[X_AXIS] && delta[Y_AXIS] > delta[Z_AXIS] && delta[Y_AXIS] > delta[E_AXIS])
         primaryAxis = Y_AXIS;
@@ -107,7 +107,8 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
             + axisDistanceMM[Y_AXIS] * axisDistanceMM[Y_AXIS];
         if (isZMove())
             distanceSquared += axisDistanceMM[Z_AXIS] * axisDistanceMM[Z_AXIS];
-        lookahead.distance = RMath::max(fastGeometryUpperRoot(distanceSquared), lookahead.distance);
+        const float distance = conservativeUpper ? fastGeometryUpperRoot(distanceSquared) : (float)sqrt(distanceSquared);
+        lookahead.distance = RMath::max(distance, lookahead.distance);
     }
 }
 
@@ -176,8 +177,10 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
 
     const bool noMotion = p->isNoMove();
     if (!noMotion) {
-        p->setSegmentGeometry(axisDistanceMM);
         const uint8_t occupancy = warmup ? 4 : queue.count();
+        // Low queue depth still has a nonmonotone pacing term. Keep the
+        // exact metric for it and all guarded/internal motion.
+        p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
         if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost))
             return QueueMoveResult::Rejected;
     }
