@@ -77,10 +77,15 @@ def linked_analysis(archive, report, reviewed_owners):
             symbols = z.read(base + "symbols.txt").decode()
             image = startup["elf_text"](z.read(base + "build/Repetier.ino.elf"))
             row["crt"] = startup["verify"](board, image, listing, symbols, fg)
-            instructions, tables, labels = fg.decode_linked(listing, board)
+            instructions, tables, labels = fg.decode_linked(listing, board, image)
             row["leaseGpio"] = gpio_latency(board, instructions, labels, fg.target, require_priority_fallback=True)
             validated = switches["prove_tables"](instructions, tables, labels, fg.target)
             row["verifiedSwitchTables"] = len(validated["tables"])
+            table_ranges = []
+            for site, targets in sorted(tables.items()):
+                start = site + instructions[site][0]
+                table_ranges.append([start, start + 2 * len(targets)])
+            row["verifiedSwitchTableRanges"] = table_ranges
             row["foreground"] = context["inventory"](z, board, False, reviewed_owners)
             fingerprint = context["owner_fingerprint"](z, base)
             row["sourceOwnershipFingerprint"] = fingerprint

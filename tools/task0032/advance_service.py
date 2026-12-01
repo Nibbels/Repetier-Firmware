@@ -209,7 +209,7 @@ def phase_replay():
     return dict(cases=tested, earliestEqualityAfterCounterReadCycles=shortest)
 
 
-def linked_compare_paths(dump):
+def linked_compare_paths(dump, table_ranges=()):
     """Close the short actual linked TCNT0-read -> OCR0A -> OCF0A W1C paths.
 
     Direct register site inventory only; source ownership, valid indirect
@@ -219,11 +219,16 @@ def linked_compare_paths(dump):
     """
     labels = sorted((int(m[1],16),m[2]) for m in re.finditer(
         r"^([0-9a-f]+) <(.*)>:$", dump, re.M))
+    # A73 verifies the switch destinations and the table words against the ELF.
+    # Linear objdump may interpret one of those words as an MMIO instruction.
+    table_words = {pc for start, end in table_ranges for pc in range(start, end, 2)}
     ins = {}
     for line in dump.splitlines():
         m = re.match(r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t([.a-z][a-z0-9.]*)\s*(.*?)$", line)
         if m:
-            ins[int(m[1],16)] = (len(bytes.fromhex(m[2])),m[3],m[4])
+            pc = int(m[1], 16)
+            if pc not in table_words:
+                ins[pc] = (len(bytes.fromhex(m[2])),m[3],m[4])
 
     def owner(pc):
         return next(n for a,n in reversed(labels) if a <= pc)
@@ -359,12 +364,17 @@ def main():
             irq = report["boards"][board]["21"]
             assert irq["unresolvedOwnCpuCycles"] == 0 and irq["interruptOpenSites"] == 0
             c = irq["ownCpuBodyCycles"]+ENTRY
-            paths = linked_compare_paths(z.read(board+"/disassembly.txt").decode())
+            a73_board = a73["boards"][board]
+            listing = z.read(board+"/disassembly.txt")
+            assert hashlib.sha256(listing).hexdigest() == a73_board["hashes"]["disassembly.txt"]
+            table_ranges = a73_board.get("verifiedSwitchTableRanges", ())
+            assert not table_ranges or len(table_ranges) == a73_board["verifiedSwitchTables"]
+            paths = linked_compare_paths(listing.decode(), table_ranges)
             elapsed_source=review_elapsed_arrival_source(z,root)
             elf = hashlib.sha256(z.read(board+"/build/Repetier.ino.elf")).hexdigest()
-            assert a73["boards"][board]["hashes"]["build/Repetier.ino.elf"] == elf
+            assert a73_board["hashes"]["build/Repetier.ino.elf"] == elf
             admission = pending_admission_upper(report["boards"][board],
-                                                a73["boards"][board]["foregroundMask"])
+                                                a73_board["foregroundMask"])
             latency = admission["pendingToSelectionUpperCycles"]
             curve = None if optional[0] is None else service_lower_bound(
                 a.window_cycles,a.interval,c,a.competing_cycles,a.direction_services)
