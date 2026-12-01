@@ -63,7 +63,6 @@ FSTRINGVALUE(Com::tO, " O")
 FSTRINGVALUE(Com::tExpectedLine, "Error:expected line ")
 FSTRINGVALUE(Com::tGot, " got ")
 FSTRINGVALUE(Com::tSkip, "skip ")
-FSTRINGVALUE(Com::tBLK, "BLK ")
 FSTRINGVALUE(Com::tStart, "start") // do not change "start" to "Start" because some applications might not be able to detect "Start" as "start"
 FSTRINGVALUE(Com::tStartWatchdog, "Start Watchdog")
 FSTRINGVALUE(Com::tPowerUp, "PowerUp")
@@ -116,10 +115,8 @@ FSTRINGVALUE(Com::tZMinColon, "z_min:")
 FSTRINGVALUE(Com::tZMaxColon, "z_max:")
 FSTRINGVALUE(Com::tXYJerkColon, "XY-Jerk:")
 FSTRINGVALUE(Com::tZJerkColon, "Z-Jerk:")
-FSTRINGVALUE(Com::tQuadraticStepsColon, " quadratic steps:")
 FSTRINGVALUE(Com::tEEPROMUpdated, "EEPROM updated")
 FSTRINGVALUE(Com::tLinearLColon, "linear L:")
-FSTRINGVALUE(Com::tQuadraticKColon, " quadratic K:")
 FSTRINGVALUE(Com::tscanHeatBed, "scanHeatBed(): ")
 FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto matrix leveling X:")
 
@@ -159,9 +156,6 @@ FSTRINGVALUE(Com::tEPRStopAfterInactivty, "Stepper idle timeout [ms 0=off]")
 FSTRINGVALUE(Com::tEPRXMaxLength, "X max print [mm]")
 FSTRINGVALUE(Com::tEPRYMaxLength, "Y max length [mm]")
 FSTRINGVALUE(Com::tEPRZMaxLength, "Z max length [mm]")
-FSTRINGVALUE(Com::tEPRXBacklash, "X backlash [mm]")
-FSTRINGVALUE(Com::tEPRYBacklash, "Y backlash [mm]")
-FSTRINGVALUE(Com::tEPRZBacklash, "Z backlash [mm]")
 FSTRINGVALUE(Com::tEPRMaxXYJerk, "Max. XY-jerk [mm/s]")
 FSTRINGVALUE(Com::tEPRMaxZJerk, "Max. Z-jerk [mm/s]")
 FSTRINGVALUE(Com::tEPRXStepsPerMM, "X [steps/mm]")
@@ -202,7 +196,6 @@ FSTRINGVALUE(Com::tEPRsensorType, "Temp. sensor type [3=V2 8=E3D 13=V3]")
 FSTRINGVALUE(Com::tEPRXOffset, "X-offset [mm]")
 FSTRINGVALUE(Com::tEPRYOffset, "Y-offset [mm]")
 FSTRINGVALUE(Com::tEPRExtruderCoolerSpeed, "E cooler speed [0-255]")
-FSTRINGVALUE(Com::tEPRAdvanceK, "Advance K [0=off]")
 FSTRINGVALUE(Com::tEPRAdvanceL, "Advance L [0=off]")
 FSTRINGVALUE(Com::tEPRFET1Mode, "24V X42 default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRFET2Mode, "24V X44 default [0=off 1=on]")
@@ -366,7 +359,7 @@ void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_
 
 void Com::printSharpLine() {
     for (uint8_t nnn = 0; nnn < 70; nnn++)
-        Com::printF(PSTR("#"));
+        Com::print('#');
     Com::println();
 }
 

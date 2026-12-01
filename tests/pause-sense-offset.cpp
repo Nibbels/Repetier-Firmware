@@ -2933,7 +2933,7 @@ void filamentProgramDuringPause() {
     // A live print is rejected before any wait or E-coordinate change.
     assert(Printer::printJob.isPrinting());
     runFilamentCommand(3913, &command);
-    assert(!std::strcmp(Com::lastLine, "Filament program requires idle print job and no scan"));
+    assert(!std::strcmp(Com::lastLine, "Filament: idle job; no active scan"));
     assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
     assert(Printer::printJob.isPrinting() && PrintLine::linesCount == queued);
 
@@ -2944,11 +2944,11 @@ void filamentProgramDuringPause() {
     runFilamentCommand(3913, &command);
     duringPeriodicActions = nullptr;
     assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
-    assert(!std::strcmp(Com::lastLine, "Filament program requires settled, unpaused motion"));
+    assert(!std::strcmp(Com::lastLine, "Filament: settle motion, resume first"));
 
     for (const int commandNumber : {3913, 3914}) {
         runFilamentCommand(commandNumber, &command);
-        assert(!std::strcmp(Com::lastLine, "Filament program requires settled, unpaused motion"));
+        assert(!std::strcmp(Com::lastLine, "Filament: settle motion, resume first"));
         assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
         assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
         assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);

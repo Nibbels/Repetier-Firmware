@@ -292,7 +292,7 @@ void setMainsOutput(GCode* pCommand) {
 
 static bool prepareFilamentProgram() {
     if (!Printer::printJob.isIdle() || isAnyScanRunning()) {
-        Com::printFLN(PSTR("Filament: idle job, no scan required"));
+        Com::printFLN(PSTR("Filament: idle job; no active scan"));
         return false;
     }
     if (Printer::heatingInhibited()) {
