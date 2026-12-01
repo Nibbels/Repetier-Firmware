@@ -25,22 +25,30 @@ static const uint16_t roots1024Upper[] PROGMEM = {
 // normalization identical to shared98(input,true). Exceptional values
 // retain sqrtf semantics. Never use for integer-energy conversion.
 static __attribute__((noinline,noclone)) float fastGeometryUpperRoot(float input) {
-    uint32_t b;
-    memcpy(&b, &input, 4);
-    const uint8_t high=uint8_t(b>>24), middle=uint8_t(b>>16);
-    const uint8_t e=uint8_t((high<<1)|(middle>>7));
-    if ((high&0x80) || e==0 || e==255) return sqrtf(input);
-    uint16_t m=uint16_t(b>>8)|0x8000U;
+    // AVR and the reference host are little-endian binary32. Express
+    // the byte mapping directly so GCC7 need not widen byte assembly.
+    static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "binary32 byte order");
+    uint8_t b[4];
+    memcpy(b, &input, 4);
+    const uint8_t e=uint8_t((b[3]<<1)|(b[2]>>7));
+    if ((b[3]&0x80) || e==0 || e==255) return sqrtf(input);
+    uint16_t m=uint16_t(b[1]) | (uint16_t(b[2]|0x80U)<<8);
     if (e&1) m >>= 1;
     const uint8_t i=uint8_t((m-16384U)>>10);
     const uint16_t a=pgm_read_word(roots1024Upper+i);
-    const uint16_t delta=pgm_read_word(roots1024Upper+i+1)-a;
+    // Every adjacent table delta is in [258,504], so its high byte
+    // is exactly one. floor((256+d)*f/256) = f+floor(d*f/256).
+    // Only an unsigned 8x8 product is needed, with no error change.
+    const uint8_t d=uint8_t(pgm_read_word(roots1024Upper+i+1)-a);
     const uint8_t fraction=uint8_t(m>>2);
-    uint16_t r=a+uint16_t((uint32_t(delta)*fraction)>>8);
+    const uint16_t product=uint16_t(d)*fraction;
+    uint16_t r=a+fraction+uint8_t(product>>8);
     uint8_t outE=(e>>1)+63+(e&1);
     if (r>=32768U) { r=16384U; ++outE; }
-    const uint8_t outMiddle=uint8_t((r>>7)&0x7f)|uint8_t(outE<<7);
-    b=(uint32_t(outE>>1)<<24)|(uint32_t(outMiddle)<<16)|(uint32_t(uint8_t(r<<1))<<8);
-    memcpy(&input,&b,4);
+    b[0]=0;
+    b[1]=uint8_t(r<<1);
+    b[2]=uint8_t((r>>7)&0x7f)|uint8_t(outE<<7);
+    b[3]=uint8_t(outE>>1);
+    memcpy(&input, b, 4);
     return input;
 }
