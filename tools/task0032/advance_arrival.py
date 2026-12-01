@@ -126,6 +126,165 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
         calibratedDetails=details,upperServices=upper,releaseProof=False)
 
 
+class NominalChainEnvelope:
+    """Compressed lower E-publication chronology for a prepared chain.
+
+    Each segment is (primarySlots, nominalESlots, sign, minimumSlotCycles).
+    MinimumSlotCycles is a proved lower bound on admitted logical-slot
+    compare periods including the first slot of each segment. Requires
+    the existing queue-anchor contract: no repayment or early compare,
+    every base store before its next anchor, unchanged Bresenham phase
+    across the segment. E-free segments and the last->first join spacing
+    are counted explicitly. For physical-edge-only evidence subtract a
+    proved publication jitter instead; do not use this contract unchanged.
+
+    Construct a conservative lower-time sequence of nominal first stores:
+    every internal E gap is at least floor(primary/E)*period; each join
+    includes all trailing slots of the old segment and the first slot
+    of the new one. All pairwise actual first-store distances dominate
+    the corresponding lower-time distances. The sequence is stored as
+    runs of equal gaps; memory is O(segments), not O(steps).
+    This is conditional on a complete fixed prepared chain, not future
+    arrivals/refill, packed groups, direct moves, or a release proof.
+    """
+    def __init__(self, segments):
+        self.ends=[0]
+        self.times=[0]
+        self.gaps=[]
+        self.nominal=0
+        self.sign_runs=0
+        tail=0
+        previous_sign=0
+        def append(count,gap):
+            if count:
+                assert count>0 and gap>0
+                self.ends.append(self.ends[-1]+count)
+                self.times.append(self.times[-1]+count*gap)
+                self.gaps.append(gap)
+        for n,e,sign,period in segments:
+            assert all(type(v) is int for v in (n,e,sign,period))
+            assert 0<n<=0x7fffffff and 0<=e<=n and sign in (-1,1) and period>0
+            if not e:
+                if self.nominal:tail+=n*period
+                continue
+            if self.nominal:append(1,tail+period)
+            self.nominal+=e
+            self.sign_runs+=int(previous_sign!=sign)
+            previous_sign=sign
+            append(e-1,(n//e)*period)
+            last=(e-1)*n//e+1
+            tail=(n-last)*period
+        assert self.ends[-1]==max(0,self.nominal-1)
+
+    def prefix(self, n):
+        """Sum of the first n gaps in the compressed chronology."""
+        from bisect import bisect_right
+        assert 0<=n<=self.ends[-1]
+        if n==self.ends[-1]:return self.times[-1]
+        i=bisect_right(self.ends,n)-1
+        return self.times[i]+(n-self.ends[i])*self.gaps[i]
+
+    def minimum_span(self,count):
+        """Exact minimum span of count events in the LOWER chronology.
+
+        With m=count-1 gaps, prefix(s+m)-prefix(s) is piecewise affine.
+        Its integer minimum is attained at a run boundary, a run
+        boundary shifted by -m, or one of the two allowed endpoints.
+        No enumeration of primary or E steps is needed.
+        """
+        assert type(count) is int and 1<=count<=self.nominal
+        m=count-1
+        end=self.ends[-1]-m
+        candidates={0,end}
+        for b in self.ends:
+            candidates.update((max(0,min(end,b)),max(0,min(end,b-m))))
+        return min(self.prefix(s+m)-self.prefix(s) for s in candidates)
+
+    def count_upper(self,window):
+        """Integer half-open first-store window, including arbitrary phase."""
+        assert type(window) is int and window>0
+        if not self.nominal:return 0
+        lo,hi=1,self.nominal
+        while lo<hi:
+            mid=(lo+hi+1)//2
+            if self.minimum_span(mid)<window:lo=mid
+            else:hi=mid-1
+        return lo
+
+    def base_upper(self,window,ratio_units):
+        """Separate absolute and net base demand, including split stores.
+
+        Nominal sign-run count comes from the entire prepared chain and
+        may overcharge a small window. Lead, control, carry-in and extra
+        owners are separate. No Q23 production cap selected here.
+        """
+        assert type(ratio_units) is int and 0<=ratio_units<=1<<23
+        n=self.count_upper(window)
+        u=1<<23
+        extra=(n*ratio_units+u-1)//u
+        splits=2 if ratio_units and self.nominal else 0
+        absolute_extra=min(n,extra+max(0,min(n,self.sign_runs)-1)) if ratio_units else 0
+        return dict(nominalFirstStoresUpper=n,
+                    absoluteBaseAdditionsUpper=min(2*self.nominal,n+absolute_extra+splits),
+                    absoluteNetBaseUpper=min(2*self.nominal,n+extra+splits),
+                    signRunsUpper=min(n,self.sign_runs),
+                    splitExtraStoresUpper=splits,releaseProof=False)
+
+
+def chain_envelope_self_test():
+    from bisect import bisect_left
+    import random
+    rng=random.Random(3201701)
+    cases=0
+    for _ in range(500):
+        segments=[]
+        for _ in range(rng.randint(1,8)):
+            n=rng.randint(1,32)
+            segments.append((n,rng.randint(0,n),rng.choice((-1,1)),rng.randint(1,64)))
+        c=NominalChainEnvelope(segments)
+        elapsed=0;nominal=[];publications=[]
+        ratio=rng.choice((0,1,419430,(1<<23)-1,1<<23))
+        rem=rng.randrange(1<<23)
+        for n,e,sign,p in segments:
+            error=0
+            for _ in range(n):
+                elapsed+=p
+                error-=e
+                if error>=0:continue
+                error+=n
+                nominal.append(elapsed)
+                publications.append((elapsed,sign))
+                extra,rem=divmod(rem+sign*rng.randint(0,ratio),1<<23)
+                if extra:publications.append((elapsed+int(p>1),extra))
+        assert len(nominal)==c.nominal
+        lower=[c.prefix(i) for i in range(c.nominal)]
+        for k in range(1,c.nominal+1):
+            expected=min(lower[i+k-1]-lower[i] for i in range(c.nominal-k+1))
+            actual=min(nominal[i+k-1]-nominal[i] for i in range(c.nominal-k+1))
+            assert c.minimum_span(k)==expected<=actual
+            cases+=1
+        starts={t for t,_ in publications}
+        for w in (1,64,640,4096,16383,160000,rng.randint(1,elapsed)):
+            got=c.base_upper(w,ratio)
+            # Counts can change at both ends of a half-open window.
+            for start in starts|{t-w+1 for t in starts}:
+                n=bisect_left(nominal,start+w)-bisect_left(nominal,start)
+                values=[v for t,v in publications if start<=t<start+w]
+                assert n<=got["nominalFirstStoresUpper"]
+                assert sum(map(abs,values))<=got["absoluteBaseAdditionsUpper"]
+                assert abs(sum(values))<=got["absoluteNetBaseUpper"]
+                cases+=1
+    # Near signed32 segment limit: no materialized E or primary sequence.
+    n=0x7fffffff
+    dense=NominalChainEnvelope([(n,n,1,3200)])
+    assert dense.count_upper(160000)==50
+    assert dense.count_upper(n*3200)==n
+    sparse=NominalChainEnvelope([(n,1,-1,3200),(n,0,1,3200),(n,1,1,3200)])
+    assert sparse.count_upper(160000)==1
+    assert sparse.minimum_span(2)==2*n*3200
+    return cases+4
+
+
 def window_self_test():
     """Exhaust class sequences and half-open boundary arithmetic, not IRQ proof."""
     from itertools import product
