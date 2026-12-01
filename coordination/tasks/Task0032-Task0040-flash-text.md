@@ -37,7 +37,7 @@ Owner authorization in TASKS.md (771185b1): shorten noncritical explanatory verb
 | Communication.cpp | E1 Stepper current [2A/126] | E1 motor current [2A/126] | 2 |
 | Communication.cpp | 24V-Port X42 default [0=off 1=on] | 24V X42 default [0=off 1=on] | 5 |
 | Communication.cpp | 24V-Port X44 default [0=off 1=on] | 24V X44 default [0=off 1=on] | 5 |
-| Communication.cpp | 24V-Port X45/board fan default [0=off 1=on] | 24V X45/board fan [0=off 1=on] | 13 |
+| Communication.cpp | 24V-Port X45/board fan default [0=off 1=on] | 24V X45/board fan default [0=off 1=on] | 5 |
 | Communication.cpp | 24V-Port X19/case light default [0=off 1=on] | 24V X19/case light default [0=off 1=on] | 5 |
 | Communication.cpp | Bed max PWM power [0-255] | Bed PWM max [0-255] | 6 |
 | Communication.cpp | max PWM power [0-255] | PWM max [0-255] | 6 |
