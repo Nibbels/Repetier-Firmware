@@ -18,6 +18,7 @@
 #include "Repetier.h"
 #include "ScanProbe.h"
 #include "StepExecutor.h"
+#include "ExactQueuedPeriod.h"
 
 static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3,
               "StepErrors initialization requires the established axis order");
@@ -624,11 +625,10 @@ uint32_t StepExecutor::queuedRestPeriod(
     return delay<floor?floor:delay;
 }
 
-// Only ordinary queued arms have a published previous interval. A
-// stale hint cannot change the result; rejected hints use the same
-// exact full division as direct/rest arms. Keep the two paths auditable.
-static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d,uint16_t hint) {
-    const uint16_t fast=PreparedDirectProfile::tryHintedEnergyPeriod(d,hint);
+// The reciprocal table gives an exact corrected quotient for every
+// supported denominator; smaller denominators use the unchanged division.
+static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {
+    const uint16_t fast=ExactQueuedPeriod::tryPeriod(d);
     return fast?fast:PreparedDirectProfile::ceilEnergyPeriod(d);
 }
 
@@ -661,7 +661,7 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         end==uint32_t(targetRate)*targetRate?targetRate:
         queuedFloorRoot(end);
     const uint16_t denom=uint16_t(clock.peak+nextRoot);
-    const uint32_t delay=denom?queuedEnergyPeriod(denom,uint16_t(stepIntervalTicks)):
+    const uint32_t delay=denom?queuedEnergyPeriod(denom):
         queuedRestPeriod(move,scale);
     if (!delay) return 0;
     clock.ticks=end;
