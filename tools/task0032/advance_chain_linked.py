@@ -81,7 +81,8 @@ def signed_epoch_trace(publications, alignments):
 
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
                      ratio_publications, motion_classes, e_own, base_times,
-                     ratio_upper, lead_upper, response_waits, alignments, nominal_envelope):
+                     ratio_upper, lead_upper, response_waits, alignments, nominal_envelope,
+                     motion_own=None):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -114,6 +115,12 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for a,b in v:own.append(own[-1]+b-a)
         return starts,ends,own
     es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
+    if motion_own is not None:
+        assert len(motion_own)==len(motion)
+        tc=[0]
+        for (start,end),own in zip(motion,motion_own):
+            assert 0<own<=end-start
+            tc.append(tc[-1]+own)
     ws,we,wc=vector_arrays(response_waits)
     service_ends=dict(services)
     ds,de,_=vector_arrays([(t,service_ends[t]) for t,_ in alignments])

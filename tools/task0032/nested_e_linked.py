@@ -1,0 +1,336 @@
+"""Actual nested T0A in T1 using the pinned instruction interpreter.
+
+The only asynchronous peripheral admitted here is the physical E compare.
+T1 retains the current single-slot queue and self-mask. Lower IRQs, real
+foreground work, lease expiry and independent response envelopes are NOT
+modeled; the existing serial replay remains a separate stress reference.
+"""
+from collections import deque
+from advance_chain_linked import OUTPUT, prepare_chain, MotionPathCharge, signed_epoch_trace
+from advance_arrival import NominalChainEnvelope
+
+
+class NestedE:
+    """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
+    def __init__(self,c,defer_sreg):
+        self.c=c;self.defer_sreg=defer_sreg
+        self.entry=0;self.t1_elapsed=0;self.vector=None
+        self.due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
+        self.partial=set();self.before=0;self.base_stores=[]
+        self.active=None;self.resume=None;self.records=[]
+        self.nested_count=0;self.previous=False
+        self.debt=c.img.addr(OUTPUT)
+        self.original_read=c.read;self.original_write=c.write
+        self.original_boundary=c.boundary
+        c.read=self.read;c.write=self.write;c.boundary=self.boundary
+
+    def now(self):
+        return self.entry+self.c.cy
+
+    def read(self,addr):
+        c=self.c
+        if addr==0x46:
+            assert self.sample is None and self.arm is None
+            self.sample=(self.now(),(self.now()//64)&255)
+            return self.sample[1]
+        if addr==0x35:
+            value=c.mem[addr]&~3
+            if self.now()//16384>self.overflow_cleared:value|=1
+            if self.due is not None and self.now()>=self.due:value|=2
+            return value
+        if addr==0x84:
+            assert self.vector==17 and self.active is None
+            c.tcnt_latch=self.t1_elapsed+c.cy
+            assert c.tcnt_latch<61001
+            return c.tcnt_latch&255
+        if addr==0x85:
+            assert self.vector==17 and self.active is None
+            return c.tcnt_latch>>8
+        return self.original_read(addr)
+
+    def write(self,addr,value):
+        c=self.c
+        if addr==0x47:
+            assert self.sample is not None and self.arm is None
+            stamp,counter=self.sample
+            ticks=(value-counter)&255
+            assert 2<=ticks<=255
+            self.arm=(stamp,(stamp//64+ticks)*64)
+            self.sample=None
+        if addr==0x35:
+            if value&1:self.overflow_cleared=self.now()//16384
+            if value&2:
+                assert self.arm is not None
+                stamp,self.due=self.arm
+                assert self.now()-stamp<65 and self.now()<self.due
+                self.arm=None
+        if addr==0x6e and not value&2:self.due=None
+        if self.debt<=addr<self.debt+2:
+            assert not c.flag(7) and addr not in self.partial
+            if not self.partial:self.before=c.get(self.debt,2,signed=True)
+            self.partial.add(addr)
+        self.original_write(addr,value)
+        if len(self.partial)==2:
+            delta=c.get(self.debt,2,signed=True)-self.before
+            if delta:
+                dest=self.active["stores"] if self.active else self.base_stores
+                dest.append((self.now(),delta))
+            self.partial.clear()
+
+    def begin_e(self,nested_pc=None):
+        c=self.c
+        assert self.active is None and self.due is not None and self.now()>=self.due
+        assert c.mem[0x6e]&2 and not self.partial and self.arm is None
+        self.active=dict(start=self.now(),due=self.due,stores=[],edge=len(c.edges),
+            timeline=len(c.timeline),pending=c.symget(OUTPUT,2,signed=True),
+            lead=c.symget(OUTPUT,2,2,signed=True),direction=c.symget(OUTPUT,1,13,signed=True))
+        self.due=None
+        c.mem[0x35]&=~2
+        if nested_pc is not None:
+            assert c.flag(7) and not c.mem[0x6f]&2
+            self.resume=(nested_pc,len(c.return_stack),c.sp,bytes(c.r),c.sreg,bytes(c.mem[0x5b:0x5d]))
+            c.pushreturn(nested_pc);c.setflag(7,0);c.cy+=5;c.pc=21*4
+            self.nested_count+=1
+
+    def finish_e(self):
+        c=self.c;v=self.active
+        assert v is not None and not self.partial and self.arm is None
+        assert c.symget(OUTPUT,2,2,signed=True)==v["lead"]
+        pending=c.symget(OUTPUT,2,signed=True)
+        direction=c.symget(OUTPUT,1,13,signed=True)
+        edges=c.edges[v["edge"]:]
+        assert not any(name in ("X","Y","Z","E1") for name,_,_ in edges)
+        pulses=[(value,self.entry+t) for name,value,t in edges if name=="E0"]
+        assert [x for x,_ in pulses]==([1,0] if v["pending"]!=pending else [])
+        if pulses:
+            sign=1 if v["pending"]>0 else -1
+            assert direction==sign and pending==v["pending"]-sign
+            assert [d for _,d in v["stores"]]==[-sign]
+            assert ((c.mem[0x22]>>6)&1)==int(sign>0)
+            rise,fall=pulses[0][1],pulses[1][1]
+            assert fall-rise>=31
+        else:
+            assert not v["stores"]
+            rise=fall=None
+        aligned=direction if direction!=v["direction"] else 0
+        assert not aligned or (aligned in (-1,1) and not pulses)
+        v.update(end=self.now(),rise=rise,fall=fall,alignment=aligned)
+        self.records.append(v)
+        del c.edges[v["edge"]:]
+        del c.timeline[v["timeline"]:]
+        self.active=None
+
+    def boundary(self,pc):
+        c=self.c
+        if self.resume is not None:
+            resume,depth,sp,regs,sreg,far=self.resume
+            if pc==resume and len(c.return_stack)==depth:
+                assert c.sp==sp and bytes(c.r)==regs and c.sreg==sreg
+                assert bytes(c.mem[0x5b:0x5d])==far and not c.mem[0x6f]&2
+                self.finish_e();self.resume=None
+                # Mandatory one instruction after RETI.
+                self.previous=True
+        if (self.active is None and self.vector==17 and pc!=0x3fffe
+                and c.flag(7) and not self.previous and c.mem[0x6e]&2
+                and self.due is not None and self.now()>=self.due):
+            self.begin_e(pc)
+            pc=c.pc
+        if self.active is not None and pc!=0x3fffe:
+            assert not c.flag(7),"T0A is nonnested"
+        self.original_boundary(pc)
+        if pc==0x3fffe:
+            self.previous=True
+        else:
+            _,op,args,_=c.img.code[pc]
+            self.previous=(op in ("sei","reti") or (op=="bset" and int(args[0],0)==7)
+                or (self.defer_sreg and op in ("out","sts") and int(args[0],0)==
+                    (0x3f if op=="out" else 0x5f)))
+
+    def run(self,vector,entry,t1_elapsed=0):
+        c=self.c
+        assert self.active is None and self.resume is None and not self.partial
+        self.vector=vector;self.entry=entry;self.t1_elapsed=t1_elapsed
+        self.base_stores=[];self.records=[];self.previous=False
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.cy=0;c.sreg=0
+        c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
+        c.timer0_flag_cleared_at_wrap=0
+        if vector==21:self.begin_e()
+        c.cy=5
+        c.run(vector*4)
+        if vector==21:self.finish_e()
+        assert self.active is None and self.resume is None and not self.partial
+        assert self.sample is None and self.arm is None
+        assert c.sp==0x21ff and not c.return_stack
+        assert bool(c.mem[0x6e]&2)==(self.due is not None)
+        return self.now()
+
+
+def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
+    c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
+    clock=NestedE(c,defer_sreg)
+    units=1<<23;ratio_units=round(ratio*units)
+    remainder=net_base=net_e=0
+    slots=[0]*len(segments);nominal=[0]*len(segments)
+    periods=[];base_times=[];minimum_periods=[None]*len(segments)
+    publications=[];alignments=[];motion=[];motion_own=[];classes=[]
+    services=[];rises=[];waits=[]
+    requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
+    now=t1_due=0;t1_calls=e_calls=0
+    last_rise=last_fall=None
+    while c.get(q+4) or clock.due is not None:
+        assert t1_calls+e_calls<20000
+        now=max(now,min(t1_due,clock.due if clock.due is not None else t1_due))
+        number=17 if t1_due<=now else 21
+        entry=now
+        before_pending=c.symget(OUTPUT,2,signed=True)
+        before_lead=c.symget(OUTPUT,2,2,signed=True)
+        old_active=c.get(q,2);old_count=c.get(q+4)
+        idx=(old_active-base)//93 if old_active else None
+        left=c.get(old_active+88,4) if old_active else None
+        period=c.symget("StepExecutor::stepIntervalTicks",4)
+        before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
+        if number==17:
+            t1_elapsed=entry-t1_due;top=c.get(0x88,2);hi=top>>8
+            assert t1_elapsed<=top
+            c.mem[0x6f]=2;c.mem[0x36]=0;t1_calls+=1
+        else:t1_elapsed=0
+        now=clock.run(number,entry,t1_elapsed)
+        e_calls+=len(clock.records)
+        events=[]
+        lead=c.symget(OUTPUT,2,2,signed=True)
+        pending=c.symget(OUTPUT,2,signed=True)
+        if number==17:
+            for t,a,v in c.timer_writes:
+                if a==0x89:
+                    assert t+t1_elapsed<top+1;hi=v
+                elif a==0x88:
+                    assert t+t1_elapsed<top+1
+                    top=(hi<<8)|v;assert t+t1_elapsed<=top
+            assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
+            t1_due+=top+1
+            own=c.cy-sum(v["end"]-v["start"] for v in clock.records)
+            motion.append((entry,now));motion_own.append(own)
+            classes.append(charge.classify(c.timeline,own))
+            assert not any(name.startswith("E") for name,_,_ in c.edges)
+            new_active=c.get(q,2);new_count=c.get(q+4)
+            count=left-c.get(old_active+88,4) if old_active else 0
+            assert count in (0,1)
+            assert sum(name=="X" and value for name,value,_ in c.edges)==count
+            base_add=0
+            if count:
+                n,e,sign,_=segments[idx]
+                slots[idx]+=1;assert slots[idx]<=n
+                expected=(slots[idx]*e+n-1)//n
+                due=expected-nominal[idx];assert due in (0,1)
+                nominal[idx]=expected
+                assert period>0;periods.append(period)
+                minimum_periods[idx]=period if minimum_periods[idx] is None else min(minimum_periods[idx],period)
+                if due:
+                    extra,remainder=divmod(remainder+sign*ratio_units,units)
+                    assert extra in (0,sign);base_add=sign+extra
+            elif old_active and left and before_pending and not advance and not c.symget("stepperWait",4):
+                retries+=1
+                assert bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])==before_errors
+            if new_count<old_count:
+                assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
+                if idx+1<len(segments):
+                    assert new_active==old_active+93
+                    assert c.symget("StepExecutor::queuedRate",2)==1000
+                else:assert not new_active
+            expected_lead=(segments[(new_active-base)//93][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
+            assert lead==expected_lead
+            lead_add=lead-before_lead
+            expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
+            assert [v for _,v in clock.base_stores]==expected
+            net_base+=base_add
+            if base_add:
+                first=clock.base_stores[0][0];last=clock.base_stores[abs(base_add)-1][0]
+                if base_times:
+                    previous_slot,_,previous_last=base_times[-1]
+                    assert first-previous_last>=sum(periods[previous_slot:])
+                base_times.append((len(periods),first,last))
+            events.extend((t,d,"base" if j<abs(base_add) else "lead",None)
+                for j,(t,d) in enumerate(clock.base_stores))
+        else:
+            assert lead==before_lead and not clock.base_stores
+        for v in clock.records:
+            assert v["end"]-v["start"]<=charge.e_own
+            services.append((v["start"],v["end"]))
+            max_wait=max(max_wait,v["start"]-v["due"])
+            if v["start"]>v["due"]:waits.append((v["due"],v["start"]))
+            if v["alignment"]:alignments.append((v["start"],v["alignment"]))
+            if v["rise"] is not None:
+                rise,fall=v["rise"],v["fall"]
+                if last_rise is not None:assert rise-last_rise>=interval*64 and rise-last_fall>=31
+                last_rise,last_fall=rise,fall;rises.append(rise)
+                (stamp,delta),=v["stores"]
+                events.append((stamp,delta,"service",rise))
+        local_pending=before_pending
+        for stamp,delta,kind,rise in sorted(events):
+            publications.append((stamp,delta,kind))
+            if kind=="service":
+                request_sign,t=requests.popleft()
+                assert request_sign==-delta and rise>=t
+                max_age=max(max_age,rise-t);net_e-=delta
+            else:
+                if not advance and kind=="base":
+                    assert abs(local_pending)<=1
+                    if local_pending:assert local_pending==delta
+                sign=1 if delta>0 else -1
+                for _ in range(abs(delta)):
+                    if requests and requests[-1][0]!=sign:
+                        requests.pop();cancelled+=1
+                    else:requests.append((sign,stamp))
+                max_debt=max(max_debt,len(requests))
+            local_pending+=delta
+            assert len(requests)==abs(local_pending)
+            if not advance:assert abs(local_pending)<=2
+        assert local_pending==pending==net_base+lead-net_e
+        assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
+        if requests:max_age=max(max_age,now-requests[0][1])
+    assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
+    assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
+    assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
+    assert lead==0
+    if pending:
+        assert advance and abs(pending)==1 and c.symget(OUTPUT,1,13,signed=True)!=pending
+    else:assert net_base==net_e
+    if last_rise is not None:assert now-last_rise>=interval*64
+    epoch=signed_epoch_trace(publications,alignments)
+    assert epoch["maximumAtomicPending"]==max_debt
+    # Compare clipped waiting on the same integer window as the serial report.
+    # Reuse the shared window diagnostics, replacing T1 elapsed by its
+    # measured exclusive execution to avoid double charging nested work.
+    from advance_chain_linked import observed_windows
+    envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
+    windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
+        charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,
+        motion_own=motion_own)
+    return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
+        intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
+        physicalRises=len(rises),finalPending=pending,maximumAtomicPending=max_debt,
+        maximumOutstandingAgeCycles=max_age,maximumCompareResponseCycles=max_wait,
+        nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
+        timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
+        peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
+        observedWindows=windows,releaseProof=False)
+
+
+def replay_nested(mod,img,irq):
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=="RF2000v2" else 36
+    r=419430/(1<<23)
+    dense=((192,192,1,0),(192,192,1,0),(192,192,1,0))
+    lead=tuple((n,e,sign,1310) for n,e,sign,_ in dense)
+    mixed=((96,96,1,1310),(96,0,1,0),(96,31,-1,301),(96,96,-1,1310))
+    held=((32,32,1,0),(32,1,-1,0),(64,0,1,0))
+    rows=[]
+    for defer in (False,True):
+        for chain,maximum,ratio,advance in ((dense,5000,r,False),(lead,5000,r,True),
+                (mixed,5000,r,True),(held,1000,0,True)):
+            row=trial(mod,img,charge,chain,maximum,ratio,advance,interval,defer)
+            assert row["nestedEInvocations"]>0
+            if chain==held:assert row["finalPending"]==-1
+            rows.append(row)
+    return rows
