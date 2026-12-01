@@ -120,16 +120,6 @@ static void initCompensationMatrix(void) {
 
 namespace BedMatrix {
 
-void revalidateCoordinates() {
-    // Caller has disabled CMP and owns idle calibration. Retain the
-    // current RAM matrix, including unsaved edits, if still admissible.
-    if (bedMatrixAvailable() &&
-        !validMatrixCoordinates(g_uZMatrixMax[X_AXIS], g_uZMatrixMax[Y_AXIS])) {
-        g_ZCompensationMatrix[0][0] = 0;
-        Com::printFLN(PSTR("Matrix: invalid XY coordinates"));
-    }
-}
-
 void restoreAtStartup(void (*progress)()) {
     loadActiveHeatBedFromExtEEPROM();
     if (!bedMatrixAvailable())
