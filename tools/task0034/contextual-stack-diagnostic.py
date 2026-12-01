@@ -286,6 +286,19 @@ def inventory(z, board, phase=False, reviewed_owners=False):
                     "runSoftFilament", "runHardFilament", "executeSoftFilament", "executeHardFilament",
                     "checkAbortKeys", "ui_menu_extruder_mount", "ui_menu_extruder_unmount"):
         assert retired not in symbols, (board, "retired internal text symbol", retired)
+    # Check all compiled firmware sources, not only the selected dispatch
+    # file: the retired routines, menu IDs, text and state may not survive
+    # as unused compatibility definitions either.
+    retired_programs = re.compile(
+        r"\bcase\s+391[34]\s*:|\b(?:prepareFilamentProgram|(?:load|unload)Filament(?:Prepared|WithParameters)?|"
+        r"(?:execute|run)(?:Soft|Hard)Filament|(?:begin|finish)FilamentService|FilamentService|checkAbortKeys|"
+        r"UI_(?:ACTION|TEXT)_(?:UN)?MOUNT_FILAMENT(?:_SOFT|_HARD)?|"
+        r"UI_SET_EXTRUDER_(?:TEMP_MOUNT|MIN_TEMP_UNMOUNT|MAX_TEMP_UNMOUNT)|"
+        r"UI_MENU_(?:LOAD|UNLOAD|EXTRUDER_MOUNT_COND)|ui_(?:sub)?menu_extruder_(?:un)?mount\w*)\b")
+    for path in z.namelist():
+        if path.startswith(p + "build/sketch/") and path.endswith((".cpp", ".h", ".ino", ".c")):
+            match = retired_programs.search(z.read(path).decode())
+            assert not match, (board, path, "retired automatic filament program", match.group() if match else "")
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
     homing = z.read(p + "build/sketch/Homing.cpp").decode()
