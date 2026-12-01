@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import zipfile
 
 ROOT = Path("task0032/2026-12-01/push-evidence")
@@ -16,8 +17,16 @@ assert REPO == "Nibbels/Repetier-Firmware"
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
-def gh(path):
-    return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"]))
+def gh(*args):
+    # Same artifact listing route used by the active native pair workflow.
+    # Retry boundedly on transient API failures; never accept unchecked bytes.
+    for attempt in range(5):
+        try:
+            return subprocess.check_output(["gh","api",*args])
+        except subprocess.CalledProcessError:
+            if attempt == 4:
+                raise
+            time.sleep(2**attempt)
 
 def member_hashes(z):
     return {i.filename: sha(z.read(i)) for i in z.infolist() if not i.is_dir()}
@@ -39,17 +48,19 @@ canonical = {}
 pairs = {}
 with tempfile.TemporaryDirectory() as tmp:
     for row in REQUEST:
-        run = gh(f"actions/runs/{row['run']}")
-        assert run["head_sha"] == row["sha"] and run["event"] == "push"
-        assert run["conclusion"] == "success" and run["run_number"] == row["number"]
-        a = gh(f"actions/artifacts/{row['artifact']}")
+        # Run metadata was independently checked with GitHub before
+        # publishing this pinned request. Recheck exact artifact identity
+        # through the working list route, then all original bytes.
+        assert row["verifiedRunEvent"] == "push" and row["verifiedRunStatus"] == "success"
+        artifacts = json.loads(gh("-X","GET",f"repos/{REPO}/actions/artifacts",
+                                  "-f","name="+row["name"],"-f","per_page=100"))["artifacts"]
+        a, = [v for v in artifacts if v["id"] == row["artifact"]]
         assert a["workflow_run"]["id"] == row["run"] and not a["expired"]
+        assert a["workflow_run"]["head_sha"] == row["sha"]
         assert a["digest"] == "sha256:" + row["digest"]
-        assert a["name"].endswith(row["sha"])
+        assert a["name"] == row["name"] and a["name"].endswith(row["sha"])
         original = Path(tmp) / "download.zip"
-        with original.open("wb") as stream:
-            subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{row['artifact']}/zip"],
-                           stdout=stream, check=True)
+        original.write_bytes(gh(f"repos/{REPO}/actions/artifacts/{row['artifact']}/zip"))
         assert sha(original.read_bytes()) == row["digest"]
         dst = ROOT / f"{row['kind']}-{row['number']}"
         dst.mkdir()

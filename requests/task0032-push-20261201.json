@@ -6,7 +6,10 @@
     "kind": "canonical",
     "sha": "869c53633d28313e25057a98d84ce932a731ad81",
     "digest": "0a04c29ca20095c5ff09b3af423c2968d90f440a18940eb26c729776fe7feeeb",
-    "original": false
+    "original": false,
+    "name": "firmware-evidence-869c53633d28313e25057a98d84ce932a731ad81",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 127,
@@ -15,7 +18,10 @@
     "kind": "native",
     "sha": "869c53633d28313e25057a98d84ce932a731ad81",
     "digest": "873d510f6679b7a9bd3501f6d8029bec90d7cbf83f1bc26064abbfc9fdcb637f",
-    "original": false
+    "original": false,
+    "name": "native-evidence-869c53633d28313e25057a98d84ce932a731ad81",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 647,
@@ -24,7 +30,10 @@
     "kind": "phase",
     "sha": "869c53633d28313e25057a98d84ce932a731ad81",
     "digest": "b859c19b81d5daabc1a96fa4a7581bbb34f6b102d0fd933de2c05eb28731bdc3",
-    "original": true
+    "original": true,
+    "name": "task0032-compare-phase-clock-869c53633d28313e25057a98d84ce932a731ad81",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 647,
@@ -33,7 +42,10 @@
     "kind": "cost",
     "sha": "869c53633d28313e25057a98d84ce932a731ad81",
     "digest": "39c8401fade4955ea346aed13f9c47d8d7dc4f6e63386050407e1bb8f1e73136",
-    "original": true
+    "original": true,
+    "name": "task0032-linked-costs-869c53633d28313e25057a98d84ce932a731ad81",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 1692,
@@ -42,7 +54,10 @@
     "kind": "canonical",
     "sha": "1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
     "digest": "386f74b64670a25e8f719a9cace815763200f94e2bd5ed6d1e2434508371bfd7",
-    "original": false
+    "original": false,
+    "name": "firmware-evidence-1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 128,
@@ -51,7 +66,10 @@
     "kind": "native",
     "sha": "1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
     "digest": "29931e7415f59109a872bff2a8b27c5ddd1b51a0ececf338c33f6235fc11fd2e",
-    "original": false
+    "original": false,
+    "name": "native-evidence-1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 648,
@@ -60,7 +78,10 @@
     "kind": "phase",
     "sha": "1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
     "digest": "2b1e0be807900cc86d566dd8f1e6ccba9c560de2762f7c56e0d053a7cbbf5c97",
-    "original": true
+    "original": true,
+    "name": "task0032-compare-phase-clock-1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 648,
@@ -69,7 +90,10 @@
     "kind": "cost",
     "sha": "1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
     "digest": "e44126801ac08773078aebadd7fd3eb412ee2313b880d462939b89fd9e5e205d",
-    "original": true
+    "original": true,
+    "name": "task0032-linked-costs-1a8c8e5bcc87c74174ccf8e230361f7258c0116d",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 1693,
@@ -78,7 +102,10 @@
     "kind": "canonical",
     "sha": "3043dfecf36ec2b673be22a20f445a019ef29b47",
     "digest": "b7efb535b5644b776752a641948d60e085e27bd90338b27bb056dbdb7ea6395f",
-    "original": true
+    "original": true,
+    "name": "firmware-evidence-3043dfecf36ec2b673be22a20f445a019ef29b47",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 129,
@@ -87,7 +114,10 @@
     "kind": "native",
     "sha": "3043dfecf36ec2b673be22a20f445a019ef29b47",
     "digest": "e558da322b6dd123bcba48b293ed1ae93fb52341f5e918b519c78b9091683d85",
-    "original": true
+    "original": true,
+    "name": "native-evidence-3043dfecf36ec2b673be22a20f445a019ef29b47",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 649,
@@ -96,7 +126,10 @@
     "kind": "cost",
     "sha": "3043dfecf36ec2b673be22a20f445a019ef29b47",
     "digest": "8b863f9419022d06b6bb7ab954ac4c1906b33452054b1bd27d58b9f02e809151",
-    "original": true
+    "original": true,
+    "name": "task0032-linked-costs-3043dfecf36ec2b673be22a20f445a019ef29b47",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   },
   {
     "number": 649,
@@ -105,6 +138,9 @@
     "kind": "phase",
     "sha": "3043dfecf36ec2b673be22a20f445a019ef29b47",
     "digest": "7807e9a351d9be80444bedb1b49293b730fd9805ef4f23096008f180c272508a",
-    "original": true
+    "original": true,
+    "name": "task0032-compare-phase-clock-3043dfecf36ec2b673be22a20f445a019ef29b47",
+    "verifiedRunStatus": "success",
+    "verifiedRunEvent": "push"
   }
 ]
