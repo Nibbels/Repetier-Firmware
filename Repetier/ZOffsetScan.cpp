@@ -603,7 +603,7 @@ void configureZOffsetScan(GCode* pCommand) {
             //M3901
             //M3900 wird nicht gestartet - nur preconfig, kein mhier-Scan!
             if (pCommand->hasR())
-                Com::printFLN(PSTR("M3901: use M3900 for auto matrix!"));
+                Com::printFLN(PSTR("M3901: use M3900 for auto matrix leveling!"));
         } else {
             if (err3900r) {
                 Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));

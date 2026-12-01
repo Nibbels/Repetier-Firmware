@@ -121,7 +121,7 @@ FSTRINGVALUE(Com::tEEPROMUpdated, "EEPROM updated")
 FSTRINGVALUE(Com::tLinearLColon, "linear L:")
 FSTRINGVALUE(Com::tQuadraticKColon, " quadratic K:")
 FSTRINGVALUE(Com::tscanHeatBed, "scanHeatBed(): ")
-FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto matrix @X:")
+FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto matrix leveling X:")
 
 
 FSTRINGVALUE(Com::tTargetExtr, "TargetExtr")

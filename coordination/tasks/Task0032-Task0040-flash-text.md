@@ -53,7 +53,7 @@ Owner authorization in TASKS.md (771185b1): shorten noncritical explanatory verb
 
 ## Second bounded pass after #1654
 
-Parent f2cc2f5a28f5812b45a5581f3966090ef75d0f8b. #1654 host tests pass; raw dual-tool size 253470..253494 B exceeds the combined two 256 B margins (maximum unpadded 253440 B). These additional human-readable literals save 138 nominal bytes. Exact runtime/link delta not yet measured. This pass is combined with the exact upper-root arithmetic shortening, not a change to the recovery layout or any safety limit.
+Parent f2cc2f5a28f5812b45a5581f3966090ef75d0f8b. #1654 host tests pass; raw dual-tool size 253470..253494 B exceeds the combined two 256 B margins (maximum unpadded 253440 B). These additional human-readable literals save 114 nominal bytes. Exact runtime/link delta not yet measured. This pass is combined with the exact upper-root arithmetic shortening, not a change to the recovery layout or any safety limit.
 
 | File | Old literal | New literal | Source bytes saved |
 |---|---|---|---:|
@@ -65,15 +65,15 @@ Parent f2cc2f5a28f5812b45a5581f3966090ef75d0f8b. #1654 host tests pass; raw dual
 | Communication.cpp | Z acceleration [mm/s^2] | Z accel [mm/s^2] | 7 |
 | Communication.cpp | resolution [steps/mm] | [steps/mm] | 11 |
 | Communication.cpp | acceleration [mm/s^2] | accel [mm/s^2] | 7 |
-| Communication.cpp | Auto-Matrix-Leveling @X: | Auto matrix @X: | 9 |
+| Communication.cpp | Auto-Matrix-Leveling @X: | Auto matrix leveling X: | 1 |
 | Communication.cpp | Settings saved to EEPROM. | EEPROM settings saved. | 3 |
 | Communication.cpp | Settings loaded from EEPROM. | EEPROM settings loaded. | 5 |
 | ZOffsetScan.cpp | Loading zMatrix from EEPROM | Loading zMatrix (EEPROM) | 3 |
 | ZOffsetScan.cpp | Reusing existing zMatrix | Reusing zMatrix | 9 |
 | ZOffsetScan.cpp | Approaching HeatBed | Approaching bed | 4 |
-| ZOffsetScan.cpp | M3901: Use M3900 for Auto-Matrix-Leveling! | M3901: use M3900 for auto matrix! | 9 |
+| ZOffsetScan.cpp | M3901: Use M3900 for Auto-Matrix-Leveling! | M3901: use M3900 for auto matrix leveling! | 0 |
 | BedMatrixCommands.h | M3902: scan in progress | M3902: scan active | 5 |
-| BedMatrixCommands.h | M3902: manual offset -> matrix | M3902: offset -> matrix | 7 |
+| BedMatrixCommands.h | M3902: manual offset -> matrix | M3902: manual offset -> matrix | 0 |
 | GCodeThermal.cpp | 24V X42 FET1 = off | 24V X42 FET1 off | 2 |
 | GCodeThermal.cpp | 24V X42 FET1 = on | 24V X42 FET1 on | 2 |
 | GCodeThermal.cpp | 24V X44 FET2 = off | 24V X44 FET2 off | 2 |
