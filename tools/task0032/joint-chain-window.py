@@ -112,7 +112,11 @@ def main():
                 # independent maxima are allowed to overcharge.
                 observed=m["jointMotionOwnCycles"]
                 conditional=m["timer1Intersecting"]*motion_upper+m["timer0Intersecting"]*e_own
+                assert m["cfgMotionUpperCycles"]<=m["timer1Intersecting"]*motion_upper
+                assert m["jointMotionOwnCycles"]<=m["jointCfgChargeUpperCycles"]<=conditional
                 row=dict(windowCycles=n,traceObservedMaxima=m,
+                         observedClassCountMaxima=w["observedClassCountMaxima"],
+                         residualAfterObservedClassChargeAndOther=n-m["jointCfgChargeUpperCycles"]-other_cost,
                          otherConditionalOwnCycles=other_cost,
                          residualAfterObservedMotionAndOther= n-observed-other_cost,
                          residualAfterFullPathChargeAndOther=n-conditional-other_cost,
@@ -125,6 +129,11 @@ def main():
                     row["overflowHypotheticalCover"]=response_cover(q,fg,n-1,
                         m["timer1Intersecting"],m["timer0Intersecting"],
                         m["timer1Intersecting"]*motion_upper,m["timer0Intersecting"]*e_own,23)
+                    # Class-restricted costs are still hypothetical until
+                    # all intersecting arrivals have independent bounds.
+                    row["overflowObservedClassHypotheticalCover"]=response_cover(q,fg,n-1,
+                        m["timer1Intersecting"],m["timer0Intersecting"],
+                        m["cfgMotionUpperCycles"],m["timer0Intersecting"]*e_own,23)
                 row["conditionalEligiblePulseSupply"]=response_limited_lower_bound(
                     n,case["intervalTicks"],e_own,latency,m["atomicAdditions"]+1)
                 case_rows.append(row)

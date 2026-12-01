@@ -6,13 +6,41 @@ slots are prepared before starting. Never inject physical E deliveries.
 """
 from bisect import bisect_left, bisect_right
 from collections import deque
-import math
+from functools import partial
 from advance_arrival import window_service_budget
+from advance_service import ENTRY
 
 OUTPUT="Printer::extrusionOutput"
 
+class MotionPathCharge:
+    """Match visited instruction addresses to the same-image CFG cost classes."""
+    def __init__(self, irq):
+        proof=irq["17"]["conditionalOwnCpuBudget"]
+        assert proof["closedConditionalGraph"] and not proof["includesNestedIrqTime"]
+        paths=proof["pathBudget"]
+        assert paths["closedConditionalPaths"]
+        self.landmarks={}
+        for name,addresses in paths["landmarks"].items():
+            for address in addresses:
+                self.landmarks.setdefault(int(address,16),set()).add(name)
+        rows=paths["byAssumedMaxGroup"]["1"]["classes"]
+        self.costs={tuple(sorted(row["visitedLinkedWork"])):row["bodyUpperCycles"]+ENTRY for row in rows}
+        assert len(self.costs)==len(rows)
+        assert not irq["21"]["unresolvedOwnCpuCycles"] and not irq["21"]["interruptOpenSites"]
+        self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
+
+    def classify(self, timeline, observed):
+        tags=set()
+        for _,pc,*_ in timeline:
+            if pc in self.landmarks:tags.update(self.landmarks[pc])
+        key=tuple(sorted(tags))
+        assert key in self.costs,(key,"no matching CFG class")
+        cost=self.costs[key]
+        assert observed<=cost,(key,observed,cost)
+        return key,cost
+
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
-                     ratio_publications=()):
+                     ratio_publications=(), motion_classes=(), e_own=0):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -38,6 +66,13 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for a,b in v:own.append(own[-1]+b-a)
         return starts,ends,own
     es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
+    assert len(motion_classes)==len(motion) and e_own>0
+    cfg=[0];class_vectors={}
+    for (start,end),(key,cost) in zip(motion,motion_classes):
+        cfg.append(cfg[-1]+cost)
+        label=','.join(key) if key else 'none'
+        starts,ends=class_vectors.setdefault(label,([],[]))
+        starts.append(start);ends.append(end)
     assert list(ratio_publications)==sorted(ratio_publications)
     boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications))
     rows=[]
@@ -49,7 +84,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                     baseAdditions=0,leadVariation=0,timer1Intersecting=0,
                     timer0Intersecting=0,physicalRises=0,scaleChanges=0,
                     ratioPublications=0,conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
-                    jointMotionOwnCycles=0)
+                    jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0)
+        class_max={name:0 for name in class_vectors}
         slack=None
         tested=0
         for start in sorted(t for t in starts if 0<=t<=elapsed):
@@ -61,6 +97,10 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             elo,ehi=bisect_right(ee,start),bisect_left(es,end)
             n1=thi-tlo;n0=ehi-elo
             c1=tc[thi]-tc[tlo];c0=ec[ehi]-ec[elo]
+            cfg_cycles=cfg[thi]-cfg[tlo]
+            for name,(starts,ends) in class_vectors.items():
+                n=bisect_left(starts,end)-bisect_right(ends,start)
+                class_max[name]=max(class_max[name],n)
             sc=bisect_left(changes,end)-bisect_left(changes,start)
             rp=bisect_left(ratio_publications,end)-bisect_left(ratio_publications,start)
             # Ratio publication changes future base additions, not the E clock.
@@ -74,14 +114,16 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 timer1Intersecting=n1,timer0Intersecting=n0,
                 physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
                 scaleChanges=sc,ratioPublications=rp,conditionalServices=bound,timer1OwnCycles=c1,
-                timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0)
+                timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0,
+                cfgMotionUpperCycles=cfg_cycles,jointCfgChargeUpperCycles=cfg_cycles+n0*e_own)
             for k,v in values.items():maxima[k]=max(maxima[k],v)
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         observedClassCountMaxima=class_max,
                          minimumConditionalServiceSlack=slack,releaseProof=False))
     return rows
 
 def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
-                      scale_changes=(),ratio_changes=(),initial_remainder=0):
+                      scale_changes=(),ratio_changes=(),initial_remainder=0,*,path_charge):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     units=1<<23
     ratio_units=round(ratio*units)
@@ -173,7 +215,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     assert len(due_ratios)==len(ratio_changes)
     assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
                type(value) is int and 0<=value<=units for (idx,slot),value in due_ratios.items())
-    ratio_publications=[]
+    ratio_publications=[];motion_classes=[]
     max_e_response=max_outstanding_age=0
     min_anchor_slack=None
     retries=retirement_waits=overlap=0
@@ -218,7 +260,9 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         c.run(number*4)
         assert c.sp==0x21ff and not c.return_stack and not partial
         now=entry+c.cy
-        if number==17:motion.append((entry,now))
+        if number==17:
+            motion.append((entry,now))
+            motion_classes.append(path_charge.classify(c.timeline,c.cy))
         else:
             services.append((entry,now))
             max_e_response=max(max_e_response,entry-e_due)
@@ -372,17 +416,19 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
                 oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
-                                                 ratio_publications),
+                                                 ratio_publications,motion_classes,path_charge.e_own),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 
-def replay_chains(mod,img):
+def replay_chains(mod,img,irq):
+    path_charge=MotionPathCharge(irq)
+    run=partial(joint_chain_trial,mod,img,path_charge=path_charge)
     interval=40 if img.board=="RF2000v2" else 36
     forward=((32,32,1,0),(32,7,1,0),(32,32,1,0))
     reverse=((32,32,1,0),(32,0,1,0),(32,32,-1,0))
     lead=((32,32,1,1310),(32,7,1,301),(32,32,1,1310))
     release=((32,32,1,1310),(32,0,1,0),(32,32,-1,0))
-    rows=[joint_chain_trial(mod,img,chain,rate,1000,ratio,advance,late,interval)
+    rows=[run(chain,rate,1000,ratio,advance,late,interval)
             for chain,rate,ratio,advance,late in (
                 (forward,1000,1,False,0),(forward,5000,1,False,0),
                 (reverse,5000,1,False,17000),(reverse,1000,0,False,0),
@@ -392,27 +438,27 @@ def replay_chains(mod,img):
     # Return to unity before each nonzero reserved join.
     schedule=((0,4,2048),(0,14,0),(1,4,3072),(1,16,0),(2,4,2048),(2,16,0))
     for chain,advance in ((reverse,False),(release,True),(lead,True)):
-        rows.append(joint_chain_trial(mod,img,chain,5000,1000,1,advance,0,interval,schedule))
+        rows.append(run(chain,5000,1000,1,advance,0,interval,schedule))
     # Diagnostic ratio only, NOT a proved production geometry bound.
     nominal_ratio=419430/(1<<23)
     dense=((192,192,1,0),(192,192,1,0),(192,192,1,0))
     dense_lead=((192,192,1,1310),(192,192,1,1310),(192,192,1,1310))
     mixed=((96,96,1,1310),(96,0,1,0),(96,31,-1,301),(96,96,-1,1310))
     for chain,advance in ((dense,False),(dense_lead,True),(mixed,True)):
-        rows.append(joint_chain_trial(mod,img,chain,5000,1000,nominal_ratio,advance,0,interval))
+        rows.append(run(chain,5000,1000,nominal_ratio,advance,0,interval))
     # Dynamic ECMP, including a publication in an E-free segment and
     # arbitrary normalized initial carry. Keep the 100% stress cases.
     dynamic=((32,32,1,0),(32,0,1,0),(32,17,-1,0),(32,32,1,0))
     ratios=((0,4,0),(0,14,419430),(1,4,1),(2,0,419430),
             (2,12,1),(3,0,419430),(3,16,0))
     for use_advance,carry in ((False,(1<<23)-1),(True,1)):
-        rows.append(joint_chain_trial(mod,img,dynamic,1000,1000,nominal_ratio,
+        rows.append(run(dynamic,1000,1000,nominal_ratio,
                     use_advance,0,interval,ratio_changes=ratios,initial_remainder=carry))
     # A held reverse singleton is not a finite-age service guarantee.
     held=((32,32,1,0),(32,1,-1,0),(64,0,1,0))
     for tail,final in (((),-1),(((32,1,-1,0),(32,0,1,0)),0),
                        (((32,1,1,0),(32,0,1,0)),0)):
-        row=joint_chain_trial(mod,img,held+tail,1000,1000,0,True,0,interval)
+        row=run(held+tail,1000,1000,0,True,0,interval)
         assert row["heldSingleton"]==final and row["heldSingletonObservations"]>0
         if tail and tail[0][2]>0:assert row["cancelledOppositePairs"]>=1
         rows.append(row)

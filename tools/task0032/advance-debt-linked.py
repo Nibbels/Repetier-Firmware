@@ -570,8 +570,12 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/"firmware.zip"
         result["candidate_sha"],result["metadata"]=el.sl.evidence(a.evidence,archive)
+        irq=json.loads((a.evidence/"task0032/irq-cpu.json").read_text())
+        assert irq["testedMerge"]==result["candidate_sha"]
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
+            board_irq=irq["boards"][board]
+            assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==result["metadata"][board]["elf_sha256"]
             rows=[trial(mod,el,img,*args) for args in itertools.product(
                 (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
             physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -596,7 +600,7 @@ def main():
                     (5000,1,0,100,16384))]
             result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
                 jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
-                continuousChainCases=replay_chains(mod,img))
+                continuousChainCases=replay_chains(mod,img,board_irq))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 
