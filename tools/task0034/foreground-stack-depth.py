@@ -28,7 +28,64 @@ def target(arg):
 def signed16(n):
     return n-65536 if n>=32768 else n
 
-def decode_linked(s,board):
+def recover_table_boundary(ins, raw, base, end, board):
+    """Split the final table word from a misaligned linear objdump record.
+
+    Decode the actual instruction word, not the mnemonic assigned to its
+    preceding table entry. Support the witnessed LDI and the full-width
+    direct SRAM access class. Unknown opcodes or further desynchronization
+    fail closed. Keep direct MMIO accesses outside this recovery contract.
+    """
+    assert end-2 >= base and ins.get(end-2, (0,))[0] == 4
+    assert end+2 in ins, (board, hex(end), "missing table boundary")
+    word = raw[end] | raw[end+1] << 8
+    if word & 0xf000 == 0xe000:
+        reg = 16+((word>>4)&15)
+        imm = ((word>>4)&0xf0)|(word&15)
+        ins[end] = (2, "ldi", f"r{reg}, 0x{imm:02X}")
+    elif word & 0xfe0f in (0x9000, 0x9200):
+        # ATmega2560 LDS/STS k16: same width and register field.
+        assert ins[end+2][0] == 2 and end+4 in ins, (board, hex(end), "direct-memory boundary")
+        address = raw[end+2] | raw[end+3] << 8
+        assert 0x200 <= address <= 0x21ff, (board, hex(end), hex(address))
+        reg = f"r{(word>>4)&31}"
+        ins[end] = ((4, "sts", f"0x{address:04X}, {reg}") if word & 0x0200 else
+                    (4, "lds", f"{reg}, 0x{address:04X}"))
+        del ins[end+2]  # operand word is not an executable instruction
+    else:
+        raise AssertionError((board, hex(end), hex(word), "unsupported table boundary opcode"))
+    assert end+ins[end][0] in ins
+    return ins[end]
+
+
+def table_boundary_self_test():
+    # RF2000 #1671: final pointer 0x945e looks like CALL; its second
+    # word is actually LDS r18,0x0290. The operand looks like MULS.
+    def fixture(word, address, width=2):
+        data = bytes.fromhex("5e94") + word.to_bytes(2, "little") + address.to_bytes(2, "little")
+        return ({0x100:(4,"call","0x152240"), 0x104:(width,"muls","r25, r16"),
+                 0x106:(2,"ret","")}, dict(enumerate(data, 0x100)))
+    for word, address, expected in (
+            (0x9120, 0x0290, (4,"lds","r18, 0x0290")),
+            (0x9210, 0x186d, (4,"sts","0x186D, r1")),
+            (0xe42a, 0x0000, (2,"ldi","r18, 0x4A"))):
+        ins, raw = fixture(word, address)
+        assert recover_table_boundary(ins,raw,0x100,0x102,"fixture") == expected
+        assert (0x104 in ins) == (expected[0] == 2)
+    for word, address, width in ((0x9120,0x00c1,2), (0x9210,0x005f,2),
+                                  (0x9120,0x2200,2), (0x9120,0x0290,4),
+                                  (0x940e,0x0290,2)):
+        ins, raw = fixture(word, address, width)
+        try:
+            recover_table_boundary(ins,raw,0x100,0x102,"fixture")
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("invalid table boundary accepted")
+
+
+def decode_linked(s,board,flash=None):
+    table_boundary_self_test()
     labels={int(m[1],16):m[2] for m in re.finditer(r"^([0-9a-f]+) <(.*)>:$",s,re.M)}
     ins,raw={},{}
     for line in s.splitlines():
@@ -37,10 +94,13 @@ def decode_linked(s,board):
             a=int(m[1],16);bs=bytes.fromhex(m[2])
             ins[a]=(len(bs),m[3],m[4])
             raw.update({a+i:v for i,v in enumerate(bs)})
-    # Same compiler table candidate inventory as foreground-cfg-inventory.
-    # The CPI/range control-flow invariants still need review for release.
+    # Establish the inline table extent before recovering instruction
+    # alignment. These remain candidates until prove_tables checks the
+    # guard, base, owners and every direct/indirect destination.
     tables={}
-    for j,(w,op,arg) in list(ins.items()):
+    regions=[]
+    for j,(w,op,arg) in sorted(ins.items()):
+        if any(lo<=j<hi for lo,hi in regions) or j not in ins:continue
         if op not in ("jmp","rjmp") or "<__tablejump2__>" not in arg:continue
         prev=[ins.get(j-k,(0,"","")) for k in (6,4,2)]
         m=[re.match(r"r(?:30|31|24), 0x([0-9A-Fa-f]+)",i[2]) for i in prev]
@@ -51,35 +111,26 @@ def decode_linked(s,board):
            for a in range(j-28,j-6,2) if a in ins and ins[a][1]=="cpi"]
         assert c and c[-1][1],(board,hex(j),"count")
         count=int(c[-1][1][1],16)
+        assert 0<count<128
         end=base+2*count
         if end not in ins:
-            # Linear objdump may interpret the final table word as the
-            # first word of a four-byte instruction and consume the real
-            # first instruction of the following case. Recover only the
-            # witnessed LDI or full-width STS encodings, checking the
-            # complete instruction boundary and preserving actual operands.
-            assert end-2>=base and end-2 in ins and ins[end-2][0]==4
-            assert end+2 in ins, (board,hex(end),"missing table boundary")
-            word=raw[end]+256*raw[end+1]
-            if word & 0xf000 == 0xe000:
-                reg=16+((word>>4)&15)
-                imm=((word>>4)&0xf0)|(word&15)
-                ins[end]=(2,"ldi",f"r{reg}, 0x{imm:02X}")
-            else:
-                # ATmega2560 STS k,Rr: 1001 001r rrrr 0000 / k16.
-                # RF2000v2 #1647: 0x9210 0x186d, store r1 in SRAM.
-                # Do not silently hide writes to I/O, SP or SREG:
-                # this recovery is explicitly limited to ordinary SRAM.
-                assert word & 0xfe0f == 0x9200, (board,hex(end),hex(word))
-                assert ins[end+2][0]==2 and end+4 in ins, (board,hex(end),"STS boundary")
-                address=raw[end+2]+256*raw[end+3]
-                assert 0x200<=address<=0x21ff,(board,hex(end),hex(address))
-                ins[end]=(4,"sts",f"0x{address:04X}, r{(word>>4)&31}")
-                del ins[end+2]
-        ts=[2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(count)]
+            recovered=recover_table_boundary(ins,raw,base,end,board)
+            if flash is not None:
+                assert flash[end-2:end+recovered[0]] == bytes(raw[i] for i in range(end-2,end+recovered[0]))
+        if flash is not None:
+            assert flash[base:end] == bytes(raw[i] for i in range(base,end))
+        tables[j]=[2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(count)]
+        regions.append((base,end))
+    # Do not expose pointer-shaped data as instructions to consumers that
+    # enumerate direct stores or transfers. Targets must be code boundaries
+    # outside every table and every recovered operand word.
+    for lo,hi in regions:
+        for p in range(lo,hi,2):
+            ins.pop(p,None)
+    for j,ts in tables.items():
         assert all(t in ins for t in ts),(board,hex(j),"target")
-        tables[j]=ts
     return ins,tables,labels
+
 
 def terminal_reset_site(ins, pc, owner):
     # The existing pre-watchdog resetFunc call belongs to the physical
