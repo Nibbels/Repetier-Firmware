@@ -263,6 +263,35 @@ def dense_fixed_sign_affine(minimum_period, ratio_units):
     factor=Fraction(ECMP_UNIT+ratio_units,ECMP_UNIT)
     return ceildiv(factor.numerator,factor.denominator),factor/minimum_period
 
+def dense_service_targets(minimum_period, ratio_units, interval, own):
+    """What a sufficient busy-service proof must achieve at this slope.
+
+    Not a necessary deadline for hardware and not a selected speed.
+    For constant-sign dense demand, the rate-latency service curve
+    needs a <= (1-rho)/block, or a <= 1/(block+k*latency).
+    Here rho is an independently bounded affine fraction of unavailable
+    pending wall time, NOT total IRQ utilization or an observed mean.
+    Fixed alignment/carry/arm bursts still affect finite debt and lag.
+    A nonzero recurring direction-service rate would reduce the supply.
+    """
+    assert 1<=interval<=0xffffffff and own>0
+    _,a=dense_fixed_sign_affine(minimum_period,ratio_units)
+    k=ceildiv(interval,CHUNK)
+    block=k*own+PRESCALE*(interval+k)
+    latency=(1/a-block)/k
+    rho=1-a*block
+    # Pure physical minimum rise spacing supplies a separate necessary
+    # upper capacity for the constant-sign dense plateau.
+    minimum_rise=PRESCALE*interval+1
+    return dict(diagnosticDemandRateStepsPerCycle=str(a),
+        cooldownOnlyNecessaryRateFits=a*minimum_rise<=1,
+        cooldownOnlyMaximumRateStepsPerSecond=str(Fraction(CLOCK,minimum_rise)),
+        zeroResponseSufficientRateFits=latency>=0,
+        sufficientCompareResponseTargetCycles=latency.numerator//latency.denominator if latency>=0 else None,
+        sufficientUnavailableAffineRateMaximum=str(rho) if rho>=0 else None,
+        pulseBlockWithoutResponseUpperCycles=block,releaseProof=False)
+
+
 def net_base_arrival(window, minimum_period, ratio_units):
     """Bound either SIGNED net base sum, not absolute IRQ demand.
 
@@ -317,7 +346,9 @@ def signed_epoch_contract(minimum_period, ratio_units, maximum_lead,
                              for w in (640,4096,16383,160000)},
         maximumLeadSteps=maximum_lead,epochSignedCarryUpperSteps=carry,
         initialArmUpperCycles=initial_arm_upper,
-        serviceCurve=service,conditionalSustainedRateFits=service["conditionalSustainedRateFits"],
+        serviceCurve={k:v for k,v in service.items() if k not in
+            ("conditionalEligibleBacklogUpperSteps","conditionalEligibleDelayUpperCycles")},
+        conditionalSustainedRateFits=service["conditionalSustainedRateFits"],
         baseResidualLowerSteps=None,baseResidualUpperSteps=None,
         absolutePendingUpperSteps=None,highDebtEpochDeliveryOrExitUpperCycles=None,
         heldSingletonWallAgeUpperCycles=None,physicalToleranceSelected=False)
@@ -525,6 +556,21 @@ def self_test():
             assert row["baseResidualLowerSteps"]==-B-lead
             assert row["heldSingletonWallAgeUpperCycles"] is None
         cases+=1
+    for interval in (1,36,40,254,255,10000):
+        for P in (1,512,3200,16000,16000000):
+            for cap in (0,1,419430,ECMP_UNIT):
+                row=dense_service_targets(P,cap,interval,283)
+                rate=Fraction(row["diagnosticDemandRateStepsPerCycle"])
+                k=ceildiv(interval,CHUNK)
+                block=row["pulseBlockWithoutResponseUpperCycles"]
+                lat=row["sufficientCompareResponseTargetCycles"]
+                if lat is None:
+                    assert rate*block>1
+                else:
+                    assert rate*(block+k*lat)<=1<rate*(block+k*(lat+1))
+                    rho=Fraction(row["sufficientUnavailableAffineRateMaximum"])
+                    assert 0<=rho<1 and rate*block+rho==1
+                cases+=1
     return cases+2
 
 def main():
@@ -563,9 +609,11 @@ def main():
                 burst,slope=dense_fixed_sign_affine(period,ratio)
                 busy=affine_busy_contract(burst,slope,1,interval,own,1,Fraction(0),latency=lat)
                 key=f"{rate}-{ratio}"
+                target=dense_service_targets(period,ratio,interval,own)
                 signed_epochs[key]=signed_epoch_contract(period,ratio,
                     rate*1310//65536,0,arm_upper,interval,own,latency=lat)
                 plateau[key]=dict(minimumPeriodCycles=period,diagnosticRatioUnits=ratio,
+                    conditionalSustainedSupplyTargets=target,
                     absoluteAdditionsUpperByWindow={str(w):dense_arrival(w,period,ratio)
                         for w in (640,4096,16383,160000)},
                     mixedDirectionUpperByWindow={str(w):dense_arrival(w,period,ratio,ceildiv(w,period))
