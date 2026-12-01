@@ -201,7 +201,7 @@ void waitForBed(GCode* com) {
 
 void setCaseLight(GCode* com) {
     if(!Lighting::available()) {
-        Com::printErrorFLN(PSTR("M355: no light output available"));
+        Com::printErrorFLN(PSTR("M355: no light output"));
         return;
     }
     if(com->hasS() && com->S!=0 && com->S!=1) {
@@ -237,7 +237,7 @@ void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
         if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
             || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))) {
-            Com::printErrorFLN(PSTR("M3300: output is assigned to a hotend cooler"));
+            Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
         switch (pCommand->P) {
@@ -309,15 +309,15 @@ void setMainsOutput(GCode* pCommand) {
 
 static bool prepareFilamentProgram() {
     if (!Printer::printJob.isIdle() || isAnyScanRunning()) {
-        Com::printFLN(PSTR("Filament program requires idle print job and no scan"));
+        Com::printFLN(PSTR("Filament: idle job, no scan required"));
         return false;
     }
     if (Printer::heatingInhibited()) {
-        Com::printFLN(PSTR("Filament program requires available heaters"));
+        Com::printFLN(PSTR("Filament: heaters required"));
         return false;
     }
     if (!Extruder::current->tempControl.pidCalibrationValid()) {
-        Com::printFLN(PSTR("Error: PID tune required before filament service"));
+        Com::printFLN(PSTR("Error: filament requires PID tune"));
         return false;
     }
     // The periodic pump can change admission while waiting. The program
@@ -331,7 +331,7 @@ static bool prepareFilamentProgram() {
         if (!Printer::pause.isPaused() && Printer::printJob.beginFilamentService())
             return true;
     }
-    Com::printFLN(PSTR("Filament program requires settled, unpaused motion"));
+    Com::printFLN(PSTR("Filament: settle motion, resume first"));
     return false;
 }
 

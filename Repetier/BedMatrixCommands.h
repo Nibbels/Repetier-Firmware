@@ -167,15 +167,15 @@ void adjustBedMatrix(GCode* pCommand) {
 
             Com::printSharpLine();
 
-            Com::printFLN(PSTR("M3902: -Z Bett hoch (Abstand kleiner); +Z umgekehrt."));
+            Com::printFLN(PSTR("M3902: -Z bed up (gap smaller); +Z down."));
             if (hochrunter == 0.0f)
-                Com::printFLN(PSTR("M3902: Z=0 Abstand gleich; Offset in Matrix, dann 0."));
+                Com::printFLN(PSTR("M3902: Z=0: same gap; merge/reset offset."));
 
             Com::printSharpLine();
 
             // determine the minimal distance between extruder and heat bed
             determineCompensationOffsetZ(); // -> schreibt kleinsten abstand in g_offsetZCompensationSteps, sollte schon drin sein, aber man weiß nie.
-            Com::printFLN(PSTR("M3902: Alt min. Abstand [Steps]="), -1 * (int)g_offsetZCompensationSteps);
+            Com::printFLN(PSTR("M3902: old min gap [steps]="), -1 * (int)g_offsetZCompensationSteps);
 
             long hochrunterSteps = long(hochrunter * Printer::stepsPerMm(Z_AXIS)); // axissteps ist auch float
 
@@ -186,16 +186,14 @@ void adjustBedMatrix(GCode* pCommand) {
                 // Wenn Z=0.0 soll alles so bleibenk aber das Offset ins Matrix-Offset reingerechnet und genullt werden.
                 // Das Offset muss negativ eingehen, denn wenn die Matrix "weniger tief" ist, bleibt die Düse weiter weg vom Bett.
                 hochrunterSteps = Printer::zOffset.manualSteps(Printer::stepsPerMm(Z_AXIS));
-                Com::printFLN(PSTR("M3902: manual offset -> matrix"));
             }
 
             // Das ist ein negativer wert! Je mehr Abstand, desto negativer. Positiv verboten.
             if (g_offsetZCompensationSteps + hochrunterSteps > (long(Printer::stepsPerMm(Z_AXIS) * ::Calibration::probeSettings().startLiftMm) - -1 * ::Calibration::probeSettings().fastApproachSteps)) {
-                Com::printF(PSTR("M3902: ERROR Kollision, Matrix positiv: "), (int)(g_offsetZCompensationSteps + hochrunterSteps));
-                Com::printFLN(PSTR(" [Steps] bzw. "), Printer::mmPerStep(Z_AXIS) * (float)(g_offsetZCompensationSteps + hochrunterSteps), 2);
+                Com::printF(PSTR("M3902: ERROR collision, positive matrix: "), (int)(g_offsetZCompensationSteps + hochrunterSteps));
+                Com::printFLN(PSTR(" steps / "), Printer::mmPerStep(Z_AXIS) * (float)(g_offsetZCompensationSteps + hochrunterSteps), 2);
                 Com::printFLN(PSTR(" [mm]"));
             } else {
-                Com::printFLN(PSTR("M3902: min. Abstand vor Aenderung="), -1 * (int)(g_offsetZCompensationSteps));
 
                 short x;
                 short y;
@@ -243,8 +241,8 @@ void adjustBedMatrix(GCode* pCommand) {
 
             // determine the minimal distance between extruder and heat bed
             determineCompensationOffsetZ();
-            Com::printFLN(PSTR("M3902: Neu min. Abstand [Steps]="), -1 * (int)g_offsetZCompensationSteps);
-            Com::printFLN(PSTR("M3902: Neu min. Abstand [mm]="), -1 * Printer::mmPerStep(Z_AXIS) * (float)g_offsetZCompensationSteps, 2);
+            Com::printFLN(PSTR("M3902: new min gap [steps]="), -1 * (int)g_offsetZCompensationSteps);
+            Com::printFLN(PSTR("M3902: new min gap [mm]="), -1 * Printer::mmPerStep(Z_AXIS) * (float)g_offsetZCompensationSteps, 2);
         } else {
             Com::printFLN(PSTR("M3902: ERROR matrix unavailable; run bed scan"));
         }
