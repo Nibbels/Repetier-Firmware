@@ -906,10 +906,6 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
             {
                 addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(E_AXIS)), 3);
             }
-            else if (c2 == 'g') // %Xg : StepExecutor::packingInterval()
-            {
-                addInt(StepExecutor::packingInterval(), 4);
-            }
             else if (c2 == 'x') // %Xx : XY Stepper Microsteps
             {
                 addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(X_AXIS)), 3);
@@ -1237,7 +1233,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
                 break;
             } else if (c2 == 'M') // %LM : Fade end
             {
-                addFloat(layers.fadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
+                addFloat(bedMatrixFadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
                 break;
             }
             break;

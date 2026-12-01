@@ -22,6 +22,7 @@
 #include "ZScrewAdjustment.h"
 #include "GCodeCommands.h"
 #include "GCodeInput.h"
+#include "ScanRandom.h"
 
 FSTRINGVALUE(ui_text_heat_bed_zoffset_search_status, UI_TEXT_HEAT_BED_ZOFFSET_SEARCH_STATUS)
 FSTRINGVALUE(ui_text_heat_bed_zoffset_fix_z1, UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1)
@@ -253,13 +254,13 @@ void ZOffsetScan::liftForProbe() {
 void ZOffsetScan::loadMatrix() {
     // load the unaltered compensation matrix from the EEPROM
     if (!bedMatrixAvailable() || settings_.learningRate == 1.0) {
-        Com::printFLN(PSTR("Loading zMatrix from EEPROM"));
+        Com::printFLN(PSTR("Loading zMatrix (EEPROM)"));
         if (!BedMatrix::reloadActive()) {
             // Error: there is no valid compensation matrix available
             BedMatrix::clearWorking();
         }
     } else {
-        Com::printFLN(PSTR("Reusing existing zMatrix"));
+        Com::printFLN(PSTR("Reusing zMatrix"));
     }
 
     // safety check on the current matrix
@@ -273,18 +274,42 @@ void ZOffsetScan::loadMatrix() {
 }
 
 void ZOffsetScan::positionProbe() {
-    // Prefer measured points inside the padded edges whenever the grid allows it.
-    const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
-    const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
     auto& point = settings_.point;
-    point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
-    point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
-    float xScanPosition = BedMatrix::entry(point.x, 0);
-    float yScanPosition = BedMatrix::entry(0, point.y);
-
-    constexpr long scanPositionJitterMm = 3;
-    xScanPosition += random(-scanPositionJitterMm, scanPositionJitterMm);
-    yScanPosition += random(-scanPositionJitterMm, scanPositionJitterMm);
+    float xScanPosition, yScanPosition;
+    // The automatic seven-point leveling pass and distance-weighted scans
+    // retain their explicit matrix anchors and no longer jitter around them.
+    if (levelingPass_ != LevelingPass::None || settings_.learningGradient != 0.0f) {
+        const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
+        const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
+        point.x = RMath::min(RMath::max(int(point.x), minX), BedMatrix::maxIndex(X_AXIS) - 1);
+        point.y = RMath::min(RMath::max(int(point.y), minY), BedMatrix::maxIndex(Y_AXIS) - 1);
+        xScanPosition = BedMatrix::entry(point.x, 0);
+        yScanPosition = BedMatrix::entry(0, point.y);
+    } else {
+        const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
+        // A saved matrix has no real-vs-copied edge provenance bit. The
+        // helper excludes both outer headers, even if the current travel
+        // length differs from the saved one; respect current HBS margins.
+        const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
+            BedMatrix::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(X_AXIS), RMath::max(1, heatBedScanXEndMm)),
+            [](uint8_t i) { return BedMatrix::entry(i, 0); });
+        const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
+            BedMatrix::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
+            ScanPointSpread::safeUpperMm(Printer::axisLengthMm(Y_AXIS), RMath::max(1, heatBedScanYEndMm)),
+            [](uint8_t i) { return BedMatrix::entry(0, i); });
+        if (!x.valid || !y.valid) {
+            Calibration::scanSession.requestAbort(ScanAbort::MatrixDimensions);
+            abort(false);
+            return;
+        }
+        // Persist neither the chosen neighbor nor its jitter as the user's
+        // anchor. Otherwise successive scans would random-walk across the bed.
+        point.x = x.anchor;
+        point.y = y.anchor;
+        xScanPosition = x.position;
+        yScanPosition = y.position;
+    }
 
     Printer::queueRelativeMMCoordinates(xScanPosition, yScanPosition, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
     phase_ = Phase::ArmPressureRetries;
@@ -320,7 +345,7 @@ void ZOffsetScan::measureBaseline() {
 
     Calibration::scanProbe.setPressureLimits(baseline, zOffsetScanContactPressureDelta, zOffsetScanRetryPressureDelta);
 
-    Com::printFLN(PSTR("Approaching HeatBed"));
+    Com::printFLN(PSTR("Approaching bed"));
     Calibration::scanProbe.forgetPreviousPoint();
     phase_ = Phase::MeasureSurface;
 }
@@ -495,20 +520,21 @@ void configureZOffsetScan(GCode* pCommand) {
     bool err3900r = false;
     if (!bedMatrixAvailable()) {
         // we load the z compensation matrix before its first usage because this can take some time
-        Com::printFLN(PSTR("M3900/M3901: INFO Die Z-Matrix wurde aus dem EEPROM gelesen."));
+        Com::printFLN(PSTR("M3900/M3901: loading matrix"));
         prepareZCompensation();
     }
 
     if (bedMatrixAvailable()) {
         if (!pCommand->hasR()) { // Normaler ZOS, kein Auto-Matrix-Leveling.
             auto settings = zOffsetScan.settings();
+            const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (pCommand->hasX()) {
                 // test and take over the specified value
                 unsigned char nTempUC = (unsigned char)pCommand->X;
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)random((heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(X_AXIS)); // ergibt min bis max-1
 
                 // Wenn die Startposition nicht 0 ist, wird eine Dummy-Matrix-Linie ergänzt. Mit der sollten wir nicht arbeiten.
                 if (nTempUC < 1 + ((heatBedScanXStartMm == 0) ? 0 : 1))
@@ -527,7 +553,7 @@ void configureZOffsetScan(GCode* pCommand) {
 
                 // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
                 if (nTempUC == 0)
-                    nTempUC = (unsigned char)random((heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
+                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMatrix::maxIndex(Y_AXIS)); // ergibt min bis max-1
 
                 if (nTempUC < 1 + ((heatBedScanYStartMm == 0) ? 0 : 1))
                     nTempUC = 1 + ((heatBedScanYStartMm == 0) ? 0 : 1);
@@ -543,9 +569,9 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 S set learning rate to limit changes caused of z-Offset Scan. This might proof handy for multiple positions scans.
                 if (pCommand->S >= 0 && pCommand->S <= 100) {
                     settings.learningRate = (float)pCommand->S * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901: CHANGED [S] ZOS learning rate : "), settings.learningRate);
+                    Com::printFLN(PSTR("M3900/M3901 S:"), settings.learningRate);
                 } else {
-                    Com::printFLN(PSTR("M3900/M3901: ERROR [S] ZOS learning rate ignored, out of range {0...100}"));
+                    Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
                     err3900r = true;
                 }
             }
@@ -554,9 +580,9 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 P set distance weight: This can be used as something like the auto-bed-leveling (if used in all corners) but technically affects the Z_Matrix
                 if (pCommand->P >= 0 && pCommand->P <= 100) {
                     settings.learningGradient = (float)pCommand->P * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901: CHANGED [P] ZOS learning linear distance weight : "), settings.learningGradient);
+                    Com::printFLN(PSTR("M3900/M3901 P:"), settings.learningGradient);
                 } else {
-                    Com::printFLN(PSTR("M3900/M3901: ERROR [P] ZOS learning DistanceWeight, out of range {0...100}"));
+                    Com::printFLN(PSTR("M3900/M3901: P outside 0..100"));
                     err3900r = true;
                 }
             }
@@ -566,44 +592,21 @@ void configureZOffsetScan(GCode* pCommand) {
             if (pCommand->hasX() || pCommand->hasY() || pCommand->hasS() || pCommand->hasP())
                 zOffsetScan.configure(settings);
 
-            // Anzeige der aktuellen Settings
-            Com::printFLN(PSTR("M3900/M3901: ### AKTIVE ZOS SETTINGS ###"));
-            Com::printF(PSTR("M3900/M3901: Testposition [X]: "), settings.point.x);
-            Com::printF(PSTR(" Testposition [Y]: "), settings.point.y);
-            Com::printFLN(PSTR(" [Z-Matrix index]"));
-            Com::printFLN(PSTR("M3900/M3901: [S] ZOS learning rate is : "), settings.learningRate);
-            if (settings.learningRate == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [S] ZOS::overwrite mode (1.00)"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: INFO [S] ZOS::additiv / learning mode (0.00 - 0.99)"));
-            }
-            Com::printFLN(PSTR("M3900/M3901: [P] ZOS learning linear distance weight is : "), settings.learningGradient);
-            if (settings.learningGradient == 0.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::reiner Offset-Scan"));
-            } else if (settings.learningGradient == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::rein linear abstandsgewichteter Scan"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] ZOS::Das Ergebnis-Offset setzt sich zusammen aus Abstandsgewichtung und Offset"));
-            }
-
-            if (settings.learningGradient > 0.0f) {
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] Set 0 => 0.0 for Offset only, set 100 => 1.0 for distance weight only"));
-                Com::printFLN(PSTR("M3900/M3901: INFO [P] Combine linear distance weight with low learning rate and multiple checks at corners (for example) against bed warping!"));
-            }
-            if (settings.learningRate == 1.0f) {
-                Com::printFLN(PSTR("M3900/M3901: FORMEL Z-Matrix = EEPROM-Matrix + g_ZOSlearningRate*(g_ZOSlearningGradient*weight(x,y)*Offset + (1.0-g_ZOSlearningGradient)*Offset)"));
-            } else {
-                Com::printFLN(PSTR("M3900/M3901: FORMEL Z-Matrix = Z-Matrix + g_ZOSlearningRate*(g_ZOSlearningGradient*weight(x,y)*Offset + (1.0-g_ZOSlearningGradient)*Offset)"));
-            }
+            // Report the actual settings once. The explanatory formula,
+            // mode descriptions and usage examples belong in documentation.
+            Com::printF(PSTR("M3900/M3901 X:"), settings.point.x);
+            Com::printF(PSTR(" Y:"), settings.point.y);
+            Com::printF(PSTR(" S:"), settings.learningRate);
+            Com::printFLN(PSTR(" P:"), settings.learningGradient);
         }
         if (pCommand->M == 3901) {
             //M3901
             //M3900 wird nicht gestartet - nur preconfig, kein mhier-Scan!
             if (pCommand->hasR())
-                Com::printFLN(PSTR("M3901: Use M3900 for Auto-Matrix-Leveling!"));
+                Com::printFLN(PSTR("M3901: use M3900 for auto matrix leveling!"));
         } else {
             if (err3900r) {
-                Com::printFLN(PSTR("M3900/M3901: ERROR in Config ### ZOS SKIPPED ###"));
+                Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
             } else {
                 // M3900:
                 // mit R im GCode macht der Scan ein Auto-Matrix-Leveling, anstatt die anderen Schalter zu bedienen.
@@ -615,9 +618,7 @@ void configureZOffsetScan(GCode* pCommand) {
             }
         }
     } else {
-        Com::printFLN(PSTR("M3900/M3901: ERROR Matrix Initialisation Error!"));
-        Com::printFLN(PSTR("M3900/M3901: INFO Die Z-Matrix konnte nicht aus dem EEPROM gelesen werden."));
-        Com::printFLN(PSTR("M3900/M3901: INFO Vermutlich noch nie einen Heat-Bed-Scan gemacht."));
+        Com::printErrorFLN(PSTR("M3900/M3901: matrix unavailable; run bed scan"));
     }
 }
 

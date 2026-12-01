@@ -12,7 +12,7 @@ struct Settings {
 };
 
 Settings readSettings(GCode& command) {
-    Settings settings{{1500, 4500, -75, -90}, 20, 15, 2, 23.0f + Extruder::current->id};
+    Settings settings{{1500, 4500, -70, -83}, 20, 15, 2, 23.0f + Extruder::current->id};
     if (command.hasS() && command.hasP()) {
         const int16_t s = abs(int16_t(command.S));
         const int16_t p = abs(int16_t(command.P));
@@ -125,11 +125,12 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
     const auto savedFlow = Printer::digitCompensation.flowProfile();
     const bool savedRelativeE = Printer::gcodeModes.relativeEOverride();
     ExtrusionState savedE;
+    const int32_t calibratedOneMM = int32_t(Printer::stepsPerMm(Z_AXIS));
     {
         InterruptProtectedBlock lock;
         savedE = {Printer::moveTarget.machineMM(E_AXIS), Printer::moveTarget.remainderMM(E_AXIS),
                   Printer::extrusionPlanner.stepRemainder(), Printer::extrusionCompensation.remainderUnits()};
-        Printer::layers.resetTracking();
+        Printer::layers.resetTracking(calibratedOneMM);
         active_ = true;
     }
 
@@ -149,7 +150,7 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
             Printer::extrusionPlanner.restoreStepRemainder(savedE.stepRemainder);
             Printer::extrusionCompensation.restoreRemainderUnits(savedE.ecmpRemainder);
         }
-        Printer::layers.resetTracking();
+        Printer::layers.resetTracking(calibratedOneMM);
         active_ = false;
     }
     Printer::gcodeModes.setRelativeEOverride(savedRelativeE);

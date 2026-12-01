@@ -124,7 +124,7 @@ void Printer::homeXAxis() {
         asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock lock;
-            if (blockAll || printJob.commandsBlocked() || !enabledStepper[X_AXIS] || !Printer::isXMinEndstopHit())
+            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1) || !Printer::isXMinEndstopHit())
                 return;
             xyMotion.setMotorSteps(X_AXIS, homeSteps);
             setXAxisSteps(homeSteps, homeMM);
@@ -141,7 +141,7 @@ void Printer::homeXAxis() {
 #endif // NUM_EXTRUDER>1
 
         // A stopped tool-offset move must not publish a homed axis.
-        if (blockAll || printJob.commandsBlocked() || !enabledStepper[X_AXIS])
+        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1))
             return;
 
         // show that we are active
@@ -184,7 +184,7 @@ void Printer::homeYAxis() {
         asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock lock;
-            if (blockAll || printJob.commandsBlocked() || !enabledStepper[Y_AXIS] || !Printer::isYMinEndstopHit())
+            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2) || !Printer::isYMinEndstopHit())
                 return;
             xyMotion.setMotorSteps(Y_AXIS, homeSteps);
             setYAxisSteps(homeSteps, homeMM);
@@ -200,7 +200,7 @@ void Printer::homeYAxis() {
 #endif // NUM_EXTRUDER>1
 
         // A stopped tool-offset move must not publish a homed axis.
-        if (blockAll || printJob.commandsBlocked() || !enabledStepper[Y_AXIS])
+        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2))
             return;
 
         // show that we are active
@@ -219,9 +219,8 @@ void Printer::homeZAxis() {
         // Homing ausschalten und zCMP (...) auch.
         setHomed(-1, -1, false);
 
-        // Establish the first-layer defaults for the print that follows this Z home.
-        layers.resetFadeBounds(axisStepsPerMM_[Z_AXIS]);
-        layers.resetTracking();
+        // Establish the unlearned first-layer state for the next print.
+        layers.resetTracking(int32_t(axisStepsPerMM_[Z_AXIS]));
         zOffset.clearSenseOffset(axisStepsPerMM_[Z_AXIS]);
         senseOffsetControl.setThresholdDigits(0);
         senseOffsetControl.resetWindow();

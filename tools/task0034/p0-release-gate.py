@@ -40,6 +40,9 @@ def board_checks(board, row, target, sections, recovery):
     irq = {int(v):d for v,d in row["interrupts"].items()}
     mask = row["foregroundMask"]
     renewal = row["renewBound"]
+    # Absence on an unreviewed exact image is an explicit failed gate,
+    # not a reason to suppress every other independently computed check.
+    progress = row.get("progressGrantBound")
     flash, static, foreground, nested, response = REVIEWED_LIMITS[board]
     ram = [sections[n] for n in (".data", ".bss", ".noinit")]
     ram_end = 0x800200
@@ -80,12 +83,13 @@ def board_checks(board, row, target, sections, recovery):
         "renewalGuard": renewal == target["renewal_bound"]
             and renewal["clock_hz"] == 16000000 and renewal["guard_cycles"] == 1024
             and 0 < max(renewal["timer3_cycles"],renewal["timer5_cycles"]) < renewal["guard_cycles"],
-        "progressCheckToPublication": row["progressGrantBound"]["guardSatisfied"]
-            and row["progressGrantBound"]["guardCycles"] == renewal["guard_cycles"]
-            and 0 < max(row["progressGrantBound"]["progressCheckToGrantCycles"],
-                        row["progressGrantBound"]["progressCheckToWdiCycles"],
-                        row["progressGrantBound"]["pwmProgressToLastHighCycles"]) < renewal["guard_cycles"]
-            and len(row["progressGrantBound"]["pwmHighSites"]) == (3 if board in ("RF2000","RF2000v2") else 2),
+        "progressCheckToPublication": progress is not None
+            and progress["guardSatisfied"]
+            and progress["guardCycles"] == renewal["guard_cycles"]
+            and 0 < max(progress["progressCheckToGrantCycles"],
+                        progress["progressCheckToWdiCycles"],
+                        progress["pwmProgressToLastHighCycles"]) < renewal["guard_cycles"]
+            and len(progress["pwmHighSites"]) == (3 if board in ("RF2000","RF2000v2") else 2),
         "physicalGpioCutAndComposedResponse": actual_response == row["conditionalLeaseResponse"]
             and actual_response["fromCompareEqualityCycles"] == response
             and all(len(d["cyclesFromFirstHandlerInstruction"]) == (3 if board in ("RF2000","RF2000v2") else 2)
@@ -168,6 +172,7 @@ def self_test(z, report):
         lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==17)["selfMask"].update(statePairs=0),
         lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==22).update(interruptOpenSites=1),
         lambda r:r["boards"]["RF2000v2"]["renewBound"].update(timer3_cycles=1024),
+        lambda r:r["boards"]["RF2000v2"].pop("progressGrantBound"),
         lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(progressCheckToGrantCycles=1024),
         lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(pwmProgressToLastHighCycles=1024),
         lambda r:r["boards"]["RF2000v2"]["conditionalLeaseResponse"].update(fromCompareEqualityCycles=1),

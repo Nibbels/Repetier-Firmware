@@ -11,6 +11,15 @@ public:
     int32_t target() const { return target_; }
     int32_t remaining() const { return target_ - steps_; }
 
+    // The slot stores a signed magnitude and the endpoint in int32_t.
+    // Check both before publishing any of a multi-axis request. The
+    // foreground may use canRequest while the direct owner is idle.
+    static bool requestFits(int32_t origin, int32_t distance) {
+        if (distance == INT32_MIN) return false;
+        return distance >= 0 ? origin <= INT32_MAX-distance
+                             : origin >= INT32_MIN-distance;
+    }
+    bool canRequest(int32_t distance) const { return requestFits(steps_,distance); }
     void request(int32_t distance) { target_ = steps_ + distance; }
     void advance(int8_t direction) { steps_ += direction; }
     void stop() { target_ = steps_; }

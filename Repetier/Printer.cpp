@@ -18,9 +18,11 @@
 // Machine setup, axis calibration and foreground motion admission; see MotionPlanner and StepExecutor for planning and execution.
 
 #include "Repetier.h"
+#include "MotionNumericDomain.h"
 #include "GCodeInput.h"
 #include "TwiTransfer.h"
 #include "CaseFan.h"
+#include "StepExecutor.h"
 
 ExtrusionOutput Printer::extrusionOutput;
 PreheatProfiles Printer::preheatProfiles;
@@ -88,7 +90,6 @@ volatile char Printer::blockAll = 0;
 
 DirectPosition Printer::extruderDirect;
 
-volatile char Printer::enabledStepper[3] = { 0, 0, 0 };
 
 
 
@@ -173,21 +174,20 @@ void Printer::switchEverythingOff() {
 } // switchEverythingOff
 
 void Printer::applyAdvanceSettings() {
-    bool active = false;
-    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        if (extruder[i].advanceL != 0) {
-            active = true;
-            break;
-        }
-    }
+    // The physical owner is always ExtrusionOutput. Only the selected
+    // tool's pressure lead determines the advance policy.
     InterruptProtectedBlock lock;
-    extrusionOutput.setAdvanceEnabled(active);
+    extrusionOutput.setAdvanceEnabled(Extruder::current->advanceL != 0);
 }
 
 void Printer::updateWobbleFixOffsets() {
+    updateWobbleFixOffsets(wobbleCorrection);
+}
+
+void Printer::updateWobbleFixOffsets(WobbleCorrection& correction) {
     // The factory settings bypass all floating-point work.
-    if (!wobbleCorrection.enabled()) {
-        wobbleCorrection.clear();
+    if (!correction.enabled()) {
+        correction.clear();
         return;
     }
 
@@ -196,7 +196,7 @@ void Printer::updateWobbleFixOffsets() {
     const long motorZ = zMotion.motorSteps();
     noInts.unprotect();
 
-    wobbleCorrection.update(motorX, motorZ * axisMMPerSteps_[Z_AXIS], maxSoftEndstopSteps_[X_AXIS]);
+    correction.update(motorX, motorZ * axisMMPerSteps_[Z_AXIS], maxSoftEndstopSteps_[X_AXIS]);
 }
 
 int32_t Printer::prepareDestinationSteps(uint8_t axis) {
@@ -215,6 +215,36 @@ int32_t Printer::prepareDestinationSteps(uint8_t axis) {
     return lroundf(targetMM * axisStepsPerMM_[axis]);
 }
 
+// Only draft state is passed to the checked variant. Clamp nominal and
+// lateral correction exactly as before; reject invalid transformed operands
+// before invoking lroundf or changing the caller's live coordinate owners.
+__attribute__((noinline)) bool Printer::prepareDestinationSteps(uint8_t axis, MoveTarget& target,
+                                      WobbleCorrection& correction, int32_t& result) {
+    using namespace MotionNumericDomain;
+    if (axis >= E_AXIS || !positive(axisMMPerSteps_[axis]) ||
+        !positive(axisStepsPerMM_[axis])) return false;
+    const float direct = getDirectMM(axis);
+    const float endstop = softwareEndstopSteps(axis) * axisMMPerSteps_[axis];
+    const double limit = endstop + 0.1;
+    float targetMM = target.machineMM(axis);
+    const float translated = targetMM + direct;
+    if (!finite(targetMM) || !finite(target.remainderMM(axis)) ||
+        !finite(direct) || !finite(endstop) || !finite(float(limit)) ||
+        !finite(translated)) return false;
+    if (translated >= limit) {
+        targetMM = limit - direct;
+        target.setMachineMM(axis, targetMM);
+    }
+    if (!finite(targetMM)) return false;
+    if (axis < Z_AXIS) {
+        const float corrected = targetMM + correction.offsetMM(axis);
+        if (!finite(corrected) || !finite(corrected + direct)) return false;
+        targetMM = correction.applyToTarget(axis, targetMM, direct, limit);
+        if (!finite(correction.offsetMM(axis))) return false;
+    }
+    return roundStep(targetMM * axisStepsPerMM_[axis], result);
+}
+
 inline bool isExtrusionAllowed(float e) {
     // calculate total amount of extrusion respecting coordinate mode
     float de = e;
@@ -222,7 +252,7 @@ inline bool isExtrusionAllowed(float e) {
         de = (e - Printer::moveTarget.machineMM(E_AXIS)) - Printer::moveTarget.remainderMM(E_AXIS);
     }
 
-    if (fabs(de) * Printer::flowMultiplier() * Printer::digitCompensation.extrusionFactor() > EXTRUDE_MAXLENGTH) {
+    if (!(fabs(de) * Printer::flowMultiplier() * Printer::digitCompensation.extrusionFactor() <= EXTRUDE_MAXLENGTH)) {
         return false;
     }
 
@@ -237,10 +267,10 @@ inline bool isExtrusionAllowed(float e) {
 * Set the printers feedrate according to active unit settings
 */
 void Printer::setFeedrate(float feedrate) {
-    if (feedrate <= 0)
-        return;
-
-    Printer::feedrate = feedrate * (float)Printer::feedrateMultiply * 0.00016666666f;
+    float next;
+    if (feedrate > 0 && MotionNumericDomain::scaleFeedrate(
+            feedrate, Printer::feedrateMultiply, Printer::feedrate, next))
+        Printer::feedrate = next;
 }
 
 // Host and typed internal moves share the same modal coordinate and
@@ -253,79 +283,110 @@ static bool gcodeExtrusionCalibrated() {
     return true;
 }
 
-static bool applyGCodeExtrusion(float e) {
-    if (!isExtrusionAllowed(e))
-        return false;
-    if (Printer::gcodeModes.relativeE())
-        Printer::moveTarget.addMM(E_AXIS, e);
-    else
-        Printer::moveTarget.setMachineMM(E_AXIS, e);
+static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, uint8_t axis, float value, bool relative) {
+    // Absolute E does not use a work offset; relative XYZ/E use the same
+    // compensated TwoSum and retain a zero increment's exact state.
+    const auto target = axis == E_AXIS
+        ? (relative ? draft.previewRelative(axis,value) : MoveTarget::Coordinate{value,0.0f})
+        : draft.previewGCodeMM(axis,value,relative);
+    if (!isfinite(target.mm) || !isfinite(target.remainder)) return false;
+    if (!relative || value != 0.0f)
+        draft.setMachineMM(axis,target.mm,target.remainder);
     return true;
 }
 
-static bool publishGCodeMove(bool isXYZMove, bool isEMove, bool internal) {
-    if (!isXYZMove && !isEMove)
-        return false;
-    const bool published = PrintLine::prepareQueueMove(false, true, Printer::requestedFeedrate(), isXYZMove);
-    if (published && !internal)
+static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
+                                       bool isEMove, bool internal, float feedrate) {
+    if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
+    // Only ordinary host G0/G1 requests are eligible for the nominal
+    // step-domain floor, after actual physical geometry is prepared.
+    const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove,0,!internal);
+    if (result == QueueMoveResult::Published && !internal)
         Printer::printJob.admitPrintMotion();
-    return published;
+    return result;
 }
 
-// Convert G-code positions to millimetres in the planner's coordinate frame.
+// Convert G-code positions in a draft. A full invalid numeric transaction
+// cannot change the retained target, modal feedrate or the queue.
 bool Printer::queueGCodeCoordinates(GCode* com) {
-    if (com->hasE() && !gcodeExtrusionCalibrated())
+    float proposedFeedrate = Printer::feedrate;
+    if ((com->hasX() && !isfinite(com->X)) ||
+        (com->hasY() && !isfinite(com->Y)) ||
+        (com->hasZ() && !isfinite(com->Z)) ||
+        (com->hasE() && !isfinite(com->E)) ||
+        (com->hasF() && !MotionNumericDomain::scaleFeedrate(
+             com->F,feedrateMultiply,Printer::feedrate,proposedFeedrate))) {
+        Com::printErrorFLN(PSTR("G0/1: invalid motion value"));
         return false;
-    const bool isXYZMove = !com->hasNoXYZ();
-    if (com->hasX())
-        moveTarget.setFromGCodeMM(X_AXIS, com->X, gcodeModes.relativeXYZ());
-    if (com->hasY())
-        moveTarget.setFromGCodeMM(Y_AXIS, com->Y, gcodeModes.relativeXYZ());
-    if (com->hasZ())
-        moveTarget.setFromGCodeMM(Z_AXIS, com->Z, gcodeModes.relativeXYZ());
-
-    const bool isEMove = com->hasE() && applyGCodeExtrusion(com->E);
-    if (com->hasF())
-        Printer::setFeedrate(com->F);
-    return publishGCodeMove(isXYZMove, isEMove, com->internalCommand);
+    }
+    if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
+    const bool xyz = !com->hasNoXYZ();
+    if (!xyz && !(com->hasE() && isExtrusionAllowed(com->E))) {
+        if (com->hasF() && com->F>0) Printer::feedrate=proposedFeedrate;
+        return false;
+    }
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    // The waiting foreground pump may have changed modal/calibration
+    // state. Take the draft and final validation only after it returns.
+    if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
+    if (!MotionNumericDomain::scaleFeedrate(com->hasF()?com->F:0.0f,
+                           feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
+    MoveTarget draft=moveTarget;
+    const bool e = com->hasE() && isExtrusionAllowed(com->E);
+    const bool relative = gcodeModes.relativeXYZ();
+    if ((com->hasX() && !stageModalCoordinate(draft,X_AXIS,com->X,relative)) ||
+        (com->hasY() && !stageModalCoordinate(draft,Y_AXIS,com->Y,relative)) ||
+        (com->hasZ() && !stageModalCoordinate(draft,Z_AXIS,com->Z,relative)) ||
+        (e && !stageModalCoordinate(draft,E_AXIS,com->E,gcodeModes.relativeE()))) {
+        Com::printErrorFLN(PSTR("G0/1: invalid transformed position"));
+        return false;
+    }
+    const auto result = publishGCodeMove(draft,xyz,e,com->internalCommand,proposedFeedrate);
+    if (result == QueueMoveResult::Rejected) {
+        Com::printErrorFLN(PSTR("G0/1: invalid prepared motion"));
+        return false;
+    }
+    Printer::feedrate=proposedFeedrate;
+    return result == QueueMoveResult::Published;
 } // queueGCodeCoordinates
 
 bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    if (axis > E_AXIS)
-        return false;
+    float proposedFeedrate;
+    if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
+            feedrateMmMin,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
     const bool xyz = axis != E_AXIS;
-    if (!xyz && !gcodeExtrusionCalibrated())
+    if (!xyz && !gcodeExtrusionCalibrated()) return false;
+    if (!xyz && !isExtrusionAllowed(value)) {
+        if (feedrateMmMin>0) Printer::feedrate=proposedFeedrate;
         return false;
-    bool e = false;
-    if (xyz)
-        moveTarget.setFromGCodeMM(axis, value, gcodeModes.relativeXYZ());
-    else
-        e = applyGCodeExtrusion(value);
-    // Zero means retain the modal feedrate, just like omitted F.
-    Printer::setFeedrate(feedrateMmMin);
-    return publishGCodeMove(xyz, e, true);
+    }
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (!xyz && !gcodeExtrusionCalibrated()) return false;
+    if (!MotionNumericDomain::scaleFeedrate(feedrateMmMin,feedrateMultiply,
+                                             Printer::feedrate,proposedFeedrate)) return false;
+    MoveTarget draft=moveTarget;
+    const bool e = !xyz && isExtrusionAllowed(value);
+    if ((xyz || e) && !stageModalCoordinate(draft,axis,value,
+                     xyz?gcodeModes.relativeXYZ():gcodeModes.relativeE())) return false;
+    const auto result=publishGCodeMove(draft,xyz,e,true,proposedFeedrate);
+    if (result==QueueMoveResult::Rejected) return false;
+    Printer::feedrate=proposedFeedrate;
+    return result==QueueMoveResult::Published;
 }
 
 /** Move to machine coordinates, retaining the correction on omitted axes. */
 void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (x != IGNORE_COORDINATE) {
-        moveTarget.setMachineMM(X_AXIS, x);
-        wobbleCorrection.clearAxis(X_AXIS);
-    }
-    if (y != IGNORE_COORDINATE) {
-        moveTarget.setMachineMM(Y_AXIS, y);
-        wobbleCorrection.clearAxis(Y_AXIS);
-    }
-    if (z != IGNORE_COORDINATE)
-        moveTarget.setMachineMM(Z_AXIS, z);
-    if (e != IGNORE_COORDINATE)
-        moveTarget.setMachineMM(E_AXIS, e);
-    if (feedrate == IGNORE_COORDINATE)
-        feedrate = Printer::feedrate;
-
-    PrintLine::prepareQueueMove(false, true, feedrate);
-
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+    if (!PrintLine::waitForXFreeLines(1)) return;
+    MoveTarget draft=moveTarget;
+    uint8_t clearWobbleAxes=0;
+    if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
+    if (y != IGNORE_COORDINATE) { draft.setMachineMM(Y_AXIS,y); clearWobbleAxes|=2; }
+    if (z != IGNORE_COORDINATE) draft.setMachineMM(Z_AXIS,z);
+    if (e != IGNORE_COORDINATE) draft.setMachineMM(E_AXIS,e);
+    if (feedrate == IGNORE_COORDINATE) feedrate=Printer::feedrate;
+    if (PrintLine::prepareQueueMove(draft,false,true,feedrate,false,clearWobbleAxes)
+        != QueueMoveResult::Rejected)
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 } // queueFloatCoordinates
 
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
@@ -344,12 +405,14 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     if (Printer::blockAll || Printer::printJob.commandsBlocked())
         return false;
 
-    moveTarget.addMM(X_AXIS, dx);
-    moveTarget.addMM(Y_AXIS, dy);
-    moveTarget.addMM(Z_AXIS, dz);
-    moveTarget.addMM(E_AXIS, de);
-
-    PrintLine::prepareQueueMove(abortAtEndstops, !waitEnd, feedrate);
+    if (!PrintLine::waitForXFreeLines(1)) return false;
+    MoveTarget draft=moveTarget;
+    draft.addMM(X_AXIS,dx);
+    draft.addMM(Y_AXIS,dy);
+    draft.addMM(Z_AXIS,dz);
+    draft.addMM(E_AXIS,de);
+    if (PrintLine::prepareQueueMove(draft,abortAtEndstops,!waitEnd,feedrate)
+        == QueueMoveResult::Rejected) return false;
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return false;
@@ -364,7 +427,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
  */
 void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration) {
     if(!EEPROM::settingsReady())return;
-    if(printJob.emergencyLocked())return;
+    if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
     if (configuration != DirectMoveMode::Configured && !pause.allowsManualMove())
@@ -374,15 +437,25 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
         Commands::checkForPeriodicalActions(Processing);
     }
 
-    if(printJob.emergencyLocked())return; // A wait above can latch the fault.
+    if(printJob.commandsBlocked())return; // A wait above can admit a stop.
     if (Printer::blockAll)
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
         ? manualMotion.feedrateSource() : FEEDRATE_DIRECTCONFIG;
     const int32_t steps[4] = {dx, dy, dz, de};
+    // The direct owner is idle; Timer1 cannot advance these displacement
+    // counters before the sole foreground producer reserves the slot.
+    if (!xyMotion.directPosition(X_AXIS).canRequest(dx) ||
+        !xyMotion.directPosition(Y_AXIS).canRequest(dy) ||
+        !zMotion.directPosition().canRequest(dz) || !extruderDirect.canRequest(de)) {
+        Com::printErrorFLN(PSTR("Direct move out of range"));
+        return;
+    }
     {
         InterruptProtectedBlock lock;
+        if (blockAll || printJob.commandsBlocked() || PrintLine::directMoveActive())
+            return;
         xyMotion.requestDirect(X_AXIS, dx);
         xyMotion.requestDirect(Y_AXIS, dy);
         zMotion.requestDirectMove(dz);
@@ -445,7 +518,7 @@ void Printer::setup() {
     TwiTransfer::beginBus();
 
     if (!hardwareTypeMatches()) {
-        HAL::serialSetBaudrate(firmwareSerialBaudrate);
+        HAL::initializeSerial();
         Com::printErrorFLN(PSTR(UI_TEXT_WRONG_FIRMWARE));
 
         // Halt before initializing hardware outputs for a different board.
@@ -588,7 +661,7 @@ void Printer::setup() {
 
     uid.initialize();
 
-    HAL::serialSetBaudrate(firmwareSerialBaudrate);
+    HAL::initializeSerial();
 
     // sending of this information tells the Repetier-Host that the firmware has restarted - never delete or change this to-be-sent information
     Com::println();
@@ -639,19 +712,16 @@ void Printer::enableCMPnow(void) {
 
 bool Printer::needsCMPwait(void) {
     InterruptProtectedBlock noInts;
-    return !blockAll && zMotion.correctionFollowsDirection();
+    return !blockAll && !zMotion.scanInProgress() &&
+        (motorWake.readyFor(4) || zMotion.isHomed()) && zMotion.correctionCanMove();
 }
 
 void Printer::disableCMPnow(bool wait) {
     disableCMPnow();
 
     while (wait) {
-        {
-            InterruptProtectedBlock noInts;
-            if (blockAll || !zMotion.correctionCanMove()) {
-                break;
-            }
-        }
+        if (!needsCMPwait())
+            break;
         HAL::delayMilliseconds(1);
         //checkforperiodical .. possible loop inside scans and homing.
     }
@@ -659,21 +729,59 @@ void Printer::disableCMPnow(bool wait) {
 
 // The thermal caller has already revoked heater duty and latched the
 // output inhibit. Keep terminal motion cleanup out of normal stop reporting.
-void Printer::stopForThermalFault() {
-    InterruptProtectedBlock noInts;
-    if(!printJob.beginThermalEmergency())return;
-    // Heater revoke and SafetyLock precede this entry. Also handle
-    // idle/jog/scan and normal stop's delayed output phase.
+void Printer::stopTerminalMotionLocked() {
     blockAll=1;
     lockMovement();
     idleStatus.cancel();
     extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
+    // Keep existing motor enable state: dropping Z holding torque may
+    // create a separate mechanical hazard. No new STEP admission.
+}
+
+// Only the foreground may discard slots while it is outside a planner
+// publication transaction. A Timer1 fault can interrupt such a transaction.
+void Printer::discardTerminalMotionLocked() {
     pause.cancel();
     PrintLine::abortDirectMoveForEmergency();
     PrintLine::discardQueuedMoves();
-    // Keep existing motor enable state: dropping Z holding torque may
-    // create a separate mechanical hazard. No new STEP admission.
+}
+void Printer::stopForTransportFault() {
+    InterruptProtectedBlock noInts;
+    if(!printJob.beginTransportEmergency())return;
+    revokeHeaterOutputsLocked();
+    stopTerminalMotionLocked();
+    discardTerminalMotionLocked();
     noInts.unprotect();
+    clearHeaterTargets();
+    discardScans();
+}
+
+void Printer::latchMotionFault() {
+    InterruptProtectedBlock lock;
+    if(!printJob.beginMotionEmergency())return;
+    revokeHeaterOutputsLocked();
+    stopTerminalMotionLocked();
+}
+
+void Printer::finishMotionFault() {
+    InterruptProtectedBlock lock;
+    if(!printJob.finishMotionEmergency())return;
+    discardTerminalMotionLocked();
+    lock.unprotect();
+    clearHeaterTargets();
+    discardScans();
+}
+
+void Printer::stopForThermalFault() {
+    InterruptProtectedBlock noInts;
+    const bool motionCleanupPending=printJob.motionEmergencyPending();
+    if(!printJob.beginThermalEmergency())return;
+    // Heater revoke and SafetyLock precede this entry. Also handle
+    // idle/jog/scan and normal stop's delayed output phase.
+    if(!motionCleanupPending)stopTerminalMotionLocked();
+    discardTerminalMotionLocked();
+    noInts.unprotect();
+    if(motionCleanupPending)clearHeaterTargets();
     discardScans();
 }
 
@@ -686,12 +794,28 @@ void Printer::stopPrint() {
     if (!printJob.beginStop(HAL::timeInMilliseconds()))
         return;
     Printer::idleStatus.cancel();
-    extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
-    if (pause.isPaused() && PrintLine::directMoveActive())
+    if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
     pause.cancel();
+    noInts.unprotect();
+    // Common stationary fast path. The regular foreground service retries
+    // until both motion owners and the Advance balance have settled.
+    finishPrintStop();
+}
 
-    // Erase the coordinates and kill the current taskplaner:
+void Printer::finishPrintStop() {
+    InterruptProtectedBlock noInts;
+    if (!printJob.stopBraking() || StepExecutor::queuedMotionMoving() || PrintLine::directMoveActive())
+        return;
+    // The completed Timer1 prefix owns its physical E steps. Release the
+    // lead and let the existing Advance owner settle even a final single
+    // reversal before publishing PrintStop. Safety inhibits still dominate
+    // immediately and have already discarded the unsafe balance.
+    if (!extrusionOutput.blocked() && !extrusionOutput.drain())
+        return;
+    if (!printJob.finishStop(HAL::timeInMilliseconds()))
+        return;
+    extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
     PrintLine::discardQueuedMoves();
 
     // Queue discard prevents any further nominal path steps. Direct moves
@@ -730,7 +854,7 @@ void Printer::stopPrint() {
     Com::printF(Com::tExtrDot, i + 1); \
     Com::print(':');
 void Printer::showConfiguration() {
-    Com::config(PSTR("Baudrate:"), firmwareSerialBaudrate);
+    Com::config(PSTR("Baudrate:"), 250000UL);
     Com::config(PSTR("InputBuffer:"), UsbSerial::receiveCapacity);
     Com::config(PSTR("NumExtruder:"), NUM_EXTRUDER);
     Com::config(PSTR("MixingExtruder:"), 0);
@@ -751,7 +875,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("SupportLocalFilamentchange:"), 0);
     Com::config(PSTR("CaseLights:"), 0);
     Com::config(PSTR("EEPROM:"), 1);
-    Com::config(PSTR("PrintlineCache:"), MOVE_CACHE_SIZE);
+    Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);
     Com::config(PSTR("JerkXY:"), Printer::xyJerkLimit());
     Com::config(PSTR("JerkZ:"), Printer::zJerkLimit());
     Com::config(PSTR("KeepAliveInterval:"), GCodeInput::keepAliveIntervalMs);
@@ -786,15 +910,6 @@ void Printer::showConfiguration() {
         START_EXTRUDER_CONFIG(i)
         Com::printFLN(PSTR("MaxTemp:"), static_cast<uint32_t>(extruder[i].tempControl.heaterCutoffC));
     }
-}
-
-bool Printer::checkAbortKeys(void) {
-    int16_t activeKeys = 0;
-    uid.ui_check_keys(activeKeys);
-    if (activeKeys == UI_ACTION_OK || activeKeys == UI_ACTION_BACK) {
-        return true;
-    }
-    return false;
 }
 
 bool Printer::checkPlayKey(void) {

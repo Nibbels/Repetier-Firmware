@@ -1,4 +1,4 @@
-"""Exhaustive check of the actual flash period table source against the legacy interval."""
+"""Exhaustive check of the actual flash period table source against the exact low-rate and legacy upper intervals."""
 import os
 from pathlib import Path
 import subprocess
@@ -20,7 +20,7 @@ struct HAL { static int32_t CPUDivU2(unsigned int divisor); };
 """ + source[start:end] + r"""
 static uint32_t reference(uint32_t d) {
     if (d < 512)
-        return 16000000UL / (d < 10 ? 10 : d);
+        return 16000000UL / (d ? d : 1);
     const uint32_t width = d < 8192 ? 32 : 4096;
     const uint32_t base = d - d % width;
     const uint32_t a = 16000000UL / base;
@@ -44,7 +44,7 @@ int main() {
     static_assert(sizeof(midPeriods) == 15360, "Unexpected mid table size");
     static_assert(sizeof(high4Periods)+sizeof(high8Periods)+sizeof(high16Periods)==9216,
                   "Unexpected packed table size");
-    std::puts("All 65536 legacy period values and monotonicity verified");
+    std::puts("All 65536 prepared period values and monotonicity verified");
 }
 """
 with TemporaryDirectory() as tmp:

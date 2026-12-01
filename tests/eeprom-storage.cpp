@@ -22,6 +22,7 @@
 #define __AVR_ATmega2560__ 1
 #include "pins.h"
 #include "ManualMotion.h"
+#include "PrintLayers.h"
 #include "MachineInactivity.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
@@ -107,7 +108,7 @@ namespace Printer {
     struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
-    struct Pause {void restoreDefaultParking(){}} pause; struct Layers{void resetFadeBounds(float){}} layers;
+    struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
     uint8_t ZMode=0;
     uint8_t zDisplayMode(){ return ZMode; }
     void restoreZDisplayMode(uint8_t value){ ZMode=value; }
@@ -116,11 +117,6 @@ namespace Printer {
     AXIS_STORAGE(stepsPerMm,setStepsPerMm) AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
     float xyJerkLimit(){return xy;} void setXYJerkLimit(float v){xy=v;} float zJerkLimit(){return z;} void setZJerkLimit(float v){z=v;}
     void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
-}
-namespace StepExecutor {
-    uint16_t interval=0;
-    uint16_t packingInterval(){return interval;}
-    void setPackingInterval(uint16_t v){interval=v;}
 }
 namespace AccessoryOutputs {
     enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
@@ -144,7 +140,11 @@ static void zoneOwnerRoundTrip(){
         assert(validBlock(id,before[id],n));
         assert(live.applyBlock(id,before[id],n,AllAlerts));
     }
+    Printer::layers.recordPlannedMove({100,true,true,true},Printer::stepsPerMm(Z_AXIS));
+    assert(Printer::layers.currentLayerSteps()==100);
     live.finishMotion();
+    assert(!Printer::layers.currentLayerSteps() && !Printer::layers.previousLayerSteps());
+    assert(Printer::layers.fadeStartSteps()==int32_t(Printer::stepsPerMm(Z_AXIS)));
     assert(live.bedCutoff()==0);
     for(uint8_t id=1;id<=Last;++id){
         if(!(LiveSettings::BulkMask&blockBit(id)))continue;

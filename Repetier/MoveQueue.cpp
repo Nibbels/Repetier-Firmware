@@ -27,7 +27,8 @@ MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
 
         const auto& lookahead = move.lookahead;
         const float fraction = float(left) / total;
-        const float scale = lookahead.distance * lookahead.invFullSpeed * fraction;
+        const float invFullSpeed = 1.0 / move.fullSpeed;
+        const float scale = lookahead.distance * invFullSpeed * fraction;
         result.xyzMm += sqrtf(RMath::sqr(lookahead.speedX) + RMath::sqr(lookahead.speedY)
                               + RMath::sqr(lookahead.speedZ)) * scale;
         result.filamentMm += fabsf(lookahead.speedE) * scale;

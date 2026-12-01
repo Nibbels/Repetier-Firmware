@@ -36,7 +36,7 @@ public:
     static void adjustFanFrequency(uint8_t speed_mode);
     static void adjustFanMode(uint8_t output_mode = 0);
     static void changeFeedrateMultiply(int factorInPercent);
-    static void changeFlowrateMultiply(float newExtrusionFactor);
+    static void changeFlowrateMultiply(int32_t percent);
     static void emergencyStop();
 }; // Commands
 

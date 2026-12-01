@@ -11,17 +11,13 @@ public:
 
     bool advanceEnabled() const { return advanceEnabled_; }
 
-    // The foreground settles the old motion before changing the E pulse writer.
-    void setAdvanceEnabled(bool enabled) {
-        if (advanceEnabled_ != enabled) {
-            resetDirection();
-            advanceEnabled_ = enabled;
-            if (enabled)
-                armTimer(pendingSteps_);
-            else
-                stopTimer();
-        }
-    }
+    // The foreground settles motion before changing the lead policy.
+    // The physical writer and its cooldown remain the same in both modes.
+    void setAdvanceEnabled(bool enabled) { advanceEnabled_ = enabled; }
+
+    // Snapshot while interrupts are excluded. Without Advance the balance
+    // contains only admitted nominal/ECMP pulses, never pressure lead.
+    bool nominalDebtLocked() const { return !advanceEnabled_ && pendingSteps_ != 0; }
 
     bool blocked() const { return inhibitMask_ != 0; }
 
@@ -40,21 +36,34 @@ public:
         pendingSteps_ = 0;
         leadSteps_ = 0;
         cancelDrain();
-        stopTimer();
+        resetClock();
     }
 
     int16_t pendingSteps() const { return pendingSteps_; }
+
+    // Admission under the same interrupt lock as the slot transaction.
+    // q = pending - lead is invariant under lead publication. Reserve the
+    // complete 0..16383 lead range and up to two base/ECMP steps per slot.
+    // Timer service moves q toward -lead, so it cannot leave this interval.
+    // From reset, q in [-32767,16384] implies pending fits int16_t.
+    INLINE bool canAcceptBaseSteps(bool forward, uint8_t count = 2) const {
+        if (!advanceEnabled_) return pendingSteps_ == 0;
+        const int16_t q = pendingSteps_ - leadSteps_;
+        return forward ? q <= 16384 - count : q >= -32767 + count;
+    }
     INLINE void addSteps(int16_t steps) {
         const int16_t pending = pendingSteps_ + steps;
         pendingSteps_ = pending;
         armTimer(pending);
     }
 
-    void setLeadSteps(int32_t steps) {
-        const int32_t difference = steps - leadSteps_;
+    // Both the old and new lead are in 0..16383; their difference
+    // fits signed16. The debt admission invariant reserves this range.
+    void setLeadSteps(int16_t steps) {
+        const int16_t difference = steps - leadSteps_;
         if (difference) {
             leadSteps_ = steps;
-            addSteps(static_cast<int16_t>(difference));
+            addSteps(difference);
         }
     }
 
@@ -82,8 +91,9 @@ public:
         }
     }
 
-    void setStepInterval(uint8_t ticks) { stepInterval_ = ticks; }
-    void resetDirection() { direction_ = 0; }
+    // Cold publication under IRQ exclusion; no float math in the ISR.
+    void setStepInterval(uint32_t ticks);
+    void resetDirection() { direction_ = 0; resetClock(); }
     void serviceTimerCompare();
 
 private:
@@ -94,14 +104,16 @@ private:
     }
     void startTimer(int16_t pending, uint8_t mask);
     static void stopTimer();
+    void resetClock() { stopTimer(); cooldownRemaining_ = stepInterval_; }
     bool canChangeDirection(int16_t pending) const {
-        return pending >= 2 || pending <= -2 || draining_;
+        return !advanceEnabled_ || pending >= 2 || pending <= -2 || draining_;
     }
 
     volatile int16_t pendingSteps_ = 0;
     volatile int16_t leadSteps_ = 0;
     volatile uint8_t relaxTicks_ = 0;
-    uint8_t stepInterval_ = 0;
+    uint32_t stepInterval_ = 0;
+    uint32_t cooldownRemaining_ = 0;
     int8_t direction_ = 0;
     volatile bool draining_ = false;
     volatile bool advanceEnabled_ = false;

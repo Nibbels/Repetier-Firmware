@@ -63,7 +63,6 @@ FSTRINGVALUE(Com::tO, " O")
 FSTRINGVALUE(Com::tExpectedLine, "Error:expected line ")
 FSTRINGVALUE(Com::tGot, " got ")
 FSTRINGVALUE(Com::tSkip, "skip ")
-FSTRINGVALUE(Com::tBLK, "BLK ")
 FSTRINGVALUE(Com::tStart, "start") // do not change "start" to "Start" because some applications might not be able to detect "Start" as "start"
 FSTRINGVALUE(Com::tStartWatchdog, "Start Watchdog")
 FSTRINGVALUE(Com::tPowerUp, "PowerUp")
@@ -116,12 +115,10 @@ FSTRINGVALUE(Com::tZMinColon, "z_min:")
 FSTRINGVALUE(Com::tZMaxColon, "z_max:")
 FSTRINGVALUE(Com::tXYJerkColon, "XY-Jerk:")
 FSTRINGVALUE(Com::tZJerkColon, "Z-Jerk:")
-FSTRINGVALUE(Com::tQuadraticStepsColon, " quadratic steps:")
 FSTRINGVALUE(Com::tEEPROMUpdated, "EEPROM updated")
 FSTRINGVALUE(Com::tLinearLColon, "linear L:")
-FSTRINGVALUE(Com::tQuadraticKColon, " quadratic K:")
 FSTRINGVALUE(Com::tscanHeatBed, "scanHeatBed(): ")
-FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto-Matrix-Leveling @X:")
+FSTRINGVALUE(Com::tAutoMatrixLeveling, "Auto matrix leveling X:")
 
 
 FSTRINGVALUE(Com::tTargetExtr, "TargetExtr")
@@ -145,40 +142,37 @@ FSTRINGVALUE(Com::tThermalFaultUntilRestart, "Thermal fault: heaters and extrusi
 
 FSTRINGVALUE(Com::tWait, "wait")
 
-FSTRINGVALUE(Com::tConfigStoredEEPROM, "Configuration stored to EEPROM.")
-FSTRINGVALUE(Com::tConfigLoadedEEPROM, "Configuration loaded from EEPROM.")
-FSTRINGVALUE(Com::tEPRConfigResetDefaults, "Configuration reset to defaults.")
-FSTRINGVALUE(Com::tEPRProtocolChanged, "Protocol version changed, upgrading")
+FSTRINGVALUE(Com::tConfigStoredEEPROM, "EEPROM settings saved.")
+FSTRINGVALUE(Com::tConfigLoadedEEPROM, "EEPROM settings loaded.")
+FSTRINGVALUE(Com::tEPRConfigResetDefaults, "Settings reset to defaults.")
+FSTRINGVALUE(Com::tEPRProtocolChanged, "Protocol changed; upgrading")
 FSTRINGVALUE(Com::tExtrDot, "Extr.")
 FSTRINGVALUE(Com::tEPR0, "EPR:0 ")
 FSTRINGVALUE(Com::tEPR1, "EPR:1 ")
 FSTRINGVALUE(Com::tEPR2, "EPR:2 ")
 FSTRINGVALUE(Com::tEPR3, "EPR:3 ")
-FSTRINGVALUE(Com::tEPRMaxInactiveTime, "Max. inactive time [ms 0=off]")
-FSTRINGVALUE(Com::tEPRStopAfterInactivty, "Stop stepper after inactivity [ms 0=off]")
-FSTRINGVALUE(Com::tEPRXMaxLength, "X max print length [mm]")
+FSTRINGVALUE(Com::tEPRMaxInactiveTime, "Idle timeout [ms 0=off]")
+FSTRINGVALUE(Com::tEPRStopAfterInactivty, "Stepper idle timeout [ms 0=off]")
+FSTRINGVALUE(Com::tEPRXMaxLength, "X max print [mm]")
 FSTRINGVALUE(Com::tEPRYMaxLength, "Y max length [mm]")
 FSTRINGVALUE(Com::tEPRZMaxLength, "Z max length [mm]")
-FSTRINGVALUE(Com::tEPRXBacklash, "X backlash [mm]")
-FSTRINGVALUE(Com::tEPRYBacklash, "Y backlash [mm]")
-FSTRINGVALUE(Com::tEPRZBacklash, "Z backlash [mm]")
 FSTRINGVALUE(Com::tEPRMaxXYJerk, "Max. XY-jerk [mm/s]")
 FSTRINGVALUE(Com::tEPRMaxZJerk, "Max. Z-jerk [mm/s]")
-FSTRINGVALUE(Com::tEPRXStepsPerMM, "X-axis resolution [steps/mm]")
-FSTRINGVALUE(Com::tEPRYStepsPerMM, "Y-axis resolution [steps/mm]")
-FSTRINGVALUE(Com::tEPRZStepsPerMM, "Z-axis resolution [steps/mm]")
-FSTRINGVALUE(Com::tEPRXMaxFeedrate, "X-axis max. feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRYMaxFeedrate, "Y-axis max. feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRZMaxFeedrate, "Z-axis max. feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRXHomingFeedrate, "X-axis homing feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRYHomingFeedrate, "Y-axis homing feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRZHomingFeedrate, "Z-axis homing feedrate [mm/s]")
-FSTRINGVALUE(Com::tEPRXAcceleration, "X-axis acceleration [mm/s^2]")
-FSTRINGVALUE(Com::tEPRYAcceleration, "Y-axis acceleration [mm/s^2]")
-FSTRINGVALUE(Com::tEPRZAcceleration, "Z-axis acceleration [mm/s^2]")
-FSTRINGVALUE(Com::tEPRXTravelAcceleration, "X-axis travel acceleration [mm/s^2]")
-FSTRINGVALUE(Com::tEPRYTravelAcceleration, "Y-axis travel acceleration [mm/s^2]")
-FSTRINGVALUE(Com::tEPRZTravelAcceleration, "Z-axis travel acceleration [mm/s^2]")
+FSTRINGVALUE(Com::tEPRXStepsPerMM, "X [steps/mm]")
+FSTRINGVALUE(Com::tEPRYStepsPerMM, "Y [steps/mm]")
+FSTRINGVALUE(Com::tEPRZStepsPerMM, "Z [steps/mm]")
+FSTRINGVALUE(Com::tEPRXMaxFeedrate, "X max feed [mm/s]")
+FSTRINGVALUE(Com::tEPRYMaxFeedrate, "Y max feed [mm/s]")
+FSTRINGVALUE(Com::tEPRZMaxFeedrate, "Z max feed [mm/s]")
+FSTRINGVALUE(Com::tEPRXHomingFeedrate, "X homing feed [mm/s]")
+FSTRINGVALUE(Com::tEPRYHomingFeedrate, "Y homing feed [mm/s]")
+FSTRINGVALUE(Com::tEPRZHomingFeedrate, "Z homing feed [mm/s]")
+FSTRINGVALUE(Com::tEPRXAcceleration, "X accel [mm/s^2]")
+FSTRINGVALUE(Com::tEPRYAcceleration, "Y accel [mm/s^2]")
+FSTRINGVALUE(Com::tEPRZAcceleration, "Z accel [mm/s^2]")
+FSTRINGVALUE(Com::tEPRXTravelAcceleration, "X travel accel [mm/s^2]")
+FSTRINGVALUE(Com::tEPRYTravelAcceleration, "Y travel accel [mm/s^2]")
+FSTRINGVALUE(Com::tEPRZTravelAcceleration, "Z travel accel [mm/s^2]")
 FSTRINGVALUE(Com::tEPRZOffset, "Z-Offset [um]")
 FSTRINGVALUE(Com::tEPRZMode, "Z Scale")
 FSTRINGVALUE(Com::tEPRBedPIDDriveMax, "Bed PID I-drive max")
@@ -186,34 +180,33 @@ FSTRINGVALUE(Com::tEPRBedPIDDriveMin, "Bed PID I-drive min")
 FSTRINGVALUE(Com::tEPRBedPGain, "Bed PID P-gain")
 FSTRINGVALUE(Com::tEPRBedIGain, "Bed PID I-gain")
 FSTRINGVALUE(Com::tEPRBedDGain, "Bed PID D-gain")
-FSTRINGVALUE(Com::tEPRBedPIDMaxValue, "Bed max PWM power [0-255]")
-FSTRINGVALUE(Com::tEPRStepsPerMM, "resolution [steps/mm]")
+FSTRINGVALUE(Com::tEPRBedPIDMaxValue, "Bed PWM max [0-255]")
+FSTRINGVALUE(Com::tEPRStepsPerMM, "[steps/mm]")
 FSTRINGVALUE(Com::tEPRMaxFeedrate, "max. feedrate [mm/s]")
 FSTRINGVALUE(Com::tEPReJerk, " jerk [mm/s]")
-FSTRINGVALUE(Com::tEPRAcceleration, "acceleration [mm/s^2]")
+FSTRINGVALUE(Com::tEPRAcceleration, "accel [mm/s^2]")
 FSTRINGVALUE(Com::tEPRDriveMax, "PID I-drive max")
 FSTRINGVALUE(Com::tEPRDriveMin, "PID I-drive min")
 FSTRINGVALUE(Com::tEPRPGain, "PID P-gain")
 FSTRINGVALUE(Com::tEPRIGain, "PID I-gain")
 FSTRINGVALUE(Com::tEPRDGain, "PID D-gain")
-FSTRINGVALUE(Com::tEPRPIDMaxValue, "max PWM power [0-255]")
+FSTRINGVALUE(Com::tEPRPIDMaxValue, "PWM max [0-255]")
 FSTRINGVALUE(Com::tEPRBedsensorType, "Bed Temp. sensor type [3=orig. 4=alternativ]")
 FSTRINGVALUE(Com::tEPRsensorType, "Temp. sensor type [3=V2 8=E3D 13=V3]")
 FSTRINGVALUE(Com::tEPRXOffset, "X-offset [mm]")
 FSTRINGVALUE(Com::tEPRYOffset, "Y-offset [mm]")
-FSTRINGVALUE(Com::tEPRExtruderCoolerSpeed, "Extruder cooler speed [0-255]")
-FSTRINGVALUE(Com::tEPRAdvanceK, "Advance K [0=off]")
+FSTRINGVALUE(Com::tEPRExtruderCoolerSpeed, "E cooler speed [0-255]")
 FSTRINGVALUE(Com::tEPRAdvanceL, "Advance L [0=off]")
-FSTRINGVALUE(Com::tEPRFET1Mode, "24V-Port X42 default [0=off 1=on]")
-FSTRINGVALUE(Com::tEPRFET2Mode, "24V-Port X44 default [0=off 1=on]")
-FSTRINGVALUE(Com::tEPRFET3Mode, "24V-Port X45/board fan default [0=off 1=on]")
-FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V-Port X19/case light default [0=off 1=on]")
+FSTRINGVALUE(Com::tEPRFET1Mode, "24V X42 default [0=off 1=on]")
+FSTRINGVALUE(Com::tEPRFET2Mode, "24V X44 default [0=off 1=on]")
+FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
+FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRZERO_DIGIT_STATE, "Digit homing [1=on 2=off]")
 FSTRINGVALUE(Com::tEPRPrinterZ_STEP_SIZE, "Z-Button stepsize [Steps]")
-FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "X pos Z-Offset-Scan [col]")
-FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_Y, "Y pos Z-Offset-Scan [row]")
-FSTRINGVALUE(Com::tEPRZScanStartLift, "Z-Scan start elevation [mm]")
+FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")
+FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_Y, "Z-Offset-Scan Y [row]")
+FSTRINGVALUE(Com::tEPRZScanStartLift, "Z-Scan start lift [mm]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_SENSEOFFSET_OFFSET_MAX, "SenseOffset peak offset [um]")
 FSTRINGVALUE(Com::tEPRPrinterEPR_RF_MOD_SENSEOFFSET_DIGITS, "SenseOffset cap [Digits]")
 FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyPauseDigitsMin, "Emergency-Pause min [Digits 0=off]")
@@ -223,14 +216,13 @@ FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyStopAllMin, "Z-Emergency-Stop min [
 FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyStopAllMax, "Z-Emergency-Stop max [Digits]")
 FSTRINGVALUE(Com::tEPRZDIGIT_CMP_STATE, "Digit compensation [1=ON 2=OFF]")
 
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_X, "X Stepper current [2A=126]")
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Y, "Y Stepper current [2A=126]")
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Z, "Z Stepper current [2A=126]")
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 Stepper current [2A=126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_X, "X motor current [2A=126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Y, "Y motor current [2A=126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Z, "Z motor current [2A=126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")
 #if NUM_EXTRUDER > 1
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 Stepper current [2A/126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A/126]")
 #endif //NUM_EXTRUDER > 1
-FSTRINGVALUE(Com::tEPRInterruptSpacingInterval, "Interrupt spacing [CPU Ticks]")
 
 FSTRINGVALUE(Com::tEPRPrinter_FAN_MODE, "Fan modulation [0=PWM 1=PDM]")
 FSTRINGVALUE(Com::tEPRPrinter_FAN_SPEED, "Fan PWM divisor [15.3Hz/x]")
@@ -367,7 +359,7 @@ void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_
 
 void Com::printSharpLine() {
     for (uint8_t nnn = 0; nnn < 70; nnn++)
-        Com::printF(PSTR("#"));
+        Com::print('#');
     Com::println();
 }
 
@@ -387,16 +379,22 @@ void Com::print(int32_t value) {
 } // print
 
 void Com::printNumber(uint32_t n) {
-    char buf[11]; // Assumes 8-bit chars plus zero byte.
+    char buf[11];
     char* str = &buf[10];
-
     *str = '\0';
+    // Consume only the necessary low digits using 32-bit division.
+    while (n > UINT16_MAX) {
+        const uint32_t q = n / 10;
+        *--str = '0' + (n - 10 * q);
+        n = q;
+    }
+    // Binary line numbers and most ordinary values fit in 16 bits.
+    uint16_t value = static_cast<uint16_t>(n);
     do {
-        unsigned long m = n;
-        n /= 10;
-        *--str = '0' + (m - 10 * n);
-    } while (n);
-
+        const uint16_t q = value / 10;
+        *--str = '0' + (value - 10 * q);
+        value = q;
+    } while (value);
     print(str);
 } // printNumber
 

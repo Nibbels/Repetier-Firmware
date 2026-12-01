@@ -115,7 +115,6 @@ int main() {
     {Field::F_X_MAX_TRAVEL_ACCEL, 4},
     {Field::F_Y_MAX_TRAVEL_ACCEL, 4},
     {Field::F_Z_MAX_TRAVEL_ACCEL, 4},
-    {Field::F_RF_STEP_PACKING_MIN_INTERVAL, 2},
     {Field::F_RF_MOTOR_CURRENT, 5},
     {Field::F_E0_STEPS_PER_MM, 4},
     {Field::F_E0_MAX_FEEDRATE, 4},
@@ -207,7 +206,8 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==276 && sizeof(fields)/sizeof(fields[0])==106);
+    assert(payload==274 && sizeof(fields)/sizeof(fields[0])==105);
+    assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
     // Motor current is one five-byte group in the layout, but individual
     // channels are the only writable patch units.
@@ -223,9 +223,11 @@ int main() {
         const uint8_t expected=pos>=Base && pos<End?expectedWidths[pos-Base]:0;
         const uint8_t actual=fieldWidth(uint16_t(pos));
         assert(actual==expected);
-        widthDigest=(widthDigest^actual)*16777619UL;
+        // Preserve the historical digest after restoring just the retired
+        // word's old width in the oracle (actual width checked above).
+        widthDigest=(widthDigest^(pos==0x089B?2:actual))*16777619UL;
     }
-    assert(widthDigest==0xF40BE3D5UL); // prior map minus lifetime counter payload
+    assert(widthDigest==0xF40BE3D5UL); // historical map, with retired packing width reconstructed
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}

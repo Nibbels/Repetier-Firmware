@@ -60,7 +60,6 @@ public:
     FSTRINGVAR(tExpectedLine)
     FSTRINGVAR(tGot)
     FSTRINGVAR(tSkip)
-    FSTRINGVAR(tBLK)
     FSTRINGVAR(tStart)
     FSTRINGVAR(tStartWatchdog)
     FSTRINGVAR(tPowerUp)
@@ -112,9 +111,7 @@ public:
     FSTRINGVAR(tZMaxColon)
     FSTRINGVAR(tXYJerkColon)
     FSTRINGVAR(tZJerkColon)
-    FSTRINGVAR(tQuadraticStepsColon)
     FSTRINGVAR(tLinearLColon)
-    FSTRINGVAR(tQuadraticKColon)
     FSTRINGVAR(tEEPROMUpdated)
     FSTRINGVAR(tscanHeatBed)
     FSTRINGVAR(tAutoMatrixLeveling)
@@ -156,9 +153,6 @@ public:
     FSTRINGVAR(tEPRXMaxLength)
     FSTRINGVAR(tEPRYMaxLength)
     FSTRINGVAR(tEPRZMaxLength)
-    FSTRINGVAR(tEPRXBacklash)
-    FSTRINGVAR(tEPRYBacklash)
-    FSTRINGVAR(tEPRZBacklash)
     FSTRINGVAR(tEPRZAcceleration)
     FSTRINGVAR(tEPRZTravelAcceleration)
     FSTRINGVAR(tEPRZScanStartLift)
@@ -201,7 +195,6 @@ public:
     FSTRINGVAR(tEPRZOffset)
     FSTRINGVAR(tEPRZMode)
     FSTRINGVAR(tEPRExtruderCoolerSpeed)
-    FSTRINGVAR(tEPRAdvanceK)
     FSTRINGVAR(tEPRAdvanceL)
     FSTRINGVAR(tEPRCaseLightsMode)
     FSTRINGVAR(tEPRFET1Mode)
@@ -227,7 +220,6 @@ public:
 #if NUM_EXTRUDER > 1
     FSTRINGVAR(tEPRPrinter_STEPPER_E1)
 #endif //NUM_EXTRUDER > 1
-    FSTRINGVAR(tEPRInterruptSpacingInterval)
 
     FSTRINGVAR(tEPRPrinter_FAN_MODE)
     FSTRINGVAR(tEPRPrinter_FAN_SPEED)

@@ -21,6 +21,7 @@
 #define PRINTER_H
 
 #include "HAL.h"
+#include "MotorWake.h"
 #include "RMath.h"
 #include "Commands.h"
 #include "Extruder.h"
@@ -92,7 +93,6 @@ class Printer {
     static float maxXYJerk_;
     static float maxZJerk_;
     static uint8_t flag0, flag1, flag2, flag3;
-    static volatile char enabledStepper[3];
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
     static int feedrateMultiply;
     static float menuExtrusionFactor;
@@ -208,11 +208,13 @@ public:
 
     /** \brief Disable stepper motor for x direction. */
     static INLINE void disableXStepper() {
+        {
+            InterruptProtectedBlock wakeLock;
+            motorWake.beforeDisable(1);
 #if (X_ENABLE_PIN > -1)
-        WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
+            WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
 #endif // (X_ENABLE_PIN > -1)
-
-        Printer::enabledStepper[X_AXIS] = 0;
+        }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
         setHomed(false, -1, -1);
@@ -231,11 +233,13 @@ public:
 
     /** \brief Disable stepper motor for y direction. */
     static INLINE void disableYStepper() {
+        {
+            InterruptProtectedBlock wakeLock;
+            motorWake.beforeDisable(2);
 #if (Y_ENABLE_PIN > -1)
-        WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
+            WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
 #endif // (Y_ENABLE_PIN > -1)
-
-        Printer::enabledStepper[Y_AXIS] = 0;
+        }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
         setHomed(-1, false, -1);
@@ -262,18 +266,21 @@ public:
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
         setHomed(-1, -1, false); // disable CMP mit wait ist bei unhome Z mit drin. //Printer::disableCMPnow(true); //fahre vom heizbett auf 0 bevor stepper aus.
 
+        {
+            InterruptProtectedBlock wakeLock;
+            motorWake.beforeDisable(4);
 #if (Z_ENABLE_PIN > -1)
-        WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+            WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
 #endif // (Z_ENABLE_PIN > -1)
+        }
 
-        Printer::enabledStepper[Z_AXIS] = 0;
-
+        const int32_t calibratedOneMM = int32_t(stepsPerMm(Z_AXIS));
         noInts.protect();
         Printer::setZAxisSteps(0, 0.0f);
         zMotion.setMotorReference(0);
         zMotion.resetDirectPosition();
 
-        layers.clearConfirmedLayers();
+        layers.clearConfirmedLayers(calibratedOneMM);
 
         pause.cancel();
 
@@ -283,45 +290,30 @@ public:
     } // disableZStepper
 
     /** \brief Enable stepper motor for x direction. */
-    static INLINE void enableXStepper() {
-        unmarkAllSteppersDisabled();
+    static INLINE void assertXStepper() {
 #if (X_ENABLE_PIN > -1)
         WRITE(X_ENABLE_PIN, X_ENABLE_ON);
 #endif // (X_ENABLE_PIN > -1)
 
-        if (!Printer::enabledStepper[X_AXIS]) {
-            Printer::enabledStepper[X_AXIS] = 1;
-            HAL::delayMilliseconds(stepperEnableDelayMs);
-        }
-    }  // enableXStepper
+    }  // assertXStepper
 
     /** \brief Enable stepper motor for y direction. */
-    static INLINE void enableYStepper() {
-        unmarkAllSteppersDisabled();
+    static INLINE void assertYStepper() {
 #if (Y_ENABLE_PIN > -1)
         WRITE(Y_ENABLE_PIN, Y_ENABLE_ON);
 #endif // (Y_ENABLE_PIN > -1)
 
-        if (!Printer::enabledStepper[Y_AXIS]) {
-            Printer::enabledStepper[Y_AXIS] = 1;
-            HAL::delayMilliseconds(stepperEnableDelayMs);
-        }
-    }  // enableYStepper
+    }  // assertYStepper
 
     /** \brief Enable stepper motor for z direction. */
-    static bool zStepperEnabled() { return enabledStepper[Z_AXIS] != 0; }
+    static bool zStepperEnabled() { return motorWake.readyFor(4); }
 
-    static INLINE void enableZStepper() {
-        unmarkAllSteppersDisabled();
+    static INLINE void assertZStepper() {
 #if (Z_ENABLE_PIN > -1)
         WRITE(Z_ENABLE_PIN, Z_ENABLE_ON);
 #endif // (Z_ENABLE_PIN > -1)
 
-        if (!Printer::enabledStepper[Z_AXIS]) {
-            Printer::enabledStepper[Z_AXIS] = 1;
-            HAL::delayMilliseconds(stepperEnableDelayMs);
-        }
-    }  // enableZStepper
+    }  // assertZStepper
 
     static INLINE void setXDirection(bool positive) {
         if (positive) {
@@ -555,6 +547,7 @@ public:
     static bool isAnyTempsensorDefect() { return flag0 & PRINTER_FLAG0_TEMPSENSOR_DEFECT; }
     static bool legacySimulationRejected() { return flag0 & PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED; }
     static bool heatingInhibited() {
+        if(printJob.emergencyLocked())return true;
         if(!EepromZones::machineSettingsReady())return true;
         return flag0 & (PRINTER_FLAG0_TEMPSENSOR_DEFECT | PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED);
     }
@@ -665,11 +658,20 @@ public:
     static void homeAxis(bool xaxis, bool yaxis, bool zaxis); /// Home axis
     static void setOrigin(float xOff, float yOff, float zOff);
     static void updateWobbleFixOffsets();
+    static void updateWobbleFixOffsets(WobbleCorrection& correction);
     static int32_t prepareDestinationSteps(uint8_t axis);
+    static bool prepareDestinationSteps(uint8_t axis, MoveTarget& target,
+                                        WobbleCorrection& correction, int32_t& result);
 
     static INLINE float getDirectMM(uint8_t axis) {
+        const DirectPosition* position = &directPosition(axis);
+#ifdef __AVR__
+        // Complete address selection before the mask. Only the four
+        // shared target bytes require coherent access.
+        asm volatile("" : "+r"(position) :: "memory");
+#endif
         InterruptProtectedBlock lock;
-        const int32_t target = directPosition(axis).target();
+        const int32_t target = position->target();
         lock.unprotect();
         return target * Printer::mmPerStep(axis);
     } // getDirectMM
@@ -696,9 +698,23 @@ public:
     static void disableCMPnow(bool wait);
 
     static void stopPrint();
+    static void finishPrintStop();
     // Thermal caller has latched output inhibition and removed heater duty.
     static void stopForThermalFault();
-    static bool checkAbortKeys(void);
+    static void stopForTransportFault();
+    // Timer1 latches the terminal guard and revokes outputs; foreground cleans up.
+    static void latchMotionFault();
+    static void finishMotionFault();
+private:
+    // Cold shared terminal paths: retain one linked implementation rather
+    // than specializing the same irreversible output cut / disposal per caller.
+    static void stopTerminalMotionLocked() __attribute__((noinline, noclone));
+    static void discardTerminalMotionLocked() __attribute__((noinline, noclone));
+public:
+private:
+    static void revokeHeaterOutputsLocked();
+    static void clearHeaterTargets();
+public:
     static bool checkPlayKey(void);
     static void showConfiguration();
 

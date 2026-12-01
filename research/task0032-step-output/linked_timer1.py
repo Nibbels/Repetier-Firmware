@@ -5,7 +5,7 @@ import argparse, bisect, collections, hashlib, itertools, json, math, pathlib, s
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CLOCK = 16_000_000
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
-ARCHIVE_BLOB = "6bcb6bd965b77ebc284bc88f16808817164dcf17"
+ARCHIVE_BLOB = "8728ea63b8cfac7ceceff04021787e742ac9b6dc"
 CONTRACT_BLOB = "003d9cf4a256ef99b46441c3b017fa6bc29bae57"
 VECTORS = {"X":(100,0,0,0), "XY":(100,70,0,0), "XYE":(100,70,0,30),
            "denseXYE":(100,70,0,100), "E":(0,0,0,100), "Z":(0,0,100,0),
@@ -31,6 +31,48 @@ def load_interpreter():
     # Capture instruction boundaries, including after final return. No elapsed
     # time injection here. Preserve original instruction semantics otherwise.
     change("pc=self.pc\n            if pc==", "pc=self.pc\n            self.boundary(pc)\n            if pc==")
+    # RCALL .+0 frame allocation is now handled by the pinned base
+    # interpreter itself (7ca5f215). Do not apply a second logical-pop
+    # transformation: it would discard the caller's genuine return.
+    # Accept only explicitly supported PrintLine layouts; caller independently
+    # verifies DWARF field offsets before running the compact fixture.
+    change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
+    # Explicit historical and current slot layouts. The active replay
+    # additionally verifies every offset against the actual ELF DWARF.
+    change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93)) else None")
+    change("c.put(move+7,mask)", "c.put(move+(3 if new and size in (95,93) else 7),mask)")
+    change("move+8+i*4", "move+(4 if new and size in (95,93) else 8)+i*4")
+    change("o=0 if new else 16", "o=size-103 if new else 16\n    profile_o=o+2 if new and size==93 else o")
+    change("move+24+o,struct.pack", "move+(20 if new and size in (95,93) else 24)+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+(20 if new and size in (95,93) else 24)+(0 if new else 16),struct.unpack")
+    for offset in (76,80,84,88,90,92,94):
+        change("move+%d+o"%offset, "move+%d+profile_o"%offset)
+    change("32 if advance else 0,4", "32 if advance else 0,2 if new and size==93 else 4")
+    # The archived setup seeded the old mutable threshold. Never invent
+    # a symbol in a fixed-policy image, but retain historical seeding.
+    change("    c.symput('StepExecutor::packingInterval_',3300,2)",
+           "    if 'StepExecutor::packingInterval_' in img.sizes:c.symput('StepExecutor::packingInterval_',3300,2)")
+    # Current sole-slot images have no mutable group symbol. Never fabricate one.
+    change("    c.symput('StepExecutor::stepsPerTimerCall',n);c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)",
+           "    if 'StepExecutor::stepsPerTimerCall' in img.sizes:c.symput('StepExecutor::stepsPerTimerCall',n)\n"
+           "    else:assert n==1, 'sole-slot image cannot seed a pack'\n"
+           "    c.symput('StepExecutor::stepIntervalTicks',16000000//rate,4)")
+    # Layout17 has the same signed balance, but two full-width clock
+    # fields. Never seed the former direction/advance byte offsets.
+    change("    c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\n"
+           "    c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\n"
+           "    c.symput('Printer::extrusionOutput',0,1,9)",
+           "    if img.sizes['Printer::extrusionOutput']==17:\n"
+           "        c.symput('Printer::extrusionOutput',36,4,5)\n"
+           "        c.symput('Printer::extrusionOutput',36,4,9)\n"
+           "        c.symput('Printer::extrusionOutput',0,1,13)\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,15)\n"
+           "        c.symput('Printer::extrusionOutput',0,1,16)\n"
+           "        c.mem[0x6e]=5\n"
+           "    else:\n"
+           "        assert img.sizes['Printer::extrusionOutput']==10\n"
+           "        c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)\n"
+           "        c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)\n"
+           "        c.symput('Printer::extrusionOutput',0,1,9)")
     module = types.ModuleType("step_output_archived")
     exec(compile(source,"linked_motion.instrumented.py","exec"),module.__dict__)
     parent=module.CPU
@@ -43,6 +85,8 @@ def load_interpreter():
             self.tcnt_latch=0
             # Isolated Timer0 starts at phase zero, /64 prescaler. No overflow ISR.
             self.timer0_phase=0
+            self.timer0_prescaler_phase=0
+            self.timer0_counter_samples=[]
             self.timer0_reads=0
             self.stop_at_micros=False
             self.timer0_flag_cleared_at_wrap=0
@@ -57,10 +101,12 @@ def load_interpreter():
             # executed cycles, not a stubbed delay. Permit only one pending wrap;
             # a second wrap requires an overflow-service model, not fake time.
             if addr in (0x46,0x35):
-                ticks=self.timer0_phase+self.cy//64
+                ticks=self.timer0_phase+(self.cy+self.timer0_prescaler_phase)//64
                 assert ticks<512, "Timer0 second wrap outside isolated model"
                 self.timer0_reads+=1
-                if addr==0x46: return ticks&255
+                if addr==0x46:
+                    self.timer0_counter_samples.append((self.cy,ticks&255))
+                    return ticks&255
                 return (super().read(addr)&~1)|int(ticks//256>self.timer0_flag_cleared_at_wrap)
             # Single Timer1 CTC compare service: TCNT counts from zero at release.
             # No peripheral flags, matches during ISR or nested interrupts.
@@ -76,12 +122,12 @@ def load_interpreter():
             assert addr != 0x46, "TCNT0 write outside isolated model"
             if addr==0x35:
                 # TIFR0 is write-one-to-clear. Advance arm clears OCF0A, not TOV0.
-                if value&1:self.timer0_flag_cleared_at_wrap=(self.timer0_phase+self.cy//64)//256
+                if value&1:self.timer0_flag_cleared_at_wrap=(self.timer0_phase+(self.cy+self.timer0_prescaler_phase)//64)//256
                 self.mem[addr]&=~value
                 self.timer_writes.append((self.cy,addr,value&255))
                 return
             super().write(addr,value)
-            if addr in (0x88,0x89,0x6f):
+            if addr in (0x47,0x6e,0x88,0x89,0x6f):
                 self.timer_writes.append((self.cy,addr,value&255))
     module.CPU=TraceCPU
     return module
@@ -111,17 +157,24 @@ def irq_opportunities(cpu,vector):
 
 def snapshot(cpu,move,errors,o):
     img=cpu.img
+    if "StepExecutor::stepsPerTimerCall" in img.sizes:
+        group=cpu.symget("StepExecutor::stepsPerTimerCall")
+    else:
+        # The current distance executor has a compile-time one-slot
+        # contract; do not read nonexistent SRAM or invent a live counter.
+        assert "StepExecutor::armQueuedEnergy(PrintLine&)" in img.sizes
+        group=1
     return {
         "remaining":cpu.get(move+98+o,4,signed=True),
-        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+7),
+        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+(3 if img.sizes["PrintLine::direct"] in (95,93) else 7)),
         "errors":[cpu.get(errors+4*i,4,signed=True) for i in range(4)],
-        "next_group":cpu.symget("StepExecutor::stepsPerTimerCall"),
+        "next_group":group,
         "base_interval":cpu.symget("StepExecutor::stepIntervalTicks",4),
-        "e_output_bytes":cpu.mem[img.addr("Printer::extrusionOutput"):img.addr("Printer::extrusionOutput")+10].hex(),
+        "e_output_bytes":cpu.mem[img.addr("Printer::extrusionOutput"):img.addr("Printer::extrusionOutput")+img.sizes["Printer::extrusionOutput"]].hex(),
         "ecmp_bytes":cpu.mem[img.addr("Printer::extrusionCompensation"):img.addr("Printer::extrusionCompensation")+8].hex(),
         "xy_bytes":cpu.mem[img.addr("Printer::xyMotion"):img.addr("Printer::xyMotion")+36].hex(),
         "z_bytes":cpu.mem[img.addr("Printer::zMotion"):img.addr("Printer::zMotion")+42].hex(),
-        "step_clocks_bytes":cpu.mem[img.addr("StepExecutor::stepClocks"):img.addr("StepExecutor::stepClocks")+20].hex(),
+        "step_clocks_bytes":cpu.mem[img.addr("StepExecutor::stepClocks"):img.addr("StepExecutor::stepClocks")+img.sizes["StepExecutor::stepClocks"]].hex(),
     }
 
 def execute(mod,img,kw,mode,case):

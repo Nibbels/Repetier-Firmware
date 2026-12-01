@@ -5,6 +5,10 @@
 
 namespace BedMatrix {
 
+// A raw scan is not an available compensation matrix. Only completed,
+// validated preparation may publish the EEPROM format marker.
+constexpr int16_t scanGridMarker = -1;
+
 void restoreAtStartup(void (*progress)() = nullptr);
 void clearWorking();
 // Caller owns idle motion and heater admission and must not acknowledge

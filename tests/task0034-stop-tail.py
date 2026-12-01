@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Compare the actual optimized direct-stop refit to the historical formula."""
+"""Compare actual generic refit to a full-width independent arithmetic oracle."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/motion.cpp").read_text()
-body=src[src.index("void PrintLine::limitToStopTail("):src.index("/** \\brief Check if move is new.")]
+body=src[src.index("void PrintLine::fitRampToRemainingSteps("):src.index("/** \\brief Check if move is new.")]
 harness=r'''
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include "MotionNumericDomain.h"
 namespace RMath { using std::min; }
 struct PrintLine {
     int32_t stepsRemaining;
     struct {uint32_t accelSteps,decelSteps;} stepProfile;
-    void limitToStopTail(bool);
     void fitRampToRemainingSteps();
 };
 ''' + body + r'''
@@ -25,17 +25,25 @@ static void check(uint32_t a,uint32_t d,int32_t remaining,bool refit){
     PrintLine p{remaining,{a,d}}, expected=p;
     if(remaining>32){
         expected.stepsRemaining=32;
-        // Exact old generic behavior, including the 32-bit modular sum.
-        if(refit && static_cast<int32_t>(a+d)>32){
-            uint32_t reduction=(a+d-32)>>1;
-            expected.stepProfile.accelSteps-=std::min(static_cast<int32_t>(a),static_cast<int32_t>(reduction));
-            expected.stepProfile.decelSteps-=std::min(static_cast<int32_t>(d),static_cast<int32_t>(reduction));
+        // Independently compute the exact excess and the feasible interval
+        // for its acceleration share; round toward preserving braking.
+        if(refit && uint64_t(a)+d>32){
+            const uint64_t excess=uint64_t(a)+d-32;
+            const uint64_t lo=excess>d?excess-d:0;
+            const uint64_t hi=std::min<uint64_t>(a,excess);
+            const uint64_t ra=std::max(lo,std::min(hi,(excess+1)/2));
+            expected.stepProfile.accelSteps=a-ra;
+            expected.stepProfile.decelSteps=d-(excess-ra);
         }
     }
-    p.limitToStopTail(refit);
+    if(p.stepsRemaining>32){
+        p.stepsRemaining=32;
+        if(refit)p.fitRampToRemainingSteps();
+    }
     assert(p.stepsRemaining==expected.stepsRemaining);
     assert(p.stepProfile.accelSteps==expected.stepProfile.accelSteps);
     assert(p.stepProfile.decelSteps==expected.stepProfile.decelSteps);
+    if(refit && remaining>32) assert(uint64_t(p.stepProfile.accelSteps)+p.stepProfile.decelSteps==std::min<uint64_t>(uint64_t(a)+d,32));
     ++cases;
 }
 int main(){
@@ -53,6 +61,6 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     cpp=Path(d)/"test.cpp";exe=Path(d)/"test"
     cpp.write_text(harness)
-    subprocess.run(["g++","-std=c++11","-O2","-Wall","-Wextra","-Werror",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run(["g++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-fsanitize=undefined","-fno-sanitize-recover=all","-I",str(root/"Repetier"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 print("Task0034 direct stop ramp: 3621890 symmetric/asymmetric and boundary comparisons PASS")

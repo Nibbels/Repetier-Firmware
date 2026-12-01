@@ -184,7 +184,6 @@ List of placeholder:
 %Xl : Advance L value
 %Xb : E0 Advance L value
 %Xc : E1 Advance L value
-%Xg : StepExecutor::packingInterval()
 %Xf : Extruder 0 Acceleration
 %XF : Extruder 1 Acceleration
 %XE : Extruder Stepper Microsteps
@@ -427,31 +426,11 @@ UI_MENU_CHANGEACTION(ui_menu_bed_temp, UI_TEXT_BED_TEMP,UI_ACTION_HEATED_BED_TEM
 
 UI_MENU_ACTIONCOMMAND(ui_menu_active_extruder,UI_TEXT_ACTIVE_EXTRUDER,UI_ACTION_ACTIVE_EXTRUDER)
 
-//UI_MENU_ACTIONCOMMAND(ui_menu_ext_sel1,UI_TEXT_EXTR1_SELECT,UI_ACTION_SELECT_EXTRUDER1);
 UI_MENU_ACTIONCOMMAND(ui_menu_ext_off0,UI_TEXT_EXTR0_OFF,UI_ACTION_EXTRUDER0_OFF)
 UI_MENU_ACTIONCOMMAND(ui_menu_ext_off1,UI_TEXT_EXTR1_OFF,UI_ACTION_EXTRUDER1_OFF)
 UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OFF)
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_SET_E_ORIGIN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED )
-
-/** \brief Extruder->Load Filament-> */
-/** \brief Extruder->Unload Filament-> */
-
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_mount_filament1,UI_TEXT_MOUNT_FILAMENT_SOFT,UI_ACTION_MOUNT_FILAMENT_SOFT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_mount_filament2,UI_TEXT_MOUNT_FILAMENT_HARD,UI_ACTION_MOUNT_FILAMENT_HARD,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_LOAD {&ui_menu_extruder_mount_filament1, &ui_menu_extruder_mount_filament2 }
-UI_MENU(ui_menu_extruder_mount,UI_MENU_LOAD)
-UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_mount, UI_TEXT_MOUNT_FILAMENT, ui_menu_extruder_mount, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_unmount_filament1,UI_TEXT_UNMOUNT_FILAMENT_SOFT,UI_ACTION_UNMOUNT_FILAMENT_SOFT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_unmount_filament2,UI_TEXT_UNMOUNT_FILAMENT_HARD,UI_ACTION_UNMOUNT_FILAMENT_HARD,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_UNLOAD {&ui_menu_extruder_unmount_filament1, &ui_menu_extruder_unmount_filament2 }
-UI_MENU(ui_menu_extruder_unmount,UI_MENU_UNLOAD)
-UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_unmount, UI_TEXT_UNMOUNT_FILAMENT, ui_menu_extruder_unmount, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
-#define UI_MENU_EXTRUDER_MOUNT_COND &ui_submenu_extruder_mount, &ui_submenu_extruder_unmount,
-
-/** End load unload */
 
 #if NUM_EXTRUDER>1
 #define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_bed_off,&ui_menu_active_extruder,
@@ -461,7 +440,7 @@ UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_unmount, UI_TEXT_UNMOUNT_FILAMENT, ui
 
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, UI_MENU_EXTRUDER_MOUNT_COND &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Quick menu */
 
@@ -555,9 +534,6 @@ UI_MENU_CHANGEACTION(ui_menu_advanceL_e1, UI_TEXT_EXTR_ADVANCE_L_E1, UI_ACTION_A
 #endif //NUM_EXTRUDER>1
 #define UI_MENU_ACCEL {UI_MENU_ACCEL_COND}
 UI_MENU(ui_menu_accel, UI_MENU_ACCEL)
-/** \brief Feedrate Interrupt Shift */
-UI_MENU_CHANGEACTION(ui_menu_freq_dbl, UI_TEXT_INTERRUPT_SHIFT_INTERVAL, UI_ACTION_SHIFT_INTERVAL)
-#define UI_MENU_FREQ_DBL_COND   ,&ui_menu_freq_dbl
 /** \brief Feedrates */
 UI_MENU_CHANGEACTION(ui_menu_feedrate_homex, UI_TEXT_FEED_HOME_X, UI_ACTION_HOMING_FEEDRATE_X)
 UI_MENU_CHANGEACTION(ui_menu_feedrate_homey, UI_TEXT_FEED_HOME_Y, UI_ACTION_HOMING_FEEDRATE_Y)
@@ -569,9 +545,9 @@ UI_MENU_CHANGEACTION(ui_menu_feedrate_maxe0, UI_TEXT_FEED_MAX_E0, UI_ACTION_EXTR
 UI_MENU_CHANGEACTION(ui_menu_feedrate_maxe1, UI_TEXT_FEED_MAX_E1, UI_ACTION_EXTR_MAX_FEEDRATE_E1)
 
 #if NUM_EXTRUDER>1
- #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0, &ui_menu_feedrate_maxe1 UI_MENU_FREQ_DBL_COND
+ #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0, &ui_menu_feedrate_maxe1
 #else
- #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0 UI_MENU_FREQ_DBL_COND
+ #define UI_MENU_FEEDRATE_COND &ui_menu_feedrate_maxx, &ui_menu_feedrate_homex, &ui_menu_feedrate_maxy, &ui_menu_feedrate_homey, &ui_menu_feedrate_maxz, &ui_menu_feedrate_homez, &ui_menu_feedrate_maxe0
 #endif //NUM_EXTRUDER>1
 #define UI_MENU_FEEDRATE {UI_MENU_FEEDRATE_COND}
 UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)

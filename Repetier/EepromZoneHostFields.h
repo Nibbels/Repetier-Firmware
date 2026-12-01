@@ -40,7 +40,6 @@
     RF_ZONE_ITEM(3, address(Field::F_XAXIS_STEPS_PER_MM), Com::tEPRXStepsPerMM, 4, true)
     RF_ZONE_ITEM(3, address(Field::F_YAXIS_STEPS_PER_MM), Com::tEPRYStepsPerMM, 4, true)
     RF_ZONE_ITEM(3, address(Field::F_ZAXIS_STEPS_PER_MM), Com::tEPRZStepsPerMM, 4, true)
-    RF_ZONE_ITEM(1, address(Field::F_RF_STEP_PACKING_MIN_INTERVAL), Com::tEPRInterruptSpacingInterval, 3, true)
 
     RF_ZONE_ITEM(3, address(Field::F_X_LENGTH), Com::tEPRXMaxLength, 3, true)
     RF_ZONE_ITEM(3, address(Field::F_Y_LENGTH), Com::tEPRYMaxLength, 3, true)

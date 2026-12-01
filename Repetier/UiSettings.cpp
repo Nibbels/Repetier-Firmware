@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
+#include "MotionNumericDomain.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -320,9 +321,9 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FLOWRATE_MULTIPLY: {
-        float eF = Printer::flowMultiplier();
-        INCREMENT_MIN_MAX(eF, 0.01f, 0.25f, 2.0f);
-        Commands::changeFlowrateMultiply(eF);
+        int percent = int(lroundf(100.0f * Printer::flowMultiplier()));
+        INCREMENT_MIN_MAX(percent, 1, 33, 300);
+        Commands::changeFlowrateMultiply(percent);
         break;
     }
     case UI_ACTION_STEPPER_INACTIVE: {
@@ -475,21 +476,14 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_FLOW_DF: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.extrusionPercent, 1, -99, 99);
+        INCREMENT_MIN_MAX(profile.extrusionPercent, 1, DigitCompensation::minimumExtrusionPercent, DigitCompensation::maximumPercent);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
     case UI_ACTION_FLOW_DV: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.speedPercent, 1, -90, 99);
+        INCREMENT_MIN_MAX(profile.speedPercent, 1, DigitCompensation::speedMinimum(profile.extrusionPercent), DigitCompensation::maximumPercent);
         Printer::digitCompensation.setFlowProfile(profile);
-        break;
-    }
-    case UI_ACTION_SHIFT_INTERVAL: {
-        uint16_t interval = StepExecutor::packingInterval();
-        INCREMENT_MIN_MAX(interval, -100, MIN_STEP_PACKING_MIN_INTERVAL, MAX_STEP_PACKING_MIN_INTERVAL);
-        StepExecutor::setPackingInterval(interval);
-        EEPROM::storePackingInterval(StepExecutor::packingInterval());
         break;
     }
     case UI_ACTION_MICROSTEPS_XY:
@@ -515,14 +509,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     if (idle() &&
         Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
         idle()) {
-        Printer::disableAllSteppersNow(); // Lock movement, clear CMP, inhibit E and invalidate homing.
-        if (!idle())
-            return;
-        // With the drive disabled and no admitted work, the foreground
-        // owns calibration exclusively. Timer1 has no motion consuming
-        // these settings; Advance is inhibited. Keep IRQs available for
-        // the DRV transfer, arithmetic and potentially blocking reports.
-
         const uint8_t firstAxis = action == UI_ACTION_MICROSTEPS_XY ? X_AXIS
                                 : action == UI_ACTION_MICROSTEPS_Z ? Z_AXIS : E_AXIS;
         const uint8_t lastAxis = firstAxis == Z_AXIS ? Z_AXIS : firstAxis + 1;
@@ -530,6 +516,43 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         uint8_t mode = Drv8711::microstepMode(firstAxis);
         INCREMENT_MIN_MAX(mode, 1, 4, maxMode);
 
+        // Validate the entire affected pair before changing either
+        // physical driver. No temporary settings are published.
+        using namespace MotionNumericDomain;
+        const uint16_t jogSizes[]=ACCEPTABLE_STEP_SIZE_TABLE;
+        for(uint8_t axis=firstAxis;axis<=lastAxis;++axis) {
+            const uint8_t previous=Drv8711::microstepMode(axis);
+            if(previous==mode) continue;
+            const float factor=float(drv8711ModeValue_2_MicroSteps(mode))
+                             /drv8711ModeValue_2_MicroSteps(previous);
+            if(axis<E_AXIS) {
+                const float steps=Printer::stepsPerMm(axis)*factor;
+                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),
+                        axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
+                        axis==Z_AXIS?Z_ENDSTOP_DRIVE_OVER:0) ||
+                   !axisResolution(steps,axis==Z_AXIS?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
+                        axis==Z_AXIS?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY) ||
+                   !signedStepFits(Printer::pause.parkSteps(axis)*factor))
+                    return;
+                if(axis==Z_AXIS) {
+                    const float jog=Printer::manualMotion.steps(Z_AXIS)*factor;
+                    if(!(jog>=1 && jog<float(jogSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1])+1))
+                        return;
+                }
+            } else if(axis-E_AXIS<NUM_EXTRUDER) {
+                const auto& tool=extruder[axis-E_AXIS];
+                if(!toolCalibration(tool.stepsPerMM*factor,tool.maxAcceleration,
+                        DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)) return;
+            }
+        }
+
+        // This established disable transaction clears CMP, inhibits E,
+        // invalidates homing and sets all XYZ planner/motor references to
+        // zero. These discarded references need no rescaling or overflow
+        // checks. Park survives; Z calibration resets layer tracking.
+        Printer::disableAllSteppersNow();
+        if (!idle()) return;
+        // No queued/direct/scan owner can consume the new calibration.
         uint8_t changedMask = 0;
         {
             bool updatederived = false;
@@ -549,10 +572,14 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
                     Printer::pause.scaleParkSteps(axis, factor);
                     if (axis == Z_AXIS) {
-                        Printer::zMotion.rescaleMotorReference(factor);
-                        Printer::layers.rescaleFadeBounds(factor);
+                        Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
                         Printer::manualMotion.rescaleSteps(Z_AXIS, factor);
                         invalidateBedMatrixForReload();
+                    } else {
+                        // XY manual jog represents a fixed physical
+                        // increment, just as on a fresh EEPROM load.
+                        Printer::manualMotion.setSteps(axis,uint16_t(lroundf(
+                            Printer::stepsPerMm(axis)*(axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y))));
                     }
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
@@ -580,58 +607,30 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
 
 __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t increment) {
     switch (action) {
-    case UI_ACTION_PRINT_ACCEL_X: {
-        float value = Printer::printAcceleration(X_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        Printer::setPrintAcceleration(X_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(X_AXIS,false,Printer::printAcceleration(X_AXIS));
-        break;
-    }
-    case UI_ACTION_PRINT_ACCEL_Y: {
-        float value = Printer::printAcceleration(Y_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        Printer::setPrintAcceleration(Y_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Y_AXIS,false,Printer::printAcceleration(Y_AXIS));
-        break;
-    }
-    case UI_ACTION_PRINT_ACCEL_Z: {
-        float value = Printer::printAcceleration(Z_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
-        Printer::setPrintAcceleration(Z_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Z_AXIS,false,Printer::printAcceleration(Z_AXIS));
-        break;
-    }
-    case UI_ACTION_MOVE_ACCEL_X: {
-        float value = Printer::travelAcceleration(X_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        Printer::setTravelAcceleration(X_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(X_AXIS,true,Printer::travelAcceleration(X_AXIS));
-        break;
-    }
-    case UI_ACTION_MOVE_ACCEL_Y: {
-        float value = Printer::travelAcceleration(Y_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-        Printer::setTravelAcceleration(Y_AXIS, value);
-        Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Y_AXIS,true,Printer::travelAcceleration(Y_AXIS));
-        break;
-    }
+    case UI_ACTION_PRINT_ACCEL_X:
+    case UI_ACTION_PRINT_ACCEL_Y:
+    case UI_ACTION_PRINT_ACCEL_Z:
+    case UI_ACTION_MOVE_ACCEL_X:
+    case UI_ACTION_MOVE_ACCEL_Y:
     case UI_ACTION_MOVE_ACCEL_Z: {
-        float value = Printer::travelAcceleration(Z_AXIS);
-        INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
-        Printer::setTravelAcceleration(Z_AXIS, value);
+        static_assert(UI_ACTION_PRINT_ACCEL_Y==UI_ACTION_PRINT_ACCEL_X+1 &&
+                      UI_ACTION_PRINT_ACCEL_Z==UI_ACTION_PRINT_ACCEL_X+2 &&
+                      UI_ACTION_MOVE_ACCEL_Y==UI_ACTION_MOVE_ACCEL_X+1 &&
+                      UI_ACTION_MOVE_ACCEL_Z==UI_ACTION_MOVE_ACCEL_X+2,
+                      "axis acceleration action layout");
+        const bool travel=action>=UI_ACTION_MOVE_ACCEL_X;
+        const uint8_t axis=action-(travel?UI_ACTION_MOVE_ACCEL_X:UI_ACTION_PRINT_ACCEL_X);
+        float value=travel?Printer::travelAcceleration(axis):Printer::printAcceleration(axis);
+        if(axis==Z_AXIS) {
+            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+        } else {
+            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+        }
+        // The admitted resolution covers the complete menu range.
+        if(travel) Printer::setTravelAcceleration(axis,value);
+        else Printer::setPrintAcceleration(axis,value);
         Printer::updateDerivedParameter();
-
-        EEPROM::storeAxisAcceleration(Z_AXIS,true,Printer::travelAcceleration(Z_AXIS));
+        EEPROM::storeAxisAcceleration(axis,travel,value);
         break;
     }
     case UI_ACTION_MAX_JERK: {
@@ -650,58 +649,42 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         EEPROM::storeAxisJerk(true,Printer::zJerkLimit());
         break;
     }
-    case UI_ACTION_HOMING_FEEDRATE_X: {
-        float value = Printer::axisHomingFeedrate(X_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 5, MAX_FEEDRATE_X);
-        Printer::setAxisHomingFeedrate(X_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(X_AXIS,true,Printer::axisHomingFeedrate(X_AXIS));
-        break;
-    }
-    case UI_ACTION_HOMING_FEEDRATE_Y: {
-        float value = Printer::axisHomingFeedrate(Y_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 5, MAX_FEEDRATE_Y);
-        Printer::setAxisHomingFeedrate(Y_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Y_AXIS,true,Printer::axisHomingFeedrate(Y_AXIS));
-        break;
-    }
-    case UI_ACTION_HOMING_FEEDRATE_Z: {
-        float value = Printer::axisHomingFeedrate(Z_AXIS);
-        INCREMENT_MIN_MAX(value, 1, 1, MAX_FEEDRATE_Z);
-        Printer::setAxisHomingFeedrate(Z_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Z_AXIS,true,Printer::axisHomingFeedrate(Z_AXIS));
-        break;
-    }
-    case UI_ACTION_MAX_FEEDRATE_X: {
-        float value = Printer::axisMaxFeedrate(X_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 1, MAX_FEEDRATE_X);
-        Printer::setAxisMaxFeedrate(X_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(X_AXIS,false,Printer::axisMaxFeedrate(X_AXIS));
-        break;
-    }
-    case UI_ACTION_MAX_FEEDRATE_Y: {
-        float value = Printer::axisMaxFeedrate(Y_AXIS);
-        INCREMENT_MIN_MAX(value, 5, 1, MAX_FEEDRATE_Y);
-        Printer::setAxisMaxFeedrate(Y_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Y_AXIS,false,Printer::axisMaxFeedrate(Y_AXIS));
-        break;
-    }
+    case UI_ACTION_HOMING_FEEDRATE_X:
+    case UI_ACTION_HOMING_FEEDRATE_Y:
+    case UI_ACTION_HOMING_FEEDRATE_Z:
+    case UI_ACTION_MAX_FEEDRATE_X:
+    case UI_ACTION_MAX_FEEDRATE_Y:
     case UI_ACTION_MAX_FEEDRATE_Z: {
-        float value = Printer::axisMaxFeedrate(Z_AXIS);
-        INCREMENT_MIN_MAX(value, 1, 1, MAX_FEEDRATE_Z);
-        Printer::setAxisMaxFeedrate(Z_AXIS, value);
-
-        EEPROM::storeAxisFeedrate(Z_AXIS,false,Printer::axisMaxFeedrate(Z_AXIS));
+        static_assert(UI_ACTION_HOMING_FEEDRATE_Y==UI_ACTION_HOMING_FEEDRATE_X+1 &&
+                      UI_ACTION_HOMING_FEEDRATE_Z==UI_ACTION_HOMING_FEEDRATE_X+2 &&
+                      UI_ACTION_MAX_FEEDRATE_Y==UI_ACTION_MAX_FEEDRATE_X+1 &&
+                      UI_ACTION_MAX_FEEDRATE_Z==UI_ACTION_MAX_FEEDRATE_X+2,
+                      "axis feedrate action layout");
+        const bool home=action<UI_ACTION_MAX_FEEDRATE_X;
+        const uint8_t axis=action-(home?UI_ACTION_HOMING_FEEDRATE_X:UI_ACTION_MAX_FEEDRATE_X);
+        float value=home?Printer::axisHomingFeedrate(axis):Printer::axisMaxFeedrate(axis);
+        const float maximum=axis==X_AXIS?MAX_FEEDRATE_X:axis==Y_AXIS?MAX_FEEDRATE_Y:MAX_FEEDRATE_Z;
+        const float change=axis==Z_AXIS?1:5;
+        INCREMENT_MIN_MAX(value,change,home?change:1,maximum);
+        // The Feedrates block requires home <= maximum. Reject an
+        // inadmissible edit before touching live state or persistence.
+        if(home ? value>Printer::axisMaxFeedrate(axis) :
+                  value<Printer::axisHomingFeedrate(axis)) return;
+        if(home) Printer::setAxisHomingFeedrate(axis,value);
+        else Printer::setAxisMaxFeedrate(axis,value);
+        EEPROM::storeAxisFeedrate(axis,home,value);
         break;
     }
     }
 }
 
 __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8_t increment) {
+    // All tool-setting edits share the physical E clock. Do not change
+    // calibration, rates or lead policy while old E debt can still move.
+    // The periodic drain can admit panel actions; exclude reentrant edits.
+    ScopedActionExclusion exclusion(*this);
+    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
+        return;
     switch (action) {
     case UI_ACTION_EXTR_STEPS_E0:
     case UI_ACTION_EXTR_STEPS_E1: {
@@ -711,7 +694,16 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
             uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-            INCREMENT_MIN_MAX(extruder[eNr].stepsPerMM, 1, 1, 9999);
+            // No live calibration mutation while a direct/queued owner
+            // could still use the old resolution.
+            if (Printer::blockAll || PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning())
+                break;
+            auto& tool = extruder[eNr];
+            float value=tool.stepsPerMM;
+            INCREMENT_MIN_MAX(value, 1, 0.5f/DEFAULT_MANUAL_MM_E, 65535.0f/DEFAULT_MANUAL_MM_E);
+            if (!MotionNumericDomain::toolCalibration(value,tool.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
+                break;
+            tool.stepsPerMM=value;
             if (eNr == Extruder::current->id)
                 Extruder::applyCurrentSettings();
 
@@ -722,8 +714,6 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 
     case UI_ACTION_ADVANCE_L_E0:
     case UI_ACTION_ADVANCE_L_E1: {
-        if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
-            break;
 #if NUM_EXTRUDER > 1
         uint8_t eNr = (UI_ACTION_ADVANCE_L_E1 == action) ? 1 : 0;
 #else
@@ -753,7 +743,12 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-        INCREMENT_MIN_MAX(extruder[eNr].maxAcceleration, 200, 200, 10000);
+        auto& tool = extruder[eNr];
+        float value=tool.maxAcceleration;
+        INCREMENT_MIN_MAX(value, 200, 200, 10000);
+        if (!MotionNumericDomain::toolCalibration(tool.stepsPerMM,value,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
+            break;
+        tool.maxAcceleration=value;
         if (eNr == Extruder::current->id)
             Extruder::applyCurrentSettings();
 

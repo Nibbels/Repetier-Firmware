@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Direct-move driver startup must never wait on millis with I=0."""
+"""Prepared direct motion yields while waiting for nonblocking driver readiness."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -19,7 +19,7 @@ using speed_t = uint16_t;
 constexpr uint8_t FLAG_GUARDED_STOP_MASK=96, FLAG_SCAN_PATH=8;
 struct ZMotion {static void setDirection(bool){assert(false);}};
 constexpr int DIRECT_PREPARING=1,DIRECT_PREPARED=2,DIRECT_PREPARED_STOPPABLE=3,
-              DIRECT_RUNNING=4,DIRECT_RUNNING_STOPPABLE=5,FOR_DIRECT=0;
+              DIRECT_RUNNING=4,DIRECT_RUNNING_STOPPABLE=5,DIRECT_PREPARED_CANCELLED=10,FOR_DIRECT=0;
 static bool irq=false, timer1Masked=true;
 static unsigned enabled=0, directions=0, advance=0, pulses=0, ticks=0;
 namespace HAL {
@@ -27,12 +27,21 @@ namespace HAL {
     void forbidInterrupts() { irq=false; }
     uint32_t CPUDivU2(speed_t speed) { assert(speed); return 16000000UL/speed; }
 }
+struct Printer {
+    static constexpr bool blockAll=false;
+    struct Job {bool commandsBlocked() const {return false;}};
+    static Job printJob;
+    static bool isAxisHomed(uint8_t){return true;}
+    static bool zStepperEnabled(){return false;}
+};
+Printer::Job Printer::printJob;
 struct PrintLine {
     static PrintLine direct;
     int task=0, primaryAxis=0, delta[1]={88}, stepsRemaining=120;
     uint8_t flags=0;
     bool isZPositiveMove() const { return false; }
     struct { int vStart=42; } stepProfile;
+    struct { bool valid=true; } directProfile;
     float fullSpeed=60;
     static bool directMovePreparing(int phase) { return phase==DIRECT_PREPARING; }
 };
@@ -42,21 +51,22 @@ struct StepExecutor {
     static DirectionOwner directionOwner;
     static int directPrimarySteps;
     struct Error { void start(int n) { assert(n==88); } };
-    struct Clock { int peak=42; void start(int n) { assert(n==42); } };
+    struct Clock { uint32_t ticks=0; int peak=42; void start(int n) { assert(n==42); } };
     static Error stepErrors[1];
     static Clock stepClocks[1];
     static float nominalFeedrate_;
-    static uint32_t stepIntervalTicks;
+    static uint32_t stepIntervalTicks, guardedIntervalTicks;
     static uint8_t stepsPerTimerCall;
     static constexpr uint16_t minimumStepIntervalTicks=512;
-    static void enableSteppers(PrintLine& d) {
-        assert(irq && timer1Masked);
-        assert(d.task==DIRECT_RUNNING || d.task==DIRECT_RUNNING_STOPPABLE);
+    static bool enableSteppers(PrintLine& d) {
+        assert(!irq && timer1Masked);
+        assert(d.task==DIRECT_PREPARED || d.task==DIRECT_PREPARED_STOPPABLE);
         ++enabled;
-        // An independent ISR advances the timebase and can observe key release.
-        for (int i=0;i<25;++i) { assert(irq); ++ticks; }
-        if (d.task==DIRECT_RUNNING_STOPPABLE) d.stepsRemaining=32;
+        // Time advances between ISR invocations, never in the readiness call.
+        return ticks>=27;
     }
+    static void finishMove(PrintLine& d,bool queued){assert(!queued);d.task=0;}
+    static uint32_t armDirectStep(PrintLine& d){assert(irq && timer1Masked && d.directProfile.valid);return 1234;}
     static void adjustDirections(PrintLine&) { assert(!irq); ++directions; }
     static void updateAdvanceSteps(PrintLine&,int n) { assert(n==42); ++advance; }
     template<int owner> static long performMove(PrintLine*) { static_assert(owner==FOR_DIRECT,"owner"); ++pulses; return 123; }
@@ -68,31 +78,52 @@ StepExecutor::Error StepExecutor::stepErrors[1];
 StepExecutor::Clock StepExecutor::stepClocks[1];
 float StepExecutor::nominalFeedrate_=0;
 uint32_t StepExecutor::stepIntervalTicks=10000;
+uint32_t StepExecutor::guardedIntervalTicks=10000;
 uint8_t StepExecutor::stepsPerTimerCall=4;
 ''' + body + r'''
+static void settle(int task) {
+    for(ticks=0;ticks<27;++ticks) {
+        assert(StepExecutor::performDirectMove()==2000);
+        assert(!irq && timer1Masked && !directions && !advance && !pulses);
+        assert(PrintLine::direct.task==task);
+
+    }
+}
 int main() {
     for (int task : {DIRECT_PREPARED,DIRECT_PREPARED_STOPPABLE}) {
         irq=false; enabled=directions=advance=pulses=ticks=0;
         PrintLine::direct=PrintLine(); PrintLine::direct.task=task;
         StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
-        assert(StepExecutor::performDirectMove()==5000);
-        assert(!irq && timer1Masked && enabled==1 && directions==1 && advance==1 && !pulses && ticks==25);
+        settle(task);
+        assert(StepExecutor::performDirectMove()==1234);
+        assert(irq && timer1Masked && enabled==28 && directions==1 && advance==0 && !pulses && ticks==27);
         assert(StepExecutor::directPrimarySteps==88 && StepExecutor::nominalFeedrate_==60);
-        assert(PrintLine::direct.stepsRemaining==(task==DIRECT_PREPARED_STOPPABLE?32:120));
-        assert(StepExecutor::performDirectMove()==123 && enabled==1 && pulses==1);
+        assert(PrintLine::direct.stepsRemaining==120);
+        irq=false;
+        assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
     }
+    // Release before readiness: no driver activation or pulse after cancellation.
+    irq=false; enabled=directions=advance=pulses=ticks=0;
+    PrintLine::direct=PrintLine(); PrintLine::direct.task=DIRECT_PREPARED_STOPPABLE;
+    for(ticks=0;ticks<5;++ticks)assert(StepExecutor::performDirectMove()==2000);
+    PrintLine::direct.task=DIRECT_PREPARED_CANCELLED;
+    assert(StepExecutor::performDirectMove()==1000);
+    assert(PrintLine::direct.task==0 && enabled==5 && !directions && !advance && !pulses);
     for (uint8_t flags : {uint8_t(32),uint8_t(64),uint8_t(96)}) {
         irq=false; enabled=directions=advance=pulses=ticks=0;
         PrintLine::direct=PrintLine(); PrintLine::direct.task=DIRECT_PREPARED;
         PrintLine::direct.flags=flags;
         StepExecutor::stepIntervalTicks=10000;
         StepExecutor::stepsPerTimerCall=4;
-        assert(StepExecutor::performDirectMove()==(16000000UL/42)/2);
-        assert(StepExecutor::stepsPerTimerCall==1 && !pulses && ticks==25);
-        assert(StepExecutor::performDirectMove()==123 && enabled==1 && pulses==1);
+        settle(DIRECT_PREPARED);
+        assert(StepExecutor::performDirectMove()==long((16000000UL/42)/2));
+        assert(StepExecutor::stepsPerTimerCall==4 && !pulses && ticks==27);
+        assert(StepExecutor::stepIntervalTicks==10000);
+        assert(StepExecutor::guardedIntervalTicks==16000000UL/42);
+        assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
     }
     PrintLine::direct.task=DIRECT_PREPARING;
-    assert(StepExecutor::performDirectMove()==2000 && enabled==1 && pulses==1);
+    assert(StepExecutor::performDirectMove()==2000 && enabled==28 && pulses==1);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
@@ -100,4 +131,4 @@ with tempfile.TemporaryDirectory() as tmp:
     cpp.write_text(source)
     subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror',str(cpp),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-print('Task0034 direct driver enable: PASS (timebase IRQ admission and stoppable tail)')
+print('Task0032 direct driver readiness: PASS (yield, prepared release and guarded single-step startup)')

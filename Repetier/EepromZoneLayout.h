@@ -83,7 +83,7 @@ enum class Field : uint16_t {
     F_X_MAX_TRAVEL_ACCEL = 0x088F,
     F_Y_MAX_TRAVEL_ACCEL = 0x0893,
     F_Z_MAX_TRAVEL_ACCEL = 0x0897,
-    F_RF_STEP_PACKING_MIN_INTERVAL = 0x089B,
+    ReservedPacking = 0x089B, // schema 4: retired word; not an internal patch/host field
     F_RF_MOTOR_CURRENT = 0x08A3,
     F_E0_STEPS_PER_MM = 0x08C3,
     F_E0_MAX_FEEDRATE = 0x08C7,
@@ -220,7 +220,6 @@ inline uint8_t fieldWidth(uint16_t pos) {
         widthEntry(Field::F_X_MAX_TRAVEL_ACCEL,4),
         widthEntry(Field::F_Y_MAX_TRAVEL_ACCEL,4),
         widthEntry(Field::F_Z_MAX_TRAVEL_ACCEL,4),
-        widthEntry(Field::F_RF_STEP_PACKING_MIN_INTERVAL,2),
         widthEntry(Field::F_E0_STEPS_PER_MM,4),
         widthEntry(Field::F_E0_MAX_FEEDRATE,4),
         widthEntry(Field::F_E0_MAX_START_FEEDRATE,4),

@@ -1,0 +1,255 @@
+"""Path-sensitive conditional bound for the reviewed Timer1 loop cuts.
+
+Unlike the coarse SCC envelope, retain the actual entry, exit and feedback
+state. Only connected execution fragments can be added. Path tags describe
+linked work actually visited, not assumptions about unconstrained data.
+The pre-existing loop witness validation remains mandatory.
+"""
+import re
+from collections import defaultdict
+import networkx as nx
+
+
+def merge(dst, src, charge=0, tag=0):
+    for key, value in src.items():
+        key |= tag
+        value += charge
+        if value > dst.get(key, -1):
+            dst[key] = value
+
+
+class Plan:
+    def __init__(self, graph, cuts):
+        self.parts = []
+        self.exhaustions = {}
+        components = list(nx.strongly_connected_components(graph))
+        index = {x:i for i,c in enumerate(components) for x in c}
+        condensed = nx.condensation(graph, components)
+        for k in nx.topological_sort(condensed):
+            members = components[k]
+            outside = [(x,y) for x in members for y in graph.successors(x)
+                       if index[y] != k]
+            x = next(iter(members))
+            if len(members) == 1 and not graph.has_edge(x,x):
+                self.parts.append((x,None,None,None,outside))
+                continue
+            sub = graph.subgraph(members)
+            found = [(x,y,cuts[x[0],y[0]]) for x,y in sub.edges
+                     if (x[0],y[0]) in cuts]
+            assert found, "unbounded path component"
+            priority = min(w["priority"] for x,y,w in found)
+            chosen = [(x,y,w) for x,y,w in found if w["priority"] == priority]
+            assert len({(x[0],y[0],x[1]) for x,y,w in chosen}) == 1
+            edges = [(x,y) for x,y,w in chosen]
+            reduced = sub.copy()
+            reduced.remove_edges_from(edges)
+            w = chosen[0][2]
+            if "exitTest" in w:
+                # The completed-slot feedback increments the signed counter
+                # exactly once. At the assumed maximum, CP/BRGE must exit;
+                # no additional rejected or partially executed slot exists.
+                # Require the actual linked topology, not a guessed target.
+                mapping = {}
+                test_pc, exit_pc, body_pc = (int(w[k],16) for k in
+                    ("exitTest","exitTarget","fallthrough"))
+                for y in {y for x,y in edges}:
+                    tests = tuple(sub.successors(y))
+                    assert tests and all(t[0] == test_pc for t in tests)
+                    for t in tests:
+                        succ = tuple(graph.successors(t))
+                        assert {u[0] for u in succ} == {exit_pc,body_pc}
+                        assert all((u not in members) == (u[0] == exit_pc) for u in succ)
+                    mapping[y] = tests
+                self.exhaustions[w["from"]] = mapping
+            self.parts.append((members,Plan(reduced,cuts),edges,w,outside))
+
+    def run(self, seeds, charges, tags, group):
+        # Seeds are costs before executing a state; result costs include
+        # that state's instruction. No entry/exit cost is charged twice.
+        pending = defaultdict(dict)
+        for x,v in seeds.items():
+            merge(pending[x],v)
+        result = {}
+        for members,inner,edges,w,outside in self.parts:
+            if inner is None:
+                x = members
+                if x not in pending:
+                    continue
+                after = {}
+                merge(after,pending.pop(x),charges[x],tags.get(x[0],0))
+                local = {x:after}
+            else:
+                start = {x:pending.pop(x) for x in members if x in pending}
+                if not start:
+                    continue
+                local = defaultdict(dict)
+                count = group if w["role"] == "queuePulse" else w["backedgeBudget"]
+                for i in range(count+1):
+                    if i == count and i and "exitTest" in w:
+                        # All incoming seeds are actual completed-slot
+                        # feedback targets. Charge only the final CP/BRGE.
+                        # Prior iterations retain both early exit and body.
+                        mapping = self.exhaustions[w["from"]]
+                        end = defaultdict(dict)
+                        for x,v in start.items():
+                            assert x in mapping
+                            compared = {}
+                            merge(compared,v,charges[x],tags.get(x[0],0))
+                            for t in mapping[x]:
+                                merge(end[t],compared,charges[t],tags.get(t[0],0))
+                    else:
+                        end = inner.run(start,charges,tags,group)
+                    for x,v in end.items():
+                        merge(local[x],v)
+                    if i == count:
+                        break
+                    start = defaultdict(dict)
+                    for x,y in edges:
+                        if x in end:
+                            merge(start[y],end[x])
+                    if not start:
+                        break
+            result.update(local)
+            for x,y in outside:
+                if x in local:
+                    merge(pending[y],local[x])
+        assert not pending, "seed outside reachable plan"
+        return result
+
+
+def self_test():
+    # The long entry branch cannot be repeated. The long exit branch
+    # cannot continue into the cycle. A nested two-iteration loop may.
+    def node(n): return (n,())
+    g = nx.DiGraph()
+    g.add_edges_from((node(a),node(b)) for a,b in (
+        (0,1),(1,2),(2,3),(3,4),(4,3),(4,5),(5,2),(5,6),(6,7),(0,7)))
+    cuts = {(5,2):{"priority":0,"role":"queuePulse","backedgeBudget":2},
+            (4,3):{"priority":1,"role":"inner","backedgeBudget":1}}
+    charges = {node(k):v for k,v in enumerate((1,100,2,3,4,5,200,1))}
+    plan = Plan(g,cuts)
+    result = plan.run({node(0):{0:0}},charges,{1:1,6:2},2)
+    assert result[node(7)] == {0:2,3:1+100+3*(2+2*(3+4)+5)+200+1}
+    zero = plan.run({node(0):{0:0}},charges,{1:1,6:2},0)
+    assert zero[node(7)][3] == 1+100+2+2*(3+4)+5+200+1
+    # Concrete exhausted CP/BRGE contract: after the last completed
+    # slot the expensive rejected-slot path is no longer reachable.
+    h = nx.DiGraph()
+    h.add_edges_from((node(a),node(b)) for a,b in (
+        (0,1),(1,2),(2,3),(2,6),(3,4),(3,5),(4,1),(5,6)))
+    bounded = {(4,1):{"priority":0,"role":"queuePulse","backedgeBudget":2,
+        "from":"0x4","exitTest":"0x2","exitTarget":"0x6","fallthrough":"0x3"}}
+    costs = {node(k):v for k,v in enumerate((1,1,1,1,1,100,1))}
+    result = Plan(h,bounded).run({node(0):{0:0}},costs,{},2)
+    assert result[node(6)][0] == 1+4+1+1+1+100+1
+    # A two-slot normal completion still reaches the final exit.
+    result = Plan(h,bounded).run({node(0):{0:0}},costs,{5:1},2)
+    assert result[node(6)][0] == 1+2*4+2+1
+
+
+def landmarks(graph, ins, labels, name, dump):
+    reached = {x[0] for x in graph}
+    tags = {}
+    sites = {}
+    def add(key, addresses):
+        addresses = set(addresses)
+        assert addresses and addresses <= reached,(key,addresses-reached)
+        sites[key] = sorted(addresses)
+    def entries(prefix):
+        return [pc for label,pc in labels.items() if label.startswith(prefix)
+                and pc in reached]
+    add("queueExecutor",entries("long StepExecutor::performMove<(unsigned char)1>"))
+    add("directExecutor",entries("long StepExecutor::performMove<(unsigned char)0>"))
+    add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
+    add("queueEnergyPlan",entries("StepExecutor::armQueuedEnergy("))
+    add("queueEnergyStart",entries("StepExecutor::startQueuedEnergy("))
+    add("directionUpdate",entries("StepExecutor::adjustDirections("))
+    add("motorWake",entries("StepExecutor::enableSteppers("))
+    add("correctionService",entries("StepExecutor::stepSlowedZCompensation("))
+    add("correctionDeadline",entries("StepExecutor::correctionDeadline("))
+    add("advanceLead",entries("ExtrusionOutput::setLeadSteps("))
+
+    # Instruction addresses are taken from the archived source annotations
+    # but must also match the actual reached linked function/call. The
+    # classification is descriptive: no data branch is pruned using it.
+    def annotated(pattern):
+        return [int(m[1],16) for m in re.finditer(
+            pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
+    # Only guarded direct moves retain the old elapsed-time ramp.
+    # Require its actual reached direct context and a real linked gain call.
+    ramp=entries("StepExecutor::nextStepSpeed(")
+    assert len(ramp)==1,ramp
+    add("rampClock",ramp)
+    callers={name(x[1][-1]) for x in graph if x[0]==ramp[0] and x[1]}
+    assert callers and all("performMove<(unsigned char)0>" in caller for caller in callers),callers
+    gain=entries("RampArithmetic::gain(")
+    assert len(gain)==1,gain
+    add("rampGain",gain)
+    gaincalls={pc for pc in reached if name(pc).startswith("StepExecutor::nextStepSpeed(")
+               and ins[pc][1] in ("call","rcall") and "RampArithmetic::gain(" in ins[pc][2]}
+    assert len(gaincalls)==1,gaincalls
+    # The two tags describe the actual post-gain phase-specific loads.
+    # Keep entry/exit connectivity and every data branch; do not treat
+    # these tags as proof that any combination is semantically feasible.
+    # LTO may specialize the sole guarded direct caller to its static
+    # PrintLine/StepClock objects. In that case require the exact absolute
+    # symbol and consecutive byte operands, not an arbitrary LDS/STS.
+    def absolute(pc, op, symbol, offset):
+        if pc not in ins or ins[pc][1]!=op:return False
+        arg=ins[pc][2]
+        suffix="" if not offset else "+0x%x"%offset
+        m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
+        return bool(m and int(m[2],16)==0x800000+int(m[1],16))
+    for key,pattern,offset,absolute_offset in (
+        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
+        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
+        found={pc for pc in annotated(pattern) if pc in reached and
+               name(pc).startswith("StepExecutor::nextStepSpeed(") and
+               ((ins[pc][1]=="ldd" and
+                 re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip()))
+                or (absolute(pc,"lds","PrintLine::direct",absolute_offset)
+                    and absolute(pc+4,"lds","PrintLine::direct",absolute_offset+1)))}
+        assert len(found)==1,(key,found)
+        add(key,found)
+    first_brake={pc for pc in annotated(r"clock\.ticks = 0;") if pc in reached and
+                 name(pc).startswith("StepExecutor::nextStepSpeed(") and
+                 ((ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1")
+                  or all(absolute(pc+4*i,"sts","StepExecutor::stepClocks",i) for i in range(4)))}
+    assert len(first_brake)==1,first_brake
+    add("brakingStart",first_brake)
+
+    for i,(key,pcs) in enumerate(sites.items()):
+        for pc in pcs:
+            tags[pc] = tags.get(pc,0) | (1 << i)
+    return tags,sites
+
+
+def analyze(graph, ins, labels, name, dump, cuts, cost, coarse):
+    self_test()
+    roots = [x for x in graph if graph.in_degree(x)==0]
+    assert len(roots)==1 and roots[0][0]==labels["__vector_17"]
+    root = roots[0]
+    terminals = [x for x in graph if graph.out_degree(x)==0]
+    assert terminals and all(ins[x[0]][1]=="reti" for x in terminals)
+    tags,sites = landmarks(graph,ins,labels,name,dump)
+    charges = {x:cost(ins[x[0]][1]) for x in graph}
+    plan = Plan(graph,cuts)
+    out = {}
+    for group in sorted(map(int,coarse)):
+        result = plan.run({root:{0:0}},charges,tags,group)
+        ends = {}
+        for x in terminals:
+            if x in result:
+                merge(ends,result[x])
+        assert ends and max(ends.values()) <= coarse[str(group)]
+        classes = []
+        for mask,cycles in sorted(ends.items()):
+            events = [key for i,key in enumerate(sites) if mask & (1<<i)]
+            classes.append({"visitedLinkedWork":events,"bodyUpperCycles":cycles})
+        out[str(group)]={"bodyUpperCycles":max(ends.values()),"classes":classes}
+    return {"closedConditionalPaths":True,
+            "landmarks":{k:[hex(pc) for pc in pcs] for k,pcs in sites.items()},
+            "byAssumedMaxGroup":out,"releaseProof":False,
+            "premises":["reviewed feedback budgets and valid object state",
+                        "unconstrained ordinary data branches retained; linked-work tags not proof of semantic feasibility",
+                        "own CPU only; no nested IRQ, arrival or foreground capacity certificate"]}

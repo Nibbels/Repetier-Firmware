@@ -19,29 +19,31 @@
 #define GCODE_INPUT_H
 
 #include "gcode.h"
+struct ResendEnvelope;
 
 class GCodeInput {
 public:
     static constexpr uint32_t keepAliveIntervalMs = 2000;
 
     static void readFromSerial();
+    static bool transportFailed();
+    static bool dispatchDeferred();
+    static void serviceTransportTx();
     static GCode* peekCurrentCommand();
     static void popCurrentCommand();
     static void keepAlive(FirmwareState state);
-    static void executeSoftFilament(bool unload);
-    static void executeHardFilament(bool unload);
     static bool executeOutputProgram();
     static bool flashScriptActive();
 
 private:
-    static void runSoftFilament(bool unload);
-    static void runHardFilament(bool unload);
     static bool runOutputProgram();
     static bool parseAscii(GCode& command, char* line);
     static bool parseBinary(GCode& command, uint8_t* buffer, int8_t length);
     static uint8_t computeBinarySize(char* frame);
-    static void requestResend();
-    static void checkAndPushCommand(GCode& command);
+    static void requestResend(bool replayable=false);
+    static void readFrame();
+    static void processFrame(GCode& command);
+    static void checkAndPushCommand(GCode& command,const ResendEnvelope& evidence);
     static void reportCorruptCommand(GCode& command);
 };
 

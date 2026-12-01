@@ -221,6 +221,7 @@ bool setPairedMicrostepMode(uint8_t firstAxis, uint8_t mode) {
 } // namespace Drv8711
 
 void drv8711Init() {
+    motorWake.reset(); // boot before motion timer setup
     WRITE(DRV_RESET1, LOW);
     SET_OUTPUT(DRV_RESET1);
     configureSerialOutputs();

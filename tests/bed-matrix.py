@@ -32,6 +32,7 @@ def main():
         executable = build / "bed-matrix"
         subprocess.run([
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
             "-I", str(firmware), "-I", str(build), str(tests / "bed-matrix.cpp"), "-o", str(executable),
         ], check=True)
         subprocess.run([str(executable)], check=True, timeout=10)

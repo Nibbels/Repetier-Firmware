@@ -1,97 +1,23 @@
-"""Execute the actual Timer1 remainder asm with a small instruction-level model.
-
-The model covers only the listed instructions, not AVR peripherals or IRQ
-latency. Fail on unknown instructions. Compare all final 16-bit remainders,
-different interrupted registers, and seeded 24-bit chunk cases.
-"""
-import ast
-import random
-import re
 from pathlib import Path
+import subprocess
+import tempfile
+root=Path(__file__).resolve().parents[1]
+src=(root/'Repetier/HAL.cpp').read_text()
+vector=src.split('ISR(TIMER1_COMPA_vect) {',1)[1].split('} // ISR(TIMER1_COMPA_vect)',1)[0]
+body=vector.split('if (remaining) {',1)[1].split('} else {',1)[0]
+assert 'StepExecutor::serviceCorrectionBetweenSlots();' in body
+assert 'delay = remaining - 1U;' in body
+assert vector.count('setMotionTimer(delay, remaining != 0);') == 1
+assert vector.index('setMotionTimer(delay, remaining != 0);') < vector.rindex('sbi(TIMSK1, OCIE1A);')
+assert 'performQueueMove(' not in body and 'performDirectMove(' not in body
+assert 'Printer::extrusionOutput.onIdleTick();' not in body
+assert 'CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A))' in src
+with tempfile.TemporaryDirectory() as d:
+    p=Path(d)/'wait.cpp'; exe=Path(d)/'wait'
+    p.write_text('#include "CompareDeadline.h"\n#include <cassert>\n#include <cstdint>\n#include <iostream>\n\nstatic uint32_t random32(uint32_t& x) {\n    x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x;\n}\n\nint main() {\n    // Exact arithmetic at long-chunk boundary, full timer range, and\n    // nominal/split equality. Use independent absolute elapsed oracle.\n    for (uint32_t t : {0UL, 1UL, 2999UL, 3000UL, 6002UL, 32768UL,\n                       65279UL, 65280UL, 65535UL, 65536UL, 0xffffffUL}) {\n        uint32_t remaining=t+1;\n        uint64_t elapsed=0;\n        while(remaining) {\n            uint16_t top=CompareDeadline::firstTop(remaining-1,0);\n            remaining=CompareDeadline::remaining(remaining-1,top,false);\n            elapsed+=uint32_t(top)+1;\n            assert(elapsed+remaining==uint64_t(t)+1);\n        }\n        assert(elapsed==uint64_t(t)+1);\n    }\n    uint64_t exhaustive=0;\n    for (uint32_t t=0;t<=65535UL;++t) {\n        for (uint32_t correction : {0UL, 1UL, 3000UL}) {\n            uint32_t left=t+1UL;\n            uint64_t elapsed=0;\n            while(left) {\n                uint16_t top=CompareDeadline::firstTop(left-1,correction);\n                // A correction opportunity below the service floor must\n                // be clamped just as the real setTimer path does.\n                if (top<128) top=128;\n                uint32_t next=CompareDeadline::remaining(left-1,top,false);\n                assert(next==0 || uint32_t(top)+1+next==left);\n                assert(CompareDeadline::remaining(left-1,top,true)==left);\n                elapsed+=uint32_t(top)+1;\n                left=next;\n            }\n            assert(elapsed>=uint64_t(t)+1);\n            ++exhaustive;\n        }\n    }\n    assert(exhaustive==196608);\n    uint64_t vectors=0, nominal=0, service=0, ambiguous=0, late=0;\n    for (uint32_t seed=1;seed<=32;++seed) {\n        uint32_t rng=seed*0x9e3779b9UL;\n        for (unsigned i=0;i<10000;++i) {\n            const uint32_t original=1+random32(rng)%200000;\n            uint32_t remaining=original;\n            uint64_t elapsed=0;\n            unsigned calls=0;\n            while (remaining) {\n                assert(++calls<2000);\n                const uint32_t correction=(random32(rng)&1) ? 1+random32(rng)%51017 : 0;\n                uint16_t top=CompareDeadline::firstTop(remaining-1,correction);\n                const uint16_t clamp=uint16_t(101+random32(rng)%2500);\n                if(top<clamp) { top=clamp; ++late; }\n                const bool pending=(random32(rng)&31)==0;\n                const uint32_t next=CompareDeadline::remaining(remaining-1,top,pending);\n                if(pending) {\n                    assert(next==remaining);\n                    // Sticky compare may be serviced immediately. Credit\n                    // no time in scheduler; oracle may have progressed.\n                    elapsed+=random32(rng)%uint32_t(top+1UL);\n                    ++ambiguous;\n                } else {\n                    elapsed+=uint32_t(top)+1UL;\n                    if (next) assert(elapsed+next>=original);\n                }\n                ++vectors;\n                if(next) ++service;\n                else { ++nominal; assert(elapsed>=original); }\n                remaining=next;\n            }\n        }\n    }\n    assert(nominal==320000 && service && ambiguous && late);\n    std::cout << "Compare deadline " << nominal << " nominal events, " << vectors\n              << " vectors, " << service << " service-only, " << ambiguous\n              << " ambiguous, " << late << " clamped; no premature nominal event\\n";\n}\n')
+    subprocess.run(['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-I',str(root/'Repetier'),str(p),'-o',str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
 
-source = (Path(__file__).resolve().parents[1] / "Repetier" / "HAL.cpp").read_text()
-block = source.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split("if (doExit)", 1)[0]
-assembly = "".join(ast.literal_eval(s) for s in re.findall(r'(?m)^\s*("(?:\\.|[^"\\])*")', block))
-instructions = []
-labels = {}
-for line in assembly.splitlines():
-    line = line.strip()
-    if not line:
-        continue
-    if ":" in line:
-        label, line = line.split(":", 1)
-        labels[label] = len(instructions)
-        line = line.strip()
-    if line:
-        op, _, args = line.partition(" ")
-        instructions.append((op, [a.strip() for a in args.split(",")]))
-
-def execute(wait, r22, r23, ex):
-    regs = {"r1": 0, "r22": r22, "r23": r23, "%[ex]": ex}
-    mem = {"stepperWait": wait & 255, "stepperWait+1": (wait >> 8) & 255,
-           "stepperWait+2": wait >> 16, "%[ocr]": 0x00, "%[ocr]+1": 0x80}
-    z = False
-    carry = 0
-    pc = 0
-    while pc < len(instructions):
-        op, args = instructions[pc]
-        pc += 1
-        if op == "lds":
-            regs[args[0]] = mem[args[1]]
-        elif op == "sts":
-            mem[args[0]] = regs[args[1]]
-        elif op == "ldi":
-            regs[args[0]] = int(args[1], 0)
-        elif op == "tst":
-            z = regs[args[0]] == 0
-        elif op == "mov":
-            regs[args[0]] = regs[args[1]]
-        elif op == "or":
-            regs[args[0]] |= regs[args[1]]
-            z = regs[args[0]] == 0
-        elif op in ("subi", "sbci"):
-            value = regs[args[0]] - int(args[1], 0) - (carry if op == "sbci" else 0)
-            carry = int(value < 0)
-            regs[args[0]] = value & 255
-            z = regs[args[0]] == 0 and (z if op == "sbci" else True)
-        elif op in ("brne", "breq", "rjmp"):
-            if op == "rjmp" or (op == "brne" and not z) or (op == "breq" and z):
-                pc = labels[args[0]]
-        else:
-            raise AssertionError("Unexpected instruction: " + op)
-    remaining = mem["stepperWait"] | mem["stepperWait+1"] << 8 | mem["stepperWait+2"] << 16
-    compare = mem["%[ocr]"] | mem["%[ocr]+1"] << 8
-    return bool(regs["%[ex]"]), remaining, compare
-
-def reference(wait):
-    if wait == 0:
-        return False, 0, 32768
-    if wait < 65536:
-        return True, 0, wait
-    return True, wait - 32768, 32768
-
-rng = random.Random(0x0027)
-count = 0
-for wait in range(65536):
-    for initial in (0, 255, rng.randrange(256)):
-        result = execute(wait, initial, rng.randrange(256), rng.randrange(256))
-        assert result == reference(wait), (hex(wait), initial, result, reference(wait))
-        count += 1
-for wait in [65536, 65537, 0x17fff, 0x18000, 0xffffff] + [rng.randrange(65536, 1 << 24) for _ in range(10000)]:
-    assert execute(wait, 255, 255, 255) == reference(wait), hex(wait)
-    count += 1
-
-# Reachable chain generated by setTimer's split at 65280 ticks:
-# all subsequent chunks leave >=32512 ticks, never a short final compare.
-for delay in (65279, 65280, 65535, 65536, 0x11abc, 0x18000, 1600000, 0x3fffff, 0xffffff):
-    if delay < 65280:
-        continue
-    wait = delay - 32768
-    total = 32768
-    while wait:
-        assert wait >= 32512
-        exited, wait, compare = execute(wait, 0x55, 0xaa, 0xfe)
-        assert exited
-        total += compare
-    assert total == delay, (delay, total)
-print(f"Timer1 remainder: {count} instruction-model cases and split chains passed")
+# Exercise the actual long-wait owner and foreground dispatch on the same host gate.
+import sys
+subprocess.run([sys.executable,str(root/'tests/task0032-long-wait.py')],check=True,timeout=60)

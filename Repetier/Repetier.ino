@@ -37,13 +37,5 @@ Implemented Codes
  Special mod version RF1000/RF2000/RF2000v2 gcodes: http://www.rf1000.de/wiki/index.php/Gcodes
 */
 
-#include "Repetier.h"
-
-void setup() {
-    Printer::setup();
-    initRF();
-} // setup
-
-void loop() {
-    Commands::commandLoop();
-} // loop
+// The Arduino sketch is only a build/upload entry. FirmwareMain.cpp owns
+// the same application entry point used by the native AVR build.

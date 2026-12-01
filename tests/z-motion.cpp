@@ -62,19 +62,25 @@ void delayMilliseconds(int milliseconds);
 void delayMicroseconds(int microseconds);
 }
 
+#include "MotorWake.h"
+MotorWake motorWake;
 #include "ZMotion.h"
 #include "CalibrationScan.h"
 
 namespace Printer {
 ZMotion zMotion(100.0f);
+// This fixture has no E motion; the common E-owner replay covers debt.
+struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;
 bool blockAll = false, doHeatBedZCompensation = true;
 struct { bool commandsBlocked() const { return false; } } printJob;
+bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
 void disableCMPnow(bool wait);
 }
 
 struct StepExecutor {
     static constexpr uint8_t stepsPerTimerCall = 1;
+    static bool ensureMotorsReady(uint8_t mask) { assert(motorWake.readyFor(mask)); return true; }
     static void stepSlowedZCompensation();
     static bool needCmpWait();
 };
@@ -119,6 +125,9 @@ void settleCorrection() {
 }
 
 void reset(int32_t position, bool homed = true) {
+    motorWake.reset();
+    motorWake.afterAsserted(4,0);
+    motorWake.service(27);
     zMotion.configureTravel(100.0f, 10.0f);
     zMotion.setMotorReference(position);
     zMotion.setNominalSteps(position);
@@ -134,13 +143,12 @@ void reset(int32_t position, bool homed = true) {
     Printer::doHeatBedZCompensation = true;
     scanSession.reset();
     scanSession.armRetries(2);
-    ZMotion::setDirection(true);
+    positive = true; // test pin state, not a second production owner
 }
 
 bool step(Path path, int8_t direction) {
     InterruptProtectedBlock lock;
-    ZMotion::setDirection(direction > 0);
-    const bool continuing = zMotion.stepPath(path);
+    const bool continuing = zMotion.stepPath(path, direction);
     assert(!interruptsEnabled);
     ZMotion::finishPulse();
     assert(zMotion.motorSteps() == motorPosition);
@@ -319,15 +327,32 @@ void correctionWaits() {
     assert(motorPosition == 500 && waitedMs == 0);
 
     reset(500);
+    positive = false; // actual DIR points opposite to the pending correction
     zMotion.requestCorrection(25);
+    assert(!StepExecutor::needCmpWait() && Printer::needsCMPwait());
+    positive = true;
     assert(!StepExecutor::needCmpWait() && Printer::needsCMPwait());
     zMotion.requestCorrection(26);
     assert(StepExecutor::needCmpWait());
     settleCorrection();
     assert(motorPosition == 526 && !StepExecutor::needCmpWait());
+    Printer::disableCMPnow();
+    assert(StepExecutor::needCmpWait() && Printer::needsCMPwait());
     Printer::disableCMPnow(true);
     assert(waitedMs > 0 && !Printer::doHeatBedZCompensation);
     assert(motorPosition == 500);
+
+    // A residual offset with no reference and no ready motor may not
+    // block forever. It remains in the physical ledger until ref reset.
+    reset(500);
+    zMotion.requestCorrection(10);
+    settleCorrection();
+    assert(motorPosition == 510);
+    zMotion.setHomed(false);
+    motorWake.reset();
+    Printer::disableCMPnow(true);
+    assert(waitedMs == 0 && motorPosition == 510);
+    assert(!StepExecutor::needCmpWait() && !Printer::needsCMPwait());
 
     reset(999);
     zMotion.requestCorrection(-5);
@@ -344,7 +369,7 @@ void correctionWaits() {
 void scanTravel() {
     reset(-25);
     zMotion.requestCorrection(-4);
-    ZMotion::setDirection(false);
+    positive = false;
     tickDuringScan = true;
     moveZ(4);
     assert(!scanSession.aborting() && !zMotion.scanInProgress());

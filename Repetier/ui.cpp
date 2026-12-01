@@ -120,83 +120,83 @@ const uint8_t character_temperature[8] PROGMEM = { 4, 10, 10, 10, 14, 31, 31, 14
 // .*.*. 10
 // *...* 17
 // *...* 17
-const byte character_ready[8] PROGMEM = { 17, 10, 4, 17, 4, 10, 17, 17 };
+const uint8_t character_ready[8] PROGMEM = { 17, 10, 4, 17, 4, 10, 17, 17 };
 
-const byte c1[8] PROGMEM = {
-    B00000,
-    B00000,
-    B00000,
-    B00000,
-    B00001,
-    B00010,
-    B00011,
-    B00011
+const uint8_t c1[8] PROGMEM = {
+    0b00000,
+    0b00000,
+    0b00000,
+    0b00000,
+    0b00001,
+    0b00010,
+    0b00011,
+    0b00011
 };
 
-const byte c2[8] PROGMEM = {
-    B00000,
-    B00000,
-    B00101,
-    B01011,
-    B01111,
-    B10111,
-    B11111,
-    B11110
+const uint8_t c2[8] PROGMEM = {
+    0b00000,
+    0b00000,
+    0b00101,
+    0b01011,
+    0b01111,
+    0b10111,
+    0b11111,
+    0b11110
 };
 
-const byte c3[8] PROGMEM = {
-    B00000,
-    B01001,
-    B10110,
-    B01111,
-    B11111,
-    B11111,
-    B00111,
-    B00011
+const uint8_t c3[8] PROGMEM = {
+    0b00000,
+    0b01001,
+    0b10110,
+    0b01111,
+    0b11111,
+    0b11111,
+    0b00111,
+    0b00011
 };
 
-const byte c4[8] PROGMEM = {
-    B01111,
-    B01011,
-    B01111,
-    B01111,
-    B10111,
-    B10111,
-    B01111,
-    B10111
+const uint8_t c4[8] PROGMEM = {
+    0b01111,
+    0b01011,
+    0b01111,
+    0b01111,
+    0b10111,
+    0b10111,
+    0b01111,
+    0b10111
 };
 
-const byte c7[8] PROGMEM = {
-    B01111,
-    B10111,
-    B01011,
-    B00111,
-    B00001,
-    B00011,
-    B00000,
-    B00000
+const uint8_t c7[8] PROGMEM = {
+    0b01111,
+    0b10111,
+    0b01011,
+    0b00111,
+    0b00001,
+    0b00011,
+    0b00000,
+    0b00000
 };
 
-const byte c8[8] PROGMEM = {
-    B00000,
-    B11000,
-    B11000,
-    B11100,
-    B11110,
-    B11111,
-    B11111,
-    B00111
+const uint8_t c8[8] PROGMEM = {
+    0b00000,
+    0b11000,
+    0b11000,
+    0b11100,
+    0b11110,
+    0b11111,
+    0b11111,
+    0b00111
 };
 
-const byte c9[8] PROGMEM = {
-    B00000,
-    B00000,
-    B00001,
-    B00011,
-    B10111,
-    B11111,
-    B11111,
-    B11110
+const uint8_t c9[8] PROGMEM = {
+    0b00000,
+    0b00000,
+    0b00001,
+    0b00011,
+    0b10111,
+    0b11111,
+    0b11111,
+    0b11110
 };
 
 
@@ -676,6 +676,21 @@ __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
         lcdCommand(LCD_CLEAR);
         HAL::delayMilliseconds(2);
         loadNormalCharacters();
+    }
+    if(Printer::printJob.nonThermalEmergency()) {
+        // Fixed four-row page. No synthetic thermal record, no menu actions.
+        for(uint8_t row=0;row<UI_ROWS;++row) {
+            char line[UI_COLS+1];
+            ThermalEmergency::PanelLine<UI_COLS> out(line);
+            switch(row) {
+            case 0: out.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION"):PSTR("MOTION FAULT"));break;
+            case 1: out.text(PSTR("PRINT STOPPED"));break;
+            case 2: out.text(PSTR("CHECK SERIAL"));break;
+            case 3: out.text(PSTR("RESTART PRINTER"));break;
+            }
+            printRow(row,line,nullptr,UI_COLS);
+        }
+        return;
     }
     const auto& ledger=ThermalEmergency::faultLedger();
     const auto& fault=ThermalEmergency::primaryFault(ledger);

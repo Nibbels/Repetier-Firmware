@@ -478,20 +478,14 @@ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
             auditMenus(reinterpret_cast<UIMenu*>(e->action),seen);
         }
     }
-    const bool filament = menu==&ui_menu_extruder_mount || menu==&ui_menu_extruder_unmount;
-    assert(unconditional != filament);
+    assert(unconditional);
     for(unsigned bits=0;bits<16;++bits) {
         Printer::activeModes=(bits&1?MENU_MODE_PRINTING:0)|(bits&2?MENU_MODE_PAUSED:0)|
             (bits&4?MENU_MODE_FAN_RUNNING:0)|(bits&8?MENU_MODE_FAN_MODE_PDM:0);
         unsigned visible=0;
         for(int i=0;i<menu->numEntries;++i) visible+=menu->entries[i]->showEntry();
-        const bool empty=filament && (bits&3);
-        assert((visible==0)==empty);
+        assert(visible>0);
     }
-}
-int indexOf(UIMenu* menu,UIMenuEntry* entry) {
-    for(int i=0;i<menu->numEntries;++i) if(menu->entries[i]==entry) return i;
-    assert(false); return -1;
 }
 void cursorAt(unsigned row) {
     assert(row<UI_ROWS);
@@ -503,7 +497,7 @@ void cursorAt(unsigned row) {
 void visibility() {
     std::set<UIMenu*> seen;
     auditMenus(&ui_menu_main,seen);
-    assert(seen.count(&ui_menu_extruder_mount) && seen.count(&ui_menu_extruder_unmount));
+    assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
     Printer::activeModes=0;
     uid.executed=uid.finished=0;
@@ -523,32 +517,35 @@ void visibility() {
     Printer::activeModes=0;
     uid.refreshPage(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
     uid.okAction(); assert(uid.menu[2]==&ui_menu_positions);
-    // Entire real filament submenu disappears. Exercise refresh, OK and both
-    // navigation directions before refresh, for load/unload and each busy bit.
-    for(auto parentEntry : {&ui_submenu_extruder_mount,&ui_submenu_extruder_unmount}) {
-        auto child=reinterpret_cast<UIMenu*>(parentEntry->action);
-        for(uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED,MENU_MODE_PRINTING|MENU_MODE_PAUSED}) {
-            for(int event=0;event<4;++event) {
-                Printer::activeModes=0; uid.executed=uid.finished=0;
-                const int parent=indexOf(&ui_menu_extruder,parentEntry);
-                show(&ui_menu_extruder,parent);
-                assert(uid.menuTop[1]==parent-3); cursorAt(3);
-                uid.okAction();
-                assert(uid.menuLevel==2 && uid.menu[2]==child);
-                uid.nextPreviousAction(1); uid.refreshPage(); cursorAt(1);
-                assert(uid.menuPos[2]==1 && uid.menuTop[2]==0);
-                Printer::activeModes=mode;
-                if(event==0) uid.refreshPage();
-                if(event==1) uid.okAction();
-                if(event==2) uid.nextPreviousAction(1);
-                if(event==3) uid.nextPreviousAction(-1);
-                assert(uid.menuLevel==1 && uid.menu[1]==&ui_menu_extruder);
-                assert(uid.menuPos[1]==indexOf(&ui_menu_extruder,&ui_menu_quick_cooldown));
-                assert(uid.menuTop[1]==parent-3 && uid.menuPos[2]==0 && uid.menuTop[2]==0);
-                assert(!uid.executed && !uid.finished && !uid.activeAction);
-                uid.refreshPage(); cursorAt(uid.menuPos[1]-uid.menuTop[1]);
-                uid.okAction(); assert(uid.executed==UI_ACTION_COOLDOWN);
-            }
+    // Generic renderer regression: no retained production menu becomes
+    // empty now. A test-only parent/child still exercises the same filter
+    // transition, including navigation before the next refresh.
+    static const uint8_t busy=MENU_MODE_PRINTING|MENU_MODE_PAUSED;
+    static UIMenuEntry itemA={"Fixture A",ui_menu_quick_cooldown.menuType,UI_ACTION_COOLDOWN,0,busy};
+    static UIMenuEntry itemB={"Fixture B",ui_menu_quick_cooldown.menuType,UI_ACTION_COOLDOWN,0,busy};
+    static const UIMenuEntry* const childEntries[]={&itemA,&itemB};
+    static UIMenu child={UI_MENU_TYPE_SUBMENU,0,2,childEntries};
+    static UIMenuEntry parentEntry={"Fixture menu",2,reinterpret_cast<uintptr_t>(&child),0,busy};
+    static const UIMenuEntry* const parentEntries[]={&ui_menu_quick_cooldown,&parentEntry};
+    static UIMenu parent={UI_MENU_TYPE_SUBMENU,0,2,parentEntries};
+    for(uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED,MENU_MODE_PRINTING|MENU_MODE_PAUSED}) {
+        for(int event=0;event<4;++event) {
+            Printer::activeModes=0; uid.executed=uid.finished=0;
+            show(&parent,1); cursorAt(1);
+            uid.okAction();
+            assert(uid.menuLevel==2 && uid.menu[2]==&child);
+            uid.nextPreviousAction(1); uid.refreshPage(); cursorAt(1);
+            assert(uid.menuPos[2]==1 && uid.menuTop[2]==0);
+            Printer::activeModes=mode;
+            if(event==0) uid.refreshPage();
+            if(event==1) uid.okAction();
+            if(event==2) uid.nextPreviousAction(1);
+            if(event==3) uid.nextPreviousAction(-1);
+            assert(uid.menuLevel==1 && uid.menu[1]==&parent);
+            assert(uid.menuPos[1]==0 && uid.menuTop[1]==0 && uid.menuPos[2]==0 && uid.menuTop[2]==0);
+            assert(!uid.executed && !uid.finished && !uid.activeAction);
+            uid.refreshPage(); cursorAt(0);
+            uid.okAction(); assert(uid.executed==UI_ACTION_COOLDOWN);
         }
     }
     // Filtered edit: PWM frequency is hidden when PDM is selected.

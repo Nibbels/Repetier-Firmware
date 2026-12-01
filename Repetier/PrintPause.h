@@ -42,6 +42,7 @@ public:
             extruderReturnSteps_ += steps;
     }
 
+    int32_t parkSteps(uint8_t axis) const { return parkSteps_[axis]; }
     void setParkSteps(uint8_t axis, int32_t steps) { parkSteps_[axis] = steps; }
     void scaleParkSteps(uint8_t axis, float ratio) { parkSteps_[axis] *= ratio; }
     void restoreDefaultParking();

@@ -338,20 +338,6 @@ Only values which are a factor of 10ms or 0==OFF will work precisely */
 // ##   configuration of the speed vs. cpu usage
 // ##########################################################################################
 
-/**
-\brief The firmware can only handle a limited interrupt frequency cleanly.
-If you need higher speeds
-a faster solution is needed, and this is to double/tripple/quadruple the steps in one interrupt call.
-This is like reducing your 1/16th microstepping to 1/8 or 1/4. It is much cheaper then 1 or 3
-additional stepper interrupts with all it's overhead. As a result you can gain higher Output-Step-Frequencies.
-
-STEP_PACKING_MIN_INTERVAL can be changed in Menu-> Configuration->Stepper->DblFq:
-*/
-#define STEP_PACKING_MIN_INTERVAL 3300 // (F_CPU / safe Steprate)
-
-#define MIN_STEP_PACKING_MIN_INTERVAL 3300
-#define MAX_STEP_PACKING_MIN_INTERVAL 5000
-
 /** \brief Low filled cache size.
 If the cache contains less then MOVE_CACHE_LOW segments, the time per segment is limited to LOW_TICKS_PER_MOVE clock cycles.
 If a move would be shorter, the feedrate will be reduced. This should prevent buffer underflows. Set this to 0 if you

@@ -79,6 +79,7 @@ assert n==2
 with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
     (work/"Repetier").symlink_to(ROOT/"Repetier",target_is_directory=True)
+    (work/"research").symlink_to(ROOT/"research",target_is_directory=True)
     (work/"tests").mkdir()
     (work/"tests/pause-sense-offset.cpp").write_text(cpp)
     script=work/"tests/pause-sense-offset.py"

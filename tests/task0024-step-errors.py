@@ -22,13 +22,27 @@ assert "template<uint8_t forQueue>\nlong StepExecutor::performMove(PrintLine* mo
 assert executor.count("performMove<FOR_QUEUE>(move)") == 1
 assert executor.count("performMove<FOR_DIRECT>(&direct)") == 1
 assert executor.count("errors.advance(") == 4
-assert executor.count("errors.account(") == 8
-# The actual activation sites must occur before the first-step half interval,
-# not on the direction-owner switch/resume path.
-for source, target in (("FOR_QUEUE", "queued"), ("FOR_DIRECT", "direct")):
-    init = executor.index(f"stepErrors[{source}].start({target}PrimarySteps);")
-    assert init < executor.index("return (stepIntervalTicks >> 1);", init)
-    assert init < executor.index("if (directionOwner !=", init)
+assert executor.count("errors.advanceQueued(") == 4
+assert executor.count("errors.account(") == 4
+assert "errors.account(X_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(E_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(Y_AXIS, queuedPrimarySteps)" not in executor
+assert "errors.account(Z_AXIS, queuedPrimarySteps)" not in executor
+# Initialize exactly once before first arming. Re-arming a suspended
+# queue must not reset its completed Bresenham prefix.
+init = executor.index("void StepExecutor::initializeQueuedPath(")
+assert "stepErrors[FOR_QUEUE].start(queuedPrimarySteps);" in executor[init:executor.index("uint32_t StepExecutor::finishQueuedSegment", init)]
+first = executor.index("initializeQueuedPath(*move);")
+resume = executor.index("if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued)", first)
+assert first < executor.index("return startQueuedEnergy(*move);", first) < resume
+assert "stepErrors" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
+assert "initializeQueuedPath" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
+assert executor.count("initializeQueuedPath(*next);") == 1
+arm = executor[executor.index("uint32_t StepExecutor::startQueuedEnergy("):executor.index("// Share the actual elapsed-time")]
+assert "stepErrors" not in arm
+init = executor.index("stepErrors[FOR_DIRECT].start(directPrimarySteps);")
+assert init < executor.index("return (guardedIntervalTicks >> 1);", init)
+assert init < executor.index("if (directionOwner !=", init)
 
 program = r'''
 #include <cassert>
@@ -62,7 +76,7 @@ struct Path {
         for (unsigned a = 0; a < 4; ++a) {
             if (!active[a]) continue;
             bool expected = (reference.value[a] -= delta[a]) < 0;
-            bool emitted = actual.advance(a, delta[a]);
+            bool emitted = direct ? actual.advance(a, delta[a]) : actual.advanceQueued(a, delta[a], primary);
             assert(emitted == expected);
             if (emitted) {
                 // E always accounts the logical step even if output is inhibited.
@@ -70,7 +84,7 @@ struct Path {
                 if (direct && a != 3 && a == stoppedAxis) active[a] = false;
                 else {
                     reference.value[a] += primary;
-                    actual.account(a, primary);
+                    if (direct) actual.account(a, primary);
                 }
             }
             assert(actual.value[a] == reference.value[a]);

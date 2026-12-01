@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Conditional E timing admission; no selected production rate.
+
+A no-Advance burst must settle before the next nominal E publication,
+not before every XYZ slot. Test actual primary-slot spacing, exact
+Bresenham E positions, segment joins, and the previous direction.
+For Advance, expose a composable all-window arrival/service contract.
+No guessed mechanical tolerance, rate, or competing-work budget.
+"""
+import argparse
+from fractions import Fraction
+import json
+from pathlib import Path
+import random
+
+CLOCK=16000000
+PRESCALE=64
+CHUNK=254
+ALIGNMENT_TICKS=41
+
+def ceildiv(n,d):
+    assert d>0
+    return -(-n//d)
+
+def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
+                         initial_direction_wait_possible=False):
+    """Publication -> last physical pulse, conservative full-cycle charge.
+
+    Premises: settled previous signed debt, stable nonzero calibration,
+    same-sign burst, continuously eligible until delivered, no other
+    publications that change its sign or reset/inhibit the owner. Every
+    visible enabled compare is selected within latency; own includes IRQ
+    entry. The first cooldown may be the full calibrated wait, subsequent
+    ones are restarted after each physical pulse. Charge every partial
+    chunk, guard, possible alignment and an optional in-flight direction
+    wait. After a previously delivered burst the latter is impossible.
+    The final pulse's following cooldown need not expire to settle debt.
+    """
+    assert all(type(v) is int for v in (pulses,interval,own,latency))
+    assert pulses>=1 and 1<=interval<=0xffffffff and own>0 and latency>=0
+    assert type(alignment_possible) is bool
+    assert type(initial_direction_wait_possible) is bool
+    k=ceildiv(interval,CHUNK)
+    normal=k*(own+latency)+PRESCALE*(interval+k)
+    align=own+latency+PRESCALE*ALIGNMENT_TICKS
+    return pulses*normal+align*(alignment_possible+initial_direction_wait_possible)
+
+def e_slot(primary,e,index):
+    """One-based nominal E pulse ordinal -> one-based primary slot."""
+    assert all(type(v) is int for v in (primary,e,index))
+    assert 1<=index<=e<=primary<=0x7fffffff
+    return (index-1)*primary//e+1
+
+def no_advance_chain(segments,interval,own,latency,initial_direction=None,
+                     initial_direction_wait_possible=True,
+                     publication_jitter=0):
+    """Finite-chain sufficient condition for no nominal-E retry.
+
+    Each segment supplies primarySteps, nominalESteps, forward, a proven
+    lower physical inter-slot spacing in CPU cycles (including its first
+    slot measured from the preceding segment's last slot), and the
+    maximum simultaneous nominal+ECMP pulses (1 or 2). The caller must
+    cover the entire continuous owner chain, including joins through
+    E-free segments, with stable calibration, settled initial debt,
+    and no uncharged control/reset/other E publications. Direction is
+    inherited from the last delivered E pulse, not the XYZ direction.
+
+    Actual E publication time within a slot can differ from its primary
+    edge. publication_jitter bounds the maximum decrease in an E-to-E
+    publication gap versus the sum of primary inter-slot gaps, including
+    nested work and segment transition. Do not silently substitute zero
+    for an unproved bound. All demands are integer CPU cycles.
+
+    The last E burst may finish after the final primary slot; its
+    additional stationary drain is reported, not assumed zero. A
+    continuous successor must be included in the chain or separately
+    admitted with the returned carry state. A passing result supplies
+    no permission to retire an unqualified real-time segment.
+    """
+    assert initial_direction is None or type(initial_direction) is bool
+    assert type(publication_jitter) is int and publication_jitter>=0
+    prev_direction=initial_direction
+    previous=None
+    since=0
+    minimum_slack=None
+    failures=[]
+    rows=[]
+    def check(label,available,required):
+        nonlocal minimum_slack
+        # The actual publication must be strictly after settlement.
+        slack=available-publication_jitter-required-1
+        minimum_slack=slack if minimum_slack is None else min(minimum_slack,slack)
+        if slack<0:
+            failures.append(dict(location=label,primaryGapLowerCycles=available,
+                                 requiredCompletionUpperCycles=required,
+                                 publicationGapJitterUpperCycles=publication_jitter,
+                                 slackCycles=slack))
+    for i,seg in enumerate(segments):
+        assert set(seg)=={"primarySteps","nominalESteps","forward","minimumSlotCycles","maxPulsesPerESlot"}
+        n,e,t,b=(seg[k] for k in ("primarySteps","nominalESteps","minimumSlotCycles","maxPulsesPerESlot"))
+        forward=seg["forward"]
+        assert all(type(v) is int for v in (n,e,t,b))
+        assert 1<=n<=0x7fffffff and 0<=e<=n and t>=1 and b in (1,2)
+        assert type(forward) is bool
+        if not e:
+            since+=n*t
+            rows.append(dict(segment=i,nominalESteps=0))
+            continue
+        if previous is not None:
+            check(f"join-to-{i}",since+t,previous)
+        align=prev_direction is None or prev_direction!=forward
+        first=burst_complete_upper(b,interval,own,latency,align,
+                                   previous is None and initial_direction_wait_possible)
+        steady=burst_complete_upper(b,interval,own,latency,False)
+        if e>=2:
+            check(f"first-pair-{i}",(e_slot(n,e,2)-1)*t,first)
+            if e>=3:
+                # The exact later gaps are floor/ceil(n/e); use the lower
+                # of the two, not the average E step frequency.
+                check(f"interior-{i}",(n//e)*t,steady)
+        last=e_slot(n,e,e)
+        since=(n-last)*t
+        previous=first if e==1 else steady
+        prev_direction=forward
+        rows.append(dict(segment=i,nominalESteps=e,firstESlot=1,lastESlot=last,
+            trailingPrimarySlots=n-last,firstBurstUpperCycles=first,
+            steadyBurstUpperCycles=steady,
+            minimumInternalESlotSpacingCycles=(n//e)*t if e>=2 else None,
+            minimumSlotCyclesRequiredForFirstPair=
+                ceildiv(first+publication_jitter+1,n//e) if e>=2 else None))
+    # Since is a lower primary-edge gap; use the same signed publication
+    # phase allowance. Do not count a stationary drain as moving time.
+    tail=max(0,previous+publication_jitter-since) if previous is not None else 0
+    return dict(conditionalNoNominalERetry=not failures,failures=failures,segments=rows,
+        minimumCheckedSlackCycles=minimum_slack,publicationJitterUpperCycles=publication_jitter,
+        finalDirection=prev_direction,finalBurstCompletionUpperCycles=previous,
+        primaryTimeSinceFinalPublicationEdgeLowerCycles=since,
+        additionalStationaryDrainUpperCycles=tail,releaseProof=False)
+
+def queue_compare_anchor_chain(segments,interval,own,latency,initial_direction=None,
+                               initial_direction_wait_possible=True):
+    """Same no-Advance calculation, using nominal logical-slot periods.
+
+    External premises: sole-slot ordinary QUEUE owner, no prefix
+    repayment, each prior base E publication finishes before its
+    sampled Timer1 anchor, next base publication follows its nominal
+    compare. Stable current owner/clock, no temporary TOP wrap,
+    no stale early flag admission; compare split/clamp must preserve
+    every armed delay. At a join use the destination slot's admitted
+    period and an anchor no earlier than the previous publication.
+    Every segment must supply a lower bound on those *armed periods*,
+    not measured physical edge spacings, and cover all intervening
+    slots. This is not a claim that physical-edge publication jitter
+    is zero. Direct prefix repayment and future packed groups are
+    excluded. Actual linked replays and concurrent response evidence
+    are separate prerequisites.
+    """
+    row=no_advance_chain(segments,interval,own,latency,initial_direction,
+                        initial_direction_wait_possible,publication_jitter=0)
+    row["timingReference"]="conditionalQueueCompareAnchor"
+    row["physicalEdgeJitterBoundCycles"]=None
+    row["requiresReviewedAnchorPremises"]=True
+    return row
+
+def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
+                         direction_burst,direction_rate,latency=None,
+                         competing_burst=None,competing_rate=None):
+    """Sufficient all-window busy-envelope condition, exact rational maths.
+
+    Every integer half-open window must satisfy absolute additions
+    <= arrival_burst + ceil(arrival_rate * cycles), and alignments
+    <= direction_burst + ceil(direction_rate * cycles). Cover boundary
+    publications, direction resets, all overlapping segment fragments,
+    and carry-in. The bound concerns an eligible continuously busy
+    suffix. Opposite cancellation can only decrease absolute debt.
+    The horizontal deviation is a service-equivalent delay; a FIFO
+    attribution of surviving demands needs an explicit cancellation
+    convention (as in the linked replay). It cannot guarantee the age
+    of a held, ineligible singleton.
+
+    Use per-compare pending response, OR a proven bound on total
+    competing unavailable wall cycles in every window (not mean CPU
+    load). Use the stronger independently qualified result externally.
+    No policy is accepted merely because the arithmetic converges.
+    """
+    assert all(type(v) is int and v>=0 for v in (arrival_burst,carry,direction_burst))
+    assert 1<=interval<=0xffffffff and own>0
+    a=Fraction(arrival_rate);d=Fraction(direction_rate)
+    assert a>=0 and d>=0
+    assert (latency is None)!=(competing_burst is None)
+    if latency is not None:
+        assert type(latency) is int and latency>=0 and competing_rate is None
+        own_with_response=own+latency
+        unavailable_burst=0;unavailable_rate=Fraction(0)
+    else:
+        assert type(competing_burst) is int and competing_burst>=0
+        own_with_response=own
+        unavailable_burst=competing_burst
+        unavailable_rate=Fraction(competing_rate)
+        assert unavailable_rate>=0
+        unavailable_burst+=int(unavailable_rate>0) # ceil allowance
+    k=ceildiv(interval,CHUNK)
+    block=k*own_with_response+PRESCALE*(interval+k)
+    align=own_with_response+PRESCALE*ALIGNMENT_TICKS
+    # One initial direction wait and two partial pulse blocks are covered.
+    fixed=unavailable_burst+align*(direction_burst+1+int(d>0))+2*block
+    unavailable_rate+=align*d
+    out=dict(conditional=True,releaseProof=False,mode="pendingResponse" if latency is not None else "competingEnvelope",
+        pulseBlockUpperCycles=block,alignmentUpperCycles=align,
+        arrivalRateStepsPerCycle=str(a),unavailableRate=str(unavailable_rate),
+        serviceRateStepsPerCycle=None,serviceLatencyUpperCycles=None,
+        conditionalSustainedRateFits=False,conditionalEligibleBacklogUpperSteps=None,
+        conditionalEligibleDelayUpperCycles=None,physicalToleranceSelected=False)
+    if unavailable_rate>=1:
+        return out
+    mu=(1-unavailable_rate)/block
+    L=Fraction(fixed)/(1-unavailable_rate)
+    out.update(serviceRateStepsPerCycle=str(mu),serviceLatencyUpperCycles=ceildiv(L.numerator,L.denominator))
+    if a>mu:
+        return out
+    # Real affine upper with integer ceiling allowance. Network-calculus
+    # vertical and horizontal deviations from the same rate-latency curve.
+    sigma=arrival_burst+carry+int(a>0)
+    backlog=sigma+a*L
+    delay=L+Fraction(sigma)/mu
+    out.update(conditionalSustainedRateFits=True,
+        conditionalEligibleBacklogUpperSteps=backlog.numerator//backlog.denominator,
+        conditionalEligibleDelayUpperCycles=ceildiv(delay.numerator,delay.denominator))
+    return out
+
+def self_test():
+    cases=0
+    for n in range(1,100):
+        for e in range(1,n+1):
+            error=0;actual=[]
+            for slot in range(1,n+1):
+                error-=e
+                if error<0:actual.append(slot);error+=n
+            assert actual==[e_slot(n,e,i) for i in range(1,e+1)]
+            cases+=1
+    # Compare compressed sufficient checks against explicit publication
+    # chronology using the same conditional service assumptions.
+    rng=random.Random(32003951)
+    for _ in range(10000):
+        interval=rng.choice((1,36,40,255,10000))
+        own=rng.randrange(100,300);latency=rng.randrange(0,6000)
+        jitter=rng.randrange(0,500)
+        initial=rng.choice((True,False,None));wait=rng.choice((True,False))
+        segments=[]
+        for _ in range(rng.randint(1,8)):
+            n=rng.randrange(1,40)
+            segments.append(dict(primarySteps=n,nominalESteps=rng.randrange(n+1),
+                forward=rng.choice((True,False)),minimumSlotCycles=rng.randrange(1,30000),
+                maxPulsesPerESlot=rng.choice((1,2))))
+        got=no_advance_chain(segments,interval,own,latency,initial,wait,jitter)
+        anchored=queue_compare_anchor_chain(segments,interval,own,latency,initial,wait)
+        assert not got["conditionalNoNominalERetry"] or anchored["conditionalNoNominalERetry"]
+        assert anchored["requiresReviewedAnchorPremises"] and anchored["physicalEdgeJitterBoundCycles"] is None
+        direction=initial;end=0;prior_time=prior_need=None;fits=True
+        for seg in segments:
+            n,e,t,b=(seg[k] for k in ("primarySteps","nominalESteps","minimumSlotCycles","maxPulsesPerESlot"))
+            error=0
+            for _ in range(n):
+                end+=t;error-=e
+                if error>=0:continue
+                error+=n
+                if prior_time is not None:
+                    fits &= end-prior_time-jitter>prior_need
+                prior_need=burst_complete_upper(b,interval,own,latency,
+                    direction is None or direction!=seg["forward"],prior_time is None and wait)
+                prior_time=end;direction=seg["forward"]
+        # The compressed min interior spacing can be pessimistic but
+        # cannot accept an explicitly failing gap.
+        assert not got["conditionalNoNominalERetry"] or fits
+        if prior_time is not None:
+            assert got["additionalStationaryDrainUpperCycles"]==max(0,prior_need+jitter-(end-prior_time))
+        cases+=1
+    # Check exact rational busy bound versus discrete service lower curve
+    # at selected integer windows, including rounding and direction bursts.
+    for _ in range(5000):
+        i=rng.choice((1,36,40,255,10000));c=rng.randrange(100,300);l=rng.randrange(6000)
+        b=rng.randrange(100);carry=rng.randrange(2);db=rng.randrange(4)
+        dr=Fraction(rng.randrange(3),100000);ar=Fraction(rng.randrange(10),100000)
+        row=affine_busy_contract(b,ar,carry,i,c,db,dr,latency=l)
+        if row["conditionalSustainedRateFits"]:
+            P=row["pulseBlockUpperCycles"];D=row["alignmentUpperCycles"]
+            for t in (1,64,1000,16384,160000,10000000):
+                arrivals=b+carry+ceildiv((ar*t).numerator,(ar*t).denominator)
+                aligns=db+ceildiv((dr*t).numerator,(dr*t).denominator)
+                lower=max(0,ceildiv(t-D*(aligns+1),P)-2)
+                assert arrivals-lower<=row["conditionalEligibleBacklogUpperSteps"]
+        cases+=1
+    return cases
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--advance-service-report",type=Path,required=True)
+    p.add_argument("--archive-sha256",required=True)
+    p.add_argument("--tested-merge",required=True)
+    args=p.parse_args()
+    service=json.loads(args.advance_service_report.read_text())
+    assert service["sha256"]==args.archive_sha256 and service["testedMerge"]==args.tested_merge
+    output=dict(sha256=args.archive_sha256,testedMerge=args.tested_merge,
+        arithmeticCases=self_test(),boards={},releaseProof=False,
+        scope="Conditional synthetic inputs, no production admission or selected tolerance")
+    assert set(service["boards"])=={"RF1000","RF2000","RF2000v2","RF2000-X44"}
+    for board,s in service["boards"].items():
+        assert s["elapsedArrivalSourceReview"]["reviewed"] is True
+        own=s["ownInvocationUpperCycles"];lat=s["pendingAdmission"]["pendingToSelectionUpperCycles"]
+        interval=40 if board=="RF2000v2" else 36
+        steps=256 if board=="RF2000v2" else 280
+        rows={}
+        for name,e,pulses in (("sparse_nominal",23,1),("sparse_ecmp",23,2),("dense_ecmp",100,2)):
+            seg=dict(primarySteps=100,nominalESteps=e,forward=True,
+                minimumSlotCycles=3200,maxPulsesPerESlot=pulses)
+            rows[name]=no_advance_chain([seg,seg],interval,own,lat,initial_direction=True,
+                initial_direction_wait_possible=False,publication_jitter=0)
+        output["boards"][board]=dict(factoryStepsPerMM=steps,periodTicks=interval,
+            syntheticNoAdvanceChains=rows,
+            onePulseSameDirectionUpperCycles=burst_complete_upper(1,interval,own,lat,False),
+            twoPulsesReversalUpperCycles=burst_complete_upper(2,interval,own,lat,True),
+            syntheticAdvanceBusyContract=affine_busy_contract(14,Fraction(1000,CLOCK),1,
+                interval,own,1,Fraction(0),latency=lat),
+            syntheticInputs="3200 cycles/slot, zero publication jitter only for arithmetic illustration; not an actual linked spacing bound")
+    print(json.dumps(output,indent=2))
+
+if __name__=="__main__":
+    main()

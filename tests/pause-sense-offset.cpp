@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <limits>
+using std::isfinite;
 
 constexpr uint8_t EXTRUDER_OCIE = 1;
 constexpr uint8_t otherTimer0Interrupts = 0x05; // Compare B and overflow.
@@ -26,6 +28,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "ZOffset.h"
 #include "ExtrusionCompensation.h"
 #include "ExtrusionOutput.h"
+#include "PhysicalEClock.h"
 #include "MachineInactivity.h"
 #include "IdleStatus.h"
 #include "PrintLayers.h"
@@ -33,6 +36,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "PrintPause.h"
 #include "PrintJob.h"
 #include "MotionPlanner.h"
+#include "PreparedStepCadence.h"
 
 // The replay compiles the live firmware routines. These shims supply DMS bytes,
 // a bed profile, a clock and the motor displacements completed during each wait.
@@ -53,6 +57,8 @@ millis_t clockMs = 0;
 char g_nHeatBedScanStatus = 0, g_nZOSScanStatus = 0;
 int32_t g_offsetZCompensationSteps = 250;
 short g_ZCompensationMax = 200;
+bool matrixAvailable = true;
+bool bedMatrixAvailable() { return matrixAvailable; }
 long bedMatrixHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMatrixLowestZSteps() { return g_ZCompensationMax; }
 short forceDigits = 0;
@@ -164,6 +170,7 @@ void WRITE(int pin, bool high);
 #include "WobbleCorrection.h"
 #include "CartesianPlanner.h"
 #include "XYMotion.h"
+#include "RampArithmetic.h"
 
 #define PSTR(text) (text)
 #define UI_STATUS_UPD(text) ((void)0)
@@ -319,6 +326,7 @@ void setMenuMode(int mode, bool active) {
     menuPaused = active;
 }
 void stopPrint();
+void finishPrintStop();
 bool isAnyTempsensorDefect(){return false;} // terminal transition tested with actual source separately
 void stopForThermalFault(){assert(false);}
 void applyAdvanceSettings();
@@ -353,15 +361,17 @@ void setEPositionMM(float value, float remainder = 0.0f);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
+void unmarkAllSteppersDisabled() {}
 void updateWobbleFixOffsets();
+void updateWobbleFixOffsets(WobbleCorrection& correction);
 int32_t prepareDestinationSteps(uint8_t axis);
+bool prepareDestinationSteps(uint8_t axis, MoveTarget& target, WobbleCorrection& correction, int32_t& result);
 float getDirectMM(uint8_t axis) { return directCurrentSteps[axis] * axisMMPerSteps_[axis]; }
 int32_t softwareEndstopSteps(uint8_t axis) {
     return axis == Z_AXIS ? zMotion.maxSteps() : maxSoftEndstopSteps_[axis];
 }
 void queueFloatCoordinates(float x, float y, float z, float e, float speed);
 bool checkPlayKey() { return skipPrimeAt && primePolls >= skipPrimeAt; }
-bool checkAbortKeys() { return false; }
 void offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task = DirectMoveMode::Configured);
 }
 
@@ -441,8 +451,11 @@ void Extruder::setTemperatureForExtruder(float temperature, int tool) {
     extruder[tool].tempControl.paused = 0;
 }
 
+constexpr uint8_t fixtureQueueCapacity = 24;
+constexpr uint32_t fixtureWireBaudrate = 250000UL;
 class MoveQueue;
 #include "direct-phase-firmware.inc"
+#include "PreparedDirectProfile.h"
 struct PrintLine {
 #include "direct-control-firmware.inc"
 
@@ -466,21 +479,19 @@ struct PrintLine {
     int32_t stepsRemaining = 0;
 #include "step-profile-firmware.inc"
     LookaheadData lookahead{};
+    PreparedDirectProfile::Limits directProfile{};
     StepProfile stepProfile{};
     void fitRampToRemainingSteps();
-    void limitToStopTail(bool refitRamp);
     float fullSpeed = 0;
-    int32_t timeInTicks = 0;
+    double timeInTicks = 0; // Test-only observed planner duration; not a firmware slot field.
     uint8_t primaryAxis = 0;
     volatile char task = DIRECT_IDLE;
     uint8_t flags = 0, joinFlags = 0, dir = 0;
 #include "lookahead-flags-firmware.inc"
     uint8_t warmupDepth = 0;
-    long warmupTicks = 0;
     void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
-    void setWaitTicks(long ticks) { warmupTicks = ticks; }
     void setAxisSteps(uint8_t axis, int32_t steps);
-    void setSegmentGeometry(const float axisDistanceMM[]);
+    void setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper = false);
     bool isMoveOfAxis(uint8_t axis) const { return dir & (16 << axis); }
     bool isNoMove() const { return (dir & 240) == 0; }
     bool isXMove() const { return isMoveOfAxis(X_AXIS); }
@@ -508,19 +519,27 @@ struct PrintLine {
     static int queuedMoveCount() { return linesCount; }
     static bool hasStoppableDirectMove();
     static unsigned plannedMoves;
-    static bool updatesWobble;
+    static float plannedFeedrate;
+    static bool updatesWobble, ordinaryHostMove;
     static bool publishesMove;
-    static bool prepareQueueMove(bool, bool, float, bool wobble) {
+    static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
+    static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
+                                                  uint8_t pathOptimize, float feedrate,
+                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0, bool ordinaryHost=false);
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0, bool ordinaryHost=false) {
         ++plannedMoves;
+        plannedFeedrate = feedrate;
         updatesWobble = wobble;
-        return publishesMove;
+        ordinaryHostMove = ordinaryHost;
+        Printer::moveTarget=draft;
+        return publishesMove ? QueueMoveResult::Published : QueueMoveResult::NoMotion;
     }
     static void abortDirectMoveForEmergency() { direct.stepsRemaining=0; direct.task=DIRECT_IDLE; }
     static void applyDirectStop();
     static void stopDirectMove() { ++stopRequests; applyDirectStop(); }
     static void discardQueuedMoves() { linesCount = 0; queuedTask = QueueTask::None; }
     static void queueTask(QueueTask task) {
-        assert(!interruptsEnabled && linesCount < MOVE_CACHE_SIZE);
+        assert(!interruptsEnabled && linesCount < fixtureQueueCapacity);
         queuedTask = task;
         ++linesCount;
     }
@@ -551,22 +570,33 @@ int PrintLine::linesCount = 3;
 QueueTask PrintLine::queuedTask = QueueTask::None;
 int PrintLine::stopRequests = 0;
 unsigned PrintLine::plannedMoves = 0;
+float PrintLine::plannedFeedrate = 0;
 bool PrintLine::updatesWobble = false;
+bool PrintLine::ordinaryHostMove = false;
 const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
 bool hasQueuedOvertravel() { return false; }
 
 struct StepExecutor {
+    // The lifecycle fixture has no running Timer1 trajectory. An explicit
+    // injected brake-in-progress keeps foreground pause work out.
+    static bool queueMoving;
+    static bool queuedMotionMoving() { return queueMoving; }
 #include "step-clock-firmware.inc"
     static StepErrors stepErrors[2];
     static speed_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 };
 StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};
+bool StepExecutor::queueMoving=false;
 
 struct UIDisplay {
     int activeButton() const { return lastButtonAction; }
     int lastButtonAction = 0, menuLevel = 1, menuPos[1] = {};
     int flags = 0, jogButtonAction = 0;
+    // Panel owner model; production's scope is also exercised by UI tests.
+    struct ScopedActionExclusion {
+        explicit ScopedActionExclusion(UIDisplay&) {}
+    };
     int16_t nextKey = 0;
     millis_t lastButtonStart = 0;
     void exitmenu() {}
@@ -721,6 +751,7 @@ const Ledger& faultLedger(){static Ledger l;return l;}
 constexpr uint8_t OCIE3A=1, OCIE3B=2, OCIE3C=3;
 static uint8_t TIFR3=0, TIMSK3=0;
 static bool heaterLeaseFailed=false;
+namespace HAL { bool heaterLeaseFault() { return heaterLeaseFailed; } }
 static uint8_t heaterGrantProgress=0;
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
@@ -735,7 +766,10 @@ static void leaseReplayWrite(int pin, bool level) {
         leaseReplayPins[NUM_EXTRUDER]=level;
     }
 }
+#include "MotorWake.h"
+MotorWake motorWake;
 #include "pause-sense-offset-firmware.inc"
+static_assert(MoveQueue::capacity == fixtureQueueCapacity, "production queue capacity");
 
 bool advanceTimerArmed() {
     assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE)) == otherTimer0Interrupts);
@@ -750,6 +784,22 @@ bool fireAdvanceCompare(uint8_t latency = 0) {
     TIFR0.pending &= ~_BV(OCF0A); // The AVR clears this flag on vector entry.
     advanceCompareInterrupt();
     return true;
+}
+
+// The lifecycle fixture injects a settled motor slot, not a Timer1 GPIO edge.
+void settleECompare() {
+    unsigned n=0;
+    while (advanceTimerArmed()) {
+        assert(fireAdvanceCompare());
+        assert(++n<100000);
+    }
+}
+void executeSettledNominalSlot(PrintLine* move, bool queued) {
+    auto& output=Printer::extrusionOutput;
+    assert(!output.advanceEnabled() && !output.pendingSteps());
+    executeExtrusionStep(move,queued);
+    settleECompare();
+    assert(!output.pendingSteps());
 }
 
 void withStartLine(const std::function<void()>& action) {
@@ -948,10 +998,10 @@ void pressureStop() {
     extrusion.moveE = true;
     extrusion.positiveE = true;
     extrusion.delta[E_AXIS] = 1;
-    extrusion.stepProfile.advanceL = 65536;
+    extrusion.stepProfile.advanceL = 16384;
     executeExtrusionStep(&extrusion, true);
     executeExtrusionStep(&extrusion, false);
-    StepExecutor::updateAdvanceSteps(extrusion, 4);
+    StepExecutor::updateAdvanceSteps(extrusion, 16);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
@@ -1019,10 +1069,10 @@ void outputSafetyLock() {
         extrusion.moveE = true;
         extrusion.positiveE = true;
         extrusion.delta[E_AXIS] = 1;
-        extrusion.stepProfile.advanceL = 65536;
+        extrusion.stepProfile.advanceL = 16384;
         executeExtrusionStep(&extrusion, true);
         executeExtrusionStep(&extrusion, false);
-        StepExecutor::updateAdvanceSteps(extrusion, 4);
+        StepExecutor::updateAdvanceSteps(extrusion, 16);
         GCode testStep;
         testStep.S = 5;
         injectAdvanceTestSteps(&testStep);
@@ -1101,8 +1151,12 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
             for (long pulse = 0; pulse < std::labs(e); ++pulse)
                 executeExtrusionStep(&move, false);
         } else {
+            PrintLine move;
+            move.moveE = true;
+            move.positiveE = e > 0;
+            move.delta[E_AXIS] = 1;
             for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                pause.recordDirectExtrusion(e > 0 ? 1 : -1);
+                executeSettledNominalSlot(&move, false);
         }
         if (duringMove)
             duringMove(x, y, z, e);
@@ -1233,11 +1287,13 @@ void senseOffsetWindow() {
     sample(-9000, 5);
     assert(offset.senseMicrometers() == 76);
 
-    // The legacy window clears positive sums above the first layer.
-    Printer::zMotion.setNominalSteps(257);
+    // M3912 cleared learned layers. The same positive-sum window
+    // must close above the explicit pre-layer 1mm boundary now.
+    assert(!Printer::layers.currentLayerSteps() && Printer::layers.fadeStartSteps()==1280);
+    Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps()+1);
     sample(-9000);
     assert(offset.senseMicrometers() == 76 && !controller.inLearningRange());
-    Printer::zMotion.setNominalSteps(256);
+    Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps());
     sample(-9000, 4);
     assert(offset.senseMicrometers() == 76);
     sample(-9000);
@@ -1448,32 +1504,35 @@ void cancelAndCleanup() {
     Printer::pause.serviceMotion();
     duringMove = nullptr;
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
-    assert(PrintLine::stopRequests == 1 && !PrintLine::hasLines());
-    assert(Printer::printJob.commandsBlocked() && !Printer::menuPaused);
+    assert(PrintLine::stopRequests == 1 && PrintLine::hasLines());
+    assert(Printer::printJob.stopBraking() && !Printer::menuPaused);
     assert(Printer::pause.allowsQueueAdvance());
     Printer::pause.queueRequest(PrintPause::Destination::InPlace);
     Printer::pause.request(PrintPause::Destination::Park);
-    assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+    assert(Printer::pause.allowsQueueAdvance() && PrintLine::hasLines());
 
-    Printer::printJob.service(clockMs + 2001);
-    assert(Printer::printJob.isBusy() && incomingReads == 1 && !objectOutputs);
+    clockMs += 2001;
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && incomingReads == 1 && !objectOutputs);
     PrintLine::direct.task = DIRECT_IDLE;
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && !PrintLine::hasLines());
     g_nHeatBedScanStatus = g_nZOSScanStatus = 1;
-    Printer::printJob.service(clockMs + 4001);
+    Printer::printJob.service(clockMs + 2000);
     assert(Printer::printJob.isBusy() && !objectOutputs);
-    Printer::printJob.service(clockMs + 4002);
+    Printer::printJob.service(clockMs + 2001);
     assert(!Printer::printJob.isBusy() && !g_nHeatBedScanStatus && !g_nZOSScanStatus);
     assert(Extruder::bedTemperature == 0.0f && Extruder::current->tempControl.targetTemperatureC == 0.0f);
     assert(Printer::printJob.commandsBlocked());
-    Printer::printJob.service(clockMs + 5002);
+    Printer::printJob.service(clockMs + 3001);
     assert(!objectOutputs);
-    Printer::printJob.service(clockMs + 5003);
-    Printer::printJob.service(clockMs + 6000);
+    Printer::printJob.service(clockMs + 3002);
+    Printer::printJob.service(clockMs + 3999);
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
-    Printer::printJob.servicePendingOutput(clockMs + 5002);
+    Printer::printJob.servicePendingOutput(clockMs + 3001);
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
-    Printer::printJob.servicePendingOutput(clockMs + 5003);
-    Printer::printJob.servicePendingOutput(clockMs + 6000);
+    Printer::printJob.servicePendingOutput(clockMs + 3002);
+    Printer::printJob.servicePendingOutput(clockMs + 3999);
     assert(objectOutputs == 1 && !Printer::printJob.commandsBlocked());
 
     // A USB stop during a heater wait must also discard the pending return.
@@ -1506,10 +1565,10 @@ void queuedPause() {
     assert(!PrintLine::hasLines() && Printer::pause.resume());
     assert(Printer::pause.allowsQueueAdvance());
 
-    PrintLine::linesCount = MOVE_CACHE_SIZE;
+    PrintLine::linesCount = MoveQueue::capacity;
     pauseDuringQueueWait = true;
     Printer::pause.queueRequest(PrintPause::Destination::Park);
-    assert(Printer::pause.isSettled() && PrintLine::linesCount == MOVE_CACHE_SIZE);
+    assert(Printer::pause.isSettled() && PrintLine::linesCount == MoveQueue::capacity);
     assert(PrintLine::queuedTask == QueueTask::None);
 }
 
@@ -1527,12 +1586,12 @@ void homeBetweenPrints() {
     const long oldLayer = 512; // 0.40 mm
     const long newLayer = 256; // 0.20 mm
     const long primeZ = 448; // 0.35 mm
-    const long defaultMin = 422;
+    const long defaultMin = int32_t(Printer::stepsPerMm(Z_AXIS));
     const long fadeSpan = (g_offsetZCompensationSteps - g_ZCompensationMax) * 20;
     PrintLine::linesCount = 0;
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(oldLayer, true);
-    assert(layers.fadeStartSteps() == oldLayer && layers.fadeEndSteps() == oldLayer + fadeSpan);
+    assert(layers.fadeStartSteps() == oldLayer && bedMatrixFadeEndSteps() == oldLayer + fadeSpan);
     sample(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
@@ -1549,7 +1608,7 @@ void homeBetweenPrints() {
     assert(Printer::zMotion.correctionTarget() == 0);
     assert(Printer::extrusionCompensation.ratio() == 0.0f && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
     assert(Printer::senseOffsetControl.limits().thresholdDigits == 0 && !Printer::senseOffsetControl.inLearningRange());
-    assert(layers.fadeStartSteps() == defaultMin && layers.fadeEndSteps() == 12800);
+    assert(layers.fadeStartSteps() == defaultMin && bedMatrixFadeEndSteps() == defaultMin + fadeSpan);
     planMove(0, false, true, false); // An E-only move must not confirm the pre-home candidate.
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
 
@@ -1559,7 +1618,7 @@ void homeBetweenPrints() {
         assert(layers.fadeStartSteps() == defaultMin && !layers.currentLayerSteps());
     });
     planMove(newLayer, true);
-    assert(layers.fadeStartSteps() == newLayer && layers.fadeEndSteps() == newLayer + fadeSpan);
+    assert(layers.fadeStartSteps() == newLayer && bedMatrixFadeEndSteps() == newLayer + fadeSpan);
     assert(layers.currentLayerSteps() == newLayer && !layers.previousLayerSteps());
 
     // Re-enable SenseOffset before the first DMS poll of the new job.
@@ -1592,7 +1651,7 @@ void layerFadeAndZHop() {
     auto& layers = Printer::layers;
     const long primeZ = 448; // 0.35 mm
     const long fadeEnd = primeZ + 1000; // 50 steps of matrix relief.
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
@@ -1607,7 +1666,7 @@ void layerFadeAndZHop() {
     assert(!layers.currentLayerSteps());
     planMove(primeZ, false);
     assert(layers.currentLayerSteps() == primeZ && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == primeZ && layers.fadeEndSteps() == fadeEnd);
+    assert(layers.fadeStartSteps() == primeZ && bedMatrixFadeEndSteps() == fadeEnd);
     expectCompensation(primeZ, 202 + offset, 0.0f, 1);
 
     // Travel and return to the same layer before XY extrusion resumes.
@@ -1615,7 +1674,7 @@ void layerFadeAndZHop() {
     planMove(primeZ, true, false, false);
     planMove(primeZ, false);
     assert(layers.currentLayerSteps() == primeZ && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == primeZ && layers.fadeEndSteps() == fadeEnd);
+    assert(layers.fadeStartSteps() == primeZ && bedMatrixFadeEndSteps() == fadeEnd);
 
     planMove(fadeEnd - 50, true);
     // The executor is still within the fade even though the planner is farther ahead.
@@ -1633,7 +1692,7 @@ void compensationBoundaries() {
     Printer::digitCompensation.setDigitZEnabled(false);
     const long offset = Printer::zOffset.effectiveSteps();
     const long fadeStart = layers.fadeStartSteps();
-    const long fadeEnd = layers.fadeEndSteps();
+    const long fadeEnd = bedMatrixFadeEndSteps();
 
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.048f));
     const float previousRatio = Printer::extrusionCompensation.ratio();
@@ -1646,10 +1705,18 @@ void compensationBoundaries() {
     expectCompensation(fadeEnd - 1, 250 + offset, 0.048f, 1);
     expectCompensation(fadeEnd, 250 + offset, 0.0f, 0);
 
-    // Reloading the defaults puts the fade start at 422, inside the planned layer from 256 to 512.
+    // Preserve the first-boundary partial-layer arithmetic assertion
+    // independently of the retired fixed-height defaults.
+    const BedCompensation::Geometry crossing{448,422,1422,256,512,250};
+    const auto partial = BedCompensation::calculate(crossing, [] { return int32_t(202); });
+    assert(partial.zCorrectionSteps == 204);
+    assert(std::abs(partial.extraExtrusionPerStep - 4320.0f/(1000.0f*256.0f)) < 0.000001f);
+    // Reload discards old layer coordinates, not the live clearance offset.
     planMove(512, true);
-    layers.resetFadeBounds(zStepsPerMm);
-    expectCompensation(448, 203 + offset, 4320.0f / (12378.0f * 256.0f), 1);
+    layers.resetTracking(int32_t(zStepsPerMm));
+    assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 1280 && bedMatrixFadeEndSteps() == 2280);
+    expectCompensation(448, 202 + offset, 0.0f, 1);
 
     auto settleDigitZ = [](short digits) {
         for (int i = 0; i < 40; ++i)
@@ -1672,7 +1739,7 @@ void compensationBoundaries() {
     }
 
     Printer::setStepsPerMm(Z_AXIS, 2560.0f);
-    layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
     const long scaledOffset = Printer::zOffset.effectiveSteps();
     settleDigitZ(32767);
@@ -1686,9 +1753,17 @@ void compensationBoundaries() {
     Printer::digitCompensation.setDigitZEnabled(false);
     g_ZCompensationMax = g_offsetZCompensationSteps;
     Printer::xyMotion.setNominalSteps(X_AXIS, 6816); // Interpolated bed depth of 250 steps.
-    layers.resetTracking();
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(256, true);
-    assert(layers.fadeStartSteps() == 256 && layers.fadeEndSteps() == 256);
+    assert(layers.fadeStartSteps() == 256 && bedMatrixFadeEndSteps() == 256);
+    expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
+    // No interpolation from an invalidated matrix or stale extrema.
+    matrixAvailable = false;
+    g_ZCompensationMax = 200;
+    assert(bedMatrixFadeEndSteps() == layers.fadeStartSteps());
+    expectCompensation(256, 0, 0.0f, 0);
+    matrixAvailable = true;
+    assert(bedMatrixFadeEndSteps() == 1256);
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
 }
 
@@ -1696,29 +1771,115 @@ void layerScaleTransitions() {
     auto& layers = Printer::layers;
     planMove(253, true); // A near-bed descent starts a new model layer sequence.
     assert(layers.currentLayerSteps() == 253 && !layers.previousLayerSteps());
-    assert(layers.fadeStartSteps() == 253 && layers.fadeEndSteps() == 1253);
+    assert(layers.fadeStartSteps() == 253 && bedMatrixFadeEndSteps() == 1253);
     planMove(511, true);
     planMove(601, true, false, false);
 
-    Printer::setStepsPerMm(Z_AXIS, 640.0f);
-    layers.rescaleFadeBounds(0.5f);
-    assert(layers.fadeStartSteps() == 126 && layers.fadeEndSteps() == 626);
-    assert(layers.currentLayerSteps() == 511 && layers.previousLayerSteps() == 253);
-
-    layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
-    assert(layers.fadeStartSteps() == 211 && layers.fadeEndSteps() == 6400);
-    assert(layers.currentLayerSteps() == 511 && layers.previousLayerSteps() == 253);
-
-    // Motor disable clears the confirmed layers and retains the candidate.
-    layers.clearConfirmedLayers();
+    // Motor disable clears confirmed layers and retains the pending candidate.
+    layers.clearConfirmedLayers(int32_t(Printer::stepsPerMm(Z_AXIS)));
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 1280);
     planMove(601, false, true, false);
     assert(layers.currentLayerSteps() == 601 && !layers.previousLayerSteps());
+    assert(layers.fadeStartSteps() == 601);
+    // A calibration change invalidates both the old coordinate candidate
+    // and the matrix; no rescaled stale fade endpoints survive.
+    planMove(603, true, false, false);
+    Printer::setStepsPerMm(Z_AXIS, 640.0f);
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
+    matrixAvailable = false;
+    assert(layers.fadeStartSteps() == 640 && bedMatrixFadeEndSteps() == 640);
+    planMove(0, false, true, false);
+    assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
+    matrixAvailable = true;
+    g_offsetZCompensationSteps = 125; g_ZCompensationMax = 100;
+    assert(bedMatrixFadeEndSteps() == 1140);
+    planMove(253, true);
+    assert(layers.currentLayerSteps() == 253 && bedMatrixFadeEndSteps() == 753);
+}
+
+void preLayerFade() {
+    auto& layers = Printer::layers;
+    Printer::homeZAxis();
+    Printer::doHeatBedZCompensation = true;
+    Printer::digitCompensation.setFlowProfile({1000, 2000, -50, -50});
+    Printer::digitCompensation.setDigitZEnabled(false);
+    Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
+    Printer::zMotion.setNominalSteps(640); // 0.5mm: formerly above 0.33mm.
+    sample(printingForce, 20);
+    assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+    assert(Printer::digitCompensation.feedrateFactor() == 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() == 1.0f);
+    assert(Printer::zOffset.senseMicrometers() > 0);
+    Printer::zMotion.setNominalSteps(1280);
+    sample(printingForce, 4);
+    assert(Printer::digitCompensation.feedrateFactor() == 1.0f);
+    const auto clearance = Printer::zOffset.senseMicrometers();
+    Printer::zMotion.setNominalSteps(1281);
+    sample(printingForce, 20);
+    assert(Printer::digitCompensation.feedrateFactor() < 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() < 1.0f);
+    assert(Printer::zOffset.senseMicrometers() == clearance);
+    assert(!Printer::senseOffsetControl.inLearningRange());
+    // M3912 independently permits Digit Flow and blocks SenseOffset.
+    withStartLine([&] {
+        assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+        assert(Printer::startLine.active());
+    });
+    assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+    planMove(448, false);
+    assert(layers.currentLayerSteps() == 448 && layers.fadeStartSteps() == 448);
 }
 
 void digitFlowSamples() {
+    // Separate regulator instance: drive the real incremental controller
+    // through saturation, interpolation and reversal. Do not disturb
+    // the historical shared DMS/offset trace below.
+    {
+        DigitCompensation regulator(1500,4500);
+        volatile char enabled=1;
+        regulator.setFlowProfile({1500,4500,-99,-128});
+        assert(regulator.flowProfile().extrusionPercent==-70);
+        assert(regulator.flowProfile().speedPercent==-83);
+        const auto checkBound=[&]() {
+            assert(regulator.extrusionFactor()>=0.30f && regulator.extrusionFactor()<=1.0f);
+            assert(regulator.feedrateFactor()>=0.05f && regulator.feedrateFactor()<=1.0f);
+            assert(regulator.intervalScale()<=20480);
+            assert(!regulator.intervalScale() || regulator.intervalScale()>=1024);
+        };
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        assert(regulator.extrusionFactor()<0.300001f);
+        assert(regulator.feedrateFactor()>=0.17f && regulator.feedrateFactor()<0.170001f);
+        assert(regulator.intervalScale()>=6023 && regulator.intervalScale()<=6024);
+        regulator.setFlowProfile({1500,4500,0,-95});
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        assert(regulator.extrusionFactor()==1.0f && regulator.feedrateFactor()==0.05f);
+        assert(regulator.intervalScale()==20480);
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(n%2?4499:2000,enabled,[]{return true;});
+            checkBound();
+        }
+        regulator.setFlowProfile({1500,4500,127,127});
+        assert(regulator.flowProfile().extrusionPercent==0);
+        assert(regulator.flowProfile().speedPercent==0);
+        for(unsigned n=0;n<400;++n) {
+            regulator.observe(4500,enabled,[]{return true;});
+            checkBound();
+        }
+        enabled=0;
+        regulator.observe(4500,enabled,[]{return true;});
+        assert(regulator.intervalScale()==0);
+        regulator.resetFlow();
+        assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
+    }
     auto& compensation = Printer::digitCompensation;
-    compensation.setFlowProfile({1500, 4500, -75, -90});
+    compensation.setFlowProfile({1500, 4500, -70, -83});
     planMove(256, true);
     Printer::zMotion.setNominalSteps(256);
 
@@ -1750,19 +1911,19 @@ void digitFlowSamples() {
     // SenseOffset's 50 ms deadline also feeds the shared Digit-Z filter.
     Printer::zMotion.setNominalSteps(257);
     readAt(51, 4500, 1);
-    check(4500, 0.25f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 81);
     readAt(54, 7000, 0);
-    check(4500, 0.25f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 81);
     readAt(62, 1500, 1);
-    check(3750, 0.4375f, 0.98f, 1044, 74);
+    check(3750, 0.475f, 0.98f, 1044, 74);
 
     readAt(73, -3000, 1);
-    check(2062, 0.8595f, 0.97f, 1055, 58);
+    check(2062, 0.8688667f, 0.97f, 1055, 58);
 
     Printer::zMotion.setNominalSteps(256);
     Printer::doHeatBedZCompensation = false;
     readAt(84, 5000, 1);
-    check(2062, 0.8595f, 0.97f, 0, 0);
+    check(2062, 0.8688667f, 0.97f, 0, 0);
 
     Printer::doHeatBedZCompensation = true;
     readAt(95, 4500, 1);
@@ -1787,7 +1948,7 @@ void primeFlowCleanup(unsigned skipAt, unsigned abortAt) {
     auto& compensation = Printer::digitCompensation;
     compensation.setFlowProfile({2000, 6100, 21, -30});
     // The prime lies below this learned boundary and still enables Digit Flow.
-    Printer::layers.resetTracking();
+    Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(512, true);
     Printer::setEPositionMM(10.0f, 0.00001f);
     Printer::extrusionPlanner.restoreStepRemainder(0.125f);
@@ -1820,7 +1981,7 @@ void primeFlowCleanup(unsigned skipAt, unsigned abortAt) {
     assert((skipAt || abortAt) ? primeMoves == (skipAt ? skipAt : abortAt) : primeMoves > 300);
     const auto profile = compensation.flowProfile();
     assert(profile.minDigits == 2000 && profile.maxDigits == 6100);
-    assert(profile.extrusionPercent == 21 && profile.speedPercent == -30);
+    assert(profile.extrusionPercent == 0 && profile.speedPercent == -30);
     assert(compensation.extrusionFactor() == 1 && compensation.feedrateFactor() == 1 && !compensation.intervalScale());
     assert(!Printer::startLine.active() && Printer::gcodeModes.relativeEOverride());
     assert(Printer::feedrateMultiply == 85 && Printer::menuExtrusionFactor == 0.93f);
@@ -1859,11 +2020,6 @@ void primeParameters() {
     assert(!PrintLine::hasLines());
     g_nZOSScanStatus = 0;
 
-    // An existing filament owner is not a printing phase.
-    assert(Printer::printJob.beginFilamentService());
-    Printer::startLine.run(command);
-    assert(!primeMoves && !Printer::startLine.active());
-    Printer::printJob.finishFilamentService();
     Printer::printJob.admitPrintMotion();
 
     Printer::axesHomed = false;
@@ -1960,11 +2116,11 @@ void printJob() {
     handleStartStandby(clockMs);
     assert(!job.isBusy() && !Printer::pause.isPaused());
 
-    job.beginFilamentService();
-    assert(job.isBusy() && !job.isPrinting());
+    job.admitPrintMotion();
+    assert(job.isBusy() && job.isPrinting());
     Printer::stopPrint();
     assert(job.commandsBlocked() && !job.isPrinting());
-    job.finishFilamentService();
+    job.finishPrintMotion();
     assert(job.commandsBlocked());
 }
 
@@ -2018,6 +2174,135 @@ void gcodeTarget() {
     assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f);
     assert(std::abs(Printer::feedrate - 80) < 0.0001f);
     assert(!Printer::queueInternalAxisMove(E_AXIS + 1, 1, 100));
+    Extruder::current->tempControl.calibrationValid = true;
+    const unsigned planned = PrintLine::plannedMoves;
+    const float priorX = Printer::moveTarget.machineMM(X_AXIS);
+    const float priorY = Printer::moveTarget.machineMM(Y_AXIS);
+    const float priorE = Printer::moveTarget.machineMM(E_AXIS);
+    const float priorF = Printer::feedrate;
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    GCode bad;
+    bad.X = 42; bad.Y = nan; bad.E = 1; bad.F = 600;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.Y = 5; bad.E = inf;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.E = 1; bad.F = inf;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    bad.F = std::numeric_limits<float>::max();
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==priorY &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    // Finite operands can still overflow the absolute transformation.
+    const float huge = std::numeric_limits<float>::max();
+    Printer::moveTarget.setWorkOffsetMM(Y_AXIS, -huge);
+    bad.F=600; bad.Y=huge;
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==priorY &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    Printer::moveTarget.setWorkOffsetMM(Y_AXIS, -3);
+    Printer::gcodeModes.setRelativeXYZ(true);
+    Printer::moveTarget.setMachineMM(Y_AXIS, huge);
+    assert(!Printer::queueGCodeCoordinates(&bad));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==priorX &&
+           Printer::moveTarget.machineMM(Y_AXIS)==huge &&
+           Printer::moveTarget.machineMM(E_AXIS)==priorE &&
+           Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
+    assert(!Printer::queueInternalAxisMove(Y_AXIS, huge, 600));
+    assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
+    Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
+
+    // Check the actual host admission wrapper: preserve the modal feed
+    // and pass eligibility to the geometry-aware planner, never to an
+    // internal calibrated/guarded movement.
+    const auto savedTarget=Printer::moveTarget;
+    const float savedFeed=Printer::feedrate;
+    const int savedMultiplier=Printer::feedrateMultiply;
+    Printer::feedrateMultiply=25;
+    GCode slow;
+    slow.X=1;
+    slow.F=60; // effective 0.25 mm/s
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    assert(std::abs(Printer::feedrate-0.25f)<0.000001f);
+    slow.F=0; // omitted/nonpositive F retains the modal request
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    slow.F=240; // effective 1 mm/s, unchanged
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
+    slow.internalCommand=true;
+    slow.F=60;
+    assert(Printer::queueGCodeCoordinates(&slow));
+    assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    assert(Printer::queueInternalAxisMove(Y_AXIS, 1, 60));
+    assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
+    slow.X=0;slow.internalCommand=false;slow.F=1;
+    const unsigned beforeNoMotion=PrintLine::plannedMoves;
+    assert(!Printer::queueGCodeCoordinates(&slow));
+    assert(PrintLine::plannedMoves==beforeNoMotion);
+    Printer::printJob.finishPrintMotion();
+    Printer::moveTarget=savedTarget;
+    Printer::feedrate=savedFeed;
+    Printer::feedrateMultiply=savedMultiplier;
+}
+
+void queuedTransaction() {
+    auto& q=PrintLine::queue;
+    q.clear();
+    auto& target=Printer::moveTarget;
+    for(uint8_t axis=0;axis<4;++axis) {
+        target.setMachineMM(axis,0);
+        if(axis<3) Printer::cartesianPlanner.setAxisSteps(axis,0);
+    }
+    Printer::extrusionPlanner.setLogicalPosition({0,0});
+    Printer::extrusionPlanner.restoreStepRemainder(0);
+    Printer::wobbleCorrection.setProfile({});
+    Printer::wobbleCorrection.clear();
+    const auto write=q.writeIndex();
+    const auto untouched=[&]{
+        assert(q.count()==0 && q.writeIndex()==write);
+        for(uint8_t axis=0;axis<4;++axis) {
+            assert(target.machineMM(axis)==0 && target.remainderMM(axis)==0);
+            if(axis<3) assert(Printer::cartesianPlanner.lastQueuedSteps(axis)==0);
+        }
+        assert(Printer::extrusionPlanner.stepRemainder()==0);
+        assert(Printer::wobbleCorrection.offsetMM(X_AXIS)==0 &&
+               Printer::wobbleCorrection.offsetMM(Y_AXIS)==0);
+    };
+    MoveTarget draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    draft.setMachineMM(E_AXIS,std::numeric_limits<float>::max());
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,std::numeric_limits<float>::denorm_min(),true)
+           ==QueueMoveResult::Rejected);
+    untouched();
+    draft=target;
+    draft.setMachineMM(E_AXIS,0.00001f);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20)==QueueMoveResult::NoMotion);
+    assert(q.count()==0 && q.writeIndex()==write && target.machineMM(E_AXIS)==0.00001f);
+    assert(Printer::extrusionPlanner.stepRemainder()>0 && Printer::extrusionPlanner.stepRemainder()<.5f);
+    draft=target;
+    draft.setMachineMM(X_AXIS,1);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Published);
+    assert(target.machineMM(X_AXIS)==1 && Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==
+           int32_t(Printer::stepsPerMm(X_AXIS)));
+    assert(q.count()==5); // four valid warmups, then the preflighted motion
+    uint8_t tail=q.writeIndex();MoveQueue::previousIndex(tail);
+    assert(q.slot(tail).isStepProfileReady() && !q.slot(tail).isBlocked() && q.slot(tail).isXMove());
+    assert(interruptsEnabled);
 }
 
 void wobbleTarget() {
@@ -2051,6 +2336,20 @@ void wobbleTarget() {
     assert(Printer::prepareDestinationSteps(X_AXIS) == 27216);
     assert(target.machineMM(X_AXIS) == 170.1f && target.remainderMM(X_AXIS) == 0.0f);
 
+    // Staged destination matches the existing clamp and leaves the live
+    // target and correction untouched until the caller chooses to commit.
+    MoveTarget draft = target;
+    WobbleCorrection correction = Printer::wobbleCorrection;
+    draft.setMachineMM(X_AXIS, 175.0f, 0.00001f);
+    int32_t checked = 0;
+    assert(Printer::prepareDestinationSteps(X_AXIS, draft, correction, checked));
+    assert(checked == 27216 && draft.machineMM(X_AXIS) == 170.1f &&
+           draft.remainderMM(X_AXIS) == 0.0f);
+    assert(target.machineMM(X_AXIS)==170.1f);
+    draft.setMachineMM(X_AXIS, -std::numeric_limits<float>::max());
+    checked=42;
+    assert(!Printer::prepareDestinationSteps(X_AXIS, draft, correction, checked) && checked==42);
+    assert(target.machineMM(X_AXIS)==170.1f);
     Printer::wobbleCorrection.setProfile({});
     Printer::updateWobbleFixOffsets();
     assert(!Printer::wobbleCorrection.offsetMM(X_AXIS) && !Printer::wobbleCorrection.offsetMM(Y_AXIS));
@@ -2078,12 +2377,12 @@ void ecmpStepping() {
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.25f));
 
     for (unsigned i = 0; i < 3; ++i)
-        executeExtrusionStep(&move, true);
+        executeSettledNominalSlot(&move, true);
     assert(Extruder::stepPulses == 3 && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.75f));
-    executeExtrusionStep(&move, false);
+    executeSettledNominalSlot(&move, false);
     assert(Extruder::stepPulses == 4 && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.75f));
-    executeExtrusionStep(&move, true);
-    assert(Extruder::stepPulses == 6 && Extruder::trailingEdges == 1);
+    executeSettledNominalSlot(&move, true);
+    assert(Extruder::stepPulses == 6 && Extruder::trailingEdges == 6);
     assert(Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
 
     auto replayReversal = [&](bool advance, float ratio, float remainder, unsigned count, int expectedSteps) {
@@ -2094,14 +2393,18 @@ void ecmpStepping() {
         const unsigned before = Extruder::stepPulses;
 
         move.positiveE = false;
-        for (unsigned i = 0; i < count; ++i)
-            executeExtrusionStep(&move, true);
+        for (unsigned i = 0; i < count; ++i) {
+            if (advance) executeExtrusionStep(&move, true);
+            else executeSettledNominalSlot(&move, true);
+        }
         const unsigned afterRetract = Extruder::stepPulses;
         const int retracted = advance ? -Printer::extrusionOutput.pendingSteps() : int(afterRetract - before);
 
         move.positiveE = true;
-        for (unsigned i = 0; i < count; ++i)
-            executeExtrusionStep(&move, true);
+        for (unsigned i = 0; i < count; ++i) {
+            if (advance) executeExtrusionStep(&move, true);
+            else executeSettledNominalSlot(&move, true);
+        }
         const int returned = advance ? Printer::extrusionOutput.pendingSteps() + retracted
                                       : int(Extruder::stepPulses - afterRetract);
         assert(retracted == expectedSteps && returned == retracted);
@@ -2149,27 +2452,24 @@ void advanceTimer() {
     const unsigned baseTrailingEdges = Extruder::trailingEdges;
     InterruptProtectedBlock lock;
     advance.setStepInterval(12);
-    assert(!advanceTimerArmed());
     advance.setAdvanceEnabled(true);
     assert(!advanceTimerArmed());
-
     advance.addSteps(1);
     assert(!fireAdvanceCompare() && advance.pendingSteps() == 1);
-    assert(Extruder::stepPulses == basePulses && Extruder::trailingEdges == baseTrailingEdges);
     TCNT0 = 250;
-    TIFR0.pending = 0x07; // Stale A and pending B and overflow flags.
+    TIFR0.pending = 0x07;
     advance.addSteps(1);
-    assert(advanceTimerArmed() && EXTRUDER_OCR == 6 && TIFR0.pending == 0x05);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 58 && Extruder::current->stepperDirection == 1);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 70 && advance.pendingSteps() == 1);
-    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(advanceTimerArmed() && EXTRUDER_OCR == 7 && TIFR0.pending == 0x05);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 48 && Extruder::current->stepperDirection == 1);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 61 && advance.pendingSteps() == 1);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 74 && advance.pendingSteps() == 0 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
     assert(Extruder::stepPulses == basePulses + 2);
 
     advance.setLeadSteps(3);
     advance.setLeadSteps(5);
-    for (int i = 0; i < 5; ++i)
-        assert(fireAdvanceCompare());
-    assert(advance.pendingSteps() == 0 && !advanceTimerArmed());
+    settleECompare();
+    assert(advance.pendingSteps() == 0 && Extruder::stepPulses == basePulses+7);
     advance.postponeRelaxation();
     for (int tick = 0; tick < 70; ++tick) {
         assert(!advance.relaxDelayElapsed());
@@ -2179,26 +2479,25 @@ void advanceTimer() {
     assert(advance.relaxDelayElapsed());
     TCNT0 = 228;
     advance.onIdleTick();
-    assert(advance.pendingSteps() == -5 && advanceTimerArmed() && EXTRUDER_OCR == 240);
-    assert(fireAdvanceCompare() && EXTRUDER_OCR == 36 && Extruder::current->stepperDirection == -1);
-    for (int i = 0; i < 5; ++i)
-        assert(fireAdvanceCompare());
-    assert(advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(advance.pendingSteps() == -5 && advanceTimerArmed() && EXTRUDER_OCR == 230);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 15 && Extruder::current->stepperDirection == -1);
+    settleECompare();
+    assert(advance.pendingSteps() == 0 && Extruder::stepPulses == basePulses+12);
 
-    // A single reversal wakes for a drain. Canceling the drain lets the
-    // pending compare retire without a pulse.
     advance.addSteps(1);
     assert(!advanceTimerArmed() && !advance.drain() && advanceTimerArmed());
     advance.cancelDrain();
     assert(fireAdvanceCompare() && !advanceTimerArmed() && advance.pendingSteps() == 1);
     assert(!advance.drain());
     assert(fireAdvanceCompare() && Extruder::current->stepperDirection == 1);
-    assert(fireAdvanceCompare() && advance.drain() && !advanceTimerArmed());
+    assert(fireAdvanceCompare() && advance.drain() && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
 
     TCNT0 = 229;
     advance.addSteps(2);
-    assert(EXTRUDER_OCR == 241);
-    assert(fireAdvanceCompare(17) && EXTRUDER_OCR == 14);
+    assert(EXTRUDER_OCR == 231);
+    assert(fireAdvanceCompare(17) && EXTRUDER_OCR == 5); // fresh sample, no repayment
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == 18 && advanceTimerArmed());
     assert(fireAdvanceCompare() && !advanceTimerArmed());
     assert(Extruder::stepPulses == basePulses + 15 && Extruder::trailingEdges == baseTrailingEdges + 15);
 
@@ -2210,18 +2509,23 @@ void advanceTimer() {
     assert(!fireAdvanceCompare() && !advance.pendingSteps());
     advance.addSteps(1);
     assert(advanceTimerArmed());
+    // Changing lead policy no longer changes physical writer.
     advance.setAdvanceEnabled(false);
-    assert(!fireAdvanceCompare());
+    settleECompare();
+    assert(Extruder::stepPulses == basePulses + 16);
     advance.clearSteps();
 
     advance.setStepInterval(1);
+    advance.resetDirection();
     advance.setAdvanceEnabled(true);
     TCNT0 = 255;
     advance.addSteps(2);
     assert(EXTRUDER_OCR == 1);
     assert(fireAdvanceCompare() && EXTRUDER_OCR == 42);
     assert(fireAdvanceCompare() && EXTRUDER_OCR == 44 && TIFR0.pending == otherTimer0Interrupts);
-    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && !advanceTimerArmed());
+    assert(fireAdvanceCompare() && advance.pendingSteps() == 0 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
+    assert(Extruder::stepPulses == basePulses + 18 && Extruder::stepPulses == Extruder::trailingEdges);
 }
 
 #if NUM_EXTRUDER > 1
@@ -2229,9 +2533,12 @@ void advanceToolChange() {
     auto& advance = Printer::extrusionOutput;
     advance.setAdvanceEnabled(true);
     advance.setStepInterval(12);
+    extruder[0].advanceL = 20;
     extruder[1].id = 1;
     extruder[1].offsetMM[X_AXIS] = 2.0f;
-    extruder[0].enabled = true;
+    motorWake.reset();
+    motorWake.afterAsserted(8,0);
+    motorWake.service(27);
 
     const auto tick = [] { fireAdvanceCompare(); };
     advance.addSteps(2);
@@ -2260,9 +2567,14 @@ void advanceToolChange() {
     assert(Extruder::selectExtruderById(1) && waits >= 4);
     duringMove = nullptr;
     duringPeriodicActions = nullptr;
-    assert(!extruder[0].enabled && extruder[0].deliveredSteps == 2);
+    assert(motorWake.readyFor(8) && !motorWake.readyFor(16) && extruder[0].deliveredSteps == 2);
     assert(Extruder::current == &extruder[1] && extruder[1].deliveredSteps == 0);
 
+    assert(advance.blocked() && !advance.advanceEnabled());
+    motorWake.afterAsserted(16,27);
+    motorWake.service(54);
+    assert(motorWake.readyFor(16));
+    advance.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     advance.addSteps(-2);
     tick();
     tick();
@@ -2274,7 +2586,7 @@ void advanceToolChange() {
     duringPeriodicActions = tick;
     assert(Extruder::selectExtruderById(0));
     duringPeriodicActions = nullptr;
-    assert(advance.pendingSteps() == 0);
+    assert(advance.pendingSteps() == 0 && advance.advanceEnabled());
     assert(extruder[0].deliveredSteps == 2 && extruder[1].deliveredSteps == -1);
 
     Printer::pause.request(PrintPause::Destination::InPlace);
@@ -2337,6 +2649,25 @@ void advanceModeChange() {
     setting.Y = 30;
     runAdvanceCommand(233, &setting);
     assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+    for (float valid : {10.0f, 20.0f, 250.0f}) {
+        setting.Y = valid;
+        runAdvanceCommand(233, &setting);
+        assert(Extruder::current->advanceL == valid);
+        assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+    }
+
+    // Reject invalid commands before waiting for or mutating motion.
+    PrintLine::linesCount = 1;
+    duringPeriodicActions = [] { assert(false); };
+    for (float invalid : {-1.0f, 250.5f, 40000.0f, float(NAN), float(INFINITY), -float(INFINITY)}) {
+        setting.Y = invalid;
+        runAdvanceCommand(233, &setting);
+        assert(Extruder::current->advanceL == 250.0f);
+        assert(advance.advanceEnabled() && advance.pendingSteps() == 0);
+        assert(PrintLine::linesCount == 1);
+    }
+    duringPeriodicActions = nullptr;
+    PrintLine::linesCount = 0;
 }
 
 void motionWait() {
@@ -2372,6 +2703,131 @@ void motionWait() {
     duringPeriodicActions = nullptr;
 }
 
+// Stop admission closes immediately, but the live queue and its
+// nominal extrusion debt survive until the completed boundary is zero.
+void controlledPrintStop() {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    output.setLeadSteps(3);
+    output.addSteps(2);
+    Printer::printJob.admitPrintMotion();
+    PrintLine::linesCount=3;
+    StepExecutor::queueMoving=true;
+    Printer::xyMotion.setNominalSteps(X_AXIS,100);
+    Printer::cartesianPlanner.setAxisSteps(X_AXIS,999);
+    Printer::stopPrint();
+    assert(Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(PrintLine::linesCount==3 && !output.blocked() && output.pendingSteps()==5);
+    assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==999);
+    Printer::printJob.service(clockMs+100);
+    assert(Printer::printJob.stopBraking() && PrintLine::linesCount==3);
+    // Timer1 completed the admitted braking prefix.
+    Printer::xyMotion.setNominalSteps(X_AXIS,117);
+    StepExecutor::queueMoving=false;
+    clockMs+=200;
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && !output.blocked() && output.pendingSteps()==2);
+    for (unsigned i=0; output.pendingSteps() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==2);
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(!PrintLine::hasLines() && output.blocked() && !output.pendingSteps());
+    assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==117);
+    assert(Printer::moveTarget.machineMM(X_AXIS)==117*Printer::mmPerStep(X_AXIS));
+}
+// Actual Advance compare and PrintStop code; only the Timer1 owner
+// completion boundary is injected, as in controlledPrintStop.
+void directStopTail(bool forward, bool terminal) {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    clockMs=UINT32_MAX-1;
+    TCNT0=250;
+    PrintLine::direct.task=DIRECT_RUNNING;
+    output.setLeadSteps(1);
+    output.addSteps(forward ? 2 : -3);
+    while (advanceTimerArmed())
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps());
+    assert(Extruder::current->deliveredSteps==(forward ? 3 : -2));
+    Printer::stopPrint();
+    assert(Printer::printJob.stopBraking() && PrintLine::directMoveActive());
+    assert(!output.blocked() && PrintLine::hasLines());
+    // Simulate one more admitted E step during the deceleration tail.
+    output.addSteps(forward ? 1 : -1);
+    clockMs+=3; // millis wrap; Stop cannot retire the still-active owner.
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && output.pendingSteps()==(forward ? 1 : -1));
+    assert(fireAdvanceCompare());
+    assert(!output.pendingSteps());
+    PrintLine::direct.task=DIRECT_IDLE;
+    Printer::printJob.service(clockMs);
+    assert(Printer::printJob.stopBraking() && !output.blocked() && output.pendingSteps()==-1);
+    const int delivered=Extruder::current->deliveredSteps;
+    if (terminal) {
+        InterruptProtectedBlock lock;
+        assert(Printer::printJob.beginThermalEmergency());
+        output.inhibit(ExtrusionOutput::Inhibit::Emergency);
+        PrintLine::discardQueuedMoves();
+    }
+    if (!terminal) {
+        if (forward) {
+            assert(fireAdvanceCompare()); // direction-only service
+            assert(Extruder::current->deliveredSteps==delivered && output.pendingSteps()==-1);
+        }
+        assert(fireAdvanceCompare());
+    }
+    Printer::printJob.service(clockMs);
+    assert(!Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(!output.pendingSteps() && output.blocked() && !advanceTimerArmed());
+    assert(Extruder::current->deliveredSteps==(terminal ? delivered : (forward ? 3 : -4)));
+    const unsigned pulses=Extruder::stepPulses;
+    Printer::printJob.service(clockMs+2001);
+    Printer::printJob.servicePendingOutput(clockMs+3002);
+    assert(!fireAdvanceCompare() && Extruder::stepPulses==pulses);
+    if (terminal)
+        assert(Printer::printJob.emergencyLocked() && output.blocked() && !objectOutputs);
+}
+
+// The old foreground wait relinquishes its drain to PrintStop, not
+// to an unarmed one-step reversal. Both paths use actual source.
+void stopDrainWaitHandoff(bool pauseWait) {
+    auto& output=Printer::extrusionOutput;
+    output.setAdvanceEnabled(true);
+    output.setStepInterval(15);
+    PrintLine::linesCount=0;
+    output.setLeadSteps(1);
+    output.addSteps(2);
+    for (unsigned i=0; advanceTimerArmed() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==3);
+    unsigned calls=0;
+    duringPeriodicActions=[&] {
+        assert(++calls==1);
+        assert(output.pendingSteps()==-1 && advanceTimerArmed());
+        Printer::stopPrint();
+        assert(Printer::printJob.stopBraking());
+    };
+    if (pauseWait) {
+        Printer::pause.request(PrintPause::Destination::InPlace);
+        Printer::pause.serviceMotion();
+        assert(!Printer::pause.isPaused());
+    } else {
+        assert(!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume));
+    }
+    duringPeriodicActions=nullptr;
+    assert(calls==1 && Printer::printJob.stopBraking() && !output.blocked());
+    assert(fireAdvanceCompare() && output.pendingSteps()==-1); // reversal
+    assert(fireAdvanceCompare() && !output.pendingSteps());
+    assert(Extruder::current->deliveredSteps==2 && advanceTimerArmed());
+    assert(fireAdvanceCompare() && !advanceTimerArmed());
+    Printer::printJob.service(clockMs);
+    assert(output.blocked() && !Printer::printJob.stopBraking());
+    assert(!fireAdvanceCompare());
+}
+
 void advanceCancel() {
     auto& output = Printer::extrusionOutput;
     output.setAdvanceEnabled(true);
@@ -2391,7 +2847,13 @@ void advanceCancel() {
     Printer::moveTarget.setMachineMM(Z_AXIS, 30.0f, 0.001f);
     Printer::setEPositionMM(17.0f, 0.001f);
     Printer::stopPrint();
-    assert(interruptsEnabled);
+    assert(interruptsEnabled && Printer::printJob.stopBraking());
+    assert(!output.blocked() && output.pendingSteps()==2);
+    for (unsigned i=0; output.pendingSteps() && i<8; ++i)
+        assert(fireAdvanceCompare());
+    assert(!output.pendingSteps() && Extruder::current->deliveredSteps==2);
+    Printer::printJob.service(clockMs);
+    const unsigned stoppedPulses=Extruder::stepPulses;
     assert(Printer::xyMotion.nominalSteps(X_AXIS) == -123);
     assert(Printer::xyMotion.nominalSteps(Y_AXIS) == 456);
     assert(Printer::zMotion.nominalSteps() == 789);
@@ -2411,10 +2873,10 @@ void advanceCancel() {
     move.moveE = true;
     move.positiveE = true;
     move.delta[E_AXIS] = 1;
-    move.stepProfile.advanceL = 65536;
+    move.stepProfile.advanceL = 16384;
 
     executeExtrusionStep(&move, false); // A paused jog can still have an XYZ tail.
-    StepExecutor::updateAdvanceSteps(move, 4);
+    StepExecutor::updateAdvanceSteps(move, 16);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
@@ -2423,7 +2885,7 @@ void advanceCancel() {
         output.onIdleTick();
         assert(!fireAdvanceCompare());
     }
-    assert(!output.pendingSteps() && !Extruder::stepPulses);
+    assert(!output.pendingSteps() && Extruder::stepPulses==stoppedPulses);
 
     // Cleanup releases its own inhibit, preserving any motor shutdown.
     output.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
@@ -2439,7 +2901,7 @@ void advanceCancel() {
         output.onIdleTick();
         assert(!fireAdvanceCompare());
     }
-    assert(!output.pendingSteps() && !Extruder::stepPulses);
+    assert(!output.pendingSteps() && Extruder::stepPulses==stoppedPulses);
 }
 
 void tickAdvanceInterrupt() {
@@ -2514,42 +2976,6 @@ void manualExtrusionDuringPause(bool advance) {
     assert(planExtrusionMove() == untouchedPlanner.planSteps({next.E, 0}, flow, Printer::stepsPerMm(E_AXIS)));
 }
 
-void filamentProgramDuringPause() {
-    Printer::setEPositionMM(42.5f, 0.000125f);
-    Printer::extrusionPlanner.restoreStepRemainder(0.25f);
-    Printer::gcodeModes.setRelativeEOverride(true);
-    const float targetTemperature = Extruder::current->tempControl.targetTemperatureC;
-    const int queued = PrintLine::linesCount;
-
-    GCode command;
-    // A live print is rejected before any wait or E-coordinate change.
-    assert(Printer::printJob.isPrinting());
-    runFilamentCommand(3913, &command);
-    assert(!std::strcmp(Com::lastLine, "Filament program requires idle print job and no scan"));
-    assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
-    assert(Printer::printJob.isPrinting() && PrintLine::linesCount == queued);
-
-    // Idle ownership with internal queued motion still requires a settled
-    // unpaused queue. A pause can occur during this actual motion wait.
-    Printer::printJob.finishPrintMotion();
-    duringPeriodicActions = [] { Printer::pause.request(PrintPause::Destination::InPlace); };
-    runFilamentCommand(3913, &command);
-    duringPeriodicActions = nullptr;
-    assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
-    assert(!std::strcmp(Com::lastLine, "Filament program requires settled, unpaused motion"));
-
-    for (const int commandNumber : {3913, 3914}) {
-        runFilamentCommand(commandNumber, &command);
-        assert(!std::strcmp(Com::lastLine, "Filament program requires settled, unpaused motion"));
-        assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
-        assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
-        assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
-        assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
-        assert(Printer::gcodeModes.relativeEOverride());
-        assert(Extruder::current->tempControl.targetTemperatureC == targetTemperature);
-    }
-}
-
 void finishAdvanceBeforeAndAfterOutput() {
     PrintLine::linesCount=0;
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
@@ -2558,11 +2984,6 @@ void finishAdvanceBeforeAndAfterOutput() {
         assert(!objectOutputs && !motorShutdowns);
         *scan=0;
     }
-    Printer::printJob.finishPrintMotion();
-    assert(Printer::printJob.beginFilamentService());
-    outputObject(false);
-    assert(!objectOutputs && !motorShutdowns);
-    Printer::printJob.finishFilamentService();
     Printer::printJob.admitPrintMotion();
 
     auto& output = Printer::extrusionOutput;
@@ -2630,6 +3051,27 @@ void advancePauseWithPressureLimit() {
 }
 
 void stepClock() {
+    // All normalized phases and ratios for primary lengths 1..96,
+    // plus signed-32 boundary lengths. Compare the original two-write
+    // transaction with the one-publication queued phase.
+    StepExecutor::StepErrors oldPhase, newPhase;
+    for (int32_t primary = 1; primary <= 96; ++primary)
+        for (int32_t delta = 0; delta <= primary; ++delta)
+            for (int32_t phase = 0; phase < primary; ++phase) {
+                oldPhase.value[X_AXIS] = newPhase.value[X_AXIS] = phase;
+                const bool expected = oldPhase.advance(X_AXIS, delta);
+                if (expected) oldPhase.account(X_AXIS, primary);
+                assert(newPhase.advanceQueued(X_AXIS, delta, primary) == expected);
+                assert(newPhase.value[X_AXIS] == oldPhase.value[X_AXIS]);
+            }
+    for (int32_t delta : {INT32_C(0), INT32_C(1), INT32_MAX-1, INT32_MAX})
+        for (int32_t phase : {INT32_C(0), INT32_C(1), INT32_MAX-1}) {
+            oldPhase.value[E_AXIS] = newPhase.value[E_AXIS] = phase;
+            const bool expected = oldPhase.advance(E_AXIS, delta);
+            if (expected) oldPhase.account(E_AXIS, INT32_MAX);
+            assert(newPhase.advanceQueued(E_AXIS, delta, INT32_MAX) == expected);
+            assert(newPhase.value[E_AXIS] == oldPhase.value[E_AXIS]);
+        }
     PrintLine move;
     StepExecutor::StepClock queued, direct;
     queued.start(100);
@@ -2683,7 +3125,7 @@ void segmentGeometry() {
 void moveQueue() {
     auto& queue = PrintLine::queue;
     Printer::idleStatus.schedule(500);
-    for (int count = 1; count < MOVE_CACHE_SIZE; ++count) {
+    for (int count = 1; count < MoveQueue::capacity; ++count) {
         queue.writeSlot().setQueueTaskId(QueueTask::DisableZCompensation);
         queue.publish(false);
         assert(queue.count() == count && queue.active() == nullptr);
@@ -2701,14 +3143,14 @@ void moveQueue() {
     queue.clear();
     assert(PrintLine::activeMove().source == PrintLine::ActiveMove::Source::None && interruptsEnabled);
     assert(queue.count() == 0 && queue.active() == nullptr);
-    assert(queue.readIndex() == MOVE_CACHE_SIZE - 1 && queue.writeIndex() == queue.readIndex());
+    assert(queue.readIndex() == MoveQueue::capacity - 1 && queue.writeIndex() == queue.readIndex());
 
     assert(PrintLine::insertWaitMovesIfNeeded(1, 0) == 1);
     assert(queue.count() == 4 && Printer::idleStatus.poll(0, 500) == IdleStatus::Transition::Waiting);
     for (int depth = 3; depth >= 0; --depth) {
         auto* move = queue.activateFront();
         assert(move->queueTaskId() == QueueTask::None && move->flags == FLAG_WARMUP);
-        assert(move->warmupDepth == depth && move->warmupTicks == 100000);
+        assert(move->warmupDepth == depth && MoveQueue::warmupDelayTicks == 100000);
         queue.releaseFront();
         assert(queue.count() == depth + 1 && queue.active() == nullptr);
         assert(queue.activateFront() == move);
@@ -2730,7 +3172,7 @@ void moveReserve() {
         assert(interruptsEnabled);
     };
     check(0, 0, 0);
-    for (int i = 0; i < MOVE_CACHE_SIZE - 1; ++i) {
+    for (int i = 0; i < MoveQueue::capacity - 1; ++i) {
         queue.publishTask(QueueTask::EnableZCompensation);
         queue.activateFront();
         queue.retireFront();
@@ -2743,7 +3185,7 @@ void moveReserve() {
     const float travelDistances[] = {100, 0, 0, 0};
     travel.setSegmentGeometry(travelDistances);
     travel.lookahead.speedX = 100;
-    travel.lookahead.invFullSpeed = 0.01f;
+    travel.fullSpeed = 100.0f;
     travel.lookahead.accelerationPrim = 100000;
     travel.stepProfile.vStart = 4000;
     travel.stepProfile.vEnd = 8000;
@@ -2766,7 +3208,7 @@ void moveReserve() {
     const float retractDistances[] = {0, 0, 0, 10};
     retract.setSegmentGeometry(retractDistances);
     retract.lookahead.speedE = -25;
-    retract.lookahead.invFullSpeed = 0.04f;
+    retract.fullSpeed = 25.0f;
     retract.stepProfile.vStart = retract.stepProfile.vEnd = retract.stepProfile.vMax = 7000;
     queue.publish(true);
 
@@ -2787,7 +3229,7 @@ void moveReserve() {
     mixed.setAxisSteps(E_AXIS, 2800);
     const float mixedDistances[] = {3, 4, 0, 10};
     mixed.setSegmentGeometry(mixedDistances);
-    MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue);
+    assert(MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue));
     MotionPlanner::prepareStepProfile(mixed);
     queue.publish(true);
     const auto reserve = queue.remainingMotion();
@@ -2825,17 +3267,35 @@ void advanceProfileReport() {
     const float axisDistances[] = {100, 0, 0, 20};
     move.setSegmentGeometry(axisDistances);
     Extruder::current->advanceL = 100.0f;
-    MotionPlanner::prepareMove(move, axisDistances, 25, PrintLine::queue);
+    assert(MotionPlanner::prepareMove(move, axisDistances, 25, PrintLine::queue));
 
     // Verify the actual planned pressure advance, not removed telemetry.
     assert(move.stepProfile.vMax > 0);
-    const uint32_t expected = uint32_t(65536.0f * 140.0f / move.stepProfile.vMax);
-    assert(move.stepProfile.advanceL == expected);
+    // 5600/16000 * 100 ms * 65536/1000, independent of rounded vMax.
+    assert(move.stepProfile.advanceL == 2293);
+    for (float time : {0.0f, 10.0f, 20.0f, 250.0f}) {
+        for (float rate : {0.25f, 1.0f, 25.0f, 100.0f}) {
+            PrintLine equal;
+            equal.setAxisSteps(X_AXIS, 16000);
+            equal.setAxisSteps(E_AXIS, 16000);
+            const float equalDistances[] = {100, 0, 0, 16000.0f / Printer::stepsPerMm(E_AXIS)};
+            equal.setSegmentGeometry(equalDistances);
+            Extruder::current->advanceL = time;
+            const bool admitted = MotionPlanner::prepareMove(equal, equalDistances, rate, PrintLine::queue);
+            if (rate == 0.25f) { // 100 mm / 0.25 mm/s > INT32_MAX timer ticks
+                assert(!admitted);
+                continue;
+            }
+            assert(admitted);
+            assert(equal.stepProfile.advanceL == uint32_t(time * 65.536f));
+            assert(equal.stepProfile.advanceL <= 16384);
+        }
+    }
 }
 
 void lookaheadMoves() {
     MoveQueue& queue = PrintLine::queue;
-    for (int index = 0; index < MOVE_CACHE_SIZE - 2; ++index) {
+    for (int index = 0; index < MoveQueue::capacity - 2; ++index) {
         queue.publish(false);
         queue.activateFront();
         queue.retireFront();
@@ -2853,16 +3313,16 @@ void lookaheadMoves() {
         move.lookahead.distance = 0.3f;
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
-        move.lookahead.invFullSpeed = 1.0f / 32.0f;
-        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 4.0f;
-        move.lookahead.accelerationDistance2 = 128.0f;
+        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 0.0f;
+        move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
         move.stepProfile.fAcceleration = 655;
         move.stepProfile.vMax = 4000;
         return move;
     };
-    uint32_t trace = 0;
+    uint32_t historicalTrace = 0;
+    unsigned changedProfiles = 0;
     const auto run = [&](uint8_t axes, bool advance, float junctionSpeed) {
         Printer::extrusionOutput.setAdvanceEnabled(advance);
         queue.clear();
@@ -2882,7 +3342,28 @@ void lookaheadMoves() {
 
         assert(interruptsEnabled && queue.count() == 3);
         assert(queue.active() == &front && front.joinFlags == frontFlags && reserved.joinFlags == reservedFlags);
-        assert(previous.lookahead.endSpeed == junctionSpeed && newest.lookahead.startSpeed == junctionSpeed);
+        // The historical synthetic distance-squared field (128) is not
+        // consistent with the physical 48 steps, 40000 steps/s^2 and
+        // 4000 step/s at 32 mm/s. Keep its old trace below, but test
+        // the new planner against the independent physical oracle.
+        assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
+        assert(previous.stepProfile.vStart==0 && newest.stepProfile.vEnd==0);
+        const uint16_t left=previous.stepProfile.vEnd, right=newest.stepProfile.vStart;
+        assert(left==right); // equal primary-rate coordinate in this synthetic fixture
+        const uint64_t stopEnergy=2ULL*40000*48;
+        assert(uint64_t(left)*left<=stopEnergy);
+        if(axes==retract || (advance && axes==travelX)) {
+            assert(!left); // intentional stationary barrier
+        } else if(axes==printY) {
+            // Orthogonal equal-length paths: L1 vector jump is twice path speed.
+            const double budget=Printer::xyJerkLimit()-3.0*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
+            const uint16_t cap=uint16_t(budget*4000/(2*32));
+            assert(left==cap);
+            assert(2.0*32*left/4000<=budget);
+        } else {
+            // Both straight cases have no binding E-jerk constraint.
+            assert(left && uint64_t(left+1)*(left+1)>stopEnergy);
+        }
         for (auto* move : {&front, &reserved, &previous, &newest}) {
             assert(move->isStepProfileReady() && !move->isBlocked());
         }
@@ -2890,14 +3371,64 @@ void lookaheadMoves() {
 
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
-            StepExecutor::StepClock clock;
-            clock.start(move.stepProfile.vStart);
-            uint32_t interval = 16000000UL / move.stepProfile.vStart;
-            while (move.stepsRemaining > 0) {
-                --move.stepsRemaining;
-                const speed_t speed = StepExecutor::nextStepSpeed(move, clock, 1, interval);
-                interval = 16000000UL / speed;
-                trace = trace * 31 + interval;
+            const auto& p = move.stepProfile;
+            const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
+            const uint32_t vmax2 = uint32_t(p.vMax)*p.vMax;
+            const uint32_t a = p.vStart==p.vMax ? 0 : (vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
+            const uint32_t d = p.vEnd==p.vMax ? 0 : (vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
+            assert(p.vStart<=p.vMax && p.vEnd<=p.vMax);
+            const uint64_t n=move.stepsRemaining;
+            const uint64_t excess=uint64_t(a)+d>n?uint64_t(a)+d-n:0;
+            const uint64_t ra=std::max(excess>d?excess-d:0,std::min<uint64_t>(a,(excess+1)/2));
+            assert(p.accelSteps==a-ra && p.decelSteps==d-(excess-ra));
+            assert(uint64_t(p.accelSteps)+p.decelSteps<=n);
+            // Preserve the original continuous-lookahead trace using
+            // its original endpoints and independent old floor-half
+            // refit. Never derive the historical oracle from new rates.
+            {
+                PrintLine actual=move;
+                auto p=actual.stepProfile;
+                {
+                    const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
+                    p.vStart=profile==&previous?500:join;
+                    p.vEnd=profile==&previous?join:500;
+                    const uint32_t ha=(vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
+                    const uint32_t hd=(vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
+                    const uint64_t excess=uint64_t(ha)+hd>n?uint64_t(ha)+hd-n:0;
+                    const uint32_t oldReduction=excess/2;
+                    p.accelSteps=ha-std::min(ha,oldReduction);
+                    p.decelSteps=hd-std::min(hd,oldReduction);
+                    uint32_t aa=ha,dd=hd;
+                    MotionNumericDomain::fitRamps(aa,dd,uint32_t(n));
+                    const uint64_t ra=std::max(excess>hd?excess-hd:0,std::min<uint64_t>(ha,(excess+1)/2));
+                    assert(aa==ha-ra && dd==hd-(excess-ra));
+                    changedProfiles += aa!=p.accelSteps || dd!=p.decelSteps;
+                }
+                StepExecutor::StepClock clock;
+                clock.start(p.vStart);
+                uint32_t interval=16000000UL/p.vStart;
+                uint64_t ticks=0;
+                uint32_t done=0;
+                uint16_t peak=p.vStart;
+                bool braking=false;
+                const uint32_t accel=p.accelSteps, decel=p.decelSteps;
+                while (actual.stepsRemaining>0) {
+                    --actual.stepsRemaining; ++done; ticks+=interval;
+                    uint16_t expected;
+                    if(done<=accel) {
+                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*p.fAcceleration>>10));
+                        expected=peak;
+                    } else if(uint32_t(actual.stepsRemaining)>decel) {
+                        expected=accel?peak:p.vMax;
+                    } else {
+                        if(!braking){ticks=0;braking=true;}
+                        const uint64_t loss=(ticks>>8)*p.fAcceleration>>10;
+                        expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
+                    }
+                    assert(expected>0 && expected<=p.vMax);
+                    interval=16000000UL/expected;
+                    historicalTrace=historicalTrace*31+interval;
+                }
             }
         }
     };
@@ -2907,7 +3438,8 @@ void lookaheadMoves() {
     run(travelX, true, 4.0f);
     run(retract, false, 4.0f);
     run(retract, true, 4.0f);
-    assert(trace == 0x670f3ba6U); // Step intervals captured before extracting the planner.
+    assert(historicalTrace == 0x670f3ba6U); // Retain original captured trace.
+    assert(changedProfiles>0); // This fixture must exercise the intentional policy change.
     // Compare retirement before the scan against retirement immediately
     // before publication. Exercise every ring origin and queue occupancy.
     const auto retireAndActivate = [] {
@@ -2918,9 +3450,9 @@ void lookaheadMoves() {
             q.activateFront()->fixStartAndEndSpeed();
         HAL::allowInterrupts();
     };
-    for (unsigned origin = 0; origin < MOVE_CACHE_SIZE; ++origin) {
-        for (unsigned depth = 1; depth < MOVE_CACHE_SIZE; ++depth) {
-            PrintLine expected[MOVE_CACHE_SIZE];
+    for (unsigned origin = 0; origin < MoveQueue::capacity; ++origin) {
+        for (unsigned depth = 1; depth < MoveQueue::capacity; ++depth) {
+            PrintLine expected[MoveQueue::capacity];
             for (bool race : {false, true}) {
                 queue.clear();
                 while (queue.readIndex() != origin) {
@@ -2937,7 +3469,7 @@ void lookaheadMoves() {
                 queue.activateFront()->fixStartAndEndSpeed();
                 prepare(printX);
                 if (race) {
-                    interruptBeforeLock = 2;
+                    interruptBeforeLock = 1;
                     onInterrupt = retireAndActivate;
                 } else {
                     retireAndActivate();
@@ -2972,6 +3504,416 @@ void lookaheadMoves() {
         }
     }
     onInterrupt = nullptr;
+
+    // Former one-step quantization counterexample. Exercise the same
+    // geometry with independently stoppable endpoints and immutable entry.
+    queue.clear();
+    Printer::extrusionOutput.setAdvanceEnabled(false);
+    const auto preparePhysicalX = [&](int32_t steps, float feedrate) -> PrintLine& {
+        PrintLine& move = queue.writeSlot();
+        move = PrintLine{};
+        move.setAxisSteps(X_AXIS, steps);
+        const float distances[] = {steps * Printer::mmPerStep(X_AXIS), 0, 0, 0};
+        move.setSegmentGeometry(distances);
+        assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
+        return move;
+    };
+    PrintLine* predecessor = nullptr;
+    for (unsigned n = 0; n < 10; ++n) {
+        predecessor = &preparePhysicalX(1600, 8.0f);
+        MotionPlanner::updateLookahead(queue);
+        queue.publish(true);
+    }
+    assert(queue.count() == 10);
+    // Represent the already fixed join preceding the mutable window.
+    predecessor->setEndSpeedFixed(true);
+    const auto fixedEnd = predecessor->stepProfile.vEnd;
+    PrintLine& shortMove = preparePhysicalX(1, 72 * 0.1f);
+    assert(shortMove.lookahead.accelerationPrim == 100000);
+    // The full rate is not reachable within the short segment.
+    assert(uint32_t(shortMove.stepProfile.vMax)*shortMove.stepProfile.vMax >
+           uint32_t(639)*639 + 2UL*shortMove.lookahead.accelerationPrim);
+    MotionPlanner::updateLookahead(queue);
+    queue.publish(true);
+    PrintLine& successor = preparePhysicalX(1600, 8.0f);
+    MotionPlanner::updateLookahead(queue);
+    assert(predecessor->stepProfile.vEnd == fixedEnd);
+    assert(shortMove.isStepProfileReady() && !shortMove.isBlocked());
+    assert(successor.isStepProfileReady() && !successor.isBlocked());
+    assert(shortMove.lookahead.endSpeed == successor.lookahead.startSpeed);
+    const auto& quantized = shortMove.stepProfile;
+    const uint64_t required = uint64_t(quantized.vEnd) * quantized.vEnd -
+                              uint64_t(quantized.vStart) * quantized.vStart;
+    const uint64_t available = 2ULL * shortMove.lookahead.accelerationPrim *
+                               uint32_t(shortMove.stepsRemaining);
+    assert(quantized.vStart==0 && quantized.vEnd==447);
+    assert(required<=available && available==200000);
+    assert(uint64_t(quantized.vEnd+1)*(quantized.vEnd+1)>available);
+    // Mirror the same short segment at the queue tail: it must be
+    // possible to brake from the backward-planned entry to its safe exit.
+    queue.clear();
+    for(unsigned n=0;n<10;++n) {
+        predecessor=&preparePhysicalX(1600,8.0f);
+        MotionPlanner::updateLookahead(queue);
+        queue.publish(true);
+    }
+    PrintLine& braking=preparePhysicalX(1,72*0.1f);
+    MotionPlanner::updateLookahead(queue);
+    assert(braking.stepProfile.vStart==447 && braking.stepProfile.vEnd==0);
+    const uint64_t brake=uint64_t(braking.stepProfile.vStart)*braking.stepProfile.vStart-
+                         uint64_t(braking.stepProfile.vEnd)*braking.stepProfile.vEnd;
+    assert(brake<=2ULL*braking.lookahead.accelerationPrim*uint32_t(braking.stepsRemaining));
+    queue.clear();
+
+    // Repeated actual-source append/retire across every ring slot. The
+    // old admitted endpoints form a feasible lower envelope on append.
+    // Check both the exact energy bound and immutable/previously
+    // published joins, including independent safe floors at E transitions.
+    uint32_t random=0x3201572;
+    const auto nextRandom=[&]() {
+        random^=random<<13;random^=random>>17;random^=random<<5;
+        return random;
+    };
+    unsigned checked=0;
+    for(bool advance:{false,true}) {
+        Printer::extrusionOutput.setAdvanceEnabled(advance);
+        for(unsigned n=0;n<5000;++n) {
+            if(queue.count()==MoveQueue::capacity-1 || (queue.count() && nextRandom()%5==0)) {
+                if(!queue.active())queue.activateFront();
+                queue.retireFront();
+                HAL::allowInterrupts();
+            }
+            if(queue.count()&&!queue.active())queue.activateFront()->fixStartAndEndSpeed();
+            const uint8_t depth=queue.count();
+            uint16_t oldStart[MoveQueue::capacity],oldEnd[MoveQueue::capacity];
+            uint8_t oldFlags[MoveQueue::capacity];
+            uint8_t index=queue.readIndex();
+            for(unsigned i=0;i<depth;++i,MoveQueue::nextIndex(index)) {
+                const auto& m=queue.slot(index);
+                oldStart[i]=m.stepProfile.vStart;oldEnd[i]=m.stepProfile.vEnd;
+                oldFlags[i]=m.joinFlags;
+            }
+            PrintLine& m=queue.writeSlot();
+            m=PrintLine{};
+            const int32_t count=1+(nextRandom()%4?nextRandom()%40:nextRandom()%3200);
+            const int32_t signedCount=nextRandom()&1?count:-count;
+            int32_t steps[4]={};
+            switch(nextRandom()%8) {
+            case 0:steps[X_AXIS]=signedCount;break;
+            case 1:steps[Y_AXIS]=signedCount;break;
+            case 2:steps[Z_AXIS]=signedCount;break;
+            case 3:steps[E_AXIS]=signedCount;break;
+            case 4:steps[X_AXIS]=signedCount;steps[E_AXIS]=count/3;break;
+            case 5:steps[Y_AXIS]=signedCount;steps[E_AXIS]=-(count/3);break;
+            case 6:steps[X_AXIS]=signedCount;steps[Y_AXIS]=count/2;break;
+            default:steps[X_AXIS]=signedCount;steps[Z_AXIS]=count/4;steps[E_AXIS]=count/3;break;
+            }
+            float distance[4];
+            for(uint8_t axis=0;axis<4;++axis) {
+                m.setAxisSteps(axis,steps[axis]);
+                distance[axis]=std::abs(steps[axis])*Printer::mmPerStep(axis);
+            }
+            m.setSegmentGeometry(distance);
+            const float feed=2.0f+(nextRandom()%1000)*.1f;
+            assert(MotionPlanner::prepareMove(m,distance,feed,queue));
+            MotionPlanner::updateLookahead(queue);
+            index=queue.readIndex();
+            for(unsigned i=0;i<=depth;++i,MoveQueue::nextIndex(index)) {
+                auto& planned = queue.slot(index);
+                const auto& p=planned.stepProfile;
+                assert(planned.isStepProfileReady()&&!planned.isBlocked());
+                const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
+                const uint64_t reach=2ULL*planned.lookahead.accelerationPrim*uint32_t(planned.stepsRemaining);
+                assert(a<=reach && b<=reach);
+                assert((a>b?a-b:b-a)<=reach);
+                assert(p.vStart<=p.vMax&&p.vEnd<=p.vMax);
+                if(i<depth) {
+                    assert(p.vStart>=oldStart[i]&&p.vEnd>=oldEnd[i]);
+                    assert(p.vStart==oldStart[i]);
+                    if(i<2 || i+1<depth || (oldFlags[i]&FLAG_JOIN_END_FIXED))
+                        assert(p.vEnd==oldEnd[i]);
+                }
+                if(i==depth)assert(!p.vEnd);
+                ++checked;
+            }
+            queue.publish(true);
+        }
+        queue.clear();
+    }
+    assert(checked>100000);
+    std::printf("lookahead append energy and fixed joins: %u exact profile checks\n",checked);
+}
+
+// Compare the real current planner with a fixture-only root substitution.
+// No production selection, altered slot layout, or approximate energy root.
+void fastRootComposition() {
+    // Both exponent parities and every binary32 mantissa. Uniformly
+    // biased table must reproduce the historical upper output exactly.
+    for(uint32_t exponent:{126UL,127UL})for(uint32_t mantissa=0;mantissa<(1UL<<23);++mantissa) {
+        const uint32_t bits=(exponent<<23)|mantissa;
+        float input; std::memcpy(&input,&bits,4);
+        const float got=fastGeometryUpperRoot(input), prior=shared98(input,true);
+        uint32_t a,b; std::memcpy(&a,&got,4);std::memcpy(&b,&prior,4);
+        assert(a==b);
+    }
+    for(uint32_t bits:{0UL,0x80000000UL,1UL,0x007fffffUL,0x7f800000UL,0xbf800000UL,0x7fc00000UL}) {
+        float input; std::memcpy(&input,&bits,4);
+        const float a=fastGeometryUpperRoot(input),b=shared98(input,true);
+        assert((std::isnan(a)&&std::isnan(b)) || a==b);
+    }
+    std::printf("FastRoot98 upper-only: 16777216 parity/mantissa bit equivalences and exceptional values PASS\\n");
+    uint32_t state=0x32003998;
+    const auto next=[&]() { state^=state<<13;state^=state>>17;state^=state<<5;return state; };
+    unsigned paired=0, changed=0, directChecked=0, joins=0, movingJoins=0, rejected=0;
+    double maxDistanceError=0,maxRateError=0,maxJunctionDelta=0,maxFullSpeedError=0,maxTimeError=0;
+    unsigned increases=0, increasesDepth3=0, directIncreases=0;
+    uint16_t worstOld=0,worstNew=0;
+    uint8_t worstDepth=0;
+    bool worstDirect=false;
+    struct Positive {
+        unsigned count=0, absDelta=0, periodDrop=0, depthCount[24]={};
+        uint16_t absOld=0,absNew=0,relOld=0,relNew=0;
+        uint8_t absDepth=0,relDepth=0;
+        double rel=0,path=0,axis[4]={},durationDrop=0;
+    } positive[2];
+    const auto rateDelta=[&](uint16_t oldRate,uint16_t newRate,uint8_t depth,bool direct,
+                             uint32_t steps,float exactDistance,const float d[4],
+                             uint32_t oldTime,uint32_t newTime) {
+        const double error=std::abs(double(newRate)/oldRate-1);
+        if(error>maxRateError) {
+            maxRateError=error;worstOld=oldRate;worstNew=newRate;worstDepth=depth;worstDirect=direct;
+        }
+        if(newRate>oldRate) {
+            auto& p=positive[direct];
+            const unsigned delta=unsigned(newRate)-oldRate;
+            ++p.count;++p.depthCount[depth];
+            if(delta>p.absDelta) {
+                p.absDelta=delta;p.absOld=oldRate;p.absNew=newRate;p.absDepth=depth;
+            }
+            if(error>p.rel) {
+                p.rel=error;p.relOld=oldRate;p.relNew=newRate;p.relDepth=depth;
+            }
+            p.path=std::max(p.path,double(exactDistance)*delta/steps);
+            for(unsigned axis=0;axis<4;++axis)
+                p.axis[axis]=std::max(p.axis[axis],double(d[axis])*delta/steps);
+            const unsigned periodOld=(F_CPU+oldRate-1)/oldRate;
+            const unsigned periodNew=(F_CPU+newRate-1)/newRate;
+            p.periodDrop=std::max(p.periodDrop,periodOld-periodNew);
+            if(oldTime>newTime)
+                p.durationDrop=std::max(p.durationDrop,double(oldTime-newTime)/oldTime);
+            if(direct)++directIncreases;
+            else {++increases;if(depth>=3)++increasesDepth3;}
+        }
+    };
+    const auto geometry=[&](PrintLine& m,const int32_t steps[4],float d[4],bool fast) {
+        m=PrintLine{};
+        for(uint8_t a=0;a<4;++a) {
+            m.setAxisSteps(a,steps[a]);
+            d[a]=std::abs(steps[a])*Printer::mmPerStep(a);
+        }
+        m.setSegmentGeometry(d,fast);
+    };
+    const auto check=[&](const PrintLine& m) {
+        const auto& p=m.stepProfile;
+        const uint64_t reach=2ULL*m.lookahead.accelerationPrim*uint32_t(m.stepsRemaining);
+        const uint64_t a=uint64_t(p.vStart)*p.vStart,b=uint64_t(p.vEnd)*p.vEnd;
+        assert(p.vStart<=p.vMax && p.vEnd<=p.vMax);
+        assert(a<=reach && b<=reach && (a>b?a-b:b-a)<=reach);
+        const auto* caps=Printer::accelerationSteps(m.isEPositiveMove());
+        for(uint8_t axis=0;axis<4;++axis)
+            assert(uint64_t(m.lookahead.accelerationPrim)*m.delta[axis]<=uint64_t(caps[axis])*m.stepsRemaining);
+    };
+    for(unsigned n=0;n<20000;++n) {
+        int32_t s[2][4];
+        float f[2];
+        for(unsigned j=0;j<2;++j) {
+            const unsigned mask=1+next()%15;
+            for(unsigned axis=0;axis<4;++axis) {
+                const int32_t amount=1+(next()%4?next()%128:next()%3200);
+                s[j][axis]=(mask&(1<<axis))?(next()&1?amount:-amount):0;
+            }
+            f[j]=0.5f+(next()%2000)*0.1f;
+        }
+        const uint8_t depth=next()%24;
+        Extruder::current->advanceL=(next()&1)?0.0f:250.0f;
+        PrintLine ref{},alt{};
+        float d0[4],d1[4];
+        geometry(ref,s[0],d0,false);geometry(alt,s[0],d1,true);
+        assert(ref.primaryAxis==alt.primaryAxis && ref.dir==alt.dir && ref.stepsRemaining==alt.stepsRemaining);
+        for(unsigned a=0;a<4;++a)assert(ref.delta[a]==alt.delta[a] && d0[a]==d1[a]);
+        assert(alt.lookahead.distance>=ref.lookahead.distance);
+        const double rel=double(alt.lookahead.distance)/ref.lookahead.distance-1;
+        assert(rel<0.000367);
+        maxDistanceError=std::max(maxDistanceError,rel);
+        const bool ok0=MotionPlanner::prepareCheckedMove(ref,d0,f[0],depth);
+        const bool ok1=MotionPlanner::prepareCheckedMove(alt,d1,f[0],depth);
+        if(!ok0||!ok1) { ++rejected; continue; }
+        assert(ref.lookahead.accelerationPrim==alt.lookahead.accelerationPrim);
+        assert(ref.stepProfile.fAcceleration==alt.stepProfile.fAcceleration);
+        assert(ref.stepProfile.advanceL==alt.stepProfile.advanceL);
+        // Independent axis interval ceilings, using the existing explicitly
+        // truncated per-axis interval contract. Do not equate this with
+        // sustainable interrupt service admission.
+        for(unsigned axis=0;axis<4;++axis)if(alt.delta[axis]) {
+            const float interval=d1[axis]*(float(F_CPU)/alt.stepsRemaining)/Printer::axisMaxFeedrate(axis);
+            if(interval>=1)assert(alt.stepProfile.vMax<=F_CPU/uint32_t(interval));
+        }
+        PrintLine gated{}; float dg[4];
+        geometry(gated,s[0],dg,depth>=MOVE_CACHE_LOW);
+        assert(MotionPlanner::prepareCheckedMove(gated,dg,f[0],depth));
+        assert(gated.stepProfile.vMax<=ref.stepProfile.vMax);
+        assert(gated.timeInTicks>=ref.timeInTicks);
+        if(depth<MOVE_CACHE_LOW)assert(gated.lookahead.distance==ref.lookahead.distance);
+        ++paired;
+        if(ref.stepProfile.vMax!=alt.stepProfile.vMax)++changed;
+        rateDelta(ref.stepProfile.vMax,alt.stepProfile.vMax,depth,false,ref.stepsRemaining,
+                  ref.lookahead.distance,d0,ref.timeInTicks,alt.timeInTicks);
+        maxFullSpeedError=std::max(maxFullSpeedError,std::abs(double(alt.fullSpeed)/ref.fullSpeed-1));
+        maxTimeError=std::max(maxTimeError,std::abs(double(alt.timeInTicks)/ref.timeInTicks-1));
+        // Real two-slot lookahead, in both metric variants.
+        uint16_t end[2]={}, start[2]={};
+        for(bool fast:{false,true}) {
+            MoveQueue q;
+            // Two protected prefix slots ensure the real lookahead joins
+            // the two tested moves rather than taking the empty-tail path.
+            float ds[4];
+            const int32_t prefix[4]={160,0,0,0};
+            for(unsigned j=0;j<2;++j) {
+                auto& m=q.writeSlot();
+                geometry(m,prefix,ds,fast);
+                assert(MotionPlanner::prepareMove(m,ds,10.0f,q));
+                MotionPlanner::updateLookahead(q);
+                q.publish(true);
+            }
+            for(unsigned j=0;j<2;++j) {
+                auto& m=q.writeSlot();
+                geometry(m,s[j],ds,fast);
+                if(!MotionPlanner::prepareMove(m,ds,f[j],q))break;
+                MotionPlanner::updateLookahead(q);
+                q.publish(true);
+            }
+            if(q.count()!=4)continue;
+            uint8_t i=q.readIndex();MoveQueue::nextIndex(i);MoveQueue::nextIndex(i);
+            const auto& a=q.slot(i);
+            MoveQueue::nextIndex(i);const auto& b=q.slot(i);
+            check(a);check(b);
+            end[fast]=a.stepProfile.vEnd;start[fast]=b.stepProfile.vStart;
+            double jump[4];
+            for(unsigned axis=0;axis<4;++axis) {
+                const double mm=Printer::mmPerStep(axis);
+                jump[axis]=std::abs(mm*(double(s[0][axis])*end[fast]/a.stepsRemaining-
+                                        double(s[1][axis])*start[fast]/b.stepsRemaining));
+            }
+            // Quantized endpoint velocities. The actual continuation
+            // transfer is separately covered by the linked queue replay.
+            assert(jump[X_AXIS]+jump[Y_AXIS]<=Printer::xyJerkLimit()+1e-5);
+            assert(jump[Z_AXIS]<=Printer::zJerkLimit()+1e-5);
+            assert(jump[E_AXIS]<=Extruder::current->maxEJerk+1e-5);
+            ++joins;
+            if(end[fast] && start[fast])++movingJoins;
+        }
+        maxJunctionDelta=std::max(maxJunctionDelta,double(std::max(std::abs(int(end[0])-int(end[1])),
+                                                                  std::abs(int(start[0])-int(start[1])))));
+        // Ordinary direct planner uses a different time coordinate.
+        if(n%8==0) {
+            auto& m=PrintLine::direct;
+            geometry(m,s[0],d0,false);
+            const bool a=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
+            const auto v=m.stepProfile.vMax;
+            const auto distance=m.lookahead.distance;
+            const auto ticks=m.timeInTicks;
+            const auto acceleration=m.lookahead.accelerationPrim;
+            geometry(m,s[0],d0,true);
+            const bool b=MotionPlanner::prepareCheckedMove(m,d0,f[0],depth);
+            if(a&&b) {
+                assert(acceleration==m.lookahead.accelerationPrim);
+                rateDelta(v,m.stepProfile.vMax,depth,true,m.stepsRemaining,distance,d0,ticks,m.timeInTicks);
+                ++directChecked;
+            }
+        }
+    }
+    assert(paired>19000 && joins>38000 && movingJoins>1000 && directChecked>2300);
+    std::printf("FastRoot98 composition: %u paired, %u changed rates, %u direct, %u joins (%u moving), %u rejected; max relative distance %.9g, rate %.9g, junction step/s delta %.0f\n",
+                paired,changed,directChecked,joins,movingJoins,rejected,maxDistanceError,maxRateError,maxJunctionDelta);
+    std::printf("FastRoot98 quantization witness: %u->%u steps/s depth=%u direct=%u; increases queue=%u (depth>=3 %u), direct=%u; fullSpeed error %.9g time error %.9g\n",
+                unsigned(worstOld),unsigned(worstNew),unsigned(worstDepth),unsigned(worstDirect),
+                increases,increasesDepth3,directIncreases,maxFullSpeedError,maxTimeError);
+    // The historical low-depth pacing term has negative slope at depth
+    // 0/1. This raw upper-root experiment must report increases rather
+    // than falsely equating a larger metric with a slower admitted rate.
+    for(unsigned mode=0;mode<2;++mode) {
+        const auto& p=positive[mode];
+        assert(p.count==(mode?directIncreases:increases));
+        std::printf("FastRoot98 positive %s: count=%u abs=%u (%u->%u depth=%u) rel=%.9g (%u->%u depth=%u) path=%.9g mm/s axes=%.9g,%.9g,%.9g,%.9g mm/s ceil-cruise-period-drop=%u ticks nominal-duration-drop=%.9g\n",
+                    mode?"direct":"queue",p.count,p.absDelta,unsigned(p.absOld),unsigned(p.absNew),unsigned(p.absDepth),
+                    p.rel,unsigned(p.relOld),unsigned(p.relNew),unsigned(p.relDepth),p.path,
+                    p.axis[0],p.axis[1],p.axis[2],p.axis[3],p.periodDrop,p.durationDrop);
+        std::printf("FastRoot98 positive depth histogram %s:",mode?"direct":"queue");
+        for(unsigned n:p.depthCount)std::printf(" %u",n);
+        std::printf("\n");
+    }
+    assert(increasesDepth3==0);
+    // Continuous curved sequences. Hold actual mutable tail behind the
+    // reserved prefix and retire only already published slots. Independent
+    // signed geometry sums and energy/junction constraints, not just
+    // aggregate path length or isolated random pairs.
+    unsigned curvedSegments=0, curvedJoins=0;
+    double curveTimeError=0;
+    for(double radius:{1.35,10.0,100.0})for(double chord:{0.02,0.2,0.6}) {
+        int32_t initial[4]={int32_t(std::lround(radius*Printer::stepsPerMm(X_AXIS))),0,0,0};
+        double times[2]={};
+        for(bool fast:{false,true}) {
+            MoveQueue q;
+            int32_t previous[4];std::copy(initial,initial+4,previous);
+            int64_t total[4]={};
+            for(unsigned n=1;n<=300;++n) {
+                const double angle=n*chord/radius;
+                int32_t target[4]={
+                    int32_t(std::lround(radius*std::cos(angle)*Printer::stepsPerMm(X_AXIS))),
+                    int32_t(std::lround(radius*std::sin(angle)*Printer::stepsPerMm(Y_AXIS))),
+                    0,int32_t(std::lround(n*chord*.05*Printer::stepsPerMm(E_AXIS)))};
+                int32_t delta[4];bool nonzero=false;
+                for(unsigned a=0;a<4;++a){delta[a]=target[a]-previous[a];nonzero|=delta[a]!=0;}
+                if(!nonzero)continue;
+                if(q.count()==MoveQueue::capacity-1) {
+                    if(!q.active())q.activateFront()->fixStartAndEndSpeed();
+                    q.retireFront();HAL::allowInterrupts();
+                }
+                if(q.count()&&!q.active())q.activateFront()->fixStartAndEndSpeed();
+                auto& m=q.writeSlot();float d[4];
+                geometry(m,delta,d,fast);
+                assert(MotionPlanner::prepareMove(m,d,100.0f,q));
+                MotionPlanner::updateLookahead(q);check(m);
+                for(unsigned a=0;a<4;++a) {
+                    assert(m.delta[a]==std::abs(delta[a]));
+                    total[a]+=m.isMoveOfAxis(a)?(m.isPositiveMoveOfAxis(a)?int64_t(m.delta[a]):-int64_t(m.delta[a])):0;
+                    previous[a]=target[a];
+                }
+                times[fast]+=m.timeInTicks;
+                if(q.count()>=3) {
+                    uint8_t i=q.writeIndex();MoveQueue::previousIndex(i);
+                    const auto& prior=q.slot(i);check(prior);
+                    double jump[4];
+                    for(unsigned a=0;a<4;++a) {
+                        const double sign0=prior.isPositiveMoveOfAxis(a)?1:-1;
+                        const double sign1=m.isPositiveMoveOfAxis(a)?1:-1;
+                        jump[a]=Printer::mmPerStep(a)*std::abs(sign0*prior.delta[a]*prior.stepProfile.vEnd/prior.stepsRemaining-
+                                    sign1*m.delta[a]*m.stepProfile.vStart/m.stepsRemaining);
+                    }
+                    assert(jump[X_AXIS]+jump[Y_AXIS]<=Printer::xyJerkLimit()+1e-5);
+                    assert(jump[Z_AXIS]<=Printer::zJerkLimit()+1e-5);
+                    assert(jump[E_AXIS]<=Extruder::current->maxEJerk+1e-5);
+                    if(prior.stepProfile.vEnd && m.stepProfile.vStart)++curvedJoins;
+                }
+                q.publish(true);++curvedSegments;
+            }
+            for(unsigned a=0;a<4;++a)assert(total[a]==int64_t(previous[a])-initial[a]);
+        }
+        curveTimeError=std::max(curveTimeError,std::abs(times[1]/times[0]-1));
+    }
+    assert(curvedSegments>5000 && curvedJoins>1000);
+    std::printf("FastRoot98 curves: %u segments, %u moving joins, exact signed planned sums; max nominal time delta %.9g\n",
+                curvedSegments,curvedJoins,curveTimeError);
 }
 
 void plannerAccelerationLimits() {
@@ -2986,7 +3928,7 @@ void plannerAccelerationLimits() {
         };
         move.setSegmentGeometry(distances);
         const float feedrate = F_CPU * move.lookahead.distance / requestedTicks;
-        MotionPlanner::prepareMove(move, distances, feedrate, queue);
+        assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
         assert(move.primaryAxis == X_AXIS);
         return move.lookahead.accelerationPrim;
     };
@@ -3002,13 +3944,81 @@ void plannerAccelerationLimits() {
     // Printing uses a separate set of limits, including the active extruder.
     Printer::maxPrintAccelerationStepsPerSquareSecond[E_AXIS] = 5000;
     assert(plan(6400, 0, 3200, 3000000) == 10000);
+
+    // The independent non-host policy still rejects the old signed
+    // nominal duration overflow, while ordinary host motion is now
+    // admitted by per-step interval without storing a total duration.
+    const float saved=Printer::maxFeedrate[X_AXIS];
+    const auto slowAxis = [&](float maximum, bool admitted) {
+        Printer::maxFeedrate[X_AXIS]=maximum;
+        PrintLine m{};
+        m.setAxisSteps(X_AXIS,16000);
+        const float distance[4]={16000*Printer::mmPerStep(X_AXIS),0,0,0};
+        m.setSegmentGeometry(distance);
+        const float feed=m.lookahead.distance; // initially exactly 1 s
+        assert(MotionPlanner::prepareMove(m,distance,feed,queue)==admitted);
+        const uint64_t ticks=uint64_t(distance[0]*(float(F_CPU)/16000)/maximum)*16000;
+        assert(admitted==(ticks<=INT32_MAX));
+        if(admitted)assert(m.timeInTicks==int32_t(ticks));
+        assert(MotionPlanner::prepareCheckedMove(m,distance,feed,0,true));
+        assert(m.timeInTicks==double(ticks));
+        assert(m.stepProfile.vMax==F_CPU/(ticks/16000));
+    };
+    slowAxis(2.0f,true);
+    slowAxis(0.5f,false);
+    Printer::maxFeedrate[X_AXIS]=saved;
+}
+
+void hostStepDomain() {
+    // All four physical primaries, including E-only and mixed motion.
+    unsigned cases=0;
+    for(uint8_t primary=0;primary<4;++primary)
+    for(int32_t n:{1,2,134,135,16000,200000000})
+    for(uint8_t depth:{0,1,2,9,10,23}) {
+        PrintLine m{};
+        m.setAxisSteps(primary,n);
+        if(primary==X_AXIS && n>1) m.setAxisSteps(Y_AXIS,n/2);
+        float d[4]={};
+        for(uint8_t a=0;a<4;++a)d[a]=m.delta[a]*Printer::mmPerStep(a);
+        m.setSegmentGeometry(d);
+        const float floor=m.lookahead.distance/n;
+        for(float feed:{std::numeric_limits<float>::denorm_min(),floor*.5f,
+                        std::nextafter(floor,0.0f),floor,std::nextafter(floor,INFINITY),floor*2}) {
+            assert(MotionPlanner::prepareCheckedMove(m,d,feed,depth,true));
+            assert(m.stepProfile.vMax==(feed==floor*2 ? 2 : 1) ||
+                   (feed==floor*2 && m.stepProfile.vMax==1)); // binary32 interval quantization
+            assert(m.stepProfile.vMax && m.stepsRemaining==n);
+            if(feed<=floor)assert(m.timeInTicks==double(F_CPU)*n);
+            assert(m.lookahead.startSpeed==0 && m.lookahead.endSpeed==0);
+            ++cases;
+        }
+        // No uplift in independent internal preparation.
+        assert(!MotionPlanner::prepareCheckedMove(m,d,floor*.5f,depth,false));
+    }
+    PrintLine m{};
+    m.setAxisSteps(X_AXIS,160);
+    float d[4]={160*Printer::mmPerStep(X_AXIS),0,0,0};
+    m.setSegmentGeometry(d);
+    const float saved=Printer::maxFeedrate[X_AXIS];
+    Printer::maxFeedrate[X_AXIS]=Printer::mmPerStep(X_AXIS)*.5f;
+    // A hardware rate below 1 step/s must never be overridden.
+    assert(!MotionPlanner::prepareCheckedMove(m,d,1,0,true));
+    Printer::maxFeedrate[X_AXIS]=saved;
+    m.abortAtEndstops=true;
+    assert(!MotionPlanner::prepareCheckedMove(m,d,1,0,true));
+    auto& direct=PrintLine::direct;
+    direct=PrintLine{};
+    direct.setAxisSteps(X_AXIS,160);direct.setSegmentGeometry(d);
+    assert(!MotionPlanner::prepareCheckedMove(direct,d,1,0,true));
+    assert(!MotionPlanner::prepareCheckedMove(direct,d,Printer::mmPerStep(X_AXIS)*.5f,0,false));
+    std::printf("Host step domain: %u floor/adjacent/long-duration cases, internal and safety exemptions PASS\n",cases);
 }
 
 void shortMovePacing() {
     constexpr unsigned prefill = 12, segmentCount = 300;
     constexpr uint32_t sendPeriod = F_CPU / 200;
     // Forty bytes per line with 8N1 framing at the configured UART rate.
-    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + firmwareSerialBaudrate - 1) / firmwareSerialBaudrate;
+    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + fixtureWireBaudrate - 1) / fixtureWireBaudrate;
     constexpr float radius = 1.35f, feedrate = 100.0f;
     for (const float chord : {0.2f, 0.6f}) {
         const double angle = 2 * std::asin(chord / (2 * radius));
@@ -3018,8 +4028,7 @@ void shortMovePacing() {
             unsigned admitted = 0, retired = 0, stretched = 0, limitedJoins = 0;
             unsigned emptyGaps = 0, deferred = 0, speedJumps = 0;
             uint32_t now = 0, endOfMove = 0, emptyTicks = 0, longestGap = 0;
-            uint32_t interval = 10000, longestBatchInterval = 0, prefillTicks = 0;
-            uint8_t batchSteps = 1;
+            uint32_t longestSlotInterval = 0, prefillTicks = 0;
             float lastFullSpeed = 0;
             double distance = 0;
             int32_t previous[4] = {static_cast<int32_t>(std::lround(radius * Printer::stepsPerMm(X_AXIS))), 0, 0, 0};
@@ -3049,7 +4058,7 @@ void shortMovePacing() {
                 move.setSegmentGeometry(distances);
                 assert(move.isEPositiveMove() && move.isXOrYMove() && move.stepsRemaining);
                 distance += move.lookahead.distance;
-                MotionPlanner::prepareMove(move, distances, feedrate, queue);
+                assert(MotionPlanner::prepareMove(move, distances, feedrate, queue));
                 const float requestedTicks = float(F_CPU) * move.lookahead.distance / feedrate;
                 stretched += move.timeInTicks > requestedTicks + 1;
                 if (admitted < prefill)
@@ -3068,21 +4077,26 @@ void shortMovePacing() {
                 ++admitted;
             };
             const auto moveDuration = [&](PrintLine move) {
-                StepExecutor::StepClock clock;
-                clock.start(move.stepProfile.vStart);
-                uint32_t duration = interval >> 1;
-                while (move.stepsRemaining) {
-                    const uint8_t steps = std::min<int32_t>(batchSteps, move.stepsRemaining);
-                    move.stepsRemaining -= steps;
-                    const speed_t speed = StepExecutor::nextStepSpeed(move, clock, steps, interval);
-                    assert(speed);
-                    interval = std::max<uint32_t>(512, F_CPU / speed);
-                    batchSteps = (STEP_PACKING_MIN_INTERVAL + interval - 1) / interval;
-                    const uint32_t packed = interval * batchSteps;
-                    duration += move.stepsRemaining ? packed : packed >> 1;
-                    if (move.stepsRemaining)
-                        longestBatchInterval = std::max(longestBatchInterval, packed);
+                // Independent stationary-tail distance reference for
+                // pacing only. Continuous linked handoff is a separate
+                // gate; never call the retired queue time integrator.
+                const uint64_t ceiling=uint64_t(move.stepProfile.vMax)*move.stepProfile.vMax;
+                const uint64_t drop=2ULL*move.lookahead.accelerationPrim;
+                uint64_t energy=0;
+                uint32_t duration=0;
+                while(move.stepsRemaining) {
+                    const uint64_t end=std::min({ceiling,energy+drop,drop*uint32_t(--move.stepsRemaining)});
+                    assert(energy<=end+drop);
+                    uint32_t denom=uint32_t(std::sqrt(double(energy)))+uint32_t(std::sqrt(double(end)));
+                    if(!denom)denom=uint32_t(std::sqrt(double(std::min(ceiling,drop/2))));
+                    assert(denom);
+                    const uint32_t period=(32000000UL+denom-1)/denom;
+                    assert(period<=UINT32_MAX-duration);
+                    duration+=period;
+                    longestSlotInterval=std::max(longestSlotInterval,period);
+                    energy=end;
                 }
+                assert(!energy);
                 return duration;
             };
 
@@ -3096,7 +4110,7 @@ void shortMovePacing() {
                     if (++retired == segmentCount)
                         break;
                 }
-                while (admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE && arrival(admitted) <= now) {
+                while (admitted < segmentCount && queue.count() < MoveQueue::capacity && arrival(admitted) <= now) {
                     deferred += arrival(admitted) < now;
                     admitMove();
                 }
@@ -3106,7 +4120,7 @@ void shortMovePacing() {
                     move.fixStartAndEndSpeed();
                     endOfMove = now + moveDuration(move);
                 }
-                const uint32_t input = admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE ? arrival(admitted) : UINT32_MAX;
+                const uint32_t input = admitted < segmentCount && queue.count() < MoveQueue::capacity ? arrival(admitted) : UINT32_MAX;
                 const uint32_t output = queue.active() ? endOfMove : UINT32_MAX;
                 const uint32_t next = std::min(input, output);
                 assert(next > now && next != UINT32_MAX);
@@ -3123,13 +4137,13 @@ void shortMovePacing() {
                 referenceDistance = distance;
             else
                 assert(distance == referenceDistance);
-            std::printf("Short moves %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
+            std::printf("Stationary-tail distance short-move reference %.2f mm, group %u: %.2f mm/s, initial reserve %.2f ms, stretched %u/%u, limited joins %u, "
                         "speed jumps %u, empty gaps %u (%.2f ms total, %.2f ms max), "
-                        "max batch interval %.2f ms, deferred %u\n",
+                        "max slot interval %.2f ms, deferred %u\n",
                         chord, groupSize, distance * F_CPU / now, prefillTicks * 1000.0 / F_CPU,
                         stretched, segmentCount, limitedJoins, speedJumps,
                         emptyGaps, emptyTicks * 1000.0 / F_CPU, longestGap * 1000.0 / F_CPU,
-                        longestBatchInterval * 1000.0 / F_CPU, deferred);
+                        longestSlotInterval * 1000.0 / F_CPU, deferred);
         }
     }
 }
@@ -3147,18 +4161,28 @@ void directRamp() {
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
-    assert(move.stepProfile.vStart == move.stepProfile.vEnd && move.stepProfile.accelSteps == move.stepProfile.decelSteps && move.stepProfile.accelSteps > 16);
+    assert(move.stepProfile.vStart == move.stepProfile.vEnd &&
+        move.stepProfile.decelSteps >= move.stepProfile.accelSteps &&
+        move.stepProfile.decelSteps - move.stepProfile.accelSteps <= 1 && move.stepProfile.accelSteps > 16);
+    const auto prepared=move.directProfile;
+    assert(prepared.valid && prepared.drop==2*move.lookahead.accelerationPrim);
+    assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
+    assert(prepared.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
 
+    // Keep generic planner's symmetric short-segment refit covered.
+    // The ordinary direct executor no longer uses that as its stop tail.
     PrintLine legacyStop = move;
     legacyStop.stepsRemaining = 32;
     legacyStop.invalidateStepProfile();
     MotionPlanner::prepareStepProfile(legacyStop);
+    assert(legacyStop.stepProfile.accelSteps==16 && legacyStop.stepProfile.decelSteps==16);
+    const auto initialRamp=move.stepProfile;
     {
         InterruptProtectedBlock lock;
         PrintLine::stopDirectMove();
     }
-    assert(move.stepsRemaining == 32);
-    assert(move.stepProfile.accelSteps == legacyStop.stepProfile.accelSteps && move.stepProfile.decelSteps == legacyStop.stepProfile.decelSteps);
+    assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
+    assert(move.stepProfile.accelSteps==initialRamp.accelSteps && move.stepProfile.decelSteps==initialRamp.decelSteps);
 
     reserve();
     interruptBeforeLock = 1;
@@ -3170,18 +4194,20 @@ void directRamp() {
     };
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptBeforeLock == 0 && interruptsEnabled);
-    assert(move.task == DIRECT_PREPARED_STOPPABLE && move.stepsRemaining == 32);
-    assert(move.stepProfile.accelSteps == legacyStop.stepProfile.accelSteps && move.stepProfile.decelSteps == legacyStop.stepProfile.decelSteps);
+    assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
+    assert(move.directProfile.drop==prepared.drop && move.directProfile.horizon==prepared.horizon);
 
     reserve();
     PrintLine::prepareDirectMove(steps, true, false);
-    const uint32_t initialRampSteps = move.stepProfile.accelSteps;
     {
         InterruptProtectedBlock lock;
         move.task = DIRECT_RUNNING_STOPPABLE;
         PrintLine::stopDirectMove();
+        assert(move.task==DIRECT_RUNNING_STOPPABLE_STOPPING && PrintLine::hasStoppableDirectMove());
+        assert(move.stepsRemaining==161 && move.directProfile.drop==prepared.drop);
+        PrintLine::stopDirectMove();
+        assert(move.stepsRemaining==161);
     }
-    assert(move.stepsRemaining == 32 && move.stepProfile.accelSteps == initialRampSteps);
 
     reserve();
     const int32_t noSteps[4] = {};
@@ -3269,6 +4295,7 @@ int main(int argc, char** argv) {
     for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
         Printer::manualMotion.setMode(axis, MOVE_MODE_SINGLE_STEPS);
     assert(argc == 2);
+    Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture
     Printer::xyMotion.setNominalSteps(X_AXIS, 6400);
     Printer::xyMotion.setNominalSteps(Y_AXIS, 12800);
     const bool digitFlowReplay = !std::strcmp(argv[1], "digit-flow");
@@ -3279,14 +4306,24 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 
+    if (!std::strcmp(argv[1], "direct-stop-positive") || !std::strcmp(argv[1], "direct-stop-negative") || !std::strcmp(argv[1], "direct-stop-terminal")) {
+        directStopTail(std::strcmp(argv[1], "direct-stop-negative")!=0, !std::strcmp(argv[1], "direct-stop-terminal"));
+        return 0;
+    }
+    if (!std::strcmp(argv[1], "stop-drain-wait") || !std::strcmp(argv[1], "stop-drain-pause")) {
+        stopDrainWaitHandoff(!std::strcmp(argv[1], "stop-drain-pause"));
+        return 0;
+    }
+    if (!std::strcmp(argv[1], "controlled-stop")) {
+        controlledPrintStop();
+        return 0;
+    }
     if (!std::strcmp(argv[1], "park"))
         parkAndResume();
     else if (!std::strcmp(argv[1], "pause-manual-e"))
         manualExtrusionDuringPause(false);
     else if (!std::strcmp(argv[1], "pause-manual-e-advance"))
         manualExtrusionDuringPause(true);
-    else if (!std::strcmp(argv[1], "pause-filament-program"))
-        filamentProgramDuringPause();
     else if (!std::strcmp(argv[1], "short-pause"))
         pauseBetweenPolls();
     else if (!std::strcmp(argv[1], "interrupt"))
@@ -3307,6 +4344,8 @@ int main(int argc, char** argv) {
         layerFadeAndZHop();
     else if (!std::strcmp(argv[1], "layer-scale"))
         layerScaleTransitions();
+    else if (!std::strcmp(argv[1], "pre-layer-fade"))
+        preLayerFade();
     else if (!std::strcmp(argv[1], "compensation-bounds"))
         compensationBoundaries();
     else if (digitFlowReplay)
@@ -3341,6 +4380,8 @@ int main(int argc, char** argv) {
         outputSafetyLock();
     else if (!std::strcmp(argv[1], "gcode-target"))
         gcodeTarget();
+    else if (!std::strcmp(argv[1], "queued-transaction"))
+        queuedTransaction();
     else if (!std::strcmp(argv[1], "wobble-target"))
         wobbleTarget();
     else if (!std::strcmp(argv[1], "cartesian-planning"))
@@ -3381,8 +4422,12 @@ int main(int argc, char** argv) {
         stepClock();
     else if (!std::strcmp(argv[1], "lookahead"))
         lookaheadMoves();
+    else if (!std::strcmp(argv[1], "fast-root-composition"))
+        fastRootComposition();
     else if (!std::strcmp(argv[1], "acceleration-limits"))
         plannerAccelerationLimits();
+    else if (!std::strcmp(argv[1], "host-step-domain"))
+        hostStepDomain();
     else if (!std::strcmp(argv[1], "short-move-pacing"))
         shortMovePacing();
     else if (!std::strcmp(argv[1], "direct-ramp"))

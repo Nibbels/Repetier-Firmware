@@ -296,7 +296,7 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
         // do not allow manual movements while the heat bed scan is in progress
         if (outputLog) {
             Com::printF(pszCommand);
-            Com::printFLN(PSTR(": command can not be used while scan is in progress"));
+            Com::printFLN(PSTR(": blocked during scan"));
         }
         return 0;
     }
@@ -312,7 +312,7 @@ unsigned char isHomingAllowed(GCode* com, char outputLog) {
     if (isAnyScanRunning()) {
         // do not allow homing while the heat bed scan is in progress
         if (outputLog) {
-            Com::printFLN(PSTR("G28: homing can not be performed while the heat bed scan is in progress"));
+            Com::printFLN(PSTR("G28: homing blocked during bed scan"));
         }
         showError((void*)ui_text_home, (void*)ui_text_operation_denied);
 

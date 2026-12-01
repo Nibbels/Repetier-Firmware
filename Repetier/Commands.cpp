@@ -22,8 +22,16 @@
 #include "DiagnosticHistory.h"
 
 
+static bool serviceTransportFailure() {
+    GCodeInput::serviceTransportTx();
+    if(Printer::printJob.motionEmergencyPending())Printer::finishMotionFault();
+    if(!Printer::printJob.emergencyLocked() && GCodeInput::transportFailed())
+        Printer::stopForTransportFault();
+    return Printer::printJob.emergencyLocked();
+}
+
 void Commands::commandLoop() {
-    if(Printer::printJob.emergencyLocked()) {
+    if(serviceTransportFailure()) {
         // Give retained fault output and the actual thermal pass priority
         // over even a continuous stream of incoming rejected commands.
         checkForPeriodicalActions(NotBusy);
@@ -33,7 +41,15 @@ void Commands::commandLoop() {
         return;
     }
     GCodeInput::readFromSerial();
+    serviceTransportFailure();
 
+    // Do not start a foreground command that may run for seconds or
+    // minutes before returning to the serial receive pump. A canceled or
+    // terminal queue must still retire without executing.
+    if(!Printer::printJob.commandsBlocked() && GCodeInput::dispatchDeferred()) {
+        Commands::checkForPeriodicalActions(Processing);
+        return;
+    }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
         if (!Printer::printJob.commandsBlocked())
@@ -51,7 +67,7 @@ void Commands::commandLoop() {
     // A canceled command may still have been on the stack during periodic
     // service. Do not start stop-output until that frame and all old
     // admitted commands have retired. A terminal thermal phase never outputs.
-    if (!GCodeInput::peekCurrentCommand())
+    if (!Printer::printJob.emergencyLocked() && !GCodeInput::peekCurrentCommand())
         Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
     DiagnosticHistory::service();
 } // commandLoop
@@ -70,7 +86,7 @@ static void serviceThermalEmergency() {
 }
 
 void Commands::checkForPeriodicalActions(enum FirmwareState state) {
-    if(Printer::printJob.emergencyLocked()) {
+    if(serviceTransportFailure()) {
         serviceThermalEmergency();
         return;
     }
@@ -79,6 +95,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     if (state != NotBusy) {
         GCodeInput::keepAlive(state);
     }
+    if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     const bool scanTickDue = HAL::takeScanTick();
 
@@ -88,26 +105,31 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
             if (HAL::timeInMilliseconds() - lastButtonAt < 20000)
                 uid.slowAction();
         }
-        if(Printer::printJob.emergencyLocked()){serviceThermalEmergency();return;}
+        if(serviceTransportFailure()){serviceThermalEmergency();return;}
         recalculateZCompensation();
     }
+    if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     if (HAL::takeTemperatureTick()) {
         Extruder::manageTemperatures();
-        if(Printer::printJob.emergencyLocked()){uid.refreshEmergencyPage();return;}
+        if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}
         if (state == WaitHeater)
             Commands::printTemperatures(); // Selfcontrolling timediff
+        if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}
         uid.slowAction();
     }
-    if(Printer::printJob.emergencyLocked()){serviceThermalEmergency();return;}
+    if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     Printer::strainGauge.service(HAL::timeInMilliseconds());
+    if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     if (HAL::takeFeatureTick()) {
         loopFeatures();
     }
 
+    if(serviceTransportFailure()){serviceThermalEmergency();return;}
     handleScanWorkTasks(scanTickDue);
+    serviceTransportFailure();
 } // checkForPeriodicalActions
 
 bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
@@ -147,7 +169,10 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
     }
 
     if (drainOutputs) {
-        advance.cancelDrain();
+        // Stop may have taken ownership during the periodic pump. Do
+        // not disarm its final single reversed step while unwinding.
+        if (!Printer::printJob.stopBraking())
+            advance.cancelDrain();
         drainingOutputs = false;
     }
     return settled;
@@ -232,10 +257,12 @@ void Commands::changeFeedrateMultiply(int factor) {
     Com::printFLN(Com::tSpeedMultiply, factor);
 } // changeFeedrateMultiply
 
-void Commands::changeFlowrateMultiply(float newExtrusionFactor) {
-    Printer::setFlowMultiplier(constrain(newExtrusionFactor, 0.1f, 2.0f));
-
-    Com::printFLN(Com::tFlowMultiply, (int)lroundf(100 * newExtrusionFactor));
+void Commands::changeFlowrateMultiply(int32_t percent) {
+    // M221 and the panel share one integer-percent ingress. Clamp before
+    // narrowing and report the published value, not the rejected request.
+    const int admitted = constrain(percent, 33, 300);
+    Printer::setFlowMultiplier(admitted / 100.0f);
+    Com::printFLN(Com::tFlowMultiply, admitted);
 } // changeFlowrateMultiply
 
 void Commands::setFanSpeed(uint8_t speed, bool recalc) {
@@ -258,6 +285,9 @@ void Commands::adjustFanMode(uint8_t output_mode) {
 }
 
 void Commands::emergencyStop() {
+    // Timer1 can now latch a terminal motion fault asynchronously. The
+    // guard and reset admission must be a single interrupt transaction.
+    InterruptProtectedBlock lock;
     if(Printer::printJob.emergencyLocked())return;
     HAL::resetHardware(); //RF2000 / RF1000!
 } // emergencyStop

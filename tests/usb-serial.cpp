@@ -5,24 +5,31 @@
 #define F_CPU 16000000UL
 #define _BV(bit) (1U << (bit))
 #define ISR(vector) void vector()
-enum { U2X0 = 1, TXEN0 = 3, RXEN0 = 4, UDRIE0 = 5, RXCIE0 = 7 };
-volatile uint8_t UCSR0A, UCSR0B, UBRR0H, UBRR0L, UDR0;
+enum { FE0=4, DOR0=3, UPE0=2, U2X0 = 1, TXEN0 = 3, RXEN0 = 4, UDRIE0 = 5, RXCIE0 = 7 };
+enum { UCSZ00 = 1, UCSZ01 = 2 };
+volatile uint8_t UCSR0C, UCSR0A, UCSR0B, UBRR0H, UBRR0L, UDR0;
 
+volatile uint8_t SREG=0x80;
+void cli(){SREG&=0x7f;}
 #include "usb-serial-firmware.inc"
 
 namespace {
 
-void checkBaud(unsigned long baud, bool doubleSpeed, unsigned divisor) {
-    UCSR0B = _BV(UDRIE0) | 1;
-    UsbSerial::begin(baud);
-    assert(UCSR0A == (doubleSpeed ? _BV(U2X0) : 0));
-    assert((unsigned(UBRR0H) << 8 | UBRR0L) == divisor);
-    assert(UCSR0B == (_BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0) | 1));
+void checkFixedStartup() {
+    // Dirty configuration from predecessor; not a live UART restart test.
+    UCSR0A = UCSR0B = UCSR0C = UBRR0H = UBRR0L = 255;
+    UsbSerial::begin();
+    assert(UCSR0A == 0 && UBRR0H == 0 && UBRR0L == 3);
+    assert(UCSR0C == (_BV(UCSZ01) | _BV(UCSZ00)));
+    assert(UCSR0B == (_BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0)));
+    assert(!UsbSerial::available() && UsbSerial::read() == -1);
+    USART0_UDRE_vect();
+    assert(!(UCSR0B & _BV(UDRIE0)));
 }
 
 void receive() {
     assert(!UsbSerial::available() && UsbSerial::read() == -1);
-    for (unsigned byte = 0; byte <= UsbSerial::receiveCapacity; ++byte) {
+    for (unsigned byte = 0; byte < UsbSerial::receiveCapacity; ++byte) {
         UDR0 = byte;
         USART0_RX_vect();
     }
@@ -123,16 +130,26 @@ void nonblockingSpan() {
     }
 }
 
+void stickyOverflow() {
+    assert(!UsbSerial::available() && !UsbSerial::lossFlags());
+    for(unsigned n=0;n<=UsbSerial::receiveCapacity;++n){
+        UCSR0A=0;UDR0=uint8_t(n);USART0_RX_vect();
+    }
+    assert(UsbSerial::lossFlags()==1 && UsbSerial::transportFailed());
+    for(unsigned n=0;n<UsbSerial::receiveCapacity;++n)
+        assert(UsbSerial::read()==int(n));
+    UDR0=0x55;USART0_RX_vect();
+    assert(!UsbSerial::available() && UsbSerial::read()==-1 && UsbSerial::lossFlags()==1);
+}
 } // namespace
 
 int main() {
-    checkBaud(57600, false, 16);
-    checkBaud(300, false, 3332);
-    checkBaud(115200, true, 16);
+    checkFixedStartup();
     receive();
     transmit(0, 63);
     transmit(100, 40);
     nonblockingTransmit();
     nonblockingSpan();
+    stickyOverflow();
     std::puts("USART0 baud and ring replay passed");
 }

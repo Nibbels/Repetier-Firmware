@@ -4,6 +4,9 @@
 #include <math.h>
 #include <initializer_list>
 #include "Constants.h"
+#include "ExactQueuedPeriod.h"
+#include <algorithm>
+namespace RMath { using std::min; }
 
 #define INLINE inline
 using flag8_t = uint8_t;
@@ -13,9 +16,6 @@ enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };
 constexpr bool INVERT_Z_DIR = false, LOW = false, HIGH = true;
 constexpr float Z_ENDSTOP_DRIVE_OVER = 0.25f;
 constexpr uint16_t XYZ_STEPPER_HIGH_DELAY = 100, XYZ_STEPPER_LOW_DELAY = 100;
-#ifndef MAX_STEP_PACKING_MIN_INTERVAL
-#define MAX_STEP_PACKING_MIN_INTERVAL 5000
-#endif
 
 bool interruptsEnabled = true, high[3] = {}, positive[3] = {};
 bool closed[3] = {}, forceMin[3] = {};
@@ -74,9 +74,14 @@ void allowInterrupts() {
 }
 void forbidInterrupts() { assert(!pulseBoundaryPending); interruptsEnabled = false; }
 void delayMicroseconds(int) { assert(false); }
+bool heaterLeaseFault() { return false; }
 uint32_t timeInMilliseconds() { return 0; }
 uint32_t CPUDivU2(uint16_t v) { assert(v && interruptsEnabled); return 16000000UL / v; }
 uint16_t ComputeV(uint32_t, uint32_t) { return 0; }
+uint16_t integerSqrt(int32_t x) {
+    assert(interruptsEnabled && x>0);
+    return uint16_t(sqrt(double(x))+0.5);
+}
 }
 
 #include "XYMotion.h"
@@ -86,10 +91,13 @@ namespace Calibration { ScanSession scanSession; }
 #define private public
 #include "motion.h"
 #include "StepExecutor.h"
+#include "MotionNumericDomain.h"
 #undef private
 class MoveQueue {
 public:
     unsigned count() const { return queueOccupied; }
+    PrintLine* following() { return nullptr; }
+    PrintLine* activateFront() { assert(false); return nullptr; }
     void retireFront() { assert(false); }
 };
 MoveQueue PrintLine::queue;
@@ -99,28 +107,34 @@ StepExecutor::StepClock StepExecutor::stepClocks[2];
 StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
-volatile uint16_t StepExecutor::packingInterval_ = 5000;
-uint8_t StepExecutor::stepsPerTimerCall = 1;
+uint32_t StepExecutor::guardedIntervalTicks = 10000;
+uint16_t StepExecutor::queuedRate = 0;
+uint32_t StepExecutor::queuedExitEnergy = 0;
+uint16_t StepExecutor::queuedCadencePeriod=0;
+uint16_t StepExecutor::queuedCadenceScale=0;
 volatile int32_t StepExecutor::queuedPrimarySteps;
 int32_t StepExecutor::directPrimarySteps;
 volatile float StepExecutor::nominalFeedrate_ = 0;
 
 namespace Printer {
+void latchMotionFault(){assert(false);}
 XYMotion xyMotion;
 ZMotion zMotion(100);
 bool blockAll = false, homed = true;
-struct { bool blocked = false, thermal = false; bool commandsBlocked() const { return blocked || thermal; } bool emergencyLocked() const { return thermal; } } printJob;
+struct { bool blocked = false, thermal = false; bool commandsBlocked() const { return blocked || thermal; } bool emergencyLocked() const { return thermal; } bool stopBraking() const { return false; } } printJob;
 struct { void schedule(uint32_t) {} } idleStatus;
 struct {
     bool blocked() const { return false; }
     bool advanceEnabled() const { return false; }
+    bool nominalDebtLocked() const { return false; }
+    bool canAcceptBaseSteps(bool, uint8_t = 2) const { assert(false); return false; }
     void addSteps(int) { assert(false); }
 } extrusionOutput;
 struct {
     bool addBaseStep(bool) { assert(false); return false; }
     void consumeExtraStep(bool) { assert(false); }
 } extrusionCompensation;
-struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } } pause;
+struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } bool allowsQueueAdvance() const { return true; } } pause;
 struct { uint16_t intervalScale() { return 0; } } digitCompensation;
 bool isAxisHomed(uint8_t) { return homed; }
 bool zStepperEnabled() { return driverEnabled; }
@@ -158,9 +172,11 @@ bool hasQueuedOvertravel() { return Printer::xyMotion.hasQueuedOvertravel() || P
 // Match the production blockAll early return: the isolated executor
 // replay deliberately exercises its defensive cancellation even when
 // Timer1's outer mechanical fence would suppress the dispatch entirely.
-void StepExecutor::enableSteppers(PrintLine&) {
+bool StepExecutor::enableSteppers(PrintLine&) {
+    // This pulse/ledger fixture supplies an already-settled normal motor.
+    // The independent wake fixture covers GPIO and readiness timing.
     assert(!scanRunning);
-    if (Printer::blockAll) return;
+    return !Printer::blockAll && !Printer::printJob.thermal;
 }
 void StepExecutor::adjustDirections(PrintLine& m) {
     if (Printer::blockAll) return;
@@ -197,7 +213,7 @@ void Commands::checkForPeriodicalActions(int state) {
     }
     assert(pulses-before<=1 && !high[Z_AXIS] && !high[X_AXIS] && !high[Y_AXIS]);
     assert(Printer::zMotion.motorSteps()==physical[Z_AXIS]);
-    assert(StepExecutor::stepsPerInterrupt()==1);
+    if (PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt()==1);
 }
 
 int32_t motor(uint8_t a) {
@@ -251,6 +267,10 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     m.primaryAxis = axis;
     m.stepProfile = {};
     m.stepProfile.vStart = m.stepProfile.vEnd = m.stepProfile.vMax = 5000;
+    if (guard == GuardedStop::Normal) {
+        m.directProfile = PreparedDirectProfile::prepare(5000,5000,128000);
+        assert(m.directProfile.valid);
+    }
     m.task = DIRECT_PREPARED;
     if (axis == Z_AXIS) Printer::zMotion.requestDirectMove(distance);
     else Printer::xyMotion.requestDirect(axis,distance);
@@ -258,7 +278,10 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     const unsigned before = pulses;
     const bool guarded=guard!=GuardedStop::Normal;
     const int32_t origin = motor(axis), oldLedger = ledger(axis).steps(), oldNominal = nominal(axis);
-    StepExecutor::stepsPerTimerCall = 4;
+    // Seed actual suspended queue state, not the retired group variable.
+    auto& suspended=StepExecutor::stepClocks[FOR_QUEUE];
+    suspended.ticks=123456; suspended.steps=789; suspended.peak=351; suspended.epochs=2;
+    StepExecutor::queuedCadencePeriod=77; StepExecutor::queuedCadenceScale=2048;
     for (unsigned tick=0; PrintLine::directMoveActive(); ++tick) {
         assert(tick < 2000);
         if (cancelAt >= 0 && pulses-before == static_cast<unsigned>(cancelAt)) {
@@ -275,7 +298,11 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         assert(motor(axis) == physical[axis]);
         assert(nominal(axis) == oldNominal);
         assert(ledger(axis).steps() - oldLedger == motor(axis) - origin);
-        if(guarded)assert(StepExecutor::stepsPerInterrupt() == 1);
+        if (guarded || PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt() == 1);
+        assert(suspended.ticks==123456 && suspended.steps==789 &&
+               suspended.peak==351 && suspended.epochs==2);
+        assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);
+        assert(StepExecutor::stepIntervalTicks==10000);
     }
     assert(ledger(axis).steps() == ledger(axis).target());
     return pulses-before;
@@ -360,7 +387,7 @@ void scanReplay() {
 }
 int main() {
     scanReplay();
-    // Normal direct movement retains the legacy packing count; each
+    // Ordinary direct energy profile emits one slot per compare; each
     // completed pulse slot opens the non-Timer1 IRQ boundary.
     reset(Z_AXIS,100);
     assert(run(Z_AXIS,20,GuardedStop::Normal)==20);

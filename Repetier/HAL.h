@@ -50,13 +50,21 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 
 #define ANALOG_PRESCALER _BV(ADPS0) | _BV(ADPS1) | _BV(ADPS2)
 
-#undef HardwareSerial_h
-#define HardwareSerial_h // Don't use standard serial console
-
 #include <inttypes.h>
-
-#include "Arduino.h"
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <avr/interrupt.h>
+#include "AvrClock.h"
 #include "fastio.h"
+
+// Firmware GPIO levels and legacy numeric expression semantics. Retain
+// integer promotions and floating-point handling of existing call sites.
+constexpr uint8_t LOW = 0;
+constexpr uint8_t HIGH = 1;
+#undef abs
+#define abs(x) ((x) > 0 ? (x) : -(x))
+#define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 #define _STEP_WITH_COUNT(IO, pending, remaining) \
     HAL::stepWithCount(_SFR_IO_ADDR(DIO ## IO ## _WPORT), DIO ## IO ## _PIN, pending, remaining)
@@ -182,10 +190,9 @@ typedef uint8_t ufast8_t;
 
 class HAL {
 public:
-    HAL();
-    virtual ~HAL();
+    HAL() = delete;
 
-    // return val'val
+    // Exact floor of sqrt(a), for nonnegative signed 32-bit input.
     static uint16_t integerSqrt(int32_t a);
 
     /** \brief Optimized division
@@ -352,21 +359,6 @@ public:
 
     } // ComputeV
 
-    static inline void digitalWrite(uint8_t pin, uint8_t value) {
-        ::digitalWrite(pin, value);
-
-    } // digitalWrite
-
-    static inline uint8_t digitalRead(uint8_t pin) {
-        return ::digitalRead(pin);
-
-    } // digitalRead
-
-    static inline void pinMode(uint8_t pin, uint8_t mode) {
-        ::pinMode(pin, mode);
-
-    } // pinMode
-
     static int32_t CPUDivU2(unsigned int divisor);
 
     static INLINE void stepWithCount(uint8_t port, uint8_t bit, volatile int16_t& pending, int16_t remaining) {
@@ -468,10 +460,9 @@ public:
 
     } // readFlashByte
 
-    static inline void serialSetBaudrate(long baud) {
-        UsbSerial::begin(baud);
-
-    } // serialSetBaudrate
+    static inline void initializeSerial() {
+        UsbSerial::begin();
+    }
 
     static inline bool serialByteAvailable() {
         return UsbSerial::available();
@@ -494,6 +485,9 @@ public:
     } // serialFlush
 
     static void setupTimer();
+    // Foreground terminal/stop discard only, with both motion owners retired
+    // and interrupts excluded. Leave the currently programmed TOP intact.
+    static void discardMotionWaitLocked();
 
     static void resetPwmOutputs();
     static uint8_t outputDuty(uint8_t channel);

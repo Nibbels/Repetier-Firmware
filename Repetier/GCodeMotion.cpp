@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "GCodeCommands.h"
 #include "MotionPlanner.h"
+#include "MotionNumericDomain.h"
 
 namespace GCodeCommands {
 
@@ -79,6 +80,11 @@ void selectRelativePositioning(GCode* com) {
 }
 
 void setLogicalPosition(GCode* com) {
+    // Reject the whole coordinate transaction before changing any offset.
+    if (com->hasE() && !MotionNumericDomain::finite(com->E)) {
+        Com::printErrorFLN(PSTR("G92: invalid position"));
+        return;
+    }
     if (!com->hasNoXYZ()) {
         // set the origin only in case we got any x, y and/or z offset
         float xOff = Printer::moveTarget.workOffsetMM(X_AXIS);
@@ -92,6 +98,11 @@ void setLogicalPosition(GCode* com) {
         if (com->hasZ())
             zOff = com->Z - Printer::moveTarget.machineMM(Z_AXIS);
 
+        if (!MotionNumericDomain::finite(xOff) || !MotionNumericDomain::finite(yOff) ||
+            !MotionNumericDomain::finite(zOff)) {
+            Com::printErrorFLN(PSTR("G92: invalid position"));
+            return;
+        }
         Printer::setOrigin(xOff, yOff, zOff);
     }
     if (com->hasE()) {
@@ -116,7 +127,22 @@ void configureStepperShutdown(GCode* com) {
     }
 }
 
+// The admitted XYZ resolutions guarantee every value within the
+// existing clamp ranges. Reject nonfinite commands before any mutation;
+// E is not clamped to those ranges and still needs its actual product.
+static bool validAccelerationCommand(GCode* com) {
+    using namespace MotionNumericDomain;
+    return (!com->hasX() || finite(com->X)) &&
+           (!com->hasY() || finite(com->Y)) &&
+           (!com->hasZ() || finite(com->Z)) &&
+           (!com->hasE() || acceleration(com->E, Printer::stepsPerMm(E_AXIS)));
+}
+
 void setPrintAcceleration(GCode* com) {
+    if (!validAccelerationCommand(com)) {
+        Com::printErrorFLN(PSTR("M201: invalid acceleration"));
+        return;
+    }
     if (com->hasX())
         Printer::setPrintAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
     if (com->hasY())
@@ -129,6 +155,10 @@ void setPrintAcceleration(GCode* com) {
 }
 
 void setTravelAcceleration(GCode* com) {
+    if (!validAccelerationCommand(com)) {
+        Com::printErrorFLN(PSTR("M202: invalid acceleration"));
+        return;
+    }
     if (com->hasX())
         Printer::setTravelAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
     if (com->hasY())
@@ -145,15 +175,15 @@ void setFeedrateMultiplier(GCode* com) {
 }
 
 void setFlowMultiplier(GCode* com) {
-    if (com->hasS() && com->S > 0) {
-        Commands::changeFlowrateMultiply(static_cast<float>(com->S) * 0.01f);
-    } else {
-        Commands::changeFlowrateMultiply(1.0f);
-    }
+    Commands::changeFlowrateMultiply(com->getS(100));
 }
 
 void configureAdvance(GCode* com) {
-    if (com->hasY() && com->Y != Extruder::current->advanceL && Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)) {
+    // Keep transient fine tuning below 20 ms, but reject values outside
+    // the supported nonnegative lead-time range (including NaN/Inf).
+    if (com->hasY() && !(com->Y >= 0.0f && com->Y <= 250.0f)) {
+        Com::printErrorFLN(PSTR("M233: Advance Y must be 0..250 ms"));
+    } else if (com->hasY() && com->Y != Extruder::current->advanceL && Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)) {
         Extruder::current->advanceL = com->Y;
         Printer::applyAdvanceSettings();
     }
@@ -212,58 +242,49 @@ void requestPrintPause(GCode* pCommand) {
 }
 
 void setPauseParkingOffsets(GCode* pCommand) {
-    long nTemp;
+    using namespace MotionNumericDomain;
     if (pCommand->hasNoXYZ() && !pCommand->hasE()) {
         showInvalidSyntax(pCommand->M);
-    } else {
-        if (pCommand->hasX()) {
-            // test and take over the specified value
-            nTemp = pCommand->X * Printer::stepsPerMm(X_AXIS);
-            if (nTemp < -Printer::xyMaxSteps(X_AXIS))
-                nTemp = -Printer::xyMaxSteps(X_AXIS);
-            if (nTemp > Printer::xyMaxSteps(X_AXIS))
-                nTemp = Printer::xyMaxSteps(X_AXIS);
-
-            Printer::pause.setParkSteps(X_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new x pause offset: "), nTemp * Printer::mmPerStep(X_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
+        return;
+    }
+    // Stage every supplied offset before publishing any. Never read an
+    // absent parameter; keep the original integer truncation and clamps.
+    int32_t target[4], eMM;
+    uint8_t mask=0;
+    for (uint8_t axis=0;axis<4;++axis) {
+        float request;
+        switch(axis) {
+        case X_AXIS: if(!pCommand->hasX()) continue; request=pCommand->X; break;
+        case Y_AXIS: if(!pCommand->hasY()) continue; request=pCommand->Y; break;
+        case Z_AXIS: if(!pCommand->hasZ()) continue; request=pCommand->Z; break;
+        default: if(!pCommand->hasE()) continue; request=pCommand->E; break;
         }
-        if (pCommand->hasY()) {
-            // test and take over the specified value
-            nTemp = pCommand->Y * Printer::stepsPerMm(Y_AXIS);
-            if (nTemp < -Printer::xyMaxSteps(Y_AXIS))
-                nTemp = -Printer::xyMaxSteps(Y_AXIS);
-            if (nTemp > Printer::xyMaxSteps(Y_AXIS))
-                nTemp = Printer::xyMaxSteps(Y_AXIS);
-
-            Printer::pause.setParkSteps(Y_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new y pause offset: "), nTemp * Printer::mmPerStep(Y_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
+        bool valid;
+        if(axis==E_AXIS) {
+            valid=clampTruncated(request,0,5,eMM) &&
+                timerTicks(eMM * Extruder::current->stepsPerMM,target[axis]);
+        } else {
+            const int32_t max=Printer::softwareEndstopSteps(axis);
+            valid=clampTruncated(request*Printer::stepsPerMm(axis),
+                                 axis==Z_AXIS?0:-max,max,target[axis]);
         }
-        if (pCommand->hasZ()) {
-            // test and take over the specified value
-            nTemp = pCommand->Z * Printer::stepsPerMm(Z_AXIS);
-            if (nTemp < 0)
-                nTemp = 0; // No pause within printed part.
-            if (nTemp > Printer::zMotion.maxSteps())
-                nTemp = Printer::zMotion.maxSteps();
-
-            Printer::pause.setParkSteps(Z_AXIS, nTemp);
-            Com::printF(PSTR("M3105: new z pause offset: "), nTemp * Printer::mmPerStep(Z_AXIS));
-            Com::printFLN(PSTR(" [mm]"));
+        if(!valid) {
+            Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
+            return;
         }
-        if (pCommand->hasE()) {
-            // test and take over the specified value
-            nTemp = pCommand->E;
-            if (nTemp < 0)
-                nTemp = 0;
-            if (nTemp > 5)
-                nTemp = 5; // Zahl immer positiv, sie wird abgezogen = Retract!
-
-            Printer::pause.setParkSteps(E_AXIS, long(nTemp * Extruder::current->stepsPerMM));
-            Com::printF(PSTR("M3105: new extruder pause offset: "), nTemp);
-            Com::printFLN(PSTR(" [mm]"));
+        mask|=1U<<axis;
+    }
+    for(uint8_t axis=0;axis<4;++axis) {
+        if(!(mask&(1U<<axis))) continue;
+        Printer::pause.setParkSteps(axis,target[axis]);
+        Com::printF(PSTR("M3105: new "));
+        if(axis==E_AXIS)
+            Com::printF(PSTR("extruder pause offset: "),eMM);
+        else {
+            Com::print(char('x'+axis));
+            Com::printF(PSTR(" pause offset: "),target[axis]*Printer::mmPerStep(axis));
         }
+        Com::printFLN(PSTR(" [mm]"));
     }
 }
 
@@ -326,15 +347,13 @@ void setSenseOffsetParameters(GCode* pCommand) {
         if (pCommand->S > 0 && pCommand->S <= 300) {
             const int16_t maxMicrometers = pCommand->S;
             controller.setMaxMicrometers(maxMicrometers);
-            Com::printFLN(PSTR("M3909: SensiblePressure max. [S]Offset changed to "), maxMicrometers);
+            Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
             maximum = maxMicrometers;
             saveMaximum = true;
             if (stored.maxMicrometers != maximum)
                 Com::printFLN(PSTR("M3909: S change"));
         } else {
-            Com::printFLN(PSTR("M3909: ERROR::>0.3mm=S300 - This function is ment to compensate minimal amounts of too close distance."));
-            Com::printFLN(PSTR("M3909: INFO::If you have to auto-compensate your offset to high, clean your nozzle, rise your temp, lower your speed."));
-            Com::printFLN(PSTR("M3909: INFO::This function should lower the chance of an accidential emergency block on the first layer. It cannot help you to avoid calibration!"));
+            Com::printFLN(PSTR("M3909: ERROR S outside 1..300 um; calibrate first."));
             error = true;
         }
     }
@@ -346,12 +365,11 @@ void setSenseOffsetParameters(GCode* pCommand) {
     // Statusausgabe per M3909
     const auto limits = controller.limits();
     if (limits.thresholdDigits) {
-        Com::printF(PSTR("M3909: INFO SensiblePressure active. [P]PressureDigit = +-"), limits.thresholdDigits);
-        Com::printFLN(PSTR(" [digits] (Standard: use `standard print digits` +20%)"));
-        Com::printF(PSTR("M3909: INFO SensiblePressures [S]max. offset is "), limits.maxMicrometers);
-        Com::printFLN(PSTR(" [um] (Standard: 180um, Max: 300um)"));
+        Com::printF(PSTR("M3909 P:+-"), limits.thresholdDigits);
+        Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
+        Com::printFLN(PSTR(" um"));
     } else {
-        Com::printFLN(PSTR("M3909: INFO SensiblePressure is currently disabled."));
+        Com::printFLN(PSTR("M3909: SenseOffset disabled"));
     }
 
     if (!error)
@@ -376,24 +394,19 @@ void setDigitFlowParameters(GCode* pCommand) {
     }
 
     if (pCommand->hasE()) {
-        int8_t e = static_cast<int8_t>(pCommand->E);
-        if (e > 99)
-            e = 99;
-        if (e < -99)
-            e = -99;
-        profile.extrusionPercent = e;
+        int32_t e;
+        if (!MotionNumericDomain::clampTruncated(pCommand->E, DigitCompensation::minimumExtrusionPercent, DigitCompensation::maximumPercent, e)) return;
+        profile.extrusionPercent = int8_t(e);
     }
 
     if (pCommand->hasF()) {
-        int8_t f = static_cast<int8_t>(pCommand->F);
-        if (f > 99)
-            f = 99;
-        if (f < -90)
-            f = -90;
-        profile.speedPercent = f;
+        int32_t f;
+        if (!MotionNumericDomain::clampTruncated(pCommand->F, DigitCompensation::minimumSpeedPercent, DigitCompensation::maximumPercent, f)) return;
+        profile.speedPercent = int8_t(f);
     }
 
     Printer::digitCompensation.setFlowProfile(profile);
+    profile = Printer::digitCompensation.flowProfile(); // report the admitted coupled pair
     Com::printFLN(PSTR("[S|P] Flow CMP min: "), profile.minDigits);
     Com::printFLN(PSTR("[S|P] Flow CMP max: "), profile.maxDigits);
     Com::printFLN(PSTR("[E]   Flow CMP %: "), profile.extrusionPercent);

@@ -19,6 +19,8 @@
 #define STEP_EXECUTOR_H
 
 #include <stdint.h>
+#include "RampArithmetic.h"
+#include "PreparedQueuedProfile.h"
 
 class PrintLine;
 
@@ -27,25 +29,30 @@ public:
     static constexpr uint16_t minimumStepIntervalTicks = 512;
 
     static float nominalFeedrate();
-    static uint8_t stepsPerInterrupt() { return stepsPerTimerCall; }
-    // Foreground configuration; the timer reads the published 16-bit value.
-    static uint16_t packingInterval() { return packingInterval_; }
-    static void setPackingInterval(uint16_t interval);
+    static uint8_t stepsPerInterrupt();
     static void stepSlowedZCompensation();
     static bool needCmpWait();
+#ifdef __AVR__
+    static uint32_t correctionDeadline();
+    static void serviceCorrectionBetweenSlots();
+#endif
     static long performQueueMove();
     static long performDirectMove();
+    static bool queuedMotionMoving();
+    static bool suspendQueuedEnergy();
 
 private:
     struct StepClock {
         uint32_t ticks = 0;
         uint32_t steps = 0;
         uint16_t peak = 0;
+        uint8_t epochs = 0; // saturated count of 32-bit time wraps, not direct energy
 
         void start(uint16_t speed) {
             peak = speed;
             steps = 0;
             ticks = 0;
+            epochs = 0;
         }
     };
     // Each live execution path owns its Bresenham phase. Suspended queued
@@ -62,6 +69,19 @@ private:
             return (value[axis] -= delta) < 0;
         }
 
+        // Queued slots always account the nominal phase, even when a
+        // physical limit suppresses the pulse. Only Timer1 owns this phase.
+        // Normalize in registers and publish once; direct cancellation
+        // retains the separate advance/account transaction.
+        bool advanceQueued(uint8_t axis, int32_t delta, int32_t primarySteps) {
+            int32_t next = value[axis] - delta;
+            const bool pulse = next < 0;
+            if (pulse)
+                next += primarySteps;
+            value[axis] = next;
+            return pulse;
+        }
+
         void account(uint8_t axis, int32_t primarySteps) {
             value[axis] += primarySteps;
         }
@@ -70,17 +90,40 @@ private:
     static StepClock stepClocks[2];
     static StepErrors stepErrors[2];
     static DirectionOwner directionOwner;
+    // Timer1-owned nominal periods. Keep suspended queue state intact.
     static volatile uint32_t stepIntervalTicks;
-    static volatile uint16_t packingInterval_;
-    static uint8_t stepsPerTimerCall;
+    static uint32_t guardedIntervalTicks;
+    static uint16_t queuedRate;
+    // Nonzero only after reserving a published, immutable, motor-ready successor.
+    static uint32_t queuedExitEnergy;
+    // Cached pressure target for the sole distance-domain queue clock.
+    static uint16_t queuedCadencePeriod;
+    static uint16_t queuedCadenceScale;
     static volatile int32_t queuedPrimarySteps;
     static int32_t directPrimarySteps;
     static volatile float nominalFeedrate_;
 
-    static void enableSteppers(PrintLine& move);
+    static bool ensureMotorsReady(uint8_t requested);
+    static bool enableSteppers(PrintLine& move);
     static void adjustDirections(PrintLine& move);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 
+    // Ordinary direct moves reuse StepClock::ticks as armed energy and
+    // peak as its floor root; only guarded moves use the time clock.
+    static uint32_t armDirectStep(PrintLine& move);
+    // Stop-to-stop queue qualification: reuse the queue clock
+    // (ticks=armed energy, peak=floor root, steps=braking horizon),
+    // and the former scale/rate cache. No new per-slot state.
+    static void initializeQueuedPath(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) startQueuedEnergy(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) initializeQueuedEnergy(PrintLine& move, uint16_t entry);
+    static PrintLine* readyQueuedSuccessor();
+    static uint32_t __attribute__((noinline,noclone)) reserveQueuedExit(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) finishQueuedSegment(PrintLine& move, uint16_t anchor);
+    static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
+    static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
+        const PrintLine& move, uint16_t targetRate);
+    static uint32_t __attribute__((noinline,noclone)) queuedRestPeriod(const PrintLine& move, uint16_t scale);
     static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.

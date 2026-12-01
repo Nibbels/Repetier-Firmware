@@ -18,25 +18,38 @@ public:
         remainderMM_[axis] = remainder;
     }
 
-    void addMM(uint8_t axis, float distance) {
-        if (distance == 0.0f)
-            return;
+    struct Coordinate { float mm, remainder; };
 
-        // TwoSum recovers the rounding error of the addition, including reversals.
+    // Preview the exact historical binary32 TwoSum, without changing
+    // either half of the retained coordinate. Foreground may validate
+    // every supplied axis before publishing any of them.
+    Coordinate previewRelative(uint8_t axis, float distance) const {
         const float previous = machineMM_[axis];
+        if (distance == 0.0f)
+            return {previous, remainderMM_[axis]};
         const float sum = previous + distance;
         const float added = sum - previous;
         const float error = (previous - (sum - added)) + (distance - added);
         const float remainder = remainderMM_[axis] + error;
         const float target = sum + remainder;
-        setMachineMM(axis, target, remainder - (target - sum));
+        return {target, remainder - (target - sum)};
+    }
+
+    Coordinate previewGCodeMM(uint8_t axis, float mm, bool relative) const {
+        return relative ? previewRelative(axis, mm)
+                        : Coordinate{mm - workOffsetMM_[axis], 0.0f};
+    }
+
+    void addMM(uint8_t axis, float distance) {
+        if (distance == 0.0f) return;
+        const auto target = previewRelative(axis, distance);
+        setMachineMM(axis, target.mm, target.remainder);
     }
 
     void setFromGCodeMM(uint8_t axis, float mm, bool relative) {
-        if (relative)
-            addMM(axis, mm);
-        else
-            setMachineMM(axis, mm - workOffsetMM_[axis]);
+        if (relative && mm == 0.0f) return;
+        const auto target = previewGCodeMM(axis, mm, relative);
+        setMachineMM(axis, target.mm, target.remainder);
     }
 
     void setWorkOffsetMM(uint8_t axis, float offset) { workOffsetMM_[axis] = offset; }

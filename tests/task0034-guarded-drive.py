@@ -17,9 +17,12 @@ with TemporaryDirectory(prefix="rfx-guarded-") as directory:
     build = Path(directory)
     (build / "guarded-firmware.inc").write_text(
         z.removeprefix('#include "Repetier.h"\n') + "\n" +
+        executor[executor.index("uint8_t StepExecutor::stepsPerInterrupt()"):executor.index("volatile int32_t StepExecutor::queuedPrimarySteps")] + "\n" +
+        executor[executor.index("static inline bool pendingNominalExtrusionLocked()"):executor.index("/**", executor.index("static inline bool pendingNominalExtrusionLocked()"))] + "\n" +
         executor[executor.index("template <int8_t limitDirection>"):] + "\n" +
         motion[motion.index("void PrintLine::setAxisSteps("):motion.index("void PrintLine::setSegmentGeometry(")] + "\n" +
-        motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")],
+        motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\n" +
+        motion[motion.index("void PrintLine::stopDirectMove("):motion.index("/** \\brief Check if move is new.")],
         encoding="utf-8")
     for model in ("RF1000", "RF2000", "RF2000v2"):
         executable = build / model

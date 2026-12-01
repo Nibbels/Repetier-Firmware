@@ -19,7 +19,6 @@
 
 #include "Repetier.h"
 #include "GCodeInput.h"
-#include "UiMenus.h"
 
 namespace {
 constexpr double modMenuSenseLimit = EMERGENCY_PAUSE_DIGITS_MAX * 0.8;
@@ -170,10 +169,6 @@ void UIDisplay::executeCommandAction(int action) {
     /*
     * FUNCTIONS
     */
-    case UI_ACTION_EMERGENCY_STOP: {
-        Commands::emergencyStop();
-        break;
-    }
     case UI_ACTION_HOME_ALL:
     case UI_ACTION_HOME_X:
     case UI_ACTION_HOME_Y:
@@ -293,64 +288,8 @@ void UIDisplay::executeCommandAction(int action) {
         Printer::disableAllSteppersNow();
         break;
     }
-    case UI_ACTION_MOUNT_FILAMENT_SOFT:
-    case UI_ACTION_MOUNT_FILAMENT_HARD:
-    case UI_ACTION_UNMOUNT_FILAMENT_SOFT:
-    case UI_ACTION_UNMOUNT_FILAMENT_HARD: {
-        if (GCodeInput::flashScriptActive() || !Printer::printJob.isIdle() || isAnyScanRunning())
-            break;
-        Printer::idleStatus.cancel();
-        while (Printer::checkAbortKeys()) {
-            Commands::checkForPeriodicalActions(); // Dont quit script by holding the ok longer than 1ms if no temp is involved. -> min einmal OK loslassen.
-            if(Printer::printJob.emergencyLocked())return;
-        }
-        if (!Printer::printJob.isIdle() || isAnyScanRunning())
-            break;
-        bool unmount = (action == UI_ACTION_UNMOUNT_FILAMENT_SOFT || action == UI_ACTION_UNMOUNT_FILAMENT_HARD);
-        exitmenu();
-
-        if (unmount) {
-            UI_STATUS_UPD(UI_TEXT_UNMOUNT_FILAMENT);
-            if (action == UI_ACTION_UNMOUNT_FILAMENT_SOFT) {
-                GCodeInput::executeSoftFilament(true);
-            } else {
-                GCodeInput::executeHardFilament(true);
-            }
-        } else {
-            UI_STATUS_UPD(UI_TEXT_MOUNT_FILAMENT);
-            if (action == UI_ACTION_MOUNT_FILAMENT_SOFT) {
-                /* Diese PLA Temp ist bei ~180 °C, die meisten Filamente werden gerade so weich. Wenn man keine mindesetens "weiche" Temperatur eingestellt hat, soll geheizt werden.*/
-                if (Extruder::current->tempControl.targetTemperatureC < UI_SET_EXTRUDER_TEMP_MOUNT) {
-                    Extruder::setTemperatureForExtruder(UI_SET_EXTRUDER_TEMP_MOUNT, Extruder::current->id);
-                    Extruder::current->tempControl.waitForTargetTemperature();
-                    GCodeInput::executeSoftFilament(false);
-                    Extruder::setTemperatureForExtruder(0, Extruder::current->id);
-                } else {
-                    GCodeInput::executeSoftFilament(false);
-                }
-            } else {
-                GCodeInput::executeHardFilament(false);
-            }
-        }
-        Printer::idleStatus.schedule(HAL::timeInMilliseconds());
-        break;
-    }
     case UI_ACTION_SET_E_ORIGIN: {
         Printer::setEPositionMM(0); // G92 E0
-        break;
-    }
-    case UI_ACTION_EXTRUDER_RELATIVE: {
-        Printer::gcodeModes.setRelativeEOverride(!Printer::gcodeModes.relativeEOverride());
-        break;
-    }
-    case UI_ACTION_SELECT_EXTRUDER0: {
-        Extruder::selectExtruderById(0);
-        break;
-    }
-    case UI_ACTION_SELECT_EXTRUDER1: {
-#if NUM_EXTRUDER > 1
-        Extruder::selectExtruderById(1);
-#endif // NUM_EXTRUDER>1
         break;
     }
     case UI_ACTION_ACTIVE_EXTRUDER: {
@@ -388,30 +327,6 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 
-    case UI_ACTION_MENU_XPOS: {
-        pushMenu((void*)&ui_menu_xpos, false);
-        break;
-    }
-    case UI_ACTION_MENU_YPOS: {
-        pushMenu((void*)&ui_menu_ypos, false);
-        break;
-    }
-    case UI_ACTION_MENU_ZPOS: {
-        pushMenu((void*)&ui_menu_zpos, false);
-        break;
-    }
-    case UI_ACTION_MENU_QUICKSETTINGS: {
-        pushMenu((void*)&ui_menu_quick, false);
-        break;
-    }
-    case UI_ACTION_MENU_EXTRUDER: {
-        pushMenu((void*)&ui_menu_extruder, false);
-        break;
-    }
-    case UI_ACTION_MENU_POSITIONS: {
-        pushMenu((void*)&ui_menu_positions, false);
-        break;
-    }
 
     case UI_ACTION_DIGIT_HOMING: {
         const bool enabled = !Printer::strainGauge.zeroingEnabled();

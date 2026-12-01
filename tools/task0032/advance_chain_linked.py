@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Continuous reserved queue joins with real T1 and T0A, serial IRQ model.
+
+No nested service, foreground publication, or release claim. All queue
+slots are prepared before starting. Never inject physical E deliveries.
+"""
+from bisect import bisect_left, bisect_right
+from collections import deque
+import math
+from advance_arrival import window_service_budget
+
+OUTPUT="Printer::extrusionOutput"
+
+def observed_windows(publications, services, motion, rises, changes, elapsed, interval):
+    """Exact maxima for finite serial traces, not workload arrival bounds.
+
+    All event counts use half-open integer-cycle windows. A vector
+    intersecting the left boundary is charged in full as carry-in.
+    Enumerate every breakpoint of every count/carry function. The
+    conditional service contract overcharges every intersecting T1
+    vector as a possible control mutation; no assumed future arrivals.
+    """
+    stamps=[t for t,_,_ in publications]
+    assert stamps==sorted(stamps)
+    signed=[0];magnitude=[0];mutations=[0];base=[0];lead=[0]
+    for _,v,kind in publications:
+        signed.append(signed[-1]+v)
+        magnitude.append(magnitude[-1]+(abs(v) if kind!="service" else 0))
+        mutations.append(mutations[-1]+int(kind!="service"))
+        base.append(base[-1]+(abs(v) if kind=="base" else 0))
+        lead.append(lead[-1]+(abs(v) if kind=="lead" else 0))
+    def vector_arrays(v):
+        starts=[a for a,b in v];ends=[b for a,b in v]
+        assert all(a<b for a,b in v)
+        assert all(b<=c for (_,b),(c,_) in zip(v,v[1:]))
+        own=[0]
+        for a,b in v:own.append(own[-1]+b-a)
+        return starts,ends,own
+    es,ee,ec=vector_arrays(services);ts,te,tc=vector_arrays(motion)
+    boundaries=set(stamps+es+ee+ts+te+rises+changes)
+    rows=[]
+    for w in (640,4096,16384,160000):
+        starts={0,elapsed}
+        for t in boundaries:
+            starts.update((t,t+1,t-w+1))
+        maxima=dict(carryPending=0,absoluteAdditions=0,atomicAdditions=0,
+                    baseAdditions=0,leadVariation=0,timer1Intersecting=0,
+                    timer0Intersecting=0,physicalRises=0,scaleChanges=0,
+                    conditionalServices=0,timer1OwnCycles=0,timer0OwnCycles=0,
+                    jointMotionOwnCycles=0)
+        slack=None
+        tested=0
+        for start in sorted(t for t in starts if 0<=t<=elapsed):
+            end=start+w
+            i=bisect_left(stamps,start);j=bisect_left(stamps,end)
+            carry=abs(signed[i])
+            mag=magnitude[j]-magnitude[i];mut=mutations[j]-mutations[i]
+            tlo,thi=bisect_right(te,start),bisect_left(ts,end)
+            elo,ehi=bisect_right(ee,start),bisect_left(es,end)
+            n1=thi-tlo;n0=ehi-elo
+            c1=tc[thi]-tc[tlo];c0=ec[ehi]-ec[elo]
+            sc=bisect_left(changes,end)-bisect_left(changes,start)
+            bound=window_service_budget(w,carry,mag,mut+n1+sc,interval)["upperServices"]
+            assert n0<=bound,(w,start,n0,bound,carry,mag,mut,n1)
+            tested+=1
+            slack=bound-n0 if slack is None else min(slack,bound-n0)
+            values=dict(carryPending=carry,absoluteAdditions=mag,atomicAdditions=mut,
+                baseAdditions=base[j]-base[i],leadVariation=lead[j]-lead[i],
+                timer1Intersecting=n1,timer0Intersecting=n0,
+                physicalRises=bisect_left(rises,end)-bisect_left(rises,start),
+                scaleChanges=sc,conditionalServices=bound,timer1OwnCycles=c1,
+                timer0OwnCycles=c0,jointMotionOwnCycles=c1+c0)
+            for k,v in values.items():maxima[k]=max(maxima[k],v)
+        rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         minimumConditionalServiceSlack=slack,releaseProof=False))
+    return rows
+
+def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
+                      scale_changes=()):
+    # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
+    assert 2<=len(segments)<=24 and ratio in (0,1)
+    assert 0<join_rate<=maximum
+    accel=228570
+    kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=advance,
+            ratio=ratio,zcor=0,negative=False,tool=0)
+    def seed(n,e):
+        return mod.setup(img,delta=(n,0,0,e),remaining=n,**kw)
+    c,_,base,_,o=seed(*segments[0][:2])
+    assert o==-10 and base==img.addr("PrintLine::queue")
+    assert img.sizes["PrintLine::queue"]==2237 and img.sizes[OUTPUT]==17
+    for i,(n,e,sign,gain) in enumerate(segments):
+        assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=16384
+        assert advance or not gain
+        assert e or not gain
+        addr=base+93*i
+        if i:
+            d,_,a,_,_=seed(n,e)
+            c.mem[addr:addr+93]=d.mem[a:a+93]
+        assert c.get(addr+88,4)==n
+        assert bool(c.get(addr+3)&128)==bool(e)
+        if sign<0:c.put(addr+3,c.get(addr+3)&~8)
+        c.put(addr+64,accel,4)
+        c.put(addr+82,join_rate if i else 0,2)
+        c.put(addr+84,join_rate if i+1<len(segments) else 0,2)
+        c.put(addr+86,gain,2)
+    q=base+24*93
+    c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments));c.put(q+4,len(segments))
+    c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+    c.symput("StepExecutor::directionOwner",0)
+    c.symput("StepExecutor::queuedRate",0,2)
+    c.symput("Printer::pause",0,1,0)
+    c.symput("stepperWait",0,4)
+    c.symput("Printer::digitCompensation",0,2,22)
+    c.symput(OUTPUT,0,2);c.symput(OUTPUT,0,2,2)
+    c.symput(OUTPUT,interval,4,5);c.symput(OUTPUT,interval,4,9)
+    c.symput(OUTPUT,0,1,13);c.symput(OUTPUT,int(advance),1,15)
+    c.mem[0x6e]=5;c.put(0x88,3000,2)
+    debt_addr=img.addr(OUTPUT)
+    now=t1_due=0;e_due=None;entry=t1_elapsed=0
+    visible_due=None
+    stores=[];partial=set();before_word=0
+    original_read=c.read;original_write=c.write
+    def read(addr):
+        if c.timer_live and addr==0x84:
+            c.tcnt_latch=t1_elapsed+c.cy
+            assert c.tcnt_latch<61001
+            return c.tcnt_latch&255
+        if c.timer_live and addr==0x85:return c.tcnt_latch>>8
+        value=original_read(addr)
+        if addr==0x35 and visible_due is not None and entry+c.cy>=visible_due:value|=2
+        return value
+    def write(addr,value):
+        nonlocal visible_due,before_word
+        if addr==0x35 and value&2:visible_due=None
+        if debt_addr<=addr<debt_addr+2:
+            assert not c.flag(7) and addr not in partial
+            if not partial:before_word=c.get(debt_addr,2,signed=True)
+            partial.add(addr)
+        original_write(addr,value)
+        if len(partial)==2:
+            change=c.get(debt_addr,2,signed=True)-before_word
+            if change:stores.append((entry+c.cy,change))
+            partial.clear()
+    c.read=read;c.write=write
+    slots=[0]*len(segments);nominal=[0]*len(segments)
+    requests=deque();periods=[];base_times=[];joins=[]
+    net_base=net_e=0;max_pending=max_age=cancelled=0
+    publications=[];services=[];motion=[];rises=[];changes=[]
+    due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
+    assert len(due_scales)==len(scale_changes)
+    assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
+               (scale==0 or 1024<=scale<=20480) for (idx,slot),scale in due_scales.items())
+    max_e_response=max_outstanding_age=0
+    min_anchor_slack=None
+    retries=retirement_waits=overlap=0
+    t1_calls=e_calls=0;last_rise=last_fall=None
+    while c.get(q+4) or c.mem[0x6e]&2:
+        assert t1_calls+e_calls<20000,(img.board,segments,late,slots)
+        available=e_due+late if e_due is not None else t1_due
+        now=max(now,min(t1_due,available))
+        number=17 if t1_due<=now else 21
+        entry=now
+        before_pending=c.symget(OUTPUT,2,signed=True)
+        before_lead=c.symget(OUTPUT,2,2,signed=True)
+        old_active=c.get(q,2);old_count=c.get(q+4)
+        idx=(old_active-base)//93 if old_active else None
+        before_left=c.get(old_active+88,4) if old_active else None
+        if number==17 and idx is not None and (idx,slots[idx]) in due_scales:
+            scale=due_scales.pop((idx,slots[idx]))
+            c.symput("Printer::digitCompensation",scale,2,22)
+            changes.append(entry)
+        before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
+        period=c.symget("StepExecutor::stepIntervalTicks",4)
+        wait=c.symget("stepperWait",4)
+        stores.clear();assert not partial
+        c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        c.timer0_counter_samples=[];c.cy=5;c.sreg=0
+        c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
+        c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
+        c.timer_live=number==17;visible_due=e_due
+        if number==17:
+            t1_elapsed=entry-t1_due;old_top=c.get(0x88,2)
+            assert t1_elapsed<=old_top
+            c.mem[0x6f]=2;c.mem[0x36]=0;t1_calls+=1
+        else:
+            assert e_due is not None and entry>=e_due+late and c.mem[0x6e]&2
+            c.mem[0x35]&=~2;visible_due=None;e_calls+=1
+        c.run(number*4)
+        assert c.sp==0x21ff and not c.return_stack and not partial
+        now=entry+c.cy
+        if number==17:motion.append((entry,now))
+        else:
+            services.append((entry,now))
+            max_e_response=max(max_e_response,entry-e_due)
+        pending=c.symget(OUTPUT,2,signed=True);lead=c.symget(OUTPUT,2,2,signed=True)
+        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
+        if writes:
+            assert len(writes)==len(c.timer0_counter_samples)==1
+            sample,counter=c.timer0_counter_samples[0]
+            clear,=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
+            assert sample<=writes[0][0]<=clear and clear-sample<65
+            ticks=(writes[0][1]-counter)&255
+            assert 2<=ticks<=255
+            e_due=((entry+sample)//64+ticks)*64
+            assert entry+clear<e_due
+        elif not c.mem[0x6e]&2:e_due=None
+        else:assert number==17 and e_due is not None
+        if number==17:
+            top=old_top;hi=top>>8
+            for t,a,v in c.timer_writes:
+                if a==0x89:
+                    assert t+t1_elapsed<top+1;hi=v
+                elif a==0x88:
+                    assert t+t1_elapsed<top+1
+                    top=(hi<<8)|v;assert t+t1_elapsed<=top
+            assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
+            t1_due+=top+1
+            assert not any(name.startswith("E") for name,_,_ in c.edges)
+            new_active=c.get(q,2);new_count=c.get(q+4)
+            count=before_left-c.get(old_active+88,4) if old_active else 0
+            assert count in (0,1)
+            assert sum(name=="X" and value for name,value,_ in c.edges)==count
+            base_add=0
+            if count:
+                n,e,sign,_=segments[idx]
+                slots[idx]+=1;assert slots[idx]<=n
+                expected=(slots[idx]*e+n-1)//n
+                due=expected-nominal[idx];assert due in (0,1)
+                nominal[idx]=expected
+                periods.append(period)
+                if due:
+                    assert advance or not before_pending
+                    base_add=sign*(1+ratio)
+                elif before_pending and not advance:overlap+=1
+            elif old_active and before_pending and not advance and not wait:
+                if before_left:
+                    retries+=1
+                    assert bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])==before_errors
+                else:retirement_waits+=1
+            if new_count<old_count:
+                assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
+                if idx+1<len(segments):
+                    assert new_active==old_active+93
+                    assert c.symget("StepExecutor::queuedRate",2)==join_rate
+                    joins.append(dict(afterSegment=idx,entryRate=join_rate,oldPending=before_pending,
+                                      sameVectorAsFinalSlot=bool(count)))
+                else:assert not new_active
+            expected_lead=0
+            if new_active and advance:
+                new_idx=(new_active-base)//93
+                expected_lead=(segments[new_idx][3]*c.symget("StepExecutor::queuedRate",2))>>16
+            assert lead==expected_lead,(img.board,idx,count,lead,expected_lead)
+            lead_add=lead-before_lead
+            expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
+            assert [v for _,v in stores]==expected,(img.board,idx,count,stores,expected)
+            net_base+=base_add
+            if base_add:
+                first=stores[0][0];last=stores[abs(base_add)-1][0]
+                if base_times:
+                    previous_slot,_,previous_last=base_times[-1]
+                    nominal_gap=sum(periods[previous_slot:len(periods)])
+                    slack=first-previous_last-nominal_gap
+                    assert slack>=0,(img.board,idx,first-previous_last,nominal_gap)
+                    min_anchor_slack=slack if min_anchor_slack is None else min(min_anchor_slack,slack)
+                base_times.append((len(periods),first,last))
+            for j,(stamp,delta) in enumerate(stores):
+                publications.append((stamp,delta,"base" if j<abs(base_add) else "lead"))
+                if requests:max_outstanding_age=max(max_outstanding_age,stamp-requests[0][1])
+                sign=1 if delta>0 else -1
+                for _ in range(abs(delta)):
+                    if requests and requests[-1][0]!=sign:
+                        requests.pop();cancelled+=1
+                    else:requests.append((sign,stamp))
+                    max_pending=max(max_pending,len(requests))
+        else:
+            assert lead==before_lead
+            edges=[(s,entry+t) for p,s,t in c.edges if p=="E0"]
+            assert not any(p in ("X","Y","Z","E1") for p,_,_ in c.edges)
+            assert [s for s,_ in edges]==([1,0] if pending!=before_pending else [])
+            if edges:
+                sign=1 if before_pending>0 else -1
+                assert pending==before_pending-sign and [v for _,v in stores]==[-sign]
+                assert (c.mem[0x22]>>6)&1==int(sign>0)
+                rise,fall=edges[0][1],edges[1][1]
+                assert fall-rise>=31
+                if last_rise is not None:assert rise-last_rise>=interval*64 and rise-last_fall>=31
+                last_rise,last_fall=rise,fall
+                rises.append(rise)
+                publications.extend((t,v,"service") for t,v in stores)
+                request_sign,stamp=requests.popleft()
+                assert request_sign==sign and rise>=stamp
+                max_age=max(max_age,rise-stamp);net_e+=sign
+            else:assert not stores
+        if requests:max_outstanding_age=max(max_outstanding_age,now-requests[0][1])
+        assert pending==net_base+lead-net_e
+        assert len(requests)==abs(pending)
+        if requests:assert requests[0][0]==(1 if pending>0 else -1)
+        if not advance:assert abs(pending)<=2
+    assert not due_scales,(img.board,due_scales)
+    assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
+    assert len(joins)==len(segments)-1 and len(base_times)==sum(nominal)
+    assert net_base==sum(e*sign*(1+ratio) for _,e,sign,_ in segments)
+    assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
+    assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
+    assert lead==0 and e_due is None
+    if requests:
+        assert advance and abs(pending)==1
+        assert c.symget(OUTPUT,1,13,signed=True)!=(1 if pending>0 else -1)
+    else:assert net_e==net_base
+    if last_rise is not None:assert now-last_rise>=interval*64
+    return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,advance=advance,
+                lateCycles=late,intervalTicks=interval,completedSlots=sum(slots),nominalESlots=sum(nominal),
+                netBase=net_base,netPhysicalE=net_e,heldSingleton=pending,maximumPending=max_pending,
+                maximumExactLagCycles=max_age,cancelledOppositePairs=cancelled,joins=joins,
+                nominalDebtRetries=retries,retirementWaits=retirement_waits,overlapXYZSlots=overlap,
+                compareAnchorGapChecks=max(0,len(base_times)-1),minimumCompareAnchorSlack=min_anchor_slack,
+                scaleChanges=list(scale_changes),maximumObservedCompareResponseCycles=max_e_response,
+                maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
+                oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
+                observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval),
+                timer1Invocations=t1_calls,
+                timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
+
+def replay_chains(mod,img):
+    interval=40 if img.board=="RF2000v2" else 36
+    forward=((32,32,1,0),(32,7,1,0),(32,32,1,0))
+    reverse=((32,32,1,0),(32,0,1,0),(32,32,-1,0))
+    lead=((32,32,1,1310),(32,7,1,301),(32,32,1,1310))
+    release=((32,32,1,1310),(32,0,1,0),(32,32,-1,0))
+    rows=[joint_chain_trial(mod,img,chain,rate,1000,ratio,advance,late,interval)
+            for chain,rate,ratio,advance,late in (
+                (forward,1000,1,False,0),(forward,5000,1,False,0),
+                (reverse,5000,1,False,17000),(reverse,1000,0,False,0),
+                (lead,5000,1,True,0),(release,5000,1,True,17000))]
+    # Foreground publication is modeled at an IRQ boundary, not a
+    # DMS/ADC foreground timing proof. Real executor reads the scale.
+    # Return to unity before each nonzero reserved join.
+    schedule=((0,4,2048),(0,14,0),(1,4,3072),(1,16,0),(2,4,2048),(2,16,0))
+    for chain,advance in ((reverse,False),(release,True),(lead,True)):
+        rows.append(joint_chain_trial(mod,img,chain,5000,1000,1,advance,0,interval,schedule))
+    return rows

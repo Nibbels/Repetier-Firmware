@@ -163,6 +163,77 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.load(consumer,state)==Result::Ok && count==Last && !busy);
     unsigned writes=dev.programs;
     assert(session.save(blockBit(Feedrates),defaults)==Result::Ok && dev.programs==writes);
+    // The complete selectable acceleration range is now guaranteed
+    // by the resolution domain. A previously possible incompatible
+    // pair is rejected at Geometry ingress, not at a later command.
+    const Patch badAxis=Patch::real(Field::F_ZAXIS_STEPS_PER_MM,2.0f);
+    assert(session.patch(&badAxis,1)==Result::Invalid && dev.programs==writes);
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+    auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+    assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
+    assert(dev.programs==writes&&!busy);
+    // Construct an old CRC-correct geometry with resolution too small
+    // for the full advertised acceleration range. Repair only Geometry;
+    // a previously saved independent preference survives.
+    const Patch preference=Patch::byte(Field::F_RF_MOVE_MODE_Z,MOVE_MODE_1_MM);
+    assert(session.patch(&preference,1)==Result::Ok);
+    {
+        ReadyByteIO<BusyDevice> io(dev);
+        Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+        SessionGuard guard(busy);
+        PatchProvider<decltype(raw)> provider{raw,&badAxis,1};
+        assert(raw.commit(blockBit(Geometry),provider));
+        const auto before=raw.inspect();
+        assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
+        auto plan=recoveryPlan(before,blockBit(Geometry));
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Geometry));
+        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Panel));
+        assert(plan.kind==RecoveryKind::Reset);
+    }
+    count=0;
+    assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
+    assert(session.restore(defaults,state)==Result::Ok);
+    {
+        uint8_t panel[MaxPayload];uint32_t alerts=0;
+        assert(session.read(Panel,panel,length(Panel),alerts)==Result::Ok);
+        assert(BlockDecoder(Panel,panel,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z)==MOVE_MODE_1_MM);
+    }
+    // Restore exact factory preference for the existing replay below.
+    uint8_t panelDefault[MaxPayload];assert(defaults(Panel,panelDefault,length(Panel)));
+    const Patch resetPreference=Patch::byte(Field::F_RF_MOVE_MODE_Z,
+        BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z));
+    assert(session.patch(&resetPreference,1)==Result::Ok);
+    writes=dev.programs;
+#if NUM_EXTRUDER > 1
+    // Independently admitted geometry and offsets compose safely.
+    // An out-of-envelope offset is rejected before admission, and its
+    // isolated repair must preserve a valid non-default geometry.
+    const Patch badOffset=Patch::real(Field::F_E1_X_OFFSET,1e9f);
+    assert(session.patch(&badOffset,1)==Result::Invalid && dev.programs==writes);
+    assert(session.hostEdit(address(Field::F_E1_X_OFFSET),3,0,1e9f,noAdmission,noPublish)==Result::Invalid);
+    assert(dev.programs==writes&&!busy);
+    const Patch customGeometry=Patch::real(Field::F_X_LENGTH,180.0f);
+    assert(session.patch(&customGeometry,1)==Result::Ok);
+    {
+        ReadyByteIO<BusyDevice> io(dev);
+        Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+        SessionGuard guard(busy);
+        PatchProvider<decltype(raw)> provider{raw,&badOffset,1};
+        assert(raw.commit(blockBit(Extruder1Motion),provider));
+        const auto before=raw.inspect();
+        assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Extruder1Motion));
+        const auto plan=recoveryPlan(before,blockBit(Extruder1Motion));
+        assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Extruder1Motion));
+    }
+    count=0;
+    assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
+    assert(session.restore(defaults,state)==Result::Ok);
+    uint8_t retainedGeometry[MaxPayload]; uint32_t retainedAlerts=0;
+    assert(session.read(Geometry,retainedGeometry,length(Geometry),retainedAlerts)==Result::Ok);
+    assert(BlockDecoder(Geometry,retainedGeometry,length(Geometry)).f32(Field::F_X_LENGTH)==180.0f);
+    assert(session.save(blockBit(Geometry),defaults)==Result::Ok);
+    writes=dev.programs;
+#endif
     struct Edit {
         FactoryDefaults& base;
         uint8_t mode;
@@ -389,7 +460,7 @@ template<class T,class L,class H> static unsigned compareIntegerRange(int first,
 }
 static void integerRangeReplay() {
     unsigned n=0;
-    n+=compareIntegerRange<uint16_t>(0,65535,MIN_STEP_PACKING_MIN_INTERVAL,MAX_STEP_PACKING_MIN_INTERVAL,rangeU16);
+    n+=compareIntegerRange<uint16_t>(0,65535,3300,5000,rangeU16); // historical generic range oracle
     n+=compareIntegerRange<uint16_t>(0,65535,1,300,rangeU16);
     n+=compareIntegerRange<int16_t>(-32768,32767,-995,995,rangeI16);
     n+=compareIntegerRange<int8_t>(-128,127,-100,101,rangeI8);
@@ -525,9 +596,42 @@ int main(){
     rejected(Geometry,Field::F_RF_MICRO_STEPS_X,9,1);
     rejected(Feedrates,Field::F_X_HOMING_FEEDRATE_PRINT,0x447A0000UL,4);
     rejected(Jerk,Field::F_MAX_ZJERK,0,4);
-    rejected(Acceleration,Field::F_RF_STEP_PACKING_MIN_INTERVAL,0,2);
+    rejected(Acceleration,Field::F_X_MAX_ACCEL,0,4);
+    // Retired word remains covered by the block CRC but has no semantic
+    // effect. Every possible old payload is accepted with valid acceleration.
+    {
+        uint8_t data[MaxPayload];
+        const uint8_t n=length(Acceleration);
+        assert(n==26 && defaults(Acceleration,data,n));
+        const uint16_t pos=address(Field::ReservedPacking);
+        const uint8_t off=pos-address(Acceleration)-PayloadOffset;
+        assert(off==24 && data[off]==uint8_t(3300) && data[off+1]==uint8_t(3300>>8));
+        for(uint32_t value=0;value<=65535;++value) {
+            data[off]=uint8_t(value);data[off+1]=uint8_t(value>>8);
+            assert(validBlock(Acceleration,data,n));
+        }
+        for(uint16_t p=pos;p<pos+2;++p) {
+            assert(!fieldWidth(p));
+            for(uint8_t wire=0;wire<5;++wire)assert(hostAccess(p,wire)==HostAccess::Unknown);
+        }
+    }
     rejected(MotorCurrent,Field::F_RF_MOTOR_CURRENT,255,1);
     rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,1,4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
+    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
+    rejected(Extruder0Motion,Field::F_E0_MAX_ACCELERATION,1,4);
+    // 9999 steps/mm was already offered by the old UI. Verify that a
+    // representable retrofit no longer conflicts with EEPROM policy.
+    {
+        uint8_t data[MaxPayload];
+        const uint8_t n=length(Extruder0Motion);
+        assert(defaults(Extruder0Motion,data,n));
+        const uint32_t raw=floatBits(9999.0f);
+        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(Extruder0Motion)-PayloadOffset;
+        for(uint8_t i=0;i<4;++i)data[off+i]=uint8_t(raw>>(8*i));
+        assert(validBlock(Extruder0Motion,data,n));
+    }
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);
     rejected(Hotend0,Field::F_E0_SENSOR_TYPE,255,1);
     rejected(Hotend0,Field::F_E0_PID_IGAIN,0,4);

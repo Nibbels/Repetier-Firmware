@@ -2,6 +2,12 @@
 #include <cstdint>
 #include <cstring>
 #include "TwiTransfer.h"
+#include "BedCompensation.h"
+#include "BedMatrix.h"
+#include "ExtrusionCompensation.h"
+#include "PrintLayers.h"
+#include <random>
+#include <cmath>
 
 using byte = uint8_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
@@ -127,7 +133,123 @@ void storeMatrix(unsigned lastX, unsigned lastY, unsigned microsteps = 32) {
     payloadReads = 0;
 }
 
+static void wideGeometry() {
+    using namespace BedCompensation;
+    static_assert(PrintLayers::fadeMultiplier == 20, "fixed automatic fade");
+    const int32_t top=32767, bottom=-32768;
+    const int32_t start=65535, end=start+20*(top-bottom);
+    constexpr int32_t maxRatioUnits=419430;
+    const auto reader=[&] { return bottom; };
+    // These are actual formerly overflowing signed32 products, not a
+    // widened host long accidentally hiding the AVR defect.
+    Geometry g{start+1,start,end,1,INT32_MAX,top};
+    auto r=calculate(g,reader);
+    assert(r.zCorrectionSteps==bottom+1);
+    assert(ExtrusionCompensation::prepareRatio(r.extraExtrusionPerStep)<=maxRatioUnits);
+    g={end,start,end,-INT32_MAX,INT32_MAX,top};
+    r=calculate(g,reader);
+    assert(r.zCorrectionSteps==top);
+    assert(ExtrusionCompensation::prepareRatio(r.extraExtrusionPerStep)<=maxRatioUnits);
+    assert(ExtrusionCompensation::prepareRatio(crossingRatio(65535,1310700,UINT32_MAX,UINT32_MAX))==maxRatioUnits);
+    assert(scaledDelta(-65535,65535,65535)==-65535);
+    assert(scaledDelta(-65535,65536,65536)==-65535);
+    assert(scaledDelta(65535,UINT32_MAX,UINT32_MAX)==65535);
+    // Every nonzero signed16 relief attains the same quantized maximum.
+    for (int32_t relief=1; relief<=65535; ++relief)
+        assert(ExtrusionCompensation::prepareRatio(extrusionRatio(relief,20*relief))==maxRatioUnits);
+
+    // Exercise actual two-dimensional interpolation at representable
+    // large coordinates, not only the isolated arithmetic helper.
+    // 65535*125000000 cannot fit signed32 or unsigned32.
+    const float savedScale=Printer::axisStepsPerMM[X_AXIS];
+    Printer::axisStepsPerMM[X_AXIS]=25000.0f;
+    g_uZMatrixMax[X_AXIS]=g_uZMatrixMax[Y_AXIS]=2;
+    g_ZCompensationMatrix[1][0]=10000; g_ZCompensationMatrix[2][0]=20000;
+    g_ZCompensationMatrix[0][1]=10; g_ZCompensationMatrix[0][2]=20;
+    g_ZCompensationMatrix[1][1]=-32768; g_ZCompensationMatrix[2][1]=32767;
+    g_ZCompensationMatrix[1][2]=32767; g_ZCompensationMatrix[2][2]=-32768;
+    assert(getZMatrixDepth(375000000,1000)==-1);
+    assert(getZMatrixDepth(375000000,2000)==0);
+    assert(getZMatrixDepth(375000000,1500)==-1);
+    assert(getZMatrixDepth(250000000,1500)==-1);
+    assert(getZMatrixDepth(500000000,1500)==0);
+    Printer::axisStepsPerMM[X_AXIS]=savedScale;
+    memset(g_ZCompensationMatrix,0,sizeof(g_ZCompensationMatrix));
+    g_uZMatrixMax[X_AXIS]=g_uZMatrixMax[Y_AXIS]=0;
+    std::mt19937 rng(320039);
+    for(unsigned i=0;i<200000;++i) {
+        const int32_t relief=1+int32_t(rng()%65535);
+        const int32_t rise=int32_t(rng()%(relief+1));
+        const int32_t fade=relief*20;
+        const int32_t before=int32_t(rng()%65536);
+        const int32_t after=before+fade;
+        const int32_t depth=top-rise;
+        const uint32_t width=1+uint32_t(rng()%UINT32_MAX);
+        const uint32_t distance=uint32_t(rng()%width);
+        for(int32_t delta:{rise,-rise}) {
+            const int32_t expected=int32_t((int64_t(delta)*distance)/width);
+            assert(scaledDelta(delta,distance,width)==expected);
+        }
+        const int32_t z=before+1+int32_t(rng()%(fade-1));
+        const uint32_t layerSpan=1+uint32_t(rng()%UINT32_MAX);
+        const uint32_t overlap=uint32_t(rng()%layerSpan)+1;
+        const float ratio=crossingRatio(rise,fade,overlap,layerSpan);
+        assert(ExtrusionCompensation::prepareRatio(ratio)<=maxRatioUnits);
+        const long double exact=static_cast<long double>(rise)*overlap/
+                                (static_cast<long double>(fade)*layerSpan);
+        assert(std::abs(static_cast<long double>(ratio)-exact)<=1e-8L);
+        if(uint64_t(rise)*overlap<=INT32_MAX && uint64_t(fade)*layerSpan<=INT32_MAX)
+            assert(ratio==float(int32_t(rise*int32_t(overlap)))/
+                          float(int32_t(fade*int32_t(layerSpan))));
+        const Geometry mid{z,before,after,before,before+1,top};
+        const auto m=calculate(mid,[&]{return depth;});
+        const int32_t expected=top+int32_t(int64_t(-rise)*(after-z)/fade);
+        assert(m.zCorrectionSteps==expected && depth<=expected && expected<=top);
+        assert(ExtrusionCompensation::prepareRatio(m.extraExtrusionPerStep)<=maxRatioUnits);
+    }
+}
+
 int main() {
+    wideGeometry();
+
+    // Reject malformed EEPROM headers before publishing availability.
+    // In a 2x2 payload, index (x,y) is x*3+y; headers are signed16 mm.
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 10); // duplicate X
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * 2, 9); // descending Y
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 11);
+    Printer::axisStepsPerMM[X_AXIS] = 0.25f; // distinct mm, identical truncated steps
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
+    // Force exactly +2^31 after binary32 scaling: host long would accept it.
+    storeMatrix(2, 2);
+    storeWord(payload + 2 * (2 * 3), 16384);
+    Printer::axisStepsPerMM[X_AXIS] = 131072.0f;
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    // The negative signed endpoint itself is representable.
+    storeWord(payload + 2 * (1 * 3), uint16_t(-16384));
+    storeWord(payload + 2 * (2 * 3), 0);
+    assert(loadCompensationMatrix(sector) == 0);
+    assert(getZMatrixDepth(-2147483647L-1, 1000) == -1);
+    // Negative underflow must be rejected before the conversion.
+    storeWord(payload + 2 * (1 * 3), uint16_t(-16385));
+    assert(loadCompensationMatrix(sector) != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
+    // Final padded-grid acceptance must repeat the same calibrated check.
+    storeMatrix(2, 2);
+    assert(loadCompensationMatrix(sector) == 0);
+    Printer::axisStepsPerMM[X_AXIS] = 0.01f;
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
+    assert(prepareCompensationMatrix() != 0 && !g_ZCompensationMatrix[0][0]);
+    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
+
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 1, COMPENSATION_MATRIX_MAX_Y - 1);
     g_ZMatrixChangedInRam = true;
     assert(loadCompensationMatrix(sector, matrixProgress) == 0);
@@ -187,13 +309,17 @@ int main() {
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 1, COMPENSATION_MATRIX_MAX_Y - 1);
     assert(loadCompensationMatrix(sector) == 0);
     Printer::setAxisLengthMm(X_AXIS, 51);
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
     assert(prepareCompensationMatrix() != 0 && g_ZCompensationMatrix[1][0] == 10);
     Printer::setAxisLengthMm(X_AXIS, 50);
     Printer::setAxisLengthMm(Y_AXIS, 41);
     assert(prepareCompensationMatrix() != 0 && g_ZCompensationMatrix[0][1] == 10);
 
     storeMatrix(COMPENSATION_MATRIX_MAX_X - 2, COMPENSATION_MATRIX_MAX_Y - 2);
-    assert(loadCompensationMatrix(sector) == 0 && prepareCompensationMatrix() == 0);
+    assert(loadCompensationMatrix(sector) == 0);
+    g_ZCompensationMatrix[0][0] = BedMatrix::scanGridMarker;
+    assert(prepareCompensationMatrix() == 0);
+    assert(g_ZCompensationMatrix[0][0] == EEPROM_FORMAT);
     assert(g_uZMatrixMax[X_AXIS] == COMPENSATION_MATRIX_MAX_X - 1);
     assert(g_uZMatrixMax[Y_AXIS] == COMPENSATION_MATRIX_MAX_Y - 1);
     assert(g_ZCompensationMatrix[1][0] == 0 && g_ZCompensationMatrix[0][1] == 0);

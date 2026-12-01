@@ -81,11 +81,18 @@ def verify(board, ins, labels, symbols, target, cost):
     # All instructions from CLI to the terminal wait are checked.
     pc=addr["Commands::emergencyStop()"]
     cycles=0
-    _,a,_=take("lds")
-    reg=a.split(", ")[0]
-    take("cpi",reg+", 0x05")
-    _,_,arg=take("breq");normal_return=target(arg)
-    prefix=[]
+    # Actual #1612 linked one-byte terminal owner. Verify save-before-CLI,
+    # exact symbol offset and zero/nonzero admission. The rejected path
+    # restores the unchanged saved SREG, without entering the cut suffix.
+    take("in","r24, 0x3f")
+    prefix=[pc]
+    take("cli")
+    prefix.append(pc)
+    job=symbol(symbols,"Printer::printJob",6)
+    direct("lds",job+5,"r25")
+    prefix.append(pc)
+    take("cpse","r25, r1")
+    _,_,arg=take("rjmp");normal_return=target(arg)
     prefix.append(pc);take("cli")
     prefix.append(pc);direct("sts",active,"r1")
     cut_call=pc
@@ -106,6 +113,7 @@ def verify(board, ins, labels, symbols, target, cost):
     restart=pc;take("eicall")
     after_restart=pc;_,_,arg=take("rjmp");assert target(arg)==after_restart
     assert pc==normal_return
+    take("out","0x3f, r24")
     take("ret")
     return {"leaf":leaf,"cutCall":cut_call,"requiredPrefix":prefix,
             "loop":loop,"restart":restart,"leafCycles":leaf_cycles,

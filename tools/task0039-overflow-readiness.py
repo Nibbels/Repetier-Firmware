@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Pin Timer0 admission inputs; do NOT mistake a demand ledger for a response proof.
+
+Inspect the exact canonical archive. Optional future same-image Task0032
+16384-cycle ledger and independently reviewed blocked-interval envelope
+enable a conditional sufficient arithmetic check. No scheduler changes.
+"""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+import zipfile
+
+BOARDS=("RF1000","RF2000","RF2000v2","RF2000-X44")
+PERIOD=16384
+REGS={0x35:"TIFR0",0x44:"TCCR0A",0x45:"TCCR0B",0x46:"TCNT0",0x6e:"TIMSK0"}
+HIGH=("motionTimer1","advance","pwm")
+# Each independent input is a bound on union of the named own-CPU intervals
+# in any 16384-cycle window after a wrap, including boundary overlap.
+TERMS=("initialMaskOrLowerPriorityCarryIn","flagVisibilityAndFinalSelection",
+       "postRetiSeiAndOtherResumedAdmissionGaps","selectiveMaskOrOtherExclusions")
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def verified_listing(board,dump):
+    """Use the same guarded switch-table decoder as the canonical A73 audit.
+
+    Linear objdump includes jump-table words that look like MMIO writes or
+    branches. Exclude only the exact byte ranges whose dispatch, index guard,
+    helper and destinations are verified on this image; fail closed otherwise.
+    """
+    directory=Path(__file__).resolve().parent / "task0034"
+    sys.path.insert(0,str(directory))
+    try:
+        fg=runpy.run_path(str(directory / "foreground-stack-depth.py"))
+        switches=runpy.run_path(str(directory / "switch-table-guards.py"))
+    finally:
+        sys.path.pop(0)
+    ins,tables,labels=fg["decode_linked"](dump,board)
+    proof=switches["prove_tables"](ins,tables,labels,fg["target"])
+    assert len(proof["tables"])==len(tables)
+    ranges=[]
+    for t in proof["tables"]:
+        pc=int(t["dispatch"],16)
+        assert len(tables[pc])==t["count"]
+        start=pc+ins[pc][0]
+        ranges.append((start,start+2*t["count"]))
+    def data(pc):
+        return any(start<=pc<end for start,end in ranges)
+    executable={pc:i for pc,i in ins.items() if not data(pc)}
+    return executable,labels,ranges,proof
+
+
+def direct_writes(dump,table_ranges=()):
+    # Direct-address discovery only. Do not claim absence of indirect MMIO
+    # stores, aliasing, or proof of a register value from this listing.
+    owner=None;rows=[]
+    for line in dump.splitlines():
+        m=re.match(r"^([0-9a-f]+) <(.*)>:$",line)
+        if m:owner=m[2];continue
+        m=re.match(r"^\s*([0-9a-f]+):\t(?:[0-9a-f]{2} )+\s*\t(out|sts|sbi|cbi)\s+0x([0-9a-fA-F]+),\s*(.*?)$",line)
+        if not m:continue
+        pc,op,address,operand=m.groups()
+        if any(start<=int(pc,16)<end for start,end in table_ranges):continue
+        addr=int(address,16)+(0 if op=="sts" else 0x20)
+        if addr in REGS:
+            rows.append(dict(address=hex(int(pc,16)),register=REGS[addr],owner=owner,
+                             instruction=op,operand=operand.split(";")[0].strip()))
+    return rows
+
+def audit_timer0_source(z,board):
+    """Pin explicit source owners, including aliases and clock-domain controls."""
+    token=re.compile(r"\b(?:TIMSK0|TCCR0A|TCCR0B|TCNT0|TIFR0|EXTRUDER_TIMSK|EXTRUDER_TCCR|PWM_TCCR|PWM_TIMSK|TOIE0|TOV0|GTCCR|PRR0|PRTIM0|CLKPR|PSRSYNC|TSM)\b")
+    expected={
+        "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
+        "ExtrusionOutput.h":{"EXTRUDER_TIMSK":1},
+        "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":2,"TCNT0":1},
+        "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1},
+    }
+    prefix=board+"/build/sketch/"
+    found={}
+    for path in z.namelist():
+        if path.startswith(prefix) and path.endswith((".h",".cpp",".ino")):
+            source=z.read(path).decode()
+            relative=path[len(prefix):]
+            if relative=="PhysicalEClock.h":
+                # This pure arithmetic header describes the caller's sample,
+                # but must not acquire an MMIO owner. Recognize exactly the
+                # documented comment, not arbitrary TCNT0 tokens or a file
+                # exemption. Any additional token still fails the inventory.
+                comment="// Precondition remaining > 0. Sample TCNT0 AFTER the previous rising"
+                assert source.splitlines().count(comment)==1,(board,relative)
+                source=source.replace(comment,"// Documented caller sample (not a register access).",1)
+            hits=Counter(token.findall(source))
+            if hits:found[relative]=dict(hits)
+    assert found==expected,(board,found)
+    h=z.read(prefix+"HAL.cpp").decode()
+    for stmt in ("EXTRUDER_TCCR = 0;","TCCR0B = _BV(CS01) | _BV(CS00);",
+                 "PWM_TCCR = 0;","PWM_TIMSK |= (1 << PWM_OCIE);",
+                 "PWM_TIMSK &= ~_BV(PWM_OCIE);","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
+        assert h.count(stmt)==1,(board,stmt)
+    assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
+    assert h.count("TIFR0 = _BV(OCF0A);")==1
+    return found
+
+def audit_direct_values(board,dump,decoded=None):
+    """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
+
+    Startup prefix is independently proved by cold_startup. The accepted
+    runtime writes preserve TOIE0, and W1C clears only OCF0A. startTimer's
+    mask argument is checked at every actual direct call/tail call; caller
+    atomicity and absence of arbitrary indirect alias remain premises.
+    """
+    ins,labels,table_ranges,table_proof=decoded if decoded is not None else verified_listing(board,dump)
+    def args(pc):
+        return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
+    def op(pc,name,operands):
+        return pc in ins and ins[pc][1]==name and args(pc)==operands
+    def target(pc):
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2]);assert m
+        return int(m[1],16)
+    main,=[a for a,n in labels.items() if n=="main"]
+    assert ins[main][1]=="cli"
+    # The strict native initializer is the first 0xca linked bytes on
+    # these images. Verify all seven expected direct writes in that span.
+    # Fail closed on layout change rather than treating all main as cold.
+    cold_end=main+0xca
+    rows=direct_writes(dump,table_ranges)
+    raw_rows=direct_writes(dump)
+    # Account for every discarded direct-write lookalike; do not silently
+    # omit a record outside a proven table range.
+    table_rows=[r for r in raw_rows if r not in rows]
+    assert all(any(a<=int(r["address"],16)<b for a,b in table_ranges) for r in table_rows)
+    cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
+    assert [(r["register"],r["operand"].lower()) for r in cold]==[
+        ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
+        ("TIFR0","r19"),("TCCR0B","r25"),("TIMSK0","r24")],(board,cold)
+    assert op(main+12,"ldi",("r19","0x07"))
+    assert op(main+44,"ldi",("r24","0x01"))
+    assert op(main+50,"ldi",("r25","0x03"))
+    start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
+    start_end=min(a for a in labels if a>start)
+    kinds=Counter()
+    for row in rows:
+        pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
+        if row in cold:continue
+        if kind=="TIFR0":
+            assert name=="__vector_21" or name.startswith("ExtrusionOutput::startTimer(")
+            assert op(pc-2,"ldi",(reg,"0x02"))
+            kinds["w1cCompareA"]+=1
+        elif kind=="TCCR0A":
+            assert name=="main" and reg=="r1";kinds["normalMode"]+=1
+        elif kind=="TCCR0B":
+            assert name=="main" and op(pc-2,"ldi",(reg,"0x03"));kinds["sameClock"]+=1
+        elif kind=="TIMSK0":
+            if name.startswith("ExtrusionOutput::startTimer("):
+                assert op(pc-2,"ori",(reg,"0x02"))
+                # The wider chunk arithmetic consumes r22..r25. LTO saves
+                # the caller's unchanged TIMSK0 snapshot in r18 first.
+                assert reg=="r18" and op(start,"mov",("r18","r22"))
+                for a in sorted(ins):
+                    if not start<=a<start_end or a in (start,pc-2):continue
+                    opcode=ins[a][1]
+                    assert opcode not in ("call","rcall","icall","eicall","ijmp","eijmp","jmp")
+                    operands=args(a)
+                    assert not (operands[0] in ("r18","r19") and
+                        (operands[0]=="r18" or opcode=="movw") and
+                        opcode not in ("cp","cpc","cpi","sbrc","sbrs","push","st","sts","out")),(board,hex(a),ins[a])
+                kinds["armAdvance"]+=1
+            else:
+                assert op(pc-6,"lds",(reg,"0x006e"))
+                if op(pc-2,"andi",(reg,"0xfd")):
+                    assert name in ("main","__vector_21","Extruder::applyCurrentSettings()","Extruder::selectExtruderById(unsigned char, bool)")
+                    kinds["disarmAdvance"]+=1
+                elif op(pc-2,"ori",(reg,"0x04")):
+                    assert name=="main";kinds["armPwm"]+=1
+                else:
+                    assert name=="Commands::emergencyStop()" and op(pc-2,"andi",(reg,"0xfb"))
+                    kinds["disarmPwm"]+=1
+        else:raise AssertionError((board,row))
+    assert kinds==Counter(w1cCompareA=2,normalMode=2,sameClock=1,armAdvance=1,
+                          disarmAdvance=(3 if board in ("RF2000","RF2000v2") else 5),armPwm=1,disarmPwm=1),(board,kinds)
+    sites=[]
+    for pc,(_,opcode,arg) in ins.items():
+        if opcode not in ("call","jmp","rcall","rjmp"):continue
+        m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
+        if not m or int(m[1],16)!=start:continue
+        if op(pc-6,"lds",("r22","0x006e")) and op(pc-2,"sbrs",("r22","1")):
+            pass
+        else:
+            assert op(pc-10,"lds",("r22","0x006e")) and op(pc-6,"sbrc",("r22","1"))
+            assert ins[pc-4][1]=="rjmp" and target(pc-4)==pc+ins[pc][0]
+            assert op(pc-2,"movw",("r24","r28"))
+        sites.append(hex(pc))
+    assert len(sites)==6,(board,sites)
+    # No direct power reduction, prescaler reset/sync or clock scaling.
+    for pc,(_,opcode,_) in ins.items():
+        if opcode not in ("out","sts","sbi","cbi"):continue
+        addr=int(args(pc)[0],0)+(0 if opcode=="sts" else 0x20)
+        assert addr not in (0x43,0x61,0x64),(board,hex(pc),hex(addr))
+    return dict(coldWrites=cold,postStartKinds=dict(kinds),advanceMaskCallsites=sites,
+                verifiedSwitchTables=table_proof["tables"],
+                unprovedCrtHelperCalls=table_proof["unprovedCrtHelperCalls"],
+                excludedTableWriteLookalikes=table_rows,
+                switchTablePremises=["ABI-zero r1 at compares", "EIND=0 at helper",
+                                     "no unmodeled indirect entry into guarded suffix"],
+                directValuePatternsVerified=True,arbitraryIndirectAliasProof=False,
+                atomicCallersRequired=True,pairedColdProofRequired=True)
+
+def optional_bound(ledger, envelope, board):
+    # No default zero for missing work. An arithmetic success is explicitly
+    # conditional on the independent ownership and interval review.
+    if ledger is None or envelope is None:
+        return dict(conditionalAckUpperCycles=None,conditionalNoCoalescence=None,
+                    unknown=["final same-image Task0032 window ledger",
+                             "independently reviewed blocked interval envelope"])
+    row=ledger["boards"][board];known=row["knownConditionalUpperCycles"]
+    missing=[k for k in HIGH if k not in known or k in row["unknownDemand"]]
+    e=envelope["boards"][board]
+    if set(e)!=set(TERMS):
+        missing+=["complete blocked interval envelope"]
+    if missing:return dict(conditionalAckUpperCycles=None,conditionalNoCoalescence=None,unknown=missing)
+    terms={k:known[k] for k in HIGH}
+    terms.update(e)
+    assert all(type(v) is int and v>=0 for v in terms.values())
+    bound=sum(terms.values())
+    return dict(conditionalAckUpperCycles=bound,conditionalNoCoalescence=bound<PERIOD,
+                chargedCycles=terms,unknown=[])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("archive",type=Path);p.add_argument("sha256")
+    p.add_argument("--ledger",type=Path);p.add_argument("--envelope",type=Path)
+    a=p.parse_args()
+    assert digest(a.archive.read_bytes())==a.sha256
+    assert (a.ledger is None)==(a.envelope is None)
+    ledger=json.loads(a.ledger.read_text()) if a.ledger else None
+    envelope=json.loads(a.envelope.read_text()) if a.envelope else None
+    with zipfile.ZipFile(a.archive) as z:
+        assert z.testzip() is None
+        s=json.loads(z.read("summary.json"));r=json.loads(z.read("a73-linked.json"))
+        assert not s["failures"] and not r["archiveFailures"] and r["merge"]==s["sha"]
+        assert set(s["targets"])==set(r["boards"])==set(BOARDS)
+        if ledger:
+            for doc in (ledger,envelope):
+                assert doc["sha256"]==a.sha256 and doc["testedMerge"]==s["sha"]
+                assert doc["windowCycles"]==PERIOD and set(doc["boards"])==set(BOARDS)
+            # Review references pin an independently established envelope;
+            # this script does not check the truth of that external proof.
+            assert re.fullmatch(r"[0-9a-f]{64}",envelope["independentReviewSha256"])
+        report=dict(testedMerge=s["sha"],sha256=a.sha256,overflowSpacingCycles=PERIOD,
+                    boards={},releaseProof=False,
+                    premises=["awake 16 MHz, Timer0 normal /64, continuous clock and correct peripheral domain",
+                    "TOIE0 continuously enabled and TOV0 not cleared by software after initial arm",
+                    "no other admitted IRQ or untracked indirect MMIO owner",
+                    "higher-priority own-CPU counts include carry-in; lower-priority carry-in and all resume/mask intervals covered",
+                    "post-RETI instruction may itself close I; charge full ensuing blackout, not just instruction length",
+                    "terminal reset/off intervals excluded only with separate no-return proof",
+                    "strict wrap-to-ack inequality, not average utilization; conditional arithmetic is not proof of premises"])
+        for board in BOARDS:
+            b=r["boards"][board];t=s["targets"][board]
+            assert b["hashes"]["build/Repetier.ino.elf"]==t["elf_sha256"]
+            for name,h in b["hashes"].items():
+                assert digest(z.read(board+"/"+name))==h,(board,name)
+            irq=b["interrupts"];fg=b["foregroundMask"]
+            pwm=irq["22"]["eventCostDiagnostic"]
+            # Reuse the current Task0032 count premise as a *diagnostic*:
+            # 7 PWM invocations including carry-in at one overflow window.
+            n=PERIOD//4096+3
+            assert pwm["candidateMinAverageSpacingInvocations"]=={
+                "heaterFrame":128,"compensation":62,"adcPublication":32,"keyScan":2}
+            counts={"heaterFrame":1,"compensation":1,"adcPublication":1,"keyScan":min(n,(n+1)//2+1)}
+            pwm_charge=n*10+min(n*pwm["peakBodyCycles"],n*pwm["baseBodyCycles"]+
+                           sum(counts[k]*pwm["eventSurchargeCycles"][k] for k in counts))
+            listing=z.read(board+"/disassembly.txt").decode()
+            decoded=verified_listing(board,listing)
+            assert len(decoded[3]["tables"])==b["verifiedSwitchTables"],(board,"A73 switch count")
+            report["boards"][board]=dict(
+                elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(listing,decoded[2]),
+                sourceTimer0Owners=audit_timer0_source(z,board),
+                timer0DirectValueAudit=audit_direct_values(board,listing,decoded),
+                linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
+                                 for v,x in irq.items()},
+                foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],
+                foregroundUnresolvedMaskContexts=fg["unresolvedContexts"],
+                conditionalPwmWindowDiagnostic=dict(invocations=n,ownCyclesWithEntry=pwm_charge,
+                   note="Task0032 event count premise; not independently established for final image"),
+                **optional_bound(ledger,envelope,board))
+        print(json.dumps(report,indent=2))
+if __name__=="__main__":main()

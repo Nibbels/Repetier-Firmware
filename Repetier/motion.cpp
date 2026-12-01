@@ -18,18 +18,13 @@
 // PrintLine move preparation and queue/direct-move integration; lookahead and pulse execution belong to MotionPlanner and StepExecutor.
 
 #include "Repetier.h"
+#include "MotionNumericDomain.h"
+#include "FastRoot98.h"
 #include "ScanProbe.h"
 #include "MotionPlanner.h"
+#include "StepExecutor.h"
 
 // ================ Sanity checks ================
-#ifndef STEP_PACKING_MIN_INTERVAL
-#error Please add new parameter STEP_PACKING_MIN_INTERVAL to your configuration.
-#else
-#if STEP_PACKING_MIN_INTERVAL < MIN_STEP_PACKING_MIN_INTERVAL || STEP_PACKING_MIN_INTERVAL > MAX_STEP_PACKING_MIN_INTERVAL
-#error STEP_PACKING_MIN_INTERVAL should be in range of MIN_STEP_PACKING_MIN_INTERVAL .. MAX_STEP_PACKING_MIN_INTERVAL
-#endif // STEP_PACKING_MIN_INTERVAL<MIN_STEP_PACKING_MIN_INTERVAL || STEP_PACKING_MIN_INTERVAL>MAX_STEP_PACKING_MIN_INTERVAL
-#endif // STEP_PACKING_MIN_INTERVAL
-
 #ifdef EXTRUDER_SPEED
 #error EXTRUDER_SPEED is not used any more. Values are now taken from extruder definition.
 #endif // EXTRUDER_SPEED
@@ -57,9 +52,6 @@
 #error EXT0_DIR_PIN not set to a pin number.
 #endif // EXT0_DIR_PIN<0 && NUM_EXTRUDER>0
 
-#if MOVE_CACHE_SIZE < 5
-#error MOVE_CACHE_SIZE must be at least 5
-#endif // MOVE_CACHE_SIZE<5
 
 
 
@@ -69,11 +61,16 @@ PrintLine PrintLine::direct;
 PrintLine::ActiveMove PrintLine::activeMove() {
     InterruptProtectedBlock lock;
     if (!Printer::blockAll) {
-        // Use Timer1's priority. Even a direct slot being prepared holds the queue.
+        // A pending direct slot or pause does not own motion until the
+        // queue's completed energy reaches zero.
+        if (StepExecutor::queuedMotionMoving()) {
+            const auto* move=queue.active();
+            return {ActiveMove::Source::Queued,uint8_t(move->dir >> 4)};
+        }
         if (directMoveActive()) {
-            if (direct.task >= DIRECT_PREPARED && direct.stepsRemaining > 0)
+            if (direct.task >= DIRECT_PREPARED && direct.task != DIRECT_PREPARED_CANCELLED && direct.stepsRemaining > 0)
                 return {ActiveMove::Source::Direct, uint8_t(direct.dir >> 4)};
-        } else if (Printer::pause.allowsQueueAdvance()) {
+        } else if (!Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance()) {
             const auto* move = queue.active();
             if (move && move->queueTaskId() == QueueTask::None && !move->isWarmUp() && move->stepsRemaining > 0)
                 return {ActiveMove::Source::Queued, uint8_t(move->dir >> 4)};
@@ -92,7 +89,7 @@ void PrintLine::setAxisSteps(uint8_t axis, int32_t steps) {
         setMoveOfAxis(axis);
 }
 
-void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
+void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper) {
     // The largest step count drives Bresenham, with ties ordered E, Z, X, Y.
     if (delta[Y_AXIS] > delta[X_AXIS] && delta[Y_AXIS] > delta[Z_AXIS] && delta[Y_AXIS] > delta[E_AXIS])
         primaryAxis = Y_AXIS;
@@ -110,7 +107,8 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
             + axisDistanceMM[Y_AXIS] * axisDistanceMM[Y_AXIS];
         if (isZMove())
             distanceSquared += axisDistanceMM[Z_AXIS] * axisDistanceMM[Z_AXIS];
-        lookahead.distance = RMath::max((float)sqrt(distanceSquared), lookahead.distance);
+        const float distance = conservativeUpper ? fastGeometryUpperRoot(distanceSquared) : (float)sqrt(distanceSquared);
+        lookahead.distance = RMath::max(distance, lookahead.distance);
     }
 }
 
@@ -122,70 +120,94 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[]) {
    Otherwise the endstop causes an ignore of moving that axis but coordinates will move
   @param updateWobble Recalculate the XY correction for a G-code XYZ move.
  */
-bool PrintLine::prepareQueueMove(uint8_t abortAtEndstops, uint8_t pathOptimize, float feedrate, bool updateWobble) {
-    if (!PrintLine::waitForXFreeLines(1))
-        return false;
+__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+                                            uint8_t pathOptimize, float feedrate,
+                                            bool updateWobble, uint8_t clearWobbleAxes, bool ordinaryHost) {
+    // All callers wait before taking their modal snapshot. No periodic
+    // callbacks, new producers or owner writes during this preflight.
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+        queue.count() >= MoveQueue::capacity ||
+        !MotionNumericDomain::positive(feedrate))
+        return QueueMoveResult::Rejected;
 
-    Printer::unmarkAllSteppersDisabled(); // ??? hier wird nichts enabled. Nur markiert, auch wenn später oder früher "enablestepper" passiert.
-    //evtl. weil dadurch in jedem fall gleich ein stepper aktiviert werden würde -> darum hier schon als aktiv markieren, weil umumgänglich ist.
-    // Aber dann müsste man das (timingsicher) auch schon in den Funktionen über prepareDirectMove erledigt haben.
-
-    uint8_t newPath = PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);
-    PrintLine* p = &queue.writeSlot();
-
+    // Reserve the future unpublished slot without exposing warmup entries.
+    // Once an empty queue is observed, Timer1 cannot increase its count.
+    // The relax countdown only falls while foreground is not publishing.
+    const bool warmup = !queue.count() && Printer::extrusionOutput.relaxDelayElapsed() && pathOptimize;
+    uint8_t slot = queue.writeIndex();
+    if (warmup)
+        for (uint8_t w=0; w<4; ++w) MoveQueue::nextIndex(slot);
+    PrintLine* p = &queue.slot(slot);
     p->setQueueTaskId(QueueTask::None);
     p->flags = (abortAtEndstops ? FLAG_ABORT_AT_ENDSTOPS : 0);
     p->joinFlags = 0;
     p->dir = 0;
-    if (!pathOptimize)
-        p->setEndSpeedFixed(true);
+    if (!pathOptimize) p->setEndSpeedFixed(true);
 
-    if (updateWobble)
-        Printer::updateWobbleFixOffsets();
-
-    float axisDistanceMM[4]; // Axis movement in mm
-    // Find direction
-    for (uint8_t axis = 0; axis < 4; axis++) {
+    WobbleCorrection correction = Printer::wobbleCorrection;
+    if (clearWobbleAxes & 1) correction.clearAxis(X_AXIS);
+    if (clearWobbleAxes & 2) correction.clearAxis(Y_AXIS);
+    if (updateWobble) Printer::updateWobbleFixOffsets(correction);
+    float axisDistanceMM[4];
+    int32_t targetSteps[3];
+    ExtrusionPlanner::Prepared extrusion;
+    for (uint8_t axis=0; axis<4; ++axis) {
         int32_t steps;
         if (axis == E_AXIS) {
-            const float targetE = Printer::moveTarget.machineMM(E_AXIS);
-            const float targetRemainder = Printer::moveTarget.remainderMM(E_AXIS);
+            const float targetE = draft.machineMM(E_AXIS);
+            const float targetRemainder = draft.remainderMM(E_AXIS);
             const float flow = Printer::flowMultiplier() * Printer::digitCompensation.extrusionFactor();
-            steps = Printer::extrusionPlanner.planSteps({targetE, targetRemainder}, flow, Printer::stepsPerMm(E_AXIS));
+            if (!Printer::extrusionPlanner.prepareSteps({targetE,targetRemainder},flow,
+                                                         Printer::stepsPerMm(E_AXIS),extrusion))
+                return QueueMoveResult::Rejected;
+            steps = extrusion.steps;
         } else {
-            const int32_t targetSteps = Printer::prepareDestinationSteps(axis);
-            steps = Printer::cartesianPlanner.queueTarget(axis, targetSteps);
+            if (!Printer::prepareDestinationSteps(axis,draft,correction,targetSteps[axis]) ||
+                !MotionNumericDomain::delta(Printer::cartesianPlanner.lastQueuedSteps(axis),
+                                             targetSteps[axis],steps))
+                return QueueMoveResult::Rejected;
         }
-
-        const float distanceMM = steps * Printer::mmPerStep(axis);
+        const float scale = Printer::mmPerStep(axis);
+        if (!MotionNumericDomain::positive(scale)) return QueueMoveResult::Rejected;
+        const float distanceMM = steps * scale;
+        if (!MotionNumericDomain::finite(distanceMM)) return QueueMoveResult::Rejected;
         axisDistanceMM[axis] = fabs(distanceMM);
         p->setAxisSteps(axis, steps);
     }
 
-    // need to delete dummy elements, otherwise commands can get locked.
-    if (p->isNoMove()) {
-        if (newPath)
-            discardQueuedMoves();
-        return false;
+    const bool noMotion = p->isNoMove();
+    if (!noMotion) {
+        const uint8_t occupancy = warmup ? 4 : queue.count();
+        // Low queue depth still has a nonmonotone pacing term. Keep the
+        // exact metric for it and all guarded/internal motion.
+        p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
+        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost))
+            return QueueMoveResult::Rejected;
     }
+    if (Printer::blockAll || Printer::printJob.commandsBlocked())
+        return QueueMoveResult::Rejected;
 
+    // Valid zero-step requests still retain exact modal and E quantization
+    // state, but no warmup, motion, layer or motor publication is needed.
+    Printer::moveTarget = draft;
+    Printer::wobbleCorrection = correction;
+    for (uint8_t axis=0; axis<3; ++axis)
+        Printer::cartesianPlanner.setAxisSteps(axis,targetSteps[axis]);
+    Printer::extrusionPlanner.commitPrepared(extrusion);
+    if (noMotion) return QueueMoveResult::NoMotion;
+
+    Printer::unmarkAllSteppersDisabled();
+    if (warmup) PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);
     if (!Printer::startLine.active()) {
         const PrintLayers::PlannedMove move{
             Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS), p->isZMove(), p->isXOrYMove(), p->isEPositiveMove()};
-        Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS), bedMatrixHighestZSteps(), bedMatrixLowestZSteps());
+        Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS));
     }
-
-    p->setSegmentGeometry(axisDistanceMM);
-
-    MotionPlanner::prepareMove(*p, axisDistanceMM, feedrate, queue);
-
     MotionPlanner::updateLookahead(queue);
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
-
-    // Make result permanent
     queue.publish(true);
-    return true;
+    return QueueMoveResult::Published;
 } // prepareQueueMove
 
 int32_t PrintLine::guardedAxisPosition(uint8_t axis) {
@@ -241,6 +263,8 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         return {GuardedMoveStatus::Denied, origin};
     int32_t steps[4] = {};
     steps[axis] = static_cast<int32_t>(delta);
+    if (!Printer::directPosition(axis).canRequest(steps[axis]))
+        return {GuardedMoveStatus::Denied, origin};
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     {
         InterruptProtectedBlock lock;
@@ -343,6 +367,21 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
 
 void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
                                   float explicitFeedrate, GuardedStop guard) {
+    // The magnitude of INT32_MIN cannot be represented in a slot.
+    // Reject before setAxisSteps could negate it. Cancel the reservation
+    // and all requested direct targets using the existing owner lock.
+    for (uint8_t axis=0; axis<4; ++axis) {
+        if (steps[axis] == INT32_MIN) {
+            InterruptProtectedBlock publish;
+            Printer::stopDirectAxis(X_AXIS);
+            Printer::stopDirectAxis(Y_AXIS);
+            Printer::stopDirectAxis(Z_AXIS);
+            Printer::stopDirectAxis(E_AXIS);
+            direct.stepsRemaining=0;
+            direct.task=DIRECT_IDLE;
+            return;
+        }
+    }
     direct.flags = FLAG_ABORT_AT_ENDSTOPS | static_cast<uint8_t>(guard);
     direct.joinFlags = 0;
     direct.fixStartAndEndSpeed();
@@ -359,6 +398,8 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         return;
     }
 
+    // Reactivate planner scratch after a previous ordinary direct profile.
+    direct.lookahead = {};
     direct.setSegmentGeometry(axisDistanceMM);
 
     float feedrate = (direct.isXOrYMove() ? STANDARD_POSITION_FEEDRATE_XY : direct.isZMove() ? STANDARD_POSITION_FEEDRATE_Z : STANDARD_POSITION_FEEDRATE_E);
@@ -372,8 +413,27 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
 
     if (guard != GuardedStop::Normal)
         feedrate = explicitFeedrate;
-    MotionPlanner::prepareMove(direct, axisDistanceMM, feedrate, queue);
+    if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count())) {
+        InterruptProtectedBlock publish;
+        Printer::stopDirectAxis(X_AXIS);
+        Printer::stopDirectAxis(Y_AXIS);
+        Printer::stopDirectAxis(Z_AXIS);
+        Printer::stopDirectAxis(E_AXIS);
+        direct.stepsRemaining = 0;
+        direct.task = DIRECT_IDLE;
+        return;
+    }
     MotionPlanner::prepareStepProfile(direct);
+    if (guard == GuardedStop::Normal) {
+        const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+        direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
+        direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
+        direct.stepProfile.vMax = maximum;
+        // Compute exact stopping horizon before the publication mask.
+        const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
+                                                         direct.lookahead.accelerationPrim);
+        direct.directProfile=limits;
+    }
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll
@@ -387,9 +447,8 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         Printer::stopDirectAxis(E_AXIS);
         return;
     }
-    if (direct.task == DIRECT_PREPARING_STOPPED)
-        direct.limitToStopTail(true);
-    direct.task = stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED;
+    direct.task = direct.task == DIRECT_PREPARING_STOPPED ? DIRECT_PREPARED_CANCELLED :
+        (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
 }
 
 // Call with interrupts masked. During preparation only the phase is shared.
@@ -399,37 +458,18 @@ void PrintLine::stopDirectMove() {
         direct.task = DIRECT_PREPARING_STOPPED;
         return;
     }
-    direct.limitToStopTail(phase == DIRECT_PREPARED_STOPPABLE || phase == DIRECT_PREPARED);
-}
-
-void PrintLine::limitToStopTail(bool refitRamp) {
-    constexpr int32_t stopTailSteps = 32;
-    if (stepsRemaining <= stopTailSteps)
+    if(phase==DIRECT_RUNNING || phase==DIRECT_RUNNING_STOPPABLE) {
+        // Atomic byte publication. In-flight pulse/ledger transactions
+        // finish before Timer1 applies the cap. A repeated release is a no-op.
+        direct.task=phase==DIRECT_RUNNING ? DIRECT_RUNNING_STOPPING : DIRECT_RUNNING_STOPPABLE_STOPPING;
         return;
-    stepsRemaining = stopTailSteps;
-    if (refitRamp) {
-        // Direct profiles normally have equal entry and exit speeds.
-        // For a symmetric, non-overflowing profile, the generic reduction
-        // a - ((2*a - 32) >> 1) is exactly 16 for a > 16.
-        // Retain the general behavior for unexpected/asymmetric profiles.
-        const uint32_t a = stepProfile.accelSteps;
-        if (a == stepProfile.decelSteps && a <= 0x3fffffffUL) {
-            if (a > uint32_t(stopTailSteps / 2)) {
-                stepProfile.accelSteps = stopTailSteps / 2;
-                stepProfile.decelSteps = stopTailSteps / 2;
-            }
-        } else {
-            fitRampToRemainingSteps();
-        }
     }
+    if(phase==DIRECT_PREPARED || phase==DIRECT_PREPARED_STOPPABLE)
+        direct.task=DIRECT_PREPARED_CANCELLED;
 }
 
 void PrintLine::fitRampToRemainingSteps() {
-    if (static_cast<int32_t>(stepProfile.accelSteps + stepProfile.decelSteps) > stepsRemaining) {
-        const uint32_t reduction = (stepProfile.accelSteps + stepProfile.decelSteps - stepsRemaining) >> 1;
-        stepProfile.accelSteps -= RMath::min(static_cast<int32_t>(stepProfile.accelSteps), static_cast<int32_t>(reduction));
-        stepProfile.decelSteps -= RMath::min(static_cast<int32_t>(stepProfile.decelSteps), static_cast<int32_t>(reduction));
-    }
+    MotionNumericDomain::fitRamps(stepProfile.accelSteps, stepProfile.decelSteps, uint32_t(stepsRemaining));
 }
 
 /** \brief Check if move is new. If it is insert some dummy moves to allow the path optimizer to work since it does
@@ -449,7 +489,6 @@ uint8_t PrintLine::insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExt
             p->joinFlags = FLAG_JOIN_STEP_PROFILE_READY | FLAG_JOIN_END_FIXED | FLAG_JOIN_START_FIXED;
             p->dir = 0;
             p->setWaitForXLinesFilled(w + waitExtraLines);
-            p->setWaitTicks(100000); //repetier changed this from 25k to 100k in https://github.com/repetier/Repetier-Firmware/commit/2385051856278c189d7c1f1fd67acc27825c82ac#diff-11347f18746fb080f5bda21c30428558R1080
             queue.publish(true);
         }
         return 1;
@@ -459,7 +498,7 @@ uint8_t PrintLine::insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExt
 
 bool PrintLine::waitForXFreeLines(uint8_t slots) {
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
-        if (queue.count() + slots <= MOVE_CACHE_SIZE)
+        if (queue.count() + slots <= MoveQueue::capacity)
             return true;
         Commands::checkForPeriodicalActions(Processing);
     }

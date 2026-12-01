@@ -57,8 +57,6 @@ void dispatchMachine(GCode* com) {
     case 3912:
         Printer::startLine.run(*com);
         return;
-    case 3913: return loadFilament(com);
-    case 3914: return unloadFilament(com);
 
     // Heaters, fans and board outputs.
     case 104: return setHotendTemperature(com);
@@ -125,7 +123,7 @@ __attribute__((noinline)) void Commands::executeGCode(GCode* com) {
     if (Printer::legacySimulationRejected()
         && (com->hasG() || !com->hasM()
             || (com->M != 105 && com->M != 114 && com->M != 115))) {
-        Com::printErrorFLN(PSTR("Job rejected; stop host and restart printer."));
+        GCodeCommands::reportRejectedJob(PSTR("Job rejected"));
         return;
     }
     if(!EEPROM::settingsReady()) {

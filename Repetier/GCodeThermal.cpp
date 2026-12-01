@@ -201,7 +201,7 @@ void waitForBed(GCode* com) {
 
 void setCaseLight(GCode* com) {
     if(!Lighting::available()) {
-        Com::printErrorFLN(PSTR("M355: no light output available"));
+        Com::printErrorFLN(PSTR("M355: no light output"));
         return;
     }
     if(com->hasS() && com->S!=0 && com->S!=1) {
@@ -233,25 +233,25 @@ void scheduleCaseFanOff(GCode* pCommand) {
 #endif
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output output, uint8_t index, bool on, const char* label) {
+    AccessoryOutputs::set(output, on);
+    Com::printF(label);
+    Com::printFLN(on ? PSTR(" on") : PSTR(" off"));
+    EEPROM::storeFet(index, AccessoryOutputs::state(output));
+}
+
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
         if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
             || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))) {
-            Com::printErrorFLN(PSTR("M3300: output is assigned to a hotend cooler"));
+            Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
         switch (pCommand->P) {
 #if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
         case 1: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 0);
-                    Com::printFLN(PSTR("24V X42 FET1-output = off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet1, 1);
-                    Com::printFLN(PSTR("24V X42 FET1-output = on"));
-                }
-                EEPROM::storeFet(1,AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
+                setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
             }
             break;
         }
@@ -259,14 +259,7 @@ void setAccessoryFet(GCode* pCommand) {
 #if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
         case 2: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 0);
-                    Com::printFLN(PSTR("24V X44 FET2-output = off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet2, 1);
-                    Com::printFLN(PSTR("24V X44 FET2-output = on"));
-                }
-                EEPROM::storeFet(2,AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+                setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
             }
             break;
         }
@@ -274,14 +267,7 @@ void setAccessoryFet(GCode* pCommand) {
 #if FET3 > -1
         case 3: {
             if (pCommand->hasS()) {
-                if (pCommand->S == 0) {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 0);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3-output = off"));
-                } else {
-                    AccessoryOutputs::set(AccessoryOutputs::Output::Fet3, 1);
-                    Com::printFLN(PSTR("24V X45/BoardFan FET3-output = on"));
-                }
-                EEPROM::storeFet(3,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+                setFetAndReport(AccessoryOutputs::Output::Fet3, 3, pCommand->S != 0, PSTR("24V X45/BoardFan FET3"));
             }
             break;
         }
@@ -294,202 +280,15 @@ void setAccessoryFet(GCode* pCommand) {
 
 void setMainsOutput(GCode* pCommand) {
     if (pCommand->hasS()) {
-        if (pCommand->S == 0) {
-            AccessoryOutputs::set(AccessoryOutputs::Output::Mains, 0);
-            Com::printFLN(PSTR("230V output = off"));
-        } else {
-            AccessoryOutputs::set(AccessoryOutputs::Output::Mains, 1);
-            Com::printFLN(PSTR("230V output = on"));
-        }
+        const bool on = pCommand->S != 0;
+        AccessoryOutputs::set(AccessoryOutputs::Output::Mains, on);
+        Com::printF(PSTR("230V output ="));
+        Com::printFLN(on ? PSTR(" on") : PSTR(" off"));
     } else {
         showInvalidSyntax(pCommand->M);
     }
 }
 #endif
-
-static bool prepareFilamentProgram() {
-    if (!Printer::printJob.isIdle() || isAnyScanRunning()) {
-        Com::printFLN(PSTR("Filament program requires idle print job and no scan"));
-        return false;
-    }
-    if (Printer::heatingInhibited()) {
-        Com::printFLN(PSTR("Filament program requires available heaters"));
-        return false;
-    }
-    if (!Extruder::current->tempControl.pidCalibrationValid()) {
-        Com::printFLN(PSTR("Error: PID tune required before filament service"));
-        return false;
-    }
-    // The periodic pump can change admission while waiting. The program
-    // must actually acquire ownership before touching the E coordinate.
-    if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
-        !isAnyScanRunning() && !Printer::heatingInhibited() && Extruder::current->tempControl.pidCalibrationValid()) {
-        // Calibration, settings and sensor-fault publication above are
-        // foreground-owned. Keep floating PID validation outside CLI;
-        // only the ISR-visible pause/job admission needs the short lock.
-        InterruptProtectedBlock lock;
-        if (!Printer::pause.isPaused() && Printer::printJob.beginFilamentService())
-            return true;
-    }
-    Com::printFLN(PSTR("Filament program requires settled, unpaused motion"));
-    return false;
-}
-
-// Name the admitted frames explicitly instead of depending on LTO
-// partial inlining of the two public command wrappers.
-static __attribute__((noinline)) void loadFilamentPrepared(int16_t maxP, uint8_t eFeedrate) {
-    Com::printFLN(PSTR("Load Filament"));
-    Printer::idleStatus.cancel();
-
-        // Normalize dms sensor values to 0 if allowed in options and not already done
-    if (!Printer::strainGauge.zeroOffset())
-        Printer::homeDigits();
-
-    uint8_t Extrusion = 65; //max, wenn kein wiederstand. (ca. hotendlänge)
-    const bool savedRelativeE = Printer::gcodeModes.relativeEOverride();
-    Printer::gcodeModes.setRelativeEOverride(false); //M82:
-
-    Printer::setEPositionMM(0); // G92 E0
-
-    float e = 0.0f;
-    while (e < float(Extrusion)) {
-        Commands::checkForPeriodicalActions(Processing);
-        int16_t digits;
-        const bool haveDigits = !Printer::printJob.commandsBlocked()
-            && Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), digits);
-        if (haveDigits)
-            updateDigitCompensation(digits);
-        if (!haveDigits || abs(int32_t(digits)) > maxP) {
-            UI_STATUS_UPD(UI_TEXT_OK);
-            break;
-        }
-        if (Printer::checkAbortKeys()) {
-            UI_STATUS_UPD(UI_TEXT_ABORT_KEYPRESSED);
-            break;
-        }
-        e += 0.02; // Kleine schritte
-        Printer::queueFloatCoordinates(IGNORE_COORDINATE, IGNORE_COORDINATE, IGNORE_COORDINATE, e, eFeedrate);
-    }
-
-    Printer::setEPositionMM(0); // G92 E0
-
-    Printer::gcodeModes.setRelativeEOverride(savedRelativeE);
-    Printer::printJob.finishFilamentService();
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
-}
-
-void loadFilamentWithParameters(int16_t maxP, uint8_t eFeedrate) {
-    if (prepareFilamentProgram())
-        loadFilamentPrepared(maxP, eFeedrate);
-}
-
-void loadFilament(GCode* pCommand) {
-    const uint8_t eFeedrate = pCommand->hasF() ? constrain(abs(static_cast<uint8_t>(pCommand->F)), 1, 50) : 1;
-    const int16_t maxP = pCommand->hasP() ? constrain(abs(static_cast<short>(pCommand->P)), 0, 20000) : 2000;
-    loadFilamentWithParameters(maxP, eFeedrate);
-}
-
-static __attribute__((noinline)) void unloadFilamentPrepared(int16_t maxForce) {
-    Com::printFLN(PSTR("Unload Filament"));
-    Printer::idleStatus.cancel();
-
-    //init
-    uint8_t outputLength = 100; //9cm max Output, wenn kein übertriebener wiederstand. Unser Hotend ist nicht ganz so lang.
-    float eFeedrate = 0.3f;     /*mm/s*/
-    float t = float(UI_SET_EXTRUDER_MIN_TEMP_UNMOUNT);
-
-    // Preheat / precool
-    Extruder::setTemperatureForExtruder(t, Extruder::current->id);
-    Extruder::current->tempControl.waitForTargetTemperature(10);
-
-    // Set stuff
-    const bool savedRelativeE = Printer::gcodeModes.relativeEOverride();
-    Printer::gcodeModes.setRelativeEOverride(false); //M82:
-    Printer::setEPositionMM(0); // G92 E0
-
-        // Normalize dms sensor values to 0 if allowed in options and not already done
-    if (!Printer::strainGauge.zeroOffset())
-        Printer::homeDigits();
-
-    //work
-    float e = 0.0f;
-    float de = 0.005f;
-    uint8_t retry = 5;
-    while (t < float(UI_SET_EXTRUDER_MAX_TEMP_UNMOUNT) && fabs(e) < float(outputLength)) {
-        millis_t time = HAL::timeInMilliseconds() + 2000;
-        while (HAL::timeInMilliseconds() <= time) {
-            Commands::checkForPeriodicalActions(WaitHeater);
-            UI_STATUS_UPD(UI_TEXT_UNMOUNT_FILAMENT);
-            if (Printer::printJob.commandsBlocked())
-                break;
-        }
-        if (Printer::printJob.commandsBlocked())
-            break;
-        while (fabs(e) < float(outputLength)) {
-            Commands::checkForPeriodicalActions(Processing);
-            if (Printer::printJob.commandsBlocked())
-                break;
-            int16_t digits;
-            if (!Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), digits)) {
-                e = outputLength;
-                retry = 0;
-                break;
-            }
-            updateDigitCompensation(digits);
-            if (abs(int32_t(digits)) > maxForce) {
-                t += 3.33; // +1°K
-                break;
-            }
-            if (Printer::checkAbortKeys()) {
-                e = float(outputLength); // For sure exits because of no retrys
-                retry = 0;               // Exits moves
-                UI_STATUS_UPD(UI_TEXT_ABORT_KEYPRESSED);
-                break;
-            }
-            e -= de; // mm - kleine schritte auf Zug
-            if (fabs(e) > 5.0f /*mm*/ && eFeedrate < 10.0f /*mm/s*/) {
-                eFeedrate += (fabs(e) > 10.0f ? 0.01f : 0.001f); // mm/s
-            }
-            if (fabs(e) > 15.0f /*mm*/ && eFeedrate < 20.0f /*mm/s*/) {
-                eFeedrate += 0.01f; // mm/s
-                if (de <= 0.02f)
-                    de += 0.0001f;
-            }
-            Printer::queueFloatCoordinates(IGNORE_COORDINATE, IGNORE_COORDINATE, IGNORE_COORDINATE, e, eFeedrate);
-        }
-        if (Printer::printJob.commandsBlocked())
-            break;
-        if (t > Extruder::current->tempControl.targetTemperatureC && fabs(e) < 10.0f /*mm*/) {
-            // Wenn der extruder nicht weiterkommt und die bisherige wegstrecke unter 10mm ist, dann etwas die Temperatur erhöhen und nochmal ziehen.
-            Extruder::setTemperatureForExtruder(t, Extruder::current->id);
-            Extruder::current->tempControl.waitForTargetTemperature();
-        } else if (fabs(e) >= 10.0f /*mm*/) {
-            // Das filament kam schon etwas raus, hängt aber nun.
-            if (!retry--) {
-                break;
-            }
-        }
-        eFeedrate = 0.3f;
-    }
-    Extruder::setTemperatureForExtruder(0, Extruder::current->id);
-    //cleanup
-
-    Printer::setEPositionMM(0); // G92 E0
-
-    Printer::gcodeModes.setRelativeEOverride(savedRelativeE);
-    Printer::printJob.finishFilamentService();
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
-}
-
-void unloadFilamentWithParameters(int16_t maxForce) {
-    if (prepareFilamentProgram())
-        unloadFilamentPrepared(maxForce);
-}
-
-void unloadFilament(GCode* pCommand) {
-    const int16_t maxForce = pCommand->hasP() ? constrain(abs(static_cast<short>(pCommand->P)), 0, EMERGENCY_PAUSE_DIGITS_MAX) : 4000;
-    unloadFilamentWithParameters(maxForce);
-}
 
 #ifdef X35_ADC_CHANNEL
 void readOptionalTemperature() {

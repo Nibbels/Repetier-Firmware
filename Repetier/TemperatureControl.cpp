@@ -41,14 +41,20 @@ static void stopAllHeaters() {
         tempController[controller]->clearTargetTemperature();
 }
 
-void Printer::latchOutputInhibit(bool thermalFault) {
-    {
-        InterruptProtectedBlock lock;
-        flag0 |= thermalFault ? PRINTER_FLAG0_TEMPSENSOR_DEFECT : PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED;
+void Printer::clearHeaterTargets() { stopAllHeaters(); }
+
+void Printer::revokeHeaterOutputsLocked() {
         extrusionOutput.inhibit(ExtrusionOutput::Inhibit::SafetyLock);
         // Revoke every physical heater output before releasing the safety lock.
         // Target and controller cleanup below may run with interrupts enabled.
         HAL::revokeAllHeaters();
+}
+
+void Printer::latchOutputInhibit(bool thermalFault) {
+    {
+        InterruptProtectedBlock lock;
+        flag0 |= thermalFault ? PRINTER_FLAG0_TEMPSENSOR_DEFECT : PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED;
+        revokeHeaterOutputsLocked();
     }
     stopAllHeaters();
 }
@@ -167,12 +173,27 @@ void requestDiagnosticReplay() {
     }
 }
 static void serviceReport() {
-    if(!ledger.active())return;
+    if(!ledger.active()&&!Printer::printJob.nonThermalEmergency())return;
     // At most one whole nonblocking span after the thermal pass. A live
     // request cannot starve the retained diagnosis: cancellation first,
     // then one report line, then a periodic/live reading when idle.
     UsbSerial sink;
+    // Keep cancellation shared across transport->thermal promotion.
     if(cancellation.service(true,sink)!=ReportProgress::Idle)return;
+    if(Printer::printJob.nonThermalEmergency()) {
+        static uint8_t cursor=0;
+        if(cursor<3) {
+            ReportLine line;
+            switch(cursor) {
+            case 0: line.text(PSTR("fatal: "));break;
+            case 1: line.text(PSTR("!! "));break;
+            case 2: line.text(PSTR("Error: "));break;
+            }
+            line.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION LOST"):PSTR("MOTION FAULT"));
+            if(line.finish()&&sink.tryWriteSpan(line.data(),line.size()))++cursor;
+        }
+        return;
+    }
     const auto progress=report.service(ledger,sink);
     if(progress!=ReportProgress::Idle)return;
     const uint32_t now=HAL::timeInMilliseconds();

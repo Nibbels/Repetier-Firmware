@@ -19,6 +19,8 @@ prelude=r"""
 #include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
+#include "MotorWake.h"
+MotorWake motorWake;
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 constexpr int X_AXIS=0,Y_AXIS=1,Z_AXIS=2;
@@ -60,7 +62,7 @@ struct Extruder { float offsetMM[2]; static Extruder* current; };
 Extruder extruder[2]={{{0,0}},{{2,3}}};
 Extruder* Extruder::current=&extruder[0];
 namespace Printer {
-bool blockAll, enabledStepper[3], movementLocked;
+bool blockAll, movementLocked;
 struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob;
 struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
@@ -75,7 +77,7 @@ void resetDirectAxis(int){}
 bool isXMinEndstopHit(){return contacts[X_AXIS];}
 bool isYMinEndstopHit(){return contacts[Y_AXIS];}
 bool isZMinEndstopHit(){return contacts[Z_AXIS];}
-bool zStepperEnabled(){return enabledStepper[Z_AXIS];}
+bool zStepperEnabled(){return motorWake.readyFor(4);}
 bool isAxisHomed(int a){return homed[a];}
 bool isZHomeSafe(){return zSafe;}
 void setHomed(int x,int y,int z) {
@@ -99,7 +101,7 @@ struct {
     void setMotorReference(int32_t s){assert(masked);motor[Z_AXIS]=s;}
     void setHomed(bool value){assert(masked);homed[Z_AXIS]=value;}
 } zMotion;
-struct { void resetFadeBounds(float){} void resetTracking(){} } layers;
+struct { void resetTracking(int32_t oneMM){assert(!masked && oneMM==int32_t(axisStepsPerMM_[Z_AXIS]));} } layers;
 struct { void clearSenseOffset(float){} } zOffset;
 struct { void setThresholdDigits(int){} void resetWindow(){} } senseOffsetControl;
 struct { void reset(){assert(masked);} } extrusionCompensation;
@@ -119,7 +121,7 @@ bool move(int axis,float distance,bool seek) {
         assert(seek&&!contacts[axis]);
         contacts[axis]=f!=NoRetestContact;
         motor[axis]=-117;
-        if(f==DriverLost)enabledStepper[axis]=false;
+        if(f==DriverLost)motorWake.beforeDisable(uint8_t(1U<<axis));
         if(f==MechanicalStop)blockAll=true;
         if(f==JobBlocked)printJob.blocked=true;
     }
@@ -154,9 +156,13 @@ void printCurrentPosition(){assert(!masked);++reports;}
 main=r"""
 void reset(int axis,Fault f) {
     faultAxis=axis;fault=f;offsetMoves=digits=reports=0;
+    motorWake.reset();
+    motorWake.afterAsserted(7,0);
+    motorWake.service(27);
+    assert(motorWake.readyFor(7));
     for(int a=0;a<3;++a){
         moves[a]=refs[a]=0;contacts[a]=false;homed[a]=true;
-        Printer::enabledStepper[a]=true;motor[a]=nominal[a]=100;
+        motor[a]=nominal[a]=100;
     }
     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
     Printer::printJob.blocked=Printer::blockAll=false;Printer::movementLocked=true;
@@ -205,5 +211,5 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text(prelude+"\n"+axes+"\n"+g28+"\n"+main)
     for count in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                        f"-DNUM_EXTRUDER={count}",str(p),"-o",str(exe)],check=True)
+                        f"-DNUM_EXTRUDER={count}","-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True)

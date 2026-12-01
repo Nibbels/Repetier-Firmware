@@ -307,6 +307,7 @@ bool bedMatrixAvailable();
 bool bedMatrixHasUnsavedChanges();
 long bedMatrixHighestZSteps();
 short bedMatrixLowestZSteps();
+long bedMatrixFadeEndSteps();
 void invalidateBedMatrixForReload();
 bool saveActiveBedMatrix();
 

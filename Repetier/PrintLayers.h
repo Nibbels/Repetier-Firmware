@@ -14,18 +14,25 @@ public:
         bool positiveExtrusion;
     };
 
+    // Before the first confirmed near-bed model layer, track the bed
+    // fully through one calibrated millimeter. This is not a learned layer.
     constexpr explicit PrintLayers(float stepsPerMm)
-        : fadeStartSteps_(defaultFadeStart(stepsPerMm)),
-          fadeEndSteps_(defaultFadeEnd(stepsPerMm)) {}
+        : fadeStartSteps_(int32_t(stepsPerMm)) {}
     PrintLayers(const PrintLayers&) = delete;
     PrintLayers& operator=(const PrintLayers&) = delete;
 
     int32_t currentLayerSteps() const { return currentLayerSteps_; }
     int32_t previousLayerSteps() const { return previousLayerSteps_; }
     int32_t fadeStartSteps() const { return fadeStartSteps_; }
-    int32_t fadeEndSteps() const { return fadeEndSteps_; }
+    // Valid matrix extrema are signed16; the near-bed start is <65536.
+    // Derive the end from the CURRENT relief, never keep a stale span.
+    static constexpr int32_t fadeMultiplier = 20;
+    int32_t fadeEndSteps(int32_t matrixMaxSteps, int16_t matrixMinSteps) const {
+        return fadeStartSteps_ + (matrixMaxSteps > matrixMinSteps
+            ? (matrixMaxSteps - matrixMinSteps) * fadeMultiplier : 0);
+    }
 
-    void recordPlannedMove(const PlannedMove& move, float stepsPerMm, int32_t matrixMaxSteps, int16_t matrixMinSteps) {
+    void recordPlannedMove(const PlannedMove& move, float stepsPerMm) {
         // Returning to the current layer cancels a pending Z hop.
         if (move.movesZ)
             pendingLayerSteps_ = move.zSteps == currentLayerSteps_ ? 0 : move.zSteps;
@@ -42,46 +49,33 @@ public:
 
         previousLayerSteps_ = currentLayerSteps_;
         currentLayerSteps_ = layerSteps;
-        if (layerSteps < stepsPerMm) {
+        if (layerSteps > 0 && layerSteps < stepsPerMm) {
             // A descent within the first millimeter can begin a new object.
             if (previousLayerSteps_ > layerSteps)
                 previousLayerSteps_ = 0;
-            if (!previousLayerSteps_) {
+            if (!previousLayerSteps_)
                 fadeStartSteps_ = layerSteps;
-                fadeEndSteps_ = layerSteps + (matrixMaxSteps - matrixMinSteps) * 20;
-            }
         }
     }
 
-    void resetTracking() {
+    // Caller converts the validated calibration outside IRQ masks.
+    void resetTracking(int32_t calibratedOneMM) {
         pendingLayerSteps_ = 0;
-        clearConfirmedLayers();
+        clearConfirmedLayers(calibratedOneMM);
     }
 
-    void clearConfirmedLayers() {
+    void clearConfirmedLayers(int32_t calibratedOneMM) {
         currentLayerSteps_ = 0;
         previousLayerSteps_ = 0;
-    }
-
-    void resetFadeBounds(float stepsPerMm) {
-        fadeStartSteps_ = defaultFadeStart(stepsPerMm);
-        fadeEndSteps_ = defaultFadeEnd(stepsPerMm);
-    }
-
-    void rescaleFadeBounds(float ratio) {
-        fadeStartSteps_ *= ratio;
-        fadeEndSteps_ *= ratio;
+        fadeStartSteps_ = calibratedOneMM;
     }
 
 private:
-    static constexpr int32_t defaultFadeStart(float stepsPerMm) { return int32_t(0.33f * stepsPerMm); }
-    static constexpr int32_t defaultFadeEnd(float stepsPerMm) { return int32_t(10.0f * stepsPerMm); }
 
     int32_t pendingLayerSteps_ = 0;
     int32_t currentLayerSteps_ = 0;
     int32_t previousLayerSteps_ = 0;
     int32_t fadeStartSteps_;
-    int32_t fadeEndSteps_;
 };
 
 #endif // PRINT_LAYERS_H

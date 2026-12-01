@@ -28,8 +28,6 @@ def load(name, filename):
 
 fg = load("foreground_depth", "foreground-stack-depth.py")
 PROGRAM_WORKERS = {
-    "GCodeInput::runSoftFilament(": ("GCodeInput::executeSoftFilament(",),
-    "GCodeInput::runHardFilament(": ("GCodeInput::executeHardFilament(",),
     "GCodeInput::runOutputProgram(": ("GCodeInput::executeOutputProgram(",),
 }
 
@@ -58,21 +56,16 @@ GUARDS = (
 # source lifetime/linked caller proofs are complete.
 PHASE_GUARDS = (
     ("StartLine::runPrepared(", ("StartLine::run(", "Commands::executeGCode(", HOST_MACHINE)),
-    ("GCodeCommands::loadFilamentPrepared(", ("GCodeCommands::loadFilament(", "GCodeCommands::loadFilamentWithParameters(", "GCodeInput::runSoftFilament(", "Commands::executeGCode(", HOST_MACHINE)),
-    ("GCodeCommands::unloadFilamentPrepared(", ("GCodeCommands::unloadFilament(", "GCodeCommands::unloadFilamentWithParameters(", "GCodeInput::runSoftFilament(", "Commands::executeGCode(", HOST_MACHINE)),
     ("TemperatureController::autotunePIDPrepared(", ("TemperatureController::autotunePID(", "UIDisplay::finishAction(")),
 )
-# Guard indices: panel, scan, features, pause, script, startline,
-# load, unload, autotune. Direction matters: a soft script may enter
-# its filament worker, but a filament worker may not start a new script.
+# Guard indices: panel, scan, features, pause, output script,
+# startline, autotune. Retain the surviving relations exactly.
 PHASE_BLOCKED = {
-    1: (3, 4, 5, 6, 7, 8),  # autotune enters with no scan, owns panel until return
+    1: (3, 4, 5, 6),
     3: (1,),
-    4: (1, 6, 7),
-    5: (1, 6, 7),
-    6: (1, 5, 6, 7),
-    7: (1, 5, 6, 7),
-    8: (1, 3, 4, 5, 6, 7),
+    4: (1,),
+    5: (1,),
+    6: (1, 3, 4, 5),
 }
 def phase_compatible(active, entering):
     return not any(active & (1 << other) for other in PHASE_BLOCKED.get(entering, ()))
@@ -88,11 +81,6 @@ PHASE_ANCHORS = {
     "ZOffsetScan.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()",),
     "StartLine.cpp": ("(!Printer::printJob.isPrinting() && !Printer::printJob.isIdle())",
                       "Printer::printJob.admitPrintMotion();", "runPrepared(command);"),
-    "GCodeThermal.cpp": ("!Printer::printJob.isIdle() || isAnyScanRunning()",
-                        "!Printer::pause.isPaused() && Printer::printJob.beginFilamentService()",
-                        "if (prepareFilamentProgram())", "loadFilamentPrepared(maxP, eFeedrate);",
-                        "unloadFilamentPrepared(maxForce);", "Printer::printJob.finishFilamentService();"),
-    "UiActions.cpp": ("GCodeInput::flashScriptActive() || !Printer::printJob.isIdle() || isAnyScanRunning()",),
     "TemperatureControl.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()",
                                "isAnyScanRunning() || GCodeInput::flashScriptActive()",
                                "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
@@ -105,10 +93,8 @@ ANCHORS = {
              "if (owns_) display_.flags &= ~UI_FLAG_SLOW_ACTION_RUNNING;"),
     "PrintPause.cpp": ("if (servicingMotion_", "servicingMotion_ = true;",
                        "dispatchPendingMotion();", "servicingMotion_ = false;"),
-    "GCodeInput.cpp": ("if (flashScriptRunning || Printer::printJob.commandsBlocked() || Printer::heatingInhibited())",
-                       "if (flashScriptRunning || !internalProgramAdmitted())",
-                       "flashScriptRunning = true;", "runSoftFilament(unload);",
-                       "runHardFilament(unload);", "runOutputProgram();", "flashScriptRunning = false;"),
+    "GCodeInput.cpp": ("if (flashScriptRunning || !internalProgramAdmitted())",
+                       "flashScriptRunning = true;", "runOutputProgram();", "flashScriptRunning = false;"),
     "UiFormatting.cpp": ("!ram && allowMessageExpansion", "parse(statusMsg, true, false);"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
                    "__attribute__((noinline)) void Printer::homeAxis(",
@@ -132,8 +118,6 @@ ANCHORS = {
 # This is intentionally not the broad PHASE_BLOCKED hypothesis.
 REVIEWED_ENTRY_CALLERS = {
     "StartLine::runPrepared(": ("StartLine::run(", HOST_MACHINE),
-    "GCodeCommands::loadFilamentPrepared(": ("GCodeCommands::loadFilamentWithParameters(", "GCodeInput::runSoftFilament(", HOST_MACHINE),
-    "GCodeCommands::unloadFilamentPrepared(": ("GCodeCommands::unloadFilamentWithParameters(", "GCodeInput::runSoftFilament(", HOST_MACHINE),
     "TemperatureController::autotunePIDPrepared(": ("UIDisplay::finishAction(", "TemperatureController::autotunePID("),
 }
 REVIEWED_SOURCE_SHA256 = {
@@ -208,7 +192,7 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
         # Both homing entries retain the panel dispatch bit. External
         # homing refuses a running scan; scan-internal homing already
         # owns the scan dispatcher, so neither admits a new scan worker.
-        if guards & priming_mask and bn.startswith(("dispatchScanWork(", "StartLine::runPrepared(", "TemperatureController::autotunePIDPrepared(", "GCodeCommands::loadFilamentPrepared(", "GCodeCommands::unloadFilamentPrepared(")):
+        if guards & priming_mask and bn.startswith(("dispatchScanWork(", "StartLine::runPrepared(", "TemperatureController::autotunePIDPrepared(")):
             pruned["admitted startline owns non-idle job"] += 1
             return None
         if reviewed_owners and bn.startswith("StartLine::runPrepared("):
@@ -297,8 +281,24 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         assert not re.search(r"\b(?:executeRemoteAction|accessPanel|cachedRow|requiresLocalSafetyConfirmation)\b|\bcase\s+3029\s*:", source), (board, filename, "retired panel entry")
     symbols = z.read(p + "symbols.txt").decode()
     for retired in ("runFlashScript", "executeFlashScript", "tMountFilamentSoft",
-                    "tUnmountFilamentSoft", "tMountFilamentHard", "tUnmountFilamentHard", "tOutputObjectPrint"):
+                    "tUnmountFilamentSoft", "tMountFilamentHard", "tUnmountFilamentHard", "tOutputObjectPrint",
+                    "loadFilament", "unloadFilament", "prepareFilamentProgram",
+                    "runSoftFilament", "runHardFilament", "executeSoftFilament", "executeHardFilament",
+                    "checkAbortKeys", "ui_menu_extruder_mount", "ui_menu_extruder_unmount"):
         assert retired not in symbols, (board, "retired internal text symbol", retired)
+    # Check all compiled firmware sources, not only the selected dispatch
+    # file: the retired routines, menu IDs, text and state may not survive
+    # as unused compatibility definitions either.
+    retired_programs = re.compile(
+        r"\bcase\s+391[34]\s*:|\b(?:prepareFilamentProgram|(?:load|unload)Filament(?:Prepared|WithParameters)?|"
+        r"(?:execute|run)(?:Soft|Hard)Filament|(?:begin|finish)FilamentService|FilamentService|checkAbortKeys|"
+        r"UI_(?:ACTION|TEXT)_(?:UN)?MOUNT_FILAMENT(?:_SOFT|_HARD)?|"
+        r"UI_SET_EXTRUDER_(?:TEMP_MOUNT|MIN_TEMP_UNMOUNT|MAX_TEMP_UNMOUNT)|"
+        r"UI_MENU_(?:LOAD|UNLOAD|EXTRUDER_MOUNT_COND)|ui_(?:sub)?menu_extruder_(?:un)?mount\w*)\b")
+    for path in z.namelist():
+        if path.startswith(p + "build/sketch/") and path.endswith((".cpp", ".h", ".ino", ".c")):
+            match = retired_programs.search(z.read(path).decode())
+            assert not match, (board, path, "retired automatic filament program", match.group() if match else "")
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
     homing = z.read(p + "build/sketch/Homing.cpp").decode()

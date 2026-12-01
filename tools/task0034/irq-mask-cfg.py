@@ -66,7 +66,102 @@ def admission_blocked_states(graph, instructions):
     return {x for x in graph if not x[-1]} | delayed
 
 
-def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False):
+
+def pending_advance_gate(z, prefix, graph, root, ins):
+    """Additional normal-Timer1 pending-Advance admission certificate.
+
+    This does not relax the general I-bit, self-mask, or stack audits.
+    The two source-level early returns (terminal and mechanical block)
+    are outside the continuously eligible normal-motion premise.
+    """
+    hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
+    timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
+        "} // ISR(TIMER1_COMPA_vect)", 1)[0]
+    assert timer.count("asm volatile(") == 1
+    assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
+        "if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
+    assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
+        "OCR1A = 61000;") < timer.index("asm volatile(") < timer.index(
+        "uint32_t delay = 3000U;") < timer.index("if (remaining)")
+    assert '"n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE)' in timer
+    assert '"I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)' in timer
+
+    def operands(pc):
+        return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
+
+    reached = {s[0] for s in graph}
+    matches = []
+    for pc in sorted(reached):
+        if ins[pc][1] != "lds":
+            continue
+        args = operands(pc)
+        if args[0] != "r0" or int(args[1], 0) != 0x6e:
+            continue
+        seq = [pc]
+        for _ in range(7):
+            seq.append(seq[-1] + ins[seq[-1]][0])
+        if [ins[q][1] for q in seq] != [
+                "lds", "sbrs", "rjmp", "sbis", "rjmp", "sei", "nop", "cli"]:
+            continue
+        after = seq[-1] + ins[seq[-1]][0]
+        assert operands(seq[1]) == ("r0", "1")
+        assert int(operands(seq[3])[0], 0) == 0x15 and operands(seq[3])[1] == "1"
+        assert all(ins[seq[k]][0] == 2 for k in (2, 4))
+        assert target(ins[seq[2]][2]) == target(ins[seq[4]][2]) == after
+        matches.append((seq, after))
+    assert len(matches) == 1, matches
+    seq, after = matches[0]
+    gates = {s for s in graph if s[0] == seq[0]}
+    assert gates and all(not s[-1] and not s[1] for s in gates)
+
+    # With OCIE0A and visible OCF0A set, both skip instructions select
+    # the witnessed path. SEI cannot admit before NOP; the CLI follows
+    # the admitted handler's RETI as the first resumed instruction.
+    for state in gates:
+        for i, pc in enumerate((seq[1], seq[3], seq[5], seq[6], seq[7], after)):
+            nexts = [s for s in graph.successors(state) if s[0] == pc]
+            assert len(nexts) == 1, (hex(pc), nexts)
+            state = nexts[0]
+            assert bool(state[-1]) == (i in (3, 4)), (hex(pc), state[-1])
+
+    # The normal dispatch successor must not be reachable by bypassing
+    # the gate. Retain the source premise for early abnormal returns;
+    # do not label them normal merely because they share an epilogue.
+    without = graph.subgraph(set(graph) - gates)
+    bypass = nx.descendants(without, root) | {root}
+    assert not any(s[0] == after for s in bypass)
+    assert not any(s[-1] for s in bypass)
+    assert any(ins[s[0]][1] == "reti" for s in bypass)
+
+    # Connected entry-to-gate bound, not the whole Timer1 body or its
+    # largest SCC. No loop or earlier admission may enter this prefix.
+    pre = set(gates)
+    for state in gates:
+        pre.update(nx.ancestors(graph, state))
+    g = graph.subgraph(pre)
+    assert root in g and nx.is_directed_acyclic_graph(g)
+    assert all(not s[-1] for s in g)
+    distance = {}
+    for state in nx.topological_sort(g):
+        distance[state] = max((distance[s] + cost(ins[s[0]][1])
+                               for s in g.predecessors(state)), default=0)
+    prefix_cycles = max(distance[s] for s in gates)
+    pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1, 3, 5, 6))
+    return {"gateEntry":hex(seq[0]), "gateInstructions":[hex(q) for q in seq],
+            "normalDispatchSuccessor":hex(after),
+            "entryBeforeGateUpperCycles":prefix_cycles,
+            "pendingGateThroughNopUpperCycles":pending_gate_cycles,
+            "bodyToPendingAdmissionUpperCycles":prefix_cycles+pending_gate_cycles,
+            "prefixStates":len(pre), "gateStates":len(gates),
+            "abnormalBypassStates":len(bypass),
+            "premises":["normal nonterminal nonmechanical-block Timer1 path",
+                        "visible sticky OCF0A and OCIE0A remain set",
+                        "Timer1 self-mask and no other enabled higher priority vector",
+                        "SEI and RETI one-instruction admission semantics"],
+            "releaseProof":False}
+
+
+def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False, timer1_budget=False):
     p = board + "/"
     assert json.loads(z.read(p + "verification.json"))["status"] == "verified"
     if timer3_wrap:
@@ -111,20 +206,25 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
         x, n = names[bisect.bisect_right(addresses, a)-1]
         return n + "+" + hex(a-x)
 
-    # Same reviewed Arduino digitalWrite -> turnOffPWM table as irq-stack-cfg.
-    start = labels["digitalWrite"]
-    jumps = [a for a in range(start, start+0x200, 2)
-             if a in ins and ins[a][1] == "jmp" and "<__tablejump2__>" in ins[a][2]]
-    assert len(jumps) == 1
-    j = jumps[0]
-    assert any(ins.get(k, (0, "", ""))[1] == "cpi" and "0x12" in ins[k][2]
-               for k in range(j-24, j, 2))
-    base = j + ins[j][0]
-    targets = [2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(18)]
-    assert all(start <= t < start+0x200 or
-               (ins[t][1] == "jmp" and start <= target(ins[t][2]) < start+0x200) for t in targets)
-    table = labels["__tablejump2__"]
-    endpoint = next(a for a in range(table, table+24, 2) if ins[a][1] == "eijmp")
+    # Without the Arduino GPIO wrapper, no indirect ISR dispatch is admitted.
+    # Retain the previous narrowly checked switch model for historical images.
+    # An unexpected indirect transfer still fails the graph traversal below.
+    endpoint, targets = None, []
+    if "digitalWrite" in labels:
+        # Same reviewed Arduino digitalWrite -> turnOffPWM table as irq-stack-cfg.
+        start = labels["digitalWrite"]
+        jumps = [a for a in range(start, start+0x200, 2)
+                 if a in ins and ins[a][1] == "jmp" and "<__tablejump2__>" in ins[a][2]]
+        assert len(jumps) == 1
+        j = jumps[0]
+        assert any(ins.get(k, (0, "", ""))[1] == "cpi" and "0x12" in ins[k][2]
+                   for k in range(j-24, j, 2))
+        base = j + ins[j][0]
+        targets = [2*(raw[base+i*2]+256*raw[base+i*2+1]) for i in range(18)]
+        assert all(start <= t < start+0x200 or
+                   (ins[t][1] == "jmp" and start <= target(ins[t][2]) < start+0x200) for t in targets)
+        table = labels["__tablejump2__"]
+        endpoint = next(a for a in range(table, table+24, 2) if ins[a][1] == "eijmp")
     strong = {int(m[1],16) for m in re.finditer(r"^([0-9a-f]+)\s+[0-9a-f]+\s+T __vector_\d+$", z.read(p+"symbols.txt").decode(), re.M)}
     assert strong == {labels["__vector_"+str(v)] for v in VECTORS}
     delay = labels["HAL::delayMilliseconds(unsigned int)"]
@@ -421,6 +521,11 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             results[v]["txEventBodyCycles"] = {"emptyRing": ends[False], "byteDelivered": ends[True]}
         if v == 17:
             results[v]["selfMask"] = timer1_exclusion(g, root, ins)
+            if timer1_budget:
+                from timer1_own_budget import diagnostic
+                results[v]["conditionalOwnCpuBudget"] = diagnostic(
+                    z,p,g,ins,labels,name,target,cost,dump)
+                results[v]["pendingAdvanceGate"] = pending_advance_gate(z,p,g,root,ins)
         if v == 22 and constant_pwm and not timer3_wrap:
             results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
     return results
@@ -435,6 +540,8 @@ if __name__ == "__main__":
                         help="also propagate byte/flag constants in non-nesting PWM vector 22")
     parser.add_argument("--timer3-wrap", action="store_true", help="refine PWM using reviewed Timer3 ownership and one possible new wrap")
     parser.add_argument("--pwm-owned-memory", action="store_true", help="diagnostic private-scalar correlations; requires reviewed source ownership")
+    parser.add_argument("--timer1-own-budget", action="store_true",
+                        help="require closed conditional Timer1 feedback-edge diagnostic; not release proof")
     args = parser.parse_args()
     assert not args.timer3_wrap or args.constant_pwm
     assert not args.pwm_owned_memory or args.timer3_wrap
@@ -443,7 +550,7 @@ if __name__ == "__main__":
     with zipfile.ZipFile(args.archive) as z:
         summary = json.loads(z.read("summary.json"))
         assert not summary["failures"]
-        result = {board: inventory(z,board,args.constant_pwm) for board in BOARDS}
+        result = {board: inventory(z,board,args.constant_pwm,timer1_budget=args.timer1_own_budget) for board in BOARDS}
         if args.timer3_wrap:
             for board in BOARDS:
                 upper = result[board][22]["acyclicMaskedBodyCycles"]
@@ -457,5 +564,8 @@ if __name__ == "__main__":
                     owned["withoutOwnedMemoryBodyCycles"]=refined[22]["acyclicMaskedBodyCycles"]
                     result[board][22]=owned
     print(json.dumps({"testedMerge":summary["sha"],"sha256":args.sha256,"boards":result},indent=2))
+    if args.timer1_own_budget and not all(
+            b[17]["conditionalOwnCpuBudget"]["closedConditionalGraph"] for b in result.values()):
+        raise SystemExit(1)
     if args.reject_masked_delay and any(v["maskedDelayReturnChains"] for b in result.values() for v in b.values()):
         raise SystemExit(1)

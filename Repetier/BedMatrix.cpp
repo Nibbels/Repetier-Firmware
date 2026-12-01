@@ -54,24 +54,42 @@ long getZMatrixDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
     // We need to insert where the nozzle is, relative to 0 homing coordinates which are always min endstop because we dropped axis offsets.
     // Because our RF2000 Matrix is 180mm width. That is the center of the bed. left and right are spaces. -> Center buildarea starts at 0 gcode coordinates and thats what we want.
-    return getZMatrixDepth(
-        Printer::xyMotion.nominalSteps(X_AXIS),
-        Printer::xyMotion.nominalSteps(Y_AXIS));
+    int32_t x,y;
+    {
+        InterruptProtectedBlock lock;
+        x=Printer::xyMotion.nominalSteps(X_AXIS);
+        y=Printer::xyMotion.nominalSteps(Y_AXIS);
+    }
+    return getZMatrixDepth(x,y);
+}
+
+long bedMatrixFadeEndSteps() {
+    const auto& layers = Printer::layers;
+    return bedMatrixAvailable()
+        ? layers.fadeEndSteps(g_offsetZCompensationSteps, g_ZCompensationMax)
+        : layers.fadeStartSteps();
 }
 
 void recalculateZCompensation(void) {
     BedCompensation::Result result{0, 0.0f};
-    if (Printer::doHeatBedZCompensation) {
+    if (Printer::doHeatBedZCompensation && bedMatrixAvailable()) {
+        int32_t x,y,z;
+        {
+            InterruptProtectedBlock lock;
+            x=Printer::xyMotion.nominalSteps(X_AXIS);
+            y=Printer::xyMotion.nominalSteps(Y_AXIS);
+            z=Printer::zMotion.nominalStepsLocked();
+        }
         const auto& layers = Printer::layers;
         const BedCompensation::Geometry geometry{
-            Printer::zMotion.nominalSteps(),
+            z,
             layers.fadeStartSteps(),
-            layers.fadeEndSteps(),
+            layers.fadeEndSteps(g_offsetZCompensationSteps, g_ZCompensationMax),
             layers.previousLayerSteps(),
             layers.currentLayerSteps(),
             g_offsetZCompensationSteps,
         };
-        result = BedCompensation::calculate(geometry, [] { return getZMatrixDepth_CurrentXY(); });
+        result = BedCompensation::calculate(geometry, [x,y] { return getZMatrixDepth(x,y); });
         result.zCorrectionSteps += Printer::zOffset.effectiveSteps();
         if (Printer::digitCompensation.digitZEnabled())
             result.zCorrectionSteps += BedCompensation::digitZSteps(Printer::digitCompensation.filteredDigits(), Printer::stepsPerMm(Z_AXIS));
@@ -115,7 +133,7 @@ bool invalidateAllStored(void (*progress)()) {
     return invalidateStoredMatrixMarkers(progress);
 }
 bool reloadActive() { return loadCompensationMatrix((unsigned int)(EEPROM_SECTOR_SIZE * g_nActiveHeatBed)) == 0; }
-void beginScanGrid() { g_ZCompensationMatrix[0][0] = EEPROM_FORMAT; }
+void beginScanGrid() { g_ZCompensationMatrix[0][0] = scanGridMarker; }
 void recordScanColumn(uint8_t x, short positionMm) { g_ZCompensationMatrix[x][0] = positionMm; }
 
 void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps) {
@@ -148,32 +166,33 @@ bool saveScannedGrid() {
 
 ZOffsetResult applyZOffset(long nZ, ZOffsetScanPoint point, float gradient, long maximumHeight) {
     ZOffsetResult result{};
-    // Nibbels: weight change because of distance. lerne bettwinkelausgleich.
+    // A pure offset shifts every cell equally. Keep the historical
+    // float-to-step conversion, but never evaluate distances in this mode.
+    const bool weighted = gradient != 0.0f;
+    const float correction = float(nZ);
+    const long uniform = weighted ? 0 : long(correction);
     const int xIntervals = RMath::max(1, g_uZMatrixMax[X_AXIS] - 2);
     const int yIntervals = RMath::max(1, g_uZMatrixMax[Y_AXIS] - 2);
-    const float x_bed_len_quadrat = xIntervals * xIntervals;
-    const float y_bed_len_quadrat = yIntervals * yIntervals;
-    float x_dist = 0;
-    float y_dist = 0;
-    float xy_weight = 0;
-    long weighted_nZ = 0;
-    long newValue = 0;
+    const float xNorm = xIntervals * xIntervals;
+    const float yNorm = yIntervals * yIntervals;
 
     for (short x = 1; x <= g_uZMatrixMax[X_AXIS]; x++) {
+        const float dx2 = weighted ? (point.x - x) * (point.x - x) / xNorm : 0.0f;
         for (short y = 1; y <= g_uZMatrixMax[Y_AXIS]; y++) {
-            x_dist = (point.x - x) * (point.x - x) / x_bed_len_quadrat; // Normierter indexabstand
-            y_dist = (point.y - y) * (point.y - y) / y_bed_len_quadrat; // Normierter indexabstand
-            x_dist = sqrt(x_dist);                                                                    //Linearisieren. für Auto-Matrix-Leveling
-            y_dist = sqrt(y_dist);                                                                    //Linearisieren. für Auto-Matrix-Leveling
-            // Das ist nur ein kreisabstand, wenn die messpunkte quadratisch angeordnet sind, ist aber nicht so?
-            // evtl. todo: achse faktor skalieren, sodass kreis x/y=(10/13)
-            xy_weight = 1 - sqrt(x_dist * x_dist + y_dist * y_dist); // Linear gewichtet
-            if (xy_weight < 0.0)
-                xy_weight = 0;
-            if (xy_weight > 1.0)
-                xy_weight = 1.0; // Kann aber nicht wirklich vorkommen.
-            weighted_nZ = (long)(gradient * xy_weight * (float)nZ + (1.0 - gradient) * (float)nZ);
-            newValue = (long)g_ZCompensationMatrix[x][y] + weighted_nZ;
+            long weighted_nZ = uniform;
+            if (weighted) {
+                const float dy2 = (point.y - y) * (point.y - y) / yNorm;
+                // sqrt(sqrt(dx2)^2 + sqrt(dy2)^2) = sqrt(dx2 + dy2).
+                // Avoid two redundant roots and two squares; only the
+                // floating-point rounding can differ from the old formula.
+                const float squared = dx2 + dy2;
+                // Nonnegative finite squared distances from the validated
+                // matrix indices. Beyond radius one the old weight was
+                // clamped to zero anyway; do not calculate that root.
+                const float xy_weight = squared >= 1.0f ? 0.0f : 1.0f - sqrtf(squared);
+                weighted_nZ = long(gradient * xy_weight * correction + (1.0f - gradient) * correction);
+            }
+            const long newValue = long(g_ZCompensationMatrix[x][y]) + weighted_nZ;
             if (newValue > 32767 || newValue < -32768)
                 result.overflow = true;
             if (newValue > 0)
@@ -190,6 +209,7 @@ void finishZOffset() {
     determineCompensationOffsetZ();
     g_ZMatrixChangedInRam = 1;
 }
+
 
 } // namespace BedMatrix
 

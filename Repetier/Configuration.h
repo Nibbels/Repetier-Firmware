@@ -117,7 +117,7 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
  * Note that high MICRO_STEPS limit your speed because of the limit in 8bit-CPU calculation power.
  * See "configuration of the speed vs. cpu usage" within RF1000.h / RF2000.h
  * 
- * Your way to high microsteps is dual-stepping, quadstepping, octostepping. On high speeds that packs steps together to save CPU. Read rf1000.de for the downside. Menu->Stepper->DblFQ: is the setting for the shifting speed.
+ * Physical microsteps are retained. The executor temporarily groups high-rate steps with a fixed internal threshold.
  * High microstepping make your speed low. Dont use 256, avoid 128.
  * 256 Microsteps sound very bad and is slower 30mm/s in X and Y. Avoid it! 128 is not much better. 64 might be ok for XY.
  * Better dont rise Z because it is already slow with 2560steps/mm @32 Microsteps.
@@ -366,11 +366,6 @@ Overridden if EEPROM activated. */
 #define PREHEAT_B_BED_C                      100
 #define PREHEAT_B_HOTEND_C                   210
 
-/** \brief Values used for unload(unmount)/load(mount) filament */
-#define UI_SET_EXTRUDER_TEMP_MOUNT         180
-#define UI_SET_EXTRUDER_MIN_TEMP_UNMOUNT     90                                                 // Hat anfangs hohe toleranz.
-#define UI_SET_EXTRUDER_MAX_TEMP_UNMOUNT    240
-
 /** \brief Extreme values */
 #define UI_SET_MIN_HEATED_BED_TEMP          50
 #define UI_SET_MAX_HEATED_BED_TEMP          160
@@ -489,7 +484,6 @@ we use blocks of 2 kByte size for the structure of our EEPROM
  * execution.
  */
 #define GCODE_BUFFER_SIZE                   2
-#define MOVE_CACHE_SIZE                     24 // Planned moves buffered for the stepper.
 
 /** \brief  Turn the case light on/off per default */
 #define CASE_LIGHTS_DEFAULT_ON              0

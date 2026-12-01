@@ -19,6 +19,8 @@
 #define EXTRUDER_H
 
 #include "HAL.h"
+#include "ExtruderEnablePins.h"
+#include "MotorWake.h"
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
@@ -207,12 +209,9 @@ public:
     uint8_t id;
     float offsetMM[2]; ///< X/Y tool offsets in mm.
     float stepsPerMM; ///< Steps per mm.
-    int8_t enablePin; ///< Pin to enable extruder stepper motor.
-    uint8_t enableOn;
     float maxFeedrate;              ///< Maximum feedrate in mm/s.
     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
     float maxEJerk;                 ///< Maximum start feedrate in mm/s.
-    volatile int8_t stepperDirection;
 
     float advanceL;
 
@@ -220,58 +219,8 @@ public:
     uint8_t coolerSpeed; ///< Speed to use when enabled
     uint8_t coolerPWM;   ///< current PWM setting
 
-    char enabled;
 
-    /** \brief Sends the high-signal to the stepper for next extruder step.
-    Call this function only, if interrupts are disabled.
-    */
-    static INLINE void step() {
-#if NUM_EXTRUDER == 1
-        WRITE(EXT0_STEP_PIN, HIGH);
-#else
-        switch (Extruder::current->id) {
-        case 0: {
-            WRITE(EXT0_STEP_PIN, HIGH);
-
-            break;
-        }
-
-#if defined(EXT1_STEP_PIN) && NUM_EXTRUDER > 1
-        case 1: {
-            WRITE(EXT1_STEP_PIN, HIGH);
-            break;
-        }
-#endif // defined(EXT1_STEP_PIN) && NUM_EXTRUDER>1
-        }
-#endif
-    } // step
-
-    /** \brief Sets stepper signal to low for current extruder.
-    Call this function only, if interrupts are disabled.
-    */
-    static INLINE void unstep() {
-#if NUM_EXTRUDER == 1
-        WRITE(EXT0_STEP_PIN, LOW);
-#else
-        switch (Extruder::current->id) {
-        case 0: {
-            WRITE(EXT0_STEP_PIN, LOW);
-
-            break;
-        }
-
-#if defined(EXT1_STEP_PIN) && NUM_EXTRUDER > 1
-        case 1: {
-            WRITE(EXT1_STEP_PIN, LOW);
-            break;
-        }
-#endif // defined(EXT1_STEP_PIN) && NUM_EXTRUDER>1
-        }
-#endif // NUM_EXTRUDER==1
-
-    } // unstep
-
-    // Select the tool before either edge of the timed Pressure Advance pulse.
+    // Select the tool before either edge of the sole timed physical E pulse.
     static INLINE void timedStep(volatile int16_t& pending, int16_t remaining) {
 #if NUM_EXTRUDER == 1
         STEP_WITH_COUNT(EXT0_STEP_PIN, pending, remaining);
@@ -295,17 +244,9 @@ public:
     /** \brief Activates the extruder stepper and sets the direction. */
     static inline void setDirection(uint8_t dir) {
 #if NUM_EXTRUDER == 1
-        if (dir) {
-            if (Extruder::current->stepperDirection != 1) {
-                WRITE(EXT0_DIR_PIN, !EXT0_INVERSE);
-                Extruder::current->stepperDirection = 1;
-            }
-        } else {
-            if (Extruder::current->stepperDirection != -1) {
-                WRITE(EXT0_DIR_PIN, EXT0_INVERSE);
-                Extruder::current->stepperDirection = -1;
-            }
-        }
+        // ExtrusionOutput::direction_ is the sole direction cache.
+        // On owner reset/alignment always publish the actual pin level.
+        WRITE(EXT0_DIR_PIN, dir ? !EXT0_INVERSE : EXT0_INVERSE);
 #else
         switch (Extruder::current->id) {
         case 0: {
@@ -331,23 +272,14 @@ public:
 
     } // setDirection
 
-    static inline void enable() {
+    static inline void assertEnable() {
 #if NUM_EXTRUDER == 1
-#if EXT0_ENABLE_PIN > -1
-        WRITE(EXT0_ENABLE_PIN, EXT0_ENABLE_ON);
-#endif // EXT0_ENABLE_PIN>-1
+        ExtruderEnablePins::write(0, true);
 #else
-        if (Extruder::current->enablePin > -1)
-            HAL::digitalWrite(Extruder::current->enablePin, Extruder::current->enableOn);
+        ExtruderEnablePins::write(Extruder::current->id, true);
+#endif
 
-#endif // NUM_EXTRUDER==1
-
-        if (!Extruder::current->enabled) {
-            Extruder::current->enabled = 1;
-            HAL::delayMilliseconds(stepperEnableDelayMs);
-        }
-
-    } // enable
+    } // assertEnable
     static bool allHeatersCalibrated();
     static void manageTemperatures();
     static bool hasActiveHotendTarget();

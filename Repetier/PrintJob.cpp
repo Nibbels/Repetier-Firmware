@@ -4,7 +4,13 @@
 PrintJob Printer::printJob;
 
 void PrintJob::service(uint32_t now) {
+    if(emergencyLocked())return;
     switch (phase_) {
+    case Phase::Braking:
+        GCodeInput::readFromSerial();
+        Printer::finishPrintStop();
+        return;
+
     case Phase::Draining:
         // Drain incoming bytes while the command parser rejects new work.
         GCodeInput::readFromSerial();
@@ -28,11 +34,8 @@ void PrintJob::service(uint32_t now) {
         // start a new output script; older wait/plan frames must unwind.
         return;
 
-    case Phase::ThermalEmergency:
-        return; // Never drain into outputObject or release the safety lock.
     case Phase::Idle:
     case Phase::Printing:
-    case Phase::FilamentService:
         return;
     }
 }
@@ -40,7 +43,7 @@ void PrintJob::service(uint32_t now) {
 void PrintJob::servicePendingOutput(uint32_t now) {
     {
         InterruptProtectedBlock lock;
-        if (Printer::blockAll || phase_ != Phase::WaitingToOutput ||
+        if (Printer::blockAll || emergencyLocked() || phase_ != Phase::WaitingToOutput ||
             static_cast<int32_t>(now - phaseSince_) <= 1000)
             return;
         Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::PrintStop);

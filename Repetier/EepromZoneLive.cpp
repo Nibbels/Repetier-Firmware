@@ -2,7 +2,6 @@
 #include "EepromZoneLive.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneValidation.h"
-#include "StepExecutor.h"
 
 namespace EepromZones {
 namespace {
@@ -50,7 +49,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
             w.f32(at(Field::F_X_MAX_ACCEL,4*a),Printer::printAcceleration(a));
             w.f32(at(Field::F_X_MAX_TRAVEL_ACCEL,4*a),Printer::travelAcceleration(a));
         }
-        w.u16(Field::F_RF_STEP_PACKING_MIN_INTERVAL,StepExecutor::packingInterval());break;
+        // Keep the old CRC-covered record length and a canonical reserved word.
+        w.u16(Field::ReservedPacking,3300);break;
     case MotorCurrent:
         for(uint8_t a=0;a<5;++a)w.u8(at(Field::F_RF_MOTOR_CURRENT,a),Drv8711::configuredCurrent(a));
         break;
@@ -165,7 +165,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             Printer::setPrintAcceleration(a,d.f32(at(Field::F_X_MAX_ACCEL,4*a)));
             Printer::setTravelAcceleration(a,d.f32(at(Field::F_X_MAX_TRAVEL_ACCEL,4*a)));
         }
-        StepExecutor::setPackingInterval(d.u16(Field::F_RF_STEP_PACKING_MIN_INTERVAL));break;
+        // Ignore the retired word, including valid records written by older firmware.
+        break;
     case MotorCurrent:
         for(uint8_t a=0;a<5;++a) {
             Drv8711::stageCurrent(a,d.u8(at(Field::F_RF_MOTOR_CURRENT,a)));Drv8711::applyConfiguredCurrent(a);
@@ -285,7 +286,7 @@ void LiveSettings::finishMotion() {
     Printer::manualMotion.setSteps(Y_AXIS,uint16_t(lroundf(Printer::stepsPerMm(Y_AXIS)*DEFAULT_MANUAL_MM_Y)));
     Printer::manualMotion.setSteps(E_AXIS,uint16_t(lroundf(Extruder::current->stepsPerMM*DEFAULT_MANUAL_MM_E)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
-    Printer::layers.resetFadeBounds(Printer::stepsPerMm(Z_AXIS));
+    Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::updateDerivedParameter();
     Extruder::applyCurrentSettings();
     Printer::applyAdvanceSettings();

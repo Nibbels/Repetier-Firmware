@@ -1,4 +1,5 @@
 #include "Repetier.h"
+#include "StepExecutor.h"
 
 namespace {
 constexpr millis_t standbyDelayMs = EXTRUDER_CURRENT_PAUSE_DELAY < 30000 ? 30000 : EXTRUDER_CURRENT_PAUSE_DELAY;
@@ -22,7 +23,7 @@ void PrintPause::request(Destination destination) {
 }
 
 void PrintPause::queueRequest(Destination destination) {
-    while (PrintLine::queuedMoveCount() >= MOVE_CACHE_SIZE) {
+    while (PrintLine::queuedMoveCount() >= MoveQueue::capacity) {
         if (!acceptsPauseRequest())
             return;
         Commands::checkForPeriodicalActions(Processing);
@@ -129,7 +130,7 @@ void PrintPause::serviceMotion() {
     // owns a foreground wait frame. Do not start a second transition
     // until the first has unwound; periodic thermal service still runs.
     if (servicingMotion_ || !isPaused() || isAnyScanRunning() ||
-        PrintLine::directMoveActive() || Printer::blockAll)
+        PrintLine::directMoveActive() || Printer::blockAll || StepExecutor::queuedMotionMoving())
         return;
     servicingMotion_ = true;
     dispatchPendingMotion();
@@ -342,7 +343,9 @@ bool PrintPause::finishExtrusion(Phase phase) {
         }
         Commands::checkForPeriodicalActions(Paused);
     }
-    output.cancelDrain();
+    // A reentrant PrintStop owns the same physical balance now.
+    if (!Printer::printJob.stopBraking())
+        output.cancelDrain();
     return false;
 }
 

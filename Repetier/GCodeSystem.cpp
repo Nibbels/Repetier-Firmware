@@ -32,6 +32,12 @@ void showInvalidSyntax(unsigned int currentMCode) {
 
 // Reject retired input modes at receive admission, even while a stop drains input.
 // Retired modes remain rejected; no debug state or command is supported.
+__attribute__((noinline)) void reportRejectedJob(const char* reason) {
+    Com::printF(Com::tError);
+    Com::printF(reason);
+    Com::printFLN(PSTR("; stop host and restart printer."));
+}
+
 bool rejectLegacySimulation(GCode* com) {
     const bool inchMode = com->hasG() && com->G == 20;
     const bool simulation = com->hasM() && com->M == 111 && com->hasS() && (static_cast<uint8_t>(com->S) & 8);
@@ -41,10 +47,8 @@ bool rejectLegacySimulation(GCode* com) {
         Printer::latchOutputInhibit(false);
         Printer::stopPrint();
     }
-    if (inchMode)
-        Com::printErrorFLN(PSTR("G20 unsupported; millimeters only. Stop host and restart printer."));
-    else
-        Com::printErrorFLN(PSTR("M111 bit 8 unsupported; job rejected. Stop host and restart printer."));
+    reportRejectedJob(inchMode ? PSTR("G20 unsupported; millimeters only") :
+        PSTR("M111 bit 8 unsupported; job rejected"));
     return true;
 }
 

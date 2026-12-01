@@ -46,7 +46,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Extrusion output.** `Printer::extrusionOutput` owns the Advance timer mode, pending E balance, pressure lead and motor inhibits. Settle the old motion before changing tool or Advance settings. Check the shared inhibit before admitting new E or lead work. A pressure trip or abort clears the old balance under interrupt protection. Run `python3 tests/pause-sense-offset.py` for the handoff cases. [STEP ownership](../docs/motion-timing.md#step-and-direction-ownership)
 
-**Pause and stop.** `Printer::pause` owns the pause phase and return position. Manual E uses direct steps and preserves the print's logical E and fractional carry. Once a manual jog moves filament, Play keeps that prepared position. `Printer::printJob` owns print and filament-service admission, the menu's busy state and timed abort cleanup. Run `python3 tests/pause-sense-offset.py` when changing these transitions. [Pause and stop transitions](../docs/development-roadmap.md#pause-and-stop-transitions)
+**Pause and stop.** `Printer::pause` owns the pause phase and return position. Manual E uses direct steps and preserves the print's logical E and fractional carry. Once a manual jog moves filament, Play keeps that prepared position. `Printer::printJob` owns print admission, the menu's busy state and timed abort cleanup. Run `python3 tests/pause-sense-offset.py` when changing these transitions. [Pause and stop transitions](../docs/development-roadmap.md#pause-and-stop-transitions)
 
 **Idle and shutdown.** `Printer::idleStatus` owns the pending Ready transition shared by the foreground and Timer1. `Printer::inactivity` owns the last activity time and the two persisted `M84` and `M85` thresholds. Use elapsed clock arithmetic through rollover and take the inactivity sample after preceding foreground services. [Lifecycle tests](../tests/pause-sense-offset.py) · [Timeout replay](../tests/machine-inactivity.cpp)
 
@@ -54,7 +54,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **HAL events and ADC.** HAL owns pending periodic ticks and coherent temperature ADC publications. Foreground diagnostics use `temperatureAdcSample()`; positive heater grants require a one-use `HAL::HeaterSample` reservation. Timer3 owns heater leases, Timer5 owns expiring thermal-progress permission, and the reset-only watchdog is fed only on the completed regular/autotune handshake. [Safety requirements and candidate](heater-safety.md)
 
-**PWM and RGB.** HAL owns heater and fan duty requests and part fan settings. The PWM interrupt applies them on its existing frames. `RgbLighting` owns RGB profiles, mode, automatic status and fades. The panel and G-code share mode selection. [PWM](../Repetier/HAL.cpp) · [RGB](../Repetier/RgbLighting.cpp)
+**PWM and switched outputs.** HAL owns heater and fan duty requests and part fan settings. The PWM interrupt applies them on its existing frames. The RGB state machine was retired. X43 remains a physical connector reference on RF2000 family boards. [PWM](../Repetier/HAL.cpp) · [Board outputs](board-connectors.md#switched-outputs)
 
 **Calibration scans.** The bed mesh, hot-nozzle calibration and Z-offset scans use a shared point probe and a foreground pressure sampling service. `ScanSession` owns aborts and retries. `ScanProbe` owns the pressure bands and the preceding Z position. Keep contact, overload and hardware travel rules independent. Use the [scan handover](../docs/z-offset/scans-and-persistence.md) for the guarded-motion design and the [mesh replay](../tests/heat-bed-scan.py) and [Z-offset replay](../tests/z-offset-scan.py) for motion, retry, cancel and sensor faults.
 
@@ -68,4 +68,6 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Print usage.** Legacy print-time/filament counters were retired in Task0034; the exact removal provenance is recorded in [Task0035](../coordination/tasks/Task0035.md).
 
-**Print input.** `UsbSerial` owns USART0 and the byte rings. `GCodeInput` owns the receiver state and two parsed command slots. All three models buffer 24 planned moves. Run `python3 tests/serial-protocol.py` when changing transport, admission or framing. [Serial compatibility](../docs/development-roadmap.md#serial-printing-compatibility) · [SD support removal](../docs/maintenance-tasks.md#sd-support-removal)
+### USB serial input: ownership, framing and recovery
+
+See [USB serial communication](communication.md) for wire framing, command admission, acknowledgments, retransmission, terminal stop and the current service proof. The code entry points are [UsbSerial](../Repetier/UsbSerial.cpp), [GCodeInput](../Repetier/GCodeInput.cpp), and the [serial protocol replay](../tests/serial-protocol.py).

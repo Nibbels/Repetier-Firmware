@@ -1,4 +1,5 @@
 #include "ScanSettings.h"
+#include "ScanRandom.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -8,6 +9,7 @@
 #include <utility>
 #include <vector>
 #include "CalibrationScan.h"
+#include "BedCompensation.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
@@ -20,7 +22,7 @@ template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
 constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM = 0x50;
-constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, zOffsetScanRetryDelayMs = 1000;
+constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
 constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
 #define PSTR(text) text
@@ -60,9 +62,10 @@ uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
 ScanAbort abortedWith = ScanAbort::None;
-bool matrixAvailable = true;
+bool matrixAvailable = true, tinyFixture = false;
 void (*onHome)() = nullptr;
 std::vector<std::pair<float, float>> probePoints;
+std::vector<uint32_t> probeTimes;
 
 bool injectPauseAtAdmission = false;
 struct InterruptProtectedBlock { InterruptProtectedBlock(); };
@@ -87,6 +90,7 @@ float axisStepsPerMM[3] = {160, 160, 100};
 float axisMMPerSteps[3] = {1.0f / 160, 1.0f / 160, 1.0f / 100};
 float homingFeedrate[3] = {60, 60, 5};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
+float axisLengthMm(uint8_t) { return 100; }
 float mmPerStep(uint8_t axis) { return axisMMPerSteps[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
 void homeAxis(bool x, bool y, bool z) {
@@ -105,6 +109,7 @@ void homeAxis(bool x, bool y, bool z) {
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, bool endstop) {
     assert(wait && endstop && !e && !z);
     probePoints.emplace_back(x, y);
+    probeTimes.push_back(HAL::now);
     return true;
 }
 void disableAllSteppersNow() { ++shutdowns; }
@@ -148,9 +153,9 @@ int loadCompensationMatrix(unsigned int address) {
         return 1;
     g_ZCompensationMatrix[0][0] = EEPROM_FORMAT;
     for (unsigned x = 1; x <= g_uZMatrixMax[X_AXIS]; ++x) {
-        g_ZCompensationMatrix[x][0] = x * 10;
+        g_ZCompensationMatrix[x][0] = x == 1 ? 0 : x == g_uZMatrixMax[X_AXIS] ? 100 : tinyFixture ? 40 : x * 10;
         for (unsigned y = 1; y <= g_uZMatrixMax[Y_AXIS]; ++y) {
-            g_ZCompensationMatrix[0][y] = y * 10;
+            g_ZCompensationMatrix[0][y] = y == 1 ? 0 : y == g_uZMatrixMax[Y_AXIS] ? 100 : tinyFixture ? 50 : y * 10 + 10;
             g_ZCompensationMatrix[x][y] = -100;
         }
     }
@@ -162,10 +167,6 @@ uint16_t readWord(int address, unsigned int offset) {
     assert(offset == EEPROM_SECTOR_SIZE + EEPROM_OFFSET_DIMENSION_X || offset == EEPROM_SECTOR_SIZE + EEPROM_OFFSET_DIMENSION_Y);
     return 9;
 }
-}
-long random(long min, long max) {
-    assert(min == -3 && max == 3);
-    return 0;
 }
 bool moveZ(long steps) {
     if (steps < 0 && !returningToZero) {
@@ -196,10 +197,13 @@ int16_t probeDigits() {
         return Printer::strainGauge.conversionsStarted() % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
+#include "BedMatrixInterpolation.h"
 long getZMatrixDepth_CurrentXY() {
     assert(!probePoints.empty());
     const auto point = probePoints.back();
-    return g_ZCompensationMatrix[int(point.first / 10)][int(point.second / 10)];
+    // Exercise the real bilinear interpolation at executed nominal XY.
+    return getZMatrixDepth(std::lround(point.first * Printer::stepsPerMm(X_AXIS)),
+                           std::lround(point.second * Printer::stepsPerMm(Y_AXIS)));
 }
 void determineCompensationOffsetZ() { ++corrected; }
 void outputCompensationMatrix(int mode) { assert(mode == 1); }
@@ -279,8 +283,11 @@ int main(int argc, char** argv) {
     const bool cancel = !std::strcmp(argv[1], "cancel-during-home");
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
     const bool tinyMatrix = !std::strcmp(argv[1], "tiny-matrix");
-    if (tinyMatrix)
-        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = 2;
+    const bool noInterior = !std::strcmp(argv[1], "no-interior");
+    const bool weighted = !std::strcmp(argv[1], "weighted");
+    tinyFixture = tinyMatrix || noInterior;
+    if (tinyFixture)
+        g_uZMatrixMax[X_AXIS] = g_uZMatrixMax[Y_AXIS] = noInterior ? 2 : 3;
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
@@ -302,6 +309,11 @@ int main(int argc, char** argv) {
     injectOverload = !std::strcmp(argv[1], "overload");
     HAL::now = retry ? UINT32_MAX - 900 : 0;
     zOffsetScan.restorePoint({3, 4});
+    if (weighted) {
+        auto settings = zOffsetScan.settings();
+        settings.learningGradient = 1.0f;
+        zOffsetScan.configure(settings);
+    }
     zOffsetScan.startOrCancel(level);
     while (zOffsetScan.active()) {
         assert(++tickCount <= 15000);
@@ -319,6 +331,9 @@ int main(int argc, char** argv) {
     } else if (stop) {
         assert(abortedWith == ScanAbort::None && tickCount == 2 && homedZ == 1);
         assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
+    } else if (noInterior) {
+        assert(abortedWith == ScanAbort::MatrixDimensions && shutdowns == 1);
+        assert(probePoints.empty() && !negativeMoves && !corrected && !reported);
     } else if (missing) {
         assert(abortedWith == ScanAbort::MissingMatrix && shutdowns == 1);
         assert(tickCount == 4 && loaded == 1 && homedZ == 2 && !reported && !corrected);
@@ -326,14 +341,35 @@ int main(int argc, char** argv) {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && g_ZMatrixChangedInRam);
         assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
-        const int checkIndex = tinyMatrix ? 2 : 4;
-        assert(g_ZCompensationMatrix[checkIndex][checkIndex] == -123);
+        const int checkX = tinyMatrix ? 2 : weighted ? 3 : 4;
+        const int checkY = tinyMatrix ? 2 : 4;
+        assert(g_ZCompensationMatrix[checkX][checkY] == -123);
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
-            ? std::vector<std::pair<float, float>>{{40, 40}, {20, 20}, {80, 80}, {40, 30}, {20, 80}, {80, 20}, {40, 50}}
-            : tinyMatrix ? std::vector<std::pair<float, float>>{{10, 10}}
-                         : std::vector<std::pair<float, float>>{{30, 40}};
-        assert(probePoints == expected);
+            ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
+            : tinyMatrix ? std::vector<std::pair<float, float>>{{40, 50}}
+                         : std::vector<std::pair<float, float>>{{30, 50}};
+        assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
+        for (unsigned i = 0; i < expected.size(); ++i) {
+            // Independent clock bit reference, not the implementation helper.
+            unsigned x = 0, y = 0;
+            const uint32_t time = probeTimes[i];
+            for (unsigned bit = 0; bit < 8; ++bit) {
+                x |= (((time >> (2*bit)) ^ (time >> (2*bit+16))) & 1u) << bit;
+                y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
+            }
+
+            if (level || weighted || tinyMatrix) {
+                assert(probePoints[i] == expected[i]);
+            } else {
+                const std::vector<int> xs{28,29,30,31,32,38,39,40,41,42};
+                const std::vector<int> ys{48,49,50,51,52,58,59,60,61,62};
+                assert(probePoints[i].first == xs[x*xs.size()/256]);
+                assert(probePoints[i].second == ys[y*ys.size()/256]);
+                const auto anchor = zOffsetScan.settings().point;
+                assert(anchor.x == 3 && anchor.y == 4);
+            }
+        }
     }
     std::printf("Z-offset scan replay passed (%s)\n", argv[1]);
 }

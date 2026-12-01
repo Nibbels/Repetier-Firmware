@@ -31,7 +31,7 @@ def elf_text(data):
 
 
 def verify(board, flash, dump, symbols, fg):
-    ins, _, labels = fg.decode_linked(dump, board)
+    ins, _, labels = fg.decode_linked(dump, board, flash=flash)
     # Compare every decoded instruction used here against actual ELF bytes.
     raw = {int(m[1], 16): bytes.fromhex(m[2]) for m in re.finditer(
         r'^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t', dump, re.M)}
@@ -74,17 +74,23 @@ def verify(board, flash, dump, symbols, fg):
     sequence(end, [('eor','r1, r1'), ('out','0x3f, r1'), ('ldi','r28, 0xFF'),
                    ('ldi','r29, 0x21'), ('out','0x3e, r29'), ('out','0x3d, r28'),
                    ('ldi','r16, 0x00'), ('out','0x3c, r16')], early)
+    # AVR CRT emits .init4 copy and clear routines in either order,
+    # depending on archive extraction/link layout. Both must execute once
+    # by contiguous fallthrough over disjoint SRAM intervals before ctors.
+    assert early < min(copy, clear) < max(copy, clear) < ctors
+    copy_end = clear if copy < clear else ctors
+    clear_end = copy if clear < copy else ctors
     sequence(early, [('cli',''), ('in','r24, 0x34'), ('sts',f'0x{cause:04X}, r24'),
                      ('andi','r24, 0xF7'), ('out','0x34, r24'), ('wdr',''),
                      ('ldi','r24, 0x18'), ('sts','0x0060, r24'), ('sts','0x0060, r1'),
-                     ('ldi','r24, 0x00')], copy)
+                     ('ldi','r24, 0x00')], min(copy, clear))
     sequence(copy, [('ldi',imm('r17',de>>8)), ('ldi',imm('r26',ds)), ('ldi',imm('r27',ds>>8)),
                     ('ldi',imm('r30',load)), ('ldi',imm('r31',load>>8)), ('ldi',imm('r16',load>>16)),
                     ('out','0x3b, r16'), ('rjmp',copy+20), ('elpm','r0, Z+'), ('st','X+, r0'),
-                    ('cpi',imm('r26',de)), ('cpc','r27, r17'), ('brne',copy+16)], clear)
+                    ('cpi',imm('r26',de)), ('cpc','r27, r17'), ('brne',copy+16)], copy_end)
     sequence(clear, [('ldi',imm('r18',be>>8)), ('ldi',imm('r26',bs)), ('ldi',imm('r27',bs>>8)),
                      ('rjmp',clear+10), ('st','X+, r1'), ('cpi',imm('r26',be)),
-                     ('cpc','r27, r18'), ('brne',clear+8)], ctors)
+                     ('cpc','r27, r18'), ('brne',clear+8)], clear_end)
     # The generated AVR libc walker decrements the word address once,
     # calls the helper which tail-jumps to the constructor, then calls main.
     sw, ew = start//2, end//2

@@ -1,19 +1,19 @@
 # Coordinate frames, bed-profile fade-out and the extrusion timeline
 
-> Based on the shared RF1000, RF2000 and RF2000v2 source on `ai-firmware-review`. Host tests replayed the planner arithmetic with binary32 floats and simulated motors. AVR builds passed for all three models.
+> Candidate source `0de751f`, 2026-12-01; [evidence scope](../motion-timing.md#performance-measurements-and-acceptance). The numeric drift tables below are historical host replays with binary32 floats and simulated motors, not remeasured hardware position. [Archived original context](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/first-layer-control/coordinate-frames-and-extrusion.md).
 
 ## Z: four different layers of meaning
 
-1. **Theoretical slicer G-code**: `G1 Z0.20` requests a nominal layer height in the G-code's current work origin, G90/G91 mode and units. This number is not necessarily physical Z motor steps.
+1. **Theoretical slicer G-code**: `G1 Z0.20` requests a nominal layer height in the G-code's current work origin and G90/G91 mode, in millimetres (G20 retired/rejected). This number is not necessarily physical Z motor steps.
 2. **Uncompensated planned firmware position.** `Printer::queueGCodeCoordinates()` converts units and subtracts the work-origin offset in absolute mode. The planner rounds the float target with `prepareDestinationSteps(Z_AXIS)` and records the resulting integer in `CartesianPlanner`. `Printer::zMotion.nominalSteps()` tracks execution. The learned `g_min` and `g_max` use the nominal planned steps.
-3. **Compensation and motor position.** `BedCompensation` uses executing nominal Z and planned layer bounds to determine the bed correction and ECMP. `recalculateZCompensation()` adds `Printer::zOffset.effectiveSteps()` and active Digit-Z, then publishes the Z target and ECMP ratio together. `ZMotion` accounts for the applied correction and actual motor pulses while enforcing the travel rules. [Z step execution](../development-roadmap.md#z-step-execution)
+3. **Compensation and motor position.** `BedCompensation` uses executing nominal Z and planned layer bounds to determine the bed correction and ECMP. `recalculateZCompensation()` adds `Printer::zOffset.effectiveSteps()` and active Digit-Z, then publishes the Z target and ECMP ratio together. `ZMotion` accounts for the applied correction and actual motor pulses while enforcing the travel rules. [current Z step execution](../motion-timing.md#planner-and-executor-boundary)
 4. **Real nozzle-to-bed clearance and printed geometry** combine nominal Z motion, actual compensation motor steps, direct Z moves, physical thermal drift and the real bed surface.
 
 The layer detector and fade calculation use nominal Z. Manual direct moves can change nozzle clearance independently of that value.
 
 ## Why segment rounding cannot accumulate in XYZ
 
-For a fixed calibration, define `P(i)` as the rounded integer endpoint of segment `i`. The planner queues `P(i) - P(i-1)`. Adding those deltas cancels the intermediate endpoints and leaves `P(last) - P(start)`. Returning to the same represented target therefore returns to the same nominal step, regardless of segment size and direction. Homing and print cancellation set the queued endpoint and executing position together. [Planner](../../Repetier/motion.cpp#L117-L168) · [Coordinate resets](../../Repetier/Printer.h#L1015-L1041)
+For a fixed calibration, define `P(i)` as the rounded integer endpoint of segment `i`. The planner queues `P(i) - P(i-1)`. Adding those deltas cancels the intermediate endpoints and leaves `P(last) - P(start)`. Returning to the same represented target therefore returns to the same nominal step, regardless of segment size and direction. Homing and print cancellation set the queued endpoint and executing position together. [Planner](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L117-L210) · [coordinate and stop publication](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Printer.cpp)
 
 The previous planner repeatedly added step-sized distances to an XYZ float. The float could drift relative to the integer pulse total. A half-step target could also shift on a later move that left the target unchanged.
 
@@ -22,7 +22,7 @@ The previous planner repeatedly added step-sized distances to an XYZ float. The 
 | Z0 to Z200 in 0.001 mm targets, then one move to Z0, at 1,280 steps/mm | 459 steps from zero | 0 steps from zero |
 | Z at 2.5 steps, followed by Y moves | Z shifted from step 3 to step 2 | Z stayed at step 3 |
 
-Relative moves keep the rounding remainder from each float addition and fold it into later updates. Absolute axis targets clear that axis's remainder. The XYZ planner still rounds the float target once per endpoint. E uses the difference between both parts of its logical target before applying flow. [Coordinate update](../../Repetier/Printer.cpp#L455-L497) · [Planner](../../Repetier/motion.cpp#L120-L168)
+Relative moves keep the rounding remainder from each float addition and fold it into later updates. Absolute axis targets clear that axis's remainder. The XYZ planner still rounds the float target once per endpoint. E uses the difference between both parts of its logical target before applying flow. [Coordinate update](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Printer.cpp) · [Planner](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L117-L210)
 
 | Relative G-code replay | Previous accumulation | With the remainder |
 | --- | --- | --- |
@@ -31,21 +31,21 @@ Relative moves keep the rounding remainder from each float addition and fold it 
 
 The Z residual reflects the precision of each parsed binary32 input. Actual motor position also depends on the configured limits, direct moves, compensation and the motor following its pulses.
 
-`WobbleCorrection` owns the profile and the XY correction applied at the step endpoint. Omitted axes and relative moves use the retained target in millimetres. E-only moves reuse the queued XY correction, and homing or setting an explicit machine X/Y target clears the correction on that axis. The software limit constrains the retained target and the corrected endpoint independently. [WobbleFix](../../Repetier/WobbleCorrection.h)
+`WobbleCorrection` owns the profile and the XY correction applied at the step endpoint. Omitted axes and relative moves use the retained target in millimetres. E-only moves reuse the queued XY correction, and homing or setting an explicit machine X/Y target clears the correction on that axis. The software limit constrains the retained target and the corrected endpoint independently. [WobbleFix](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/WobbleCorrection.h). Retain its intentional 5 mm Z-period correction of lateral displacement; zero amplitudes disable it. See [owner policy](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#3-engineering-and-resource-policy). Hardware phase/amplitude benefit and surface quality are open.
 
 ## What `g_min` and `g_max` really mean
 
-`PrintLine::prepareQueueMove()` reports the planned move to `Printer::layers`. Positive extrusion confirms a candidate created by a Z move. With no tracked layer, an XY extrusion move can also establish the first layer at the same nominal Z. The first layer defines the fade start, and the equations call the two boundaries `g_min` and `g_max`. [Layer state](../../Repetier/PrintLayers.h)
+`PrintLine::prepareQueueMove()` reports the planned move to `Printer::layers`. Positive extrusion confirms a candidate created by a Z move. With no tracked layer, an XY extrusion move can also establish the first layer at the same nominal Z. The first confirmed model layer below 1 mm defines the learned fade start (also renewed on a descent in that region); it is not the current layer at all subsequent heights. The equations call the two boundaries `g_min` and `g_max`. [Layer state](../../Repetier/PrintLayers.h)
 
 ```text
-g_min = layers.currentLayerSteps()
+g_min = layers.fadeStartSteps()
 g_max = g_min + (g_offsetZCompensationSteps - g_ZCompensationMax) * 20
 ```
 
-- **`g_min` = actual first model layer's nominal planned Z** (not the distance from the *physically uneven* bed at every XY point). Full bed-shape following extends through that nominal layer.
+- **`g_min` = provisional calibrated 1 mm, then the recognized near-bed first model layer's nominal planned Z** (not the distance from the *physically uneven* bed at every XY point). Full bed-shape following extends through that nominal layer.
 - **`g_max` = the nominal Z at which XY-dependent bed-shape variation has completely faded**. It depends on matrix relief, not a fixed number of model layers.
-- These are **boundaries in the *input* nominal Z frame**, not Z corrections themselves or already-compensated physical positions. Their values are stored in motor **steps**, not mm or raw G-code strings.
-- The default 0.33 mm/10 mm are fallbacks; the first model layer dynamically replaces the lower limit and the formula sets the upper.
+- These are **boundaries in the *input* nominal Z frame**, not Z corrections themselves or already-compensated physical positions. They are expressed in motor **steps**, not mm or raw G-code strings. Only the fade start is stored; the end is derived.
+- Before layer learning, the provisional start is `int32_t(Z_steps_per_mm)` and the confirmed layer is zero. The same fixed factor 20 sets the span before and after learning. See [the authoritative fade rule and proof status](z-compensation-and-ecmp.md#why-g_min-and-g_max-are-dynamic).
 - The `M3912` phase flag suspends learning while generated prime moves are queued. The model can establish a first layer at the same height as the prime.
 
 ### Why the model can become physically higher in bed valleys
@@ -75,9 +75,9 @@ As `C(x,y,z)` changes during fade-out, the true vertical separation between succ
 
 ## E: logical coordinate is not physical filament pushed
 
-For absolute-E G-code, the slicer's **logical E timeline** gives a requested change in filament length. `ExtrusionPlanner` compares the requested position with its last queued logical E, applies the flow multipliers and computes base E steps with fractional carry in `[-0.5, 0.5)`. The motion planner initializes each segment's pulse accumulator, including reused queue slots. Motion direction and distance use the resulting integer step count. ECMP and advance can add their own pulses during execution. [Extrusion quantization](../../Repetier/ExtrusionPlanner.h)
+For absolute-E G-code, the slicer's **logical E timeline** gives a requested change in filament length. `ExtrusionPlanner` compares the requested position with its last queued logical E, applies the flow multipliers and computes base E steps with fractional carry in `[-0.5, 0.5)`. The motion planner initializes each segment's pulse accumulator, including reused queue slots. Motion direction and distance use the resulting integer step count. ECMP can add signed extra demand in Timer1 and Advance changes the pressure lead. Neither changes the slicer's logical E timeline. Both Advance modes emit physical E through the same ExtrusionOutput / Timer0 COMPA writer; see [physical E ownership](../motion-timing.md#step-and-direction-ownership). [Extrusion quantization](../../Repetier/ExtrusionPlanner.h)
 
-`G92 E` sets both the destination and queued logical E coordinates and clears their millimetre remainders. The fractional motor-step carry survives, so setting a fractional E origin followed by a move to the same E value produces zero new base pulses. A push followed by an equal undo at an exact half-step also returns to the same count with constant flow. [G92 dispatch](../../Repetier/Commands.cpp#L394)
+`G92 E` sets both the destination and queued logical E coordinates and clears their millimetre remainders. The fractional motor-step carry survives, so setting a fractional E origin followed by a move to the same E value produces zero new base pulses. A push followed by an equal undo at an exact half-step also returns to the same count with constant flow. [G92 dispatch](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeCommands.cpp#L36) · [logical position](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeMotion.cpp#L90-L110)
 
 ### Arithmetic test: restore the logical timeline
 
@@ -89,43 +89,48 @@ Suppose the slicer is at absolute `E10`, then calls `M3912`, whose internal prim
 | Patched M3912: restore entry logical E10 | +1 E unit | **Correct** |
 | Conventional start script: entry E0, next slicer command E1 | +1 E unit | Both reset-to-E0 and restore-entry-E0 produce the correct result |
 
-At entry, M3912 drains the queue, saves the incoming logical E and its millimetre remainder, and primes on its own E0 timeline. After the line it restores logical E with its remainder, E mode and fractional step accounting. Print cancellation retains the stop handler's E0. [Save and restore](../../Repetier/StartLine.cpp)
+At entry, M3912 waits for queue and Z compensation (not necessarily full physical E drain with Advance), saves the incoming logical E and its millimetre remainder, and primes on its own E0 timeline. After a settled queue/Z wait it restores logical E with its remainder and fractional step accounting; E mode is restored on exit. On an unsettled/cancelled wait the snapshot is not restored over the stop handler's E0. See the [transaction ledger](m3912-state-boundary.md#cacherestore-ledger). [Save and restore](../../Repetier/StartLine.cpp)
 
 In relative E mode, firmware-generated absolute E coordinates remain internal to `queueFloatCoordinates()`; restoring logical E is still harmless and preserves later G-code interpretation. Retracts cause occasional decreases in the logical E timeline, but do not invalidate this model.
 
 ## DMS speed is orthogonal to user speed override
 
-- `Printer::feedrateMultiply` (typically M220 or menu speed%) changes the user's normal requested feedrate. The stored `Printer::feedrate` incorporates that multiplier.
-- `digitCompensation.feedrateFactor()` represents the DMS-based speed factor (1.0 means neutral). The controller publishes `intervalScale()` for application at **execution time** to XY-primary queued moves. A nonzero scale multiplies the interval in units of 1/1024.
-- The planner multiplies the user flow percentage in `Printer::menuExtrusionFactor` by `digitCompensation.extrusionFactor()` when generating physical E steps.
-- `M3912` uses explicit mm/s for its internal queue moves; it does not change or save the general user speed override. Consequently, don't assume that the start-line's configured XY feedrate always applies M220 in exactly the same way as a slicer G1 F move. Pressure-derived step slowdown remains an additional mechanism.
-- `resetFlow()` returns both DMS factors to 1.0 and atomically publishes a neutral timer scale of 0 after priming.
+This is the authoritative factor-ordering reference. DMS force is not a direct melt-pressure measurement. The foreground DigitCompensation filter uses a first-order recurrence (1/4 new sample, 3/4 previous state), with carried remainder, and publishes two reduction-only factors when bed compensation is active and executing nominal Z is above the first-layer fade-start boundary, or the M3912 phase is active.
+
+| Factor | Range / placement |
+| --- | --- |
+| M220 speed override | 25..500%; incorporated in ordinary-host modal feed before nominal rate admission, not applied again at execution. |
+| M221 user flow | 33..300%; multiplies E geometry before quantization and primary-axis selection. |
+| DigitFlow E amount | 30..100%; M3911 E setting is -70..0 percent change. Applied to newly planned E with M221. |
+| DigitFlow path speed | 5..100%; M3911 F setting is at most -95..0 percent change and coupled to E amount. XY-primary queued executor consumes reciprocal Q10 interval scale S=1024..20480, zero sentinel neutral; target integer rate floor(f_nominal*1024/S). Speed factor slews by at most 0.01 per accepted update. |
+
+For a configured minimum amount A=100+E (integer percent), minimum speed percentage is ceil(500/A). Example A=30 requires speed >=17%, not 5%; DMS-only nominal steady E-throughput >=5%. This is a configuration bound, not a lower bound during ramps, pressure inhibit, stops, quantization or starvation, and not a rule to accelerate a safety-limited move. The factors never increase motion or E beyond the user's unregulated request. ECMP and Advance remain separate geometric and lead-demand mechanisms. M3912's explicit internal feed is not necessarily scaled by M220 like host G1; see [priming options](automatic-start-line.md#how-pressure-changes-flow-vs-speed).
+
+[DigitCompensation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/DigitCompensation.h) · [M3911 handler](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeMotion.cpp#L379-L417) · [M221 ingress](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Commands.cpp#L260-L266) · [E geometry](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L149-L184) · [queued reduction](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L638-L669) · [numeric contract](../motion-timing.md#operating-domain).
 
 ## Two fractional E-step accumulators also cross the priming boundary
 
 - `Printer::extrusionPlanner.stepRemainder()` is the **sub-step remainder** from mapping logical E movement (with menu flow and dynamic DMS flow multipliers) into integer motor steps during queue planning.
-- `Printer::extrusionCompensation.remainder()` is the **sub-step remainder** from adding geometric ECMP extrusion during step execution.
+- `Printer::extrusionCompensation.remainderUnits()` is the **sub-step remainder** from adding geometric ECMP extrusion during step execution.
 
-Both previously spilled into M3912. The patched code **saves and restores both fractional E-step remainders** after the queue drains, with interrupt protection for the ECMP remainder. Hardware validation remains necessary.
+Both remainders are saved and restored on settled M3912 completion; authoritative [transaction ledger](m3912-state-boundary.md#cacherestore-ledger). Hardware validation remains necessary.
 
-## ECMP and partial bed fade also run during the current priming line
+## Full bed following during the normal priming line
 
-At the freshly homed default `g_min=0.33 mm`, M3912 primes at nominal Z=0.35 mm, about **20 µm into the fade region**. Bed compensation can apply that small fade and compute geometric E compensation during priming.
+M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid matrix is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake and optional Digit-Z remain active. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
 
-With the dynamic fade span determined from `(O-minB)*20`, the shape loss at the priming height is generally small. ECMP may still follow the corresponding fade slope. A physical test can quantify its effect on deposited material during priming.
-
-[ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step accumulation](../../Repetier/motion.cpp) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
+[ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
 
 ## Elastic Digit-Z correction during priming
 
-Digit-Z is built into all three models and enabled by default in `Printer::digitCompensation`. During M3912, bed compensation can still include a bounded correction for elastic hotend deflection. It follows filtered force as the load rises and falls. M3912 suspends the accumulation of SenseOffset during that phase. [Digit-Z formula and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z)
+Digit-Z is built into all four candidate variants and enabled by default in `Printer::digitCompensation`. During M3912, bed compensation can still include a bounded correction for elastic hotend deflection. It follows filtered force as the load rises and falls. M3912 suspends the accumulation of SenseOffset during that phase. [Digit-Z formula and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z)
 
 ## Sources
 
-- [G-code transform and origin handling](../../Repetier/Printer.cpp#L458-L510), [origin storage](../../Repetier/Printer.cpp#L639-L665)
-- [Nominal step coordinate](../../Repetier/Printer.h#L1071-L1073), [layer recognition / g_min g_max](../../Repetier/motion.cpp#L173-L220)
+- [G-code transform and origin handling](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Printer.cpp)
+- [Nominal position](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/ZMotion.h) · [layer recognition](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L190-L210)
 - [Fade and ECMP](../../Repetier/BedCompensation.h) · [Matrix interpolation and extrema](../../Repetier/BedMatrix.cpp)
-- [Actual E-step multiplier](../../Repetier/motion.cpp#L122-L135), [ECMP stepping](../../Repetier/motion.cpp#L1468-L1494)
+- [Actual E-step multiplier](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L149-L168) · [ECMP admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903)
 - [Logical E reset](../../Repetier/Printer.h), [M3912 entry and exit](../../Repetier/StartLine.cpp)
-- [User speed/flow overrides](../../Repetier/Commands.cpp#L210-L227), [runtime XY timing](../../Repetier/motion.cpp#L1230)
+- [User speed/flow overrides](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Commands.cpp) · [runtime XY timing](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L638-L669)
 - [Digit-Z and Digit Flow state](../../Repetier/DigitCompensation.h), [additive Z correction](../../Repetier/BedMatrix.cpp)

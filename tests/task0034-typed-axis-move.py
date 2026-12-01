@@ -10,10 +10,12 @@ body=source[source.index("inline bool isExtrusionAllowed("):source.index("/** Mo
 harness=r'''
 #include <cassert>
 #include <cmath>
+using std::isfinite;
 #include <cstdio>
 #include <initializer_list>
 #include <cstdint>
 #include "MoveTarget.h"
+#include "MotionNumericDomain.h"
 #include "GCodeModes.h"
 #define EXTRUDE_MAXLENGTH 100
 #define PSTR(x) x
@@ -36,9 +38,16 @@ namespace Printer {
     void setFeedrate(float);bool queueGCodeCoordinates(GCode*);
     bool oldQueueGCodeCoordinates(GCode*);bool queueInternalAxisMove(uint8_t,float,float=0);
 }
-namespace Com {void printFLN(const char*){++diagnostics;}}
+namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
+enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 namespace PrintLine {
+    bool waitForXFreeLines(uint8_t){return true;}
+    QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz,uint8_t,bool){
+        assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;
+        Printer::moveTarget=draft;
+        return publishes?QueueMoveResult::Published:QueueMoveResult::NoMotion;
+    }
     bool prepareQueueMove(bool a,bool b,float f,bool xyz){
         assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;return publishes;
     }

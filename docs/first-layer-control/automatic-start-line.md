@@ -1,6 +1,6 @@
 # M3912: pressure-responsive automatic priming/start line
 
-See the [M3912 state ledger and verification results](m3912-state-boundary.md).
+See the [M3912 state ledger and verification results](m3912-state-boundary.md). Candidate source `0de751f`, 2026-12-01; [tested merge and open timing qualification](../motion-timing.md#performance-measurements-and-acceptance).
 
 **Coordinate reference and verified limitations:** [G-code Z, physical Z compensation and E logical timeline](coordinate-frames-and-extrusion.md). Normal speed override and DMS speed control are separate.
 
@@ -14,27 +14,27 @@ Generated priming runs at nominal Z=0.35 mm with scanned-bed compensation. The r
 
 ## G-code and generated moves
 
-Example `M3912 I2 E20 F18`. Implementation checks that all axes are homed and bed Z compensation is enabled.
+Example `M3912 I2 E20 F18`. Implementation requires idle/printing job, no active scan, commissioned/calibrated heaters, homed axes and enabled bed Z compensation, and rechecks job/scan after the queue/Z wait.
 
 | Option | Meaning | Default / bounds |
 | --- | --- | --- |
 | `I` | Count of back-and-forth lines | 2; clamps 1..5 |
 | `E` | Scaled priming extrusion quantity (not raw absolute E) | 20; clamps 10..30 |
 | `F` | Nominal priming line feedrate | 15 mm/s; clamps 5..50 |
-| `S`, `P` | DMS lower and upper response thresholds | 1500 / 4500 digits; overrides require both |
-| `Y` | Starting Y location | Default 23 mm, bounded by printer geometry |
+| `S`, `P` | DMS lower and upper response thresholds | 1500 / 4500 digits; overrides require both, sorted absolute values, lower >=500 and upper >=lower |
+| `Y` | Starting Y location | Default 23 mm + tool ID; supplied Y bounded to 0..half Y travel |
 
-Before priming, the command waits for the move queue; saves current flow/feed compensation settings and E-coordinate mode; temporarily sets Digit Flow strengths to **-75% extrusion** and **-90% speed**, using the above DMS thresholds.
+Before priming, the command waits for queue and Z compensation; saves current flow profile and E state; temporarily sets Digit Flow strengths to **−70% extrusion** and **−83% speed**, using the above DMS thresholds. The admitted steady DMS-only minimum throughput is 0.30×0.17=5.1% of unregulated nominal extrusion rate, not a physical minimum during braking or inhibit. [Factor ordering and coupling](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override).
 
-It then generates alternating lines and advances E. Each line is broken up with a `0.0025` fractional increment (approximately **400 queue segments per line**, not '100' as the old code comment states). This allows new segments to incorporate updated pressure-dependent extrusion multipliers. Feedrate adjustment is applied at runtime in the stepper timing path, not only to newly enqueued segments. The play key and command-block path can interrupt the priming sequence.
+It then generates alternating lines and advances E. Each line is broken up with a `0.0025` fractional increment (approximately **400 queue segments per line**, not '100' as the old code comment states). This allows new segments to incorporate updated pressure-dependent extrusion multipliers. Speed target reduction is applied at runtime to queued XY-primary energy/period planning in the step executor, not only to newly enqueued segments. The play key and command-block path can interrupt the priming sequence.
 
-After waiting for the queued prime moves, `M3912` restores the previous Digit Flow profile and calls `resetFlow()` to neutralize both live factors and the timer interval scale. It restores the **incoming logical E reference** and both sub-step E remainders on completion or skip. It restores the E mode and resets layer tracking so the real model layer can be detected. A skip finishes the queued prime moves before cleaning up the phase.
+The authoritative [state ledger](m3912-state-boundary.md#cacherestore-ledger) distinguishes a settled queue/Z wait (normal or play-key skip, restores logical E and remainders) from cancellation (no snapshot restore over the terminal state). It also records always-restored settings, neutral factors and layer markers.
 
 ## How pressure changes flow vs speed
 
-**Material.** `DigitCompensation` updates its extrusion factor from the filtered DMS force and the profile limits. `PrintLine::prepareQueueMove()` multiplies newly planned E increments by that factor. With −75% intensity, maximal response aims at **25% of nominal extrusion**.
+**Material.** `DigitCompensation` updates its extrusion factor from the filtered DMS force and the profile limits. `PrintLine::prepareQueueMove()` multiplies newly planned E increments by that factor. With the current −70% intensity, maximal response aims at **30% of nominal extrusion**.
 
-**Speed.** `DigitCompensation` moves its feedrate factor toward the pressure-dependent target by 0.01 per update. It publishes the reciprocal as a fixed-point scale for **queued XY-primary** timer intervals. With −90% intensity, maximal response aims at **10% of nominal speed**. [Filter and factors](../../Repetier/DigitCompensation.h)
+**Speed.** `DigitCompensation` moves its feedrate factor toward the pressure-dependent target by 0.01 per update. It publishes the reciprocal as a fixed-point scale for **queued XY-primary** rate targets. With the current −83% intensity, maximal response aims at **17% of nominal speed**; the energy ramp and actual service still govern achieved speed. [Filter and factors](../../Repetier/DigitCompensation.h)
 
 The adaptations depend on DMS processing and queue timing; they are not guarantees of a precise physical flow or pressure.
 
@@ -55,7 +55,9 @@ The layer detector sees manual priming as regular extrusion. A manual line above
 ## Source
 - [M3912 generation, overrides, save/restore](../../Repetier/StartLine.cpp)
 - [DMS → E/feed factors](../../Repetier/PressureFeatures.cpp)
-- [E factor at planner time](../../Repetier/motion.cpp#L118-L138)
-- [Feed factor at ISR timer interval](../../Repetier/motion.cpp#L1625-L1671)
-- [Phase flag and first-layer detection](../../Repetier/motion.cpp#L170-L203)
+- [E factor at planner time](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L149-L168)
+- [Feed target at ISR energy arm](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L638-L669)
+- [Phase flag and first-layer detection](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L190-L210)
 - [Original changelog explanation](../../changelog.txt#L1005-L1013)
+
+The former −75%/−90% profile (25%/10% targets) and its measurement interpretation are [historical](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/first-layer-control/automatic-start-line.md#how-pressure-changes-flow-vs-speed); do not use them as current defaults. M3913/M3914 are unrelated retired automatic filament programs; see [first-layer entry](README.md#usb-print-start).

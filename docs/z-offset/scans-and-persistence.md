@@ -6,7 +6,7 @@
 
 | Caller | Use of the measured point |
 | --- | --- |
-| Heat-bed scan, `M3010` | Fill a mesh cell. The hot-nozzle calibration uses the same probe to measure the change in nozzle length. |
+| Heat-bed scan, HBS panel actions (standard/PLA/ABS; `M3010` retired) | Fill a mesh cell. The hot-nozzle calibration uses the same probe to measure the change in nozzle length. |
 | Z-offset scan, `M3900` | Adjust an existing matrix using the measured Z and the interpolated Z at the chosen XY. Automatic leveling repeats the same probe at seven points. |
 
 The current contact deltas are 10 digits by default for the mesh and 33 for Z-offset, relative to the measured idle value. The probe uses the same configured fine increment for both. A lost DMS read or a sample at or beyond ±10,000 corrected digits aborts the scan, permits retreat and prevents automatic homing in the abort path. The 10,000-digit backstop uses the conservative end of the maintainer's 10,000–11,000 digit estimate for protecting the strain strips. Bed contact uses the much smaller deltas above. Establish the bed's permissible contact force for each mounted surface.
@@ -23,17 +23,17 @@ The AVR TWI peripheral clocks the I²C bytes at 100 kHz. The foreground handles 
 
 Each new conversion adds its raw digits, sequence number, earliest possible conversion start and read time to an eight-entry ring. A new entry overwrites the oldest when full, and `history(0, sample)` copies the newest without removing it. The bytes of a new entry are written outside the brief publication lock. Foreground modules or an interrupt can copy a published snapshot. The current motion timers use the existing prepared compensation values.
 
-The consumer applies the current Digit Homing offset to the raw sample. Printing controls reuse the latest valid sample between conversions to preserve their service cadence. Reading the cache leaves the print controls untouched. The periodic pressure checks, accepted pressure measurements and filament programs explicitly hand their readings to Digit Compensation. The panel and serial `F:` field display the last known value. On bus or converter failure the live result becomes unavailable and the service retries. The last valid value stays in the history. A live result also expires when its age from conversion start exceeds the configured interval plus 200 ms.
+The consumer applies the current Digit Homing offset to the raw sample. Printing controls reuse the latest valid sample between conversions to preserve their service cadence. Reading the cache leaves the print controls untouched. The periodic pressure checks and accepted pressure measurements hand readings to Digit Compensation; automatic filament programs M3913/M3914 and their exclusive state have been removed. The panel and serial `F:` field display the last known value. On bus or converter failure the live result becomes unavailable and the service retries. The last valid value stays in the history. A live result also expires when its age from conversion start exceeds the configured interval plus 200 ms.
 
-Idle references, stability checks and Digit Homing average three fresh conversions by default. `M3053` sets the count, `M3054` sets minimum start spacing and `M3055` sets the allowable spread. The old default of fifteen reads 15 ms apart could reread the same conversion several times. One fresh conversion per settled probe increment keeps the measurement count separate from the stability windows. The new per-step decision and the effect of force noise on contact and release need repeatability measurements on the printer. [Pressure windows](../../Repetier/PressureMeasurement.h)
+Idle references, stability checks and Digit Homing average three fresh conversions by default. The former M3053/M3054/M3055 adjustment commands are retired; see current [dispatch](../../Repetier/GCodeCommands.cpp). The old default of fifteen reads 15 ms apart could reread the same conversion several times. One fresh conversion per settled probe increment keeps the measurement count separate from the stability windows. The new per-step decision and the effect of force noise on contact and release need repeatability measurements on the printer. [Pressure windows](../../Repetier/PressureMeasurement.h)
 
 ## Guarded moves on the common motion path
 
-Use a bounded machine-space Z move with a cancellation condition and a result containing the executed position and stop reason. The planner prepares its move and speed cap. The step executor checks hard endstops and a published stop condition before emitting another forward step. The DMS service owns I²C transactions, sample validity and measurement timing in the foreground. A stale sample, sensor error or travel limit ends the approach. Probe moves preserve the job's logical coordinates and leave the retry and retreat decisions to the scan.
+Current implementation: `ScanProbe` calls `PrintLine::runScanMove()` for a bounded machine-space increment, using the common Timer1 `StepExecutor`; no separate pulse generator. The guarded executor checks endstops, direction, cancellation and limits, and returns executed displacement/status. Foreground scan state owns retries, retreat and the fresh settled DMS sample; the probe does not run the DMS bus in an ISR. Its raw corrected-digit backstop is not a smoothed pressure-brake target. G28 uses bounded queue homing moves; M3028 uses `checkHome()` / guarded motion, not independent foreground STEP (a stale comment remains in GCodeMotion.cpp). See [common executor ownership](../motion-timing.md), [scan call](../../Repetier/ScanProbe.cpp#L275-L304), [guarded admission](../../Repetier/motion.cpp#L213-L365), [homing](../../Repetier/Homing.cpp).
 
-The DMS service now supplies the shared measurement. A scan wants a low contact threshold, a short verified reaction and a controlled retreat. The start line wants a continuously adjusted speed and extrusion factor. A common motion interface can serve both policies. The scan's hard stop uses the raw sample with the Digit Homing correction so a smoothing filter does not consume its time budget.
+**Open design/qualification, not the current stepped probe:**
 
-For a continuous probe, bound the maximum travel after the trigger by
+For a future continuous probe, bound the maximum travel after the trigger by
 
 ```text
 v_z × T_detection,max + d_stop(v_z) + d_quantization + d_uncertainty ≤ d_budget
@@ -63,7 +63,7 @@ For repeatability, record bed and nozzle temperature, heating duration, material
 
 The firmware:
 1. Disables bed Z compensation for calibration and loads the active matrix from external EEPROM if the current matrix is not valid **or the learning rate is 1.0** (default).
-2. Picks an existing matrix scan point (configurable) with a **random X/Y displacement up to ~3 mm**. Thus repeated scans need not contact the **exact** same micro-location.
+2. Uses the selected matrix point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
 3. Acquires a stable DMS idle reference and uses the shared point probe. Force must return to the idle band during release.
 4. Estimates an offset `dZ=measuredZ - interpolatedMatrixZAtXY`. In ordinary mode, applies `learningRate*dZ` uniformly to matrix elements. Distance-weighted learning and repeated auto-level scans are optional distinct modes.
 5. Recalculates matrix extrema, marks `g_ZMatrixChangedInRam=1`, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the matrix to external EEPROM**.
@@ -76,12 +76,12 @@ The measurement requires a bounded spread within each sample window. Slow baseli
 
 | Item | Nonvolatile storage | How it is written |
 | --- | --- | --- |
-| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** `EPR_RF_Z_OFFSET` | Changed by M3006 / UI, immediately written with checksum; `M3902 Z0` also writes zero here |
+| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | Changed by M3006 / UI, immediately requests a checksummed zone write; `M3902 Z0` also writes zero here |
 | Bed matrix (multiple slots and chosen active slot) | **External I²C EEPROM** | HBS saves on completion; `M3902 S<n>` or UI 'Save Matrix' for RAM modifications; matrix selection in M3009 / menu |
 
 Stored dimensions are inclusive last indices. Loading checks both indices, the microstep count and the format markers before activating the payload. A failed I²C byte read leaves the matrix unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
 
-A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
+External matrix availability is board/hardware dependent; do not infer a physically fitted 0x51 EEPROM from a successful build (in particular RF1000). A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
 
 ### Critical transfer operation: M3902 Z0
 
@@ -98,7 +98,7 @@ For a consistent restart, save the corrected matrix to the intended **active boo
 - Save after modifying RAM matrix and verify the active slot. Reboot/reload verification can reveal RAM-vs-EEPROM divergence, but never do so while the nozzle is very near the bed.
 - Avoid transferring the manual offset into the matrix while printing or when uncertain about which store will be committed.
 
-[Matrix operations and G-code handlers](../../Repetier/BedMatrix.cpp) · [EEPROM transfers](../../Repetier/ExternalEeprom.cpp).
+[Matrix operations](../../Repetier/BedMatrix.cpp) · [G-code handlers](../../Repetier/BedMatrixCommands.h) · [EEPROM transfers](../../Repetier/ExternalEeprom.cpp).
 
 ## Reliability issues to investigate later
 

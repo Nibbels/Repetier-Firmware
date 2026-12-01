@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 #include "QueueTask.h"
+#include "PreparedDirectProfile.h"
 
 /** Marks the first step of a new move */
 #define FLAG_WARMUP 1
@@ -51,6 +52,11 @@ enum DirectMovePhase : char {
     DIRECT_PREPARED_STOPPABLE,
     DIRECT_RUNNING,
     DIRECT_RUNNING_STOPPABLE,
+    // Same physical owner/path, but the foreground/PWM has requested
+    // a finite running tail. No 32-bit counter write by the requester.
+    DIRECT_RUNNING_STOPPING,
+    DIRECT_RUNNING_STOPPABLE_STOPPING,
+    DIRECT_PREPARED_CANCELLED,
 };
 
 enum class GuardedStop : uint8_t { Normal = 0, Closed = 32, Open = 64, Distance = 96 };
@@ -60,9 +66,12 @@ struct GuardedMoveResult {
     int32_t positionSteps;
 };
 
+enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
+
 #define FOR_DIRECT 0
 #define FOR_QUEUE 1
 
+class MoveTarget;
 class MoveQueue;
 class PrintLine {
     friend class MoveQueue;
@@ -88,14 +97,18 @@ private:
     } // markStepProfileReady
 
     void fitRampToRemainingSteps();
-    void limitToStopTail(bool refitRamp);
+    static bool directStopping(char phase) {
+        return phase==DIRECT_RUNNING_STOPPING || phase==DIRECT_RUNNING_STOPPABLE_STOPPING;
+    }
+    static bool directRunningStoppable(char phase) {
+        return phase==DIRECT_RUNNING_STOPPABLE || phase==DIRECT_RUNNING_STOPPABLE_STOPPING;
+    }
 
     static bool directMovePreparing(char phase) {
         return phase >= DIRECT_PREPARING && phase <= DIRECT_PREPARING_STOPPED;
     }
 
     flag8_t primaryAxis;
-    int32_t timeInTicks;
     flag8_t dir;                 ///< Direction of movement. 1 = X+, 2 = Y+, 4= Z+, values can be combined.
     int32_t delta[4];            ///< Steps we want to move.
     float fullSpeed; ///< Segment feed in mm/s, also published to the status display.
@@ -106,8 +119,7 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        float invFullSpeed;
-        float accelerationDistance2;
+        float invFullSpeed; ///< Frozen binary32 reciprocal for quantized profile rates.
         float maxJunctionSpeed;
         float startSpeed;
         float endSpeed;
@@ -124,14 +136,25 @@ private:
         speed_t vMax;
         speed_t vStart;
         speed_t vEnd;
-        uint32_t advanceL;
+        // Q16 gain <= 16384, consumed as uint16_t by Timer1.
+        uint16_t advanceL;
     };
+#ifdef __AVR__
+    static_assert(sizeof(StepProfile)==20, "Compact active step profile");
+#endif
 
-    LookaheadData lookahead;
+    // Only ordinary direct moves replace planner scratch with immutable
+    // execution limits, after all planner reads and before publication.
+    // Queued and guarded moves retain the existing lookahead/profile ABI.
+    static_assert(sizeof(PreparedDirectProfile::Limits)<=sizeof(LookaheadData), "Direct profile must not enlarge queue slots");
+    union {
+        LookaheadData lookahead;
+        PreparedDirectProfile::Limits directProfile;
+    };
     StepProfile stepProfile;
 
     void setAxisSteps(uint8_t axis, int32_t steps);
-    void setSegmentGeometry(const float axisDistanceMM[]);
+    void setSegmentGeometry(const float axisDistanceMM[], bool conservativeUpper = false);
 
     int32_t stepsRemaining; ///< Remaining steps, until move is finished
     // Queue commands and the dedicated direct slot share the original one-byte storage.
@@ -143,14 +166,14 @@ public:
     static bool directMoveActive() { return direct.task != DIRECT_IDLE; }
     static bool mechanicalRetreatActive() {
         const char phase = direct.task;
-        return (phase == DIRECT_PREPARED || phase == DIRECT_RUNNING) &&
+        return (phase == DIRECT_PREPARED || phase == DIRECT_RUNNING || phase == DIRECT_RUNNING_STOPPING || phase == DIRECT_PREPARED_CANCELLED) &&
                (direct.flags & (FLAG_SCAN_PATH | FLAG_MECHANICAL_RETREAT)) ==
                    (FLAG_SCAN_PATH | FLAG_MECHANICAL_RETREAT) &&
                direct.isZPositiveMove() && !direct.isXOrYMove() && !direct.isEMove();
     }
     static bool hasStoppableDirectMove() {
         const char task = direct.task;
-        return task == DIRECT_PREPARING_STOPPABLE || task == DIRECT_PREPARED_STOPPABLE || task == DIRECT_RUNNING_STOPPABLE;
+        return task == DIRECT_PREPARING_STOPPABLE || task == DIRECT_PREPARED_STOPPABLE || directRunningStoppable(task);
     }
 
     inline void setStartSpeedFixed(bool newState) {
@@ -306,13 +329,6 @@ public:
 
 
 
-    INLINE long getWaitTicks() {
-        return timeInTicks;
-    } // getWaitTicks
-
-    INLINE void setWaitTicks(long wait) {
-        timeInTicks = wait;
-    } // setWaitTicks
 
     static const MoveQueue& queuedMoves();
     static uint8_t queuedMoveCount();
@@ -333,7 +349,11 @@ public:
 
     static bool waitForXFreeLines(uint8_t b = 1);
     static uint8_t insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines);
-    static bool prepareQueueMove(uint8_t abortAtEndstops, uint8_t pathOptimize, float feedrate, bool updateWobble = false);
+    // Caller waits before staging modal state; no foreground callbacks
+    // until the prepared transaction has either committed or rejected.
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+                                            uint8_t pathOptimize, float feedrate,
+                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0, bool ordinaryHost = false);
     // Reserve the slot while the caller publishes the offset targets under its timer lock.
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;

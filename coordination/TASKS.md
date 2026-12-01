@@ -1,7 +1,7 @@
 # RFx000 parallel refactoring tasks
 
 Baseline audit: 2026-11-24, `3a27bd83dfc4711fa2694d18b311b67426f91936` on `ai-firmware-review`; original comparison: `community_development` (read-only).
-This index and the per-task files are the durable coordination state, following the Gamemation Manager/Worker pattern with **worker self-merge**. The live sequence below is authoritative; the early wave/index entries are historical assignments, not current worker status. Derive detailed task completion from its task file and GitHub history. [Full pre-consolidation coordination history](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md). Superseded schedules in older task records are evidence, not instructions.
+This index and the per-task files are the durable coordination state, following the Gamemation Manager/Worker pattern with **worker self-merge**. [The task index below](#task-index) identifies current assignments and required follow-up. Earlier work and its exact original records are in the [task history](tasks/README.md#historical-task-records). [Full pre-consolidation coordination history](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md). Superseded schedules in older task records are evidence, not instructions.
 
 
 ## CURRENT owner clarification — performance headroom and Short-Queue-Pacing (2026-11-30)
@@ -18,15 +18,15 @@ Consider narrower microstep/factor/calibration domains or optional coherent Fine
 
 ## CURRENT owner direction — early combined 0032/0039 baseline before optimization (2026-11-30)
 
-**Live sequence (2026-12-01):** [Task0034](tasks/Task0034.md) P0 software merge [#102](https://github.com/Nibbels/Repetier-Firmware/pull/102) complete → combined Task0032/0039 on [#117](https://github.com/Nibbels/Repetier-Firmware/pull/117), sole production owner `task/Task0032-resend-preflight` → Task0038 toolchain comparison → optional deferred Task0040 if feasible → mandatory Task0036 → independent final audit. No device flash or hardware release. Refresh live PR and workflow metadata; a green diagnostic is not final qualification.
+**Live sequence (2026-12-01):** [Task0034](tasks/Task0034.md) P0 software merge [#102](https://github.com/Nibbels/Repetier-Firmware/pull/102) complete → combined Task0032/0039 on [#117](https://github.com/Nibbels/Repetier-Firmware/pull/117), sole production owner, initially `task/Task0032-resend-preflight` → green development merge of #117 → sole combined worker continues directly on `ai-firmware-review` until combined qualification is complete → Task0038 toolchain comparison → optional deferred Task0040 if feasible → mandatory Task0036 → independent final audit. No device flash or hardware release. Refresh live PR and workflow metadata; a green diagnostic is not final qualification.
 
-The combined native baseline is already integrated on #117 (first full green #1615). Continue all remaining motion, automatic smallest sustainable grouping, numerical domain, shared E owner and joint finite-window IRQ/foreground service qualification on that architecture, with both Arduino-compatible and native/CMake/provenance/pair gates. Retain the pinned AVR GCC7.3.0 until Task0038, native startup/GPIO/timebase, Timer0 wrap-to-ack <16384 clocks, heater progress, current motion and transport. Exact step counts and directional bounds remain mandatory; FastRoot98 is geometry-only, exact integer energy roots remain exact; decimal32 accepted, rejected float-parser disposition retained. No parallel runtime alternatives or unqualified merge.
+The combined native baseline is already integrated on #117 (first full green #1615). Continue all remaining motion, automatic smallest sustainable grouping, numerical domain, shared E owner and joint finite-window IRQ/foreground service qualification on that architecture, with both Arduino-compatible and native/CMake/provenance/pair gates. Retain the pinned AVR GCC7.3.0 until Task0038, native startup/GPIO/timebase, Timer0 wrap-to-ack <16384 clocks, heater progress, current motion and transport. Exact step counts and directional bounds remain mandatory; FastRoot98 is geometry-only, exact integer energy roots remain exact; decimal32 accepted, rejected float-parser disposition retained. No parallel runtime alternatives. The owner authorizes a green CI development checkpoint merge of #117 before the combined release proof is finished; it is not release-qualified and flashing is forbidden.
 
-[Task0039](tasks/Task0039.md) original [#121](https://github.com/Nibbels/Repetier-Firmware/pull/121) remains frozen historical candidate evidence (source e25a217643b93f3d417569eefef96b45b89608aa, [manifest at 8bf7fc80](https://github.com/Nibbels/Repetier-Firmware/blob/8bf7fc80625931597bb6799c714cd63f91f30ca1/coordination/tasks/Task0039-integration.md)). No separate production merge or active worker. Record its disposition after both combined tasks are qualified; no independent direct writes to the integration target by workers. Historical pre-native failures and integration permission: [archived direction](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md#current-owner-direction--early-combined-00320039-baseline-before-optimization-2026-11-30).
+[Task0039](tasks/Task0039.md) original [#121](https://github.com/Nibbels/Repetier-Firmware/pull/121) remains frozen historical candidate evidence (source e25a217643b93f3d417569eefef96b45b89608aa, [manifest at 8bf7fc80](https://github.com/Nibbels/Repetier-Firmware/blob/8bf7fc80625931597bb6799c714cd63f91f30ca1/coordination/tasks/Task0039-integration.md)). No separate production merge or active worker. Record its disposition after both combined tasks are qualified; no independent direct writes to the integration target by other workers. The combined sole worker is explicitly authorized to continue directly on the integration branch after the green development merge. Historical pre-native failures and integration permission: [archived direction](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md#current-owner-direction--early-combined-00320039-baseline-before-optimization-2026-11-30).
 
 ## CURRENT owner direction — restore useful operator guidance later (2026-11-30)
 
-[Task0040](tasks/Task0040.md) records the four text-reduction commits affecting M3900/M3901, M3909, M3902 and Z-screw guidance, including original output calls and information to recover in improved English. Status WAITING / DEFERRED; no new worker or production changes now. Review actual resource headroom after qualified Task0032, Task0039 and Task0038 merges; suggested serialized activation before Task0036 if feasible, otherwise defer and requalify final-image obligations after any later change. No new mandatory release gate, no change to combined Task0032/0039 → Task0038 → mandatory Task0036 ownership/order, and no broad language work during active Task0032. Restore useful information rather than mechanically reverting old code; preserve current safety, protocol and behavioral contracts. The historical source-level string delta (~3006 B) is not measured linked cost. Prefer removing proven redundant implementations over deleting useful operator guidance.
+[Task0040](tasks/Task0040.md) describes the operator guidance to recover in improved English for M3900/M3901, M3909, M3902 and Z-screw adjustment. It links the exact original output and four text-reduction commits. Status WAITING / DEFERRED; no new worker or production changes now. Review actual resource headroom after qualified Task0032, Task0039 and Task0038 merges; suggested serialized activation before Task0036 if feasible, otherwise defer and requalify final-image obligations after any later change. No new mandatory release gate, no change to combined Task0032/0039 → Task0038 → mandatory Task0036 ownership/order, and no broad language work during active Task0032. Restore useful information rather than mechanically reverting old code; preserve current safety, protocol and behavioral contracts. The historical source-level string delta (~3006 B) is not measured linked cost. Prefer removing proven redundant implementations over deleting useful operator guidance.
 
 ## Current engineering and retirement policy (2026-12-01)
 
@@ -34,19 +34,21 @@ Apply the [mandatory complexity and replacement policy](../AGENTS.md#3-engineeri
 
 Current owner direction for #117: the automatic filament programs M3913/M3914 and all exclusive menus/state/helpers are retired, no replacement or shim. [Dedicated commit d1d5e704](https://github.com/Nibbels/Repetier-Firmware/commit/d1d5e7045488fcb0615fc89ed765cb019acb81c4) and [measured removal evidence](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/coordination/tasks/Task0032-filament-retirement.md). Preserve manual E, preheat, normal print/pause/stop, M3912, M3079, DMS, Advance/ECMP and all motion/thermal protection. The raw savings are 3700–3948 B across the four boards, not a global stack saving. Reserve regained space for core performance/safety; preserve both 256 B recovery margins. [Task0032-specific Flash policy](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/coordination/tasks/Task0032-flash-policy.md). Avoid further text cuts while enough Flash exists; preserve useful guidance for Task0040.
 
+The owner also fixes the automatic ECMP fade multiplier at 20 and the unlearned start at calibrated 1 mm, with no runtime selector. See the [current source-backed fade rule](../docs/first-layer-control/z-compensation-and-ecmp.md) and the [Task0032 checkpoint](tasks/Task0032.md). Complete its numerical and shared E/CPU proof before selecting a rate or physical group; preserve M3912 and pressure semantics. This is part of the existing combined worker, not a separate task.
+
 ## CURRENT owner direction — common development baseline (2026-11-27)
 
 All integrated work targets `ai-firmware-review`; preserve `community_development` and historical RF1000-Dual-DGLASS-Mod unchanged. Fixed shipping UART 250000 baud 8N1, no configurable baud; 24 motion queue slots for all four boards. Older 115200/500000 and other queue sizes are research controls, not supported modes. Task0033 implementation transferred to Task0032; retired M908 must not return. Preserve complete research via pinned commits and task evidence; completed #101/#103/#105/#106/#108/#109 research is not production completion. Verify ancestry or documented equivalent disposition before retiring any temporary branch. No blind merge of failing or conflicting code. Use short-lived candidate refs only for real dependencies and consolidate selected results into the common baseline.
 
 Task0034 has merged; its old parallel worker assignments and targeted SRAM/LCD candidate windows are historical ([full previous coordination](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md)). Keep P0 safety invariants and immediate defect repair; Task0036 remains mandatory on final four linked images, reusing #118 A73 tooling. Task0034 retirements remain absent: PrintUsage ([Task0035](tasks/Task0035.md)), Visual Micro, Doxygen/finished research workflows, and M3029 ([Task0037](tasks/Task0037.md)). Do not reintroduce obsolete manifests or runtime paths. Preserve local panel behavior, 16x4/20x4 geometries, 5 µm transfer, WobbleFix, retrofit connectors, Arduino IDE/CLI, CMake, canonical CI and active #117 regression checks. Optional Task0035/0037 require later explicit owner activation on the final architecture; absence is valid. M3029 historical source/qualification references and detailed safety scope remain in Task0037 and the pinned [retirement instructions](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md#current-owner-direction--common-development-baseline-2026-11-27).
 
-Task0038 remains WAITING until qualified combined #117 merge: compare the pinned AVR GCC7 baseline with verified newer AVR-GCC candidates and optimization options on identical integrated source; retain the old toolchain if no better qualified candidate exists. Requalify all changed binary and timing contracts and preserve rollback. Task0036 follows optional serialized Task0040; no competing production branch, compiler upgrade or hardware activity now.
+Task0038 remains WAITING until combined Task0032/0039 qualification is complete (the #117 development merge alone does not release it): compare the pinned AVR GCC7 baseline with verified newer AVR-GCC candidates and optimization options on identical integrated source; retain the old toolchain if no better qualified candidate exists. Requalify all changed binary and timing contracts and preserve rollback. Task0036 follows optional serialized Task0040; no competing production branch, compiler upgrade or hardware activity now.
 
 ## Firmware PR checks
 
 **Mandatory: GitHub Actions is the primary build/test/measurement environment.** No local checkout, AVR toolchain, Arduino CLI, compiler or container network access is required. A missing local tool is never a build blocker. Use the existing pipeline first; use task-private supplementary CI only for otherwise unsupported tests. Query the actual PR head, inspect runs, job logs and artifacts; an empty search, queued/pending run or obsolete cancelled run is not evidence that CI is unavailable. Recheck the latest revision and continue independent work while CI runs. Only report an infrastructure blocker after verifying an actual CI/access problem, and report hardware acceptance separately.
 
-Open or update your PR against `ai-firmware-review`. GitHub Actions runs **RFx000 firmware / Host replays and four AVR builds** for changes outside documentation and coordination. Each PR has an independent job. Use the check on your latest PR revision for the standard host suite and AVR evidence. The checkout is GitHub's test merge commit; record the PR head, tested SHA from summary.json and run link in the task record. Download the firmware-evidence artifact for the four ELF/HEX files, maps, resource totals and logs (available for seven days). Keep important deltas in the task record. Compare against the appropriate target baseline and run any task-specific tests or timing checks. If the target advances, follow the synchronization rule below; a documentation-only update may reuse evidence for identical build and test inputs.
+Open or update your PR against `ai-firmware-review`. GitHub Actions runs **RFx000 firmware / Host replays and four AVR builds** for changes outside documentation and coordination. Each PR has an independent job. Use the check on your latest PR revision for the standard host suite and AVR evidence. For PRs the checkout is GitHub's test merge commit; for every push to `ai-firmware-review` the canonical, native/CMake and active supplemental workflows qualify the actual pushed commit, including documentation-only pushes. Record event, PR head when applicable, tested SHA from summary.json and run link in the task record. Both build workflows use `github.sha` with an explicit checkout assertion; the native pair gate requires the exact canonical artifact name and SHA256, existing manifest/image/provenance checks, and pair report SHA equal to the event SHA. PRs retain documentation path exclusions; native and active supplemental now match canonical PR coverage. Historical research jobs retain their existing guards. Do not start further functional changes while a newly pushed integration checkpoint is unqualified. Download the firmware-evidence artifact for the four ELF/HEX files, maps, resource totals and logs (available for seven days). Keep important deltas in the task record. Compare against the appropriate target baseline and run any task-specific tests or timing checks. If the target advances, follow the synchronization rule below; a documentation-only update may reuse evidence for identical build and test inputs.
 
 For optional local diagnosis, if available, run the affected replay or use `python3 tools/task0003-baseline.py --avr-only ../new-evidence-dir` from a clean checkout with the pinned tools. A green hosted run covers the same standard build; workers need no local AVR installation to use CI. On failure inspect the first failing step and logs, then fix the task and update the same PR.
 
@@ -65,101 +67,26 @@ Task0034 heater fail-off is the qualified integrated baseline, not a waiver of P
 
 ## Delivery and stopping point
 
-Modernize the whole maintained firmware. Use the Task0004 inventory plus all files added since to account for every production module at final review. Clear state ownership, understandable control flow and removal of proven duplication are concrete benefits. Record a reason when an existing implementation already meets the standard. File moves, line churn and source-size reduction alone do not demonstrate completion.
+Review every maintained production module using the [Task0004 source inventory](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/tasks/Task0004.md) and all source added since that baseline. Record the concrete benefit and the smallest change that delivers it, including a reason to keep an existing implementation where appropriate. Close agreed work after its applicable checks pass and record optional work separately.
 
-For each task, identify the concrete benefit and the smallest change that delivers it. Close the task once its agreed scope and applicable checks are satisfied. An audit can recommend keeping the implementation when further restructuring has no demonstrated benefit. Record optional improvements as follow-ups. Use integrated wave commits as reproducible software checkpoints. Continue the planned refactoring through Task0016 with host replays, four AVR builds and task-specific evidence. Record each hardware-only question once for the consolidated final printer session; intermediate device runs are not wave prerequisites. Schedule further refactoring according to its contribution to a usable firmware release. Record any deferred scope and review downstream dependencies before rescheduling it.
-
-## Waves
-
-| Wave | Parallel tasks | Shared-file policy |
-|---|---|---|
-| 1 | 0001, 0002, 0003, 0004 | Isolated driver/communication internals; tooling and audit only |
-| 2 | 0005, 0006, 0007, 0008 | Frozen external APIs; persistence vs matrix vs sensors vs parser |
-| 3 | 0009, 0010, 0011, 0012 | One UI owner; thermal/RGB/scan contracts frozen |
-| 4 | 0013 | Exclusive hardware/build changes |
-| 5 | 0014 | Exclusive global ownership/API migration |
-| 6 | 0015 | Exclusive common headers/configuration |
-| 6b | 0017 | Exclusive operator dry-run retirement and legacy host handling |
-| 7 | 0016 | Integration audit and baseline for 0019 |
-| 8 | 0019 | Exclusive constants cleanup |
-| 9 | 0020 | Comment cleanup prepared separately; integrate after 0019 and refresh final candidate |
-
-| 10 | 0021 | Existing PID/autotune worker PR #90; finish and verify first |
-| 11 | 0022 | Exclusive ATmega2560: CPU, SRAM, Stack und Timing-Baseline |
-| 12 | 0023 | Exclusive ATmega2560: Compiler- und Linker-Optimierung |
-| 13 | 0024 | Exclusive ATmega2560: SRAM und Motion-Queue-Komprimierung |
-| 14 | 0025 | Exclusive ATmega2560: AVR-Arithmetik und Festkomma |
-| 15 | 0026 | Exclusive ATmega2560: ISR- und GPIO-Optimierung |
-| 16 | 0027 | Exclusive ATmega2560: Hardwaretimer und Step Packing |
-| 17 | 0028 | Exclusive ATmega2560: Foreground-Scheduler und G-Code-Durchsatz |
-| 18 | 0029 | Exclusive ATmega2560: Verbleibende Arduino-Abhängigkeiten |
-| 19 | 0030 | Exclusive ATmega2560: Gesamtbenchmark und Regression |
-| P0 | 0034 | Merged; heater fail-off invariants retained |
-| 20 | 0032 | Exclusive print core: quality-first packing and real-time maintenance budget |
-| 20a | 0033 | Historical UART research; 250 kbaud implementation owned by 0032 |
-| 20b | 0039 | Combined with 0032 on #117; #121 frozen |
-| 20c | 0038 | Exclusive AVR toolchain comparison after combined #117 merge |
-| Deferred | 0040 | Optional operator guidance restoration after 0038 if feasible |
-| 21 | 0036 | Mandatory final global IRQ-mask minimization after combined 0032/0039, 0038 and any activated 0040 |
-
-## ATmega2560 native optimization
-
-Owner authorized sequential autonomous implementation on 2026-11-25. Task0021 is already reserved for PID/autotune (#90); native tasks are 0022–0030. Preserve the final-cleanup checkpoint and allow Task0021 and any already claimed production work to finish before the first production optimization. Read-only baseline preparation may start now. Exactly one native task active at a time; use separate task branches/PRs, self-merge only after latest-target gates, then update own task record and start the next. No forced performance change: measured no-change is a valid result. Preserve all board variants, X44, EEPROM/protocol, watchdog/thermal protection, Z/DMS/ECMP/Advance and operator workflow; maintain Arduino sketch entry. Physical checks deferred to consolidated owner-approved device session. Report actual measured wins and rejected experiments, not target percentages.
-
-## Staging work around the AVR toolchain
-
-Read-only preparation can start in a later wave once an owner takes the task. Work on a task-private report or host replay can merge independently after reproduction on the exact checkout and diff review. This applies only when the diff has no effect on firmware, its configuration, or supported build inputs. Keep the original task open if binary evidence or implementation is outstanding. Record the evidence SHA, remaining checks and PR links in the task file. A partial PR does not release a successor wave.
-
-Source audits (including Task0004) may close on a reproducible full source scan, manual checks and clearly marked unknowns. Leave per-variant reachability, linked usage and byte savings to Task0003 or the named downstream owner where evidence is missing. A fixture-only inventory is insufficient. Task0003 may land host-tested tooling first. Its baseline is complete only with real output for all four variants.
-
-Production edits still start in their assigned wave. A worker can implement and optionally run host tests locally; use the existing GitHub Actions PR pipeline for required host and AVR verification, including draft PRs. A shared build host is an optional additional execution environment, not a prerequisite. Supply the tested candidate SHA and compare against its target using identical core, compiler and flags. Attach or link four build logs, ELF/map/size results and the task-specific timing evidence where applicable. Record open physical checks separately. Workers verify the current target and self-merge as above. Host and AVR jobs can run on different machines against the same source. Existing wave ordering governs production integration.
+Use the [final integration audit](audits/Task0016-report.md), [cleanup baseline](audits/final-cleanup.md) and [consolidated device plan](audits/Task0016-device-plan.md) to carry forward the earlier software baselines and open physical questions. Hardware work still requires explicit owner approval.
 
 ## Task index
 
-| Task | Wave | Title | Assignment (early rows are historical initial status) |
+| Task | Sequence | Scope | Assignment |
 |---|---|---|---|
-| [Task0001](tasks/Task0001.md) | 1 | DRV8711 intern | READY |
-| [Task0002](tasks/Task0002.md) | 1 | Communication und Zahlenformatierung | READY |
-| [Task0003](tasks/Task0003.md) | 1 | Build- und Ressourcenbaseline | READY |
-| [Task0004](tasks/Task0004.md) | 1 | Vollständiger Altcode-Audit | READY |
-| [Task0005](tasks/Task0005.md) | 2 | EEPROM-Architektur | WAITING |
-| [Task0006](tasks/Task0006.md) | 2 | BedMatrix | WAITING |
-| [Task0007](tasks/Task0007.md) | 2 | Temperatursensoren | WAITING |
-| [Task0008](tasks/Task0008.md) | 2 | G-Code-Eingang | WAITING |
-| [Task0009](tasks/Task0009.md) | 3 | UI und Menüsystem | WAITING |
-| [Task0010](tasks/Task0010.md) | 3 | Temperaturregelung | WAITING |
-| [Task0011](tasks/Task0011.md) | 3 | RGB-Beleuchtung | WAITING |
-| [Task0012](tasks/Task0012.md) | 3 | ScanSettings | WAITING |
-| [Task0013](tasks/Task0013.md) | 4 | HAL, Arduino Core, fastio und Buildsystem | WAITING |
-| [Task0014](tasks/Task0014.md) | 5 | Modulübergreifende Zustandsverwaltung | WAITING |
-| [Task0015](tasks/Task0015.md) | 6 | Header, Konfiguration und Abhängigkeiten | WAITING |
-| [Task0017](tasks/Task0017.md) | 6b | Operator-Dry-Run entfernen und thermische Fehlersperre erhalten | WAITING |
-| [Task0016](tasks/Task0016.md) | 7 | Abschlussaudit und Integration | WAITING |
-| [Task0019](tasks/Task0019.md) | 8 | Constants.h: ownership, typed interfaces and final evidence | WAITING |
-| [Task0020](tasks/Task0020.md) | 9 | Kommentarstil und leere Trennlinien | READY for preparation |
-
-| [Task0021 (PR #90)](https://github.com/Nibbels/Repetier-Firmware/pull/90) | 10 | PID und Autotune (existing PR #90) | IN_PROGRESS on worker branch |
-| [Task0022](tasks/Task0022.md) | 11 | CPU, SRAM, Stack und Timing-Baseline | WAITING |
-| [Task0023](tasks/Task0023.md) | 12 | Compiler- und Linker-Optimierung | WAITING |
-| [Task0024](tasks/Task0024.md) | 13 | SRAM und Motion-Queue-Komprimierung | WAITING |
-| [Task0025](tasks/Task0025.md) | 14 | AVR-Arithmetik und Festkomma | WAITING |
-| [Task0026](tasks/Task0026.md) | 15 | ISR- und GPIO-Optimierung | WAITING |
-| [Task0027](tasks/Task0027.md) | 16 | Hardwaretimer und Step Packing | WAITING |
-| [Task0028](tasks/Task0028.md) | 17 | Foreground-Scheduler und G-Code-Durchsatz | WAITING |
-| [Task0029](tasks/Task0029.md) | 18 | Verbleibende Arduino-Abhängigkeiten | WAITING |
-| [Task0030](tasks/Task0030.md) | 19 | Gesamtbenchmark und Regression | WAITING |
 | [Task0034](tasks/Task0034.md) | P0 | Expiring heater authorization and bounded power-off | DONE / merged #102; final-image safety gates retained |
-| [Task0032](tasks/Task0032.md) | 20 | Quality-first automatic step packing and maintenance budget | IN_PROGRESS, #117 sole production owner |
-| [Task0033](tasks/Task0033.md) | 20a | Loss-aware serial input; fixed 250 kbaud | Research archived; implementation transferred to #117 |
-| [Task0039](tasks/Task0039.md) | 20b | Arduino-core independence with Arduino build compatibility | IN_PROGRESS combined #117; #121 frozen |
-| [Task0038](tasks/Task0038.md) | 20c | AVR toolchain comparison and qualified compiler selection | WAITING; after qualified 0039 merge, before 0036 |
+| [Task0032](tasks/Task0032.md) | 20 | Quality-first automatic step packing and maintenance budget | IN_PROGRESS, sole worker; #117 green development merge then direct integration work; FLASH FORBIDDEN |
+| [Task0033](tasks/README.md#historical-task-records) | 20a | Loss-aware serial input at fixed 250 kbaud | Research archived. Implementation transferred to #117. |
+| [Task0039](tasks/Task0039.md) | 20b | Arduino-core independence with Arduino build compatibility | IN_PROGRESS combined 0032; #117 development integration, #121 frozen |
+| [Task0038](tasks/Task0038.md) | 20c | AVR toolchain comparison and qualified compiler selection | WAITING; after full combined 0032/0039 qualification, before 0036 |
 | [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032, 0039 and 0038 |
 | [Task0040](tasks/Task0040.md) | Deferred | Restore useful operator guidance and English diagnostics | WAITING; explicit serialized activation after qualified 0038, preferably before 0036 if feasible |
 | [Task0035](tasks/Task0035.md) | Deferred | Optional clean-sheet usage accounting | DEFERRED; explicit owner activation |
 | [Task0037](tasks/Task0037.md) | Deferred | Optional clean-sheet remote panel / hardware-harness interface review | DEFERRED; explicit owner activation after 0036 |
 
+Keep progress in each task's own checkpoint. The [task and evidence map](tasks/README.md) links to the records.
+
 ## Audit coverage
 
-Prior audit points 1–2: byte/size history and already removed SdFat/FatStructs/SDCard/u8glib (Task0004/0016 verify, not reimplement). Point 3: normalized source overlap (0004). Point 4: driver, EEPROM, UI, Communication, HAL, thermal, matrix (0001/2/5/6/7/9/10/13/14). Point 5: library audit (0003/13). Point 6: obsolete build tooling (0003/13). Point 7: remaining modules, global state and includes (0008/11/12/14/15). Point 8: this wave schedule. Point 9 and additional audit steps: 0003/0004/0016. Existing hardware measurements and behavioral optimization roadmap are not silently marked complete.
-
-Baseline C++/header/INO: 37 files / 2,186,047 bytes original; 109 files / 1,109,597 bytes review. All original surviving source files changed at blob level. Selected normalized code-line overlap: DRV8711 100%, Communication 99%, TemperatureControl 92%, ui.cpp 81%, TemperatureSensors and UiFormatting 75%, UiSettings 67%, EEPROM 66%, HAL 65%, BedMatrix 62%, ScanSettings 51%, Printer 48%, RGB 34%, ZOffsetScan 25%, HeatBedScan 20%. Heuristic, not proof of identical behavior.
+Use the [source inventory](audits/Task0004-report.md), [integrated audit inventory](audits/Task0016-inventory.md) and [device plan](audits/Task0016-device-plan.md). The [previous coverage map and wave schedule](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/TASKS.md#audit-coverage) retain the original audit points, normalized overlap estimates and earlier task assignments.

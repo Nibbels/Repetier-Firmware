@@ -18,7 +18,7 @@
 // Tool selection, E calibration and heater target interfaces; regulation and sensor conversion are in TemperatureControl.cpp and TemperatureSensors.cpp.
 
 #include "Repetier.h"
-#include "pins_arduino.h"
+#include "PhysicalEClock.h"
 
 #include "Eeprom.h"
 #include "CaseFan.h"
@@ -40,6 +40,7 @@ for temperature reading.
 void Extruder::initExtruder() {
     uint8_t i;
     Extruder::current = &extruder[0];
+    Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
 
 
 
@@ -56,17 +57,16 @@ void Extruder::initExtruder() {
 
     for (i = 0; i < NUM_EXTRUDER; ++i) {
         Extruder* act = &extruder[i];
-        if (act->enablePin > -1) {
-            HAL::pinMode(act->enablePin, OUTPUT);
-            if (!act->enableOn)
-                HAL::digitalWrite(act->enablePin, HIGH);
-        }
+        ExtruderEnablePins::configure(i);
         act->tempControl.lastTemperatureUpdate = HAL::timeInMilliseconds();
         act->tempControl.updateTempControlVars();
     }
 } // initExtruder
 
 bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
+    // Keep panel actions excluded through the XY-offset move as well as
+    // the initial E drain. A nested tool switch must not undo the handoff.
+    UIDisplay::ScopedActionExclusion exclusion(uid);
     const auto pauseWait = waitThroughPause ? Commands::PauseWait::Resume : Commands::PauseWait::Cancel;
     if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, pauseWait))
         return false;
@@ -83,11 +83,17 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     if (Printer::isAxisHomed(Y_AXIS))
         dy = (extruder[extruderId].offsetMM[Y_AXIS] - current->offsetMM[Y_AXIS]) * Printer::stepsPerMm(Y_AXIS);
 
+    // The requested tool index was checked above. Compute its fixed
+    // motor channel before the coherent pointer/inhibit publication.
+    static_assert(NUM_EXTRUDER == 2, "fitted extruder channels");
+    const uint8_t wakeChannel = extruderId == 0 ? 8U : 16U;
     {
         InterruptProtectedBlock lock;
-        current->enabled = 0;
         current = &extruder[extruderId];
+        if (!motorWake.readyFor(wakeChannel))
+            Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::extrusionOutput.resetDirection();
+        Printer::extrusionOutput.setAdvanceEnabled(current->advanceL != 0);
     }
     applyCurrentSettings();
     Printer::offsetRelativeStepsCoordinates(-dx, -dy, 0, 0);
@@ -98,16 +104,6 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     (void)extruderId;
 #endif
     return true;
-}
-
-// Cold settings calculation, not part of the timer ISR. Bound the ratio
-// before conversion: an interval of zero divides by zero below, while a
-// ratio above 255 is not representable as uint8_t. The existing upper
-// limit is 15 ticks; negative/NaN input cannot define a valid rate.
-static uint8_t boundedExtruderStepInterval(float ratio) {
-    if (!(ratio >= 0.0f) || ratio >= 15.0f)
-        return 15;
-    return ratio < 1.0f ? 1 : uint8_t(ratio);
 }
 
 void Extruder::applyCurrentSettings() {
@@ -123,13 +119,19 @@ void Extruder::applyCurrentSettings() {
     Printer::manualMotion.setSteps(E_AXIS, (unsigned short)lroundf(Printer::stepsPerMm(E_AXIS) * DEFAULT_MANUAL_MM_E));
     Printer::pause.setParkSteps(E_AXIS, long(Printer::stepsPerMm(E_AXIS) * SCRIPT_RETRACT_MM));
 
-    const uint8_t stepInterval = boundedExtruderStepInterval(HAL::maxExtruderTimerFrequency() /
-        (Extruder::current->maxFeedrate * Extruder::current->stepsPerMM));
+    const uint32_t stepInterval = PhysicalEClock::prepareInterval(
+        Extruder::current->maxFeedrate, Extruder::current->stepsPerMM);
     Printer::extrusionOutput.setStepInterval(stepInterval);
-    float fmax = HAL::maxExtruderTimerFrequency() / (float(stepInterval) * Printer::stepsPerMm(E_AXIS));
-    // Limit feedrate to interrupt speed
-    if (fmax < Printer::axisMaxFeedrate(E_AXIS))
-        Printer::setAxisMaxFeedrate(E_AXIS, fmax);
+    if (!stepInterval) {
+        // Unrepresentable physical period is not permission to move faster.
+        Printer::setAxisMaxFeedrate(E_AXIS, 0);
+        Printer::latchMotionFault();
+    } else {
+        const float fmax = HAL::maxExtruderTimerFrequency() /
+            (float(stepInterval) * Printer::stepsPerMm(E_AXIS));
+        if (fmax < Printer::axisMaxFeedrate(E_AXIS))
+            Printer::setAxisMaxFeedrate(E_AXIS, fmax);
+    }
     Extruder::current->tempControl.updateTempControlVars();
 }
 
@@ -144,7 +146,7 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     if (extr >= NUM_EXTRUDER) {
         // do not set the temperature for an extruder which is not present - this attempt could heat up the extruder without any control and could significantly overheat the extruder
         if (temperatureInCelsius > 0)
-            Com::printFLN(PSTR("setTemperatureForExtruder(): cant set Temp for Extr. T"), extr);
+            Com::printFLN(PSTR("Invalid temperature tool T"), extr);
         return;
     }
 
@@ -207,14 +209,12 @@ float Extruder::getHeatedBedTemperature() {
 void Extruder::disableAllExtruders() {
     {
         InterruptProtectedBlock lock;
+        motorWake.beforeDisable(0x18);
         const int16_t discarded = Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::pause.discardPendingExtrusion(discarded);
         for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-            auto& tool = extruder[i];
-            if (tool.enablePin > -1)
-                HAL::digitalWrite(tool.enablePin, !tool.enableOn);
+            ExtruderEnablePins::write(i, false);
 
-            tool.enabled = 0;
         }
     }
 
@@ -227,12 +227,9 @@ Extruder extruder[NUM_EXTRUDER] = {
     { 0,
       { EXT0_X_OFFSET_MM, EXT0_Y_OFFSET_MM },
       EXT0_STEPS_PER_MM,
-      EXT0_ENABLE_PIN,
-      EXT0_ENABLE_ON,
       EXT0_MAX_FEEDRATE,
       EXT0_MAX_ACCELERATION,
       EXT0_MAX_START_FEEDRATE,
-      0,
       EXT0_ADVANCE_L,
       {
           0, EXT0_TEMPSENSOR_TYPE, Hotend0AdcIndex, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
@@ -255,7 +252,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0 //uint8_t paused
       },
       EXT0_EXTRUDER_COOLER_SPEED,
-      0,
       0
     }
 
@@ -264,12 +260,9 @@ Extruder extruder[NUM_EXTRUDER] = {
     { 1,
       { EXT1_X_OFFSET_MM, EXT1_Y_OFFSET_MM },
       EXT1_STEPS_PER_MM,
-      EXT1_ENABLE_PIN,
-      EXT1_ENABLE_ON,
       EXT1_MAX_FEEDRATE,
       EXT1_MAX_ACCELERATION,
       EXT1_MAX_START_FEEDRATE,
-      0,
       EXT1_ADVANCE_L,
       {
           1, EXT1_TEMPSENSOR_TYPE, Hotend1AdcIndex, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
@@ -292,7 +285,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0 //uint8_t paused
       },
       EXT1_EXTRUDER_COOLER_SPEED,
-      0,
       0
     }
 #endif // NUM_EXTRUDER>1

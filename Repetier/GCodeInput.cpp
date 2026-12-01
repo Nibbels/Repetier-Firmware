@@ -21,6 +21,8 @@
 #include "GCodeInput.h"
 #include "GCodeCommands.h"
 #include "UsbSerial.h"
+#include "ResendPolicy.h"
+#include "ResendEnvelope.h"
 #include "DiagnosticHistory.h"
 #include "ThermalEmergencyReport.h"
 
@@ -99,15 +101,39 @@ inline float parseFloatValue(char* s) {
         f = 0.0; // treat empty string "x " as "x0"
     return f;
 }
-inline long parseLongValue(char* s) {
-    char* endPtr;
-    while (*s == 32)
-        s++; // skip spaces
-    long l = (strtol(s, &endPtr, 10));
-    if (s == endPtr)
-        l = 0; // treat empty string argument "p " as "p0"
-    return l;
+// Isolated candidate: exact AVR signed-long value semantics for radix 10.
+// No pointer consumption, errno observation or stricter G-code grammar.
+// The caller retains its original outer character scan.
+#include <stdint.h>
+static inline int32_t parseDecimal32(const char* p) {
+    uint8_t c=uint8_t(*p);
+    while(c==' ' || (c>=9 && c<=13)) c=uint8_t(*++p);
+    const bool negative=c=='-';
+    if(c=='+' || c=='-') c=uint8_t(*++p);
+    // Leading zeros cannot affect the value or overflow state. Avoid
+    // a 32-bit multiply and cutoff test for every zero in a padded token.
+    while(c=='0') c=uint8_t(*++p);
+    uint32_t value=0;
+    for(;;) {
+        const uint8_t digit=uint8_t(c-'0');
+        if(digit>9) break;
+        // Test the threshold before multiplying. For negative values the
+        // final allowed digit is eight, otherwise seven. Once saturated,
+        // consuming the remaining digits cannot change the returned value.
+        // Most digits are below the cutoff. Compare once on that path;
+        // resolve the equality/last-digit case only at the boundary.
+        if(value>=214748364UL) {
+            if(value!=214748364UL || digit>uint8_t(negative?8:7))
+                return negative?INT32_MIN:INT32_MAX;
+        }
+        value=value*10u+digit;
+        c=uint8_t(*++p);
+    }
+    if(!negative) return int32_t(value);
+    return value==2147483648UL?INT32_MIN:-int32_t(value);
 }
+
+inline long parseLongValue(char* s) { return parseDecimal32(s); }
 
 // M206 is a typed settings transaction, unlike ordinary permissive G-code.
 // Recheck its original ASCII spelling before narrowed T/M or empty numeric
@@ -173,6 +199,73 @@ static bool validEepromAscii(const char* p) {
         if(bit==T){if(value<0||value>3)return false;type=uint8_t(value);}
     }
     return (seen&(M|P|T))==(M|P|T)&&(seen&(S|X))==(type==3?X:S);
+}
+
+
+// One foreground writer. An ACK is an intent, not a second transmit queue.
+// A caller may stage once after trusted admission, then retry without
+// regenerating command effects. Emergency policy is deliberately outside.
+struct PendingAck {
+    uint32_t line = 0;
+    bool pending = false;
+    bool stage(uint32_t n) {
+        if(pending)return false;
+        line=n;pending=true;return true;
+    }
+    bool service() {
+        if(!pending)return true;
+        char reply[15]; // "ok " + 10 decimal digits + CRLF, no NUL
+        char* end=reply+sizeof(reply);
+        *--end='\n';*--end='\r';
+        uint32_t n=line;
+        while(n>UINT16_MAX) {
+            uint32_t q=n/10;
+            *--end='0'+(n-10*q);n=q;
+        }
+        uint16_t v=static_cast<uint16_t>(n);
+        do {
+            uint16_t q=v/10;
+            *--end='0'+(v-10*q);v=q;
+        }while(v);
+        *--end=' ';*--end='k';*--end='o';
+        const uint8_t count=reply+sizeof(reply)-end;
+        if(!UsbSerial::tryWriteSpan(end,count))return false;
+        pending=false;return true;
+    }
+};
+
+using ReplayMode=ResendEnvelope::Mode;
+using ReplayPhase=ResendPolicy::Phase;
+ResendPolicy recovery;
+ReplayMode checkedStream=ReplayMode::None;
+uint8_t binarySyncZeros=0;
+PendingAck pendingAck;
+AckPublicationDeadline ackDeadline;
+TxRetirementDeadline txDeadline;
+
+static bool receiveReady() {
+    return !commandQueue.full() && !(frame.borrowedText && !commandQueue.empty());
+}
+static void discardUnadmittedFrame() {
+    frame.length=frame.expectedLength=0;
+    frame.comment=frame.borrowedText=false;
+}
+static void stageAck(uint32_t line) {
+    if(!pendingAck.stage(line)){recovery.failTx();return;}
+    ackDeadline.staged(HAL::timeInMilliseconds());
+}
+struct ResyncTxSerial {
+    static bool tryWriteSpan(const char* bytes,uint8_t count) {
+        return UsbSerial::tryWriteResendSpan(bytes,count,uint8_t(count-4));
+    }
+};
+static bool requestReplay(uint32_t expected) {
+    if(UsbSerial::transmitFree()<25 || GCodeInput::transportFailed())return false;
+    // The policy only invokes this when receive storage is ready.
+    // The old borrowed frame, if any, has already retired.
+    discardUnadmittedFrame();
+    binarySyncZeros=0;
+    return publishResend<ResyncTxSerial>(expected);
 }
 
 } // namespace
@@ -315,6 +408,7 @@ uint8_t GCodeInput::computeBinarySize(char* ptr) // unsigned int bitfield) {
 } // computeBinarySize
 
 void GCodeInput::keepAlive(enum FirmwareState state) {
+    if(pendingAck.pending || recovery.phase()!=ReplayPhase::Healthy)return;
     if(Printer::printJob.emergencyLocked())return;
     millis_t now = HAL::timeInMilliseconds();
 
@@ -338,7 +432,9 @@ void GCodeInput::keepAlive(enum FirmwareState state) {
     return;
 } // keepAlive
 
-void GCodeInput::requestResend() {
+void GCodeInput::requestResend(bool replayable) {
+    if(Printer::printJob.nonThermalEmergency() ||
+       (GCodeInput::transportFailed()))return;
     if(Printer::printJob.emergencyLocked()) {
         frame.length=0;
         serialReceive.waitingForResend=frame.binary?30:14;
@@ -349,22 +445,21 @@ void GCodeInput::requestResend() {
         emergencyReply(line);
         return;
     }
-    HAL::serialFlush();
-    frame.length = 0;
-    if (frame.binary)
-        serialReceive.waitingForResend = 30;
-    else
-        serialReceive.waitingForResend = 14;
-    Com::println();
-    Com::printFLN(Com::tResend, serialReceive.lastLineNumber + 1);
-    Com::printFLN(Com::tOk);
+    if(recovery.phase()==ReplayPhase::Healthy)
+        recovery.fault(serialReceive.lastLineNumber+1,replayable,HAL::timeInMilliseconds());
+    // While waiting, malformed/stale packets do not reset the retry age.
+    // A physical error is independently terminal through transportFailed.
+    discardUnadmittedFrame();
+    if(checkedStream==ReplayMode::Binary)binarySyncZeros=0;
 } // requestResend
 
 /**
 Check if result is plausible. If it is, an ok is send and the command is stored in queue.
 If not, a resend and ok is send.
 */
-void GCodeInput::checkAndPushCommand(GCode& command) {
+void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& evidence) {
+    if(Printer::printJob.nonThermalEmergency() ||
+       (GCodeInput::transportFailed()))return;
     if(Printer::printJob.emergencyLocked()) {
         // No machine command ever reaches the queue from this state, even
         // M112/M999 or a script-like command. Preserve protocol sequencing.
@@ -409,9 +504,38 @@ void GCodeInput::checkAndPushCommand(GCode& command) {
         }
         return;
     }
+
+    if(recovery.phase()==ReplayPhase::Waiting) {
+        // The raw envelope was captured before parseAscii/parseBinary could
+        // mutate the borrowed text or narrow a field. Special commands cannot
+        // bypass recovery, even when their checksums and sequence match.
+        if(!evidence.mayAdmit(checkedStream,recovery.expected()) ||
+           !command.hasN() || command.hasFormatError() ||
+           serialReceive.currentLineNumber!=evidence.line ||
+           Printer::printJob.commandsBlocked() ||
+           (command.hasM() && (command.M==GCodeCommands::ResetLineNumber ||
+                              command.M==GCodeCommands::EmergencyReset)))return;
+        if(GCodeCommands::rejectLegacySimulation(&command)){
+            recovery.fault(recovery.expected(),false,HAL::timeInMilliseconds());
+            return;
+        }
+        // Single-byte sticky loss observation linearizes trust in the
+        // completed frame. No ISR publishes commands or mutates the session.
+        // A later loss belongs to the next input, not this accepted frame.
+        if(transportFailed())return;
+        serialReceive.lastLineNumber=serialReceive.currentLineNumber;
+        commandQueue.publish();
+        serialReceive.lastCommandWasBinary=frame.binary;
+        serialReceive.waitingForResend=-1;
+        recovery.committedExpected();
+        stageAck(serialReceive.currentLineNumber);
+        keepAlive(NotBusy);
+        return;
+    }
     if (command.hasM()) {
         if (command.M == GCodeCommands::ResetLineNumber)
         {
+            checkedStream=ReplayMode::None;
             serialReceive.lastLineNumber = serialReceive.currentLineNumber;
             Com::printFLN(Com::tOk);
             serialReceive.waitingForResend = -1;
@@ -427,37 +551,36 @@ void GCodeInput::checkAndPushCommand(GCode& command) {
             Commands::emergencyStop();
         }
     }
-    if (command.hasN()) {
-        if ((((serialReceive.lastLineNumber + 1) & 0xffff) != (serialReceive.currentLineNumber & 0xffff))) {
-            if (static_cast<uint16_t>(serialReceive.lastLineNumber - serialReceive.currentLineNumber) < 40) {
-                // we have seen that line already. So we assume it is a repeated resend and we ignore it
-                frame.length = 0;
-                Com::printFLN(Com::tSkip, serialReceive.currentLineNumber);
+    if(command.hasN()) {
+        const uint32_t expected=serialReceive.lastLineNumber+1;
+        const bool fullAscii=evidence.mode==ReplayMode::Ascii && evidence.verified;
+        const bool exact=fullAscii ? evidence.exact(expected) :
+            uint16_t(expected)==uint16_t(serialReceive.currentLineNumber);
+        if(!exact) {
+            const bool duplicate=fullAscii ?
+                serialReceive.currentLineNumber<=serialReceive.lastLineNumber &&
+                serialReceive.lastLineNumber-serialReceive.currentLineNumber<40 :
+                uint16_t(serialReceive.lastLineNumber-serialReceive.currentLineNumber)<40;
+            if(duplicate) {
+                frame.length=0;frame.borrowedText=false;
+                Com::printFLN(Com::tSkip,serialReceive.currentLineNumber);
                 Com::printFLN(Com::tOk);
-            } else if (serialReceive.waitingForResend < 0) // after a resend, we have to skip the garbage in buffers, no message for this
-            {
-                {
-                    Com::printF(Com::tExpectedLine, serialReceive.lastLineNumber + 1);
-                    Com::printFLN(Com::tGot, serialReceive.currentLineNumber);
-                }
-                requestResend(); // Line missing, force resend
-            } else {
-                --serialReceive.waitingForResend;
-                frame.length = 0;
-                Com::printFLN(Com::tSkip, serialReceive.currentLineNumber);
-                Com::printFLN(Com::tOk);
-            }
+            }else requestResend(evidence.mayRequest(checkedStream,expected));
             return;
         }
-        serialReceive.lastLineNumber = serialReceive.currentLineNumber;
     }
-    if (!GCodeCommands::rejectLegacySimulation(&command) && !Printer::printJob.commandsBlocked()) {
-        commandQueue.publish();
-    }
-
-    Com::printFLN(Com::tOkSpace, serialReceive.currentLineNumber);
-
-    serialReceive.lastCommandWasBinary = frame.binary;
+    const bool admitted=!GCodeCommands::rejectLegacySimulation(&command) &&
+        !Printer::printJob.commandsBlocked();
+    if(transportFailed())return;
+    if(command.hasN())serialReceive.lastLineNumber=serialReceive.currentLineNumber;
+    if(admitted)commandQueue.publish();
+    else frame.borrowedText=false;
+    // Healthy blocked/rejected commands retain the previous host-draining
+    // semantics but cannot establish a trusted checked stream.
+    checkedStream=admitted && command.hasN() && evidence.verified &&
+        serialReceive.currentLineNumber==evidence.line ? evidence.mode : ReplayMode::None;
+    stageAck(serialReceive.currentLineNumber);
+    serialReceive.lastCommandWasBinary=frame.binary;
     keepAlive(NotBusy);
     serialReceive.waitingForResend = -1; // everything is ok.
 } // checkAndPushCommand
@@ -482,27 +605,6 @@ bool GCodeInput::flashScriptActive() {
     return flashScriptRunning;
 }
 
-// The menu's former one-line M3913/M3914 scripts need neither a GCode
-// object nor the ASCII parser or general G/M dispatch. Keep the existing
-// foreground script ownership through the final periodic service.
-// heatingInhibited includes thermal/legacy rejection and EEPROM admission;
-// the common typed filament entry revalidates it after waiting for motion.
-__attribute__((noinline)) void GCodeInput::executeSoftFilament(bool unload) {
-    if (flashScriptRunning || Printer::printJob.commandsBlocked() || Printer::heatingInhibited())
-        return;
-    flashScriptRunning = true;
-    runSoftFilament(unload);
-    flashScriptRunning = false;
-}
-
-__attribute__((noinline)) void GCodeInput::runSoftFilament(bool unload) {
-    if (unload)
-        GCodeCommands::unloadFilamentWithParameters(EMERGENCY_PAUSE_DIGITS_MAX < 4500 ? EMERGENCY_PAUSE_DIGITS_MAX : 4500);
-    else
-        GCodeCommands::loadFilamentWithParameters(3500, 3);
-    Commands::checkForPeriodicalActions(Processing);
-}
-
 namespace {
 // Recheck between every original command, including after any wait
 // that pumps thermal service and receives new serial data.
@@ -522,30 +624,6 @@ void internalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
         Printer::queueInternalAxisMove(axis, value, feedrateMmMin);
 }
 } // namespace
-
-__attribute__((noinline)) void GCodeInput::executeHardFilament(bool unload) {
-    if (flashScriptRunning || !internalProgramAdmitted())
-        return;
-    flashScriptRunning = true;
-    runHardFilament(unload);
-    flashScriptRunning = false;
-}
-
-// Same operations and service boundaries as the former hard scripts.
-__attribute__((noinline)) void GCodeInput::runHardFilament(bool unload) {
-    GCodeCommands::waitForHotendWithParameters(true,
-        unload ? PREHEAT_A_HOTEND_C : PREHEAT_B_HOTEND_C, false, 0);
-    if (!finishInternalStep(false)) return; // M109
-    if (!finishInternalStep(true)) return;  // G21: mm is the only supported unit
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return;  // G92 E0
-    internalAxisMove(E_AXIS, unload ? -90.0f : 90.0f, unload ? 500.0f : 100.0f);
-    if (!finishInternalStep(true)) return;  // G1
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return;  // G92 E0
-    GCodeCommands::setHotendTemperatureWithParameters(true, 0, false, false, 0);
-    finishInternalStep(false);             // M104 S0 (shared queue-settle path)
-}
 
 __attribute__((noinline)) bool GCodeInput::executeOutputProgram() {
     if (flashScriptRunning || !internalProgramAdmitted())
@@ -575,7 +653,9 @@ __attribute__((noinline)) bool GCodeInput::runOutputProgram() {
 }
 
 // Receive one complete command from the USB serial port per call.
-void GCodeInput::readFromSerial() {
+void GCodeInput::readFrame() {
+    if(Printer::printJob.nonThermalEmergency() ||
+       (GCodeInput::transportFailed()))return;
     // A reply fits in 63 bytes. No other foreground sender can run
     // during this bounded visit; RX/TX ISRs do not publish TX head.
     if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=63)return;
@@ -586,7 +666,7 @@ void GCodeInput::readFromSerial() {
     frame.borrowedText = false;
     const millis_t now = HAL::timeInMilliseconds();
 
-    if (!HAL::serialByteAvailable()) {
+    if (!HAL::serialByteAvailable() && recovery.phase()==ReplayPhase::Healthy) {
         const millis_t idleTime = now - serialReceive.timeOfLastDataPacket;
         if ((serialReceive.waitingForResend >= 0 || frame.length > 0) && idleTime > 200) {
             requestResend();
@@ -606,6 +686,7 @@ void GCodeInput::readFromSerial() {
         }
     }
 
+    if(GCodeInput::transportFailed())return;
     // Consume at most one RX ring's usable capacity per foreground visit.
     // Comments, blank lines and binary resynchronization can otherwise keep
     // frame.length small indefinitely while the UART continues receiving.
@@ -614,8 +695,13 @@ void GCodeInput::readFromSerial() {
     serialReceive.timeOfLastDataPacket = now;
     uint8_t budget = UsbSerial::receiveCapacity;
     do {
+        if(GCodeInput::transportFailed())return;
         frame.bytes[frame.length++] = HAL::serialReadByte();
         if (frame.length == 1 && !frame.comment) {
+            if(recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
+                if(frame.bytes[0])binarySyncZeros=0;else ++binarySyncZeros;
+                frame.length=0;continue;
+            }
             if (serialReceive.waitingForResend >= 0 && serialReceive.lastCommandWasBinary) {
                 if (!frame.bytes[0])
                     --serialReceive.waitingForResend; // Skip 30 zeros to regain frame sync.
@@ -628,7 +714,9 @@ void GCodeInput::readFromSerial() {
                 frame.length = 0;
                 return;
             }
-            frame.binary = (frame.bytes[0] & 128) != 0;
+            frame.binary = !(recovery.phase()==ReplayPhase::Waiting &&
+                checkedStream==ReplayMode::Ascii) && (frame.bytes[0] & 128) != 0;
+            frame.expectedLength=0;
         }
 
         if (frame.binary) {
@@ -638,10 +726,7 @@ void GCodeInput::readFromSerial() {
                 frame.expectedLength = computeBinarySize((char*)frame.bytes);
             if (frame.length == frame.expectedLength) {
                 GCode& command = commandQueue.writeSlot();
-                if (parseBinary(command, frame.bytes, frame.expectedLength))
-                    checkAndPushCommand(command);
-                else
-                    requestResend();
+                processFrame(command);
                 frame.length = 0;
                 return;
             }
@@ -655,10 +740,7 @@ void GCodeInput::readFromSerial() {
                     continue;
                 }
                 GCode& command = commandQueue.writeSlot();
-                if (parseAscii(command, (char*)frame.bytes))
-                    checkAndPushCommand(command);
-                else
-                    requestResend();
+                processFrame(command);
                 frame.length = 0;
                 return;
             }
@@ -670,10 +752,114 @@ void GCodeInput::readFromSerial() {
 
         if (frame.length == maxCommandSize) {
             requestResend();
-            if(Printer::printJob.emergencyLocked())return;
+            if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
         }
     } while (--budget && frame.length < maxCommandSize && HAL::serialByteAvailable());
 } // readFromSerial
+
+void GCodeInput::processFrame(GCode& command) {
+    const bool waiting=recovery.phase()==ReplayPhase::Waiting;
+    const uint32_t oldLine=serialReceive.currentLineNumber;
+    const uint8_t oldErrors=serialReceive.formatErrors;
+    ResendEnvelope evidence=frame.binary ?
+        ResendEnvelope::binary(frame.bytes,frame.expectedLength) :
+        ResendEnvelope::ascii(frame.bytes,uint8_t(frame.length-1));
+    bool hasChecksumMarker=false;
+    if(!frame.binary)
+        for(uint8_t n=0;n+1<frame.length;++n)
+            if(frame.bytes[n]=='*'){hasChecksumMarker=true;break;}
+    if(waiting && (evidence.mode!=checkedStream || !evidence.exact(recovery.expected()))) {
+        discardUnadmittedFrame();
+        if(checkedStream==ReplayMode::Binary)binarySyncZeros=0;
+        return;
+    }
+    // A strict ASCII envelope with bad checksum must not reach the
+    // permissive text parser, which can overwrite the '*' before checking.
+    if(!Printer::printJob.emergencyLocked() &&
+       evidence.mode==ReplayMode::Ascii && !evidence.verified) {
+        requestResend(evidence.mayRequest(checkedStream,serialReceive.lastLineNumber+1));
+        return;
+    }
+    const bool parsed=frame.binary ?
+        parseBinary(command,frame.bytes,frame.expectedLength) :
+        parseAscii(command,(char*)frame.bytes);
+    evidence.binaryParsed(parsed);
+    if(parsed) {
+        if(!Printer::printJob.emergencyLocked() &&
+           ((evidence.verified && (!command.hasN() ||
+             serialReceive.currentLineNumber!=evidence.line)) ||
+            (!frame.binary && command.hasN() && hasChecksumMarker &&
+             evidence.mode==ReplayMode::None)))
+            requestResend(false);
+        else checkAndPushCommand(command,evidence);
+    }else if(!waiting) {
+        requestResend(evidence.mayRequest(checkedStream,serialReceive.lastLineNumber+1));
+    }
+    if(waiting && recovery.phase()!=ReplayPhase::Healthy) {
+        // Failed candidates cannot alter committed sequence or retain a
+        // text pointer. This is safe because the storage guard ran first.
+        serialReceive.currentLineNumber=oldLine;
+        serialReceive.formatErrors=oldErrors;
+        discardUnadmittedFrame();
+        if(checkedStream==ReplayMode::Binary)binarySyncZeros=0;
+    }else if(!parsed)frame.borrowedText=false;
+}
+
+bool GCodeInput::transportFailed() {
+    // A thermal fault during an unfinished replay cannot turn stale
+    // input into the otherwise permitted read-only thermal diagnostics.
+    return UsbSerial::transportFailed() || recovery.phase()==ReplayPhase::Fatal ||
+        (Printer::printJob.emergencyLocked() && recovery.phase()!=ReplayPhase::Healthy);
+}
+
+bool GCodeInput::dispatchDeferred() {
+    // Recovery can only start after receiveReady() admitted a parse visit,
+    // and no new slot is published until the verified expected frame
+    // returns the phase to Healthy. Existing queued work need not start a
+    // blocking command while the host is resending. The already planned
+    // motion and thermal/periodic service continue independently.
+    const auto phase=recovery.phase();
+    return pendingAck.pending || (phase!=ReplayPhase::Healthy && phase!=ReplayPhase::Fatal);
+}
+
+void GCodeInput::serviceTransportTx() {
+    if(transportFailed() || Printer::printJob.emergencyLocked())return;
+    // The periodic scheduler calls this at several admission boundaries.
+    // Avoid a timebase snapshot (and its IRQ mask) on the empty idle path.
+    if(!pendingAck.pending && UsbSerial::transmitFree()==63){
+        txDeadline.poll(0,false,0);
+        return;
+    }
+    const uint32_t now=HAL::timeInMilliseconds();
+    pendingAck.service();
+    if(ackDeadline.expired(pendingAck.pending,now) ||
+       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=63,now))
+        recovery.failTx();
+}
+
+void GCodeInput::readFromSerial() {
+    if(transportFailed())return;
+    if(Printer::printJob.emergencyLocked()){
+        readFrame(); // unchanged thermal-only diagnostics if transport healthy
+        return;
+    }
+    serviceTransportTx();
+    if(transportFailed())return;
+    if(recovery.phase()==ReplayPhase::Sending && !UsbSerial::resyncPending())
+        recovery.observeHandoff(HAL::timeInMilliseconds(),receiveReady());
+    if(!pendingAck.pending &&
+       (recovery.phase()==ReplayPhase::Healthy || recovery.phase()==ReplayPhase::Waiting))
+        readFrame();
+    if(transportFailed() || Printer::printJob.emergencyLocked())return;
+    serviceTransportTx();
+    if(transportFailed())return;
+    if(recovery.phase()!=ReplayPhase::Healthy){
+        recovery.service(HAL::timeInMilliseconds(),receiveReady(),!pendingAck.pending,
+            requestReplay,true);
+        serviceTransportTx();
+    }
+}
+
 
 /** \brief Converts a binary uint8_tfield containing one GCode line into a GCode structure.
     Returns true if checksum was correct. */
@@ -700,7 +886,7 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     sum1 -= *p++;
     sum2 -= *p;
     if (sum1 | sum2) {
-        if(!Printer::printJob.emergencyLocked())
+        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(Com::tWrongChecksum);
         return false;
     }
@@ -712,6 +898,8 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     if (command.isV2()) {
         command.params2 = *(uint16_t*)p;
         p += 2;
+        if (command.params2 & 0xF800u)
+            return false;
         if (command.hasString()) {
             textlen = *p++;
             // The frame size is capped including the length byte. A clipped
@@ -1031,7 +1219,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             while (line != (pos - 1))
                 checksum ^= *line++;
             if (checksum != checksum_given) {
-                if(!Printer::printJob.emergencyLocked()) {
+                if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy) {
                     Com::printErrorFLN(Com::tWrongChecksum);
                     reportCorruptCommand(command);
                 }
@@ -1045,18 +1233,18 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         } // end switch
     }     // end while
     if(command.hasM()&&command.M==206&&!validEepromAscii(originalLine)) {
-        if(!Printer::printJob.emergencyLocked())Com::printErrorFLN(PSTR("Invalid M206 syntax"));
+        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)Com::printErrorFLN(PSTR("Invalid M206 syntax"));
         return false;
     }
     if (serialReceive.lastCommandWasBinary && !hasChecksum && !frame.borrowedText) {
-        if(!Printer::printJob.emergencyLocked())
+        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
         Com::printErrorFLN(PSTR("Checksum required when switching back to ASCII protocol."));
         return false;
     }
     if (command.hasFormatError() /*|| (params & 518) == 0*/) // Must contain G, M or T command and parameter need to have variables!
     {
         serialReceive.formatErrors++;
-        if(!Printer::printJob.emergencyLocked())
+        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(Com::tFormatError);
         if (serialReceive.formatErrors < 3)
             return false;

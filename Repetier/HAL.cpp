@@ -16,7 +16,10 @@
 */
 
 #include "Repetier.h"
+#include "PhysicalEClock.h"
 #include "StepExecutor.h"
+#include "MotionNumericDomain.h"
+#include "ExactEnergyRoot.h"
 
 // Non-release candidate. AVR CRT .init2 has initialized SP and r1.
 // Capture reset cause before disabling a watchdog inherited from reset.
@@ -314,23 +317,20 @@ bool HAL::takeTemperatureTick() { return takeTick(temperatureTick); }
 bool HAL::temperatureTickPending() { return temperatureTick; }
 bool HAL::watchdogEnabled() { return watchdogActive; }
 
-HAL::HAL() {
-    //ctor
-} // HAL
-
-HAL::~HAL() {
-    //dtor
-} // ~HAL
-
-uint16_t HAL::integerSqrt(int32_t a) {
+// Retain the single shared machine-code owner: the loop-bound audit checks
+// this exact body and all call sites, rather than recognizing arbitrary LTO copies.
+__attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
+    const uint32_t x=static_cast<uint32_t>(a);
+    if(x>=0x01000000UL && x<0x40000000UL)
+        return ExactEnergyRoot::fastEnergyRoot(x);
+    // Exact restoring fallback for the remaining nonnegative signed domain.
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
     // Fast and short 32 bits AVR sqrt routine, avr-gcc ABI compliant
-    // R25:R24 = SQRT (R25:R24:R23:R22) rounded to the
-    // nearest integer (0.5 rounds up)
+    // R25:R24 = floor(SQRT(R25:R24:R23:R22)), nonnegative int32 input.
+    // Last-bit test includes residual bit 15; no nearest-root rounding.
     // Destroys R18-R19,R22-R23,R26-R27
-    // Cycles incl call & ret = 265-310
-    // Stack incl call = 2-3
+    // Exact linked cost is checked by the Timer1 CPU audit.
     //-----------------------------------------------------------
 
     uint16_t b;
@@ -358,29 +358,24 @@ uint16_t HAL::integerSqrt(int32_t a) {
         "rol   %D1 \n\t"    // Shift left remaining argument (C used at 1:)
         "sbrs  %A1, 0 \n\t" // Skip if 15 bits developed
         "rjmp  1b \n\t"     // Develop 15 bits of the sqrt
-        "brcs  4f \n\t"     // C--> Last bits always 1
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t"     // Test for last bit 1
-        "brcc  5f \n\t"           // NC --> bit is 0
-        "4:  sbc   %B1, R19 \n\t" // Subtract C (any value from 1 to 0x7f will do)
-        "sbc   %C1, R26 \n\t"
-        "sbc   %D1, R27 \n\t" // Update argument for test
-        "inc   R26 \n\t"      // Last bit is 1
-        "5:  lsl   %B1 \n\t"  // Only bit 7 matters
-        "rol   %C1 \n\t"
-        "rol   %D1 \n\t" // Remainder * 2 + C
-        "brcs  6f \n\t"  // C --> Always round up
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t" // C decides rounding
-        "6:  adc   R26, R19 \n\t"
-        "adc   R27, R19 \n\t" // Round up if C (R19=0)
-        "mov   %B0, R27 \n\t" // return in R25:R24 for avr-gcc ABI compliance
+        "brcs  4f \n\t"     // High carry always admits the final bit
+        "lsl   %B1 \n\t"    // Include residual bit 15 in the strict comparison
+        "cpc   R26, %C1 \n\t"
+        "cpc   R27, %D1 \n\t"
+        "brcc  5f \n\t"
+        "4:  inc   R26 \n\t" // Developing root is even, no high-byte carry
+        "5:  mov   %B0, R27 \n\t" // return in R25:R24
         "mov   %A0, R26 \n\t"
-        : "=r"(b)
-        : "r"(a)
-        : "r18", "r19", "r27", "r26");
+        : "=r"(b), "+r"(a)
+        :
+        : "r18", "r19", "r27", "r26", "cc");
     return b;
 } // integerSqrt
+
+uint16_t MotionNumericDomain::floorEnergyRoot(uint32_t energy) {
+    if (!energy) return 0;
+    return HAL::integerSqrt(static_cast<int32_t>(energy));
+}
 
 // Task0025 period tables: preserve the legacy interpolation exactly.
 namespace {
@@ -394,7 +389,7 @@ constexpr uint32_t interpolatedPeriod(uint32_t d, uint32_t width) {
             * (d % width)) / width;
 }
 constexpr uint32_t legacyPeriod(uint32_t d) {
-    return d < 512 ? F_CPU / (d < 10 ? 10 : d) :
+    return d < 512 ? F_CPU / (d ? d : 1) :
            interpolatedPeriod(d, d < 8192 ? 32 : 4096);
 }
 
@@ -499,6 +494,26 @@ inline uint16_t periodIndex16(uint16_t divisor) {
 #endif
 }
 
+// AVR-GCC emits a counted loop for >> 3 at -Os. Six straight-line
+// single-cycle shifts are faster and have no cyclic CFG component.
+inline uint16_t periodIndex8(uint16_t divisor) {
+#if defined(__AVR__)
+    __asm__ volatile(
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value]"
+        : [value] "+r"(divisor)
+        :
+        : "cc");
+    return divisor;
+#else
+    return divisor >> 3;
+#endif
+}
+
 inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
     const uint8_t threshold = packed >> 12;
     uint16_t period = packed & 0x0fffU;
@@ -518,13 +533,15 @@ inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
 }
 } // namespace
 
-// Convert step frequency into exactly the legacy timer interval. The tables
+// Convert step frequency into the prepared timer interval. Positive rates
+// 1..9 use their real reciprocal; zero retains a finite one-step/s legacy
+// ramp fallback, not permission to move during a stop. The tables
 // live in program memory; no SRAM, variable-length division or interpolation.
 int32_t HAL::CPUDivU2(unsigned int divisor) {
     if (divisor >= 16384)
         return unpackPeriod(pgm_read_word(&high16Periods[periodIndex16(divisor) - 1024]), divisor & 15);
     if (divisor >= 12288)
-        return unpackPeriod(pgm_read_word(&high8Periods[(divisor >> 3) - 1536]), divisor & 7);
+        return unpackPeriod(pgm_read_word(&high8Periods[periodIndex8(divisor) - 1536]), divisor & 7);
     if (divisor >= 8192)
         return unpackPeriod(pgm_read_word(&high4Periods[(divisor >> 2) - 2048]), divisor & 3);
     if (divisor >= 512)
@@ -793,59 +810,49 @@ void HAL::stopWatchdog() {
 /** \brief Sets the timer 1 compare value to delay ticks.
 This function sets the OCR1A compare counter to get the next interrupt
 at delay ticks measured from the last interrupt. delay must be << 2^24 */
-inline void setTimer(uint32_t delay) {
-    __asm volatile(
-        "cli \n\t"
-        "tst %C[delay] \n\t" //if(delay<65536) {
-        "brne else%= \n\t"   // Still > 65535
-        "cpi %B[delay],255 \n\t"
-        "breq else%= \n\t"        // delay <65280
-        "sts stepperWait,r1 \n\t" // stepperWait = 0;
-        "sts stepperWait+1,r1 \n\t"
-        "sts stepperWait+2,r1 \n\t"
-        "lds %C[delay],%[time] \n\t" // Read TCNT1
-        "lds %D[delay],%[time]+1 \n\t"
-        "ldi r18,100 \n\t" // Add 100 to TCNT1
-        "add %C[delay],r18 \n\t"
-        "adc %D[delay],r1 \n\t"
-        "cp %A[delay],%C[delay] \n\t" // delay<TCNT1+1
-        "cpc %B[delay],%D[delay] \n\t"
-        "brcc exact%= \n\t"
-        "sts %[ocr]+1,%D[delay] \n\t" //  OCR1A = TCNT1+100;
-        "sts %[ocr],%C[delay] \n\t"
-        "rjmp end%= \n\t"
-        "exact%=: sts %[ocr]+1,%B[delay] \n\t" //  OCR1A = delay;
-        "sts %[ocr],%A[delay] \n\t"
-        "rjmp end%= \n\t"
-        "else%=: subi   %B[delay], 0x80 \n\t" //} else { stepperWait = delay-32768;
-        "sbci   %C[delay], 0x00 \n\t"
-        "sts stepperWait,%A[delay] \n\t"
-        "sts stepperWait+1,%B[delay] \n\t"
-        "sts stepperWait+2,%C[delay] \n\t"
-        "ldi    %D[delay], 0x80 \n\t" //OCR1A = 32768;
-        "sts    %[ocr]+1, %D[delay] \n\t"
-        "sts    %[ocr], r1 \n\t"
-        "end%=: \n\t"
-        : [ delay ] "=&d"(delay)                                                            // Output
-        : "0"(delay), [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A)), [ time ] "i"(_SFR_MEM_ADDR(TCNT1)) // Input
-        : "r18");                                                                           // Clobber
-
-    /* // Assembler above replaced this code
-      if(delay<65280) {
-        stepperWait = 0;
-        unsigned int count = TCNT1+100;
-        if(delay<count)
-          OCR1A = count;
-        else
-          OCR1A = delay;
-      } else {
-        stepperWait = delay-32768;
-        OCR1A = 32768;
-      }*/
-
+static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
+    HAL::forbidInterrupts();
+    // Linked #310 compare-tail bound: 128 cycles, including RETI.
+    // Recheck the bound on each recovery image after every change.
+    const uint16_t earliest = TCNT1 + 128U;
+    if (top < earliest) top = earliest;
+    OCR1A = top;
+    ZMotion::observeTopWrite();
+    return top;
 } // setTimer
 
+// Reuse the legacy long-delay storage; positive means the next vector
+// services a subevent and the nominal event still has this many ticks left.
 volatile long __attribute__((used)) stepperWait = 0;
+
+void HAL::discardMotionWaitLocked() {
+    // The retired slot cannot own a future compare. No physical edge or
+    // OCR/flag write here; the next Timer1 service chooses the live owner.
+    stepperWait = 0;
+}
+#include "CompareDeadline.h"
+
+inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
+    // Fast ordinary intervals already offer frequent CMP opportunities.
+    // Use the existing idle service cadence as the split boundary, not a
+    // new motion rate/packing threshold. Idle explicitly uses this path.
+    if (!serviceContinuation && delay < 3000U) {
+        // A normal vector is admitted only with zero remainder. Avoid
+        // redundant four-byte stores on every physical step. Retain the
+        // whole delay if a sticky compare predates the new TOP.
+        setTimer(uint16_t(delay));
+        if (TIFR1 & _BV(OCF1A))
+            stepperWait = delay + 1U;
+        return;
+    }
+    HAL::forbidInterrupts();
+    const uint32_t correction = StepExecutor::correctionDeadline();
+    const uint16_t first = CompareDeadline::firstTop(delay, correction);
+    const uint16_t actual = setTimer(first);
+    // Account the actual programmed TOP (including lateness clamp).
+    // A sticky flag may refer to a preceding TOP; retain the whole wait.
+    stepperWait = CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A));
+}
 
 /** \brief Timer interrupt routine to drive the stepper motors.
 */
@@ -859,76 +866,81 @@ ISR(TIMER1_COMPA_vect) {
         cbi(TIMSK1,OCIE1A);
         return;
     }
+    // Account before every possible OCR1A rewrite. The terminal thermal
+    // guard above remains prior to motion accounting.
+    ZMotion::accountCompare(OCR1A);
     // Mechanical block is also a motion fence. No stale queued, direct,
     // compensation or control task may run while the foreground unwinds.
     if (Printer::blockAll && !PrintLine::mechanicalRetreatActive()) {
         stepperWait = 0;
         OCR1A = 3000;
+        ZMotion::observeTopWrite();
         return;
     }
-    uint8_t doExit;
-    __asm volatile(
-        "lds r23,stepperWait+2 \n\t"
-        "tst r23 \n\t"
-        "brne else%= \n\t" // At least 65536 ticks remain.
-        "lds r23,stepperWait+1 \n\t"
-        "lds r22,stepperWait \n\t" // Always load BOTH bytes of the final interval.
-        "mov %[ex],r22 \n\t"
-        "or %[ex],r23 \n\t"
-        "breq end%= \n\t" // Both bytes zero: execute the move.
-        "sts %[ocr]+1,r23 \n\t" //  OCR1A = stepper wait;
-        "sts %[ocr],r22 \n\t"
-        "sts stepperWait,r1 \n\t"
-        "sts stepperWait+1,r1 \n\t"
-        "rjmp end1%= \n\t"
-        "else%=: lds r22,stepperWait+1 \n\t" //} else { stepperWait = stepperWait-32768;
-        "subi   r22, 0x80 \n\t"
-        "sbci   r23, 0x00 \n\t"
-        "sts stepperWait+1,r22 \n\t" // ocr1a stays 32768
-        "sts stepperWait+2,r23 \n\t"
-        "end1%=: ldi %[ex],1 \n\t"
-        "end%=: \n\t"
-        : [ ex ] "=&d"(doExit)
-        : [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A))
-        : "r22", "r23", "cc", "memory");
-    if (doExit)
-        return;
-
-    cbi(TIMSK1, OCIE1A); // prevent retrigger timer by disabling timer interrupt. Should be faster than guarding with insideTimer1.
-
+    uint32_t remaining = stepperWait;
+    // A long queue-candidate wait may be interrupted at a service-only
+    // compare. No physical slot is consumed; a resumed queue re-arms.
+    if (remaining && (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+        StepExecutor::suspendQueuedEnergy()) {
+        remaining=0;
+        stepperWait=0;
+    }
+    cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
     OCR1A = 61000;
+    ZMotion::observeTopWrite();
 
-    if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
-        StepExecutor::stepSlowedZCompensation(); // Z is free here.
-        // Wait if the z-CMP is under heavy workload
-        if (StepExecutor::needCmpWait()) {
-            HAL::forbidInterrupts();
-            setTimer(3000);
-            sbi(TIMSK1, OCIE1A);
+    // Admit a pending Advance compare even on paths that emit no XYZ slot.
+    // Timer1 is self-masked and the temporary TOP is committed; no new
+    // STEP transaction has begun. With the reviewed IRQ priorities,
+    // a visible, enabled Compare A is now the highest pending vector.
+    // SEI's following NOP permits one admission; CLI is the first
+    // resumed instruction. With no enabled pending Advance, stay masked.
+    asm volatile(
+        "lds r0, %0\n\t"
+        "sbrs r0, %1\n\t"
+        "rjmp 1f\n\t"
+        "sbis %2, %3\n\t"
+        "rjmp 1f\n\t"
+        "sei\n\t"
+        "nop\n\t"
+        "cli\n\t"
+        "1:"
+        :
+        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
+          "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
+        : "r0", "memory");
 
-            return;
+    uint32_t delay = 3000U;
+    if (remaining) {
+        // A CMP subevent must never consume the nominal slot.
+        StepExecutor::serviceCorrectionBetweenSlots();
+        delay = remaining - 1U;
+    } else {
+        bool cmpWait = false;
+        if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
+            StepExecutor::stepSlowedZCompensation();
+            cmpWait = StepExecutor::needCmpWait();
+        }
+        if (!cmpWait) {
+            if (!Printer::blockAll &&
+                (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+                StepExecutor::queuedMotionMoving()) {
+                // Pending direct/pause is not yet a physical owner: finish
+                // the admitted boundary and brake the queue first.
+                delay = StepExecutor::performQueueMove();
+            } else if (PrintLine::directMoveActive()) {
+                StepExecutor::suspendQueuedEnergy();
+                delay = StepExecutor::performDirectMove();
+            } else if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())
+                delay = StepExecutor::performQueueMove();
+            else {
+                StepExecutor::suspendQueuedEnergy();
+                Printer::extrusionOutput.onIdleTick();
+            }
         }
     }
-
-    if (PrintLine::directMoveActive()) {
-        setTimer(StepExecutor::performDirectMove());
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-    if (PrintLine::hasLines() && Printer::pause.allowsQueueAdvance()) {
-        setTimer(StepExecutor::performQueueMove());
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-    Printer::extrusionOutput.onIdleTick();
-
-    stepperWait = 0; // Important because of optimization in asm at begin
-    OCR1A = 3000;
-
+    // One final compare commit for all nonterminal owners.
+    setMotionTimer(delay, remaining != 0);
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)
 
@@ -1427,32 +1439,37 @@ namespace {
 constexpr uint8_t advanceCompareGuard = 2;
 constexpr uint8_t advanceDirectionDelay = 40;
 
-uint8_t advanceStepDelay(uint8_t interval) {
-    return interval < advanceCompareGuard ? advanceCompareGuard : interval;
-}
-
-void scheduleAdvanceCompare(uint8_t delay, uint8_t latestElapsed) {
-    const uint8_t due = EXTRUDER_OCR;
-    const uint8_t now = TCNT0;
-    const uint8_t elapsed = now - due;
-    // Keep the cadence when the compare is still reachable. A late handler
-    // starts a new interval so the counter does not have to wrap to reach it.
-    EXTRUDER_OCR = (elapsed <= latestElapsed ? due : now) + delay;
-    // The old compare can match again during a handler delayed by a wrap.
+// Compute the full-width bookkeeping before sampling the 8-bit hardware
+// counter. The shortest offset is two ticks; the linked sample/write/clear
+// path still needs its own <64 CPU-cycle qualification.
+inline void schedulePhysicalECompare(uint32_t& remaining) {
+    const uint8_t offset = remaining ? PhysicalEClock::takeOffset(remaining) : advanceCompareGuard;
+    EXTRUDER_OCR = TCNT0 + offset;
     TIFR0 = _BV(OCF0A);
 }
 } // namespace
 
+void ExtrusionOutput::setStepInterval(uint32_t ticks) {
+    InterruptProtectedBlock lock;
+    if (stepInterval_ == ticks)
+        return;
+    stepInterval_ = ticks;
+    // A changed calibration cannot inherit a shorter remaining wait.
+    // Preparation was foreground-only; publish the integer atomically.
+    resetClock();
+    armTimer(pendingSteps_);
+}
+
 void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
-    if (!advanceEnabled() || !pending || blocked())
+    if (!pending || blocked() || !stepInterval_ ||
+        heaterLeaseFailed || Printer::blockAll)
         return;
 
     const int8_t direction = pending > 0 ? 1 : -1;
     if (direction_ != direction && !canChangeDirection(pending))
         return;
 
-    EXTRUDER_OCR = TCNT0 + advanceStepDelay(stepInterval_);
-    TIFR0 = _BV(OCF0A); // A masked match can leave the flag set.
+    schedulePhysicalECompare(cooldownRemaining_);
     EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);
 }
 
@@ -1461,24 +1478,37 @@ void ExtrusionOutput::stopTimer() {
 }
 
 void ExtrusionOutput::serviceTimerCompare() {
+    // Lease expiry is latched before entering this method. Do not emit
+    // another pulse while the foreground terminal transaction catches up.
+    if (blocked() || heaterLeaseFailed || Printer::blockAll || !stepInterval_) {
+        resetClock();
+        return;
+    }
+    if (cooldownRemaining_) {
+        schedulePhysicalECompare(cooldownRemaining_);
+        return;
+    }
+
     const int16_t pending = pendingSteps();
     if (pending) {
         const int8_t direction = pending > 0 ? 1 : -1;
         if (direction_ == direction) {
             const int16_t remaining = pending - direction;
             Extruder::timedStep(pendingSteps_, remaining);
-            if (remaining) {
-                const uint8_t delay = advanceStepDelay(stepInterval_);
-                scheduleAdvanceCompare(delay, delay - advanceCompareGuard);
-                return;
-            }
+            // Even the last pulse owns its complete physical cooldown.
+            // New debt during this wait must not pull the deadline forward.
+            cooldownRemaining_ = stepInterval_;
+            schedulePhysicalECompare(cooldownRemaining_);
+            return;
         } else if (canChangeDirection(pending)) {
             Extruder::setDirection(direction > 0);
             direction_ = direction;
-            scheduleAdvanceCompare(stepInterval_ + advanceDirectionDelay, stepInterval_);
+            cooldownRemaining_ = advanceDirectionDelay;
+            schedulePhysicalECompare(cooldownRemaining_);
             return;
         }
     }
+    // Only a completed cooldown may leave the compare masked and ready.
     stopTimer();
 }
 

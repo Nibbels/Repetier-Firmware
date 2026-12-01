@@ -9,11 +9,16 @@ def compose(row):
     assert set(irq)=={17,21,22,23,25,26,32}
     mask=row["foregroundMask"]
     foreground=mask["continuousForegroundHeaterResponseCycles"]
-    assert foreground is not None
+    assert foreground is not None, ("foreground admission not closed", mask)
     assert mask["unresolvedContexts"]==mask["changedReturnIContexts"]==0
     assert mask["maskedCalleesAllClosed"] and mask["terminalHeaterOffContexts"]
     assert all(not d["unresolvedAdmissionMaskedCycles"] and
-               d["acyclicAdmissionMaskedBodyCycles"] is not None for d in irq.values())
+               d["acyclicAdmissionMaskedBodyCycles"] is not None for d in irq.values()), {
+        v: {"unresolved": d["unresolvedAdmissionMaskedCycles"],
+            "components": d["admissionMaskedCycles"],
+            "bound": d["acyclicAdmissionMaskedBodyCycles"]}
+        for v,d in irq.items() if d["unresolvedAdmissionMaskedCycles"] or
+        d["acyclicAdmissionMaskedBodyCycles"] is None}
     assert irq[17]["selfMask"]["statePairs"]>0
     assert all(not d["interruptOpenSites"] for v,d in irq.items() if v!=17)
     assert row["leaseGpio"]["clockHz"]==16000000

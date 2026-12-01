@@ -8,6 +8,8 @@
 // The foreground fills and publishes slots. The step timer activates and retires them.
 class MoveQueue {
 public:
+    static constexpr uint8_t capacity = 24;
+    static constexpr long warmupDelayTicks = 100000L; // historical planner refill delay
     struct RemainingMotion {
         float xyzMm;
         float filamentMm;
@@ -21,6 +23,14 @@ public:
     uint8_t readIndex() const { return readIndex_; }
     uint8_t writeIndex() const { return writeIndex_; }
     PrintLine* active() { return active_; }
+    // Timer1 only. The planner excludes the active and immediately following
+    // published slots from rewrites; foreground cannot retire them.
+    PrintLine* following() {
+        if (!active_ || count_ < 2) return nullptr;
+        uint8_t index=readIndex_;
+        nextIndex(index);
+        return &slot(index);
+    }
     PrintLine& slot(uint8_t index) { return slots_[index]; }
     PrintLine& writeSlot() { return slot(writeIndex_); }
 
@@ -62,17 +72,17 @@ public:
     }
 
     static void nextIndex(uint8_t& index) {
-        index = index >= MOVE_CACHE_SIZE - 1 ? 0 : index + 1;
+        index = index >= capacity - 1 ? 0 : index + 1;
     }
 
     static void previousIndex(uint8_t& index) {
-        index = index ? index - 1 : MOVE_CACHE_SIZE - 1;
+        index = index ? index - 1 : capacity - 1;
     }
 
 private:
     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
-    PrintLine slots_[MOVE_CACHE_SIZE];
+    PrintLine slots_[capacity];
     PrintLine* active_ = nullptr;
     uint8_t readIndex_ = 0;
     uint8_t writeIndex_ = 0;
@@ -82,7 +92,14 @@ private:
 inline const MoveQueue& PrintLine::queuedMoves() { return queue; }
 inline uint8_t PrintLine::queuedMoveCount() { return queue.count(); }
 inline bool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }
-inline void PrintLine::discardQueuedMoves() { queue.clear(); }
+inline void PrintLine::discardQueuedMoves() {
+    // All callers have retired/aborted the direct owner as well. A
+    // stationary queue may still own a many-second unconsumed arm.
+    // Retire the slots and their timer remainder as one transaction.
+    InterruptProtectedBlock lock;
+    queue.clear();
+    HAL::discardMotionWaitLocked();
+}
 
 inline void PrintLine::queueTask(QueueTask task) { queue.publishTask(task); }
 
