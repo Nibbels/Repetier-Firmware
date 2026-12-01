@@ -1,3 +1,33 @@
 # RFx000 CI evidence archive
 
-Historical CI inputs and linked verification evidence.
+This branch contains versioned CI evidence for Nibbels/Repetier-Firmware.
+
+## Task0032 and Task0039 · 2026-12-01
+
+The Planner replay needs the original ZIP byte for byte. Its folder includes a verified restore script for the binary parts. The canonical and native bundles retain the exact four linked images, maps, disassembly, verification reports and replay results from the same tested merge. The historical bundles retain candidate sources and patches, provenance, build summaries and replay reports. Full historical runner ZIPs are also retained separately.
+
+The [manifest](task0032/2026-12-01/manifest.json) records the source run, original ZIP digest, tested revision, archive digest and selected member hashes. Original paths are retained inside each evidence ZIP. Historical patches at the ZIP root are stored beside the bundle under their original names.
+
+These files record test executions. Their scope and the remaining system-level proof obligations are described in the [CI inventory](https://github.com/Nibbels/Repetier-Firmware/blob/dd10b188d3b16ab8515ba8cd5bebb69cc10a135b/coordination/audits/task0032-ci-inventory-20261201.md).
+
+| Run | Artifact | Versioned evidence |
+| --- | --- | --- |
+| [Canonical #1436 · Planner #440 input](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46273324926) | `15314817971` | [Archive](task0032/2026-12-01/planner-440/) |
+| [Native #116](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46673011750) | `15501513986` | [Archive](task0032/2026-12-01/native-116/evidence.zip) |
+| [Canonical #1680](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46673011690) | `15502667700` | [Archive](task0032/2026-12-01/canonical-1680/) |
+| [46154086451](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46154086451) | `15267261674` | [Archive](task0032/2026-12-01/historical/15267261674/evidence.zip) |
+| [46162946647](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46162946647) | `15270354235` | [Archive](task0032/2026-12-01/historical/15270354235/evidence.zip) |
+| [46164958583](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46164958583) | `15271341482` | [Archive](task0032/2026-12-01/historical/15271341482/evidence.zip) |
+| [46166854550](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46166854550) | `15272351690` | [Archive](task0032/2026-12-01/historical/15272351690/evidence.zip) |
+| [46169622834](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46169622834) | `15272873894` | [Archive](task0032/2026-12-01/historical/15272873894/evidence.zip) |
+| [46171578435](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46171578435) | `15273159434` | [Archive](task0032/2026-12-01/historical/15273159434/evidence.zip) |
+| [46170438722](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46170438722) | `15273289358` | [Archive](task0032/2026-12-01/historical/15273289358/evidence.zip) |
+| [46172073412](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46172073412) | `15273853676` | [Archive](task0032/2026-12-01/historical/15273853676/evidence.zip) |
+| [46172742678](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46172742678) | `15274397773` | [Archive](task0032/2026-12-01/historical/15274397773/evidence.zip) |
+| [46173302272](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46173302272) | `15274902440` | [Archive](task0032/2026-12-01/historical/15274902440/evidence.zip) |
+| [46175184447](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46175184447) | `15275397874` | [Archive](task0032/2026-12-01/historical/15275397874/evidence.zip) |
+| [46176908222](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46176908222) | `15276077187` | [Archive](task0032/2026-12-01/historical/15276077187/evidence.zip) |
+| [46178315681](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46178315681) | `15276658474` | [Archive](task0032/2026-12-01/historical/15276658474/evidence.zip) |
+| [46181148955](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46181148955) | `15277267987` | [Archive](task0032/2026-12-01/historical/15277267987/evidence.zip) |
+| [46184678978](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46184678978) | `15279575803` | [Archive](task0032/2026-12-01/historical/15279575803/evidence.zip) |
+| [46212326110](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46212326110) | `15290262995` | [Archive](task0032/2026-12-01/historical/15290262995/evidence.zip) |

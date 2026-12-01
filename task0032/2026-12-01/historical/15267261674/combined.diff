@@ -1,0 +1,1541 @@
+diff --git a/Repetier/Communication.cpp b/Repetier/Communication.cpp
+index 664f04a..8352862 100644
+--- a/Repetier/Communication.cpp
++++ b/Repetier/Communication.cpp
+@@ -387,16 +387,22 @@ void Com::print(int32_t value) {
+ } // print
+ 
+ void Com::printNumber(uint32_t n) {
+-    char buf[11]; // Assumes 8-bit chars plus zero byte.
++    char buf[11];
+     char* str = &buf[10];
+-
+     *str = '\0';
++    // Consume only the necessary low digits using 32-bit division.
++    while (n > UINT16_MAX) {
++        const uint32_t q = n / 10;
++        *--str = '0' + (n - 10 * q);
++        n = q;
++    }
++    // Binary line numbers and most ordinary values fit in 16 bits.
++    uint16_t value = static_cast<uint16_t>(n);
+     do {
+-        unsigned long m = n;
+-        n /= 10;
+-        *--str = '0' + (m - 10 * n);
+-    } while (n);
+-
++        const uint16_t q = value / 10;
++        *--str = '0' + (value - 10 * q);
++        value = q;
++    } while (value);
+     print(str);
+ } // printNumber
+ 
+diff --git a/Repetier/Configuration.h b/Repetier/Configuration.h
+index bd1dba2..1abcb5c 100644
+--- a/Repetier/Configuration.h
++++ b/Repetier/Configuration.h
+@@ -510,7 +510,6 @@ we use blocks of 2 kByte size for the structure of our EEPROM
+  * execution.
+  */
+ #define GCODE_BUFFER_SIZE                   2
+-#define MOVE_CACHE_SIZE                     24 // Planned moves buffered for the stepper.
+ 
+ /** \brief  Turn the case light on/off per default */
+ #define CASE_LIGHTS_DEFAULT_ON              0
+diff --git a/Repetier/Constants.h b/Repetier/Constants.h
+index 47a49e2..0f2339a 100644
+--- a/Repetier/Constants.h
++++ b/Repetier/Constants.h
+@@ -21,8 +21,6 @@
+ #define REPETIER_VERSION "1.45.03"
+ #define UI_VERSION_STRING "V " REPETIER_VERSION
+ 
+-// Fixed USB application protocol rate; not a bootloader setting.
+-constexpr unsigned long firmwareSerialBaudrate = 250000UL;
+ 
+ // ##########################################################################################
+ // ##    basic definitions
+diff --git a/Repetier/Drv8711.cpp b/Repetier/Drv8711.cpp
+index 1227f9a..4b75824 100644
+--- a/Repetier/Drv8711.cpp
++++ b/Repetier/Drv8711.cpp
+@@ -221,6 +221,7 @@ bool setPairedMicrostepMode(uint8_t firstAxis, uint8_t mode) {
+ } // namespace Drv8711
+ 
+ void drv8711Init() {
++    motorWake.reset(); // boot before motion timer setup
+     WRITE(DRV_RESET1, LOW);
+     SET_OUTPUT(DRV_RESET1);
+     configureSerialOutputs();
+diff --git a/Repetier/Extruder.cpp b/Repetier/Extruder.cpp
+index 625b565..a317c62 100644
+--- a/Repetier/Extruder.cpp
++++ b/Repetier/Extruder.cpp
+@@ -44,6 +44,7 @@ for temperature reading.
+ void Extruder::initExtruder() {
+     uint8_t i;
+     Extruder::current = &extruder[0];
++    Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
+ 
+ 
+ 
+@@ -89,8 +90,9 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
+ 
+     {
+         InterruptProtectedBlock lock;
+-        current->enabled = 0;
+         current = &extruder[extruderId];
++        if (!motorWake.readyFor(uint8_t(8U << current->id)))
++            Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
+         Printer::extrusionOutput.resetDirection();
+     }
+     applyCurrentSettings();
+@@ -211,6 +213,7 @@ float Extruder::getHeatedBedTemperature() {
+ void Extruder::disableAllExtruders() {
+     {
+         InterruptProtectedBlock lock;
++        motorWake.beforeDisable(0x18);
+         const int16_t discarded = Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
+         Printer::pause.discardPendingExtrusion(discarded);
+         for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+@@ -218,7 +221,6 @@ void Extruder::disableAllExtruders() {
+             if (tool.enablePin > -1)
+                 HAL::digitalWrite(tool.enablePin, !tool.enableOn);
+ 
+-            tool.enabled = 0;
+         }
+     }
+ 
+@@ -259,7 +261,6 @@ Extruder extruder[NUM_EXTRUDER] = {
+           0 //uint8_t paused
+       },
+       EXT0_EXTRUDER_COOLER_SPEED,
+-      0,
+       0
+     }
+ 
+@@ -296,7 +297,6 @@ Extruder extruder[NUM_EXTRUDER] = {
+           0 //uint8_t paused
+       },
+       EXT1_EXTRUDER_COOLER_SPEED,
+-      0,
+       0
+     }
+ #endif // NUM_EXTRUDER>1
+diff --git a/Repetier/Extruder.h b/Repetier/Extruder.h
+index 14f9637..aa1e7b3 100644
+--- a/Repetier/Extruder.h
++++ b/Repetier/Extruder.h
+@@ -19,6 +19,7 @@
+ #define EXTRUDER_H
+ 
+ #include "HAL.h"
++#include "MotorWake.h"
+ #ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
+ #include "ThermalEmergency.h"
+ #endif
+@@ -241,7 +242,6 @@ public:
+     uint8_t coolerSpeed; ///< Speed to use when enabled
+     uint8_t coolerPWM;   ///< current PWM setting
+ 
+-    char enabled;
+ 
+     /** \brief Sends the high-signal to the stepper for next extruder step.
+     Call this function only, if interrupts are disabled.
+@@ -352,7 +352,7 @@ public:
+ 
+     } // setDirection
+ 
+-    static inline void enable() {
++    static inline void assertEnable() {
+ #if NUM_EXTRUDER == 1
+ #if EXT0_ENABLE_PIN > -1
+         WRITE(EXT0_ENABLE_PIN, EXT0_ENABLE_ON);
+@@ -363,12 +363,7 @@ public:
+ 
+ #endif // NUM_EXTRUDER==1
+ 
+-        if (!Extruder::current->enabled) {
+-            Extruder::current->enabled = 1;
+-            HAL::delayMilliseconds(stepperEnableDelayMs);
+-        }
+-
+-    } // enable
++    } // assertEnable
+     static bool allHeatersCalibrated();
+     static void manageTemperatures();
+     static bool hasActiveHotendTarget();
+diff --git a/Repetier/GCodeInput.cpp b/Repetier/GCodeInput.cpp
+index c3c096a..4da6837 100644
+--- a/Repetier/GCodeInput.cpp
++++ b/Repetier/GCodeInput.cpp
+@@ -103,16 +103,33 @@ inline float parseFloatValue(char* s) {
+         f = 0.0; // treat empty string "x " as "x0"
+     return f;
+ }
+-inline long parseLongValue(char* s) {
+-    char* endPtr;
+-    while (*s == 32)
+-        s++; // skip spaces
+-    long l = (strtol(s, &endPtr, 10));
+-    if (s == endPtr)
+-        l = 0; // treat empty string argument "p " as "p0"
+-    return l;
++// Isolated candidate: exact AVR signed-long value semantics for radix 10.
++// No pointer consumption, errno observation or stricter G-code grammar.
++// The caller retains its original outer character scan.
++#include <stdint.h>
++static inline int32_t parseDecimal32(const char* p) {
++    uint8_t c=uint8_t(*p);
++    while(c==' ' || (c>=9 && c<=13)) c=uint8_t(*++p);
++    const bool negative=c=='-';
++    if(c=='+' || c=='-') c=uint8_t(*++p);
++    uint32_t value=0;
++    for(;;) {
++        const uint8_t digit=uint8_t(c-'0');
++        if(digit>9) break;
++        // Test the threshold before multiplying. For negative values the
++        // final allowed digit is eight, otherwise seven. Once saturated,
++        // consuming the remaining digits cannot change the returned value.
++        if(value>214748364UL || (value==214748364UL && digit>(negative?8:7)))
++            return negative?INT32_MIN:INT32_MAX;
++        value=value*10u+digit;
++        c=uint8_t(*++p);
++    }
++    if(!negative) return int32_t(value);
++    return value==2147483648UL?INT32_MIN:-int32_t(value);
+ }
+ 
++inline long parseLongValue(char* s) { return parseDecimal32(s); }
++
+ #ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
+ // M206 is a typed settings transaction, unlike ordinary permissive G-code.
+ // Recheck its original ASCII spelling before narrowed T/M or empty numeric
+@@ -742,6 +759,8 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
+     if (command.isV2()) {
+         command.params2 = *(uint16_t*)p;
+         p += 2;
++        if (command.params2 & 0xF800u)
++            return false;
+         if (command.hasString()) {
+             textlen = *p++;
+             // The frame size is capped including the length byte. A clipped
+diff --git a/Repetier/HAL.cpp b/Repetier/HAL.cpp
+index a05e822..43e21fa 100644
+--- a/Repetier/HAL.cpp
++++ b/Repetier/HAL.cpp
+@@ -394,9 +394,9 @@ uint16_t HAL::integerSqrt(int32_t a) {
+         "adc   R27, R19 \n\t" // Round up if C (R19=0)
+         "mov   %B0, R27 \n\t" // return in R25:R24 for avr-gcc ABI compliance
+         "mov   %A0, R26 \n\t"
+-        : "=r"(b)
+-        : "r"(a)
+-        : "r18", "r19", "r27", "r26");
++        : "=r"(b), "+r"(a)
++        :
++        : "r18", "r19", "r27", "r26", "cc");
+     return b;
+ } // integerSqrt
+ 
+diff --git a/Repetier/HAL.h b/Repetier/HAL.h
+index a6a54a8..19a3ae0 100644
+--- a/Repetier/HAL.h
++++ b/Repetier/HAL.h
+@@ -468,10 +468,9 @@ public:
+ 
+     } // readFlashByte
+ 
+-    static inline void serialSetBaudrate(long baud) {
+-        UsbSerial::begin(baud);
+-
+-    } // serialSetBaudrate
++    static inline void initializeSerial() {
++        UsbSerial::begin();
++    }
+ 
+     static inline bool serialByteAvailable() {
+         return UsbSerial::available();
+diff --git a/Repetier/Homing.cpp b/Repetier/Homing.cpp
+index 3bb485c..c0af743 100644
+--- a/Repetier/Homing.cpp
++++ b/Repetier/Homing.cpp
+@@ -121,7 +121,7 @@ void Printer::homeXAxis() {
+         const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[X_AXIS];
+         {
+             InterruptProtectedBlock lock;
+-            if (blockAll || printJob.commandsBlocked() || !enabledStepper[X_AXIS] || !Printer::isXMinEndstopHit())
++            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1) || !Printer::isXMinEndstopHit())
+                 return;
+             xyMotion.setMotorSteps(X_AXIS, homeSteps);
+             setXAxisSteps(homeSteps);
+@@ -138,7 +138,7 @@ void Printer::homeXAxis() {
+ #endif // NUM_EXTRUDER>1
+ 
+         // A stopped tool-offset move must not publish a homed axis.
+-        if (blockAll || printJob.commandsBlocked() || !enabledStepper[X_AXIS])
++        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1))
+             return;
+ 
+         // show that we are active
+@@ -178,7 +178,7 @@ void Printer::homeYAxis() {
+         const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[Y_AXIS];
+         {
+             InterruptProtectedBlock lock;
+-            if (blockAll || printJob.commandsBlocked() || !enabledStepper[Y_AXIS] || !Printer::isYMinEndstopHit())
++            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2) || !Printer::isYMinEndstopHit())
+                 return;
+             xyMotion.setMotorSteps(Y_AXIS, homeSteps);
+             setYAxisSteps(homeSteps);
+@@ -194,7 +194,7 @@ void Printer::homeYAxis() {
+ #endif // NUM_EXTRUDER>1
+ 
+         // A stopped tool-offset move must not publish a homed axis.
+-        if (blockAll || printJob.commandsBlocked() || !enabledStepper[Y_AXIS])
++        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2))
+             return;
+ 
+         // show that we are active
+diff --git a/Repetier/MotionPlanner.cpp b/Repetier/MotionPlanner.cpp
+index 6b828f3..fad8f60 100644
+--- a/Repetier/MotionPlanner.cpp
++++ b/Repetier/MotionPlanner.cpp
+@@ -283,7 +283,7 @@ inline void MotionPlanner::planAcceleration(MoveQueue& queue, uint8_t first, uin
+ }
+ 
+ void MotionPlanner::updateLookahead(MoveQueue& queue) {
+-    constexpr millis_t planningReserveTicks = MOVE_CACHE_SIZE < 10 ? 4500L * MOVE_CACHE_SIZE : 45000L;
++    constexpr millis_t planningReserveTicks = 45000L;
+     const uint8_t end = queue.writeIndex();
+     PrintLine& newest = queue.writeSlot();
+ 
+diff --git a/Repetier/MotorWake.h b/Repetier/MotorWake.h
+new file mode 100644
+index 0000000..434b2ea
+--- /dev/null
++++ b/Repetier/MotorWake.h
+@@ -0,0 +1,56 @@
++#ifndef RF_RESEARCH_MOTOR_WAKE_H
++#define RF_RESEARCH_MOTOR_WAKE_H
++#include <stdint.h>
++
++// Pure lifecycle candidate. No production call site yet. All state changes
++// are serialized with the actual SLEEPn GPIO transaction by the caller.
++// The foreground owns deadline/service; pulse owners may read the ready byte
++// only under a protocol that prevents concurrent disable/revocation.
++class MotorWake {
++public:
++    using Mask = uint8_t;
++    static constexpr Mask physical = 0x1f; // X,Y,Z,E0,E1; caller filters fitted.
++    // Arduino AVR millis uses 1024us Timer0 overflows with occasional +2ms
++    // increments (fractional correction). 26 reported ms can be only
++    // 24*1024us if wake falls just before the first overflow. 27 reported
++    // ms requires at least 26 overflows, hence >=25*1024us nominal elapsed.
++    // Keep historical physical wait, tolerate late service, no spin.
++    static constexpr uint32_t settleTicks = 27;
++    Mask newChannels(Mask requested) const {
++        return requested & physical & ~awake_;
++    }
++    // Call AFTER all newly selected SLEEPn signals have actually risen.
++    // Repeated enable of already awake channels does not reset the deadline.
++    void afterAsserted(Mask asserted, uint32_t now) {
++        const Mask newly = newChannels(asserted);
++        if (!newly) return;
++        awake_ |= newly;
++        // A shared pending-batch deadline conservatively delays earlier pending
++        // channels if another joins. Already ready axes are never delayed.
++        assertedAt_ = now;
++    }
++    void service(uint32_t now) {
++        if (awake_ != ready_ && uint32_t(now - assertedAt_) >= settleTicks)
++            ready_ = awake_;
++    }
++    // Clear eligibility BEFORE lowering SLEEPn, and invalidate on reset/fault.
++    void beforeDisable(Mask channels) {
++        ready_ &= ~channels;
++        awake_ &= ~channels;
++    }
++    bool readyFor(Mask requested) const {
++        return (requested & ready_) == requested;
++    }
++    Mask readyMask() const { return ready_; }
++    Mask awakeMask() const { return awake_; }
++    void reset() { ready_ = awake_ = 0; assertedAt_ = 0; }
++private:
++    uint32_t assertedAt_ = 0;
++    uint8_t awake_ = 0;
++    volatile uint8_t ready_ = 0;
++};
++extern MotorWake motorWake;
++#ifdef __AVR__
++static_assert(sizeof(MotorWake)==6,"AVR prototype state");
++#endif
++#endif
+diff --git a/Repetier/MoveQueue.h b/Repetier/MoveQueue.h
+index 4eab4a0..5e09bd4 100644
+--- a/Repetier/MoveQueue.h
++++ b/Repetier/MoveQueue.h
+@@ -8,6 +8,7 @@
+ // The foreground fills and publishes slots. The step timer activates and retires them.
+ class MoveQueue {
+ public:
++    static constexpr uint8_t capacity = 24;
+     struct RemainingMotion {
+         float xyzMm;
+         float filamentMm;
+@@ -62,17 +63,17 @@ public:
+     }
+ 
+     static void nextIndex(uint8_t& index) {
+-        index = index >= MOVE_CACHE_SIZE - 1 ? 0 : index + 1;
++        index = index >= capacity - 1 ? 0 : index + 1;
+     }
+ 
+     static void previousIndex(uint8_t& index) {
+-        index = index ? index - 1 : MOVE_CACHE_SIZE - 1;
++        index = index ? index - 1 : capacity - 1;
+     }
+ 
+ private:
+     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
+ 
+-    PrintLine slots_[MOVE_CACHE_SIZE];
++    PrintLine slots_[capacity];
+     PrintLine* active_ = nullptr;
+     uint8_t readIndex_ = 0;
+     uint8_t writeIndex_ = 0;
+diff --git a/Repetier/PrintPause.cpp b/Repetier/PrintPause.cpp
+index cf0f851..501bcdf 100644
+--- a/Repetier/PrintPause.cpp
++++ b/Repetier/PrintPause.cpp
+@@ -22,7 +22,7 @@ void PrintPause::request(Destination destination) {
+ }
+ 
+ void PrintPause::queueRequest(Destination destination) {
+-    while (PrintLine::queuedMoveCount() >= MOVE_CACHE_SIZE) {
++    while (PrintLine::queuedMoveCount() >= MoveQueue::capacity) {
+         if (!acceptsPauseRequest())
+             return;
+         Commands::checkForPeriodicalActions(Processing);
+diff --git a/Repetier/Printer.cpp b/Repetier/Printer.cpp
+index e56ac58..4ac01c2 100644
+--- a/Repetier/Printer.cpp
++++ b/Repetier/Printer.cpp
+@@ -88,7 +88,6 @@ volatile char Printer::blockAll = 0;
+ 
+ DirectPosition Printer::extruderDirect;
+ 
+-volatile char Printer::enabledStepper[3] = { 0, 0, 0 };
+ 
+ 
+ 
+@@ -451,7 +450,7 @@ void Printer::setup() {
+     TwiTransfer::beginBus();
+ 
+     if (!hardwareTypeMatches()) {
+-        HAL::serialSetBaudrate(firmwareSerialBaudrate);
++        HAL::initializeSerial();
+         Com::printErrorFLN(PSTR(UI_TEXT_WRONG_FIRMWARE));
+ 
+         // Halt before initializing hardware outputs for a different board.
+@@ -596,7 +595,7 @@ void Printer::setup() {
+ 
+     uid.initialize();
+ 
+-    HAL::serialSetBaudrate(firmwareSerialBaudrate);
++    HAL::initializeSerial();
+ 
+     // sending of this information tells the Repetier-Host that the firmware has restarted - never delete or change this to-be-sent information
+     Com::println();
+@@ -733,7 +732,7 @@ void Printer::stopPrint() {
+     Com::printF(Com::tExtrDot, i + 1); \
+     Com::print(':');
+ void Printer::showConfiguration() {
+-    Com::config(PSTR("Baudrate:"), firmwareSerialBaudrate);
++    Com::config(PSTR("Baudrate:"), 250000UL);
+     Com::config(PSTR("InputBuffer:"), UsbSerial::receiveCapacity);
+     Com::config(PSTR("NumExtruder:"), NUM_EXTRUDER);
+     Com::config(PSTR("MixingExtruder:"), 0);
+@@ -754,7 +753,7 @@ void Printer::showConfiguration() {
+     Com::config(PSTR("SupportLocalFilamentchange:"), 0);
+     Com::config(PSTR("CaseLights:"), 0);
+     Com::config(PSTR("EEPROM:"), 1);
+-    Com::config(PSTR("PrintlineCache:"), MOVE_CACHE_SIZE);
++    Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);
+     Com::config(PSTR("JerkXY:"), Printer::xyJerkLimit());
+     Com::config(PSTR("JerkZ:"), Printer::zJerkLimit());
+     Com::config(PSTR("KeepAliveInterval:"), GCodeInput::keepAliveIntervalMs);
+diff --git a/Repetier/Printer.h b/Repetier/Printer.h
+index 209704a..108a538 100644
+--- a/Repetier/Printer.h
++++ b/Repetier/Printer.h
+@@ -21,6 +21,7 @@
+ #define PRINTER_H
+ 
+ #include "HAL.h"
++#include "MotorWake.h"
+ #include "RMath.h"
+ #include "Commands.h"
+ #include "Extruder.h"
+@@ -94,7 +95,6 @@ class Printer {
+     static float maxXYJerk_;
+     static float maxZJerk_;
+     static uint8_t flag0, flag1, flag2, flag3;
+-    static volatile char enabledStepper[3];
+     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
+     static int feedrateMultiply;
+     static float menuExtrusionFactor;
+@@ -214,11 +214,13 @@ public:
+ 
+     /** \brief Disable stepper motor for x direction. */
+     static INLINE void disableXStepper() {
++        {
++            InterruptProtectedBlock wakeLock;
++            motorWake.beforeDisable(1);
+ #if (X_ENABLE_PIN > -1)
+-        WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
++            WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
+ #endif // (X_ENABLE_PIN > -1)
+-
+-        Printer::enabledStepper[X_AXIS] = 0;
++        }
+ 
+         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
+         setHomed(false, -1, -1);
+@@ -237,11 +239,13 @@ public:
+ 
+     /** \brief Disable stepper motor for y direction. */
+     static INLINE void disableYStepper() {
++        {
++            InterruptProtectedBlock wakeLock;
++            motorWake.beforeDisable(2);
+ #if (Y_ENABLE_PIN > -1)
+-        WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
++            WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
+ #endif // (Y_ENABLE_PIN > -1)
+-
+-        Printer::enabledStepper[Y_AXIS] = 0;
++        }
+ 
+         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
+         setHomed(-1, false, -1);
+@@ -268,11 +272,13 @@ public:
+         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
+         setHomed(-1, -1, false); // disable CMP mit wait ist bei unhome Z mit drin. //Printer::disableCMPnow(true); //fahre vom heizbett auf 0 bevor stepper aus.
+ 
++        {
++            InterruptProtectedBlock wakeLock;
++            motorWake.beforeDisable(4);
+ #if (Z_ENABLE_PIN > -1)
+-        WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
++            WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+ #endif // (Z_ENABLE_PIN > -1)
+-
+-        Printer::enabledStepper[Z_AXIS] = 0;
++        }
+ 
+         noInts.protect();
+         Printer::setZAxisSteps(0);
+@@ -289,45 +295,30 @@ public:
+     } // disableZStepper
+ 
+     /** \brief Enable stepper motor for x direction. */
+-    static INLINE void enableXStepper() {
+-        unmarkAllSteppersDisabled();
++    static INLINE void assertXStepper() {
+ #if (X_ENABLE_PIN > -1)
+         WRITE(X_ENABLE_PIN, X_ENABLE_ON);
+ #endif // (X_ENABLE_PIN > -1)
+ 
+-        if (!Printer::enabledStepper[X_AXIS]) {
+-            Printer::enabledStepper[X_AXIS] = 1;
+-            HAL::delayMilliseconds(stepperEnableDelayMs);
+-        }
+-    }  // enableXStepper
++    }  // assertXStepper
+ 
+     /** \brief Enable stepper motor for y direction. */
+-    static INLINE void enableYStepper() {
+-        unmarkAllSteppersDisabled();
++    static INLINE void assertYStepper() {
+ #if (Y_ENABLE_PIN > -1)
+         WRITE(Y_ENABLE_PIN, Y_ENABLE_ON);
+ #endif // (Y_ENABLE_PIN > -1)
+ 
+-        if (!Printer::enabledStepper[Y_AXIS]) {
+-            Printer::enabledStepper[Y_AXIS] = 1;
+-            HAL::delayMilliseconds(stepperEnableDelayMs);
+-        }
+-    }  // enableYStepper
++    }  // assertYStepper
+ 
+     /** \brief Enable stepper motor for z direction. */
+-    static bool zStepperEnabled() { return enabledStepper[Z_AXIS] != 0; }
++    static bool zStepperEnabled() { return motorWake.readyFor(4); }
+ 
+-    static INLINE void enableZStepper() {
+-        unmarkAllSteppersDisabled();
++    static INLINE void assertZStepper() {
+ #if (Z_ENABLE_PIN > -1)
+         WRITE(Z_ENABLE_PIN, Z_ENABLE_ON);
+ #endif // (Z_ENABLE_PIN > -1)
+ 
+-        if (!Printer::enabledStepper[Z_AXIS]) {
+-            Printer::enabledStepper[Z_AXIS] = 1;
+-            HAL::delayMilliseconds(stepperEnableDelayMs);
+-        }
+-    }  // enableZStepper
++    }  // assertZStepper
+ 
+     static INLINE void setXDirection(bool positive) {
+         if (positive) {
+diff --git a/Repetier/Repetier.vcxproj b/Repetier/Repetier.vcxproj
+index 74a9e12..42fbfd6 100644
+--- a/Repetier/Repetier.vcxproj
++++ b/Repetier/Repetier.vcxproj
+@@ -209,6 +209,7 @@
+     <ClInclude Include="PrintPause.h" />
+     <ClInclude Include="Lighting.h" />
+     <ClInclude Include="ScanSettings.h" />
++    <ClInclude Include="MotorWake.h" />
+     <ClInclude Include="StepExecutor.h" />
+     <ClInclude Include="UsbSerial.h" />
+     <ClInclude Include="ZMotion.h" />
+diff --git a/Repetier/Repetier.vcxproj.filters b/Repetier/Repetier.vcxproj.filters
+index 0db274e..860ee52 100644
+--- a/Repetier/Repetier.vcxproj.filters
++++ b/Repetier/Repetier.vcxproj.filters
+@@ -296,6 +296,9 @@
+     <ClInclude Include="ScanSettings.h">
+       <Filter>Header Files</Filter>
+     </ClInclude>
++    <ClInclude Include="MotorWake.h">
++      <Filter>Header Files</Filter>
++    </ClInclude>
+     <ClInclude Include="StepExecutor.h">
+       <Filter>Header Files</Filter>
+     </ClInclude>
+diff --git a/Repetier/StepExecutor.cpp b/Repetier/StepExecutor.cpp
+index 7afcd57..5aaf674 100644
+--- a/Repetier/StepExecutor.cpp
++++ b/Repetier/StepExecutor.cpp
+@@ -45,27 +45,52 @@ static inline bool hasQueuedOvertravel() {
+     return Printer::xyMotion.hasQueuedOvertravel() || Printer::zMotion.hasQueuedOvertravel();
+ }
+ 
+-inline void StepExecutor::enableSteppers(PrintLine& move) {
+-    if (Printer::blockAll) {
+-        // do not enable anything in case everything is blocked
+-        return;
++MotorWake motorWake;
++static_assert(MotorWake::settleTicks >= stepperEnableDelayMs + 2, "retain physical wake margin");
++
++bool StepExecutor::ensureMotorsReady(uint8_t requested) {
++    // All readiness and enable transitions use the same short IRQ
++    // transaction. No delay or nested service while the lock is held.
++    InterruptProtectedBlock wakeLock;
++    if (Printer::blockAll)
++        return false;
++#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
++    if (Printer::printJob.emergencyLocked())
++        return false;
++#endif
++    if (motorWake.readyFor(requested))
++        return true;
++    const uint8_t newly = motorWake.newChannels(requested);
++    if (newly) {
++        Printer::unmarkAllSteppersDisabled();
++        if (newly & 1) Printer::assertXStepper();
++        if (newly & 2) Printer::assertYStepper();
++        if (newly & 4) Printer::assertZStepper();
++        if (newly & 0x18) Extruder::assertEnable();
++        motorWake.afterAsserted(newly, HAL::timeInMilliseconds());
++        return false;
+     }
++    motorWake.service(HAL::timeInMilliseconds());
++    return motorWake.readyFor(requested);
++}
+ 
+-    if (move.isXMove()) {
+-        Printer::enableXStepper();
+-    }
+-    if (move.isYMove()) {
+-        Printer::enableYStepper();
+-    }
+-    if (move.isZMove()) {
+-        Printer::enableZStepper();
+-    }
++inline bool StepExecutor::enableSteppers(PrintLine& move) {
++    const uint8_t requested = (move.isXMove() ? 1 : 0)
++        | (move.isYMove() ? 2 : 0) | (move.isZMove() ? 4 : 0)
++        | (move.isEMove() ? uint8_t(8U << Extruder::current->id) : 0);
++    if (!ensureMotorsReady(requested))
++        return false;
+     if (move.isEMove()) {
+-        Printer::unmarkAllSteppersDisabled(); // Doesnt fit into Extruder::enable() because of forward declare -> TODO
+-        Extruder::enable();
+         InterruptProtectedBlock lock;
++        if (Printer::blockAll)
++            return false;
++#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
++        if (Printer::printJob.emergencyLocked())
++            return false;
++#endif
+         Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
+     }
++    return true;
+ }
+ 
+ inline void StepExecutor::adjustDirections(PrintLine& move) {
+@@ -119,6 +144,11 @@ void StepExecutor::stepSlowedZCompensation() {
+         return;
+     }
+ 
++    if (!motorWake.readyFor(4)) {
++        if (!Printer::isAxisHomed(Z_AXIS) || !Printer::zMotion.correctionCanMove()
++            || !ensureMotorsReady(4))
++            return;
++    }
+     const int32_t cmpDiff = Printer::zMotion.stepCorrection();
+     if (cmpDiff) {
+         if (mass < massWeight && abs(cmpDiff) < massWeight)
+@@ -140,6 +170,8 @@ bool StepExecutor::needCmpWait() {
+         return false;
+     }
+ 
++    if (!motorWake.readyFor(4) && !Printer::isAxisHomed(Z_AXIS))
++        return false;
+     return Printer::zMotion.correctionDelaysQueue(Printer::doHeatBedZCompensation);
+ }
+ 
+@@ -223,7 +255,11 @@ long StepExecutor::performQueueMove() {
+             return (wait); // waste some time for path optimization to fill up
+         }
+ 
+-        enableSteppers(*move); // Set Z direction etc.
++        if (!enableSteppers(*move)) {
++            HAL::forbidInterrupts();
++            queue.releaseFront(); // still not executing; lookahead may replan
++            return 2000;
++        }
+         adjustDirections(*move);
+         directionOwner = DirectionOwner::Queued;
+         move->fixStartAndEndSpeed();
+@@ -302,21 +338,32 @@ long StepExecutor::performDirectMove() {
+         return 2000;
+     }
+     if (direct.task == DIRECT_PREPARED_STOPPABLE || direct.task == DIRECT_PREPARED) {
+-        direct.task = (direct.task == DIRECT_PREPARED_STOPPABLE ? DIRECT_RUNNING_STOPPABLE : DIRECT_RUNNING);
+-
+-        // Timer1 has masked its own compare before entering this path.
+-        // A newly enabled driver waits on Arduino's interrupt-driven
+-        // timebase, just as on queued-move startup. Never wait with I=0.
++        // Cancellation is also a startup gate. A guarded request can lose
++        // its reference or command admission while waiting for motor wake.
++        // Never energize a stale request just to cancel it at the next pulse.
++        const bool guardedStartup = direct.flags & FLAG_GUARDED_STOP_MASK;
++        if (guardedStartup)
++            stepsPerTimerCall = 1;
++        if (!(direct.flags & FLAG_SCAN_PATH) &&
++            (Printer::blockAll || (guardedStartup &&
++             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis))))) {
++            finishMove(direct, false);
++            return 1000;
++        }
+         if (direct.flags & FLAG_SCAN_PATH) {
+-            // Scan admission requires the Z driver to be already enabled.
+-            // A mechanical retreat must not wake a disabled motor.
++            // Scan/retreat may never wake a motor. A pending ordinary wake
++            // is not a settled driver, even though its pin is already high.
++            if (!Printer::zStepperEnabled()) {
++                finishMove(direct, false);
++                return 1000;
++            }
+             ZMotion::setDirection(direct.isZPositiveMove());
+         } else {
+-            HAL::allowInterrupts();
+-            enableSteppers(direct);
+-            HAL::forbidInterrupts();
++            if (!enableSteppers(direct))
++                return 2000;
+             adjustDirections(direct);
+         }
++        direct.task = (direct.task == DIRECT_PREPARED_STOPPABLE ? DIRECT_RUNNING_STOPPABLE : DIRECT_RUNNING);
+         directionOwner = DirectionOwner::Direct;
+ 
+         directPrimarySteps = direct.delta[direct.primaryAxis];
+diff --git a/Repetier/StepExecutor.h b/Repetier/StepExecutor.h
+index d1ecabc..51416d5 100644
+--- a/Repetier/StepExecutor.h
++++ b/Repetier/StepExecutor.h
+@@ -77,7 +77,8 @@ private:
+     static int32_t directPrimarySteps;
+     static volatile float nominalFeedrate_;
+ 
+-    static void enableSteppers(PrintLine& move);
++    static bool ensureMotorsReady(uint8_t requested);
++    static bool enableSteppers(PrintLine& move);
+     static void adjustDirections(PrintLine& move);
+     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
+ 
+diff --git a/Repetier/UsbSerial.cpp b/Repetier/UsbSerial.cpp
+index be5acfd..159571a 100644
+--- a/Repetier/UsbSerial.cpp
++++ b/Repetier/UsbSerial.cpp
+@@ -45,28 +45,18 @@
+ UsbSerial::Ring<UsbSerial::receiveBufferSize> UsbSerial::rx_;
+ UsbSerial::Ring<UsbSerial::transmitBufferSize> UsbSerial::tx_;
+ 
+-void UsbSerial::begin(unsigned long baud) {
+-    bool doubleSpeed = true;
+-#if F_CPU == 16000000UL
+-    // Preserve 57600 baud with the settings used by the USB bridge and bootloader.
+-    doubleSpeed = baud != 57600;
+-#endif
+-
+-    uint16_t divisor;
+-    if (doubleSpeed) {
+-        divisor = (F_CPU / 4 / baud - 1) / 2;
+-        doubleSpeed = divisor <= 4095;
+-    }
+-    if (!doubleSpeed)
+-        divisor = (F_CPU / 8 / baud - 1) / 2;
+-
+-    UCSR0A = doubleSpeed ? _BV(U2X0) : 0;
+-    UBRR0H = divisor >> 8;
+-    UBRR0L = divisor;
+-    UCSR0B |= _BV(RXEN0);
+-    UCSR0B |= _BV(TXEN0);
+-    UCSR0B |= _BV(RXCIE0);
+-    UCSR0B &= ~_BV(UDRIE0);
++void UsbSerial::begin() {
++    static_assert(F_CPU == 16000000UL, "RFx000 application UART clock");
++    UCSR0B = 0; // USART0 exclusively owned; disable receiver/TX and IRQs
++    UCSR0A = 0; // normal 16x sampling
++    UBRR0H = 0;
++    UBRR0L = 3; // fixed 250000 baud
++    UCSR0C = _BV(UCSZ01) | _BV(UCSZ00); // async, no parity, 1 stop, 8 bits
++    // Cold application start only, before any accepted command.
++    rx_.head = rx_.tail = 0;
++    tx_.head = tx_.tail = 0;
++    asm volatile("" ::: "memory");
++    UCSR0B = _BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0);
+ }
+ 
+ bool UsbSerial::available() {
+diff --git a/Repetier/UsbSerial.h b/Repetier/UsbSerial.h
+index d5821b4..787ba88 100644
+--- a/Repetier/UsbSerial.h
++++ b/Repetier/UsbSerial.h
+@@ -28,7 +28,7 @@ class UsbSerial {
+ public:
+     static constexpr uint8_t receiveCapacity = receiveBufferSize - 1;
+ 
+-    static void begin(unsigned long baud);
++    static void begin();
+     static bool available();
+     static int read();
+     static void write(uint8_t byte);
+diff --git a/Repetier/motion.cpp b/Repetier/motion.cpp
+index 9e035f9..bf3f2da 100644
+--- a/Repetier/motion.cpp
++++ b/Repetier/motion.cpp
+@@ -57,9 +57,6 @@
+ #error EXT0_DIR_PIN not set to a pin number.
+ #endif // EXT0_DIR_PIN<0 && NUM_EXTRUDER>0
+ 
+-#if MOVE_CACHE_SIZE < 5
+-#error MOVE_CACHE_SIZE must be at least 5
+-#endif // MOVE_CACHE_SIZE<5
+ 
+ 
+ 
+@@ -458,7 +455,7 @@ uint8_t PrintLine::insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExt
+ 
+ bool PrintLine::waitForXFreeLines(uint8_t slots) {
+     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+-        if (queue.count() + slots <= MOVE_CACHE_SIZE)
++        if (queue.count() + slots <= MoveQueue::capacity)
+             return true;
+         Commands::checkForPeriodicalActions(Processing);
+     }
+diff --git a/tests/drv8711-trace.py b/tests/drv8711-trace.py
+index dcef3f0..80d875c 100644
+--- a/tests/drv8711-trace.py
++++ b/tests/drv8711-trace.py
+@@ -22,6 +22,8 @@ STUB = r'''
+ using Event = std::array<int, 3>;
+ using Trace = std::vector<Event>;
+ static Trace actual;
++#include "MotorWake.h"
++MotorWake motorWake;
+ enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
+        DRV_RESET1, DRV_SCLK, DRV_SDATI, DRV_SDATO, DRV_FAULT,
+        X_STALL_PIN, Y_STALL_PIN, Z_STALL_PIN, O0_STALL_PIN, O1_STALL_PIN };
+@@ -142,7 +144,11 @@ int main() {
+             assert(Drv8711::microstepMode(first)==next && Drv8711::microstepMode(first+1)==next);
+         }
+     }
++    motorWake.afterAsserted(0x1f,0);
++    motorWake.service(27);
++    assert(motorWake.readyFor(0x1f));
+     drv8711Init();
++    assert(motorWake.awakeMask()==0 && motorWake.readyMask()==0);
+     writePin(DRV_RESET1,0); output(DRV_RESET1); configureBus(); configureSelects();
+     for (int p=DRV_SDATO;p<=O1_STALL_PIN;++p) writePin(p,1);
+     writePin(DRV_RESET1,1); delay(5000); writePin(DRV_RESET1,0); delay(5000);
+diff --git a/tests/pause-sense-offset.cpp b/tests/pause-sense-offset.cpp
+index d7b2099..af69a77 100644
+--- a/tests/pause-sense-offset.cpp
++++ b/tests/pause-sense-offset.cpp
+@@ -433,6 +433,8 @@ void Extruder::setTemperatureForExtruder(float temperature, int tool) {
+     extruder[tool].tempControl.paused = 0;
+ }
+ 
++constexpr uint8_t fixtureQueueCapacity = 24;
++constexpr uint32_t fixtureWireBaudrate = 250000UL;
+ class MoveQueue;
+ #include "direct-phase-firmware.inc"
+ struct PrintLine {
+@@ -512,7 +514,7 @@ struct PrintLine {
+     static void stopDirectMove() { ++stopRequests; applyDirectStop(); }
+     static void discardQueuedMoves() { linesCount = 0; queuedTask = QueueTask::None; }
+     static void queueTask(QueueTask task) {
+-        assert(!interruptsEnabled && linesCount < MOVE_CACHE_SIZE);
++        assert(!interruptsEnabled && linesCount < fixtureQueueCapacity);
+         queuedTask = task;
+         ++linesCount;
+     }
+@@ -646,7 +648,10 @@ struct Timer0Flags {
+ #define ISR(vector, ...) void vector()
+ #define EXTRUDER_TIMER_VECTOR advanceCompareInterrupt
+ 
++#include "MotorWake.h"
++MotorWake motorWake;
+ #include "pause-sense-offset-firmware.inc"
++static_assert(MoveQueue::capacity == fixtureQueueCapacity, "production queue capacity");
+ 
+ bool advanceTimerArmed() {
+     assert((EXTRUDER_TIMSK & ~_BV(EXTRUDER_OCIE)) == otherTimer0Interrupts);
+@@ -1410,10 +1415,10 @@ void queuedPause() {
+     assert(!PrintLine::hasLines() && Printer::pause.resume());
+     assert(Printer::pause.allowsQueueAdvance());
+ 
+-    PrintLine::linesCount = MOVE_CACHE_SIZE;
++    PrintLine::linesCount = MoveQueue::capacity;
+     pauseDuringQueueWait = true;
+     Printer::pause.queueRequest(PrintPause::Destination::Park);
+-    assert(Printer::pause.isSettled() && PrintLine::linesCount == MOVE_CACHE_SIZE);
++    assert(Printer::pause.isSettled() && PrintLine::linesCount == MoveQueue::capacity);
+     assert(PrintLine::queuedTask == QueueTask::None);
+ }
+ 
+@@ -2110,7 +2115,9 @@ void advanceToolChange() {
+     advance.setStepInterval(12);
+     extruder[1].id = 1;
+     extruder[1].offsetMM[X_AXIS] = 2.0f;
+-    extruder[0].enabled = true;
++    motorWake.reset();
++    motorWake.afterAsserted(8,0);
++    motorWake.service(27);
+ 
+     const auto tick = [] { fireAdvanceCompare(); };
+     advance.addSteps(2);
+@@ -2139,9 +2146,14 @@ void advanceToolChange() {
+     assert(Extruder::selectExtruderById(1) && waits >= 4);
+     duringMove = nullptr;
+     duringPeriodicActions = nullptr;
+-    assert(!extruder[0].enabled && extruder[0].deliveredSteps == 2);
++    assert(motorWake.readyFor(8) && !motorWake.readyFor(16) && extruder[0].deliveredSteps == 2);
+     assert(Extruder::current == &extruder[1] && extruder[1].deliveredSteps == 0);
+ 
++    assert(advance.blocked());
++    motorWake.afterAsserted(16,27);
++    motorWake.service(54);
++    assert(motorWake.readyFor(16));
++    advance.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
+     advance.addSteps(-2);
+     tick();
+     tick();
+@@ -2538,7 +2550,7 @@ void segmentGeometry() {
+ void moveQueue() {
+     auto& queue = PrintLine::queue;
+     Printer::idleStatus.schedule(500);
+-    for (int count = 1; count < MOVE_CACHE_SIZE; ++count) {
++    for (int count = 1; count < MoveQueue::capacity; ++count) {
+         queue.writeSlot().setQueueTaskId(QueueTask::DisableZCompensation);
+         queue.publish(false);
+         assert(queue.count() == count && queue.active() == nullptr);
+@@ -2556,7 +2568,7 @@ void moveQueue() {
+     queue.clear();
+     assert(PrintLine::activeMove().source == PrintLine::ActiveMove::Source::None && interruptsEnabled);
+     assert(queue.count() == 0 && queue.active() == nullptr);
+-    assert(queue.readIndex() == MOVE_CACHE_SIZE - 1 && queue.writeIndex() == queue.readIndex());
++    assert(queue.readIndex() == MoveQueue::capacity - 1 && queue.writeIndex() == queue.readIndex());
+ 
+     assert(PrintLine::insertWaitMovesIfNeeded(1, 0) == 1);
+     assert(queue.count() == 4 && Printer::idleStatus.poll(0, 500) == IdleStatus::Transition::Waiting);
+@@ -2585,7 +2597,7 @@ void moveReserve() {
+         assert(interruptsEnabled);
+     };
+     check(0, 0, 0);
+-    for (int i = 0; i < MOVE_CACHE_SIZE - 1; ++i) {
++    for (int i = 0; i < MoveQueue::capacity - 1; ++i) {
+         queue.publishTask(QueueTask::EnableZCompensation);
+         queue.activateFront();
+         queue.retireFront();
+@@ -2690,7 +2702,7 @@ void advanceProfileReport() {
+ 
+ void lookaheadMoves() {
+     MoveQueue& queue = PrintLine::queue;
+-    for (int index = 0; index < MOVE_CACHE_SIZE - 2; ++index) {
++    for (int index = 0; index < MoveQueue::capacity - 2; ++index) {
+         queue.publish(false);
+         queue.activateFront();
+         queue.retireFront();
+@@ -2799,7 +2811,7 @@ void shortMovePacing() {
+     constexpr unsigned prefill = 12, segmentCount = 300;
+     constexpr uint32_t sendPeriod = F_CPU / 200;
+     // Forty bytes per line with 8N1 framing at the configured UART rate.
+-    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + firmwareSerialBaudrate - 1) / firmwareSerialBaudrate;
++    constexpr uint32_t wireTicks = (uint64_t(F_CPU) * 40 * 10 + fixtureWireBaudrate - 1) / fixtureWireBaudrate;
+     constexpr float radius = 1.35f, feedrate = 100.0f;
+     for (const float chord : {0.2f, 0.6f}) {
+         const double angle = 2 * std::asin(chord / (2 * radius));
+@@ -2887,7 +2899,7 @@ void shortMovePacing() {
+                     if (++retired == segmentCount)
+                         break;
+                 }
+-                while (admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE && arrival(admitted) <= now) {
++                while (admitted < segmentCount && queue.count() < MoveQueue::capacity && arrival(admitted) <= now) {
+                     deferred += arrival(admitted) < now;
+                     admitMove();
+                 }
+@@ -2897,7 +2909,7 @@ void shortMovePacing() {
+                     move.fixStartAndEndSpeed();
+                     endOfMove = now + moveDuration(move);
+                 }
+-                const uint32_t input = admitted < segmentCount && queue.count() < MOVE_CACHE_SIZE ? arrival(admitted) : UINT32_MAX;
++                const uint32_t input = admitted < segmentCount && queue.count() < MoveQueue::capacity ? arrival(admitted) : UINT32_MAX;
+                 const uint32_t output = queue.active() ? endOfMove : UINT32_MAX;
+                 const uint32_t next = std::min(input, output);
+                 assert(next > now && next != UINT32_MAX);
+diff --git a/tests/pause-sense-offset.py b/tests/pause-sense-offset.py
+index 9a79a8b..74be7a4 100644
+--- a/tests/pause-sense-offset.py
++++ b/tests/pause-sense-offset.py
+@@ -60,7 +60,7 @@ def main():
+         pressure[pressure.index("static void serviceSenseOffset("):],
+         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
+         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+-        pause.removeprefix('#include "Repetier.h"\n'),
++        pause.removeprefix('#include "Repetier.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
+         idle[idle.index("void IdleStatus::schedule("):],
+         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
+         "namespace Printer {\n"
+diff --git a/tests/serial-protocol.cpp b/tests/serial-protocol.cpp
+index 6c925b3..b969a32 100644
+--- a/tests/serial-protocol.cpp
++++ b/tests/serial-protocol.cpp
+@@ -1,8 +1,10 @@
++#define TASK0032_REJECT_UNSUPPORTED 1
+ #include <algorithm>
+ #include <cassert>
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
++#include <cstring>
+ #include <deque>
+ #include <initializer_list>
+ #include <string>
+@@ -275,6 +277,183 @@ void popM(unsigned number) {
+     GCodeInput::popCurrentCommand();
+ }
+ 
++
++void appendU16(std::string& packet, uint16_t value) {
++    packet += static_cast<char>(value & 255);
++    packet += static_cast<char>(value >> 8);
++}
++void appendFloat(std::string& packet, float value) {
++    static_assert(sizeof(float) == 4, "binary wire uses float32");
++    uint32_t bits;
++    std::memcpy(&bits, &value, sizeof(bits));
++    for (unsigned shift = 0; shift < 32; shift += 8)
++        packet += static_cast<char>((bits >> shift) & 255);
++}
++void wireMoves(const std::string& scenario) {
++    const bool ascii = scenario == "wire-ascii";
++    const bool mixed = scenario == "wire-mixed";
++    const unsigned start = 12345, count = 600;
++    unsigned wireBytes = 0, ackBytes = 0, minBytes = 1000, maxBytes = 0;
++    unsigned fragmented = 0;
++    feed("N12344 M110\n");
++    readReply("ok\r\n");
++    for (unsigned i = 0; i < count; ++i) {
++        const bool v2 = scenario == "wire-binary-v2" || (mixed && i % 2 == 1);
++        const unsigned n = start + i;
++        char xText[24], yText[24], eText[24];
++        std::snprintf(xText, sizeof(xText), "%.4f", 100.0 + .1 * (i + 1));
++        std::snprintf(yText, sizeof(yText), "%.4f", 95.456);
++        std::snprintf(eText, sizeof(eText), "%.5f", .004 * (i + 1));
++        const float x = std::strtof(xText, nullptr), y = std::strtof(yText, nullptr);
++        const float e = std::strtof(eText, nullptr);
++        const bool hasF = i == 0;
++        std::string frameBytes;
++        if (ascii) {
++            frameBytes = numbered("N" + std::to_string(n) + " G1 X" + xText + " Y" + yText + " E" + eText + (hasF ? " F3600" : ""));
++            frameBytes.insert(frameBytes.size() - 1, 1, '\r');
++        } else {
++            const uint16_t flags = 0x00dd | (hasF ? 256 : 0) | (v2 ? 4096 : 0);
++            appendU16(frameBytes, flags);
++            if (v2) appendU16(frameBytes, 0);
++            appendU16(frameBytes, static_cast<uint16_t>(n));
++            frameBytes += '\1';
++            if (v2) frameBytes += '\0';
++            appendFloat(frameBytes, x);
++            appendFloat(frameBytes, y);
++            appendFloat(frameBytes, e);
++            if (hasF) appendFloat(frameBytes, 3600.0f);
++            frameBytes = withBinaryChecksum(frameBytes);
++            assert(frameBytes.size() == (v2 ? 22u : 19u) + (hasF ? 4u : 0u));
++        }
++        wireBytes += frameBytes.size();
++        minBytes = std::min(minBytes, static_cast<unsigned>(frameBytes.size()));
++        maxBytes = std::max(maxBytes, static_cast<unsigned>(frameBytes.size()));
++        if (i % 3 == 0) {
++            const auto half = frameBytes.size() / 2;
++            feed(frameBytes.substr(0, half));
++            readReply("");
++            assert(!GCodeInput::peekCurrentCommand() && dispatchedCommands == i);
++            feed(frameBytes.substr(half));
++            ++fragmented;
++        } else {
++            feed(frameBytes);
++        }
++        GCodeInput::readFromSerial();
++        assert(replies == "ok " + std::to_string(n) + "\r\n");
++        ackBytes += replies.size();
++        replies.clear();
++        GCode* cmd = GCodeInput::peekCurrentCommand();
++        assert(cmd && cmd->hasN() && cmd->N == n && cmd->hasG() && cmd->G == 1);
++        assert(cmd->hasX() && cmd->hasY() && cmd->hasE());
++        assert(cmd->X == x && cmd->Y == y && cmd->E == e);
++        assert(cmd->hasF() == hasF);
++        if (hasF) assert(cmd->F == 3600.0f);
++        // ACK already emitted before normal dispatch or retirement.
++        assert(dispatchedCommands == i);
++        Commands::executeGCode(cmd);
++        GCodeInput::popCurrentCommand();
++        assert(dispatchedCommands == i + 1);
++    }
++    readReply(""); // consume last CRLF's LF if present
++    assert(incoming.empty() && !GCodeInput::peekCurrentCommand());
++    assert(flushes == 0 && ackBytes == 10 * count);
++    if (mixed) assert(wireBytes == 300u * 19 + 300u * 22 + 4);
++    std::printf("TASK0032_WIRE {\"scenario\":\"%s\",\"moves\":%u,\"rxBytes\":%u,\"ackBytes\":%u,\"minFrame\":%u,\"maxFrame\":%u,\"fragmented\":%u}\n",
++                scenario.c_str(), count, wireBytes, ackBytes, minBytes, maxBytes, fragmented);
++}
++void unsupportedExtensionBaseline() {
++#if TASK0032_REJECT_UNSUPPORTED
++    // Each unsupported second-word flag must fail before command admission.
++    // These are correctly sized/checksummed packets, not random corrupt bytes.
++    for (unsigned bit=11; bit<=15; ++bit) {
++        std::string bytes;
++        appendU16(bytes,0x108d);
++        appendU16(bytes,static_cast<uint16_t>(1u<<bit));
++        appendU16(bytes,1);
++        appendU16(bytes,1);
++        appendFloat(bytes,10.0f);
++        appendFloat(bytes,5.0f);
++        feed(withBinaryChecksum(bytes));
++        readReply("\r\nResend:1\r\nok\r\n");
++        assert(!GCodeInput::peekCurrentCommand() && dispatchedCommands==0);
++    }
++    assert(flushes==5);
++    std::puts("TASK0032_UNSUPPORTED_REJECT five extension flags rejected, zero admission");
++#else
++    // Characterization only: a protocol-4 U parameter is not supported
++    // by this RF protocol-3 parser. It currently accepts the G1 and
++    // ignores the unsupported field, which must not become a new contract.
++    std::string frameBytes;
++    appendU16(frameBytes, 0x108d); // V2 + N,G,X,binary
++    appendU16(frameBytes, 0x0800); // U (protocol 4)
++    appendU16(frameBytes, 1);
++    appendU16(frameBytes, 1);
++    appendFloat(frameBytes, 10.0f);
++    appendFloat(frameBytes, 5.0f);
++    feed(withBinaryChecksum(frameBytes));
++    readReply("ok 1\r\n");
++    auto* cmd = GCodeInput::peekCurrentCommand();
++    assert(cmd && cmd->hasG() && cmd->G == 1 && cmd->hasX() && cmd->X == 10.0f);
++    assert(cmd->isV2()); // public API; params2 itself is private
++    // Do not execute this packet, even in the stub.
++    GCodeInput::popCurrentCommand();
++    std::puts("TASK0032_UNSUPPORTED_EXTENSION baseline accepts unsupported U field; future positive rejection required");
++#endif
++}
++
++
++void integerWire() {
++    struct Sample {const char* token;int32_t expected;};
++    const Sample cases[]={
++        {"0",0},{"",0},{"+",0},{"-",0},{"  +42",42},{"\t-42",-42},
++        {"2147483647",INT32_MAX},{"2147483648",INT32_MAX},
++        {"4294967295",INT32_MAX},{"-2147483648",INT32_MIN},
++        {"-2147483649",INT32_MIN},{"00000000000000123",123},
++        {"99999999999999999999",INT32_MAX},
++        {"-99999999999999999999",INT32_MIN},
++        {"65536",65536},{"-65536",-65536},{"256",256},{"-256",-256},
++        {"12.5",12},{"0x12",0},{"- 42",0}
++    };
++    for(const auto& item:cases) {
++        const std::string token=item.token;
++        feed("N0 M110\n");readReply("ok\r\n");
++        const auto packet=numbered("M105 S"+token+" P"+token+" T"+token);
++        assert(packet.size()<=96);
++        feed(packet);
++        readReply("ok 0\r\n");
++        auto* c=GCodeInput::peekCurrentCommand();
++        assert(c&&c->hasM()&&c->M==105&&c->hasS()&&c->S==item.expected&&
++               c->hasP()&&c->P==item.expected&&c->hasT()&&c->T==uint8_t(item.expected));
++        GCodeInput::popCurrentCommand();
++        // G values are narrowed to 16-bit. No downstream dispatch.
++        feed(numbered("G"+token));
++        readReply("ok 0\r\n");
++        c=GCodeInput::peekCurrentCommand();
++        assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
++        GCodeInput::popCurrentCommand();
++        feed(numbered("M"+token));
++        readReply("ok 0\r\n");
++        c=GCodeInput::peekCurrentCommand();
++        assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
++        GCodeInput::popCurrentCommand();
++        // N with M110 is parsed as full 32-bit and admitted as a line
++        // reset, not a queued machine command. Check following numbered ACK.
++        feed(numbered("N"+token+" M110"));
++        readReply("ok\r\n");
++        assert(!GCodeInput::peekCurrentCommand());
++        assert(serialReceive.lastLineNumber==uint32_t(item.expected));
++    }
++    // Ensure the next test starts from a known line after M110.
++    feed("N0 M110\n");readReply("ok\r\n");
++    // Accepted checksums keep the old uint8_t narrowing semantics.
++    std::string body="N1 M105";
++    uint8_t sum=0;for(unsigned char ch:body)sum^=ch;
++    feed(body+"*"+std::to_string(unsigned(sum)+256)+"\n");
++    readReply("ok 1\r\n");popM(105);
++    assert(incoming.empty()&&!GCodeInput::peekCurrentCommand());
++    puts("decimal32 wire: 84 actual field/reset cases plus checksum narrowing PASS");
++}
++
+ void numberedLines() {
+     feed("N40 M110\n");
+     readReply("ok\r\n");
+@@ -742,7 +921,10 @@ void softFilament() {
+ int main(int argc, char** argv) {
+     assert(argc == 2);
+     const std::string scenario = argv[1];
+-    if (scenario == "numbered") numberedLines();
++    if (scenario == "wire-ascii" || scenario == "wire-binary-v1" || scenario == "wire-binary-v2" || scenario == "wire-mixed") wireMoves(scenario);
++    else if (scenario == "wire-unsupported") unsupportedExtensionBaseline();
++    else if (scenario == "decimal32-wire") integerWire();
++    else if (scenario == "numbered") numberedLines();
+     else if (scenario == "queue") queueBackpressure();
+     else if (scenario == "display") displayText();
+     else if (scenario == "idle") idleAndPartialLine();
+diff --git a/tests/serial-protocol.py b/tests/serial-protocol.py
+index b5f1466..a88d854 100644
+--- a/tests/serial-protocol.py
++++ b/tests/serial-protocol.py
+@@ -53,10 +53,10 @@ def main():
+         ]
+         replay = build / "serial-replay"
+         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
+-        for scenario in ("numbered", "queue", "display", "idle", "binary", "overflow", "binary-text", "sustained", "bounded-receive", "emergency", "stopping", "internal-program-serial", "soft-filament", "hard-filament", "output-program", "post-stop-output", "legacy-ascii", "legacy-binary", "legacy-during-stop", "inch-ascii", "inch-binary"):
++        for scenario in ("decimal32-wire", "wire-ascii", "wire-binary-v1", "wire-binary-v2", "wire-mixed", "wire-unsupported", "numbered", "queue", "display", "idle", "binary", "overflow", "binary-text", "sustained", "bounded-receive", "emergency", "stopping", "internal-program-serial", "soft-filament", "hard-filament", "output-program", "post-stop-output", "legacy-ascii", "legacy-binary", "legacy-during-stop", "inch-ascii", "inch-binary"):
+             subprocess.run([str(replay), scenario], check=True, timeout=10)
+         subprocess.run(compiler + ["-DRF_THERMAL_EMERGENCY_EXPERIMENT=1",str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
+-        for scenario in ("thermal-emergency", "numbered", "binary", "emergency", "m206-syntax", "soft-filament", "hard-filament", "output-program", "post-stop-output"):
++        for scenario in ("decimal32-wire", "thermal-emergency", "numbered", "binary", "emergency", "m206-syntax", "soft-filament", "hard-filament", "output-program", "post-stop-output"):
+             subprocess.run([str(replay), scenario], check=True, timeout=10)
+         uart_replay = build / "uart-replay"
+         subprocess.run(compiler + [str(tests / "usb-serial.cpp"), "-o", str(uart_replay)], check=True)
+diff --git a/tests/task0034-direct-enable.py b/tests/task0034-direct-enable.py
+index 00b39a1..e2b745b 100644
+--- a/tests/task0034-direct-enable.py
++++ b/tests/task0034-direct-enable.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Direct-move driver startup must never wait on millis with I=0."""
++"""Prepared direct motion yields while waiting for nonblocking driver readiness."""
+ from pathlib import Path
+ import subprocess
+ import tempfile
+@@ -27,6 +27,14 @@ namespace HAL {
+     void forbidInterrupts() { irq=false; }
+     uint32_t CPUDivU2(speed_t speed) { assert(speed); return 16000000UL/speed; }
+ }
++struct Printer {
++    static constexpr bool blockAll=false;
++    struct Job {bool commandsBlocked() const {return false;}};
++    static Job printJob;
++    static bool isAxisHomed(uint8_t){return true;}
++    static bool zStepperEnabled(){return false;}
++};
++Printer::Job Printer::printJob;
+ struct PrintLine {
+     static PrintLine direct;
+     int task=0, primaryAxis=0, delta[1]={88}, stepsRemaining=120;
+@@ -49,14 +57,14 @@ struct StepExecutor {
+     static uint32_t stepIntervalTicks;
+     static uint8_t stepsPerTimerCall;
+     static constexpr uint16_t minimumStepIntervalTicks=512;
+-    static void enableSteppers(PrintLine& d) {
+-        assert(irq && timer1Masked);
+-        assert(d.task==DIRECT_RUNNING || d.task==DIRECT_RUNNING_STOPPABLE);
++    static bool enableSteppers(PrintLine& d) {
++        assert(!irq && timer1Masked);
++        assert(d.task==DIRECT_PREPARED || d.task==DIRECT_PREPARED_STOPPABLE);
+         ++enabled;
+-        // An independent ISR advances the timebase and can observe key release.
+-        for (int i=0;i<25;++i) { assert(irq); ++ticks; }
+-        if (d.task==DIRECT_RUNNING_STOPPABLE) d.stepsRemaining=32;
++        // Time advances between ISR invocations, never in the readiness call.
++        return ticks>=27;
+     }
++    static void finishMove(PrintLine&,bool){assert(false);}
+     static void adjustDirections(PrintLine&) { assert(!irq); ++directions; }
+     static void updateAdvanceSteps(PrintLine&,int n) { assert(n==42); ++advance; }
+     template<int owner> static long performMove(PrintLine*) { static_assert(owner==FOR_DIRECT,"owner"); ++pulses; return 123; }
+@@ -70,16 +78,26 @@ float StepExecutor::nominalFeedrate_=0;
+ uint32_t StepExecutor::stepIntervalTicks=10000;
+ uint8_t StepExecutor::stepsPerTimerCall=4;
+ ''' + body + r'''
++static void settle(int task) {
++    for(ticks=0;ticks<27;++ticks) {
++        assert(StepExecutor::performDirectMove()==2000);
++        assert(!irq && timer1Masked && !directions && !advance && !pulses);
++        assert(PrintLine::direct.task==task);
++        if(task==DIRECT_PREPARED_STOPPABLE && ticks==5)
++            PrintLine::direct.stepsRemaining=32;
++    }
++}
+ int main() {
+     for (int task : {DIRECT_PREPARED,DIRECT_PREPARED_STOPPABLE}) {
+         irq=false; enabled=directions=advance=pulses=ticks=0;
+         PrintLine::direct=PrintLine(); PrintLine::direct.task=task;
+         StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
++        settle(task);
+         assert(StepExecutor::performDirectMove()==5000);
+-        assert(!irq && timer1Masked && enabled==1 && directions==1 && advance==1 && !pulses && ticks==25);
++        assert(!irq && timer1Masked && enabled==28 && directions==1 && advance==1 && !pulses && ticks==27);
+         assert(StepExecutor::directPrimarySteps==88 && StepExecutor::nominalFeedrate_==60);
+         assert(PrintLine::direct.stepsRemaining==(task==DIRECT_PREPARED_STOPPABLE?32:120));
+-        assert(StepExecutor::performDirectMove()==123 && enabled==1 && pulses==1);
++        assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
+     }
+     for (uint8_t flags : {uint8_t(32),uint8_t(64),uint8_t(96)}) {
+         irq=false; enabled=directions=advance=pulses=ticks=0;
+@@ -87,12 +105,13 @@ int main() {
+         PrintLine::direct.flags=flags;
+         StepExecutor::stepIntervalTicks=10000;
+         StepExecutor::stepsPerTimerCall=4;
+-        assert(StepExecutor::performDirectMove()==(16000000UL/42)/2);
+-        assert(StepExecutor::stepsPerTimerCall==1 && !pulses && ticks==25);
+-        assert(StepExecutor::performDirectMove()==123 && enabled==1 && pulses==1);
++        settle(DIRECT_PREPARED);
++        assert(StepExecutor::performDirectMove()==long((16000000UL/42)/2));
++        assert(StepExecutor::stepsPerTimerCall==1 && !pulses && ticks==27);
++        assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
+     }
+     PrintLine::direct.task=DIRECT_PREPARING;
+-    assert(StepExecutor::performDirectMove()==2000 && enabled==1 && pulses==1);
++    assert(StepExecutor::performDirectMove()==2000 && enabled==28 && pulses==1);
+ }
+ '''
+ with tempfile.TemporaryDirectory() as tmp:
+@@ -100,4 +119,4 @@ with tempfile.TemporaryDirectory() as tmp:
+     cpp.write_text(source)
+     subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror',str(cpp),'-o',str(exe)],check=True)
+     subprocess.run([str(exe)],check=True)
+-print('Task0034 direct driver enable: PASS (timebase IRQ admission and stoppable tail)')
++print('Task0032 direct driver readiness: PASS (yield, prepared release and guarded single-step startup)')
+diff --git a/tests/task0034-g28.py b/tests/task0034-g28.py
+index a7f0d96..7d6b9f5 100644
+--- a/tests/task0034-g28.py
++++ b/tests/task0034-g28.py
+@@ -19,6 +19,8 @@ prelude=r"""
+ #include <cstdlib>
+ #include <cstdio>
+ #include <initializer_list>
++#include "MotorWake.h"
++MotorWake motorWake;
+ #define PSTR(x) x
+ #define UI_STATUS_UPD(x) ((void)0)
+ constexpr int X_AXIS=0,Y_AXIS=1,Z_AXIS=2;
+@@ -60,7 +62,7 @@ struct Extruder { float offsetMM[2]; static Extruder* current; };
+ Extruder extruder[2]={{{0,0}},{{2,3}}};
+ Extruder* Extruder::current=&extruder[0];
+ namespace Printer {
+-bool blockAll, enabledStepper[3], movementLocked;
++bool blockAll, movementLocked;
+ struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob;
+ struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
+ struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
+@@ -72,7 +74,7 @@ void resetDirectAxis(int){}
+ bool isXMinEndstopHit(){return contacts[X_AXIS];}
+ bool isYMinEndstopHit(){return contacts[Y_AXIS];}
+ bool isZMinEndstopHit(){return contacts[Z_AXIS];}
+-bool zStepperEnabled(){return enabledStepper[Z_AXIS];}
++bool zStepperEnabled(){return motorWake.readyFor(4);}
+ bool isAxisHomed(int a){return homed[a];}
+ bool isZHomeSafe(){return zSafe;}
+ void setHomed(int x,int y,int z) {
+@@ -116,7 +118,7 @@ bool move(int axis,float distance,bool seek) {
+         assert(seek&&!contacts[axis]);
+         contacts[axis]=f!=NoRetestContact;
+         motor[axis]=-117;
+-        if(f==DriverLost)enabledStepper[axis]=false;
++        if(f==DriverLost)motorWake.beforeDisable(uint8_t(1U<<axis));
+         if(f==MechanicalStop)blockAll=true;
+         if(f==JobBlocked)printJob.blocked=true;
+     }
+@@ -151,9 +153,13 @@ void printCurrentPosition(){assert(!masked);++reports;}
+ main=r"""
+ void reset(int axis,Fault f) {
+     faultAxis=axis;fault=f;offsetMoves=digits=reports=0;
++    motorWake.reset();
++    motorWake.afterAsserted(7,0);
++    motorWake.service(27);
++    assert(motorWake.readyFor(7));
+     for(int a=0;a<3;++a){
+         moves[a]=refs[a]=0;contacts[a]=false;homed[a]=true;
+-        Printer::enabledStepper[a]=true;motor[a]=nominal[a]=100;
++        motor[a]=nominal[a]=100;
+     }
+     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
+     Printer::printJob.blocked=Printer::blockAll=false;Printer::movementLocked=true;
+@@ -202,5 +208,5 @@ with tempfile.TemporaryDirectory() as d:
+     p.write_text(prelude+"\n"+axes+"\n"+g28+"\n"+main)
+     for count in (1,2):
+         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
+-                        "-DRF_EEPROM_ZONE_EXPERIMENT=1",f"-DNUM_EXTRUDER={count}",str(p),"-o",str(exe)],check=True)
++                        "-DRF_EEPROM_ZONE_EXPERIMENT=1",f"-DNUM_EXTRUDER={count}","-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
+         subprocess.run([str(exe)],check=True)
+diff --git a/tests/task0034-guarded-drive.cpp b/tests/task0034-guarded-drive.cpp
+index 178473e..34c2a0f 100644
+--- a/tests/task0034-guarded-drive.cpp
++++ b/tests/task0034-guarded-drive.cpp
+@@ -144,9 +144,11 @@ bool hasQueuedOvertravel() { return Printer::xyMotion.hasQueuedOvertravel() || P
+ // Match the production blockAll early return: the isolated executor
+ // replay deliberately exercises its defensive cancellation even when
+ // Timer1's outer mechanical fence would suppress the dispatch entirely.
+-void StepExecutor::enableSteppers(PrintLine&) {
++bool StepExecutor::enableSteppers(PrintLine&) {
++    // This pulse/ledger fixture supplies an already-settled normal motor.
++    // The independent wake fixture covers GPIO and readiness timing.
+     assert(!scanRunning);
+-    if (Printer::blockAll) return;
++    return !Printer::blockAll && !Printer::printJob.thermal;
+ }
+ void StepExecutor::adjustDirections(PrintLine& m) {
+     if (Printer::blockAll) return;
+diff --git a/tests/thermal-emergency-avr-probe.py b/tests/thermal-emergency-avr-probe.py
+index 9ebd459..6ba9de7 100644
+--- a/tests/thermal-emergency-avr-probe.py
++++ b/tests/thermal-emergency-avr-probe.py
+@@ -47,7 +47,7 @@ extern "C" __attribute__((noinline,used,externally_visible)) void probeReport()
+     report.service(ledger,sink);
+ }
+ int main() {
+-    UsbSerial::begin(115200);
++    UsbSerial::begin();
+     sei();
+     for(;;) {probeRecord();probeReport();}
+ }
+diff --git a/tests/usb-serial.cpp b/tests/usb-serial.cpp
+index 8342355..45b90df 100644
+--- a/tests/usb-serial.cpp
++++ b/tests/usb-serial.cpp
+@@ -6,18 +6,23 @@
+ #define _BV(bit) (1U << (bit))
+ #define ISR(vector) void vector()
+ enum { U2X0 = 1, TXEN0 = 3, RXEN0 = 4, UDRIE0 = 5, RXCIE0 = 7 };
+-volatile uint8_t UCSR0A, UCSR0B, UBRR0H, UBRR0L, UDR0;
++enum { UCSZ00 = 1, UCSZ01 = 2 };
++volatile uint8_t UCSR0C, UCSR0A, UCSR0B, UBRR0H, UBRR0L, UDR0;
+ 
+ #include "usb-serial-firmware.inc"
+ 
+ namespace {
+ 
+-void checkBaud(unsigned long baud, bool doubleSpeed, unsigned divisor) {
+-    UCSR0B = _BV(UDRIE0) | 1;
+-    UsbSerial::begin(baud);
+-    assert(UCSR0A == (doubleSpeed ? _BV(U2X0) : 0));
+-    assert((unsigned(UBRR0H) << 8 | UBRR0L) == divisor);
+-    assert(UCSR0B == (_BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0) | 1));
++void checkFixedStartup() {
++    // Dirty configuration from predecessor; not a live UART restart test.
++    UCSR0A = UCSR0B = UCSR0C = UBRR0H = UBRR0L = 255;
++    UsbSerial::begin();
++    assert(UCSR0A == 0 && UBRR0H == 0 && UBRR0L == 3);
++    assert(UCSR0C == (_BV(UCSZ01) | _BV(UCSZ00)));
++    assert(UCSR0B == (_BV(RXEN0) | _BV(TXEN0) | _BV(RXCIE0)));
++    assert(!UsbSerial::available() && UsbSerial::read() == -1);
++    USART0_UDRE_vect();
++    assert(!(UCSR0B & _BV(UDRIE0)));
+ }
+ 
+ void receive() {
+@@ -126,9 +131,7 @@ void nonblockingSpan() {
+ } // namespace
+ 
+ int main() {
+-    checkBaud(57600, false, 16);
+-    checkBaud(300, false, 3332);
+-    checkBaud(115200, true, 16);
++    checkFixedStartup();
+     receive();
+     transmit(0, 63);
+     transmit(100, 40);
+diff --git a/tests/z-motion.cpp b/tests/z-motion.cpp
+index 1f48c45..7999de7 100644
+--- a/tests/z-motion.cpp
++++ b/tests/z-motion.cpp
+@@ -62,6 +62,8 @@ void delayMilliseconds(int milliseconds);
+ void delayMicroseconds(int microseconds);
+ }
+ 
++#include "MotorWake.h"
++MotorWake motorWake;
+ #include "ZMotion.h"
+ #include "CalibrationScan.h"
+ 
+@@ -69,12 +71,14 @@ namespace Printer {
+ ZMotion zMotion(100.0f);
+ bool blockAll = false, doHeatBedZCompensation = true;
+ struct { bool commandsBlocked() const { return false; } } printJob;
++bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
+ bool needsCMPwait();
+ void disableCMPnow(bool wait);
+ }
+ 
+ struct StepExecutor {
+     static constexpr uint8_t stepsPerTimerCall = 1;
++    static bool ensureMotorsReady(uint8_t mask) { assert(motorWake.readyFor(mask)); return true; }
+     static void stepSlowedZCompensation();
+     static bool needCmpWait();
+ };
+@@ -119,6 +123,9 @@ void settleCorrection() {
+ }
+ 
+ void reset(int32_t position, bool homed = true) {
++    motorWake.reset();
++    motorWake.afterAsserted(4,0);
++    motorWake.service(27);
+     zMotion.configureTravel(100.0f, 10.0f);
+     zMotion.setMotorReference(position);
+     zMotion.setNominalSteps(position);
