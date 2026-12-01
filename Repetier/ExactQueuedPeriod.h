@@ -48,17 +48,63 @@ static inline uint16_t tableWord(uint8_t i) {
 // Flooring the two knots loses <1; rounding the interpolation up
 // adds <1. Hence q differs from the exact ceil by at most one.
 // The largest knot difference is 119: the fractional product fits
-// uint16_t. q*d is bounded far below 2^31, so residual bit31
-// unambiguously distinguishes a negative difference from N.
-static inline uint16_t tryPeriod(uint16_t d) {
-    if(d<8192) return 0;
+// uint16_t. Let t=ceil(N/d). Since q=t+k, |k|<=1, residual lies in
+// [-d,2*d-1]. Its low 24 bits therefore preserve the sign and every
+// nonnegative value. No 32-bit product or carry into bit24 is needed.
+static inline uint16_t period(uint16_t d) {
+    // Requires d>=8192; caller selects exact division otherwise.
     const uint8_t i=uint8_t(d>>8)-32;
-    const uint16_t a=tableWord(i);
-    const uint8_t slope=uint8_t(a-tableWord(uint8_t(i+1)));
+    uint16_t a;
+    uint8_t next;
+#ifdef __AVR__
+    // Three consecutive flash bytes suffice: knot difference <=119,
+    // so the subtraction of the low bytes is the exact unsigned slope.
+    const uint16_t* p=periodQuotientTable+i;
+    asm volatile(
+        "lpm %A[a], Z+\n\t"
+        "lpm %B[a], Z+\n\t"
+        "lpm %[next], Z\n\t"
+        : [a] "=&r"(a), [next] "=&r"(next), "+z"(p));
+#else
+    a=tableWord(i);
+    next=uint8_t(tableWord(uint8_t(i+1)));
+#endif
+    const uint8_t slope=uint8_t(uint8_t(a)-next);
     const uint16_t q=a-((uint16_t(slope)*uint8_t(d))>>8);
+    uint16_t low;
+    uint8_t high;
+#ifdef __AVR__
+    // Explicit low 24-bit unsigned product. N mod 2^24 = 0xe84800.
+    // The result is residual mod 2^24, no lost sign or magnitude within
+    // the proved [-65535,131069] interval. Preserve AVR's zero register.
+    asm volatile(
+        "mul %A[q], %A[d]\n\t"
+        "mov %A[lo], r0\n\t"
+        "mov %B[lo], r1\n\t"
+        "mul %B[q], %B[d]\n\t"
+        "mov %[hi], r0\n\t"
+        "mul %A[q], %B[d]\n\t"
+        "add %B[lo], r0\n\t"
+        "adc %[hi], r1\n\t"
+        "mul %B[q], %A[d]\n\t"
+        "add %B[lo], r0\n\t"
+        "adc %[hi], r1\n\t"
+        "clr r1\n\t"
+        "subi %B[lo], 0x48\n\t"
+        "sbci %[hi], 0xe8\n\t"
+        : [lo] "=&d"(low), [hi] "=&d"(high)
+        : [q] "r"(q), [d] "r"(d)
+        : "r0", "r1", "cc");
+#else
     const uint32_t residual=uint32_t(q)*d-32000000UL;
-    if(residual>=0x80000000UL) return uint16_t(q+1);
-    if(residual>=d) return uint16_t(q-1);
+    low=uint16_t(residual);
+    high=uint8_t(residual>>16);
+#endif
+    if(high&0x80U) return uint16_t(q+1);
+    if(high || low>=d) return uint16_t(q-1);
     return q;
+}
+static inline uint16_t tryPeriod(uint16_t d) {
+    return d>=8192?period(d):0;
 }
 }

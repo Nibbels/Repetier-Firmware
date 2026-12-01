@@ -628,8 +628,8 @@ uint32_t StepExecutor::queuedRestPeriod(
 // The reciprocal table gives an exact corrected quotient for every
 // supported denominator; smaller denominators use the unchanged division.
 static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {
-    const uint16_t fast=ExactQueuedPeriod::tryPeriod(d);
-    return fast?fast:PreparedDirectProfile::ceilEnergyPeriod(d);
+    if(d<8192) return PreparedDirectProfile::ceilEnergyPeriod(d);
+    return ExactQueuedPeriod::period(d);
 }
 
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
