@@ -129,6 +129,15 @@ def main():
                     n,case["intervalTicks"],e_own,latency,m["atomicAdditions"]+1)
                 case_rows.append(row)
             rows.append(dict(segments=case["segments"],advance=case["advance"],
+                             ratioUnits=case["ratioUnits"],finalEcmpRemainder=case["finalEcmpRemainder"],
+                             minimumSignedPending=case["minimumSignedPending"],
+                             maximumSignedPending=case["maximumSignedPending"],
+                             minimumBaseResidual=case["minimumBaseResidual"],
+                             maximumBaseResidual=case["maximumBaseResidual"],
+                             heldSingleton=case["heldSingleton"],
+                             heldSingletonObservations=case["heldSingletonObservations"],
+                             maximumObservedHeldAgeCycles=case["maximumObservedHeldAgeCycles"],
+                             cancelledOppositePairs=case["cancelledOppositePairs"],
                              lateCycles=case["lateCycles"],scaleChanges=case["scaleChanges"],
                              maximumObservedCompareResponseCycles=case["maximumObservedCompareResponseCycles"],
                              maximumOutstandingAgeCycles=case["maximumObservedOutstandingAgeCycles"],

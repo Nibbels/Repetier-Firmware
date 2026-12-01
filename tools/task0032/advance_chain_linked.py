@@ -78,7 +78,11 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
 def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,interval,
                       scale_changes=()):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
-    assert 2<=len(segments)<=24 and ratio in (0,1)
+    units=1<<23
+    ratio_units=round(ratio*units)
+    assert 2<=len(segments)<=24 and 0<=ratio_units<=units
+    assert ratio_units/units==ratio
+    assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
     accel=228570
     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=advance,
@@ -145,6 +149,11 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[]
     net_base=net_e=0;max_pending=max_age=cancelled=0
+    ecmp_remainder=0
+    min_pending=max_signed_pending=0
+    min_base_residual=max_base_residual=0
+    max_held_age=0;held_observations=0
+    assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==0
     publications=[];services=[];motion=[];rises=[];changes=[]
     due_scales={(idx,slot):scale for idx,slot,scale in scale_changes}
     assert len(due_scales)==len(scale_changes)
@@ -230,7 +239,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 periods.append(period)
                 if due:
                     assert advance or not before_pending
-                    base_add=sign*(1+ratio)
+                    # Independent signed fixed-point conservation oracle.
+                    extra,ecmp_remainder=divmod(ecmp_remainder+sign*ratio_units,units)
+                    assert extra in (0,sign)
+                    base_add=sign+extra
                 elif before_pending and not advance:overlap+=1
             elif old_active and before_pending and not advance and not wait:
                 if before_left:
@@ -292,14 +304,25 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 max_age=max(max_age,rise-stamp);net_e+=sign
             else:assert not stores
         if requests:max_outstanding_age=max(max_outstanding_age,now-requests[0][1])
+        assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==ecmp_remainder
         assert pending==net_base+lead-net_e
+        min_pending=min(min_pending,pending)
+        max_signed_pending=max(max_signed_pending,pending)
+        min_base_residual=min(min_base_residual,pending-lead)
+        max_base_residual=max(max_base_residual,pending-lead)
+        if advance and abs(pending)==1 and not c.mem[0x6e]&2:
+            assert requests and c.symget(OUTPUT,1,13,signed=True)!=(1 if pending>0 else -1)
+            held_observations+=1
+            max_held_age=max(max_held_age,now-requests[0][1])
         assert len(requests)==abs(pending)
         if requests:assert requests[0][0]==(1 if pending>0 else -1)
         if not advance:assert abs(pending)<=2
     assert not due_scales,(img.board,due_scales)
     assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
     assert len(joins)==len(segments)-1 and len(base_times)==sum(nominal)
-    assert net_base==sum(e*sign*(1+ratio) for _,e,sign,_ in segments)
+    signed_nominal=sum(e*sign for _,e,sign,_ in segments)
+    extra,remainder=divmod(signed_nominal*ratio_units,units)
+    assert net_base==signed_nominal+extra and ecmp_remainder==remainder
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
     assert lead==0 and e_due is None
@@ -308,7 +331,11 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         assert c.symget(OUTPUT,1,13,signed=True)!=(1 if pending>0 else -1)
     else:assert net_e==net_base
     if last_rise is not None:assert now-last_rise>=interval*64
-    return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,advance=advance,
+    return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
+                ratioUnits=ratio_units,finalEcmpRemainder=ecmp_remainder,advance=advance,
+                minimumSignedPending=min_pending,maximumSignedPending=max_signed_pending,
+                minimumBaseResidual=min_base_residual,maximumBaseResidual=max_base_residual,
+                heldSingletonObservations=held_observations,maximumObservedHeldAgeCycles=max_held_age,
                 lateCycles=late,intervalTicks=interval,completedSlots=sum(slots),nominalESlots=sum(nominal),
                 netBase=net_base,netPhysicalE=net_e,heldSingleton=pending,maximumPending=max_pending,
                 maximumExactLagCycles=max_age,cancelledOppositePairs=cancelled,joins=joins,
@@ -338,4 +365,19 @@ def replay_chains(mod,img):
     schedule=((0,4,2048),(0,14,0),(1,4,3072),(1,16,0),(2,4,2048),(2,16,0))
     for chain,advance in ((reverse,False),(release,True),(lead,True)):
         rows.append(joint_chain_trial(mod,img,chain,5000,1000,1,advance,0,interval,schedule))
+    # Diagnostic ratio only, NOT a proved production geometry bound.
+    nominal_ratio=419430/(1<<23)
+    dense=((192,192,1,0),(192,192,1,0),(192,192,1,0))
+    dense_lead=((192,192,1,1310),(192,192,1,1310),(192,192,1,1310))
+    mixed=((96,96,1,1310),(96,0,1,0),(96,31,-1,301),(96,96,-1,1310))
+    for chain,advance in ((dense,False),(dense_lead,True),(mixed,True)):
+        rows.append(joint_chain_trial(mod,img,chain,5000,1000,nominal_ratio,advance,0,interval))
+    # A held reverse singleton is not a finite-age service guarantee.
+    held=((32,32,1,0),(32,1,-1,0),(64,0,1,0))
+    for tail,final in (((),-1),(((32,1,-1,0),(32,0,1,0)),0),
+                       (((32,1,1,0),(32,0,1,0)),0)):
+        row=joint_chain_trial(mod,img,held+tail,1000,1000,0,True,0,interval)
+        assert row["heldSingleton"]==final and row["heldSingletonObservations"]>0
+        if tail and tail[0][2]>0:assert row["cancelledOppositePairs"]>=1
+        rows.append(row)
     return rows
