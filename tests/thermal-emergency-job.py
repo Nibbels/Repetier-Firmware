@@ -41,17 +41,16 @@ int main(){
     for(unsigned phase=0;phase<5;++phase)
     for(uint32_t start:{0u,0xfffffff0u}){
         PrintJob j;
-        if(phase==1||phase>=3)j.admitPrintMotion();
-        if(phase==2)j.beginFilamentService();
-        if(phase>=3)assert(j.beginStop(start));
-        if(phase==4){assert(j.finishStop(start));j.service(start+2001);}
+        if(phase>=1)j.admitPrintMotion();
+        if(phase>=2)assert(j.beginStop(start));
+        if(phase>=3)assert(j.finishStop(start));
+        if(phase==4)j.service(start+2001);
         assert(j.beginThermalEmergency());
         effects=0;
         for(unsigned n=0;n<100;++n){
             assert(j.emergencyLocked()&&j.commandsBlocked()&&!j.isPrinting());
             assert(!j.beginThermalEmergency()&&!j.beginStop(start+n));
             j.admitPrintMotion();j.finishPrintMotion();
-            j.beginFilamentService();j.finishFilamentService();
             j.service(start+n*1000);
             j.servicePendingOutput(start+n*1000);
             assert(effects==0);

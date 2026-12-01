@@ -42,7 +42,6 @@ def main():
     hal = (firmware / "HAL.cpp").read_text(encoding="utf-8")
     commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
-    thermal_commands = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
     # Compile the actual production upper geometry owner and the frozen
     # research implementation for exact bit-equivalence. Ordinary host
@@ -161,9 +160,6 @@ def main():
         section(motion_commands, "void setEmergencyPauseDigits(", "\nvoid setSenseOffsetParameters("),
         "void configurePressure(int code, GCode* command) {"
         " assert(code == 3075); setEmergencyPauseDigits(command); }",
-        section(thermal_commands, "static bool prepareFilamentProgram(", "\n#ifdef X35_ADC_CHANNEL"),
-        "void runFilamentCommand(int code, GCode* command) {"
-        " if (code == 3913) loadFilament(command); else unloadFilament(command); }",
     ]
     with TemporaryDirectory(prefix="rfx-pause-replay-") as directory:
         build = Path(directory)
@@ -206,7 +202,7 @@ def main():
         ]
         subprocess.run([*compile_replay, "-o", str(executable)], check=True)
         for scenario in (
-            "park", "pause-manual-e", "pause-manual-e-advance", "pause-filament-program", "short-pause", "interrupt", "panel", "return",
+            "park", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
             "jog", "cancel", "queue", "home", "layer-fade",
             "layer-scale", "compensation-bounds",
             "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",

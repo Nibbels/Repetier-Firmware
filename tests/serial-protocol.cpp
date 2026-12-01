@@ -31,12 +31,6 @@ unsigned liveRequests=0,replayRequests=0,historyRequests=0;
 unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
 bool legacyRejected = false, settingsBlocked = false;
-unsigned softLoads = 0, softUnloads = 0;
-std::vector<int> internalEvents;
-unsigned stopAtPeriodicVisit=0;
-bool rejectInternalMotion=false;
-int16_t softPressure = 0;
-uint8_t softSpeed = 0;
 unsigned heaterRequests = 0, extrusionRequests = 0;
 unsigned periodicVisits = 0, pendingOutputVisits = 0;
 bool injectNestedScript = false, stopDuringScript = false;
@@ -140,10 +134,8 @@ void checkForPeriodicalActions(FirmwareState) {
     if (stopAtPeriodicVisit && periodicVisits==stopAtPeriodicVisit) stopped=true;
     if (injectNestedScript) {
         injectNestedScript = false;
-        GCodeInput::executeSoftFilament(false);
         assert(GCodeInput::flashScriptActive());
         assert(!GCodeInput::executeOutputProgram());
-        GCodeInput::executeHardFilament(false);
     }
     if (stopDuringScript) {
         stopDuringScript = false;
@@ -190,26 +182,6 @@ void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 namespace GCodeCommands {
 void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}
 void selectAbsolutePositioningWithSource(bool internal){assert(internal && GCodeInput::flashScriptActive());internalEvents.push_back(90);}
-void waitForHotendWithParameters(bool targetPresent,int32_t target,bool toolPresent,uint8_t tool){
-    assert(targetPresent && !toolPresent && !tool && GCodeInput::flashScriptActive());
-    internalEvents.push_back(target);
-    GCodeInput::executeHardFilament(true); // refuse nested program
-}
-void setHotendTemperatureWithParameters(bool targetPresent,int32_t target,bool waitRequested,bool toolPresent,uint8_t tool){
-    assert(targetPresent && !target && !waitRequested && !toolPresent && !tool);
-    assert(GCodeInput::flashScriptActive());
-    internalEvents.push_back(0);
-}
-void loadFilamentWithParameters(int16_t p, uint8_t f) {
-    assert(GCodeInput::flashScriptActive());
-    ++softLoads; softPressure=p; softSpeed=f;
-    GCodeInput::executeSoftFilament(true); // refuse nested typed entry
-}
-void unloadFilamentWithParameters(int16_t p) {
-    assert(GCodeInput::flashScriptActive());
-    ++softUnloads; softPressure=p;
-    assert(!GCodeInput::executeOutputProgram()); // refuse cross-program entry
-}
 void dispatchMotion(GCode* code) {
     ++dispatchedCommands;
     assert(!code->internalCommand);
@@ -221,7 +193,7 @@ void dispatchMachine(GCode* code) {
     ++dispatchedCommands;
     if (code->M == 104 || code->M == 109 || code->M == 140 || code->M == 190 || code->M == 303)
         ++heaterRequests;
-    if (code->M == 223 || code->M == 3912 || code->M == 3913 || code->M == 3914)
+    if (code->M == 223 || code->M == 3912)
         ++extrusionRequests;
 }
 }
@@ -1041,7 +1013,6 @@ void legacyStream(const std::string& scenario) {
     assert(legacyRejected && stopRequests == 1);
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
     assert(statusCommands == 3 && replies.find("Job rejected;") != std::string::npos);
-    GCodeInput::executeHardFilament(false);
     assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
     feed("M111 S8\n");
@@ -1114,7 +1085,6 @@ void thermalEmergency() {
     feed(numbered("N8 M110"));readReply("ok\r\n");
     feed(numbered("N9 M3950"));readReply("ok 9\r\n");
     assert(historyRequests==1);
-    GCodeInput::executeHardFilament(false);
     assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
     assert(!GCodeInput::peekCurrentCommand()&&dispatchedCommands==0&&heaterRequests==0&&flushes==0);
 }
@@ -1137,14 +1107,14 @@ void postStopOutputBoundary() {
 
 void internalProgramSerialBoundary() {
     injectNestedScript = true;
-    GCodeInput::executeHardFilament(false);
-    assert(periodicVisits==6 && !dispatchedCommands && !GCodeInput::flashScriptActive());
+    assert(GCodeInput::executeOutputProgram());
+    assert(periodicVisits==8 && !dispatchedCommands && !GCodeInput::flashScriptActive());
     stopDuringScript = true;
     assert(!GCodeInput::executeOutputProgram());
-    assert(stopped && periodicVisits==7 && !GCodeInput::flashScriptActive());
-    assert(!GCodeInput::executeOutputProgram() && periodicVisits==7);
+    assert(stopped && periodicVisits==9 && !GCodeInput::flashScriptActive());
+    assert(!GCodeInput::executeOutputProgram() && periodicVisits==9);
     stopped = false;
-    assert(GCodeInput::executeOutputProgram() && periodicVisits==15);
+    assert(GCodeInput::executeOutputProgram() && periodicVisits==17);
     assert(replies.empty() && !GCodeInput::peekCurrentCommand());
     feed("N1 M105\n");
     readReply("ok 1\r\n");
@@ -1173,53 +1143,6 @@ void outputProgram() {
     settingsBlocked=true;assert(!GCodeInput::executeOutputProgram());settingsBlocked=false;
     thermalLocked=true;assert(!GCodeInput::executeOutputProgram());thermalLocked=false;
     assert(internalEvents.empty() && !periodicVisits);
-}
-
-void hardFilament() {
-    for(bool unload:{false,true}){
-        internalEvents.clear();periodicVisits=0;
-        GCodeInput::executeHardFilament(unload);
-        const std::vector<int> expected={unload?PREHEAT_A_HOTEND_C:PREHEAT_B_HOTEND_C,3,
-            1,3,2,1,3,unload?-90:90,unload?500:100,1,3,2,1,3,0,3};
-        assert(internalEvents==expected && periodicVisits==6 && !GCodeInput::flashScriptActive());
-        assert(!dispatchedCommands);
-        // Stop immediately after each original command: no later effects.
-        unsigned boundary=0;
-        for(unsigned n=1;n<=6;++n){
-            while(expected[boundary++]!=3){}
-            internalEvents.clear();periodicVisits=0;stopAtPeriodicVisit=n;
-            GCodeInput::executeHardFilament(unload);
-            assert(stopped && periodicVisits==n && !GCodeInput::flashScriptActive());
-            assert(internalEvents==std::vector<int>(expected.begin(),expected.begin()+boundary));
-            stopped=false;stopAtPeriodicVisit=0;
-        }
-    }
-    internalEvents.clear();periodicVisits=0;
-    legacyRejected=true;GCodeInput::executeHardFilament(false);legacyRejected=false;
-    settingsBlocked=true;GCodeInput::executeHardFilament(true);settingsBlocked=false;
-    thermalLocked=true;GCodeInput::executeHardFilament(false);thermalLocked=false;
-    assert(internalEvents.empty() && !periodicVisits);
-}
-
-void softFilament() {
-    injectNestedScript = true;
-    GCodeInput::executeSoftFilament(false);
-    assert(softLoads==1 && softUnloads==0 && softPressure==3500 && softSpeed==3);
-    assert(periodicVisits==1 && dispatchedCommands==0 && !GCodeInput::flashScriptActive());
-    GCodeInput::executeSoftFilament(true);
-    assert(softLoads==1 && softUnloads==1 && softPressure==std::min(4500, EMERGENCY_PAUSE_DIGITS_MAX));
-    assert(periodicVisits==2 && dispatchedCommands==0 && !GCodeInput::flashScriptActive());
-    stopped=true; GCodeInput::executeSoftFilament(false); stopped=false;
-    legacyRejected=true; GCodeInput::executeSoftFilament(true); legacyRejected=false;
-    settingsBlocked=true; GCodeInput::executeSoftFilament(false); settingsBlocked=false;
-    thermalLocked=true; GCodeInput::executeSoftFilament(true); thermalLocked=false;
-    assert(softLoads==1 && softUnloads==1 && periodicVisits==2);
-    stopDuringScript=true;
-    GCodeInput::executeSoftFilament(false);
-    assert(stopped && softLoads==2 && periodicVisits==3 && !GCodeInput::flashScriptActive());
-    stopped=false;
-    GCodeInput::executeSoftFilament(true);
-    assert(softUnloads==2 && periodicVisits==4 && dispatchedCommands==0);
 }
 
 int main(int argc, char** argv) {
@@ -1261,8 +1184,6 @@ legacy:
     else if (scenario == "emergency") emergencyAdmission();
     else if (scenario == "stopping") stopDrainsInput();
     else if (scenario == "internal-program-serial") internalProgramSerialBoundary();
-    else if (scenario == "soft-filament") softFilament();
-    else if (scenario == "hard-filament") hardFilament();
     else if (scenario == "output-program") outputProgram();
     else if (scenario == "post-stop-output") postStopOutputBoundary();
     else if (scenario == "thermal-emergency") thermalEmergency();

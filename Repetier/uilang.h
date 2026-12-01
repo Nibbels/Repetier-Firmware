@@ -77,7 +77,6 @@
 #define UI_TEXT_UPDATE_MATRIX "Rescan Z-Matrix!"
 #define UI_TEXT_EXTRUDER1_ADD "Extruder 1 added"
 #define UI_TEXT_EXTRUDER1_REMOVED "X-Axis increased"
-#define UI_TEXT_ABORT_KEYPRESSED "Aborted by keys"
 #define UI_TEXT_O_SCAN_NEEDFIX "Z-Screw too low"
 #define UI_TEXT_UP "Up"
 #define UI_TEXT_DOWN "Down"
@@ -101,10 +100,6 @@
 #define UI_TEXT_PREHEAT_PROFILES "Preheat profiles"
 #define UI_TEXT_COOLDOWN "Cooldown"
 #define UI_TEXT_DISABLE_STEPPER "Disable Stepper"
-#define UI_TEXT_UNMOUNT_FILAMENT "Unload Filament"
-#define UI_TEXT_MOUNT_FILAMENT "Load Filament"
-#define UI_TEXT_MOUNT_FILAMENT_SOFT "Softload"
-#define UI_TEXT_MOUNT_FILAMENT_HARD "Push Through"
 #define UI_TEXT_X_POSITION "Position X"
 #define UI_TEXT_Y_POSITION "Position Y"
 #define UI_TEXT_Z_POSITION "Position Z"
@@ -277,8 +272,6 @@
 #define UI_ACTION_TEXT_NO "%mNNein"
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    #define UI_TEXT_UNMOUNT_FILAMENT_SOFT "Max. 210\002C/Soft"
-    #define UI_TEXT_UNMOUNT_FILAMENT_HARD "Oldstyle pull"
     #define UI_TEXT_WOBBLE_FIX_PHASEXY "Phase XY: %wP\002"
     #define UI_TEXT_WOBBLE_FIX_AMPX "Amplit.X: %wa[um]"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp. Y-l: %wb[um]"
@@ -330,8 +323,6 @@
     #define UI_TEXT_OPERATION_DENIED "Operation denied"
     #define UI_TEXT_TEMPERATURE_WRONG "Temperature wrong"
 #else
-    #define UI_TEXT_UNMOUNT_FILAMENT_SOFT "Max. 210\002C/Soft"
-    #define UI_TEXT_UNMOUNT_FILAMENT_HARD "Oldstyle pull"
     #define UI_TEXT_WOBBLE_FIX_PHASEXY "PhaseXY:%wP\002"
     #define UI_TEXT_WOBBLE_FIX_AMPX "Ampli.X:%waum"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp.Y-l:%wbum"

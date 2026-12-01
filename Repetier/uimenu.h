@@ -432,25 +432,6 @@ UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OF
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_SET_E_ORIGIN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED )
 
-/** \brief Extruder->Load Filament-> */
-/** \brief Extruder->Unload Filament-> */
-
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_mount_filament1,UI_TEXT_MOUNT_FILAMENT_SOFT,UI_ACTION_MOUNT_FILAMENT_SOFT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_mount_filament2,UI_TEXT_MOUNT_FILAMENT_HARD,UI_ACTION_MOUNT_FILAMENT_HARD,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_LOAD {&ui_menu_extruder_mount_filament1, &ui_menu_extruder_mount_filament2 }
-UI_MENU(ui_menu_extruder_mount,UI_MENU_LOAD)
-UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_mount, UI_TEXT_MOUNT_FILAMENT, ui_menu_extruder_mount, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_unmount_filament1,UI_TEXT_UNMOUNT_FILAMENT_SOFT,UI_ACTION_UNMOUNT_FILAMENT_SOFT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_extruder_unmount_filament2,UI_TEXT_UNMOUNT_FILAMENT_HARD,UI_ACTION_UNMOUNT_FILAMENT_HARD,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_UNLOAD {&ui_menu_extruder_unmount_filament1, &ui_menu_extruder_unmount_filament2 }
-UI_MENU(ui_menu_extruder_unmount,UI_MENU_UNLOAD)
-UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_unmount, UI_TEXT_UNMOUNT_FILAMENT, ui_menu_extruder_unmount, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
-#define UI_MENU_EXTRUDER_MOUNT_COND &ui_submenu_extruder_mount, &ui_submenu_extruder_unmount,
-
-/** End load unload */
-
 #if NUM_EXTRUDER>1
 #define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_bed_off,&ui_menu_active_extruder,
 #else
@@ -459,7 +440,7 @@ UI_MENU_SUBMENU_FILTER(ui_submenu_extruder_unmount, UI_TEXT_UNMOUNT_FILAMENT, ui
 
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, UI_MENU_EXTRUDER_MOUNT_COND &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Quick menu */
 

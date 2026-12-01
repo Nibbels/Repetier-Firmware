@@ -64,23 +64,12 @@ public:
     }
 
     bool isIdle() const { return !emergencyLocked() && phase_ == Phase::Idle; }
-    bool beginFilamentService() {
-        if (!isIdle())
-            return false;
-        phase_ = Phase::FilamentService;
-        return true;
-    }
-    void finishFilamentService() {
-        if (phase_ == Phase::FilamentService)
-            phase_ = Phase::Idle;
-    }
-
     bool stopBraking() const { return !emergencyLocked() && phase_ == Phase::Braking; }
 
     // Called with interrupts masked. Close new command admission before
     // requesting the distance-domain brake; keep the reserved path alive.
     bool beginStop(uint32_t now) {
-        if (emergencyLocked() || (phase_ != Phase::Printing && phase_ != Phase::FilamentService))
+        if (emergencyLocked() || phase_ != Phase::Printing)
             return false;
         phaseSince_ = now;
         phase_ = Phase::Braking;
@@ -103,7 +92,7 @@ public:
 private:
     // These private phases are not persisted. Keep the busy and blocked
     // ranges contiguous, independently of terminal fault publication.
-    enum class Phase : uint8_t { Idle, Printing, FilamentService, Braking, Draining, WaitingToOutput };
+    enum class Phase : uint8_t { Idle, Printing, Braking, Draining, WaitingToOutput };
     enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal };
 
     volatile Phase phase_ = Phase::Idle;

@@ -714,7 +714,6 @@ private:
     static void revokeHeaterOutputsLocked();
     static void clearHeaterTargets();
 public:
-    static bool checkAbortKeys(void);
     static bool checkPlayKey(void);
     static void showConfiguration();
 

@@ -370,7 +370,6 @@ int32_t softwareEndstopSteps(uint8_t axis) {
 }
 void queueFloatCoordinates(float x, float y, float z, float e, float speed);
 bool checkPlayKey() { return skipPrimeAt && primePolls >= skipPrimeAt; }
-bool checkAbortKeys() { return false; }
 void offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task = DirectMoveMode::Configured);
 }
 
@@ -1961,11 +1960,6 @@ void primeParameters() {
     assert(!PrintLine::hasLines());
     g_nZOSScanStatus = 0;
 
-    // An existing filament owner is not a printing phase.
-    assert(Printer::printJob.beginFilamentService());
-    Printer::startLine.run(command);
-    assert(!primeMoves && !Printer::startLine.active());
-    Printer::printJob.finishFilamentService();
     Printer::printJob.admitPrintMotion();
 
     Printer::axesHomed = false;
@@ -2062,11 +2056,11 @@ void printJob() {
     handleStartStandby(clockMs);
     assert(!job.isBusy() && !Printer::pause.isPaused());
 
-    job.beginFilamentService();
-    assert(job.isBusy() && !job.isPrinting());
+    job.admitPrintMotion();
+    assert(job.isBusy() && job.isPrinting());
     Printer::stopPrint();
     assert(job.commandsBlocked() && !job.isPrinting());
-    job.finishFilamentService();
+    job.finishPrintMotion();
     assert(job.commandsBlocked());
 }
 
@@ -2922,42 +2916,6 @@ void manualExtrusionDuringPause(bool advance) {
     assert(planExtrusionMove() == untouchedPlanner.planSteps({next.E, 0}, flow, Printer::stepsPerMm(E_AXIS)));
 }
 
-void filamentProgramDuringPause() {
-    Printer::setEPositionMM(42.5f, 0.000125f);
-    Printer::extrusionPlanner.restoreStepRemainder(0.25f);
-    Printer::gcodeModes.setRelativeEOverride(true);
-    const float targetTemperature = Extruder::current->tempControl.targetTemperatureC;
-    const int queued = PrintLine::linesCount;
-
-    GCode command;
-    // A live print is rejected before any wait or E-coordinate change.
-    assert(Printer::printJob.isPrinting());
-    runFilamentCommand(3913, &command);
-    assert(!std::strcmp(Com::lastLine, "Filament: idle job; no active scan"));
-    assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
-    assert(Printer::printJob.isPrinting() && PrintLine::linesCount == queued);
-
-    // Idle ownership with internal queued motion still requires a settled
-    // unpaused queue. A pause can occur during this actual motion wait.
-    Printer::printJob.finishPrintMotion();
-    duringPeriodicActions = [] { Printer::pause.request(PrintPause::Destination::InPlace); };
-    runFilamentCommand(3913, &command);
-    duringPeriodicActions = nullptr;
-    assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
-    assert(!std::strcmp(Com::lastLine, "Filament: settle motion, resume first"));
-
-    for (const int commandNumber : {3913, 3914}) {
-        runFilamentCommand(commandNumber, &command);
-        assert(!std::strcmp(Com::lastLine, "Filament: settle motion, resume first"));
-        assert(Printer::pause.isSettled() && PrintLine::linesCount == queued);
-        assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
-        assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
-        assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
-        assert(Printer::gcodeModes.relativeEOverride());
-        assert(Extruder::current->tempControl.targetTemperatureC == targetTemperature);
-    }
-}
-
 void finishAdvanceBeforeAndAfterOutput() {
     PrintLine::linesCount=0;
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
@@ -2966,11 +2924,6 @@ void finishAdvanceBeforeAndAfterOutput() {
         assert(!objectOutputs && !motorShutdowns);
         *scan=0;
     }
-    Printer::printJob.finishPrintMotion();
-    assert(Printer::printJob.beginFilamentService());
-    outputObject(false);
-    assert(!objectOutputs && !motorShutdowns);
-    Printer::printJob.finishFilamentService();
     Printer::printJob.admitPrintMotion();
 
     auto& output = Printer::extrusionOutput;
@@ -4311,8 +4264,6 @@ int main(int argc, char** argv) {
         manualExtrusionDuringPause(false);
     else if (!std::strcmp(argv[1], "pause-manual-e-advance"))
         manualExtrusionDuringPause(true);
-    else if (!std::strcmp(argv[1], "pause-filament-program"))
-        filamentProgramDuringPause();
     else if (!std::strcmp(argv[1], "short-pause"))
         pauseBetweenPolls();
     else if (!std::strcmp(argv[1], "interrupt"))

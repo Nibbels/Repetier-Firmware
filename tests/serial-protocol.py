@@ -40,14 +40,12 @@ def main():
     }
     assert names == constants.keys()
     capacity = re.search(r"^#define GCODE_BUFFER_SIZE\s+(\d+)", configuration, re.M)[1]
-    pressure = re.search(r"^#define EMERGENCY_PAUSE_DIGITS_MAX\s+(\d+)", configuration, re.M)[1]
-    preheat = {p: re.search(r"^#define PREHEAT_"+p+r"_HOTEND_C\s+(\d+)", configuration, re.M)[1] for p in ("A","B")}
     retract = re.search(r"^#define SCRIPT_RETRACT_MM\s+(\d+)", configuration, re.M)[1]
 
     with TemporaryDirectory(prefix="rfx-serial-replay-") as directory:
         build = Path(directory)
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")
-        (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define EMERGENCY_PAUSE_DIGITS_MAX {pressure}\n#define SCRIPT_RETRACT_MM {retract}\n" + "".join(f"#define PREHEAT_{p}_HOTEND_C {v}\n" for p,v in preheat.items()), encoding="utf-8")
+        (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n", encoding="utf-8")
         (build / "gcode-receiver.inc").write_text(
             (commands + "\n" + receiver + "\n" + command_loop).replace('#include "Repetier.h"\n', ""), encoding="utf-8",
         )
@@ -64,7 +62,7 @@ def main():
         ]
         replay = build / "serial-replay"
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
-        for scenario in ('decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'internal-program-serial', 'soft-filament', 'hard-filament', 'output-program', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
+        for scenario in ('decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'internal-program-serial', 'output-program', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
         for scenario in ("stage-ring","stage-fe","stage-dor","stage-upe",
                          "stage-before","stage-after","stage-m110","stage-m112",

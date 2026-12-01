@@ -36,7 +36,6 @@ void PrintJob::service(uint32_t now) {
 
     case Phase::Idle:
     case Phase::Printing:
-    case Phase::FilamentService:
         return;
     }
 }

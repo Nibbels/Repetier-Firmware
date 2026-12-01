@@ -912,15 +912,6 @@ void Printer::showConfiguration() {
     }
 }
 
-bool Printer::checkAbortKeys(void) {
-    int16_t activeKeys = 0;
-    uid.ui_check_keys(activeKeys);
-    if (activeKeys == UI_ACTION_OK || activeKeys == UI_ACTION_BACK) {
-        return true;
-    }
-    return false;
-}
-
 bool Printer::checkPlayKey(void) {
     if (pause.allowsQueueAdvance()) {
         int16_t activeKeys = 0;

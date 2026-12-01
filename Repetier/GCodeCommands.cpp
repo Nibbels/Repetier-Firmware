@@ -57,8 +57,6 @@ void dispatchMachine(GCode* com) {
     case 3912:
         Printer::startLine.run(*com);
         return;
-    case 3913: return loadFilament(com);
-    case 3914: return unloadFilament(com);
 
     // Heaters, fans and board outputs.
     case 104: return setHotendTemperature(com);
