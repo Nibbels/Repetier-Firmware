@@ -4,6 +4,20 @@ These are source-grounded design documents, complementary to [README.md](../READ
 
 Start with the [development roadmap](development-roadmap.md) for the active coordinate and motion-compensation block and the intended firmware architecture. The [maintenance list](maintenance-tasks.md) tracks fixes and open tasks by development block.
 
+## Where to look
+
+| Location | Role |
+| --- | --- |
+| [`Repetier/`](../Repetier/) | Firmware source and board/build configuration |
+| [`docs/`](.) | Current mechanisms, why they work that way and where to find their source, tests and evidence |
+| [`coordination/`](../coordination/) | [Current ownership](../coordination/TASKS.md), [task checkpoints and historical references](../coordination/tasks/README.md), audits and remaining checks |
+| [`tests/`](../tests/) | Executable assertions and their test inputs |
+| [`tools/`](../tools/) | Build, replay, instrumentation and analysis programs called by CI, tests or developers |
+| [`research/`](../research/README.md) | Experiments, recorded findings and inputs still used by linked replays |
+| [`archive/ci-evidence`](https://github.com/Nibbels/Repetier-Firmware/tree/archive/ci-evidence) | Selected CI outputs that need durable versioned storage |
+
+Use the source/module map for a file-specific question and the topic pages for cross-module contracts such as G-code, communication and the drive system.
+
 ## Code and topic map
 
 | Topic | Main source entry points |
@@ -12,6 +26,8 @@ Start with the [development roadmap](development-roadmap.md) for the active coor
 | [Serial communication](communication.md) | `UsbSerial.cpp`, `GCodeInput.cpp`, `gcode.cpp` |
 | [Drive system](drive-system.md) and [motion timing](motion-timing.md) | `MotionPlanner.cpp`, `MoveQueue.cpp`, `StepExecutor.cpp`, `ExtrusionOutput.h` |
 | [Board circuits and connectors](board-connectors.md) | `pins.h`, `fastio.h`, RF profiles |
+| [Heater safety](heater-safety.md) and [EEPROM zones](eeprom-zones.md) | `HAL.cpp`, `TemperatureControl.cpp`, `EepromZoneRuntime.cpp`, `EepromZoneLive.cpp` |
+| [First-layer control](first-layer-control/README.md) and [Z offset](z-offset/README.md) | `PressureFeatures.cpp`, `BedMatrix.cpp`, `ZOffsetScan.cpp` |
 | [AVR optimizations](avr-optimizations.md) and [native AVR](native-avr.md) | `ExactQueuedPeriod.h`, `ExactEnergyRoot.h`, `HAL.cpp`, `AvrClock.cpp` |
 | [CI and regression gates](ci-regression-map.md) | `.github/workflows/`, `tests/`, `tools/` |
 

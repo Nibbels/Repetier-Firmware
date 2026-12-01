@@ -46,16 +46,9 @@ Die integrierte [Heizungssicherheitsarbeit (Task0034)](coordination/tasks/Task00
 
 Dies sind analytische Softwaregrenzen für die überprüften Images unter den dokumentierten Takt-, Ausführungs-, Speicher-, Peripherie- und Hardwarevoraussetzungen, **keine gemessenen Abschaltzeiten der physischen Heizleistung**. Die Reaktionszeit nach Ablauf der Heizfreigabe ist nicht mit der Zeit ab Ausbleiben des thermischen Fortschritts gleichzusetzen: Für Letztere gilt unter den überprüften Voraussetzungen eine separate konservative Grenze von rund 401,46 ms ab der letzten Fortschrittserneuerung. Defekte Leistungsstufen, falsche Verdrahtung oder beliebige Hardwarefehler sind nicht abgedeckt. Die verbleibende SRAM-Reserve ist keine uneingeschränkt verfügbare Allokationsmenge. Weitere Änderungen am ausführbaren Code erfordern neue Nachweise.
 
-### In Arbeit — noch nicht integriert
+### In Arbeit
 
-| Task | Ziel |
-|---|---|
-| [Task0032 / PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) | Optimierung des Druckkerns, UART sowie Zusammenspiel von Planner und Executor. Gemeinsame physische Schrittausführung, verbesserte Advance-Zulassung und automatische qualitätsorientierte Schrittgruppierung und Geschwindigkeitssteuerung aus tatsächlichen CPU-Kosten. Physische Schrittgruppen von logischen Profilaktualisierungen entkoppeln. Microsteps und 24 Queue-Einträge erhalten. Der endgültige automatische Scheduler und die kombinierte Qualifikation sind noch offen. |
-| [Task0039 / PR #121](https://github.com/Nibbels/Repetier-Firmware/pull/121) | Eigene Implementierungen für verbleibende Arduino-Dienste: Startup, GPIO, Zeitbasis und Delays. Der isolierte Kandidat hat native AVR-Builds sowie Arduino-kompatible Builds ohne gelinkte Arduino-Core-Bestandteile nachgewiesen. Projektspezifische mathematische Vereinfachungen und Bibliothekskosten werden untersucht. Integration erst nach Task0032; isolierte Ergebnisse sind noch nicht Bestandteil dieses Branches. |
-| [Task0038](coordination/tasks/Task0038.md) | Vergleich neuerer AVR-Compiler und Optimierungseinstellungen nach der Integration der vorangehenden Arbeiten. Nur nachweislich bessere und qualifizierte Konfigurationen übernehmen. |
-| [Task0036](coordination/tasks/Task0036.md) | Abschließende globale Analyse von Interrupt-Sperren, Dienstfristen, Stack, SRAM und Sicherheit auf der ausgewählten integrierten Toolchain. |
-
-Integrationsreihenfolge: Task0032 → Task0039 → Task0038 → Task0036 → unabhängiges Abschlussaudit. Praktische Hardwareabnahme und ausdrückliche Firmwarefreigabe bleiben eigenständige Voraussetzungen.
+[Task0032 und Task0039 laufen gemeinsam in PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) und umfassen Druckkern, Kommunikation und native AVR-Integration. Der [Task-Checkpoint](coordination/tasks/Task0032.md) hält Nachweise und offene Punkte fest. Die [Aufgabenkoordination](coordination/TASKS.md#task-index) zeigt die nächsten Schritte für Toolchain, Bedienhinweise und Abschlussprüfung. Praktische Hardwareabnahme und ausdrückliche Firmwarefreigabe bleiben eigenständige Voraussetzungen.
 
 ## Build und Prüfung
 

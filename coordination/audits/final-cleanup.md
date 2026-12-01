@@ -42,7 +42,7 @@ No changes to compile order, class layout, include guards, version, board flags,
 
 ## Evidence and remaining gates
 
-Task0020 integrated baseline: [CI 45521424012](https://github.com/Nibbels/Repetier-Firmware/actions/runs/45521424012), [four-variant artifact 14979823911](https://github.com/Nibbels/Repetier-Firmware/actions/runs/45521424012/artifacts/14979823911); the Task0020 record reports all 16 output files and allocated ELF sections identical to Task0019. Baseline flash/global SRAM: RF1000 181372/6495, RF2000 186570/6653, RF2000v2 186574/6773, X44 181542/6633 bytes. Exact application/bootloader HEX and EEP hashes are in [Task0019](../tasks/Task0019.md).
+Task0020 integrated baseline: [CI 45521424012](https://github.com/Nibbels/Repetier-Firmware/actions/runs/45521424012), [four-variant artifact 14979823911](https://github.com/Nibbels/Repetier-Firmware/actions/runs/45521424012/artifacts/14979823911); the Task0020 record reports all 16 output files and allocated ELF sections identical to Task0019. Baseline flash/global SRAM: RF1000 181372/6495, RF2000 186570/6653, RF2000v2 186574/6773, X44 181542/6633 bytes. Exact application/bootloader HEX and EEP hashes are in [Task0019](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/tasks/Task0019.md).
 
 Final PR CI and candidate comparison passed; see final verification below. Physical printer checks remain in [Task0016 device plan](Task0016-device-plan.md); Astra review and owner acceptance still required. Local checkout is unavailable due DNS/network restriction; no local AVR, Visual Micro or Doxygen toolchain. Inspection via pinned GitHub blobs, not a claim of a complete local git grep or a legacy build. 
 
