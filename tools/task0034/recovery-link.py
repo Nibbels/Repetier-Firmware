@@ -283,7 +283,7 @@ def proven_parser_tables(instructions):
             tail=crossing[0]
             operand=by_addr.get(end+2)
             assert tail[0]==end-2 and len(tail[1])==4 and tail[2]=="lds" and tail[4]==ins[4],tail
-            assert tail[1][2:]==b"\\x10\\x92" and operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
+            assert tail[1][2:]==bytes.fromhex("1092") and operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
             assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
             data=(end-2,tail[1][:2],".word","",ins[4])
             real=(end,tail[1][2:]+operand[1],"sts",f"0x{int.from_bytes(operand[1],'little'):04x}, r1",ins[4])
