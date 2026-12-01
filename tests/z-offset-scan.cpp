@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 #include "CalibrationScan.h"
+#include "BedCompensation.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
