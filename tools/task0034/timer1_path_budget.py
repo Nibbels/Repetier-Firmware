@@ -163,6 +163,29 @@ def landmarks(graph, ins, labels, name, dump):
     add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
     add("queueEnergyPlan",entries("StepExecutor::armQueuedEnergy("))
     add("queueEnergyStart",entries("StepExecutor::startQueuedEnergy("))
+    # Separate physical executor work from actual profile recomputation.
+    # In particular the warm-cruise early return inside armQueuedEnergy
+    # does not visit queuedNextBoundary. Cold initialization and segment
+    # retirement can occur in the same vector as a completed slot, so
+    # retain all observed combinations rather than assuming exclusivity.
+    for key,prefix in (
+        ("queueInitialize","StepExecutor::initializeQueuedEnergy("),
+        ("queueFinish","StepExecutor::finishQueuedSegment("),
+        ("queueRecompute","StepExecutor::queuedNextBoundary("),
+        ("queueRestPeriod","StepExecutor::queuedRestPeriod("),
+        ("queuePeriod","queuedEnergyPeriod(")):
+        pcs=entries(prefix)
+        assert len(pcs)==1,(key,pcs)
+        add(key,pcs)
+    # Exact linked call sites distinguish slow scale recomputation and
+    # the nontrivial root from a reused/unchanged energy boundary.
+    for key,callee in (("queueScaleDivide","__udivmodsi4"),
+                       ("queueRoot","HAL::integerSqrt(long)")):
+        calls={pc for pc in reached if name(pc).startswith("StepExecutor::armQueuedEnergy(")
+               and ins[pc][1] in ("call","rcall")
+               and "<"+callee+">" in ins[pc][2]}
+        assert len(calls)==1,(key,calls)
+        add(key,calls)
     add("directionUpdate",entries("StepExecutor::adjustDirections("))
     add("motorWake",entries("StepExecutor::enableSteppers("))
     add("correctionService",entries("StepExecutor::stepSlowedZCompensation("))
