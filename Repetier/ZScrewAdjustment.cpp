@@ -104,7 +104,7 @@ void calculate() {
     else
         Com::printFLN(PSTR(" (- rein/rechts, Bett hoch)")); // Bett wird nach oben justiert
 
-    Com::printFLN(PSTR("Kalt starten, frisch aufgeheizt einstellen."));
+    Com::printFLN(PSTR("Kalt starten, frisch erhitzt einstellen."));
     advice.status = Status::Ok;                                                             // Neg -> Matrix negativ -> ok. ausser, wenn:
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2        // TODO: Prüfen ob das beim RF2000v2 stimmen wird.
     if (-0.5f <= ZSchraubenDrehungenWarm && SollkorrekturWarm < 40.0f /* [um] */) { // < 0.25mm = 0.5Umdrehungen ist mit dem RF2000 nicht machbar.

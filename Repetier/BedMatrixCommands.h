@@ -167,9 +167,9 @@ void adjustBedMatrix(GCode* pCommand) {
 
             Com::printSharpLine();
 
-            Com::printFLN(PSTR("M3902: -Z Bett hoch/Abstand kleiner; +Z Bett runter/Abstand groesser."));
+            Com::printFLN(PSTR("M3902: -Z Bett hoch (Abstand kleiner); +Z umgekehrt."));
             if (hochrunter == 0.0f)
-                Com::printFLN(PSTR("M3902: Z=0 Abstand bleibt; Offset in Matrix, dann Offset=0."));
+                Com::printFLN(PSTR("M3902: Z=0 Abstand gleich; Offset in Matrix, dann 0."));
 
             Com::printSharpLine();
 
