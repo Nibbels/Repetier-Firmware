@@ -89,6 +89,8 @@ jobs:
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           python3 tools/task0032/linked-decimal32.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-decimal32.json"
           cat "$out/task0032/linked-decimal32.json"
+          python3 tools/task0032/linked-fastroot98.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-fastroot98.json"
+          cat "$out/task0032/linked-fastroot98.json"
           python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
           python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
           python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
