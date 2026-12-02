@@ -15,7 +15,7 @@ During a full mesh's first traversal, an unstable unloaded baseline may defer th
 
 The active scan uses one `ScanSession` for aborts and retries. A detected DMS fault takes precedence over another cancel request. `ScanProbe` owns the pressure bands and the preceding Z position. A stop during a nested homing or move wait defers cleanup until the scan phase returns. Discarding an unfinished mesh invalidates its working copy, so compensation can reload the saved sector. `ZOffsetScan` owns its selected point and uniform learning rate. EEPROM restores the saved point through the scan interface.
 
-Repeatability depends on nozzle cleanliness, surface compliance, filament, cable load and thermal state. Compare repeated measurements at the same XY across both callers on the intended bed and hotend. [Probe implementation](../../Repetier/ScanProbe.cpp) · [Mesh replay](../../tests/heat-bed-scan.py) · [Point scan replay](../../tests/z-offset-scan.py)
+Repeatability depends on nozzle cleanliness, surface compliance, filament, cable load and thermal state. See [filament coupling, drift and cold/hot scan design direction](filament-coupling-and-drift.md) for owner hypotheses, experimental policy and open acceptance obligations. Compare repeated measurements at the same XY across both callers on the intended bed and hotend. [Probe implementation](../../Repetier/ScanProbe.cpp) · [Mesh replay](../../tests/heat-bed-scan.py) · [Point scan replay](../../tests/z-offset-scan.py)
 
 ## Shared DMS acquisition
 
