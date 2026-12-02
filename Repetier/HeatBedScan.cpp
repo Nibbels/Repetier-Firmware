@@ -617,15 +617,9 @@ void HeatBedScan::retryMeasureBaseline() {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
-    const auto result = Calibration::scanPressure.idle(baselineDigits_);
-    if (result == PressureResult::Pending)
-        return;
-    if (result != PressureResult::Stable) {
-        Calibration::scanSession.requestAbort(ScanAbort::AveragePressure);
-        return;
-    }
-    phase_ = Phase::CheckPointPressure;
-    lastCheckMs_ = HAL::timeInMilliseconds();
+    // The full recovery has already restored clearance and waited 1 s.
+    // Use the same fresh, retryable zero as for every other point.
+    checkProbePressure(Phase::MeasureMeshPoint);
 }
 
 void HeatBedScan::armPointRetries() {
@@ -866,16 +860,7 @@ void HeatBedScan::thermalRetryMeasureBaseline() {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
-    short baseline;
-    const auto result = Calibration::scanPressure.idle(baseline);
-    if (result == PressureResult::Pending)
-        return;
-    if (result != PressureResult::Stable) {
-        Calibration::scanSession.requestAbort(ScanAbort::AveragePressure);
-        return;
-    }
-    phase_ = Phase::CheckThermalProbePressure;
-    lastCheckMs_ = HAL::timeInMilliseconds();
+    checkProbePressure(Phase::MeasureThermalProbe);
 }
 
 void HeatBedScan::measureThermalProbe() {
