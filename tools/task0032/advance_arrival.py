@@ -385,6 +385,101 @@ def fixed_lead_sequence(segments,roots,join_rate):
     return leads
 
 
+def fixed_signed_slots(segments,leads,ratio_nonzero):
+    """Ordered atomic base/optional ECMP/lead publications per admitted slot."""
+    slots=[];offset=0;old_lead=0
+    for n,e,sign,_ in segments:
+        for k in range(n):
+            due=((k+1)*e+n-1)//n-(k*e+n-1)//n
+            assert due in (0,1)
+            lead=leads[offset];offset+=1
+            events=[(sign,False)] if due else []
+            if due and ratio_nonzero:events.append((sign,True))
+            if lead!=old_lead:events.append((lead-old_lead,False))
+            old_lead=lead;slots.append(events)
+    assert offset==len(leads)
+    return slots
+
+
+def signed_excursion_weights(slots):
+    """Greedy earliest-end disjoint excursions with signed sum >=2.
+
+    Each new alignment after the first requires such an excursion of
+    its own sign since the preceding alignment. Service moves pending
+    toward zero and cannot cross it. Starting at the last nonnegative
+    (or nonpositive) debt, the signed additions through the alignment
+    must sum to at least two in the new direction. These intervals are
+    disjoint. For each sign separately allow every favorable optional
+    ECMP store and omit every unfavorable one; this dominates any
+    actual optional-store sequence. Keep atomic stores separate.
+    Max suffix sum clamped to zero locates the earliest qualifying end.
+    Greedy earliest end maximizes the number of disjoint intervals.
+    Starting at an arbitrary later slot with zero accumulator cannot
+    find more ends than the globally started greedy pass in that range:
+    its first end is no earlier and its subsequent starts no earlier.
+    """
+    positive=[];negative=[];hits=[[],[]];acc=[0,0]
+    for events in slots:
+        positive.append(sum(max(0,v) for v,_ in events))
+        negative.append(sum(max(0,-v) for v,_ in events))
+        count=[0,0]
+        for value,optional in events:
+            for i,sign in enumerate((1,-1)):
+                v=sign*value
+                if optional and v<0:continue
+                acc[i]=max(0,acc[i]+v)
+                if acc[i]>=2:
+                    count[i]+=1;acc[i]=0
+        for i in range(2):hits[i].append(count[i])
+    return positive,negative,hits[0],hits[1]
+
+
+def signed_excursion_window(periods,weights,window):
+    pos,neg,p,m=(weighted_slot_window(periods,w,window) for w in weights)
+    # Each disjoint interval also consumes >=2 favorable additions.
+    p=min(p,pos//2);m=min(m,neg//2)
+    # After the first alignment, signs alternate. Charge two boundary
+    # vectors in addition to the first alignment with unknown carry.
+    # Initial debt is zero at chain admission; physical service cannot
+    # increase magnitude, so sign-specific whole-chain totals bound carry.
+    return dict(positiveAdditionsUpper=pos,negativeAdditionsUpper=neg,
+                positiveExcursionsUpper=p,negativeExcursionsUpper=m,
+                directionServicesUpper=min(p+m+3,2*min(p,m)+4),
+                carryPendingUpper=min(32768,max(sum(weights[0]),sum(weights[1]))),
+                releaseProof=False)
+
+
+def signed_excursion_self_test():
+    import random
+    rng=random.Random(3201741);tested=0
+    for _ in range(5000):
+        n=rng.randrange(1,33);periods=[rng.randrange(5,100) for _ in range(n)]
+        pending=rng.randrange(-20,21);direction=rng.choice((-1,0,1));anchor=end=0
+        slots=[];align=[]
+        def service(stamp):
+            nonlocal pending,direction
+            if pending:
+                sign=1 if pending>0 else -1
+                if sign==direction: pending-=sign
+                elif abs(pending)>=2:
+                    direction=sign;align.append(stamp)
+        for p in periods:
+            start=max(end,anchor+p)+rng.randrange(20);anchor=start+32;end=anchor+5
+            events=[(rng.choice((-1,1))*rng.randrange(1,8),rng.randrange(3)==0) for _ in range(rng.randrange(5))]
+            slots.append(events)
+            for k,(v,optional) in enumerate(events):
+                for t in range(rng.randrange(4)):service(start+8*k+t)
+                if not optional or rng.randrange(2):pending+=v
+            for t in range(rng.randrange(4)):service(start+32+t)
+        weights=signed_excursion_weights(slots)
+        for w in (1,64,640,4096):
+            upper=signed_excursion_window(periods,weights,w)['directionServicesUpper']
+            starts={a for a in align}|{a+1 for a in align}|{a-w+1 for a in align}|{0}
+            assert max(sum(t<=a<t+w for a in align) for t in starts)<=upper-2
+            tested+=1
+    return tested
+
+
 def weighted_slot_window(periods, weights, window):
     """All internal anchors lie in the window; first/last may lie outside.
 
@@ -729,6 +824,7 @@ class PreparedQueueEnvelope:
         self.scale_publications=scale_publications
         self.fixed_profile=None
         self.fixed_leads=None
+        self.fixed_signed_weights=None
         if fixed_join_rate is not None:
             assert type(fixed_join_rate) is int and 0<fixed_join_rate<=maximum and scale_publications==0
             # Diagnostic materialization limit only; the general compressed
@@ -737,6 +833,8 @@ class PreparedQueueEnvelope:
                 self.fixed_profile=fixed_profile_slots(self.segment_slots,maximum,acceleration,fixed_join_rate)
                 if advance:
                     self.fixed_leads=fixed_lead_sequence(segments,self.fixed_profile[3],fixed_join_rate)
+                    self.fixed_signed_weights=tuple(signed_excursion_weights(fixed_signed_slots(segments,self.fixed_leads,ratio))
+                                                    for ratio in (False,True))
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
         self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
@@ -790,6 +888,7 @@ class PreparedQueueEnvelope:
             rest=min(self.slots,self.segment_count if positive else self.slots)
         plan_only=slot_vectors
         fixed_counts=None
+        direction=None
         if self.fixed_profile is not None:
             periods,plan,ramp,_=self.fixed_profile
             fixed_counts=dict(planOnly=weighted_slot_window(periods,plan,window),
@@ -802,6 +901,7 @@ class PreparedQueueEnvelope:
                 fixed_counts['leadPublications']=weighted_slot_window(periods,[int(v!=0) for v in delta],window)
                 variation=min(variation,fixed_counts['leadVariation'])
                 lead_updates=min(lead_updates,fixed_counts['leadPublications'])
+                direction=signed_excursion_window(periods,self.fixed_signed_weights[int(ratio_units!=0)],window)
         other=(zero_correction_other_upper(window,self.advance,self.positive_base,
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
@@ -812,6 +912,7 @@ class PreparedQueueEnvelope:
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
                     queuePlanOnlyIntersectingUpper=plan_only,
                     fixedProfileWindowCounts=fixed_counts,
+                    fixedProfileDirectionEnvelope=direction,
                     queueTransitionIntersectingUpper=transitions,
                     wholeChainTransitionUpper=2*self.segment_count,
                     maximumLeadUpperSteps=self.maximum_lead,

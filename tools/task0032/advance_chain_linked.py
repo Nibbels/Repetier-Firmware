@@ -243,7 +243,22 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         assert work_max['cmpShort']<=other['counts'].get('cmpShort',0)
         for name,upper in other['counts'].items():
             assert work_max[name]<=upper,(w,name,work_max[name],upper)
+        direction=independent['fixedProfileDirectionEnvelope']
+        fixed_service=None
+        if direction is not None:
+            assert maxima['directionServicesIntersecting']<=direction['directionServicesUpper']
+            assert maxima['carryPending']<=direction['carryPendingUpper']
+            # No reset, drain, policy or calibration change in this
+            # fixed-profile Advance scope. Only atomic base/lead stores
+            # can arm an idle compare. Charge one extra boundary start.
+            mutations=independent['atomicAdditionsUpper']
+            fixed_service=window_service_budget(w,direction['carryPendingUpper'],
+                independent['absoluteAdditionsUpper'],mutations,interval,
+                cold_starts=mutations+1,direction_services=direction['directionServicesUpper'],
+                guard_arms=mutations+1)
+            assert maxima['timer0Intersecting']<=fixed_service['upperServices']
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         independentFixedProfileECompareUpper=fixed_service,
                          independentPreparedChainEnvelope=independent,
                          observedQueueWorkClassMaxima=work_max,
                          conditionalPreparedChainEnvelope=envelope,

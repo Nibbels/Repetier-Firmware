@@ -20,7 +20,8 @@ from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_t
                              prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
                              transition_window_self_test, zero_correction_other_self_test,
                              stable_cmp_other_self_test, exclusive_plan_idle_charge,
-                             exclusive_plan_idle_self_test, fixed_profile_self_test, queue_work_class)
+                             exclusive_plan_idle_self_test, fixed_profile_self_test,
+                             signed_excursion_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -395,6 +396,7 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
              observedClassCountMaxima=w["observedClassCountMaxima"],
              conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
              independentPreparedChainEnvelope=w["independentPreparedChainEnvelope"],
+             independentFixedProfileECompareUpper=w["independentFixedProfileECompareUpper"],
              independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"],n),
              observedQueueWorkClassMaxima=w["observedQueueWorkClassMaxima"],
              observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
@@ -464,6 +466,7 @@ def main():
                 stableCmpOtherArithmeticCases=stable_cmp_other_self_test(),
                 phaseExclusiveArithmeticCases=exclusive_plan_idle_self_test(),
                 fixedProfileWindowArithmeticCases=fixed_profile_self_test(),
+                signedExcursionArithmeticCases=signed_excursion_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
