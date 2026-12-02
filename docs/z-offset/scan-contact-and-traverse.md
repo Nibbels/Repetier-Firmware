@@ -125,3 +125,92 @@ remainders applied successively give interior error ≤
 (Mxx*dx² + Myy*dy²)/8 plus node/rounding errors, if |Hxx|≤Mxx and |Hyy|≤Myy.
 Without qualified curvature or grade and an applicable domain, neither a
 completed map nor a partial mesh certifies the next traverse.
+
+## Replay result and implementation decision
+
+At the a520ac6 firmware baseline the committed drift and plateau wrappers
+both ran to completion locally. The adaptive plateau reproduced the
+805.875-step error at +2 and +5 digits/s and ±10 digits of noise.
+[The offline interval experiment](../../tools/scan-contact-interval.py)
+instruments only the research plateau's release function. It records
+executed z, signed digits, the accepted conversion start and current
+dispatch time as a conservative end. It makes no movement decision.
+The original candidate must first have accepted; the replay then computes
+a new integer estimate or abstains. The −640-step fixture root and fractional
+phase are used solely for scoring. Each amplitude has 1,920 attempts:
+three stiffnesses, two ADC intervals, two initial clearances, four substep
+phases, eight seeds, five drift rates (−5,−2,0,+2,+5 digits/s).
+Inference always assumes ±10 digits, 5 digits/s, Q=2 and stiffness
+25.6–102.4 digits/step at 1280 steps/mm, even on quiet traces.
+
+| Noise (digits) | Plateau accepted | Plateau error >1 step | Interval accepted | Interval error >1 step | Worst accepted interval error (steps) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1728 | 0 | 648 | 0 | 0.625 |
+| ±5 | 1476 | 0 | 635 | 0 | 0.625 |
+| ±10 | 828 | 98 | 441 | 0 | 0.875 |
+
+At ±10 noise and +2 drift, 128/384 were accepted versus 244/384 by the
+plateau; 35 of those 244 had errors above one step. At zero noise and zero
+drift the interval accepted just 160/384. Across all plateau-accepted
+traces the interval before the width/free-position test contained the true
+root (including unbounded intervals). This is a falsifiable check on signs,
+timestamps and rounding in this plant. It does not cover changing h, loose
+mechanics or nonlinear time effects outside the assumptions. The interval
+estimate can also correct a height, so the two error columns are not a count
+of vetoed attempts. Do not select this conservative veto as production HBS.
+
+## Next worker: reversible execution order
+
+1. **Acquire information where it is missing.** Build a host-only release
+   policy using the same actual-source fixture, with the interval method as
+   an independent observer. Start by classifying all attempts by first
+   failure: no compressive witness, no upper bound, too-wide interval,
+   no free sample, or earlier preparation/approach failure. Compare the
+   reference and plateau at identical slope, phase, drift, noise and seed.
+   Baseline recovery may improve more than tuning interpolation.
+2. **Control the sampling locations.** During unloading, a long stride is
+   informative deep in contact, but crossing the entire transition in one
+   stride loses localization. With a trusted lower surface bound L, a
+   completed move ending below L stays loaded in the model. Compare a
+   stride capped at floor(L − z) there, followed by short settled
+   increments near the bracket, against the historical fine reapproach.
+   If a broad stride already crossed the root, extra free samples alone
+   cannot reconstruct the skipped geometry. Use only a bounded existing
+   retry/reapproach or mark the result unresolved. Price every extra
+   conversion, including failed attempts. Do not assume narrower N merely
+   because three nearby readings agree. Use withdrawal data for D-out;
+   loading plasticity/hysteresis can make D-in a different slope.
+3. **Attack the assumptions.** Generate no-contact traces, slow and sudden
+   additive offsets, adhesion, creep, reversal slack, stiffness outside
+   bounds, ADC jitter, conversion loss, correlated and adversarial bounded
+   noise, and temperature-dependent root shifts. Record false acceptance,
+   false rejection, signed error and largest accepted error by cause.
+   A shifted physical root plus an equal load offset can be indistinguishable
+   on an entirely loaded linear branch. Use independent evidence or return
+   an unresolved measurement. Keep fixed nominal cases passing and reject
+   unidentifiable cases before optimizing speed.
+4. **Replay a complete mesh before changing clearance.** At every actual
+   XY enqueue, independently evaluate minimum true gap over the swept path
+   including inter-node ridges, diagonals and column transitions. Include
+   tilted planes of both signs, saddles, an unseen bump, skipped first-pass
+   cells, revisit, failed/partial lift, homing, cancellation and terminal
+   stop. Assert no invalid publication, no motion after failed admission,
+   no interpolation over missing cells, bounded retries, no stale frame.
+   Count completed 10×10 scans, retries/revisits, rejected and incorrectly
+   published nodes, interpolation errors at interior holdouts, minimum
+   clearance, total time incl. XY and failed attempts, ADC conversions
+   and Z travel. Compare identical full-grid workloads. Multiplying an
+   accepted-point mean by 100 omits most of the cost in a poor candidate.
+5. **Decide on firmware from those results.** ScanProbe owns executed Z and
+   the local bracket; HeatBedScan owns the next segment, revisit and cell
+   publication; BedMesh keeps final interpolation. PressureMeasurement
+   should own a reusable *signal-only* operation if the replay demonstrates
+   one. Prototype all-pairs floating-point arithmetic only as a host oracle.
+   For an AVR candidate compare minimal streaming witnesses to the oracle
+   (conservative outward rounding, wide intermediates, timer rollover);
+   avoid another raw history, per-ADC work or a permanent second estimator.
+   Verify HBS, ZOS and hot-nozzle callers separately, plus four linked
+   images/stack/IRQ and canonical, native and supplemental CI. Physical
+   bounds for stiffness, noise, drift and traverse geometry remain open.
+   The next deliverable is the host comparison in steps 1–3. Production
+   replacement and shortening the traverse are separate decisions.
