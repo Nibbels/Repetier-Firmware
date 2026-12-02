@@ -173,10 +173,14 @@ ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta
         baseline < probeSettings().idlePressureMin || baseline > probeSettings().idlePressureMax) {
         // No Z approach has taken place. Preserve completed mesh cells,
         // stay at this XY and use the point's finite retry budget.
+        // Each averaging call already retries five complete windows.
+        // Allow one further attempt on a fresh first-pass cell; defer
+        // persistent instability sooner without reducing recovery budgets.
+        if (deferUnstable && result == PressureResult::Unstable &&
+            scanSession.retriesRemaining() < heatBedScanRetries)
+            return ProbeProgress::Deferred;
         if (scanSession.consumeRetry())
             return ProbeProgress::Pending;
-        if (deferUnstable && result == PressureResult::Unstable)
-            return ProbeProgress::Deferred;
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
     }

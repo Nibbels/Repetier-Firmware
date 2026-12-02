@@ -306,7 +306,8 @@ void recordScan(ScanAbort,ScanKind){}
 
 int main(int argc, char** argv) {
     assert(workingMesh.selectSlot(2));
-    assert(argc == 2);
+    assert(argc == 2 || (argc == 3 && !std::strcmp(argv[2], "timed")));
+    const bool timed = argc == 3;
     if (!std::strcmp(argv[1], "countdown")) {
         for (unsigned seconds = 0; seconds <= 999; ++seconds)
             showHeatingCountdown(seconds);
@@ -400,11 +401,13 @@ int main(int argc, char** argv) {
     heatBedScan.startOrCancel(HeatBedScanMode::Abs);
     assert(!heatBedScan.active());
     Extruder::calibrated = true;
+    assert(!timed || mode == HeatBedScanMode::Standard);
     heatBedScan.startOrCancel(mode);
     unsigned ticks = 0;
     while (heatBedScan.active()) {
-        assert(++ticks <= (largeGrid ? 10000u : 5000u));
-        Printer::strainGauge.service(HAL::now, probeDigits());
+        assert(++ticks <= (timed ? 1000000u : largeGrid ? 10000u : 5000u));
+        Printer::strainGauge.service(HAL::now, probeDigits(),
+            timed ? Calibration::scanPressure.conversionMode(HAL::now) : StrainGauge::TriggerMode::Free);
         if (!Calibration::scanSession.aborting())
             Calibration::scanPressure.service(HAL::now);
         if (cancelOnOverload && Calibration::scanSession.aborting())
@@ -418,7 +421,7 @@ int main(int argc, char** argv) {
             assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker);
             heatBedScan.discard();
         }
-        HAL::now += 200000;
+        HAL::now += timed ? 10 : 200000;
     }
     if (failXYAt) {
         assert(aborted==ScanAbort::PositioningFailed && homedZ==1 && disabled==1 && loaded==1);
