@@ -84,7 +84,9 @@ bool injectNoise = false, injectDisconnection = false, injectOverload = false, i
 bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflow = false;
 bool finalNoise = false, finalRetryObserved = false;
 bool deferNoise = false, persistentDeferNoise = false;
-unsigned deferredVisits = 0;
+unsigned deferredVisits = 0, negativeMovesAtDeferred = 0;
+ScanAbort deferredFault = ScanAbort::None;
+bool failRevisitXY = false;
 bool largeGrid = false;
 uint8_t gridVisits[10][10]{};
 unsigned finalNoiseStart = 0;
@@ -146,11 +148,19 @@ bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool 
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
     const int32_t dx=std::lround(x*stepsPerMm(X_AXIS)),dy=std::lround(y*stepsPerMm(Y_AXIS));
+    if (failRevisitXY && deferredVisits == 1 && xyMotor[X_AXIS] + dx == 100 && xyMotor[Y_AXIS] + dy == 200) {
+        failXYAt = xyMoveCount;
+        return false;
+    }
     cartesianPlanner.steps[X_AXIS]+=dx;cartesianPlanner.steps[Y_AXIS]+=dy;
     xyMotor[X_AXIS]+=dx;xyMotor[Y_AXIS]+=dy;
     if(fail) { if(dx) xyMotor[X_AXIS]-=dx>0?1:-1; else xyMotor[Y_AXIS]-=dy>0?1:-1; }
-    if (deferNoise && xyMotor[X_AXIS] == 100 && xyMotor[Y_AXIS] == 200)
+    if ((deferNoise || deferredFault != ScanAbort::None) && xyMotor[X_AXIS] == 100 && xyMotor[Y_AXIS] == 200) {
         ++deferredVisits;
+        negativeMovesAtDeferred = negativeMoves;
+        if (deferredFault == ScanAbort::DmsUnavailable)
+            strainGauge.disconnected = true;
+    }
     if (largeGrid && xyMotor[X_AXIS] >= 100 && xyMotor[X_AXIS] <= 1000 &&
         xyMotor[Y_AXIS] >= 100 && xyMotor[Y_AXIS] <= 1000) {
         assert(xyMotor[X_AXIS] % 100 == 0 && xyMotor[Y_AXIS] % 100 == 0);
@@ -229,6 +239,12 @@ int16_t probeDigits() {
         return 10000;
     if (injectNoise && pressureReads >= 6 && pressureReads < 21)
         return pressureReads % 2 ? 700 : 500;
+    if (Printer::xyMotor[X_AXIS] == 100 && Printer::xyMotor[Y_AXIS] == 200) {
+        if (deferredFault == ScanAbort::IdlePressure)
+            return 7600;
+        if (deferredFault == ScanAbort::DmsOverload)
+            return 10000;
+    }
     if (deferNoise && Printer::xyMotor[X_AXIS] == 100 && Printer::xyMotor[Y_AXIS] == 200 &&
         (deferredVisits == 1 || persistentDeferNoise))
         return pressureReads % 2 ? 700 : 500;
@@ -389,7 +405,14 @@ int main(int argc, char** argv) {
         scanSettings.x.maxPositionSteps = 1000;
         scanSettings.y.maxPositionSteps = 1000;
     }
-    deferNoise = largeGrid || persistentDeferNoise || !std::strcmp(argv[1], "defer-recovered");
+    failRevisitXY = !std::strcmp(argv[1], "defer-xy-fault");
+    deferNoise = largeGrid || persistentDeferNoise || failRevisitXY || !std::strcmp(argv[1], "defer-recovered");
+    if (!std::strcmp(argv[1], "defer-idle-range"))
+        deferredFault = ScanAbort::IdlePressure;
+    if (!std::strcmp(argv[1], "defer-overload"))
+        deferredFault = ScanAbort::DmsOverload;
+    if (!std::strcmp(argv[1], "defer-disconnected"))
+        deferredFault = ScanAbort::DmsUnavailable;
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = cancelOnOverload || !std::strcmp(argv[1], "overload");
     invalidGrid = !std::strcmp(argv[1], "invalid-grid");
@@ -426,7 +449,13 @@ int main(int argc, char** argv) {
     if (failXYAt) {
         assert(aborted==ScanAbort::PositioningFailed && homedZ==1 && disabled==1 && loaded==1);
         assert(xyMoveCount==failXYAt && !meshSaved && !completed);
-        if(!truncateXY) assert(!negativeMoves);
+        if (failRevisitXY)
+            assert(deferredVisits == 1 && negativeMoves > negativeMovesAtDeferred);
+        else if(!truncateXY) assert(!negativeMoves);
+    } else if (deferredFault != ScanAbort::None) {
+        assert(aborted == deferredFault && deferredVisits == 1);
+        assert(negativeMoves == negativeMovesAtDeferred);
+        assert(!meshPrepared && !meshSaved && !completed && loaded == 1);
     } else if (injectDisconnection || injectOverload) {
         assert(aborted == (injectOverload ? ScanAbort::DmsOverload : ScanAbort::DmsUnavailable) && negativeMoves == 1);
         assert(homedZ == 1 && disabled == 1 && loaded == 1 && !meshSaved);
@@ -469,7 +498,7 @@ int main(int argc, char** argv) {
     }
     if (finalNoise)
         assert(finalRetryObserved && meshSaved && !loaded && completed == 1);
-    if (deferNoise && !persistentDeferNoise)
+    if (deferNoise && !persistentDeferNoise && !failRevisitXY)
         assert(deferredVisits == 2 && meshSaved && !loaded);
     if (largeGrid) {
         for (unsigned x = 0; x < 10; ++x)
