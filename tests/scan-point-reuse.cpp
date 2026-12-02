@@ -34,6 +34,8 @@ ScanSettings settings(1.0f);
 static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = 1;
 static int driftPerSecond = 0;
 static uint32_t driftStartedAt = 0;
+static int phase8 = 0, noiseAmplitude = 0;
+static uint32_t noiseRng = 1;
 static bool disconnected = false, stuckBusy = false, noisy = false;
 static bool failNextTransfer = false;
 static unsigned conversions = 0, waiting = 0, moves = 0;
@@ -56,9 +58,11 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         ++conversions;
         readyAt = now + duration;
         checkedReady = false;
-        const long load = (std::max(0L, long(target) - Printer::zMotion.position) * slope + 1279) / 1280;
+        const long load = (std::max(0L, 8 * (long(target) - Printer::zMotion.position) + phase8) * slope + 10239) / 10240;
         assert(load <= 8000);
-        const int noise = noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0;
+        noiseRng = noiseRng * 1664525u + 1013904223u;
+        const int boundedNoise = int((noiseRng >> 16) % unsigned(2 * noiseAmplitude + 1)) - noiseAmplitude;
+        const int noise = boundedNoise + (noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0);
         input = idle + polarity * load + noise + int32_t(now - driftStartedAt) * driftPerSecond / 1000;
         assert(std::abs(int(input)) < 10000);
     } else {
@@ -137,8 +141,8 @@ template<class F> P run(F f, unsigned limit = 60000) {
     return P::Failed;
 }
 int main(int argc, char** argv) {
-    assert(argc == 2 || argc == 7 || argc == 8);
-    const bool driftExperiment = argc == 7;
+    assert(argc == 2 || argc == 7 || argc == 8 || argc == 10);
+    const bool driftExperiment = argc == 7 || argc == 10;
     const bool profile = argc == 8;
     const int retreatSteps = profile ? std::atoi(argv[2]) : 256;
     const int slope1 = profile ? std::atoi(argv[3]) : 65536;
@@ -179,6 +183,11 @@ int main(int argc, char** argv) {
         idle = 500;
         settings.maxTravelSteps = 1664;
         Printer::zMotion.position = target + std::atoi(argv[6]);
+        if (argc == 10) {
+            phase8 = std::atoi(argv[7]);
+            noiseAmplitude = std::atoi(argv[8]);
+            noiseRng = std::atoi(argv[9]);
+        }
         driftStartedAt = HAL::now;
         Calibration::scanSession.armRetries(5);
         const auto prepared = run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); });
