@@ -1,0 +1,66 @@
+name: BedMesh research - LTO layout comparison
+on:
+  push:
+    branches: [research/bedmesh-linker-handover]
+    paths:
+      - 'research/compare-lto-layouts.py'
+      - '.github/workflows/bedmesh-lto-research.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      REFERENCE_SHA: a3d97e9288bb135379e21138494a646b9f0ca816
+      BOARD: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Fetch exact standard evidence, do not rebuild it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          id=""
+          for attempt in $(seq 1 90); do
+            rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+              -f "name=firmware-evidence-$REFERENCE_SHA" -f per_page=100 \
+              --jq '[.artifacts[] | select(.expired == false)]')
+            if [ "$(jq length <<< "$rows")" -gt 0 ]; then
+              id=$(jq -r 'sort_by(.created_at) | last | .id' <<< "$rows")
+              digest=$(jq -r 'sort_by(.created_at) | last | .digest' <<< "$rows")
+              break
+            fi
+            sleep 10
+          done
+          test -n "$id"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/standard.zip"
+          actual=$(sha256sum "$RUNNER_TEMP/standard.zip" | cut -d' ' -f1)
+          test "sha256:$actual" = "$digest"
+          unzip -p "$RUNNER_TEMP/standard.zip" summary.json > "$RUNNER_TEMP/reference.json"
+          jq -e --arg sha "$REFERENCE_SHA" '.sha == $sha and .failures == []' "$RUNNER_TEMP/reference.json"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Install pinned Arduino AVR Boards
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+      - name: Compare exact recovery layouts (research only)
+        run: |
+          python3 research/compare-lto-layouts.py "$RUNNER_TEMP/layout-research" \
+            --board "$BOARD" --reference "$RUNNER_TEMP/reference.json" --reference-sha "$REFERENCE_SHA"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: bedmesh-lto-${{ matrix.board }}-${{ github.sha }}
+          path: ${{ runner.temp }}/layout-research
+          retention-days: 7
