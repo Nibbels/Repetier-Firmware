@@ -56,7 +56,7 @@ def main():
             "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o", str(executable),
         ], check=True)
         for scenario in (
-            "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
+            "budget-math", "budget-blocked", "budget-ceiling", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
@@ -68,6 +68,14 @@ def main():
             print(output.strip())
             results.append(int(re.search(r"ticks=(\d+)", output)[1]))
         assert results[1] < results[0], results
+        # Same physical slope, contact position, synchronized ADC and final
+        # mesh. Compare 24-step (18.75 um) reference cap to the new budget.
+        physical = []
+        for scenario in ("budget-physical-reference", "budget-physical"):
+            output = subprocess.check_output([str(executable), scenario], text=True, timeout=10)
+            print(output.strip())
+            physical.append(int(re.search(r"ticks=(\d+)", output)[1]))
+        assert physical[1] < physical[0], physical
 
 
 if __name__ == "__main__":

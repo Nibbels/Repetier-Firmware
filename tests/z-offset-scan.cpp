@@ -57,6 +57,7 @@ struct {
 unsigned homedZ = 0, homedXY = 0, reported = 0, positiveRetryRetreats = 0, loaded = 0, shutdowns = 0, serviced = 0;
 unsigned corrected = 0, pressureSamples = 0, tickCount = 0, negativeMoves = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false;
+bool budgetPhysical=false, budgetBlocked=false, budgetCeiling=false;
 uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
@@ -188,6 +189,14 @@ void updateDigitCompensation(int16_t) {
         lastUnstableAt = HAL::now;
 }
 int16_t probeDigits() {
+    if (budgetBlocked) return 7500;
+    if (budgetCeiling && negativeMoves) return 8000;
+    if (budgetPhysical) {
+        const long displacement=std::max(0L,-1600L-Printer::zMotion.scanSteps());
+        const long value=500+(displacement*131072L+1279)/1280;
+        assert(value<=8000);
+        return int16_t(value);
+    }
     if (injectOverload && negativeMoves)
         return -10000;
     if (injectNoise && pressureSamples < 10)
@@ -267,6 +276,29 @@ void Calibration::discardZOffsetScan() { zOffsetScan.discard(); }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
+    if (!std::strcmp(argv[1], "budget-math")) {
+        using Calibration::approachStepBudget;
+        for(float scale : {1.0f,80.0f,100.0f,640.0f,1280.0f,2560.0f,1000000.0f}) {
+            for(int32_t d=-32768;d<=32767;++d) {
+                const auto n=approachStepBudget(scale,int16_t(d),100000);
+                assert(n>=0 && double(n)/scale<=0.06000001);
+                assert(n==approachStepBudget(scale,int16_t(d==-32768?32767:-d),100000));
+                if(n) assert(double(n)*131072.0/scale+std::abs(d)+512<=8000.02);
+                if(std::abs(d)>=7488) assert(!n);
+                assert(approachStepBudget(scale,int16_t(d),1)==std::min(n,int32_t(1)));
+            }
+        }
+        assert(!approachStepBudget(0,0,1));
+        assert(!approachStepBudget(-1,0,1));
+        assert(!approachStepBudget(NAN,0,1));
+        assert(!approachStepBudget(INFINITY,0,1));
+        assert(!approachStepBudget(1280,0,0));
+        assert(approachStepBudget(1280,0,75)==73);
+        assert(approachStepBudget(1280,500,75)==68);
+        assert(approachStepBudget(1280,7000,75)==4);
+        std::puts("Approach budget: full signed DMS domain, seven scales, both polarities and fine cap passed");
+        return 0;
+    }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
         zOffsetScan.startOrCancel(false);
@@ -301,7 +333,19 @@ int main(int argc, char** argv) {
         return 0;
     }
     const bool level = !std::strcmp(argv[1], "level");
-    const bool synchronized = !std::strcmp(argv[1], "timing-sync");
+    budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference");
+    budgetBlocked = !std::strcmp(argv[1],"budget-blocked");
+    budgetCeiling = !std::strcmp(argv[1],"budget-ceiling");
+    if (budgetPhysical) {
+        Printer::axisStepsPerMM[Z_AXIS]=1280;
+        Printer::axisMMPerSteps[Z_AXIS]=1.0f/1280;
+        scanSettings.fastApproachSteps=!std::strcmp(argv[1],"budget-physical-reference") ? -8 : -25;
+        scanSettings.slowApproachSteps=-5;
+        scanSettings.slowRetreatSteps=5;
+        scanSettings.fastRetreatSteps=256;
+        scanSettings.maxTravelSteps=7680;
+    }
+    const bool synchronized = !std::strcmp(argv[1], "timing-sync") || budgetPhysical;
     const bool retry = !std::strcmp(argv[1], "retry");
     if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
     if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=1; truncateXY=true; }
@@ -348,7 +392,11 @@ int main(int argc, char** argv) {
         assert(serviced == tickCount);
         HAL::now += 10;
     }
-    if (failXYAt) {
+    if (budgetBlocked || budgetCeiling) {
+        assert(abortedWith==(budgetBlocked?ScanAbort::IdlePressure:ScanAbort::DmsOverload));
+        assert(negativeMoves==unsigned(budgetCeiling) && !corrected && !reported && shutdowns==1);
+        if(budgetCeiling) assert(homedZ==1);
+    } else if (failXYAt) {
         assert(abortedWith==ScanAbort::PositioningFailed && homedZ==1 && shutdowns==1);
         assert(xyMoveCount==1 && !negativeMoves && !corrected && !reported);
     } else if (injectDisconnection || injectOverload) {
@@ -372,7 +420,7 @@ int main(int argc, char** argv) {
         assert(loaded == 1 && negativeMoves > 0);
         const int checkX = tinyMesh ? 2 : weighted ? 3 : 4;
         const int checkY = tinyMesh ? 2 : 4;
-        assert(workingMesh.entry(checkX, checkY) == -123);
+        assert(workingMesh.entry(checkX, checkY) == (budgetPhysical ? -1600 : -123));
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
             ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
