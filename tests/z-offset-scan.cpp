@@ -18,11 +18,10 @@ namespace {
 using millis_t = uint32_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
 enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
-enum { EEPROM_SECTOR_SIZE = 4096, EEPROM_OFFSET_DIMENSION_X = 2, EEPROM_OFFSET_DIMENSION_Y = 4 };
+enum { EEPROM_SECTOR_SIZE = 4096 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
-constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM = 0x50;
 constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
 constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
@@ -158,17 +157,11 @@ using std::max;
 namespace Com {
 template<class... Args> void printF(Args...) {}
 template<class... Args> void printFLN(Args...) {}
+template<class... Args> void printErrorFLN(Args...) {}
 }
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
 void showMyPage(void*, void*, void*, void*) {}
-namespace ExternalEeprom {
-uint16_t readWord(int address, unsigned int offset) {
-    assert(address == I2C_ADDRESS_EXTERNAL_EEPROM);
-    assert(offset == EEPROM_SECTOR_SIZE + EEPROM_OFFSET_DIMENSION_X || offset == EEPROM_SECTOR_SIZE + EEPROM_OFFSET_DIMENSION_Y);
-    return 9;
-}
-}
 bool moveZ(long steps) {
     if (steps < 0 && !returningToZero) {
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
@@ -218,7 +211,11 @@ void calculate() {
 }
 } // namespace
 
-namespace EEPROM { bool settingsReady(){return true;} }
+namespace EEPROM {
+bool settingsReady(){return true;}
+unsigned pointWrites = 0;
+void storeScanPoint(uint8_t, uint8_t, bool, bool) { ++pointWrites; }
+}
 namespace PrintLine {
 bool hasLines() { return false; }
 bool directMoveActive() { return false; }
@@ -281,8 +278,50 @@ void Calibration::discardZOffsetScan() { zOffsetScan.discard(); }
 
 #include "scan-dispatch-firmware.inc"
 
+// Exercise the real command handler with the decoded parameter interface.
+struct GCode {
+    int M = 3900;
+    float X = 2, Y = 3;
+    long S = 50;
+    bool r = false, p = false;
+    bool hasR() const { return r; }
+    bool hasP() const { return p; }
+    bool hasX() const { return true; }
+    bool hasY() const { return true; }
+    bool hasS() const { return true; }
+};
+void prepareZCompensation() { assert(BedMesh::reloadActive()); }
+namespace Commands {
+void checkForPeriodicalActions(int) { assert(false); }
+}
+#include "zos-command-firmware.inc"
+
 int main(int argc, char** argv) {
     assert(argc == 2);
+    if (!std::strcmp(argv[1], "gcode-admission")) {
+        const auto initial = zOffsetScan.settings();
+        for (int command : {3900, 3901}) {
+            for (unsigned flags : {1u, 2u, 3u}) {
+                GCode code;
+                code.M = command;
+                code.r = flags & 1;
+                code.p = flags & 2;
+                GCodeCommands::Calibration::configureZOffsetScan(&code);
+                const auto current = zOffsetScan.settings();
+                assert(current.point.x == initial.point.x && current.point.y == initial.point.y);
+                assert(current.learningRate == initial.learningRate);
+                assert(!loaded && !EEPROM::pointWrites && !zOffsetScan.active() && !homedZ && !negativeMoves);
+            }
+        }
+        GCode code;
+        code.M = 3901;
+        GCodeCommands::Calibration::configureZOffsetScan(&code);
+        const auto current = zOffsetScan.settings();
+        assert(current.point.x == 2 && current.point.y == 3 && current.learningRate == 0.5f);
+        assert(loaded == 1 && EEPROM::pointWrites == 1 && !zOffsetScan.active() && !homedZ && !negativeMoves);
+        std::puts("Former parameters rejected without side effects; single-point configuration retained");
+        return 0;
+    }
     if (!std::strcmp(argv[1], "budget-math")) {
         using Calibration::approachStepBudget;
         for(float scale : {1.0f,80.0f,100.0f,640.0f,1280.0f,2560.0f,1000000.0f}) {

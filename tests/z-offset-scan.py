@@ -19,6 +19,10 @@ def main():
     with TemporaryDirectory(prefix="rfx-z-offset-scan-") as temp:
         build = Path(temp)
         (build / "z-offset-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
+        (build / "zos-command-firmware.inc").write_text(
+            source[end:source.index("bool Calibration::zOffsetScanRunning()", end)]
+            + source[source.index("namespace GCodeCommands {", end):], encoding="utf-8",
+        )
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
@@ -56,7 +60,7 @@ def main():
         ]
         subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
-            "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
+            "gcode-admission", "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
