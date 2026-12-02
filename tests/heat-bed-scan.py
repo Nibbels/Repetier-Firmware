@@ -78,6 +78,23 @@ def main():
             else:
                 assert ticks[1] < ticks[0], (scenario, ticks)
 
+        # Isolate the first-approach handoff from the retry policy.
+        marker = "    pointPhase_ = PointPhase::FirstApproach;"
+        assert candidate.count(marker) == 1
+        fragment.write_text(candidate.replace(marker, "    pointPhase_ = PointPhase::ApproachCoarse;"), encoding="utf-8")
+        reference = build / "new-conversion-before-first-approach"
+        subprocess.run([
+            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(reference),
+        ], check=True)
+        for scenario in ("standard", "retry", "defer-recovered", "defer-grid100"):
+            ticks = []
+            for implementation in (reference, executable):
+                result = subprocess.check_output([str(implementation), scenario, "timed"], text=True, timeout=10)
+                print(implementation.name, result.strip())
+                ticks.append(int(re.search(r"(\d+) ticks", result)[1]))
+            assert ticks[1] < ticks[0], (scenario, ticks)
+
 
 if __name__ == "__main__":
     main()

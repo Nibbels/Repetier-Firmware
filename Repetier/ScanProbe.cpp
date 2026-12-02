@@ -185,7 +185,7 @@ ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta
         return ProbeProgress::Failed;
     }
     setPressureLimits(baseline, contactDelta, retryDelta);
-    pointPhase_ = PointPhase::ApproachCoarse;
+    pointPhase_ = PointPhase::FirstApproach;
     return ProbeProgress::Done;
 }
 
@@ -207,6 +207,9 @@ ProbeProgress ScanProbe::measurePoint() {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
     }
+    const bool firstApproach = pointPhase_ == PointPhase::FirstApproach;
+    if (firstApproach)
+        pointPhase_ = PointPhase::ApproachCoarse;
     const bool coarseApproach = pointPhase_ == PointPhase::ApproachCoarse;
     if (coarseApproach || pointPhase_ == PointPhase::ApproachFine) {
         const auto limit = approachLimit(Printer::zMotion.scanSteps());
@@ -215,14 +218,28 @@ ProbeProgress ScanProbe::measurePoint() {
     }
 
     short digits;
-    const auto result = scanPressure.afterStep(digits,
-        coarseApproach ? probeSettings().fastStepDelayMs : probeSettings().slowStepDelayMs,
-        coarseApproach);
-    if (result == PressureResult::Pending)
-        return ProbeProgress::Pending;
-    if (result != PressureResult::Stable) {
-        scanSession.requestAbort(ScanAbort::AveragePressure);
-        return ProbeProgress::Failed;
+    const auto& gauge = Printer::strainGauge;
+    StrainGauge::Sample sample;
+    // No motion between the completed baseline and the first approach.
+    // Use the latest actual reading, not the averaged zero. A delayed
+    // dispatch or unavailable sample must take the normal fresh-read path.
+    if (firstApproach && HAL::timeInMilliseconds() - phaseStartedAt_ <= 20 &&
+        gauge.latest(HAL::timeInMilliseconds(), sample) == StrainGauge::Availability::Ready) {
+        digits = gauge.correctedDigits(sample);
+        if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
+            scanSession.requestAbort(ScanAbort::DmsOverload);
+            return ProbeProgress::Failed;
+        }
+    } else {
+        const auto result = scanPressure.afterStep(digits,
+            coarseApproach ? probeSettings().fastStepDelayMs : probeSettings().slowStepDelayMs,
+            coarseApproach);
+        if (result == PressureResult::Pending)
+            return ProbeProgress::Pending;
+        if (result != PressureResult::Stable) {
+            scanSession.requestAbort(ScanAbort::AveragePressure);
+            return ProbeProgress::Failed;
+        }
     }
     if (contactOverload(digits, idleDigits_)) {
         scanSession.requestAbort(ScanAbort::DmsOverload);
@@ -232,6 +249,7 @@ ProbeProgress ScanProbe::measurePoint() {
     ProbeProgress progress;
     switch (pointPhase_) {
     case PointPhase::Baseline:
+    case PointPhase::FirstApproach:
         return ProbeProgress::Failed;
     case PointPhase::ApproachCoarse:
         progress = approach(false, digits);

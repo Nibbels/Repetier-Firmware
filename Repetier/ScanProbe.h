@@ -80,7 +80,7 @@ public:
     }
 
 private:
-    enum class PointPhase : uint8_t { Baseline, ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
+    enum class PointPhase : uint8_t { Baseline, FirstApproach, ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
     enum class RetreatPhase : uint8_t { Idle, BeforeMove, AfterMove };
 
     void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);

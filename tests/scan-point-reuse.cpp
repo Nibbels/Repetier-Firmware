@@ -201,6 +201,33 @@ int main(int argc, char** argv) {
     std::printf("points=100 retry_points=%u moves=%u conversions=%u elapsed_ms=%u expired_wait_ticks=%u\n",
                 retryPoints, moves, conversions, HAL::now - start, waiting);
 
+    // No new movement occurred since the accepted baseline. Check the
+    // inclusive handoff deadline at the real acquisition interface.
+    idle = 500;
+    duration = 125;
+    noisy = false;
+    for (unsigned delay : {20u, 21u}) {
+        Calibration::scanSession.armRetries(5);
+        assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+        const auto before = moves;
+        HAL::now += delay;
+        assert(Calibration::scanProbe.measurePoint() == P::Pending);
+        assert(moves == before + (delay == 20));
+        assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
+        assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+    }
+    // A truly expired sample must not authorize movement, even when the
+    // preceding baseline was stable.
+    Calibration::scanSession.armRetries(5);
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+    const auto beforeExpired = moves;
+    HAL::now += 400;
+    assert(Calibration::scanProbe.measurePoint() == P::Pending);
+    assert(moves == beforeExpired);
+    assert(Calibration::scanPressure.service(HAL::now));
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::DmsUnavailable);
+    Calibration::scanProbe.reset();
+
     // Persistent invalid zero consumes only the finite retry budget, no motion.
     idle = 7600;
     duration = 125;
