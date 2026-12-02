@@ -28,7 +28,7 @@ void discardZOffsetScan();
 
 class ScanPressure {
 public:
-    PressureResult average(short& digits, uint16_t settleMs = 0);
+    PressureResult average(short& digits, uint16_t settleMs = 0, bool unloadedBaseline = false);
 
     PressureResult afterStep(short& digits, uint16_t settleMs, bool synchronize = false);
 
@@ -47,6 +47,9 @@ private:
     PressureResult measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings);
 
     PressureMeasurement measurement_;
+    millis_t recoveryStartedAt_ = 0;
+    bool recoveringBaseline_ = false;
+    bool unloadedBaseline_ = false;
     bool synchronize_ = false;
     uint8_t idleComparisons_ = 0;
     short previousIdle_ = 0;

@@ -59,12 +59,16 @@ static void reportPressureReadFailure(const PressureMeasurement& measurement) {
     }
 }
 
-PressureResult ScanPressure::average(short& digits, uint16_t settleMs) {
+PressureResult ScanPressure::average(short& digits, uint16_t settleMs, bool unloadedBaseline) {
     synchronize_ = false;
+    unloadedBaseline_ = unloadedBaseline;
+    if (recoveringBaseline_)
+        return PressureResult::Pending;
     return measure(digits, settleMs, pressureMeasurementSettings());
 }
 
 PressureResult ScanPressure::afterStep(short& digits, uint16_t settleMs, bool synchronize) {
+    unloadedBaseline_ = false;
     synchronize_ = synchronize;
     return measure(digits, settleMs, {1, 0, 1});
 }
@@ -92,15 +96,39 @@ PressureResult ScanPressure::idle(short& digits) {
 }
 
 bool ScanPressure::service(millis_t now) {
+    if (recoveringBaseline_) {
+        // Only at caller-established clearance, never during contact.
+        // Do not keep any part of the interrupted averaging window.
+        StrainGauge::Sample sample;
+        const auto& gauge = Printer::strainGauge;
+        const auto status = gauge.latestForScan(now, sample);
+        if (status == StrainGauge::Availability::Ready &&
+            abs(static_cast<int32_t>(gauge.correctedDigits(sample))) >= scanOverloadDigits) {
+            scanSession.requestAbort(ScanAbort::DmsOverload);
+        } else if (now - recoveryStartedAt_ >= 500) {
+            scanSession.requestAbort(ScanAbort::DmsUnavailable);
+        } else if (status == StrainGauge::Availability::Ready) {
+            recoveringBaseline_ = false;
+            measurement_.begin(pressureMeasurementSettings(), now, probeSettings().idleDelayMs);
+        }
+        return false;
+    }
     if (measurement_.result() != PressureResult::Pending)
         return false;
     const auto fault = servicePressureMeasurement(measurement_, now, true);
+    if (fault == ScanAbort::DmsUnavailable && unloadedBaseline_ && scanSession.consumeRetry()) {
+        recoveringBaseline_ = true;
+        recoveryStartedAt_ = now;
+        return false;
+    }
     if (fault != ScanAbort::None)
         scanSession.requestAbort(fault);
     return measurement_.result() != PressureResult::Pending;
 }
 
 void ScanPressure::reset() {
+    recoveringBaseline_ = false;
+    unloadedBaseline_ = false;
     synchronize_ = false;
     measurement_.reset();
     idleComparisons_ = 0;
@@ -136,7 +164,7 @@ ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta
         return ProbeProgress::Failed;
     }
     short baseline;
-    const auto result = scanPressure.average(baseline, settleMs);
+    const auto result = scanPressure.average(baseline, settleMs, true);
     if (result == PressureResult::Pending)
         return ProbeProgress::Pending;
     if (scanSession.aborting())
@@ -167,6 +195,8 @@ void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_
 }
 
 ProbeProgress ScanProbe::measurePoint() {
+    if (scanSession.aborting())
+        return ProbeProgress::Failed;
     if (pointPhase_ == PointPhase::Baseline) {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;

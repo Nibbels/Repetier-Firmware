@@ -33,6 +33,7 @@ constexpr int Z_AXIS = 2;
 ScanSettings settings(1.0f);
 static int idle = 0, target = -1600, duration = 125, slope = 131072;
 static bool disconnected = false, stuckBusy = false, noisy = false;
+static bool failNextTransfer = false;
 static unsigned conversions = 0, waiting = 0, moves = 0;
 static uint32_t acceptedAt = 0, lastMoveAt = 0, noiseUntil = 0;
 static bool moved = false;
@@ -44,8 +45,10 @@ TwiTransfer* TwiTransfer::active_ = nullptr;
 bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t now) {
     assert(addr == I2C_ADDRESS_STRAIN_GAUGE && len == 1 && !active_);
     active_ = this;
-    state_ = disconnected ? State::Error : State::Done;
-    if (disconnected)
+    const bool fault = disconnected || failNextTransfer;
+    failNextTransfer = false;
+    state_ = fault ? State::Error : State::Done;
+    if (fault)
         return true;
     if (b[0] == 0x9c) {
         ++conversions;
@@ -64,7 +67,11 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
 bool TwiTransfer::read(uint8_t addr, uint8_t len, uint32_t now) {
     assert(addr == I2C_ADDRESS_STRAIN_GAUGE && len == 3 && !active_);
     active_ = this;
-    state_ = disconnected ? State::Error : State::Done;
+    const bool fault = disconnected || failNextTransfer;
+    failNextTransfer = false;
+    state_ = fault ? State::Error : State::Done;
+    if (fault)
+        return true;
     const bool ready = !stuckBusy && int32_t(now - readyAt) >= 0;
     const uint16_t val = ready && checkedReady ? uint16_t(input) : uint16_t(0x8000);
     bytes_[0] = val >> 8;
@@ -162,6 +169,8 @@ int main(int argc, char** argv) {
         noisy = i == 23 || i == 74;
         noiseUntil = HAL::now + 4000;
         Calibration::scanSession.armRetries(5);
+        if (i == 37)
+            failNextTransfer = true;
         const unsigned before = moves;
         assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
         assert(moves == before);
@@ -171,7 +180,7 @@ int main(int argc, char** argv) {
         assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
         assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
     }
-    assert(retryPoints == 2 && waiting > 0);
+    assert(retryPoints == 3 && waiting > 0);
     std::printf("points=100 retry_points=%u moves=%u conversions=%u elapsed_ms=%u expired_wait_ticks=%u\n",
                 retryPoints, moves, conversions, HAL::now - start, waiting);
 
@@ -188,7 +197,9 @@ int main(int argc, char** argv) {
     Calibration::scanProbe.reset();
     Calibration::scanSession.armRetries(5);
     disconnected = true;
+    const uint32_t faultStart = HAL::now;
     assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Failed);
+    assert(HAL::now - faultStart <= 1000);
     assert(Calibration::scanSession.takeAbort() == ScanAbort::DmsUnavailable && moves == prior);
     std::puts("Missing zero, 100 points, finite idle retries and genuine sensor failure checks passed");
 }
