@@ -17,7 +17,8 @@ spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
-                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test, queue_work_class)
+                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
+                             transition_window_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -389,6 +390,7 @@ def main():
                 eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
                 independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
                 rareWorkArithmeticCases=prepared_queue_rare_work_self_test(),
+                transitionWindowArithmeticCases=transition_window_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

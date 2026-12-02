@@ -324,6 +324,76 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+def transition_window_upper(segment_slots, period, window):
+    """Bound intersecting activation/retirement vectors for a ready chain.
+
+    Boundary 0 contains activation of the first segment; each interior
+    boundary contains retirement of its predecessor and activation of
+    its successor (possibly combined in one vector); the last contains
+    final retirement. Each boundary therefore has weight 1 or 2.
+
+    Between the END of boundary i and START of boundary i+1, the first
+    through penultimate nominal anchors of segment i must occur.
+    Their span is at least max(0, n-2)*period. The final nominal slot
+    may be in the retirement vector itself, so its anchor is deliberately
+    not credited. A singleton has no credited separation. The bounds
+    require ordinary ready immutable entries traversed once, no
+    suspend/abort/refill, and Timer1 self-exclusion. Boundary spans can
+    include a deferred physical E suffix; charging the entire span only
+    overcounts intersecting vectors. Do not use the duration of a
+    replayed transition as an arrival bound.
+    """
+    assert segment_slots and all(type(n) is int and n>0 for n in segment_slots)
+    assert type(period) is int and period>0 and type(window) is int and window>0
+    weights=[1]+[2]*(len(segment_slots)-1)+[1]
+    gap=[max(0,n-2)*period for n in segment_slots]
+    best=0
+    for first in range(len(weights)):
+        span=0
+        count=weights[first]
+        best=max(best,count)
+        for last in range(first+1,len(weights)):
+            span+=gap[last-1]
+            if span>=window:break
+            count+=weights[last]
+            best=max(best,count)
+    return best
+
+
+def transition_window_self_test():
+    """Random concrete schedules, half-open arbitrary phase, no trace input."""
+    import random
+    rng=random.Random(3201716)
+    tested=0
+    for _ in range(2500):
+        ns=[rng.randint(1,32) for _ in range(rng.randint(1,24))]
+        period=rng.randint(1,1000)
+        t=rng.randint(0,100)
+        vectors=[]
+        for i in range(len(ns)+1):
+            # Two independent vectors or a combined transition.
+            k=rng.randint(1,2) if 0<i<len(ns) else 1
+            for _ in range(k):
+                end=t+rng.randint(1,1000)
+                vectors.append((t,end))
+                t=end+rng.randint(0,1000)
+            if i<len(ns):t+=max(0,ns[i]-2)*period+rng.randint(0,1000)
+        for w in (1,period,period*2,period*10,period*100,t+1):
+            bound=transition_window_upper(ns,period,w)
+            # Intersecting half-open intervals change at either a vector
+            # end or when the right edge passes a vector's first cycle.
+            starts={0}
+            for start,end in vectors:
+                starts.update((start,end-1,start-w+1,end))
+            actual=max(sum(start<s+w and end>s for start,end in vectors) for s in starts)
+            assert actual<=bound<=2*len(ns),(ns,period,w,actual,bound)
+            tested+=1
+    assert transition_window_upper([192]*3,3200,160000)==2
+    assert transition_window_upper([1]*24,3200,1)==48
+    assert transition_window_upper([0x7fffffff]*24,512,160000)==2
+    return tested+3
+
+
 class PreparedQueueEnvelope:
     """Independent conditional arrival/work-class bounds for a fixed queue.
 
@@ -366,7 +436,8 @@ class PreparedQueueEnvelope:
         self.primary=NominalChainEnvelope([(n,n,1,self.period) for n,_,_,_ in segments])
         self.base=NominalChainEnvelope([(n,e,sign,self.period) for n,e,sign,_ in segments])
         self.segment_count=len(segments)
-        self.slots=sum(n for n,_,_,_ in segments)
+        self.segment_slots=tuple(n for n,_,_,_ in segments)
+        self.slots=sum(self.segment_slots)
         self.maximum=maximum
         self.acceleration=acceleration
         self.advance=advance
@@ -385,7 +456,7 @@ class PreparedQueueEnvelope:
         base=self.base.base_upper(window,ratio_units)
         anchors=self.primary.count_upper(window)
         slot_vectors=min(self.slots,anchors+2)
-        transitions=2*self.segment_count
+        transitions=transition_window_upper(self.segment_slots,self.period,window)
         # Nonfinal same-segment publications use the same gain; initial
         # and terminal/join publications may change gain/rate and are
         # separately charged. Normal final retirement releases lead;
@@ -428,6 +499,7 @@ class PreparedQueueEnvelope:
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
                     queuePlanOnlyIntersectingUpper=slot_vectors,
                     queueTransitionIntersectingUpper=transitions,
+                    wholeChainTransitionUpper=2*self.segment_count,
                     maximumLeadUpperSteps=self.maximum_lead,
                     sameSegmentRootChangeUpper=self.root_change,
                     sameSegmentLeadChangeUpperSteps=self.lead_change,
