@@ -324,6 +324,131 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+class PreparedQueueEnvelope:
+    """Independent conditional arrival/work-class bounds for a fixed queue.
+
+    Input is the prepared geometry, vMax, acceleration and Q16 gain;
+    no observed periods, service times, debt, or work-class counts enter.
+    Each segment is (primarySlots, nominalESlots, sign, advanceGainQ16).
+    The uniform vMax and acceleration here match the prepared replay;
+    they are not new production limits.
+
+    Reviewed ordinary single-slot energy owner: initialized roots are
+    <= vMax; boundedReducedEnergy stays within [0,vMax**2] and changes
+    energy by at most 2*acceleration per slot. DigitFlow may only reduce
+    the target; the zero-root rest triangle cannot shorten the period.
+    Exact ceil(32000000/(root0+root1)) therefore gives
+    P >= ceil(16000000/vMax), including segment entry and braking.
+
+    Each completed slot's anchor follows its base E stores, and the next
+    nominal slot follows its full anchored period. No early compare,
+    temporary TOP wrap, prefix repayment, lost ownership, or unsafe
+    compare split. On a continuous join the destination period applies;
+    a deferred E suffix/activation can only add time. Retries consume
+    no nominal slot. All prepared entries are ordinary, ready, immutable
+    and traversed once, with no reset/suspend/direct/abort or refill.
+
+    A vector intersecting a half-open window but whose slot anchor lies
+    outside can be charged at either edge (Timer1 is self-excluded).
+    A plan-only vector must complete a slot; each segment contributes
+    at most one initialization and one retirement vector. Other vectors
+    (CMP-only, retry, idle) are deliberately left without a count bound.
+    """
+    def __init__(self, segments, maximum, acceleration, advance):
+        from math import isqrt
+        assert type(maximum) is int and 1<=maximum<=31250
+        assert type(acceleration) is int and 0<acceleration<1024000000
+        assert type(advance) is bool
+        assert segments and all(len(seg)==4 for seg in segments)
+        assert all(type(g) is int and 0<=g<=16384 and (advance or not g)
+                   for _,_,_,g in segments)
+        self.period=(16000000+maximum-1)//maximum
+        self.primary=NominalChainEnvelope([(n,n,1,self.period) for n,_,_,_ in segments])
+        self.base=NominalChainEnvelope([(n,e,sign,self.period) for n,e,sign,_ in segments])
+        self.segment_count=len(segments)
+        self.slots=sum(n for n,_,_,_ in segments)
+        self.maximum=maximum
+        self.acceleration=acceleration
+        self.advance=advance
+        gain=max(g for _,_,_,g in segments)
+        self.maximum_lead=maximum*gain//65536
+        # For |x-y|<=drop, |floor(sqrt(x))-floor(sqrt(y))|<=ceil(sqrt(drop)).
+        # A Q16 floor product can change by at most ceil(gain*dRoot/65536).
+        self.root_change=min(maximum,isqrt(2*acceleration-1)+1)
+        self.lead_change=min(self.maximum_lead,(gain*self.root_change+65535)//65536)
+
+    def upper(self, window, ratio_units):
+        base=self.base.base_upper(window,ratio_units)
+        anchors=self.primary.count_upper(window)
+        slot_vectors=min(self.slots,anchors+2)
+        transitions=2*self.segment_count
+        # Nonfinal same-segment publications use the same gain; initial
+        # and terminal/join publications may change gain/rate and are
+        # separately charged. Normal final retirement releases lead;
+        # no additional foreground lead/reset owner in this contract.
+        lead_updates=slot_vectors+transitions if self.maximum_lead else 0
+        variation=slot_vectors*self.lead_change+transitions*self.maximum_lead
+        return dict(base,minimumArmedSlotPeriodCycles=self.period,
+                    maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
+                    primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
+                    queuePlanOnlyIntersectingUpper=slot_vectors,
+                    queueTransitionIntersectingUpper=transitions,
+                    maximumLeadUpperSteps=self.maximum_lead,
+                    sameSegmentRootChangeUpper=self.root_change,
+                    sameSegmentLeadChangeUpperSteps=self.lead_change,
+                    leadPublicationCountUpper=lead_updates,
+                    leadVariationUpperSteps=variation,
+                    absoluteNetLeadUpperSteps=self.maximum_lead,
+                    absoluteAdditionsUpper=base["absoluteBaseAdditionsUpper"]+variation,
+                    atomicAdditionsUpper=base["absoluteBaseAdditionsUpper"]+lead_updates,
+                    remainingTimer1WorkClassCountUpper=None,
+                    conditional=True,releaseProof=False)
+
+
+def queue_work_class(tags):
+    """Disjoint linked cost predicates, not an arrival or path assumption."""
+    if set(tags)&{"queueEnergyStart","queueInitialize","queueFinish"}:
+        return "transition"
+    if "queueEnergyPlan" in tags:
+        return "planOnly"
+    return "other"
+
+
+def prepared_queue_envelope_self_test():
+    from math import isqrt
+    import random
+    rng=random.Random(3201710)
+    tested=0
+    for _ in range(12000):
+        maximum=rng.randint(1,31250)
+        accel=rng.randint(1,1023999999)
+        gain=rng.randint(0,16384)
+        c=PreparedQueueEnvelope([(1,1,1,gain)],maximum,accel,True)
+        x=rng.randint(0,maximum**2)
+        y=rng.randint(max(0,x-2*accel),min(maximum**2,x+2*accel))
+        v0,v1=isqrt(x),isqrt(y)
+        assert abs(v1-v0)<=c.root_change
+        assert abs((v1*gain>>16)-(v0*gain>>16))<=c.lead_change
+        d=v0+v1
+        if d:assert (32000000+d-1)//d>=c.period
+        row=c.upper(rng.randint(1,160000),rng.randint(0,1<<23))
+        assert row["primaryAnchorCountUpper"]==1
+        assert row["slotIntersectingVectorUpper"]==1
+        assert row["queueTransitionIntersectingUpper"]==2
+        tested+=1
+    # Deliberately enormous segments must remain compressed.
+    n=0x7fffffff
+    c=PreparedQueueEnvelope([(n,n,1,1310),(n,0,1,0),(n,1,-1,301)],5000,228570,True)
+    row=c.upper(160000,419430)
+    assert row["minimumArmedSlotPeriodCycles"]==3200
+    assert row["primaryAnchorCountUpper"]==50
+    assert row["nominalFirstStoresUpper"]==50
+    assert row["maximumLeadUpperSteps"]==99
+    assert row["sameSegmentLeadChangeUpperSteps"]==14
+    assert row["remainingTimer1WorkClassCountUpper"] is None
+    return tested+1
+
+
 def chain_envelope_self_test():
     from bisect import bisect_left
     import random

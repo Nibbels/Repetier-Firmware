@@ -6,8 +6,9 @@ foreground work, lease expiry and independent response envelopes are NOT
 modeled; the existing serial replay remains a separate stress reference.
 """
 from collections import deque
-from advance_chain_linked import OUTPUT, prepare_chain, MotionPathCharge, signed_epoch_trace
-from advance_arrival import NominalChainEnvelope
+from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
+                                  MotionPathCharge, signed_epoch_trace)
+from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
 
 
 class NestedE:
@@ -334,8 +335,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     # measured exclusive execution to avoid double charging nested work.
     from advance_chain_linked import observed_windows
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance)
+    assert all(p>=independent.period for p in minimum_periods)
     windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
-        charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,
+        charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
         motion_own=motion_own)
     return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),

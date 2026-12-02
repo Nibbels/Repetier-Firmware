@@ -7,10 +7,12 @@ slots are prepared before starting. Never inject physical E deliveries.
 from bisect import bisect_left, bisect_right
 from collections import deque
 from functools import partial
-from advance_arrival import window_service_budget, NominalChainEnvelope
+from advance_arrival import (window_service_budget, NominalChainEnvelope,
+                             PreparedQueueEnvelope, queue_work_class)
 from advance_service import ENTRY
 
 OUTPUT="Printer::extrusionOutput"
+PREPARED_ACCELERATION=228570
 
 class MotionPathCharge:
     """Match visited instruction addresses to the same-image CFG cost classes."""
@@ -82,7 +84,7 @@ def signed_epoch_trace(publications, alignments):
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
                      ratio_publications, motion_classes, e_own, base_times,
                      ratio_upper, lead_upper, response_waits, alignments, nominal_envelope,
-                     motion_own=None):
+                     independent_envelope, motion_own=None):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -132,9 +134,12 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         return total
     assert len(motion_classes)==len(motion) and e_own>0
     cfg=[0];blocked_cfg=[0];class_vectors={}
+    work_counts={k:[0] for k in ('transition','planOnly','other')}
     for (start,end),(key,cost,blocked) in zip(motion,motion_classes):
         cfg.append(cfg[-1]+cost)
         blocked_cfg.append(blocked_cfg[-1]+blocked)
+        category=queue_work_class(key)
+        for k,counts in work_counts.items():counts.append(counts[-1]+int(k==category))
         label=','.join(key) if key else 'none'
         starts,ends=class_vectors.setdefault(label,([],[]))
         starts.append(start);ends.append(end)
@@ -156,6 +161,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                     jointMotionOwnCycles=0,cfgMotionUpperCycles=0,jointCfgChargeUpperCycles=0,
                     cfgMotionAdmissionBlockedUpperCycles=0)
         class_max={name:0 for name in class_vectors}
+        work_max={k:0 for k in work_counts}
         slack=None
         tested=0
         for start in sorted(t for t in starts if 0<=t<=elapsed):
@@ -178,6 +184,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             for name,(class_starts,class_ends) in class_vectors.items():
                 n=bisect_left(class_starts,end)-bisect_right(class_ends,start)
                 class_max[name]=max(class_max[name],n)
+            for k,counts in work_counts.items():
+                work_max[k]=max(work_max[k],counts[thi]-counts[tlo])
             sc=bisect_left(changes,end)-bisect_left(changes,start)
             rp=bisect_left(ratio_publications,end)-bisect_left(ratio_publications,start)
             # Ratio publication changes future base additions, not the E clock.
@@ -203,7 +211,17 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         assert maxima["nominalFirstStores"]<=envelope["nominalFirstStoresUpper"]
         assert maxima["baseAdditions"]<=envelope["absoluteBaseAdditionsUpper"]
         assert maxima["absoluteNetBase"]<=envelope["absoluteNetBaseUpper"]
+        independent=independent_envelope.upper(w,ratio_upper)
+        for observed,upper in (("nominalFirstStores","nominalFirstStoresUpper"),
+                ("baseAdditions","absoluteBaseAdditionsUpper"),("absoluteNetBase","absoluteNetBaseUpper"),
+                ("leadVariation","leadVariationUpperSteps"),("absoluteNetLead","absoluteNetLeadUpperSteps"),
+                ("absoluteAdditions","absoluteAdditionsUpper"),("atomicAdditions","atomicAdditionsUpper")):
+            assert maxima[observed]<=independent[upper],(w,observed,maxima[observed],independent[upper])
+        assert work_max["transition"]<=independent["queueTransitionIntersectingUpper"]
+        assert work_max["planOnly"]<=independent["queuePlanOnlyIntersectingUpper"]
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
+                         independentPreparedChainEnvelope=independent,
+                         observedQueueWorkClassMaxima=work_max,
                          conditionalPreparedChainEnvelope=envelope,
                          observedClassCountMaxima=class_max,
                          minimumConditionalServiceSlack=slack,releaseProof=False))
@@ -217,7 +235,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     assert ratio_units/units==ratio
     assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
-    accel=228570
+    accel=PREPARED_ACCELERATION
     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=advance,
             ratio=ratio,zcor=0,negative=False,tool=0)
     def seed(n,e):
@@ -234,6 +252,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
             d,_,a,_,_=seed(n,e)
             c.mem[addr:addr+93]=d.mem[a:a+93]
         assert c.get(addr+88,4)==n
+        assert c.get(addr+80,2)==maximum
         assert bool(c.get(addr+3)&128)==bool(e)
         if sign<0:c.put(addr+3,c.get(addr+3)&~8)
         c.put(addr+64,accel,4)
@@ -514,6 +533,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     # minima and anchor chronology are independently established.
     nominal_envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p
                                             in zip(segments,minimum_periods)])
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance)
+    assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
                 initialEcmpRemainder=initial_remainder,finalEcmpRemainder=ecmp_remainder,
@@ -532,7 +553,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 signedEpochTrace=epoch,minimumObservedArmedPeriodBySegment=minimum_periods,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
                     ratio_publications,motion_classes,path_charge.e_own,base_times,
-                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope),
+                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope,independent),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 

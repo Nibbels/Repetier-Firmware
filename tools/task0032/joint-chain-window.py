@@ -9,13 +9,15 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
-from advance_arrival import eligible_epoch_compare_upper, eligible_epoch_self_test
+from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
+                             prepared_queue_envelope_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -189,6 +191,86 @@ def eligible_epoch_window(window, irq, foreground, admission, interval):
                 releaseProof=False)
 
 
+def review_prepared_queue_source(root):
+    """Fail closed if a reviewed arming/anchor/lead premise changes.
+
+    The fingerprints bind narrow actual-source spans, ignoring only
+    Arduino-generated #line directives. The linked math/anchor replays
+    and compare-tail audit are separate prerequisites, not proof of
+    arbitrary concurrent admission or correctness of changed owners.
+    """
+    spans=(
+        ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
+         "\nvoid StepExecutor::stepSlowedZCompensation","ac440562c21aa8af0961f062d3fa81e4aedb7080c1e4b3bc25bdd31fc9241c7a"),
+        ("StepExecutor.cpp","        // Lookahead holds a block",
+         "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
+        ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
+         "\n// Share the actual elapsed-time","5d2d56662367a902a6bec3555fe6c6be2c70439e3f4997c055f48179fb364071"),
+        ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
+         "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
+        ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
+         "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
+        ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
+         "\n// Heater and secondary fan PWM","880381f172f32727e0f08a9424ec6fe55dfcf7832c38da0df3d39a6140574d2f"),
+        ("CompareDeadline.h","struct CompareDeadline",
+         "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
+        ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
+         "\n// Given the last admitted boundary","7d2493e3d64a1028f4821b7969e203bcd352d93ff3084d4e509bb3a1c27c821a"),
+        ("PreparedQueuedProfile.h","inline uint16_t continuationRate",
+         "\n} // namespace PreparedQueuedProfile","c618015cef9f9879fecacad06c526c0bffc14ad51377436010d9332611bc6c2f"),
+        ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
+         "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
+        ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
+    )
+    digests={}
+    for filename,start,end,expected in spans:
+        source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
+        if start is not None:
+            i=source.index(start);k=source.index(end,i+len(start))
+            source=source[i:k]
+        actual=hashlib.sha256(source.encode()).hexdigest()
+        assert actual==expected,(str(root),filename,start,actual)
+        digests[filename+":"+str(start)]=actual
+    return dict(reviewed=True,sourceSpanSha256=digests,
+                premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",
+                          "valid reduced target, exact integer energy root and quotient",
+                          "base publication before next anchor; no early compare or temporary TOP wrap",
+                          "one activation and retirement per entry, lead zero at normal final retirement",
+                          "linked own-cost classes do not imply their future arrival rates"],
+                releaseProof=False)
+
+
+def queue_class_costs(timer1):
+    """Group linked CFG work costs by the independent class predicates.
+
+    All classes are retained, including direct/control work in 'other'.
+    A future narrower cost predicate requires an independent exclusion
+    proof. Do not equate observed class maxima with admitted arrivals.
+    """
+    p=timer1["conditionalOwnCpuBudget"]["pathBudget"]
+    assert p["closedConditionalPaths"]
+    costs={}
+    for row in p["byAssumedMaxGroup"]["1"]["classes"]:
+        k=queue_work_class(row["visitedLinkedWork"])
+        old=costs.setdefault(k,dict(ownUpper=0,blockedUpper=0))
+        old["ownUpper"]=max(old["ownUpper"],row["bodyUpperCycles"]+demand.ENTRY)
+        old["blockedUpper"]=max(old["blockedUpper"],row["admissionBlockedBodyUpperCycles"]+demand.ENTRY)
+    assert set(costs)=={"transition","planOnly","other"}
+    return costs
+
+
+def independent_queue_class_charge(timer1, envelope):
+    costs=queue_class_costs(timer1)
+    counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
+            "transition":envelope["queueTransitionIntersectingUpper"]}
+    assert envelope["remainingTimer1WorkClassCountUpper"] is None
+    return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
+                planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
+                planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
+                otherTimer1CountUpper=None,totalTimer1OwnUpper=None,
+                totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
+
+
 def window_row(q,fg,motion_upper,e_own,latency,interval,w):
     n=w["windowCycles"];m=w["observedMaxima"]
     wire=demand.uart_wire_envelope(n)
@@ -207,6 +289,9 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
     row=dict(windowCycles=n,traceObservedMaxima=m,
              observedClassCountMaxima=w["observedClassCountMaxima"],
              conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
+             independentPreparedChainEnvelope=w["independentPreparedChainEnvelope"],
+             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"]),
+             observedQueueWorkClassMaxima=w["observedQueueWorkClassMaxima"],
              observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
                  n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
                  m["cfgMotionAdmissionBlockedUpperCycles"],lower_count,other_cost),
@@ -252,15 +337,19 @@ def main():
     advance=read("task0032/advance-service.json")
     transport=read("task0032/linked-transport.json")
     chain=read("task0032/linked-advance-debt.json")
+    energy=read("task0032/linked-energy.json")
+    tail=read("task0032/compare-tail.json")
     merge=summary["sha"]
     assert merge==irq["testedMerge"]==a73["merge"]==advance["testedMerge"]==transport["candidate_sha"]==chain["candidate_sha"]
     assert irq["sha256"]==a73["archiveSha256"]==advance["sha256"]
+    assert energy["candidate_sha"]==tail["candidate_sha"]==merge
     assert not a73["archiveFailures"]
     assert transport["uart_baud"]==250000 and transport["character_cycles"]==640
     result=dict(testedMerge=merge,archiveSha256=irq["sha256"],boards={},
                 releaseProof=False,
                 scope="Observed serial and nested traces plus independent conditional fixed-sign E epoch clock/pending cover; not a complete concurrent workload certificate",
                 eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
+                independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
@@ -269,6 +358,9 @@ def main():
         elf=hashlib.sha256((root/board/"build/Repetier.ino.elf").read_bytes()).hexdigest()
         assert elf==summary["targets"][board]["elf_sha256"]==a73["boards"][board]["hashes"]["build/Repetier.ino.elf"]
         assert elf==advance["boards"][board]["elfSha256"]==transport["boards"][board]["elf_sha256"]==chain["metadata"][board]["elf_sha256"]
+        assert energy["boards"][board]["metadata"]["elf_sha256"]==elf
+        assert 0<tail["boards"][board]["max_cycles"]<128
+        source_review=review_prepared_queue_source(root/board/"build/sketch")
         q=irq["boards"][board];fg=a73["boards"][board]["foregroundMask"]
         motion_upper=demand.motion_charge(q["17"],[dict(count=1,maxGroup=1)])[0]["chargedCycles"]
         e_own=advance["boards"][board]["ownInvocationUpperCycles"]
@@ -318,6 +410,7 @@ def main():
                 for w in (640,4096,16383,16384,160000)]
         result["boards"][board]=dict(elfSha256=elf,timer1FullPathUpperIncludingEntry=motion_upper,
             conditionalFixedSignEligibleEpochWindows=epochs,
+            preparedQueueSourceReview=source_review,
             timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
             cases=rows,nestedCases=nested_rows)
     a.out.write_text(json.dumps(result,indent=2)+"\n")
