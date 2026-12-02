@@ -1,6 +1,7 @@
 """Run the firmware's Z-offset scan against deterministic probe and EEPROM inputs."""
 
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -59,6 +60,14 @@ def main():
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+        # Identical fixture and simulated ADC speed; only conversion start
+        # scheduling differs. Keep the existing fresh-sample assertions.
+        results = []
+        for scenario in ("timing-free", "timing-sync"):
+            output = subprocess.check_output([str(executable), scenario], text=True, timeout=10)
+            print(output.strip())
+            results.append(int(re.search(r"ticks=(\d+)", output)[1]))
+        assert results[1] < results[0], results
 
 
 if __name__ == "__main__":

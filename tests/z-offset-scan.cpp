@@ -301,6 +301,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     const bool level = !std::strcmp(argv[1], "level");
+    const bool synchronized = !std::strcmp(argv[1], "timing-sync");
     const bool retry = !std::strcmp(argv[1], "retry");
     if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
     if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=1; truncateXY=true; }
@@ -342,7 +343,7 @@ int main(int argc, char** argv) {
     zOffsetScan.startOrCancel(level);
     while (zOffsetScan.active()) {
         assert(++tickCount <= 15000);
-        Printer::strainGauge.service(HAL::now, probeDigits());
+        Printer::strainGauge.service(HAL::now, probeDigits(), !synchronized || Calibration::scanPressure.allowConversion(HAL::now));
         handleScanWorkTasks(true);
         assert(serviced == tickCount);
         HAL::now += 10;
@@ -399,5 +400,5 @@ int main(int argc, char** argv) {
             }
         }
     }
-    std::printf("Z-offset scan replay passed (%s)\n", argv[1]);
+    std::printf("Z-offset scan replay passed (%s) ticks=%u conversions=%u\n", argv[1], tickCount, Printer::strainGauge.conversionsStarted());
 }

@@ -142,4 +142,37 @@ int main() {
     run(600);
     assert(gauge.latest(now, sample) == Availability::Ready && sample.sequence > beforeReset);
     assert(adc.configurations >= 2);
+
+    // Keep an in-flight conversion running, but defer the next trigger
+    // until the consumer has executed its step and armed a measurement.
+    gauge.setSampleRateHz(8);
+    adc.conversionMs=125;
+    const auto priorSequence=sample.sequence;
+    do {
+        gauge.service(now++, false);
+        assert(gauge.history(0,sample));
+    } while (sample.sequence==priorSequence);
+    const auto triggerCount=adc.triggers.size();
+    const auto publishedAt=sample.readAtMs;
+    for (unsigned i=0;i<8;++i) gauge.service(now++, false);
+    assert(adc.triggers.size()==triggerCount);
+    gauge.service(now++, true);
+    assert(adc.triggers.size()==triggerCount+1);
+    assert(adc.triggers.back()-publishedAt>=9);
+    const auto nextSequence=sample.sequence;
+    do {
+        gauge.service(now++,false);
+        assert(gauge.history(0,sample));
+    } while(sample.sequence==nextSequence);
+    const auto heldCount=adc.triggers.size();
+    const auto heldSince=sample.readAtMs;
+    while(now-heldSince<20) gauge.service(now++,false);
+    assert(adc.triggers.size()==heldCount);
+    gauge.service(now++,false);
+    assert(adc.triggers.size()==heldCount+1);
+    assert(adc.triggers.back()-heldSince==20);
+    adc.disconnected=true;
+    for(unsigned i=0;i<400;++i)gauge.service(now++,false);
+    assert(gauge.latest(now,sample)==Availability::Fault);
+
 }

@@ -5,11 +5,15 @@
 
 class ScanStrainGauge {
 public:
-    void service(uint32_t now, int16_t digits) {
+    void service(uint32_t now, int16_t digits, bool allowTrigger = true) {
         if (started_ && now - startedAt_ < 125)
             return;
-        if (started_)
+        if (started_) {
             published_ = {startedAt_, now, static_cast<uint16_t>(published_.sequence + 1), input_};
+            started_ = false;
+        }
+        if (published_.sequence && !allowTrigger && now-published_.readAtMs<20)
+            return;
         startedAt_ = now;
         input_ = digits;
         started_ = true;
@@ -26,7 +30,7 @@ public:
 
     int16_t correctedDigits(const StrainGauge::Sample& sample) const { return sample.rawDigits; }
     uint32_t latestStart() const { return published_.startedAtMs; }
-    unsigned conversionsStarted() const { return started_ ? published_.sequence + 1 : 0; }
+    unsigned conversionsStarted() const { return published_.sequence + (started_ ? 1 : 0); }
 
     bool disconnected = false;
 
