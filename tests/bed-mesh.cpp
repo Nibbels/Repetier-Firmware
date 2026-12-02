@@ -477,8 +477,8 @@ int main() {
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_MICRO_STEPS) == 32);
-    assert(workingMesh.storedMaxIndex(X_AXIS) == workingMesh.maxIndex(X_AXIS));
-    assert(workingMesh.storedMaxIndex(Y_AXIS) == workingMesh.maxIndex(Y_AXIS));
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
     unsigned offset = payload;
     for (unsigned x = 0; x <= workingMesh.maxIndex(X_AXIS); ++x)
         for (unsigned y = 0; y <= workingMesh.maxIndex(Y_AXIS); ++y) {

@@ -128,56 +128,32 @@ void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps) {
     workingMesh.recordScanPoint(x, y, positionMm, zSteps);
 }
 uint8_t maxIndex(uint8_t axis) { return workingMesh.maxIndex(axis); }
-uint8_t storedMaxIndex(uint8_t axis) { return workingMesh.storedMaxIndex(axis); }
 short entry(uint8_t x, uint8_t y) { return workingMesh.entry(x, y); }
 char prepareWorking() { return workingMesh.prepareGrid(); }
 void updateExtents() { workingMesh.updateExtents(); }
 void report(char format) { workingMesh.report(format); }
 bool applyThermalOffset(long zSteps) { return workingMesh.alignThermalDepth(zSteps); }
 bool saveScannedGrid() { return workingMesh.saveScannedGrid(); }
-ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight) {
-    return workingMesh.applyZOffset(offset, point, gradient, maximumHeight);
+ZOffsetResult applyZOffset(long offset, long maximumHeight) {
+    return workingMesh.applyZOffset(offset, maximumHeight);
 }
 void finishZOffset() { workingMesh.finishZOffset(); }
 
 } // namespace BedMesh
 
-BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(long nZ, ZOffsetScanPoint point, float gradient, long maximumHeight) {
+BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(long nZ, long maximumHeight) {
     BedMesh::ZOffsetResult result{};
-    // A pure offset shifts every cell equally. Keep the historical
-    // float-to-step conversion, but never evaluate distances in this mode.
-    const bool weighted = gradient != 0.0f;
-    const float correction = float(nZ);
-    const long uniform = weighted ? 0 : long(correction);
-    const int xIntervals = RMath::max(1, lastIndex_[X_AXIS] - 2);
-    const int yIntervals = RMath::max(1, lastIndex_[Y_AXIS] - 2);
-    const float xNorm = xIntervals * xIntervals;
-    const float yNorm = yIntervals * yIntervals;
-
-    for (short x = 1; x <= lastIndex_[X_AXIS]; x++) {
-        const float dx2 = weighted ? (point.x - x) * (point.x - x) / xNorm : 0.0f;
-        for (short y = 1; y <= lastIndex_[Y_AXIS]; y++) {
-            long weighted_nZ = uniform;
-            if (weighted) {
-                const float dy2 = (point.y - y) * (point.y - y) / yNorm;
-                // sqrt(sqrt(dx2)^2 + sqrt(dy2)^2) = sqrt(dx2 + dy2).
-                // Avoid two redundant roots and two squares; only the
-                // floating-point rounding can differ from the old formula.
-                const float squared = dx2 + dy2;
-                // Nonnegative finite squared distances from the validated
-                // mesh indices. Beyond radius one the old weight was
-                // clamped to zero anyway; do not calculate that root.
-                const float xy_weight = squared >= 1.0f ? 0.0f : 1.0f - sqrtf(squared);
-                weighted_nZ = long(gradient * xy_weight * correction + (1.0f - gradient) * correction);
-            }
-            const long newValue = long(cells_[x][y]) + weighted_nZ;
-            if (newValue > 32767 || newValue < -32768)
+    // Uniform Z correction only. Preserve the measured shape.
+    for (short x = 1; x <= lastIndex_[X_AXIS]; ++x) {
+        for (short y = 1; y <= lastIndex_[Y_AXIS]; ++y) {
+            const long newValue = long(cells_[x][y]) + nZ;
+            if (newValue > INT16_MAX || newValue < INT16_MIN)
                 result.overflow = true;
             if (newValue > 0)
-                result.aboveZero = true; // Darf nicht positiv werden. //darf nicht über limit sein.
+                result.aboveZero = true;
             if (newValue > maximumHeight)
-                result.tooHigh = true; // Darf nicht positiv werden. //darf nicht über limit sein.
-            cells_[x][y] = (short)newValue;
+                result.tooHigh = true;
+            cells_[x][y] = short(newValue);
         }
     }
     return result;

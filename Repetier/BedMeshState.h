@@ -28,7 +28,6 @@ public:
             lastIndex_[Y_AXIS] = y;
     }
     uint8_t maxIndex(uint8_t axis) const { return lastIndex_[axis]; }
-    uint8_t storedMaxIndex(uint8_t axis) const;
     short entry(uint8_t x, uint8_t y) const { return cells_[x][y]; }
     long depthAt(long x, long y) const;
     char prepareGrid();
@@ -40,7 +39,7 @@ public:
     bool alignThermalDepth(long target);
     void repairDeepestHole();
     void flatten();
-    BedMesh::ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight);
+    BedMesh::ZOffsetResult applyZOffset(long offset, long maximumHeight);
     void finishZOffset();
 
     void restoreAtStartup(void (*progress)());

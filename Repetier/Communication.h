@@ -115,7 +115,6 @@ public:
     FSTRINGVAR(tLinearLColon)
     FSTRINGVAR(tEEPROMUpdated)
     FSTRINGVAR(tscanHeatBed)
-    FSTRINGVAR(tAutoMeshLeveling)
 
 
     FSTRINGVAR(tTargetExtr)

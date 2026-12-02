@@ -21,7 +21,6 @@ void beginScanGrid();
 void recordScanColumn(uint8_t x, short positionMm);
 void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps);
 uint8_t maxIndex(uint8_t axis);
-uint8_t storedMaxIndex(uint8_t axis);
 short entry(uint8_t x, uint8_t y);
 char prepareWorking();
 void updateExtents();
@@ -35,7 +34,7 @@ struct ZOffsetResult {
     bool aboveZero;
 };
 
-ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight);
+ZOffsetResult applyZOffset(long offset, long maximumHeight);
 void finishZOffset();
 
 } // namespace BedMesh

@@ -297,9 +297,4 @@ bool WorkingBedMesh::invalidateAllStored(void (*progress)()) {
     return invalidateStoredMarkers(progress);
 }
 
-uint8_t WorkingBedMesh::storedMaxIndex(uint8_t axis) const {
-    const unsigned int dimension = axis == X_AXIS ? EEPROM_OFFSET_DIMENSION_X : EEPROM_OFFSET_DIMENSION_Y;
-    return (uint8_t)ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, activeAddress() + dimension);
-}
-
 #endif // BED_MESH_STORAGE_H

@@ -353,13 +353,6 @@ void UIDisplay::executeCommandAction(int action) {
         exitmenu();
         break;
     }
-    case UI_ACTION_RF_DO_MHIER_AUTO_MESH_LEVELING: {
-        // Macht an, wenn an, macht aus:
-        startZOScan(true); // Scan aber an vielen Punkten und Gewichtet.
-                           // Gehe zurück und zeige dem User was passiert.
-        exitmenu();
-        break;
-    }
     case UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH: {
         // save the determined values to the EEPROM
         if (bedMeshHasUnsavedChanges()) {

@@ -293,7 +293,7 @@ extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();
 extern void handleScanWorkTasks(bool tickDue);
-extern void startZOScan(bool automeshleveling = false);
+extern void startZOScan();
 ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 

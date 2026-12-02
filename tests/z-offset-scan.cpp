@@ -156,7 +156,6 @@ using std::min;
 using std::max;
 }
 namespace Com {
-const char* tAutoMeshLeveling = "Auto";
 template<class... Args> void printF(Args...) {}
 template<class... Args> void printFLN(Args...) {}
 }
@@ -383,38 +382,37 @@ int main(int argc, char** argv) {
     }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::printJob.busy=false;
         Printer::printJob.blocked=true;
-        zOffsetScan.startOrCancel(true);
+        zOffsetScan.startOrCancel();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::printJob.blocked=false;
         Printer::pause.paused=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.paused=false;
         Printer::pause.servicing=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
         GCodeInput::scriptActive=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         GCodeInput::scriptActive=false;
         injectPauseAtAdmission=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(!injectPauseAtAdmission && Printer::pause.paused);
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.paused=false;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(zOffsetScan.active());
         Printer::printJob.busy=true;
-        zOffsetScan.startOrCancel(false);
+        zOffsetScan.startOrCancel();
         assert(Calibration::scanSession.aborting());
         return 0;
     }
-    const bool level = !std::strcmp(argv[1], "level");
     const bool preloadPositive = !std::strcmp(argv[1],"budget-preload-positive");
     const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
     const bool softer = !std::strcmp(argv[1],"budget-soft");
@@ -445,14 +443,13 @@ int main(int argc, char** argv) {
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
     const bool tinyMesh = !std::strcmp(argv[1], "tiny-mesh");
     const bool noInterior = !std::strcmp(argv[1], "no-interior");
-    const bool weighted = !std::strcmp(argv[1], "weighted");
     tinyFixture = tinyMesh || noInterior;
     if (tinyFixture)
         fixtureLast = noInterior ? 2 : 3;
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
-            zOffsetScan.startOrCancel(false);
+            zOffsetScan.startOrCancel();
             assert(zOffsetScan.active() && abortedWith == ScanAbort::None);
         };
     }
@@ -470,12 +467,7 @@ int main(int argc, char** argv) {
     injectOverload = !std::strcmp(argv[1], "overload");
     HAL::now = retry ? UINT32_MAX - 900 : 0;
     zOffsetScan.restorePoint({3, 4});
-    if (weighted) {
-        auto settings = zOffsetScan.settings();
-        settings.learningGradient = 1.0f;
-        zOffsetScan.configure(settings);
-    }
-    zOffsetScan.startOrCancel(level);
+    zOffsetScan.startOrCancel();
     while (zOffsetScan.active()) {
         assert(++tickCount <= 15000);
         Printer::strainGauge.service(HAL::now, probeDigits(), synchronized ? Calibration::scanPressure.conversionMode(HAL::now) : StrainGauge::TriggerMode::Free);
@@ -506,17 +498,20 @@ int main(int argc, char** argv) {
         assert(tickCount == 4 && loaded == 1 && homedZ == 2 && !reported && !corrected);
     } else {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && workingMesh.hasUnsavedChanges());
-        assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
+        assert(homedZ == 1u && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
-        const int checkX = tinyMesh ? 2 : weighted ? 3 : 4;
+        const int checkX = tinyMesh ? 2 : 4;
         const int checkY = tinyMesh ? 2 : 4;
         assert(workingMesh.entry(checkX, checkY) == (budgetPhysical ? -1600 : -123));
         // A bad unloaded baseline must be retried without a retreat.
         assert(positiveRetryRetreats == 0);
-        const std::vector<std::pair<float, float>> expected = level
-            ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
-            : tinyMesh ? std::vector<std::pair<float, float>>{{40, 50}}
-                         : std::vector<std::pair<float, float>>{{30, 50}};
+        // A single ZOS always shifts the complete measured shape uniformly.
+        for (uint8_t x = 1; x <= fixtureLast; ++x)
+            for (uint8_t y = 1; y <= fixtureLast; ++y)
+                assert(workingMesh.entry(x,y) == (budgetPhysical ? -1600 : -123));
+        const std::vector<std::pair<float, float>> expected = tinyMesh
+            ? std::vector<std::pair<float, float>>{{40, 50}}
+            : std::vector<std::pair<float, float>>{{30, 50}};
         assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
         for (unsigned i = 0; i < expected.size(); ++i) {
             // Independent clock bit reference, not the implementation helper.
@@ -527,7 +522,7 @@ int main(int argc, char** argv) {
                 y |= (((time >> (2*bit+1)) ^ (time >> (2*bit+17))) & 1u) << bit;
             }
 
-            if (level || weighted || tinyMesh) {
+            if (tinyMesh) {
                 assert(probePoints[i] == expected[i]);
             } else {
                 const std::vector<int> xs{28,29,30,31,32,38,39,40,41,42};

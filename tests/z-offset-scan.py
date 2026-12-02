@@ -35,7 +35,6 @@ def main():
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
             + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::restoreAtStartup(")]
-            + storage[storage.index("uint8_t WorkingBedMesh::storedMaxIndex("):storage.index("#endif")]
             + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
             + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]
             + "\n"
@@ -57,8 +56,8 @@ def main():
         ]
         subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
-            "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
-            "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
+            "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
+            "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         # Repeated use of the shared probe and real ADC acquisition state machine.
@@ -159,7 +158,7 @@ def main():
         fragment.write_text(reference_source, encoding="utf-8")
         reference = build / "phase-resample"
         subprocess.run([*compile_replay, str(reference)], check=True)
-        for scenario in ("budget-physical", "budget-soft", "budget-preload-negative", "level"):
+        for scenario in ("budget-physical", "budget-soft", "budget-preload-negative", "tiny-mesh"):
             measurements = []
             for implementation in (reference, executable):
                 output = subprocess.check_output([str(implementation), scenario], text=True, timeout=10)
