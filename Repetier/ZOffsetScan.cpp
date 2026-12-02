@@ -118,7 +118,6 @@ void ZOffsetScan::startOrCancel(bool levelMesh) {
     if (phase_ == Phase::Aborting)
         return;
     if (active()) {
-        Com::printFLN(PSTR("Z-offset scan cancelled"));
         Calibration::scanSession.requestAbort(ScanAbort::Canceled);
         return;
     }
@@ -253,7 +252,6 @@ void ZOffsetScan::liftForProbe() {
 void ZOffsetScan::loadMesh() {
     // load the unaltered compensation mesh from the EEPROM
     if (!bedMeshAvailable() || settings_.learningRate == 1.0) {
-        Com::printFLN(PSTR("Loading saved bed mesh"));
         if (!BedMesh::reloadActive()) {
             // Error: there is no valid compensation mesh available
             BedMesh::clearWorking();
@@ -342,7 +340,6 @@ void ZOffsetScan::measureBaseline() {
 
     Calibration::scanProbe.setPressureLimits(baseline, zOffsetScanContactPressureDelta, zOffsetScanRetryPressureDelta);
 
-    Com::printFLN(PSTR("Approaching bed"));
     Calibration::scanProbe.forgetPreviousPoint();
     phase_ = Phase::MeasureSurface;
 }
@@ -367,7 +364,6 @@ void ZOffsetScan::measureSurface() {
     const long measuredZ = Calibration::scanProbe.measuredZ();
     if (measuredZ < probeZSteps_)
         probeZSteps_ = measuredZ;
-    Com::printFLN(PSTR("Z = "), measuredZ * Printer::mmPerStep(Z_AXIS), 4);
     phase_ = Phase::ApplyMeshCorrection;
 }
 
@@ -375,10 +371,6 @@ void ZOffsetScan::applyMeshCorrection() {
     // compute number of steps we need to shift the entire mesh by
     const long meshDepth = getZMeshDepth_CurrentXY();
     long nZ = probeZSteps_ - meshDepth;
-
-    Com::printFLN(PSTR("Mesh Z [steps] "), meshDepth);
-    Com::printF(PSTR("Probe Z [steps] "), probeZSteps_);
-    Com::printFLN(PSTR(" shift "), nZ);
 
     nZ = (long)((float)nZ * settings_.learningRate);
     const auto& settings = Calibration::probeSettings();
@@ -408,6 +400,7 @@ void ZOffsetScan::applyMeshCorrection() {
     }
     // determine the minimal distance between extruder and heat bed
     BedMesh::finishZOffset();
+    Com::printFLN(PSTR("Z correction [mm]: "), nZ * Printer::mmPerStep(Z_AXIS), 4);
 
     phase_ = Phase::ContinueLeveling;
 }
@@ -425,7 +418,6 @@ void ZOffsetScan::continueLeveling() {
         return;
     if (!Calibration::moveZ(-Printer::zMotion.scanSteps()))
         return;
-    BedMesh::report(1);
 }
 
 void ZOffsetScan::retreatForFinish() {
@@ -448,7 +440,7 @@ void ZOffsetScan::reportScrewAdjustment() {
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
 
     //Printer::zMotion.scanSteps() is 0 now.
-    Com::printFLN(PSTR("Z-offset scan finished"));
+    Com::printFLN(PSTR("Z-offset scan complete; mesh not saved"));
 }
 
 void ZOffsetScan::abort(bool reloadMesh) {
@@ -516,7 +508,6 @@ void configureZOffsetScan(GCode* pCommand) {
     bool err3900r = false;
     if (!bedMeshAvailable()) {
         // we load the z compensation mesh before its first usage because this can take some time
-        Com::printFLN(PSTR("Loading bed mesh"));
         prepareZCompensation();
     }
 
@@ -565,7 +556,6 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 S set learning rate to limit changes caused of z-Offset Scan. This might proof handy for multiple positions scans.
                 if (pCommand->S >= 0 && pCommand->S <= 100) {
                     settings.learningRate = (float)pCommand->S * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901 S:"), settings.learningRate);
                 } else {
                     Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
                     err3900r = true;
@@ -576,7 +566,6 @@ void configureZOffsetScan(GCode* pCommand) {
                 // M3900 P set distance weight: This can be used as something like the auto-bed-leveling (if used in all corners) but technically affects the Z_Mesh
                 if (pCommand->P >= 0 && pCommand->P <= 100) {
                     settings.learningGradient = (float)pCommand->P * 0.01f;
-                    Com::printFLN(PSTR("M3900/M3901 P:"), settings.learningGradient);
                 } else {
                     Com::printFLN(PSTR("M3900/M3901: P outside 0..100"));
                     err3900r = true;

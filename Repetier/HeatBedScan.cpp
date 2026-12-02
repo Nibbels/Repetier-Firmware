@@ -150,7 +150,7 @@ private:
         RecordMeshPoint,
         AdvanceRow,
         HomeAfterMesh,
-        ReportRawMesh,
+        UpdateMeshExtents,
         YieldBeforeMeshPreparation,
         PrepareMesh,
         CheckFinalPressure,
@@ -196,7 +196,7 @@ private:
     void recordMeshPoint();
     void advanceRow();
     void homeAfterMesh();
-    void reportRawMesh();
+    void updateMeshExtents();
     void prepareMesh();
     void checkFinalPressure();
     void moveToThermalProbe();
@@ -307,7 +307,7 @@ void HeatBedScan::tick() {
     case Phase::RecordMeshPoint: recordMeshPoint(); break;
     case Phase::AdvanceRow: advanceRow(); break;
     case Phase::HomeAfterMesh: homeAfterMesh(); break;
-    case Phase::ReportRawMesh: reportRawMesh(); break;
+    case Phase::UpdateMeshExtents: updateMeshExtents(); break;
     case Phase::YieldBeforeMeshPreparation: phase_ = Phase::PrepareMesh; break;
     case Phase::PrepareMesh: prepareMesh(); break;
     case Phase::CheckFinalPressure: checkFinalPressure(); break;
@@ -708,10 +708,10 @@ void HeatBedScan::homeAfterMesh() {
         Extruder::setTemperatureForAllExtruders(0);
     }
 
-    phase_ = Phase::ReportRawMesh;
+    phase_ = Phase::UpdateMeshExtents;
 }
 
-void HeatBedScan::reportRawMesh() {
+void HeatBedScan::updateMeshExtents() {
     BedMesh::updateExtents();
 
     phase_ = Phase::YieldBeforeMeshPreparation;

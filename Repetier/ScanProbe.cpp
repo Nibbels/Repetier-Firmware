@@ -56,8 +56,9 @@ static void reportPressureReadFailure(const PressureMeasurement& measurement) {
         Com::printF(PSTR("Pressure unstable: "), measurement.minimum());
         Com::printF(PSTR(" / "), measurement.average());
         Com::printFLN(PSTR(" / "), measurement.maximum());
+    } else {
+        Com::printFLN(PSTR("Pressure read failed"));
     }
-    Com::printFLN(PSTR("Pressure implausible"));
 }
 
 PressureResult ScanPressure::average(short& digits, uint16_t settleMs) {
