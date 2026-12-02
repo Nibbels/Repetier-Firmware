@@ -36,5 +36,17 @@ inline int32_t approachStepBudget(float stepsPerMm, int16_t digits, int16_t idle
     return available < requested ? available : requested;
 }
 
+// Retreat is away from contact. Estimate only the loaded part of the
+// displacement, leaving the same uncertainty reserve before fine probing.
+// A softer bed may need further iterations; no claim of measured stiffness.
+inline int32_t coarseReleaseStep(float stepsPerMm, int16_t digits, int16_t idle) {
+    if (!(stepsPerMm > 0.0f && stepsPerMm <= 1000000.0f))
+        return 0;
+    const int32_t load = digitMagnitude(int32_t(digits) - idle);
+    if (load <= approachDigitReserve || load >= approachDigitCeiling)
+        return 0;
+    return int32_t(stepsPerMm * (float(load - approachDigitReserve) / 131072.0f));
+}
+
 } // namespace Calibration
 #endif

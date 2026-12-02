@@ -51,10 +51,11 @@ def main():
             encoding="utf-8",
         )
         executable = build / "scan"
-        subprocess.run([
+        compile_replay = [
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o", str(executable),
-        ], check=True)
+            "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o",
+        ]
+        subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
             "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
@@ -76,6 +77,25 @@ def main():
             print(output.strip())
             physical.append(int(re.search(r"ticks=(\d+)", output)[1]))
         assert physical[1] < physical[0], physical
+
+        # Test-only fixed-increment reference: all inputs, approach budget,
+        # ADC timing, final fine release and travel guards are identical.
+        fragment = build / "scan-pressure-firmware.inc"
+        source = fragment.read_text(encoding="utf-8")
+        marker = "long(coarseReleaseStep(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_))"
+        assert source.count(marker) == 1
+        fragment.write_text(source.replace(marker, "step"), encoding="utf-8")
+        reference = build / "fixed-release"
+        subprocess.run([*compile_replay, str(reference)], check=True)
+        for scenario in ("budget-physical", "budget-soft"):
+            measurements = []
+            for implementation in (reference, executable):
+                output = subprocess.check_output([str(implementation), scenario], text=True, timeout=10)
+                print(implementation.name, output.strip())
+                measurements.append(tuple(int(re.search(key + r"=(\d+)", output)[1])
+                                          for key in ("ticks", "loadedReleaseMoves")))
+            assert measurements[1][0] < measurements[0][0], measurements
+            assert measurements[1][1] < measurements[0][1], measurements
 
 
 if __name__ == "__main__":

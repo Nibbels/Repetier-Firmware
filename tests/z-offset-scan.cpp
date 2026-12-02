@@ -60,6 +60,8 @@ bool injectNoise = false, injectDisconnection = false, injectOverload = false;
 bool budgetPhysical=false, budgetCeiling=false;
 int16_t budgetIdle=500;
 int budgetPolarity=1;
+long budgetSlope=131072;
+unsigned loadedReleaseMoves=0;
 uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
@@ -179,6 +181,10 @@ bool moveZ(long steps) {
         assert(HAL::now - lastUnstableAt >= zOffsetScanRetryDelayMs);
         ++positiveRetryRetreats;
     }
+    if (budgetPhysical && steps > 0 && Printer::zMotion.scanSteps() < -1600) {
+        assert(static_cast<int32_t>(acceptedAt - lastMoveAt) > 0);
+        ++loadedReleaseMoves;
+    }
     returningToZero = false;
     lastMoveAt = HAL::now;
     moved = true;
@@ -194,7 +200,7 @@ int16_t probeDigits() {
     if (budgetCeiling) return negativeMoves ? int16_t(budgetIdle + budgetPolarity * 8000) : budgetIdle;
     if (budgetPhysical) {
         const long displacement=std::max(0L,-1600L-Printer::zMotion.scanSteps());
-        const long load=(displacement*131072L+1279)/1280;
+        const long load=(displacement*budgetSlope+1279)/1280;
         const long value=budgetIdle+budgetPolarity*load;
         assert(load<=8000 && std::abs(value)<10000);
         return int16_t(value);
@@ -287,6 +293,10 @@ int main(int argc, char** argv) {
                     const auto relative=std::abs(d-idle), absolute=std::abs(d);
                     assert(n>=0 && double(n)/scale<=0.06000001);
                     assert(Calibration::contactOverload(int16_t(d),idle)==(relative>=8000));
+                    const auto release=Calibration::coarseReleaseStep(scale,int16_t(d),idle);
+                    assert(release>=0);
+                    if (relative<=512 || relative>=8000) assert(!release);
+                    else assert(double(release)*131072.0/scale+512<=relative+0.02);
                     if(n) {
                         assert(double(n)*131072.0/scale+relative+512<=8000.02);
                         assert(double(n)*131072.0/scale+absolute+512<=10000.02);
@@ -309,6 +319,9 @@ int main(int argc, char** argv) {
         assert(approachStepBudget(1280,-7500,-7500,75)==19);
         assert(!approachStepBudget(1280,9488,7500,75));
         assert(!approachStepBudget(1280,-9488,-7500,75));
+        assert(Calibration::coarseReleaseStep(1280,4500,500)==34);
+        assert(Calibration::coarseReleaseStep(1280,-4500,-500)==34);
+        assert(!Calibration::coarseReleaseStep(NAN,4500,500));
         std::puts("Approach budget: full signed DMS domain, seven idle references and scales, both limits and fine cap passed");
         return 0;
     }
@@ -348,8 +361,10 @@ int main(int argc, char** argv) {
     const bool level = !std::strcmp(argv[1], "level");
     const bool preloadPositive = !std::strcmp(argv[1],"budget-preload-positive");
     const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
+    const bool softer = !std::strcmp(argv[1],"budget-soft");
     budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference")
-                  || preloadPositive || preloadNegative;
+                  || preloadPositive || preloadNegative || softer;
+    if (softer) budgetSlope=65536;
     budgetCeiling = !std::strcmp(argv[1],"budget-ceiling") || !std::strcmp(argv[1],"budget-ceiling-negative");
     if (preloadPositive) budgetIdle=7500;
     if (preloadNegative) { budgetIdle=-7500; budgetPolarity=-1; }
@@ -465,5 +480,6 @@ int main(int argc, char** argv) {
             }
         }
     }
-    std::printf("Z-offset scan replay passed (%s) ticks=%u conversions=%u\n", argv[1], tickCount, Printer::strainGauge.conversionsStarted());
+    std::printf("Z-offset scan replay passed (%s) ticks=%u conversions=%u loadedReleaseMoves=%u\n",
+                argv[1], tickCount, Printer::strainGauge.conversionsStarted(), loadedReleaseMoves);
 }

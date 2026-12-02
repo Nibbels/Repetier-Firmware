@@ -214,8 +214,9 @@ ProbeProgress ScanProbe::release(uint8_t divisor) {
         return ProbeProgress::Done;
     }
 
-    const int step = RMath::max(1, probeSettings().slowRetreatSteps / divisor);
-    const long nextZ = Printer::zMotion.scanSteps() + step;
+    long step = RMath::max(1, probeSettings().slowRetreatSteps / divisor);
+    const long currentZ = Printer::zMotion.scanSteps();
+    const long nextZ = currentZ + step;
     const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
     if (nextZ > startHeight || nextZ > 32767)
         return travelLimit(ScanAbort::AboveStart);
@@ -224,9 +225,20 @@ ProbeProgress ScanProbe::release(uint8_t divisor) {
     const long fastRetreatSteps = probeSettings().fastRetreatSteps;
     if (lastProbeZ_ && abs(nextZ - lastProbeZ_) > fastRetreatSteps * (2 + retryAllowance))
         return travelLimit(ScanAbort::UnevenBed);
-    if (abs(nextZ - releaseStartZ_) > fastRetreatSteps * 2 / divisor)
+    const long releaseTravelLimit = fastRetreatSteps * 2 / divisor;
+    if (abs(nextZ - releaseStartZ_) > releaseTravelLimit)
         return travelLimit(ScanAbort::StepDeltaOutOfRange);
 
+    // Check the historical minimum step first, then extend only the
+    // coarse release within exactly the same Z bounds. The final fine
+    // release, which defines measuredZ_, retains its original increment.
+    if (divisor == 1) {
+        long upper = RMath::min(RMath::min(startHeight, 32767L), releaseStartZ_ + releaseTravelLimit);
+        if (lastProbeZ_)
+            upper = RMath::min(upper, lastProbeZ_ + fastRetreatSteps * (2 + retryAllowance));
+        const long room = upper - currentZ;
+        step = RMath::max(step, RMath::min(room, long(coarseReleaseStep(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_))));
+    }
     return moveZ(step) ? ProbeProgress::Pending : ProbeProgress::Failed;
 }
 
