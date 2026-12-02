@@ -341,11 +341,12 @@ char anyHomeDir(uint8_t axis) {
     assert(axis == Z_AXIS);
     return -1;
 }
+inline void disableCMPnow();
 void setHomed(int8_t x, int8_t y, int8_t z) {
     assert(x == -1 && y == -1);
     zMotion.setHomed(z);
     if (!z)
-        zMotion.disableCompensation();
+        disableCMPnow();
 }
 // Model the endstop contact and backoff used by homeZAxis().
 bool queueRelativeStepsCoordinates(long, long, long z, long, float, bool, bool checkEndstop) {
@@ -1350,7 +1351,7 @@ void senseOffsetSettings() {
     sample(printingForce, 10);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
-    Printer::zMotion.disableCompensation();
+    Printer::disableCMPnow();
     sample(printingForce);
     assert(!Printer::zOffset.senseMicrometers() && Printer::zOffset.manualMicrometers() == 50);
 
@@ -1749,7 +1750,7 @@ void compensationBoundaries() {
     settleDigitZ(32767);
     expectCompensation(0, 215 + scaledOffset + 600, 0.0f, 1);
 
-    Printer::zMotion.disableCompensation();
+    Printer::disableCMPnow();
     expectCompensation(0, 0, 0.0f, 0);
 
     // A flat mesh gives a zero-width fade at the first layer.
@@ -1925,7 +1926,7 @@ void digitFlowSamples() {
     check(2062, 0.8688667f, 0.97f, 1055, 58);
 
     Printer::zMotion.setNominalSteps(256);
-    Printer::zMotion.disableCompensation();
+    Printer::disableCMPnow();
     readAt(84, 5000, 1);
     check(2062, 0.8688667f, 0.97f, 0, 0);
 
@@ -1942,7 +1943,7 @@ void digitFlowSamples() {
 
     // The step interrupt can process M3000 during the foreground calculation.
     compensation.observe(4500, Printer::zMotion.compensationEnabled(), [] {
-        Printer::zMotion.disableCompensation();
+        Printer::disableCMPnow();
         return true;
     });
     assert(compensation.feedrateFactor() < 1.0f && compensation.intervalScale() == 0);
@@ -2030,7 +2031,7 @@ void primeParameters() {
     Printer::startLine.run(command);
     assert(!primeMoves);
     Printer::axesHomed = true;
-    Printer::zMotion.disableCompensation();
+    Printer::disableCMPnow();
     Printer::startLine.run(command);
     assert(!primeMoves);
     Printer::zMotion.enableCompensation();
