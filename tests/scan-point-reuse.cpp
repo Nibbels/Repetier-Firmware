@@ -178,7 +178,24 @@ int main(int argc, char** argv) {
             ++retryPoints;
         assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
         assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
-        assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+        if (i == 61) {
+            // Disturb only the post-retreat averaging window, after
+            // the measured value is already known. Do not repeat Z.
+            const auto priorMoves = moves;
+            const auto priorRetries = Calibration::scanSession.retriesRemaining();
+            assert(run([&]{
+                if (moves > priorMoves && !noisy) {
+                    noisy = true;
+                    noiseUntil = HAL::now + 4000;
+                }
+                return Calibration::scanProbe.retreat();
+            }) == P::Done);
+            assert(moves == priorMoves + 1);
+            assert(Calibration::scanSession.retriesRemaining() < priorRetries);
+            noisy = false;
+        } else {
+            assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+        }
     }
     assert(retryPoints == 3 && waiting > 0);
     std::printf("points=100 retry_points=%u moves=%u conversions=%u elapsed_ms=%u expired_wait_ticks=%u\n",

@@ -363,6 +363,11 @@ ProbeProgress ScanProbe::retreat() {
         const auto result = scanPressure.average(digits);
         if (result == PressureResult::Pending)
             return ProbeProgress::Pending;
+        // A noisy window after a completed retreat does not require
+        // another Z move. Recheck at this position using the finite
+        // point budget; do not retry an actual sensor/protection fault.
+        if (result == PressureResult::Unstable && scanSession.consumeRetry())
+            return ProbeProgress::Pending;
         retreatPhase_ = RetreatPhase::Idle;
         if (result == PressureResult::Stable)
             return ProbeProgress::Done;

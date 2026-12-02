@@ -718,6 +718,7 @@ void HeatBedScan::prepareMesh() {
     }
 
 
+    Calibration::scanSession.armRetries(Calibration::heatBedScanRetries);
     phase_ = Phase::CheckFinalPressure;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
@@ -729,11 +730,14 @@ void HeatBedScan::checkFinalPressure() {
         return;
     }
 
-    // compare the idle pressure at the beginning and at the end
+    // Require a stable final force window before publishing the scan.
+    // No original-idle comparison: local zero may legitimately drift.
     const auto result = Calibration::scanPressure.average(pressure);
     if (result == PressureResult::Pending)
         return;
     if (result != PressureResult::Stable) {
+        if (result == PressureResult::Unstable && Calibration::scanSession.consumeRetry())
+            return;
         Calibration::scanSession.requestAbort(ScanAbort::AveragePressure);
         return;
     }
