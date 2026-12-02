@@ -83,6 +83,8 @@ ScanSettings scanSettings = [] {
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
 bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflow = false;
 bool finalNoise = false, finalRetryObserved = false;
+bool deferNoise = false, persistentDeferNoise = false;
+unsigned deferredVisits = 0;
 unsigned finalNoiseStart = 0;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
          disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
@@ -145,6 +147,8 @@ bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool 
     cartesianPlanner.steps[X_AXIS]+=dx;cartesianPlanner.steps[Y_AXIS]+=dy;
     xyMotor[X_AXIS]+=dx;xyMotor[Y_AXIS]+=dy;
     if(fail) { if(dx) xyMotor[X_AXIS]-=dx>0?1:-1; else xyMotor[Y_AXIS]-=dy>0?1:-1; }
+    if (deferNoise && xyMotor[X_AXIS] == 100 && xyMotor[Y_AXIS] == 200)
+        ++deferredVisits;
     return true;
 }
 }
@@ -215,6 +219,9 @@ int16_t probeDigits() {
     if (injectOverload && negativeMoves)
         return 10000;
     if (injectNoise && pressureReads >= 6 && pressureReads < 21)
+        return pressureReads % 2 ? 700 : 500;
+    if (deferNoise && Printer::xyMotor[X_AXIS] == 100 && Printer::xyMotor[Y_AXIS] == 200 &&
+        (deferredVisits == 1 || persistentDeferNoise))
         return pressureReads % 2 ? 700 : 500;
     if (finalNoise && meshPrepared && pressureReads - finalNoiseStart < 15)
         return pressureReads % 2 ? 700 : 500;
@@ -360,6 +367,8 @@ int main(int argc, char** argv) {
     const bool stop = !std::strcmp(argv[1], "stop-mid-grid");
     injectNoise = retry;
     finalNoise = !std::strcmp(argv[1], "final-noise");
+    persistentDeferNoise = !std::strcmp(argv[1], "defer-persistent");
+    deferNoise = persistentDeferNoise || !std::strcmp(argv[1], "defer-recovered");
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = cancelOnOverload || !std::strcmp(argv[1], "overload");
     invalidGrid = !std::strcmp(argv[1], "invalid-grid");
@@ -398,6 +407,9 @@ int main(int argc, char** argv) {
     } else if (injectDisconnection || injectOverload) {
         assert(aborted == (injectOverload ? ScanAbort::DmsOverload : ScanAbort::DmsUnavailable) && negativeMoves == 1);
         assert(homedZ == 1 && disabled == 1 && loaded == 1 && !meshSaved);
+    } else if (persistentDeferNoise) {
+        assert(aborted == ScanAbort::IdlePressure && deferredVisits == 2);
+        assert(!meshPrepared && !meshSaved && !completed && loaded == 1);
     } else if (invalidGrid) {
         assert(aborted == ScanAbort::MeshDimensions && loaded == 1 && disabled == 1);
         assert(!meshPrepared && !meshSaved && !completed);
@@ -433,5 +445,7 @@ int main(int argc, char** argv) {
     }
     if (finalNoise)
         assert(finalRetryObserved && meshSaved && !loaded && completed == 1);
+    if (deferNoise && !persistentDeferNoise)
+        assert(deferredVisits == 2 && meshSaved && !loaded);
     std::printf("Heat bed scan replay passed (%s, %u ticks)\n", argv[1], ticks);
 }

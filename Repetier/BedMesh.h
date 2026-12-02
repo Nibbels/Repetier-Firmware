@@ -8,6 +8,8 @@ namespace BedMesh {
 // A raw scan is not an available compensation mesh. Only completed,
 // validated preparation may publish the EEPROM format marker.
 constexpr int16_t scanGridMarker = -1;
+// Reserved outside the valid stored depth domain; raw scans only.
+constexpr int16_t missingScanPoint = INT16_MAX;
 
 void restoreAtStartup(void (*progress)() = nullptr);
 void clearWorking();

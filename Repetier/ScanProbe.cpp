@@ -154,7 +154,7 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
     return result;
 }
 
-ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs) {
+ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs, bool deferUnstable) {
     if (scanSession.aborting())
         return ProbeProgress::Failed;
     // The caller has positioned at clearance. Never re-zero while
@@ -175,6 +175,8 @@ ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta
         // stay at this XY and use the point's finite retry budget.
         if (scanSession.consumeRetry())
             return ProbeProgress::Pending;
+        if (deferUnstable && result == PressureResult::Unstable)
+            return ProbeProgress::Deferred;
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
     }

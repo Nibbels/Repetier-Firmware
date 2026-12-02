@@ -149,6 +149,7 @@ private:
         MeasureMeshPoint,
         RecordMeshPoint,
         AdvanceRow,
+        RevisitMissing,
         HomeAfterMesh,
         UpdateMeshExtents,
         YieldBeforeMeshPreparation,
@@ -195,6 +196,10 @@ private:
     void measureMeshPoint();
     void recordMeshPoint();
     void advanceRow();
+    void advanceGrid();
+    void revisitMissing();
+    bool liftForRevisit();
+    bool recordPoint(short z);
     void homeAfterMesh();
     void updateMeshExtents();
     void prepareMesh();
@@ -228,6 +233,7 @@ private:
     uint8_t yIndex_ = 0;
     int8_t yIndexDirection_ = 0;
     short baselineDigits_ = 0;
+    bool revisiting_ = false;
 };
 
 HeatBedScan heatBedScan;
@@ -306,6 +312,7 @@ void HeatBedScan::tick() {
     case Phase::MeasureMeshPoint: measureMeshPoint(); break;
     case Phase::RecordMeshPoint: recordMeshPoint(); break;
     case Phase::AdvanceRow: advanceRow(); break;
+    case Phase::RevisitMissing: revisitMissing(); break;
     case Phase::HomeAfterMesh: homeAfterMesh(); break;
     case Phase::UpdateMeshExtents: updateMeshExtents(); break;
     case Phase::YieldBeforeMeshPreparation: phase_ = Phase::PrepareMesh; break;
@@ -513,6 +520,7 @@ void HeatBedScan::measureInitialPressure() {
 }
 
 void HeatBedScan::initializeGrid() {
+    revisiting_ = false;
     xSteps_ = Calibration::probeSettings().x.startSteps;
     ySteps_ = Calibration::probeSettings().y.startSteps;
     yStrideSteps_ = Calibration::probeSettings().y.strideSteps; // we start to move the heat bed from the back to the front
@@ -529,9 +537,9 @@ void HeatBedScan::initializeGrid() {
 void HeatBedScan::advanceColumn() {
     const long nextPosition = xSteps_ + Calibration::probeSettings().x.strideSteps;
     if (nextPosition > Calibration::probeSettings().x.maxPositionSteps) {
-        // we end up here when the scan is complete
-        phase_ = Phase::HomeAfterMesh;
-
+        // Complete the raw grid before any preparation or publication.
+        revisiting_ = true;
+        phase_ = Phase::RevisitMissing;
         return;
     }
 
@@ -632,7 +640,19 @@ void HeatBedScan::checkProbePressure(Phase next) {
     const auto& settings = Calibration::probeSettings();
     const millis_t elapsed = HAL::timeInMilliseconds() - lastCheckMs_;
     const uint16_t remaining = elapsed < settings.idleDelayMs ? settings.idleDelayMs - elapsed : 0;
-    if (Calibration::scanProbe.preparePoint(settings.contactPressureDelta, settings.retryPressureDelta, remaining) != ProbeProgress::Done)
+    const auto progress = Calibration::scanProbe.preparePoint(settings.contactPressureDelta, settings.retryPressureDelta, remaining,
+                                                              next == Phase::MeasureMeshPoint && !revisiting_);
+    if (progress == ProbeProgress::Deferred) {
+        // No approach occurred. Return to the same clearance used for
+        // the initial XY positioning before leaving this unknown point.
+        if (!recordPoint(BedMesh::missingScanPoint) || !liftForRevisit())
+            return;
+        Calibration::scanProbe.reset();
+        Calibration::scanProbe.forgetPreviousPoint();
+        advanceGrid();
+        return;
+    }
+    if (progress != ProbeProgress::Done)
         return;
     if (next == Phase::MeasureThermalProbe)
         Calibration::scanProbe.forgetPreviousPoint();
@@ -645,21 +665,70 @@ void HeatBedScan::measureMeshPoint() {
 }
 
 void HeatBedScan::recordMeshPoint() {
+    const long z = Calibration::scanProbe.measuredZ();
+    if (z < INT16_MIN || z >= BedMesh::missingScanPoint) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
+        return;
+    }
+    if (recordPoint(short(z)))
+        phase_ = Phase::AdvanceRow;
+}
+
+bool HeatBedScan::recordPoint(short z) {
     // remember the z-position and the exact y-position of this row/column
     const float mm = float(ySteps_) / Printer::stepsPerMm(Y_AXIS) + 0.5f;
     if (!(mm >= 0.0f && mm < 32768.0f)) {
         Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
-        return;
+        return false;
     }
-    BedMesh::recordScanPoint(xIndex_, yIndex_, int16_t(mm), (short)Calibration::scanProbe.measuredZ());
-
-    phase_ = Phase::AdvanceRow;
+    BedMesh::recordScanPoint(xIndex_, yIndex_, int16_t(mm), z);
+    return true;
 }
 
 void HeatBedScan::advanceRow() {
     if (Calibration::scanProbe.retreat() != ProbeProgress::Done)
         return;
+    if (revisiting_) {
+        phase_ = Phase::RevisitMissing;
+        return;
+    }
+    advanceGrid();
+}
 
+bool HeatBedScan::liftForRevisit() {
+    const long clearance = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm);
+    const long current = Printer::zMotion.scanSteps();
+    return !Calibration::scanSession.aborting() &&
+           (current >= clearance || Calibration::moveZ(clearance - current));
+}
+
+void HeatBedScan::revisitMissing() {
+    const auto& settings = Calibration::probeSettings();
+    for (uint8_t x = 2; x <= BedMesh::maxIndex(X_AXIS); ++x) {
+        for (uint8_t y = 2; y <= BedMesh::maxIndex(Y_AXIS); ++y) {
+            if (BedMesh::entry(x, y) != BedMesh::missingScanPoint)
+                continue;
+            const long nextX = settings.x.startSteps + long(x - 2) * settings.x.strideSteps;
+            const long nextY = settings.y.startSteps + long(y - 2) * settings.y.strideSteps;
+            if (!liftForRevisit())
+                return;
+            if (!Calibration::moveXYSteps(nextX - xSteps_, nextY - ySteps_,
+                                          RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS))))
+                return;
+            xSteps_ = nextX;
+            ySteps_ = nextY;
+            xIndex_ = x;
+            yIndex_ = y;
+            Calibration::scanProbe.forgetPreviousPoint();
+            phase_ = Phase::ArmPointRetries;
+            lastCheckMs_ = HAL::timeInMilliseconds();
+            return;
+        }
+    }
+    phase_ = Phase::HomeAfterMesh;
+}
+
+void HeatBedScan::advanceGrid() {
     const long nextPosition = ySteps_ + yStrideSteps_;
     const bool columnComplete = yStrideSteps_ > 0 ? nextPosition > Calibration::probeSettings().y.maxPositionSteps
                                                   : nextPosition < Calibration::probeSettings().y.startSteps;

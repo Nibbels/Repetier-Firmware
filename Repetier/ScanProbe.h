@@ -57,7 +57,7 @@ private:
 
 extern ScanPressure scanPressure;
 
-enum class ProbeProgress : uint8_t { Pending, Done, Failed };
+enum class ProbeProgress : uint8_t { Pending, Done, Failed, Deferred };
 
 class ScanProbe {
 public:
@@ -68,7 +68,7 @@ public:
 
     // Call at a mechanically unloaded point, after XY positioning.
     // Retry an unstable baseline in place, before admitting any approach.
-    ProbeProgress preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs = 0);
+    ProbeProgress preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs = 0, bool deferUnstable = false);
 
     void forgetPreviousPoint() { lastProbeZ_ = 0; }
 

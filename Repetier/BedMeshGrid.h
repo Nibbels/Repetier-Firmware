@@ -57,6 +57,13 @@ char WorkingBedMesh::prepareGrid() {
         return -1;
     }
 
+    for (uint8_t ix = 2; ix <= lastIndex_[X_AXIS]; ++ix)
+        for (uint8_t iy = 2; iy <= lastIndex_[Y_AXIS]; ++iy)
+            if (cells_[ix][iy] == BedMesh::missingScanPoint) {
+                printBedMeshMessage(PSTR("has missing scan points"));
+                return -1;
+            }
+
     // Padding stores the machine extents as signed16 millimetres.
     // Reject an unrepresentable scan grid, not the general motion setting.
     const float lengthX = Printer::axisLengthMm(X_AXIS);
