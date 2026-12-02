@@ -323,6 +323,59 @@ int main(int argc, char** argv) {
         assert(Calibration::coarseReleaseStep(1280,-4500,-500)==34);
         assert(!Calibration::coarseReleaseStep(NAN,4500,500));
         std::puts("Approach budget: full signed DMS domain, seven idle references and scales, both limits and fine cap passed");
+        // Preserve the actual idle acceptance policy before optimizing
+        // its scheduling. Each fixture starts close to millis rollover.
+        struct IdleCase {
+            int16_t initial;
+            int16_t driftPerBatch;
+            unsigned movingBatches;
+            unsigned expectedBatches;
+            Calibration::PressureResult expected;
+        };
+        using Result = Calibration::PressureResult;
+        for (const IdleCase test : {
+                IdleCase{0, 0, 0, 1, Result::Stable},
+                IdleCase{5, 0, 0, 1, Result::Stable},
+                IdleCase{-5, 0, 0, 1, Result::Stable},
+                IdleCase{6, 0, 0, 2, Result::Stable},
+                IdleCase{-7500, 0, 0, 2, Result::Stable},
+                IdleCase{7500, 0, 0, 2, Result::Stable},
+                IdleCase{7501, 0, 0, 2, Result::Unstable},
+                IdleCase{500, 10, 1, 3, Result::Stable},
+                IdleCase{500, 10, 5, 5, Result::Unstable}}) {
+            Printer::strainGauge = ScanStrainGauge{};
+            Calibration::scanPressure.reset();
+            Calibration::scanSession.reset();
+            pressureSamples = 0;
+            HAL::now = UINT32_MAX - 200;
+            uint32_t previousBatchEnd = 0;
+            unsigned ticks = 0;
+            short digits = 0;
+            Result result;
+            do {
+                const unsigned batches = pressureSamples / 2;
+                const int16_t input = test.initial + test.driftPerBatch * std::min(batches, test.movingBatches);
+                Printer::strainGauge.service(HAL::now, input);
+                const unsigned before = pressureSamples;
+                Calibration::scanPressure.service(HAL::now);
+                if (pressureSamples != before) {
+                    assert(pressureSamples == before + 1);
+                    if (before && !(before % 2))
+                        assert(uint32_t(acceptedAt - previousBatchEnd) >= 500);
+                    if (!(pressureSamples % 2))
+                        previousBatchEnd = HAL::now;
+                }
+                result = Calibration::scanPressure.idle(digits);
+                HAL::now += 10;
+                assert(++ticks < 1000);
+            } while (result == Result::Pending);
+            assert(result == test.expected && pressureSamples == 2 * test.expectedBatches);
+            assert(!Calibration::scanSession.aborting());
+            if (result == Result::Stable)
+                assert(digits == test.initial + test.driftPerBatch * std::min(test.expectedBatches - 1, test.movingBatches));
+            std::printf("Idle policy: initial=%d batches=%u ticks=%u accepted=%u\n",
+                        test.initial, test.expectedBatches, ticks, unsigned(result == Result::Stable));
+        }
         return 0;
     }
     if (!std::strcmp(argv[1], "busy-admission")) {
