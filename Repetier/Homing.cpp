@@ -65,13 +65,13 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
         return -1;
     const int32_t oneMM = static_cast<int32_t>(stepsPerMillimeter);
 
-    Com::printFLN(PSTR("checkHome: start axis"), axis);
-    Com::printFLN(PSTR("Current position steps="), origin);
+    Com::printFLN(PSTR("Homing test axis: "), axis);
+    Com::printFLN(PSTR("Start position [steps]: "), origin);
     const auto first = PrintLine::runGuardedMoveTo(axis, origin - travel - travel/10,
                                                     fastRate, GuardedStop::Closed);
     if (first.status != GuardedMoveStatus::SwitchReached)
         return -1;
-    Com::printFLN(PSTR("Return steps="), first.positionSteps - origin);
+    Com::printFLN(PSTR("First contact travel [steps]: "), first.positionSteps - origin);
 
     const auto release = PrintLine::runGuardedMoveTo(axis, first.positionSteps + oneMM,
                                                       slowRate, GuardedStop::Open);
@@ -85,8 +85,8 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
 
     // Measurements from the actual executor's motor ledger, not inferred
     // from requested distances. The return move uses the captured origin.
-    Com::printFLN(PSTR("aus-ein-hysterese="), release.positionSteps - retest.positionSteps);
-    Com::printFLN(PSTR("Steps delta="), retest.positionSteps - first.positionSteps);
+    Com::printFLN(PSTR("Switch hysteresis [steps]: "), release.positionSteps - retest.positionSteps);
+    Com::printFLN(PSTR("Repeatability [steps]: "), retest.positionSteps - first.positionSteps);
     const auto returned = PrintLine::runGuardedMoveTo(axis, origin, fastRate, GuardedStop::Distance);
     return returned.status == GuardedMoveStatus::PositionReached ? 1 : -1;
 } // checkHome

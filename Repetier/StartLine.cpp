@@ -111,7 +111,7 @@ void StartLine::run(GCode& command) {
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle()))
         return;
     if (!Printer::areAxisHomed() || !Printer::zMotion.compensationEnabled()) {
-        Com::printFLN(PSTR("M3912 error missing homing or zCMP"));
+        Com::printFLN(PSTR("M3912: home axes and enable Z compensation"));
         return;
     }
 
@@ -121,7 +121,7 @@ void StartLine::run(GCode& command) {
 
 // Only the admitted print phase reaches the priming state/snapshot frame.
 __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
-    Com::printFLN(PSTR("Auto-Startmade"));
+    Com::printFLN(PSTR("Printing prime line"));
     const auto savedFlow = Printer::digitCompensation.flowProfile();
     const bool savedRelativeE = Printer::gcodeModes.relativeEOverride();
     ExtrusionState savedE;

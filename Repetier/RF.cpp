@@ -221,7 +221,7 @@ void outputObject(bool showerrors) {
 
     Printer::idleStatus.cancel();
     UI_STATUS_UPD(UI_TEXT_OUTPUTTING_OBJECT);
-    Com::printFLN(PSTR("outputObject"));
+    Com::printFLN(PSTR("Presenting printed object"));
     Commands::printCurrentPosition();
 
     // disable the fan
@@ -395,7 +395,7 @@ void doEmergencyStop(StopReason reason) {
 
     showError((void*)ui_text_emergency_stop);
 
-    Com::printF(PSTR("doEmergencyStop(): block all"));
+    Com::printF(PSTR("Emergency stop: motion locked"));
     if (reason == StopReason::ZMin) {
         Com::printFLN(PSTR(" (Z-Min)"));
     } else if (reason == StopReason::ZBlock) {
