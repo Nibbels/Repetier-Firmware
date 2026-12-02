@@ -63,21 +63,24 @@ public:
     ProbeProgress retreat();
     long measuredZ() const { return measuredZ_; }
 
-    void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);
+    // Call at a mechanically unloaded point, after XY positioning.
+    // Retry an unstable baseline in place, before admitting any approach.
+    ProbeProgress preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs = 0);
 
     void forgetPreviousPoint() { lastProbeZ_ = 0; }
 
     void reset() {
         scanPressure.reset();
         releaseStarted_ = false;
-        pointPhase_ = PointPhase::ApproachCoarse;
+        pointPhase_ = PointPhase::Baseline;
         retreatPhase_ = RetreatPhase::Idle;
     }
 
 private:
-    enum class PointPhase : uint8_t { ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
+    enum class PointPhase : uint8_t { Baseline, ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
     enum class RetreatPhase : uint8_t { Idle, BeforeMove, AfterMove };
 
+    void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);
     ProbeProgress approach(bool fine, short digits);
     ProbeProgress release(uint8_t divisor, short digits);
     ProbeProgress approachLimit(long currentZ) const;
@@ -94,7 +97,7 @@ private:
     short contactMax_ = 0;
     short releaseMin_ = 0;
     short releaseMax_ = 0;
-    PointPhase pointPhase_ = PointPhase::ApproachCoarse;
+    PointPhase pointPhase_ = PointPhase::Baseline;
     // Point probing and inter-point retreat are mutually exclusive.
     millis_t phaseStartedAt_ = 0;
     bool releaseStarted_ = false;

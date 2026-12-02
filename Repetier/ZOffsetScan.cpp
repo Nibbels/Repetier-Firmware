@@ -330,16 +330,9 @@ void ZOffsetScan::retreatForRetry() {
 }
 
 void ZOffsetScan::measureBaseline() {
-    short baseline;
-    const auto result = Calibration::scanPressure.idle(baseline);
-    if (result == PressureResult::Pending)
+    if (Calibration::scanProbe.preparePoint(zOffsetScanContactPressureDelta, zOffsetScanRetryPressureDelta,
+                                            Calibration::probeSettings().idleDelayMs) != ProbeProgress::Done)
         return;
-    if (result != PressureResult::Stable) {
-        retryProbe(ScanAbort::IdlePressure);
-        return;
-    }
-
-    Calibration::scanProbe.setPressureLimits(baseline, zOffsetScanContactPressureDelta, zOffsetScanRetryPressureDelta);
 
     Calibration::scanProbe.forgetPreviousPoint();
     phase_ = Phase::MeasureSurface;

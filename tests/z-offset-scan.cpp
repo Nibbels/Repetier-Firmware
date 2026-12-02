@@ -511,7 +511,8 @@ int main(int argc, char** argv) {
         const int checkX = tinyMesh ? 2 : weighted ? 3 : 4;
         const int checkY = tinyMesh ? 2 : 4;
         assert(workingMesh.entry(checkX, checkY) == (budgetPhysical ? -1600 : -123));
-        assert(positiveRetryRetreats == static_cast<unsigned>(retry));
+        // A bad unloaded baseline must be retried without a retreat.
+        assert(positiveRetryRetreats == 0);
         const std::vector<std::pair<float, float>> expected = level
             ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
             : tinyMesh ? std::vector<std::pair<float, float>>{{40, 50}}

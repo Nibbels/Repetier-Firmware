@@ -126,6 +126,35 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
     return result;
 }
 
+ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta, uint16_t settleMs) {
+    if (scanSession.aborting())
+        return ProbeProgress::Failed;
+    // The caller has positioned at clearance. Never re-zero while
+    // probing: residual contact force is not an unloaded reference.
+    if (pointPhase_ != PointPhase::Baseline) {
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return ProbeProgress::Failed;
+    }
+    short baseline;
+    const auto result = scanPressure.average(baseline, settleMs);
+    if (result == PressureResult::Pending)
+        return ProbeProgress::Pending;
+    if (scanSession.aborting())
+        return ProbeProgress::Failed;
+    if (result != PressureResult::Stable ||
+        baseline < probeSettings().idlePressureMin || baseline > probeSettings().idlePressureMax) {
+        // No Z approach has taken place. Preserve completed mesh cells,
+        // stay at this XY and use the point's finite retry budget.
+        if (scanSession.consumeRetry())
+            return ProbeProgress::Pending;
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return ProbeProgress::Failed;
+    }
+    setPressureLimits(baseline, contactDelta, retryDelta);
+    pointPhase_ = PointPhase::ApproachCoarse;
+    return ProbeProgress::Done;
+}
+
 void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta) {
     idleDigits_ = baseline;
     contactMin_ = baseline - contactDelta;
@@ -138,6 +167,10 @@ void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_
 }
 
 ProbeProgress ScanProbe::measurePoint() {
+    if (pointPhase_ == PointPhase::Baseline) {
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return ProbeProgress::Failed;
+    }
     const bool coarseApproach = pointPhase_ == PointPhase::ApproachCoarse;
     if (coarseApproach || pointPhase_ == PointPhase::ApproachFine) {
         const auto limit = approachLimit(Printer::zMotion.scanSteps());
@@ -162,6 +195,8 @@ ProbeProgress ScanProbe::measurePoint() {
 
     ProbeProgress progress;
     switch (pointPhase_) {
+    case PointPhase::Baseline:
+        return ProbeProgress::Failed;
     case PointPhase::ApproachCoarse:
         progress = approach(false, digits);
         if (progress != ProbeProgress::Done)
@@ -195,7 +230,7 @@ ProbeProgress ScanProbe::measurePoint() {
         progress = release(8, digits);
         if (progress == ProbeProgress::Done) {
             measuredZ_ = Printer::zMotion.scanSteps();
-            pointPhase_ = PointPhase::ApproachCoarse;
+            pointPhase_ = PointPhase::Baseline;
         }
         return progress;
     }

@@ -419,7 +419,8 @@ int main(int argc, char** argv) {
             assert(thermalOffsets == 1 && warmupMessages == 4 && homedXY == 3 && homedZ == 3);
         } else {
             assert(nozzleTargets == std::vector<int>({0, 0}));
-            assert(!thermalOffsets && !warmupMessages && homedXY == (retry ? 3u : 2u) && homedZ == homedXY);
+            // Transient idle noise must not force another homing cycle.
+            assert(!thermalOffsets && !warmupMessages && homedXY == 2 && homedZ == homedXY);
         }
     }
     std::printf("Heat bed scan replay passed (%s, %u ticks)\n", argv[1], ticks);

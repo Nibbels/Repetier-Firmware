@@ -635,19 +635,11 @@ void HeatBedScan::armPointRetries() {
 }
 
 void HeatBedScan::checkProbePressure(Phase next) {
-    if (HAL::timeInMilliseconds() - lastCheckMs_ < Calibration::probeSettings().idleDelayMs)
+    const auto& settings = Calibration::probeSettings();
+    const millis_t elapsed = HAL::timeInMilliseconds() - lastCheckMs_;
+    const uint16_t remaining = elapsed < settings.idleDelayMs ? settings.idleDelayMs - elapsed : 0;
+    if (Calibration::scanProbe.preparePoint(settings.contactPressureDelta, settings.retryPressureDelta, remaining) != ProbeProgress::Done)
         return;
-
-    short baseline;
-    const auto result = Calibration::scanPressure.average(baseline);
-    if (result == PressureResult::Pending || Calibration::scanSession.aborting())
-        return;
-    if (result != PressureResult::Stable) {
-        Calibration::scanSession.requestRetryOrAbort(ScanAbort::IdlePressure);
-        return;
-    }
-
-    Calibration::scanProbe.setPressureLimits(baseline, Calibration::probeSettings().contactPressureDelta, Calibration::probeSettings().retryPressureDelta);
     if (next == Phase::MeasureThermalProbe)
         Calibration::scanProbe.forgetPreviousPoint();
     phase_ = next;

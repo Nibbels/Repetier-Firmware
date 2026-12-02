@@ -98,10 +98,27 @@ int main(int argc, char** argv) {
     Printer::strainGauge.duration = std::atoi(argv[4]);
     const unsigned quantum = std::atoi(argv[5]);
     HAL::now = UINT32_MAX - 200;
-    Calibration::scanProbe.setPressureLimits(idle, 33, 30);
-    unsigned ticks = 0;
     using P = Calibration::ProbeProgress;
+    settings.pressureReadCount = 3;
+    settings.pressureReadDelayMs = 15;
+    settings.pressureTolerance = 15;
+    settings.idlePressureMin = -7500;
+    settings.idlePressureMax = 7500;
     P result;
+    do {
+        Printer::strainGauge.service(HAL::now, idle, Calibration::scanPressure.conversionMode(HAL::now));
+        Calibration::scanPressure.service(HAL::now);
+        result = Calibration::scanProbe.preparePoint(33, 30);
+        HAL::now += quantum;
+        if (Calibration::scanSession.aborting()) {
+            const auto reason = Calibration::scanSession.takeAbort();
+            assert(reason == ScanAbort::DmsUnavailable);
+            std::printf("abort ticks=0 reason=%d\n", int(reason));
+            return 1;
+        }
+    } while (result == P::Pending);
+    assert(result == P::Done);
+    unsigned ticks = 0;
     do {
         const long load = (std::max(0L, -1600L - Printer::zMotion.position) * slope + 1279) / 1280;
         assert(load <= 8000);
