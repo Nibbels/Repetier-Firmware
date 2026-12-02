@@ -1,4 +1,4 @@
-name: Read failed tilt replay diagnostics
+name: Read retained scan timing and foreground diagnostics
 on:
   push:
     branches: [research/scan-ci-diagnostics]
@@ -13,13 +13,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15590222851/zip > /tmp/old.zip
-          echo '27f5bdd51bbebd9981241f01302a648916960220e6140faa0bb159d1ebfe65f0  /tmp/old.zip' | sha256sum -c
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15596851845/zip > /tmp/old.zip
+          echo '48d4bc5169e683efc1c00b500a9339b7fd9da5550f021ac9153e26bc1a28be32  /tmp/old.zip' | sha256sum -c
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile('/tmp/old.zip') as z:
               for n in z.namelist():
-                  if ('bed-mesh' in n or 'z-offset-scan' in n) and not n.endswith('/'):
+                  if any(x in n for x in ('z-offset-scan', 'twi-transfer', 'task0032-long-wait', 'temperature-control-replay')) and not n.endswith('/'):
                       print(n)
                       if n.endswith(('.log','.txt')):
                           print(z.read(n).decode(errors='replace')[-12000:])
