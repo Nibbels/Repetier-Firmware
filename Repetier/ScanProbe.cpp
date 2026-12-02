@@ -243,6 +243,37 @@ ProbeProgress ScanProbe::retreat() {
     return ProbeProgress::Failed;
 }
 
+// Scan phases own the queue and wait for every XY move. The general
+// queue API reports settlement, not whether an endstop truncated travel.
+bool moveXY(float dx, float dy, float feedrate) {
+    if (scanSession.aborting())
+        return false;
+    if (!Printer::areAxisHomed() || PrintLine::hasLines() || PrintLine::directMoveActive()) {
+        scanSession.requestAbort(ScanAbort::PositioningFailed);
+        return false;
+    }
+    const int32_t startX = PrintLine::guardedAxisPosition(X_AXIS);
+    const int32_t startY = PrintLine::guardedAxisPosition(Y_AXIS);
+    const int32_t planX = Printer::cartesianPlanner.lastQueuedSteps(X_AXIS);
+    const int32_t planY = Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS);
+    // Compare executed displacement to the actual published plan, including
+    // rounding and any tool-reference displacement from homing.
+    const bool settled = Printer::queueRelativeMMCoordinates(dx, dy, 0, 0, feedrate, true, true);
+    if (!settled || !Printer::areAxisHomed() ||
+        uint32_t(PrintLine::guardedAxisPosition(X_AXIS)) - uint32_t(startX) !=
+            uint32_t(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)) - uint32_t(planX) ||
+        uint32_t(PrintLine::guardedAxisPosition(Y_AXIS)) - uint32_t(startY) !=
+            uint32_t(Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)) - uint32_t(planY)) {
+        scanSession.requestAbort(ScanAbort::PositioningFailed);
+        return false;
+    }
+    return !scanSession.aborting();
+}
+
+bool moveXYSteps(int32_t dx, int32_t dy, float feedrate) {
+    return moveXY(dx * Printer::mmPerStep(X_AXIS), dy * Printer::mmPerStep(Y_AXIS), feedrate);
+}
+
 void showAbortScanReason(const void* scanName, ScanAbort reason) {
     // Explicit flash tables: GCC's automatic switch conversion placed two
     // pointer tables (80 bytes) in AVR .data. Never spend SRAM on these
@@ -260,7 +291,7 @@ void showAbortScanReason(const void* scanName, ScanAbort reason) {
     };
     constexpr uint8_t firstReason=uint8_t(ScanAbort::StartPressure);
     constexpr uint8_t count=sizeof(descriptions)/sizeof(descriptions[0]);
-    static_assert(count==uint8_t(ScanAbort::HeaterTargetChanged)-firstReason+1,
+    static_assert(count==uint8_t(ScanAbort::PositioningFailed)-firstReason+1,
                   "scan reason catalogue must cover contiguous enum values");
     const void* first = PSTR(UI_TEXT_FAIL);
     const void* second = nullptr;

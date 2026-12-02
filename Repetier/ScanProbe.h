@@ -14,6 +14,8 @@ const ScanSettings& probeSettings();
 extern ScanSession scanSession;
 
 bool moveZ(int32_t steps, bool emergencyRetreat = false);
+bool moveXY(float dx, float dy, float feedrate);
+bool moveXYSteps(int32_t dx, int32_t dy, float feedrate);
 void showAbortScanReason(const void* scanName, ScanAbort reason);
 
 bool zOffsetScanRunning();

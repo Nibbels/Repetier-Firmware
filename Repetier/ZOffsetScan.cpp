@@ -306,7 +306,8 @@ void ZOffsetScan::positionProbe() {
         yScanPosition = y.position;
     }
 
-    Printer::queueRelativeMMCoordinates(xScanPosition, yScanPosition, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
+    if (!Calibration::moveXY(xScanPosition, yScanPosition, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS))))
+        return;
     phase_ = Phase::ArmPressureRetries;
 }
 

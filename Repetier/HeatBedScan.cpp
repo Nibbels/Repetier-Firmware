@@ -487,8 +487,10 @@ void HeatBedScan::warmupAndHome() {
 
 void HeatBedScan::moveToMeshStart() {
     // move to the first position
-    Printer::queueRelativeStepsCoordinates(Calibration::probeSettings().x.startSteps, 0, 0, 0, Printer::axisHomingFeedrate(X_AXIS), false, true);
-    Printer::queueRelativeStepsCoordinates(0, Calibration::probeSettings().y.startSteps, 0, 0, Printer::axisHomingFeedrate(Y_AXIS), true, true);
+    if (!Calibration::moveXYSteps(Calibration::probeSettings().x.startSteps, 0, Printer::axisHomingFeedrate(X_AXIS)))
+        return;
+    if (!Calibration::moveXYSteps(0, Calibration::probeSettings().y.startSteps, Printer::axisHomingFeedrate(Y_AXIS)))
+        return;
 
     phase_ = Phase::MeasureInitialPressure;
     lastCheckMs_ = HAL::timeInMilliseconds();
@@ -534,7 +536,8 @@ void HeatBedScan::advanceColumn() {
     }
 
     // move to the next x-position
-    Printer::queueRelativeStepsCoordinates(Calibration::probeSettings().x.strideSteps, 0, 0, 0, Printer::axisHomingFeedrate(X_AXIS), true, true);
+    if (!Calibration::moveXYSteps(Calibration::probeSettings().x.strideSteps, 0, Printer::axisHomingFeedrate(X_AXIS)))
+        return;
     xSteps_ += Calibration::probeSettings().x.strideSteps;
     xIndex_++;
 
@@ -603,7 +606,8 @@ void HeatBedScan::retryHomeZ() {
 }
 
 void HeatBedScan::retryReturnToPoint() {
-    Printer::queueRelativeStepsCoordinates(0, ySteps_, 0, 0, Printer::axisHomingFeedrate(Y_AXIS), true, true);
+    if (!Calibration::moveXYSteps(0, ySteps_, Printer::axisHomingFeedrate(Y_AXIS)))
+        return;
 
     phase_ = Phase::RetryMeasureBaseline;
     lastCheckMs_ = HAL::timeInMilliseconds();
@@ -679,7 +683,8 @@ void HeatBedScan::advanceRow() {
     }
 
     // move to the next y-position
-    Printer::queueRelativeStepsCoordinates(0, yStrideSteps_, 0, 0, Printer::axisHomingFeedrate(Y_AXIS), true, true);
+    if (!Calibration::moveXYSteps(0, yStrideSteps_, Printer::axisHomingFeedrate(Y_AXIS)))
+        return;
     ySteps_ += yStrideSteps_;
     yIndex_ += yIndexDirection_;
 
@@ -761,7 +766,8 @@ void HeatBedScan::checkFinalPressure() {
 
 void HeatBedScan::moveToThermalProbe() {
     // we are homed at the moment - move to the position where we shall determine the length offset which is caused by the heated up extruder
-    Printer::queueRelativeMMCoordinates(heatBedScanCalibrationPointMm, heatBedScanCalibrationPointMm, 0, 0, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)), true, true);
+    if (!Calibration::moveXY(heatBedScanCalibrationPointMm, heatBedScanCalibrationPointMm, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS))))
+        return;
 
     lastCheckMs_ = HAL::timeInMilliseconds();
     phase_ = Phase::LiftForThermalProbe;
@@ -857,7 +863,8 @@ void HeatBedScan::thermalRetryHomeZ() {
 }
 
 void HeatBedScan::thermalRetryReturnToPoint() {
-    Printer::queueRelativeMMCoordinates(0, heatBedScanCalibrationPointMm, 0, 0, Printer::axisHomingFeedrate(Y_AXIS), true, true);
+    if (!Calibration::moveXY(0, heatBedScanCalibrationPointMm, Printer::axisHomingFeedrate(Y_AXIS)))
+        return;
 
     phase_ = Phase::ThermalRetryMeasureBaseline;
     lastCheckMs_ = HAL::timeInMilliseconds();

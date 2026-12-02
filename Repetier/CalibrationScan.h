@@ -33,7 +33,8 @@ struct ZOffsetScanPoint {
     X(DmsUnavailable,      17, 26, "DMS read failed",    "") \
     X(DmsOverload,         18, 27, "DMS overload",       "") \
     X(HeaterTargetRejected,19, 28, "Bed target",         "not admitted") \
-    X(HeaterTargetChanged, 20, 29, "Bed target",         "changed")
+    X(HeaterTargetChanged, 20, 29, "Bed target",         "changed") \
+    X(PositioningFailed,   21, 30, "XY move failed",     "")
 
 enum class ScanAbort : uint8_t {
     None = 0,
@@ -61,7 +62,7 @@ public:
 
     static bool retreatOnly(ScanAbort reason) {
         return reason == ScanAbort::DmsUnavailable || reason == ScanAbort::DmsOverload ||
-               reason == ScanAbort::EndstopProtection;
+               reason == ScanAbort::EndstopProtection || reason == ScanAbort::PositioningFailed;
     }
 
     void requestAbort(ScanAbort reason) {
