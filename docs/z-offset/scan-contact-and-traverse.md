@@ -54,3 +54,74 @@ If they are unknown, a slowly relaxing force at a fixed clearance and a
 moving contact can produce the same observations. A small fitted residual
 cannot resolve this ambiguity. Evaluate identifiability on host traces before
 selecting any estimator, cheaper streaming representation or AVR arithmetic.
+
+## Whole-grid geometry and the traverse contract
+
+The regular mesh is acquired in alternating Y directions with a one-stride X
+move at the column change. Default stride is 20 mm. After measurePoint,
+finishMeshPoint waits for retreat and its settled pressure window, then
+writes the raw cell. ScanProbe::retreat records the current executed Z and
+moves **relative to that position** by fastRetreatSteps. RF1000 and RF2000v2
+headers specify 0.2 mm, RF2000 0.1 mm. A replacement returning an estimated h
+after further unloading must account for the difference between h and the
+actual Z. Lifting a fixed distance from the estimate and commanding that
+same distance from the current position are different operations.
+
+| Transfer | Existing branch path | Planning obligation |
+| --- | --- | --- |
+| First point | Home, wait, start lift, X move then Y move | Establish the initial coordinate frame and admit both legs. |
+| Within a column or into the next | Successful point retreat, then advanceGrid or advanceColumn | Price the entire new segment including the column turn at the actual stride. |
+| Unstable initial window on first pass | Before approach, mark missing, liftForRevisit, forget previous point | No measured anchor at this point. Keep the missing sentinel out of all estimates. |
+| Revisit | Seek missing cell, lift to at least absolute start clearance, potentially diagonal XY | Use the full path length and both axes in the current frame. No stale adjacent-point shortcut. |
+| Full retry or abort | Dedicated lift, homing/return or fault-specific retreat | Re-establish clearance and coordinate validity on each lateral leg. Cancellation, truncated lift or lost home invalidates a prior decision. |
+| Final home / thermal calibration | Home after mesh, later XY to thermal site before the two additional Z lifts | The later lifts cannot establish clearance for that earlier XY leg. Audit homing and tool references separately. |
+
+Define H(x,y,t) as surface height in the scan Z frame; higher is closer to
+the travelling nozzle. In the following equations use mm for all lengths.
+Along path P a constant travel coordinate Z must satisfy
+
+    Z ≥ sup H(P(s),t(s)) + g + e_z
+
+where g > 0 is the desired actual air gap and e_z covers bounded Z tracking,
+backlash/recovery and vibration. Include XY tracking uncertainty, nozzle
+footprint and other fitted nozzle tips/offsets in the swept region. Account
+for temperature and time-dependent geometry since each anchor was taken.
+A stable DMS after retreat describes the departure site only. Detecting
+contact during horizontal motion is too late to guarantee no scraping.
+
+Given a *qualified* maximum spatial grade S (mm/mm), one measured departure
+upper bound U0, path length d and maximum positive surface growth B over
+the observation horizon, a conservative upper surface is U0 + S*d + B.
+Use positive Z quantization rounded upward, compare to the executed Z and
+request only the positive deficit. Admit XY after the complete guarded
+lift and a valid settled state. Never clamp an unreachable required height
+downwards and then authorize travel. Existing retreat remains necessary for
+the pressure check; evaluate the cost of combining the two lifts only after
+qualification. A default lift is a legacy operating assumption until its
+physical coverage is established. Unknown grade or unknown obstacles give
+no mathematical warrant to shorten it. If an unconditional no-scrape
+contract is required and no qualified route or clearance is available,
+withhold XY. The sensor cannot see ahead.
+
+For two *already measured* endpoints on a straight segment, let U0,U1
+be their upper bounds in the same frame and thermal state. Each anchor
+gives a cone, so at distance s use min(U0+S*s,U1+S*(d−s)).
+The tight worst-case peak is the maximum of this minimum on [0,d],
+at s = clamp((U1−U0+S*d)/(2*S),0,d) for S>0. S=0 is constant height.
+A normal first-pass next point has no U1. Example with equal anchors,
+d=20 mm and hypothetical grade 0.01: possible rise is 0.20 mm from
+the departure anchor alone and 0.10 mm with both endpoints. These are
+rises **before** gap, footprint, thermal and tracking allowances. An
+unseen narrow ridge can match both measured endpoint heights and exceed
+either legacy lift if the grade assumption fails. A measured neighbour
+difference gives a lower bound on possible maximum grade, never an upper one.
+
+Once all cells are available the existing print sampler interpolates in X
+and then Y. Inside a cell ideal bilinear weights are nonnegative and sum
+to one, so node-height errors bounded by ε contribute at most ε locally
+before integer interpolation rounding. This says nothing about an unmeasured
+interior ridge. For twice differentiable H, one-dimensional interpolation
+remainders applied successively give interior error ≤
+(Mxx*dx² + Myy*dy²)/8 plus node/rounding errors, if |Hxx|≤Mxx and |Hyy|≤Myy.
+Without qualified curvature or grade and an applicable domain, neither a
+completed map nor a partial mesh certifies the next traverse.
