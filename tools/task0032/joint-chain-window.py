@@ -125,7 +125,7 @@ def conditional_e_pending_unavailable(window, irq, foreground, motion_count, e_c
         premises="Exact priority/ownership, complete vector arrivals and stable eligible pending clock; observed substitutions are not production envelopes")
 
 
-def eligible_epoch_window(window, irq, foreground, admission, interval):
+def eligible_epoch_window(window, irq, foreground, admission, interval, *, timer1_blocked_upper=None):
     """Independent pending-specific blocking cover inside a busy E epoch.
 
     Uses the fresh calibrated compare chronology and the linked pending
@@ -146,7 +146,10 @@ def eligible_epoch_window(window, irq, foreground, admission, interval):
     carry per visible pending episode. E's own prior tail is not competing
     work: the service curve already charges complete and partial E handlers.
     Timer1 uses the per-release current blackout plus next gate prefix;
-    its independent work-class/count envelope is still missing.
+    its independent work-class/count envelope is still missing for the
+    general workload. An optional independently bounded complete Timer1
+    admission-blocked charge for the same window and scoped workload
+    can tighten that term, not replace the per-release proof.
     """
     assert set(irq)=={"17","21","22","23","25","26","32"}
     assert admission==pending_admission_upper(irq,foreground)
@@ -161,6 +164,9 @@ def eligible_epoch_window(window, irq, foreground, admission, interval):
                     episodes*max(cost for v,cost in lower.items() if int(v)>21))
     timer1=episodes*(charges["currentTimer1BlackoutIncludingEntry"]+
                      charges["nextNormalTimer1PrefixIncludingEntry"])
+    if timer1_blocked_upper is not None:
+        assert type(timer1_blocked_upper) is int and timer1_blocked_upper>=0
+        timer1=min(timer1,timer1_blocked_upper)
     fg=episodes*charges["oneForegroundBlackout"]
     resume=episodes*charges["twoResumedInstructions"]
     # Hardware flag visibility allowance, not a measured wait.
@@ -175,6 +181,7 @@ def eligible_epoch_window(window, irq, foreground, admission, interval):
     by_work=service_lower_bound(window,interval,e_own,cover,1)
     return dict(count,foregroundPendingBlockedUpperCycles=min(window,fg),
                 timer1PendingBlockedUpperCycles=min(window,timer1),
+                scopedTimer1BlockedOwnUpperCycles=timer1_blocked_upper,
                 lowerPendingCarryUpperCycles=min(window,lower_carry),
                 inFlightAndResumedUpperCycles=min(window,resume),
                 flagVisibilityUpperCycles=min(window,visibility),
@@ -377,6 +384,50 @@ def independent_queue_class_charge(timer1, envelope, window):
                 totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
 
 
+def fixed_profile_joint_cover(q,fg,interval,e_own,row):
+    """Combine independent bounds for the same admitted fixed profile.
+
+    No observed maximum is an arrival or cost input. The prepared chain
+    scope excludes refill, suspension, mutable CMP and terminal/reset
+    interventions. Saturated UART and the existing lower IRQ ledger
+    remain conditional envelopes, not measured simultaneous traffic.
+    The eligible-epoch supply is valid ONLY in a continuously armed
+    high-debt fixed-sign subwindow of this profile, not for arbitrary
+    signed debt. Foreground completion and full-window masks remain open.
+    """
+    e=row['independentFixedProfileECompareUpper']
+    if e is None:return None
+    n=row['windowCycles']
+    env=row['independentPreparedChainEnvelope']
+    phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
+    assert env['fixedProfileDirectionEnvelope'] is not None
+    assert env['remainingTimer1WorkClassCountUpper'] is not None
+    t1_count=(env['queuePlanOnlyIntersectingUpper']+
+              env['queueTransitionIntersectingUpper']+
+              env['remainingTimer1WorkClassCountUpper'])
+    t1_own=phase['bodyUpperCycles']
+    e_count=e['upperServices']
+    e_cycles=e_count*e_own
+    known=t1_own+e_cycles+row['otherConditionalOwnCycles']
+    admission=pending_admission_upper(q,fg)
+    epoch=eligible_epoch_window(n,q,fg,admission,interval,
+        timer1_blocked_upper=phase['admissionBlockedBodyUpperCycles'])
+    result=dict(timer1IntersectingUpper=t1_count,timer1OwnUpperCycles=t1_own,
+                timer1AdmissionBlockedUpperCycles=phase['admissionBlockedBodyUpperCycles'],
+                timer0aIntersectingUpper=e_count,timer0aOwnUpperCycles=e_cycles,
+                knownConditionalIrqOwnUpperCycles=known,
+                remainingCyclesAfterConditionalIrqCharge=n-known,
+                foregroundDemandUpperCycles=None,
+                conditionalFixedSignEligibleEpoch=epoch,
+                productionAdmission=None,releaseProof=False)
+    if n==16384:
+        # Longer-window independent arrivals also cover a 16383-clock
+        # response interval. Require the existing strict OVF deadline.
+        result['conditionalOverflowCover']=response_cover(q,fg,n-1,
+            t1_count,e_count,t1_own,e_cycles,23)
+    return result
+
+
 def window_row(q,fg,motion_upper,e_own,latency,interval,w):
     n=w["windowCycles"];m=w["observedMaxima"]
     wire=demand.uart_wire_envelope(n)
@@ -411,6 +462,12 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
     phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
     assert m['cfgMotionUpperCycles']<=phase['bodyUpperCycles']
     assert m['cfgMotionAdmissionBlockedUpperCycles']<=phase['admissionBlockedBodyUpperCycles']
+    fixed=fixed_profile_joint_cover(q,fg,interval,e_own,row)
+    if fixed is not None:
+        assert m['timer1Intersecting']<=fixed['timer1IntersectingUpper']
+        assert m['timer0Intersecting']<=fixed['timer0aIntersectingUpper']
+        assert observed<=fixed['timer1OwnUpperCycles']+fixed['timer0aOwnUpperCycles']
+    row['independentFixedProfileJointCover']=fixed
     if n==16384:
         # Counts from the longer 16384-cycle window would
         # cover a 16383-cycle response window IF independently
