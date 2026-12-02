@@ -222,7 +222,9 @@ void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
 void showInformation(const void*, const void*, const void*) { ++completed; }
 int testHeatBedTemperature() { return 0; }
 int testExtruderTemperature() { return 0; }
+void assertCellNotPublishedBeforeRetreat(long distance);
 bool moveZ(long distance) {
+    assertCellNotPublishedBeforeRetreat(distance);
     if (distance < 0) {
         assert(!eMotorPowered);
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
@@ -277,6 +279,20 @@ int32_t guardedAxisPosition(uint8_t axis) { return Printer::xyMotor[axis]; }
 namespace {
 WorkingBedMesh workingMesh{};
 void discardMeshOffsetTransfer() {}
+void assertCellNotPublishedBeforeRetreat(long distance) {
+    // The test plant releases at -123. This is the inter-point retreat,
+    // not the small loaded-release steps or homing lift. Raw cell must
+    // still be zero (first visit) or the missing marker (revisit).
+    if (distance != scanSettings.fastRetreatSteps || Printer::zMotion.scanSteps() != -123 ||
+        workingMesh.format() != BedMesh::scanGridMarker)
+        return;
+    const auto x = Printer::xyMotor[X_AXIS] / 100 + 1;
+    const auto y = Printer::xyMotor[Y_AXIS] / 100 + 1;
+    if (x >= 2 && y >= 2 && x <= workingMesh.maxIndex(X_AXIS) && y <= workingMesh.maxIndex(Y_AXIS)) {
+        const auto cell = workingMesh.entry(x, y);
+        assert(cell == 0 || cell == BedMesh::missingScanPoint);
+    }
+}
 }
 
 char WorkingBedMesh::prepareGrid() {

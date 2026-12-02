@@ -147,8 +147,7 @@ private:
         ArmPointRetries,
         CheckPointPressure,
         MeasureMeshPoint,
-        RecordMeshPoint,
-        AdvanceRow,
+        FinishMeshPoint,
         RevisitMissing,
         HomeAfterMesh,
         UpdateMeshExtents,
@@ -194,8 +193,7 @@ private:
     void armPointRetries();
     void checkProbePressure(Phase next);
     void measureMeshPoint();
-    void recordMeshPoint();
-    void advanceRow();
+    void finishMeshPoint();
     void advanceGrid();
     void revisitMissing();
     bool liftForRevisit();
@@ -310,8 +308,7 @@ void HeatBedScan::tick() {
     case Phase::ArmPointRetries: armPointRetries(); break;
     case Phase::CheckPointPressure: checkProbePressure(Phase::MeasureMeshPoint); break;
     case Phase::MeasureMeshPoint: measureMeshPoint(); break;
-    case Phase::RecordMeshPoint: recordMeshPoint(); break;
-    case Phase::AdvanceRow: advanceRow(); break;
+    case Phase::FinishMeshPoint: finishMeshPoint(); break;
     case Phase::RevisitMissing: revisitMissing(); break;
     case Phase::HomeAfterMesh: homeAfterMesh(); break;
     case Phase::UpdateMeshExtents: updateMeshExtents(); break;
@@ -667,17 +664,7 @@ void HeatBedScan::checkProbePressure(Phase next) {
 
 void HeatBedScan::measureMeshPoint() {
     if (Calibration::scanProbe.measurePoint() == ProbeProgress::Done)
-        phase_ = Phase::RecordMeshPoint;
-}
-
-void HeatBedScan::recordMeshPoint() {
-    const long z = Calibration::scanProbe.measuredZ();
-    if (z < INT16_MIN || z >= BedMesh::missingScanPoint) {
-        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
-        return;
-    }
-    if (recordPoint(short(z)))
-        phase_ = Phase::AdvanceRow;
+        phase_ = Phase::FinishMeshPoint;
 }
 
 bool HeatBedScan::recordPoint(short z) {
@@ -691,8 +678,17 @@ bool HeatBedScan::recordPoint(short z) {
     return true;
 }
 
-void HeatBedScan::advanceRow() {
-    if (Calibration::scanProbe.retreat() != ProbeProgress::Done)
+void HeatBedScan::finishMeshPoint() {
+    // Keep the candidate in ScanProbe until the retreat and its settled
+    // pressure check have succeeded. A retry or fault cannot publish a cell.
+    const long z = Calibration::scanProbe.measuredZ();
+    if (z < INT16_MIN || z >= BedMesh::missingScanPoint) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
+        return;
+    }
+    if (Calibration::scanProbe.retreat() != ProbeProgress::Done || Calibration::scanSession.aborting())
+        return;
+    if (!recordPoint(short(z)))
         return;
     if (revisiting_) {
         phase_ = Phase::RevisitMissing;
