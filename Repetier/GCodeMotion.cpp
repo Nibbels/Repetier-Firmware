@@ -327,18 +327,16 @@ void setSenseOffsetParameters(GCode* pCommand) {
             pCommand->P = 32767;
         if (pCommand->P >= 0 && pCommand->P < EMERGENCY_PAUSE_DIGITS_MAX) {
             if (pCommand->P) {
-                Com::printFLN(PSTR("M3909: SensiblePressure Pmax="), pCommand->P);
+                Com::printFLN(PSTR("M3909 P [digits]: "), pCommand->P);
                 digits = int16_t(pCommand->P);
                 saveDigits = true;
-                if (stored.thresholdDigits != digits)
-                    Com::printFLN(PSTR("M3909: P change"));
             } else {
                 controller.setThresholdDigits(0);
                 error = true;
-                Com::printFLN(PSTR("M3909: SensiblePressure disabled"));
+                Com::printFLN(PSTR("M3909: SenseOffset disabled"));
             }
         } else {
-            Com::printFLN(PSTR("M3909: wrong [P]"));
+            Com::printFLN(PSTR("M3909: invalid P threshold"));
             error = true;
         }
     }
@@ -350,10 +348,8 @@ void setSenseOffsetParameters(GCode* pCommand) {
             Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
             maximum = maxMicrometers;
             saveMaximum = true;
-            if (stored.maxMicrometers != maximum)
-                Com::printFLN(PSTR("M3909: S change"));
         } else {
-            Com::printFLN(PSTR("M3909: ERROR S outside 1..300 um; calibrate first."));
+            Com::printFLN(PSTR("M3909: S outside 1..300 um; calibrate first"));
             error = true;
         }
     }

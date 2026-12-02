@@ -214,7 +214,6 @@ void ZOffsetScan::selectLevelingPoint(unsigned short maxX, unsigned short maxY) 
 
 void ZOffsetScan::initialize() {
     Printer::idleStatus.cancel();
-    Com::printFLN(PSTR("Preparing Z-offset scan"));
     phase_ = Phase::HomeForProbe;
     probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm); // Nur nutzen wenn kleiner.
 }
@@ -259,8 +258,6 @@ void ZOffsetScan::loadMesh() {
             // Error: there is no valid compensation mesh available
             BedMesh::clearWorking();
         }
-    } else {
-        Com::printFLN(PSTR("Reusing bed mesh"));
     }
 
     // safety check on the current mesh

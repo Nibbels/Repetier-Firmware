@@ -478,21 +478,21 @@ void Printer::setOrigin(float xOff, float yOff, float zOff) {
 
     if (isAxisHomed(X_AXIS) || xOff == 0.0f) {
         moveTarget.setWorkOffsetMM(X_AXIS, xOff);
-        Com::printF(PSTR("x="), xOff);
+        Com::printF(PSTR("X="), xOff);
     } else {
         Com::printF(PSTR("X unchanged"));
         someFailed = true;
     }
     if (isAxisHomed(Y_AXIS) || yOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Y_AXIS, yOff);
-        Com::printF(PSTR(" y="), yOff);
+        Com::printF(PSTR(" Y="), yOff);
     } else {
         Com::printF(PSTR(" Y unchanged"));
         someFailed = true;
     }
     if (isAxisHomed(Z_AXIS) || zOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Z_AXIS, zOff);
-        Com::printF(PSTR(" z="), zOff);
+        Com::printF(PSTR(" Z="), zOff);
     } else {
         Com::printF(PSTR(" Z unchanged"));
         someFailed = true;
