@@ -55,7 +55,7 @@ def main():
             "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o", str(executable),
         ], check=True)
         for scenario in (
-            "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
+            "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)

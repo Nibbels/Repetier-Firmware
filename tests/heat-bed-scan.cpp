@@ -99,10 +99,19 @@ millis_t now = 0;
 millis_t timeInMilliseconds() { return now; }
 }
 
+unsigned xyMoveCount=0, failXYAt=0;
+bool truncateXY=false;
 namespace Printer {
+struct {
+    int32_t steps[2]={};
+    int32_t lastQueuedSteps(uint8_t axis) const { return steps[axis]; }
+} cartesianPlanner;
+int32_t xyMotor[2]={};
+bool areAxisHomed() { return homedZ != 0; }
 ScanStrainGauge strainGauge;
 float axisStepsPerMM[3] = {100, 100, 100}, homingFeedrate[3] = {60, 60, 5};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
+float mmPerStep(uint8_t axis) { return 1.0f / axisStepsPerMM[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
 struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return false;} } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
@@ -123,13 +132,16 @@ void homeAxis(bool x, bool y, bool z) {
     }
 }
 void disableAllSteppersNow() { ++disabled; }
-bool queueRelativeStepsCoordinates(long, long, long z, long e, float, bool, bool endstop) {
-    assert(!z && !e && endstop);
-    return true;
-}
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, bool endstop) {
-    assert((x == heatBedScanCalibrationPointMm || !x) && y == heatBedScanCalibrationPointMm);
+    if (x==heatBedScanCalibrationPointMm || y==heatBedScanCalibrationPointMm)
+        assert((x == heatBedScanCalibrationPointMm || !x) && y == heatBedScanCalibrationPointMm);
     assert(!z && !e && wait && endstop);
+    const bool fail=++xyMoveCount==failXYAt;
+    if(fail&&!truncateXY) return false;
+    const int32_t dx=std::lround(x*stepsPerMm(X_AXIS)),dy=std::lround(y*stepsPerMm(Y_AXIS));
+    cartesianPlanner.steps[X_AXIS]+=dx;cartesianPlanner.steps[Y_AXIS]+=dy;
+    xyMotor[X_AXIS]+=dx;xyMotor[Y_AXIS]+=dy;
+    if(fail) { if(dx) xyMotor[X_AXIS]-=dx>0?1:-1; else xyMotor[Y_AXIS]-=dy>0?1:-1; }
     return true;
 }
 }
@@ -206,6 +218,11 @@ int16_t probeDigits() {
 } // namespace
 
 namespace EEPROM { bool settingsReady(){return true;} }
+namespace PrintLine {
+bool hasLines() { return false; }
+bool directMoveActive() { return false; }
+int32_t guardedAxisPosition(uint8_t axis) { return Printer::xyMotor[axis]; }
+}
 #include "scan-pressure-firmware.inc"
 #include "BedMeshState.h"
 
@@ -330,6 +347,8 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[1], "abs"))
         mode = HeatBedScanMode::Abs;
     const bool retry = !std::strcmp(argv[1], "retry");
+    if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
+    if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=3; truncateXY=true; }
     const bool cancel = !std::strcmp(argv[1], "cancel");
     const bool cancelOnOverload = !std::strcmp(argv[1], "overload-and-cancel");
     const bool stop = !std::strcmp(argv[1], "stop-mid-grid");
@@ -363,7 +382,11 @@ int main(int argc, char** argv) {
         }
         HAL::now += 200000;
     }
-    if (injectDisconnection || injectOverload) {
+    if (failXYAt) {
+        assert(aborted==ScanAbort::PositioningFailed && homedZ==1 && disabled==1 && loaded==1);
+        assert(xyMoveCount==failXYAt && !meshSaved && !completed);
+        if(!truncateXY) assert(!negativeMoves);
+    } else if (injectDisconnection || injectOverload) {
         assert(aborted == (injectOverload ? ScanAbort::DmsOverload : ScanAbort::DmsUnavailable) && negativeMoves == 1);
         assert(homedZ == 1 && disabled == 1 && loaded == 1 && !meshSaved);
     } else if (invalidGrid) {

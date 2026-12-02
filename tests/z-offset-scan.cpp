@@ -74,7 +74,15 @@ uint32_t now = 0;
 uint32_t timeInMilliseconds() { return now; }
 }
 
+unsigned xyMoveCount=0, failXYAt=0;
+bool truncateXY=false;
 namespace Printer {
+struct {
+    int32_t steps[2]={};
+    int32_t lastQueuedSteps(uint8_t axis) const { return steps[axis]; }
+} cartesianPlanner;
+int32_t xyMotor[2]={};
+bool areAxisHomed() { return homedZ != 0; }
 ScanStrainGauge strainGauge;
 bool blockAll = false;
 struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return false;} } printJob;
@@ -107,8 +115,14 @@ void homeAxis(bool x, bool y, bool z) {
 }
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, bool endstop) {
     assert(wait && endstop && !e && !z);
+    const bool fail=++xyMoveCount==failXYAt;
+    if(fail&&!truncateXY) return false;
     probePoints.emplace_back(x, y);
     probeTimes.push_back(HAL::now);
+    const int32_t dx=std::lround(x*stepsPerMm(X_AXIS)),dy=std::lround(y*stepsPerMm(Y_AXIS));
+    cartesianPlanner.steps[X_AXIS]+=dx;cartesianPlanner.steps[Y_AXIS]+=dy;
+    xyMotor[X_AXIS]+=dx;xyMotor[Y_AXIS]+=dy;
+    if(fail) { if(dx) xyMotor[X_AXIS]-=dx>0?1:-1; else xyMotor[Y_AXIS]-=dy>0?1:-1; }
     return true;
 }
 void disableAllSteppersNow() { ++shutdowns; }
@@ -189,6 +203,11 @@ void calculate() {
 } // namespace
 
 namespace EEPROM { bool settingsReady(){return true;} }
+namespace PrintLine {
+bool hasLines() { return false; }
+bool directMoveActive() { return false; }
+int32_t guardedAxisPosition(uint8_t axis) { return Printer::xyMotor[axis]; }
+}
 #include "scan-pressure-firmware.inc"
 #include "BedMeshState.h"
 #include "BedMeshInterpolation.h"
@@ -283,6 +302,8 @@ int main(int argc, char** argv) {
     }
     const bool level = !std::strcmp(argv[1], "level");
     const bool retry = !std::strcmp(argv[1], "retry");
+    if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
+    if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=1; truncateXY=true; }
     const bool missing = !std::strcmp(argv[1], "missing-mesh");
     const bool cancel = !std::strcmp(argv[1], "cancel-during-home");
     const bool stop = !std::strcmp(argv[1], "stop-during-home");
@@ -326,7 +347,10 @@ int main(int argc, char** argv) {
         assert(serviced == tickCount);
         HAL::now += 10;
     }
-    if (injectDisconnection || injectOverload) {
+    if (failXYAt) {
+        assert(abortedWith==ScanAbort::PositioningFailed && homedZ==1 && shutdowns==1);
+        assert(xyMoveCount==1 && !negativeMoves && !corrected && !reported);
+    } else if (injectDisconnection || injectOverload) {
         assert(abortedWith == (injectOverload ? ScanAbort::DmsOverload : ScanAbort::DmsUnavailable) && shutdowns == 1);
         assert(negativeMoves == 1 && homedZ == 1 && !corrected && !reported);
     } else if (cancel) {
