@@ -31,7 +31,7 @@ float stepsPerMm(int) { return 1280; }
 }
 constexpr int Z_AXIS = 2;
 ScanSettings settings(1.0f);
-static int idle = 0, target = -1600, duration = 125, slope = 131072;
+static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = 1;
 static bool disconnected = false, stuckBusy = false, noisy = false;
 static bool failNextTransfer = false;
 static unsigned conversions = 0, waiting = 0, moves = 0;
@@ -57,7 +57,7 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         const long load = (std::max(0L, long(target) - Printer::zMotion.position) * slope + 1279) / 1280;
         assert(load <= 8000);
         const int noise = noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0;
-        input = idle + load + noise;
+        input = idle + polarity * load + noise;
         assert(std::abs(int(input)) < 10000);
     } else {
         assert(b[0] == 0x1c);
@@ -135,16 +135,23 @@ template<class F> P run(F f, unsigned limit = 60000) {
     return P::Failed;
 }
 int main(int argc, char** argv) {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 8);
+    const bool profile = argc == 8;
+    const int retreatSteps = profile ? std::atoi(argv[2]) : 256;
+    const int slope1 = profile ? std::atoi(argv[3]) : 65536;
+    const int slope2 = profile ? std::atoi(argv[4]) : 131072;
+    polarity = profile ? std::atoi(argv[5]) : 1;
+    const int offset = profile ? std::atoi(argv[6]) : 0;
+    const int settle = profile ? std::atoi(argv[7]) : 100;
     const bool mesh = std::atoi(argv[1]) == 1;
     const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
     settings.fastApproachSteps = -25;
     settings.slowApproachSteps = -5;
     settings.slowRetreatSteps = 5;
-    settings.fastRetreatSteps = 256;
-    settings.maxTravelSteps = 7680;
+    settings.fastRetreatSteps = retreatSteps;
+    settings.maxTravelSteps = profile ? (retreatSteps == 256 ? 1024 : 1664) : 7680;
     settings.fastStepDelayMs = 1;
-    settings.slowStepDelayMs = 100;
+    settings.slowStepDelayMs = settle;
     settings.idleDelayMs = 250;
     settings.pressureReadCount = 3;
     settings.pressureReadDelayMs = 15;
@@ -154,6 +161,8 @@ int main(int argc, char** argv) {
     readyAt = HAL::now;
     Printer::strainGauge.begin(HAL::now);
     Calibration::scanProbe.reset();
+    if (profile)
+        Printer::zMotion.position = 1280;
 
     // A caller cannot descend without a fresh local zero.
     assert(Calibration::scanProbe.measurePoint() == P::Failed);
@@ -163,9 +172,9 @@ int main(int argc, char** argv) {
     unsigned retryPoints = 0;
     for (int i = 0; i < 100; ++i) {
         idle = -4500 + 90 * i;
-        target = -1600 + (i % 10 - 5) * 8 + (i / 10 - 5) * 6;
+        target = (profile ? -640 : -1600) + offset + (i % 10 - 5) * 8 + (i / 10 - 5) * 6;
         duration = i % 3 == 0 ? 190 : i % 3 == 1 ? 154 : 125;
-        slope = i % 2 ? 65536 : 131072;
+        slope = i % 2 ? slope1 : slope2;
         noisy = i == 23 || i == 74;
         noiseUntil = HAL::now + 4000;
         Calibration::scanSession.armRetries(5);
@@ -178,6 +187,8 @@ int main(int argc, char** argv) {
             ++retryPoints;
         assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
         assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
+        if (profile)
+            std::printf("%ld,", Calibration::scanProbe.measuredZ());
         if (i == 61) {
             // Disturb only the post-retreat averaging window, after
             // the measured value is already known. Do not repeat Z.
@@ -198,8 +209,13 @@ int main(int argc, char** argv) {
         }
     }
     assert(retryPoints == 3 && waiting > 0);
+    if (profile)
+        std::puts("");
     std::printf("points=100 retry_points=%u moves=%u conversions=%u elapsed_ms=%u expired_wait_ticks=%u\n",
                 retryPoints, moves, conversions, HAL::now - start, waiting);
+
+    if (profile)
+        return 0;
 
     // No new movement occurred since the accepted baseline. Check the
     // inclusive handoff deadline at the real acquisition interface.

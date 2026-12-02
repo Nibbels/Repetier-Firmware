@@ -1,5 +1,6 @@
 """Run the firmware's Z-offset scan against deterministic probe and EEPROM inputs."""
 
+import itertools
 import os
 import re
 from pathlib import Path
@@ -76,6 +77,36 @@ def main():
                        check=True)
         for mode in ("0", "1"):
             subprocess.run([str(reuse), mode], check=True, timeout=10)
+        # Compare only the coarse-release reserve, using the same actual
+        # source and ADC state machines. No alternative production path.
+        budget = (firmware / "ScanApproachBudget.h").read_text(encoding="utf-8")
+        marker = "constexpr int32_t coarseReleaseDigitReserve = 128;"
+        assert budget.count(marker) == 1
+        reference_probe = build / "ScanProbe.h"
+        reference_budget = build / "ScanApproachBudget.h"
+        reference = build / "release-reserve-512"
+        try:
+            reference_probe.write_text((firmware / "ScanProbe.h").read_text(encoding="utf-8"), encoding="utf-8")
+            reference_budget.write_text(budget.replace(marker, "constexpr int32_t coarseReleaseDigitReserve = 512;"), encoding="utf-8")
+            subprocess.run([*compile_replay[:-2], str(tests / "scan-point-reuse.cpp"), "-o", str(reference)], check=True)
+        finally:
+            reference_probe.unlink(missing_ok=True)
+            reference_budget.unlink(missing_ok=True)
+        gain = []
+        slopes = ((32768, 32768), (65536, 65536), (98304, 98304), (131072, 131072),
+                  (32768, 131072), (65536, 131072))
+        for mode, retreat, (slope1, slope2), polarity, settle in itertools.product(
+                (0, 1), (128, 256), slopes, (-1, 1), (100, 180)):
+            args = list(map(str, (mode, retreat, slope1, slope2, polarity, 3 if settle == 180 else 0, settle)))
+            outputs = [subprocess.check_output([str(exe), *args], text=True, timeout=10)
+                       for exe in (reference, reuse)]
+            # Compare every point, not just extrema or success counts.
+            assert outputs[0].splitlines()[0] == outputs[1].splitlines()[0], args
+            times = [int(re.search(r"elapsed_ms=(\d+)", output)[1]) for output in outputs]
+            assert times[1] < times[0], (args, times)
+            gain.append(times[0] - times[1])
+        print(f"Coarse-release reserve: {len(gain)} x 100 identical points; "
+              f"simulated gain {min(gain)}..{max(gain)} ms, mean {sum(gain)/len(gain):.1f} ms")
         # Identical fixture and simulated ADC speed; only conversion start
         # scheduling differs. Keep the existing fresh-sample assertions.
         results = []

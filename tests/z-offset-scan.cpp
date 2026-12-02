@@ -333,8 +333,8 @@ int main(int argc, char** argv) {
                     assert(Calibration::contactOverload(int16_t(d),idle)==(relative>=8000));
                     const auto release=Calibration::coarseReleaseStep(scale,int16_t(d),idle);
                     assert(release>=0);
-                    if (relative<=512 || relative>=8000) assert(!release);
-                    else assert(double(release)*131072.0/scale+512<=relative+0.02);
+                    if (relative<=128 || relative>=8000) assert(!release);
+                    else assert(double(release)*131072.0/scale+128<=relative+0.02);
                     if(n) {
                         assert(double(n)*131072.0/scale+relative+512<=8000.02);
                         assert(double(n)*131072.0/scale+absolute+512<=10000.02);
@@ -357,8 +357,8 @@ int main(int argc, char** argv) {
         assert(approachStepBudget(1280,-7500,-7500,75)==19);
         assert(!approachStepBudget(1280,9488,7500,75));
         assert(!approachStepBudget(1280,-9488,-7500,75));
-        assert(Calibration::coarseReleaseStep(1280,4500,500)==34);
-        assert(Calibration::coarseReleaseStep(1280,-4500,-500)==34);
+        assert(Calibration::coarseReleaseStep(1280,4500,500)==37);
+        assert(Calibration::coarseReleaseStep(1280,-4500,-500)==37);
         assert(!Calibration::coarseReleaseStep(NAN,4500,500));
         std::puts("Approach budget: full signed DMS domain, seven idle references and scales, both limits and fine cap passed");
         // Preserve the actual idle acceptance policy before optimizing
