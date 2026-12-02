@@ -64,6 +64,7 @@ public:
     long measuredZ() const { return measuredZ_; }
 
     void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta) {
+        idleDigits_ = baseline;
         contactMin_ = baseline - contactDelta;
         contactMax_ = baseline + contactDelta;
         releaseMin_ = baseline - retryDelta;
@@ -94,6 +95,7 @@ private:
     long lastProbeZ_ = 0;
     long releaseStartZ_ = 0;
     long measuredZ_ = 0;
+    int16_t idleDigits_ = 0;
     short contactMin_ = 0;
     short contactMax_ = 0;
     short releaseMin_ = 0;

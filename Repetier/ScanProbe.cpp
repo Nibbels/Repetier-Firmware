@@ -20,8 +20,6 @@
 
 namespace Calibration {
 
-constexpr int16_t scanOverloadDigits = 10000;
-
 ScanSession scanSession;
 ScanPressure scanPressure;
 ScanProbe scanProbe;
@@ -172,7 +170,7 @@ ProbeProgress ScanProbe::approach(bool fine) {
         scanSession.requestAbort(ScanAbort::AveragePressure);
         return ProbeProgress::Failed;
     }
-    if (int32_t(digits) >= approachDigitCeiling || int32_t(digits) <= -approachDigitCeiling) {
+    if (contactOverload(digits, idleDigits_)) {
         scanSession.requestAbort(ScanAbort::DmsOverload);
         return ProbeProgress::Failed;
     }
@@ -184,7 +182,7 @@ ProbeProgress ScanProbe::approach(bool fine) {
     // recent valid settled DMS value and the remaining travel.
     const int32_t requested = fine ? -int32_t(probeSettings().slowApproachSteps)
                                    : -3L * probeSettings().fastApproachSteps;
-    const int32_t step = approachStepBudget(Printer::stepsPerMm(Z_AXIS), digits, requested);
+    const int32_t step = approachStepBudget(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_, requested);
     if (step <= 0) {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
@@ -205,6 +203,10 @@ ProbeProgress ScanProbe::release(uint8_t divisor) {
         return ProbeProgress::Pending;
     if (result != PressureResult::Stable) {
         scanSession.requestAbort(ScanAbort::AveragePressure);
+        return ProbeProgress::Failed;
+    }
+    if (contactOverload(digits, idleDigits_)) {
+        scanSession.requestAbort(ScanAbort::DmsOverload);
         return ProbeProgress::Failed;
     }
     if (digits < releaseMax_ && digits > releaseMin_) {

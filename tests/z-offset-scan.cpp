@@ -57,7 +57,9 @@ struct {
 unsigned homedZ = 0, homedXY = 0, reported = 0, positiveRetryRetreats = 0, loaded = 0, shutdowns = 0, serviced = 0;
 unsigned corrected = 0, pressureSamples = 0, tickCount = 0, negativeMoves = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false;
-bool budgetPhysical=false, budgetBlocked=false, budgetCeiling=false;
+bool budgetPhysical=false, budgetCeiling=false;
+int16_t budgetIdle=500;
+int budgetPolarity=1;
 uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
@@ -189,12 +191,12 @@ void updateDigitCompensation(int16_t) {
         lastUnstableAt = HAL::now;
 }
 int16_t probeDigits() {
-    if (budgetBlocked) return 7500;
-    if (budgetCeiling && negativeMoves) return 8000;
+    if (budgetCeiling) return negativeMoves ? int16_t(budgetIdle + budgetPolarity * 8000) : budgetIdle;
     if (budgetPhysical) {
         const long displacement=std::max(0L,-1600L-Printer::zMotion.scanSteps());
-        const long value=500+(displacement*131072L+1279)/1280;
-        assert(value<=8000);
+        const long load=(displacement*131072L+1279)/1280;
+        const long value=budgetIdle+budgetPolarity*load;
+        assert(load<=8000 && std::abs(value)<10000);
         return int16_t(value);
     }
     if (injectOverload && negativeMoves)
@@ -279,24 +281,35 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[1], "budget-math")) {
         using Calibration::approachStepBudget;
         for(float scale : {1.0f,80.0f,100.0f,640.0f,1280.0f,2560.0f,1000000.0f}) {
-            for(int32_t d=-32768;d<=32767;++d) {
-                const auto n=approachStepBudget(scale,int16_t(d),100000);
-                assert(n>=0 && double(n)/scale<=0.06000001);
-                assert(n==approachStepBudget(scale,int16_t(d==-32768?32767:-d),100000));
-                if(n) assert(double(n)*131072.0/scale+std::abs(d)+512<=8000.02);
-                if(std::abs(d)>=7488) assert(!n);
-                assert(approachStepBudget(scale,int16_t(d),1)==std::min(n,int32_t(1)));
+            for(int16_t idle : {-7500,-4000,-500,0,500,4000,7500}) {
+                for(int32_t d=-32768;d<=32767;++d) {
+                    const auto n=approachStepBudget(scale,int16_t(d),idle,100000);
+                    const auto relative=std::abs(d-idle), absolute=std::abs(d);
+                    assert(n>=0 && double(n)/scale<=0.06000001);
+                    assert(Calibration::contactOverload(int16_t(d),idle)==(relative>=8000));
+                    if(n) {
+                        assert(double(n)*131072.0/scale+relative+512<=8000.02);
+                        assert(double(n)*131072.0/scale+absolute+512<=10000.02);
+                    }
+                    if(relative>=7488 || absolute>=9488) assert(!n);
+                    assert(approachStepBudget(scale,int16_t(d),idle,1)==std::min(n,int32_t(1)));
+                    if(d!=-32768) assert(n==approachStepBudget(scale,int16_t(-d),int16_t(-idle),100000));
+                }
             }
         }
-        assert(!approachStepBudget(0,0,1));
-        assert(!approachStepBudget(-1,0,1));
-        assert(!approachStepBudget(NAN,0,1));
-        assert(!approachStepBudget(INFINITY,0,1));
-        assert(!approachStepBudget(1280,0,0));
-        assert(approachStepBudget(1280,0,75)==73);
-        assert(approachStepBudget(1280,500,75)==68);
-        assert(approachStepBudget(1280,7000,75)==4);
-        std::puts("Approach budget: full signed DMS domain, seven scales, both polarities and fine cap passed");
+        assert(!approachStepBudget(0,0,0,1));
+        assert(!approachStepBudget(-1,0,0,1));
+        assert(!approachStepBudget(NAN,0,0,1));
+        assert(!approachStepBudget(INFINITY,0,0,1));
+        assert(!approachStepBudget(1280,0,0,0));
+        assert(approachStepBudget(1280,0,0,75)==73);
+        assert(approachStepBudget(1280,500,500,75)==73);
+        assert(approachStepBudget(1280,7000,0,75)==4);
+        assert(approachStepBudget(1280,7500,7500,75)==19);
+        assert(approachStepBudget(1280,-7500,-7500,75)==19);
+        assert(!approachStepBudget(1280,9488,7500,75));
+        assert(!approachStepBudget(1280,-9488,-7500,75));
+        std::puts("Approach budget: full signed DMS domain, seven idle references and scales, both limits and fine cap passed");
         return 0;
     }
     if (!std::strcmp(argv[1], "busy-admission")) {
@@ -333,9 +346,14 @@ int main(int argc, char** argv) {
         return 0;
     }
     const bool level = !std::strcmp(argv[1], "level");
-    budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference");
-    budgetBlocked = !std::strcmp(argv[1],"budget-blocked");
-    budgetCeiling = !std::strcmp(argv[1],"budget-ceiling");
+    const bool preloadPositive = !std::strcmp(argv[1],"budget-preload-positive");
+    const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
+    budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference")
+                  || preloadPositive || preloadNegative;
+    budgetCeiling = !std::strcmp(argv[1],"budget-ceiling") || !std::strcmp(argv[1],"budget-ceiling-negative");
+    if (preloadPositive) budgetIdle=7500;
+    if (preloadNegative) { budgetIdle=-7500; budgetPolarity=-1; }
+    if (!std::strcmp(argv[1],"budget-ceiling-negative")) { budgetIdle=-500; budgetPolarity=-1; }
     if (budgetPhysical) {
         Printer::axisStepsPerMM[Z_AXIS]=1280;
         Printer::axisMMPerSteps[Z_AXIS]=1.0f/1280;
@@ -392,10 +410,9 @@ int main(int argc, char** argv) {
         assert(serviced == tickCount);
         HAL::now += 10;
     }
-    if (budgetBlocked || budgetCeiling) {
-        assert(abortedWith==(budgetBlocked?ScanAbort::IdlePressure:ScanAbort::DmsOverload));
-        assert(negativeMoves==unsigned(budgetCeiling) && !corrected && !reported && shutdowns==1);
-        if(budgetCeiling) assert(homedZ==1);
+    if (budgetCeiling) {
+        assert(abortedWith==ScanAbort::DmsOverload);
+        assert(negativeMoves==1 && !corrected && !reported && shutdowns==1 && homedZ==1);
     } else if (failXYAt) {
         assert(abortedWith==ScanAbort::PositioningFailed && homedZ==1 && shutdowns==1);
         assert(xyMoveCount==1 && !negativeMoves && !corrected && !reported);
