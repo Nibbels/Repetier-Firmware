@@ -333,7 +333,6 @@ void setSenseOffsetParameters(GCode* pCommand) {
             } else {
                 controller.setThresholdDigits(0);
                 error = true;
-                Com::printFLN(PSTR("M3909: SenseOffset disabled"));
             }
         } else {
             Com::printFLN(PSTR("M3909: invalid P threshold"));
@@ -365,7 +364,7 @@ void setSenseOffsetParameters(GCode* pCommand) {
         Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
         Com::printFLN(PSTR(" um"));
     } else {
-        Com::printFLN(PSTR("M3909: SenseOffset disabled"));
+        Com::printFLN(PSTR("SenseOffset disabled"));
     }
 
     if (!error)

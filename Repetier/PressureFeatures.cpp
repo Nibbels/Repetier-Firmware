@@ -30,13 +30,10 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
 
     if (!Printer::zMotion.compensationEnabled()) {
         const bool wasEnabled = controller.disable();
-        if (offset.senseMicrometers()) {
-            Com::printF(PSTR("SenseOffset cleared: "), offset.senseMicrometers());
-            Com::printFLN(PSTR(" um -> 0 um"));
+        if (offset.senseMicrometers())
             offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
-        }
         if (wasEnabled)
-            Com::printFLN(PSTR("SenseOffset disabled: Z compensation off; offset [um] "), offset.senseMicrometers());
+            Com::printFLN(PSTR("SenseOffset disabled"));
     }
 
     const auto limits = controller.limits();
