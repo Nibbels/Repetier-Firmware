@@ -259,7 +259,11 @@ def assert_zero_correction(c):
 
 
 def other_queue_reason(c,key,wait,old_count,old_top,final_top,cmp_target=0):
+    assert 'queueNominalZ' not in key
+    if not c.symget(OUTPUT,1,15):
+        assert 'advanceLead' not in key
     if not cmp_target:
+        assert 'cmpPendingWork' not in key
         assert_zero_correction(c)
         assert not any(name=="Z" and value for name,value,_ in c.edges)
     else:

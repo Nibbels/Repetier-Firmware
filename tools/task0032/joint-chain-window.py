@@ -271,6 +271,27 @@ def queue_class_costs(timer1):
     return costs
 
 
+def prepared_scope_rows(timer1,envelope):
+    """Narrow only the explicitly admitted ready X/E fixture scope.
+
+    Source-review fingerprints cover the Z owner, cadence, ordinary
+    executor and Advance publication. No Z slot can reach the inlined
+    stepPath reset; zero target/applied never reaches either nonzero CMP
+    helper. Advance-disabled from zero lead never calls setLeadSteps.
+    Do not exclude any path from the general linked CFG certificate.
+    """
+    p=timer1["conditionalOwnCpuBudget"]["pathBudget"]
+    assert {'queueNominalZ','cmpPendingWork','advanceLead'}<=set(p["landmarks"])
+    assert envelope['zeroCorrectionXChainOther'] or envelope['stableCmpXChainOther']
+    excluded={'directExecutor','directEnergyPlan','queueNominalZ'}
+    if envelope['zeroCorrectionXChainOther']:excluded.add('cmpPendingWork')
+    if not envelope['advanceEnabled']:excluded.add('advanceLead')
+    rows=p["byAssumedMaxGroup"]["1"]["classes"]
+    result=[row for row in rows if not set(row['visitedLinkedWork'])&excluded]
+    assert result and len(result)<len(rows)
+    return result,sorted(excluded)
+
+
 def refined_queue_cost(timer1,envelope):
     """Charge rare work only when its independent occurrence bound allows it.
 
@@ -278,7 +299,7 @@ def refined_queue_cost(timer1,envelope):
     kinds of cost use identical class predicates; never infer arrival
     bounds from the measured replay count or from CPU residual.
     """
-    rows=timer1["conditionalOwnCpuBudget"]["pathBudget"]["byAssumedMaxGroup"]["1"]["classes"]
+    rows,excluded=prepared_scope_rows(timer1,envelope)
     rows=[(set(row["visitedLinkedWork"]),row) for row in rows]
     rare={"queueScaleDivide","queueRestPeriod"}
     assert all("queueEnergyPlan" in tags for tags,_ in rows if tags&(rare|{"queueRecompute"}))
@@ -305,7 +326,7 @@ def refined_queue_cost(timer1,envelope):
                extra*(envelope["queueScaleDivideUpper"]+envelope["queueRestPeriodUpper"]))
         result[metric]=dict(regularClassCosts=base,recomputeExtra=ramp,rareExtra=extra,
                             planAndTransitionUpperCycles=bound)
-    return dict(result,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
+    return dict(result,excludedLinkedWork=excluded,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
 
 
 def independent_queue_class_charge(timer1, envelope, window):
@@ -320,8 +341,8 @@ def independent_queue_class_charge(timer1, envelope, window):
     # onIdleTick cannot release it again. The fixture checks the tags.
     # Service-only and idle dispatch also exclude the queue executor.
     # Keep every data-dependent path within these necessary predicates.
-    rows=timer1['conditionalOwnCpuBudget']['pathBudget']['byAssumedMaxGroup']['1']['classes']
-    forbidden={'directExecutor','directEnergyPlan','motorWake','directionUpdate','advanceLead'}
+    rows,_=prepared_scope_rows(timer1,envelope)
+    forbidden={'motorWake','directionUpdate','advanceLead'}
     rows=[row for row in rows if queue_work_class(row['visitedLinkedWork'])=='other'
           and not set(row['visitedLinkedWork'])&forbidden]
     other_cost={}

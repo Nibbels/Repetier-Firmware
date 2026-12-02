@@ -772,6 +772,7 @@ class PreparedQueueEnvelope:
                 self.negative_base,self.maximum_lead,self.stable_cmp_target) if self.stable_cmp_target else None)
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
+                    advanceEnabled=self.advance,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
                     queuePlanOnlyIntersectingUpper=plan_only,
                     fixedProfileWindowCounts=fixed_counts,

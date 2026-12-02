@@ -191,6 +191,13 @@ def landmarks(graph, ins, labels, name, dump):
     add("correctionService",entries("StepExecutor::stepSlowedZCompensation("))
     add("correctionDeadline",entries("StepExecutor::correctionDeadline("))
     add("advanceLead",entries("ExtrusionOutput::setLeadSteps("))
+    # The reviewed Z owner reaches these helpers only for nonzero
+    # pending correction. Keep them as descriptive linked work tags;
+    # the unconstrained graph and full-vector costs do not change.
+    cmp=entries("ZMotion::correctionLimited(")
+    cadence=entries("CmpCadence::level(")
+    assert len(cmp)==len(cadence)==1,(cmp,cadence)
+    add("cmpPendingWork",cmp+cadence)
 
     # Instruction addresses are taken from the archived source annotations
     # but must also match the actual reached linked function/call. The
@@ -198,6 +205,22 @@ def landmarks(graph, ins, labels, name, dump):
     def annotated(pattern):
         return [int(m[1],16) for m in re.finditer(
             pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
+    # stepPath is inlined into the queue executor. Bind the actual
+    # reset store (not the function entry of an unrelated CMP helper).
+    # All four linked images have one such LDI/STS pair; fail closed on
+    # a changed layout, annotation or target symbol.
+    nominal_z=set()
+    for pc in annotated(r"void reset\(\) \{ state_ = slow; \}"):
+        if pc not in reached or not name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>"):
+            continue
+        if ins[pc][1]!="ldi" or pc+2 not in reached or ins[pc+2][1]!="sts":
+            continue
+        load=re.fullmatch(r"(r\d+), 0x0[fF]",ins[pc][2].split(";")[0].strip())
+        store=re.fullmatch(r"0x([0-9a-fA-F]+), (r\d+)\s*;\s*0x([0-9a-fA-F]+) <ZMotion::correctionCadence_>",ins[pc+2][2])
+        if load and store and load[1]==store[2] and int(store[3],16)==0x800000+int(store[1],16):
+            nominal_z.add(pc+2)
+    assert len(nominal_z)==1,nominal_z
+    add("queueNominalZ",nominal_z)
     # Only guarded direct moves retain the old elapsed-time ramp.
     # Require its actual reached direct context and a real linked gain call.
     ramp=entries("StepExecutor::nextStepSpeed(")
