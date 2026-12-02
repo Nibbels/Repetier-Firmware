@@ -61,6 +61,114 @@ def gap_count_upper(window, ordinary_gap, exceptions=()):
     return 2 + (window-1+saved)//ordinary_gap
 
 
+def calibrated_elapsed_bound(window, interval, cold, directions, guards):
+    """Clock-only upper bound, independent of signed-debt publications.
+
+    Same fresh-compare and stable-calibration premises as
+    window_service_budget. The caller must bound all short-gap classes.
+    Count a left-edge invocation separately via gap_count_upper.
+    """
+    assert type(window) is int and window > 0
+    assert type(interval) is int and 1 <= interval <= MAX_INTERVAL
+    assert all(type(v) is int and v >= 0 for v in (cold,directions,guards))
+    chunks = (interval+253)//254
+    rise_gap = interval*64+chunks
+    pulses = 1+(window-1)//rise_gap
+    normal_gap = min(interval,254)*64+1
+    tail_gap = ((interval-1)%254+1)*64+1
+    # A partial final chunk occurs at most once per started full
+    # cooldown. For interval <=254 its gap is ordinary.
+    tails = pulses+cold+1 if tail_gap < normal_gap else 0
+    weighted = gap_count_upper(window,normal_gap,(
+        (tails,tail_gap),(directions,40*64+1),(guards,65)))
+    details = dict(intervalTicks=interval,chunksPerPulse=chunks,
+        minimumPhysicalRiseGapCycles=rise_gap,
+        physicalRiseUpper=pulses,ordinaryMinimumGapCycles=normal_gap,
+        partialChunkMinimumGapCycles=tail_gap,partialChunkUpper=tails,
+        coldStartUpper=cold,directionServiceUpper=directions,
+        guardArmUpper=guards,guardMinimumGapCycles=65)
+    return weighted, details
+
+
+def eligible_epoch_compare_upper(window, interval):
+    """Every subwindow of a continuously armed fixed-sign high-debt epoch.
+
+    The E owner is continuously eligible (Advance |pending|>=2, or
+    an otherwise admitted continuously eligible fixed-sign stream).
+    No inhibition, disarm/rearm, reset, period or direction-policy change.
+    A direction mismatch can be aligned at most once; after alignment
+    all subsequent pulses have the epoch sign. The first selection can
+    inherit a partial cooldown or guard from before the subwindow.
+    It has no preceding selection inside the subwindow, so an idle guard
+    is not a short inter-selection gap. A full cooldown starts only
+    after a pulse; include one in-flight partial tail via the shared bound.
+    No nominal-arrival, lead or Timer1 count is inferred from this.
+    """
+    weighted, details = calibrated_elapsed_bound(window,interval,0,1,0)
+    universal = gap_count_upper(window,65)
+    count = min(weighted,universal)
+    # Sticky single compare: each pending episode ends in a selection.
+    # Count both boundary episodes conservatively in addition to the
+    # already included in-flight invocation. No count from trace maxima.
+    return dict(windowCycles=window,compareInvocationsUpper=count,
+                pendingEpisodesUpper=count+2,calibratedElapsedUpper=weighted,
+                universalElapsedUpper=universal,calibratedDetails=details,
+                conditional=True,releaseProof=False)
+
+
+def eligible_epoch_self_test():
+    """Independent synthetic clock sequences with arbitrary subwindows.
+
+    Exercise chunk tails, one direction alignment, initial partial wait,
+    variable selection delays, both window edges and full-width periods.
+    This checks count arithmetic, not the AVR source/priority premises.
+    """
+    from bisect import bisect_left
+    import random
+    rng=random.Random(3201706)
+    cases=0
+    for interval in (1,2,36,40,41,254,255,256,508,509,100000,MAX_INTERVAL):
+        for initial in sorted({0,max(0,interval-254),max(0,interval-508),interval%254 if interval>254 else 0}):
+            for mismatch in (False,True):
+                remaining=initial
+                # One pending compare at entry, with arbitrary carry-in wait.
+                due=-rng.randrange(512); stamp=rng.randrange(512)
+                selections=[]; waits=[]; pulses=[]
+                for _ in range(48):
+                    selections.append(stamp)
+                    waits.append((due,stamp))
+                    if remaining:
+                        ticks=min(remaining,254); remaining-=ticks
+                    elif mismatch:
+                        ticks=40; mismatch=False
+                    else:
+                        pulses.append(stamp)
+                        ticks=min(interval,254); remaining=interval-ticks
+                    # Minimum fresh counter equality plus varying own time
+                    # before sampling and independently varying pending delay.
+                    due=stamp+ticks*64+1+rng.randrange(8)
+                    stamp=due+rng.randrange(600)
+                waits.append((due,stamp))
+                for _ in range(128):
+                    left=rng.choice(selections)+rng.choice((-1,0,1,-65,65))
+                    right=rng.choice(selections)+rng.choice((-1,0,1,65))
+                    left=max(0,min(left,stamp-1))
+                    if right<=left: right=left+rng.choice((1,64,65,640,4096,160000))
+                    right=min(stamp,right)
+                    row=eligible_epoch_compare_upper(right-left,interval)
+                    start=bisect_left(selections,left)
+                    selected=bisect_left(selections,right)-start
+                    # One possible left-edge in-flight handler.
+                    selected+=int(start>0 and selections[start-1]+8>left)
+                    pending=sum(a<b and a<right and b>left for a,b in waits)
+                    assert selected<=row["compareInvocationsUpper"]
+                    assert pending<=row["pendingEpisodesUpper"]
+                    cases+=1
+                gap=interval*64+(interval+253)//254
+                assert all(b-a>=gap for a,b in zip(pulses,pulses[1:]))
+    return cases
+
+
 def window_service_budget(window, carry, magnitude, mutations, interval=None,
                           cold_starts=None, direction_services=None, guard_arms=None):
     """Intersection of the potential bound and independent elapsed-time bounds.
@@ -104,22 +212,7 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
         directions = mutations+1 if direction_services is None else direction_services
         guards = mutations if guard_arms is None else guard_arms
         assert all(type(v) is int and v >= 0 for v in (cold,directions,guards))
-        chunks = (interval+253)//254
-        rise_gap = interval*64+chunks
-        pulses = 1+(window-1)//rise_gap
-        normal_gap = min(interval,254)*64+1
-        tail_gap = ((interval-1)%254+1)*64+1
-        # A partial final chunk occurs at most once per started full
-        # cooldown. For interval <=254 its gap is ordinary.
-        tails = pulses+cold+1 if tail_gap < normal_gap else 0
-        weighted = gap_count_upper(window,normal_gap,(
-            (tails,tail_gap),(directions,40*64+1),(guards,65)))
-        details = dict(intervalTicks=interval,chunksPerPulse=chunks,
-            minimumPhysicalRiseGapCycles=rise_gap,
-            physicalRiseUpper=pulses,ordinaryMinimumGapCycles=normal_gap,
-            partialChunkMinimumGapCycles=tail_gap,partialChunkUpper=tails,
-            coldStartUpper=cold,directionServiceUpper=directions,
-            guardArmUpper=guards,guardMinimumGapCycles=65)
+        weighted, details = calibrated_elapsed_bound(window,interval,cold,directions,guards)
     upper = min(potential,universal) if weighted is None else min(potential,universal,weighted)
     return dict(windowCycles=window,potentialIncludingCarryIn=potential,
         universalElapsedUpper=universal,calibratedElapsedUpper=weighted,

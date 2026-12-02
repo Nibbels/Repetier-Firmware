@@ -14,7 +14,8 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
-from advance_service import response_limited_lower_bound, service_lower_bound
+from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
+from advance_arrival import eligible_epoch_compare_upper, eligible_epoch_self_test
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -118,6 +119,76 @@ def conditional_e_pending_unavailable(window, irq, foreground, motion_count, e_c
         premises="Exact priority/ownership, complete vector arrivals and stable eligible pending clock; observed substitutions are not production envelopes")
 
 
+def eligible_epoch_window(window, irq, foreground, admission, interval):
+    """Independent pending-specific blocking cover inside a busy E epoch.
+
+    Uses the fresh calibrated compare chronology and the linked pending
+    gate's PER-RELEASE proof. Not the number of E or Timer1 services seen
+    in a replay. After a visible enabled E compare, no new lower-priority
+    handler can win; the gate admits E before a new normal Timer1 prefix
+    can proceed. The reviewed per-release proof charges at most one
+    foreground blackout, even if a lower IRQ or the current Timer1 was
+    in flight when the flag became visible. Thus multiplying that local
+    bound by the independently clock-bounded number of pending episodes
+    gives an aggregate foreground bound DURING E PENDING ONLY. It does
+    not bound foreground masks outside these episodes, or foreground
+    completion, Timer0 OVF or UART response.
+
+    The total lower IRQ work is separately limited by the saturated wire,
+    PWM, overflow and one latched lease-expiry envelope. Its intersection
+    with pending waits is at most that total and at most one nonnested
+    carry per visible pending episode. E's own prior tail is not competing
+    work: the service curve already charges complete and partial E handlers.
+    Timer1 uses the per-release current blackout plus next gate prefix;
+    its independent work-class/count envelope is still missing.
+    """
+    assert set(irq)=={"17","21","22","23","25","26","32"}
+    assert admission==pending_admission_upper(irq,foreground)
+    count=eligible_epoch_compare_upper(window,interval)
+    episodes=count["pendingEpisodesUpper"]
+    charges=admission["charges"]
+    wire=demand.uart_wire_envelope(window)
+    other=demand.ledger(irq,window,wire["rx"],wire["tx"],wire["empty"],lease_expiries=1)
+    assert set(other["unknownDemand"])=={"advance","motionTimer1","foreground"}
+    lower=admission["nonTimer1InvocationUpperCycles"]
+    lower_carry=min(other["knownConditionalSumCycles"],
+                    episodes*max(cost for v,cost in lower.items() if int(v)>21))
+    timer1=episodes*(charges["currentTimer1BlackoutIncludingEntry"]+
+                     charges["nextNormalTimer1PrefixIncludingEntry"])
+    fg=episodes*charges["oneForegroundBlackout"]
+    resume=episodes*charges["twoResumedInstructions"]
+    # Hardware flag visibility allowance, not a measured wait.
+    visibility=64*episodes
+    e_own=lower["21"]
+    cover=min(window,timer1+lower_carry+fg+resume+visibility)
+    # Per-pending response already includes any E-own carry. Keep that
+    # independent cover too; own-tail overlap makes it conservative for supply.
+    response=admission["pendingToSelectionUpperCycles"]+64
+    cover=min(cover,episodes*response)
+    by_response=response_limited_lower_bound(window,interval,e_own,response,1)
+    by_work=service_lower_bound(window,interval,e_own,cover,1)
+    return dict(count,foregroundPendingBlockedUpperCycles=min(window,fg),
+                timer1PendingBlockedUpperCycles=min(window,timer1),
+                lowerPendingCarryUpperCycles=min(window,lower_carry),
+                inFlightAndResumedUpperCycles=min(window,resume),
+                flagVisibilityUpperCycles=min(window,visibility),
+                competingPendingUnavailableUpperCycles=cover,
+                conditionalTotalLowerOwnCycles=other["knownConditionalSumCycles"],
+                conditionalPerPendingResponseUpperCycles=response,
+                conditionalServiceByResponse=by_response,
+                conditionalServiceByPendingWork=by_work,
+                conditionalCompletePulseLower=max(by_response["completePulseLower"],
+                                                  by_work["completePulseLower"]),
+                foregroundAllWindowMaskUpperCycles=None,
+                foregroundDemandUpperCycles=None,productionAdmission=None,
+                premises=["continuous armed eligible fixed-sign epoch; no reset, disarm or period changes",
+                          "reviewed normal Timer1 gate, IRQ ownership and flag visibility",
+                          "terminal/reset/mechanical-block bypass excluded",
+                          "reviewed PWM/UART and latched lease-event counts; full wire saturation envelope",
+                          "one possible direction alignment and boundary partial service charged"],
+                releaseProof=False)
+
+
 def window_row(q,fg,motion_upper,e_own,latency,interval,w):
     n=w["windowCycles"];m=w["observedMaxima"]
     wire=demand.uart_wire_envelope(n)
@@ -188,7 +259,8 @@ def main():
     assert transport["uart_baud"]==250000 and transport["character_cycles"]==640
     result=dict(testedMerge=merge,archiveSha256=irq["sha256"],boards={},
                 releaseProof=False,
-                scope="Observed serial and T0A-in-T1 trace costs and hypothetical independently bounded count substitution; not a complete concurrent workload certificate",
+                scope="Observed serial and nested traces plus independent conditional fixed-sign E epoch clock/pending cover; not a complete concurrent workload certificate",
+                eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
@@ -239,7 +311,13 @@ def main():
                 serialMaximumCompareResponseCycles=serial["maximumObservedCompareResponseCycles"],
                 serialWindowMaxima=[w["observedMaxima"] for w in serial["observedWindows"]],
                 scope="Actual nested T0A/T1 on prepared queue; excludes all other IRQs and foreground"))
+        # These rows use only exact-image cost/gate evidence and explicit
+        # calibration examples, never observed arrival or wait counts.
+        interval=40 if board=="RF2000v2" else 36
+        epochs=[eligible_epoch_window(w,q,fg,advance["boards"][board]["pendingAdmission"],interval)
+                for w in (640,4096,16383,16384,160000)]
         result["boards"][board]=dict(elfSha256=elf,timer1FullPathUpperIncludingEntry=motion_upper,
+            conditionalFixedSignEligibleEpochWindows=epochs,
             timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
             cases=rows,nestedCases=nested_rows)
     a.out.write_text(json.dumps(result,indent=2)+"\n")
