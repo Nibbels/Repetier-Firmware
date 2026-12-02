@@ -33,6 +33,7 @@ public:
     FSTRINGVAR(tFatal)
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
+    FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tResend)
     FSTRINGVAR(tEcho)
     FSTRINGVAR(tOkSpace)

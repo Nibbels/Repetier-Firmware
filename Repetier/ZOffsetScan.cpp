@@ -404,8 +404,7 @@ void ZOffsetScan::applyMeshCorrection() {
     // fail if z>0 occurred
     if (result.aboveZero) {
         // load the unaltered compensation mesh from the EEPROM since the current in-memory mesh is bigger than z=zero
-        Com::printFLN(PSTR("Clean the nozzle"));
-        Com::printFLN(PSTR("Check Z screw adjustment"));
+        Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
     }
     // determine the minimal distance between extruder and heat bed
     BedMesh::finishZOffset();

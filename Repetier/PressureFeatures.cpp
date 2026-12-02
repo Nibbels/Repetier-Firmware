@@ -33,7 +33,7 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
         if (offset.senseMicrometers())
             offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
         if (wasEnabled)
-            Com::printFLN(PSTR("SenseOffset disabled"));
+            Com::printFLN(Com::tSenseOffsetDisabled);
     }
 
     const auto limits = controller.limits();

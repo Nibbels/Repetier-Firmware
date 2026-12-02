@@ -364,7 +364,7 @@ void setSenseOffsetParameters(GCode* pCommand) {
         Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
         Com::printFLN(PSTR(" um"));
     } else {
-        Com::printFLN(PSTR("SenseOffset disabled"));
+        Com::printFLN(Com::tSenseOffsetDisabled);
     }
 
     if (!error)

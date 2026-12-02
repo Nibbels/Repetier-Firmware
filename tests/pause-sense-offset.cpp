@@ -184,6 +184,7 @@ const char ui_text_output_object[] = "";
 
 struct Com {
     static constexpr const char* tSlash = "/";
+    static constexpr const char* tSenseOffsetDisabled = "SenseOffset disabled";
     static constexpr const char* tLinearLColon = "Linear L:";
     static const char* lastLine;
     static void printFLN(const char* line) { lastLine = line; }
