@@ -134,7 +134,7 @@ void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_
     releaseMax_ = baseline + retryDelta;
     // The point's idle reference follows positioning and settling.
     // Start conservatively here until a guarded point move completes.
-    pointSettlingSince_ = HAL::timeInMilliseconds();
+    phaseStartedAt_ = HAL::timeInMilliseconds();
 }
 
 ProbeProgress ScanProbe::measurePoint() {
@@ -171,7 +171,7 @@ ProbeProgress ScanProbe::measurePoint() {
         // mechanical settling since the last completed point movement.
         // Arm before yielding so the bounded ADC hold can align its start.
         {
-            const millis_t elapsed = HAL::timeInMilliseconds() - pointSettlingSince_;
+            const millis_t elapsed = HAL::timeInMilliseconds() - phaseStartedAt_;
             const uint16_t slow = probeSettings().slowStepDelayMs;
             const uint16_t remaining = elapsed < slow ? slow - elapsed : 0;
             scanPressure.afterStep(digits, remaining, true);
@@ -230,8 +230,12 @@ ProbeProgress ScanProbe::approach(bool fine, short digits) {
     }
     if (!moveZ(RMath::max(-static_cast<long>(step), limit - currentZ)))
         return ProbeProgress::Failed;
-    if (!fine)
-        pointSettlingSince_ = HAL::timeInMilliseconds();
+    if (!fine) {
+        phaseStartedAt_ = HAL::timeInMilliseconds();
+        // The guarded move has completed. Arm the next fresh conversion
+        // now instead of waiting for the next 10-ms scan dispatch.
+        scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);
+    }
     return ProbeProgress::Pending;
 }
 
@@ -279,11 +283,11 @@ ProbeProgress ScanProbe::retreat() {
     switch (retreatPhase_) {
     case RetreatPhase::Idle:
         lastProbeZ_ = Printer::zMotion.scanSteps();
-        retreatStartedAt_ = now;
+        phaseStartedAt_ = now;
         retreatPhase_ = RetreatPhase::BeforeMove;
         return ProbeProgress::Pending;
     case RetreatPhase::BeforeMove:
-        if (now - retreatStartedAt_ < probeSettings().fastStepDelayMs)
+        if (now - phaseStartedAt_ < probeSettings().fastStepDelayMs)
             return ProbeProgress::Pending;
         if (!moveZ(probeSettings().fastRetreatSteps))
             return ProbeProgress::Failed;

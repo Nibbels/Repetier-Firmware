@@ -117,6 +117,26 @@ def main():
             if scenario == "budget-physical":
                 assert measurements[1][0] < measurements[0][0], measurements
 
+        # Compare arming immediately after each completed coarse move to
+        # arming on the next scan tick. All movement and settle limits remain.
+        marker = "        scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);"
+        assert source.count(marker) == 1
+        fragment.write_text(source.replace(marker, ""), encoding="utf-8")
+        reference = build / "delayed-coarse-arm"
+        subprocess.run([*compile_replay, str(reference)], check=True)
+        for scenario in ("budget-physical", "budget-soft", "budget-preload-negative", "budget-long-settle"):
+            measurements = []
+            for implementation in (reference, executable):
+                output = subprocess.check_output([str(implementation), scenario], text=True, timeout=10)
+                print(implementation.name, output.strip())
+                measurements.append(tuple(int(re.search(key + r"=(\d+)", output)[1])
+                                          for key in ("ticks", "conversions", "loadedReleaseMoves")))
+            assert measurements[1][0] <= measurements[0][0], measurements
+            assert measurements[1][1] <= measurements[0][1], measurements
+            assert measurements[1][2] == measurements[0][2], measurements
+            if scenario == "budget-physical":
+                assert measurements[1][0] < measurements[0][0], measurements
+
         # Reproduce the former extra measurement at slow-settled phase
         # boundaries, without adding a selector or alternate firmware path.
         reference_source = source

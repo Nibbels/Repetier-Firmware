@@ -95,8 +95,8 @@ private:
     short releaseMin_ = 0;
     short releaseMax_ = 0;
     PointPhase pointPhase_ = PointPhase::ApproachCoarse;
-    millis_t retreatStartedAt_ = 0;
-    millis_t pointSettlingSince_ = 0;
+    // Point probing and inter-point retreat are mutually exclusive.
+    millis_t phaseStartedAt_ = 0;
     bool releaseStarted_ = false;
     RetreatPhase retreatPhase_ = RetreatPhase::Idle;
 };
