@@ -127,43 +127,17 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
 }
 
 ProbeProgress ScanProbe::measurePoint() {
-    switch (pointPhase_) {
-    case PointPhase::ApproachCoarse:
-        return advancePoint(approach(false), PointPhase::ReleaseCoarse);
-    case PointPhase::ReleaseCoarse:
-        return advancePoint(release(1), PointPhase::ApproachFine);
-    case PointPhase::ApproachFine:
-        return advancePoint(approach(true), PointPhase::ReleaseFine);
-    case PointPhase::ReleaseFine: {
-        const auto progress = release(8);
-        if (progress == ProbeProgress::Done) {
-            measuredZ_ = Printer::zMotion.scanSteps();
-            pointPhase_ = PointPhase::ApproachCoarse;
-        }
-        return progress;
-    }
-    }
-    return ProbeProgress::Failed;
-}
-
-ProbeProgress ScanProbe::advancePoint(ProbeProgress progress, PointPhase next) {
-    if (progress == ProbeProgress::Done) {
-        pointPhase_ = next;
-        return ProbeProgress::Pending;
-    }
-    return progress;
-}
-
-ProbeProgress ScanProbe::approach(bool fine) {
-    const long currentZ = Printer::zMotion.scanSteps();
-    const long limit = RMath::max(-static_cast<long>(probeSettings().maxTravelSteps), -32768L);
-    if (currentZ <= limit) {
-        Com::printFLN(PSTR("Probe reached the Z scan limit: "), currentZ);
-        return travelLimit(ScanAbort::MaxCompensation);
+    const bool coarseApproach = pointPhase_ == PointPhase::ApproachCoarse;
+    if (coarseApproach || pointPhase_ == PointPhase::ApproachFine) {
+        const auto limit = approachLimit(Printer::zMotion.scanSteps());
+        if (limit == ProbeProgress::Failed)
+            return limit;
     }
 
     short digits;
-    const auto result = scanPressure.afterStep(digits, fine ? probeSettings().slowStepDelayMs : probeSettings().fastStepDelayMs, !fine);
+    const auto result = scanPressure.afterStep(digits,
+        coarseApproach ? probeSettings().fastStepDelayMs : probeSettings().slowStepDelayMs,
+        coarseApproach);
     if (result == PressureResult::Pending)
         return ProbeProgress::Pending;
     if (result != PressureResult::Stable) {
@@ -174,6 +148,55 @@ ProbeProgress ScanProbe::approach(bool fine) {
         scanSession.requestAbort(ScanAbort::DmsOverload);
         return ProbeProgress::Failed;
     }
+
+    ProbeProgress progress;
+    switch (pointPhase_) {
+    case PointPhase::ApproachCoarse:
+        progress = approach(false, digits);
+        if (progress != ProbeProgress::Done)
+            return progress;
+        pointPhase_ = PointPhase::ReleaseCoarse;
+        // The coarse approach sample had only the short settle interval.
+        // Require a new, fully settled sample before the first release.
+        return ProbeProgress::Pending;
+    case PointPhase::ReleaseCoarse:
+        progress = release(1, digits);
+        if (progress != ProbeProgress::Done)
+            return progress;
+        pointPhase_ = PointPhase::ApproachFine;
+        // No move on Done; the same slow-settled sample is sufficient.
+        // fall through
+    case PointPhase::ApproachFine:
+        progress = approach(true, digits);
+        if (progress != ProbeProgress::Done)
+            return progress;
+        pointPhase_ = PointPhase::ReleaseFine;
+        // No move on Done; again use the same slow-settled sample.
+        // fall through
+    case PointPhase::ReleaseFine:
+        progress = release(8, digits);
+        if (progress == ProbeProgress::Done) {
+            measuredZ_ = Printer::zMotion.scanSteps();
+            pointPhase_ = PointPhase::ApproachCoarse;
+        }
+        return progress;
+    }
+    return ProbeProgress::Failed;
+}
+
+ProbeProgress ScanProbe::approachLimit(long currentZ) const {
+    if (currentZ <= RMath::max(-static_cast<long>(probeSettings().maxTravelSteps), -32768L)) {
+        Com::printFLN(PSTR("Probe reached the Z scan limit: "), currentZ);
+        return travelLimit(ScanAbort::MaxCompensation);
+    }
+    return ProbeProgress::Done;
+}
+
+ProbeProgress ScanProbe::approach(bool fine, short digits) {
+    const long currentZ = Printer::zMotion.scanSteps();
+    if (approachLimit(currentZ) == ProbeProgress::Failed)
+        return ProbeProgress::Failed;
+    const long limit = RMath::max(-static_cast<long>(probeSettings().maxTravelSteps), -32768L);
     if (digits > contactMax_ || digits < contactMin_)
         return ProbeProgress::Done;
 
@@ -191,24 +214,12 @@ ProbeProgress ScanProbe::approach(bool fine) {
         ? ProbeProgress::Pending : ProbeProgress::Failed;
 }
 
-ProbeProgress ScanProbe::release(uint8_t divisor) {
+ProbeProgress ScanProbe::release(uint8_t divisor, short digits) {
     if (!releaseStarted_) {
         releaseStartZ_ = Printer::zMotion.scanSteps();
         releaseStarted_ = true;
     }
 
-    short digits;
-    const auto result = scanPressure.afterStep(digits, probeSettings().slowStepDelayMs);
-    if (result == PressureResult::Pending)
-        return ProbeProgress::Pending;
-    if (result != PressureResult::Stable) {
-        scanSession.requestAbort(ScanAbort::AveragePressure);
-        return ProbeProgress::Failed;
-    }
-    if (contactOverload(digits, idleDigits_)) {
-        scanSession.requestAbort(ScanAbort::DmsOverload);
-        return ProbeProgress::Failed;
-    }
     if (digits < releaseMax_ && digits > releaseMin_) {
         releaseStarted_ = false;
         return ProbeProgress::Done;

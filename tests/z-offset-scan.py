@@ -97,6 +97,27 @@ def main():
             assert measurements[1][0] < measurements[0][0], measurements
             assert measurements[1][1] < measurements[0][1], measurements
 
+        # Reproduce the former extra measurement at slow-settled phase
+        # boundaries, without adding a selector or alternate firmware path.
+        reference_source = source
+        for phase in ("ApproachFine", "ReleaseFine"):
+            marker = "        pointPhase_ = PointPhase::" + phase + ";"
+            assert reference_source.count(marker) == 1
+            reference_source = reference_source.replace(marker, marker + "\n        return ProbeProgress::Pending;")
+        fragment.write_text(reference_source, encoding="utf-8")
+        reference = build / "phase-resample"
+        subprocess.run([*compile_replay, str(reference)], check=True)
+        for scenario in ("budget-physical", "budget-soft", "budget-preload-negative", "level"):
+            measurements = []
+            for implementation in (reference, executable):
+                output = subprocess.check_output([str(implementation), scenario], text=True, timeout=10)
+                print(implementation.name, output.strip())
+                measurements.append(tuple(int(re.search(key + r"=(\d+)", output)[1])
+                                          for key in ("ticks", "conversions", "loadedReleaseMoves")))
+            assert measurements[1][0] < measurements[0][0], measurements
+            assert measurements[1][1] < measurements[0][1], measurements
+            assert measurements[1][2] == measurements[0][2], measurements
+
 
 if __name__ == "__main__":
     main()

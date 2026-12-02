@@ -84,9 +84,9 @@ private:
     enum class PointPhase : uint8_t { ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
     enum class RetreatPhase : uint8_t { Idle, BeforeMove, AfterMove };
 
-    ProbeProgress approach(bool fine);
-    ProbeProgress release(uint8_t divisor);
-    ProbeProgress advancePoint(ProbeProgress progress, PointPhase next);
+    ProbeProgress approach(bool fine, short digits);
+    ProbeProgress release(uint8_t divisor, short digits);
+    ProbeProgress approachLimit(long currentZ) const;
     ProbeProgress travelLimit(ScanAbort reason) const {
         scanSession.requestRetryOrAbort(reason);
         return ProbeProgress::Failed;
