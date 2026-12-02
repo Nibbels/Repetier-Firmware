@@ -595,7 +595,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     # minima and anchor chronology are independently established.
     nominal_envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p
                                             in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,len(scale_changes),True)
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,len(scale_changes),True,
+                                      fixed_join_rate=join_rate if not scale_changes else None)
+    if independent.fixed_profile is not None:
+        assert periods==independent.fixed_profile[0],(img.board,'fixed arm periods',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,

@@ -324,6 +324,85 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
+    """Independent integer oracle, only for the small immutable replay chains.
+
+    Stable scale zero, equal nominal start/end joins, ready reservation,
+    no braking, suspend, fault, or refill. The actual reached exit root
+    (which need not equal the nominal join) is inherited by the successor.
+    Mark ordinary nonterminal slots and those whose next arm must
+    recompute. Initialization/retirement are charged separately.
+    """
+    from math import isqrt
+    drop=2*acceleration
+    ceiling=maximum**2
+    horizon=(ceiling+drop-1)//drop
+    entry=0
+    periods=[];plan=[];recompute=[]
+    for i,n in enumerate(segment_slots):
+        exit_rate=join_rate if i+1<len(segment_slots) else 0
+        before=entry**2
+        for k in range(n):
+            left=n-k-1
+            cap=exit_rate**2+drop*left if left<horizon else ceiling
+            target=min(ceiling,cap)
+            end=before+max(-drop,min(drop,target-before))
+            assert 0<=end<=min(ceiling,cap)
+            r0,r1=isqrt(before),isqrt(end)
+            denom=r0+r1 or isqrt(min(ceiling,acceleration))
+            assert denom
+            periods.append((32000000+denom-1)//denom)
+            plan.append(int(left>0))
+            recompute.append(int(left>0 and not (before==end==ceiling and left>horizon)))
+            before=end
+        entry=min(exit_rate,isqrt(before))
+    return periods,plan,recompute
+
+
+def weighted_slot_window(periods, weights, window):
+    """All internal anchors lie in the window; first/last may lie outside.
+
+    Timer1 vectors do not overlap. Any intersecting slot vectors form a
+    contiguous range. Drop both boundary anchors, whose phases need not
+    be inside the window. Interior anchors are separated by at least the
+    independently computed destination armed periods. Positive weights
+    permit taking the largest eligible right endpoint for each left.
+    """
+    from bisect import bisect_right
+    assert len(periods)==len(weights) and periods and window>0
+    times=[0];prefix=[0]
+    for i,p in enumerate(periods):
+        if i:times.append(times[-1]+p)
+        prefix.append(prefix[-1]+weights[i])
+    n=len(periods);best=0
+    for left in range(n):
+        right=n-1 if left+1>=n else min(n-1,bisect_right(times,times[left+1]+window-1))
+        best=max(best,prefix[right+1]-prefix[left])
+    return best
+
+
+def fixed_profile_self_test():
+    import random
+    rng=random.Random(3201735)
+    checked=0
+    for _ in range(5000):
+        # Arbitrary nonoverlapping vectors around anchors. The oracle
+        # only receives lower anchor distances, never actual timing.
+        n=rng.randrange(1,33);periods=[rng.randrange(1,200) for _ in range(n)]
+        weights=[rng.randrange(2) for _ in range(n)]
+        vectors=[];anchor=0;end=0
+        for p in periods:
+            start=max(end,anchor+p)+rng.randrange(20)
+            anchor=start+rng.randrange(40)
+            end=anchor+1+rng.randrange(40)
+            vectors.append((start,end))
+        for w in (1,64,640,4096):
+            starts={s for s,e in vectors}|{e for s,e in vectors}|{s-w+1 for s,e in vectors}
+            assert max(sum(v for (s,e),v in zip(vectors,weights) if s<t+w and e>t) for t in starts)<=weighted_slot_window(periods,weights,w)
+            checked+=1
+    return checked
+
+
 def exclusive_plan_idle_charge(window, period, plan_cost, idle_cost):
     """Cover active-plan and terminal-idle work without simultaneous rates.
 
@@ -596,7 +675,7 @@ class PreparedQueueEnvelope:
     at most one initialization and one retirement vector. Other vectors
     are bounded only under the additional zero-correction X/E contract.
     """
-    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False, stable_cmp_target=0):
+    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False, stable_cmp_target=0, fixed_join_rate=None):
         from math import isqrt
         assert type(maximum) is int and 1<=maximum<=31250
         assert type(acceleration) is int and 0<acceleration<1024000000
@@ -621,6 +700,13 @@ class PreparedQueueEnvelope:
         self.negative_base=2*sum(e for _,e,sign,_ in segments if sign<0)
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
         self.scale_publications=scale_publications
+        self.fixed_profile=None
+        if fixed_join_rate is not None:
+            assert type(fixed_join_rate) is int and 0<fixed_join_rate<=maximum and scale_publications==0
+            # Diagnostic materialization limit only; the general compressed
+            # bound remains available for arbitrarily large segments.
+            if self.slots<=4096:
+                self.fixed_profile=fixed_profile_slots(self.segment_slots,maximum,acceleration,fixed_join_rate)
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
         self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
@@ -672,6 +758,14 @@ class PreparedQueueEnvelope:
             # from energy zero reaches at least one; two zero roots
             # can only occur at a segment's final arm.
             rest=min(self.slots,self.segment_count if positive else self.slots)
+        plan_only=slot_vectors
+        fixed_counts=None
+        if self.fixed_profile is not None:
+            periods,plan,ramp=self.fixed_profile
+            fixed_counts=dict(planOnly=weighted_slot_window(periods,plan,window),
+                              recompute=weighted_slot_window(periods,ramp,window))
+            plan_only=min(plan_only,fixed_counts['planOnly'])
+            recompute=min(recompute,fixed_counts['recompute'])
         other=(zero_correction_other_upper(window,self.advance,self.positive_base,
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
@@ -679,7 +773,8 @@ class PreparedQueueEnvelope:
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
-                    queuePlanOnlyIntersectingUpper=slot_vectors,
+                    queuePlanOnlyIntersectingUpper=plan_only,
+                    fixedProfileWindowCounts=fixed_counts,
                     queueTransitionIntersectingUpper=transitions,
                     wholeChainTransitionUpper=2*self.segment_count,
                     maximumLeadUpperSteps=self.maximum_lead,
