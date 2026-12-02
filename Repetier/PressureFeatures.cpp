@@ -18,7 +18,7 @@
 #include "Repetier.h"
 
 void updateDigitCompensation(int16_t digits) {
-    Printer::digitCompensation.observe(digits, Printer::doHeatBedZCompensation, [] {
+    Printer::digitCompensation.observe(digits, Printer::zMotion.compensationEnabled(), [] {
         // The force brake also runs during M3912, regardless of the learned first-layer boundary.
         return Printer::zMotion.nominalSteps() > Printer::layers.fadeStartSteps() || Printer::startLine.active();
     });
@@ -28,7 +28,7 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
     auto& controller = Printer::senseOffsetControl;
     auto& offset = Printer::zOffset;
 
-    if (!Printer::doHeatBedZCompensation) {
+    if (!Printer::zMotion.compensationEnabled()) {
         const bool wasEnabled = controller.disable();
         if (offset.senseMicrometers()) {
             Com::printF(PSTR("SensiblePressure(): offset reverted from "), offset.senseMicrometers());
@@ -40,7 +40,7 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
     }
 
     const auto limits = controller.limits();
-    const bool canLearn = limits.thresholdDigits && Printer::doHeatBedZCompensation
+    const bool canLearn = limits.thresholdDigits && Printer::zMotion.compensationEnabled()
         && !Printer::startLine.active() && !pauseSample.wasPaused && Printer::pause.allowsSenseOffsetLearning();
     if (!canLearn || pauseSample.resetWindow)
         controller.resetWindow();
@@ -61,7 +61,7 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
     asm volatile("" : : "m"(increment));
     InterruptProtectedBlock lock;
     // A queued pause or settings change can arrive while calculating the increment.
-    if (Printer::pause.allowsSenseOffsetLearning() && Printer::doHeatBedZCompensation && controller.limitsMatch(limits))
+    if (Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))
         offset.applySenseIncrement(increment);
 }
 

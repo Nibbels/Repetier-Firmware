@@ -294,7 +294,6 @@ long xyMaxSteps(uint8_t axis) { return maxSoftEndstopSteps_[axis]; }
 float xyJerkLimit() { return maxXYJerk; }
 float zJerkLimit() { return maxZJerk; }
 const uint32_t* accelerationSteps(bool printing) { return printing ? maxPrintAccelerationStepsPerSquareSecond : maxTravelAccelerationStepsPerSquareSecond; }
-volatile char doHeatBedZCompensation = true;
 bool menuPaused = false;
 bool axesHomed = true;
 int feedrateMultiply = 100;
@@ -341,7 +340,7 @@ void setHomed(int8_t x, int8_t y, int8_t z) {
     assert(x == -1 && y == -1);
     zMotion.setHomed(z);
     if (!z)
-        doHeatBedZCompensation = false;
+        zMotion.disableCompensation();
 }
 // Model the endstop contact and backoff used by homeZAxis().
 bool queueRelativeStepsCoordinates(long, long, long z, long, float, bool, bool checkEndstop) {
@@ -1346,7 +1345,7 @@ void senseOffsetSettings() {
     sample(printingForce, 10);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
-    Printer::doHeatBedZCompensation = false;
+    Printer::zMotion.disableCompensation();
     sample(printingForce);
     assert(!Printer::zOffset.senseMicrometers() && Printer::zOffset.manualMicrometers() == 50);
 
@@ -1602,7 +1601,7 @@ void homeBetweenPrints() {
     Printer::extrusionCompensation.restoreRemainderUnits(ExtrusionCompensation::prepareRatio(0.75f));
 
     Printer::homeZAxis();
-    assert(!Printer::doHeatBedZCompensation && Printer::zMotion.isHomed());
+    assert(!Printer::zMotion.compensationEnabled() && Printer::zMotion.isHomed());
     assert(!Printer::zMotion.nominalSteps() && !Printer::zMotion.motorSteps());
     assert(Printer::zOffset.manualMicrometers() == manualZ && Printer::zOffset.senseMicrometers() == 0);
     assert(Printer::zMotion.correctionTarget() == 0);
@@ -1612,7 +1611,7 @@ void homeBetweenPrints() {
     planMove(0, false, true, false); // An E-only move must not confirm the pre-home candidate.
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
 
-    Printer::doHeatBedZCompensation = true;
+    Printer::zMotion.enableCompensation();
     withStartLine([&] {
         planMove(primeZ, true);
         assert(layers.fadeStartSteps() == defaultMin && !layers.currentLayerSteps());
@@ -1745,11 +1744,11 @@ void compensationBoundaries() {
     settleDigitZ(32767);
     expectCompensation(0, 215 + scaledOffset + 600, 0.0f, 1);
 
-    Printer::doHeatBedZCompensation = false;
+    Printer::zMotion.disableCompensation();
     expectCompensation(0, 0, 0.0f, 0);
 
     // A flat mesh gives a zero-width fade at the first layer.
-    Printer::doHeatBedZCompensation = true;
+    Printer::zMotion.enableCompensation();
     Printer::digitCompensation.setDigitZEnabled(false);
     g_ZCompensationMax = g_offsetZCompensationSteps;
     Printer::xyMotion.setNominalSteps(X_AXIS, 6816); // Interpolated bed depth of 250 steps.
@@ -1801,7 +1800,7 @@ void layerScaleTransitions() {
 void preLayerFade() {
     auto& layers = Printer::layers;
     Printer::homeZAxis();
-    Printer::doHeatBedZCompensation = true;
+    Printer::zMotion.enableCompensation();
     Printer::digitCompensation.setFlowProfile({1000, 2000, -50, -50});
     Printer::digitCompensation.setDigitZEnabled(false);
     Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
@@ -1921,11 +1920,11 @@ void digitFlowSamples() {
     check(2062, 0.8688667f, 0.97f, 1055, 58);
 
     Printer::zMotion.setNominalSteps(256);
-    Printer::doHeatBedZCompensation = false;
+    Printer::zMotion.disableCompensation();
     readAt(84, 5000, 1);
     check(2062, 0.8688667f, 0.97f, 0, 0);
 
-    Printer::doHeatBedZCompensation = true;
+    Printer::zMotion.enableCompensation();
     readAt(95, 4500, 1);
     check(2672, 1, 0.98f, 1044, 63);
     readAt(101, 4500, 1);
@@ -1937,8 +1936,8 @@ void digitFlowSamples() {
     check(3471, 1, 1, 0, 70);
 
     // The step interrupt can process M3000 during the foreground calculation.
-    compensation.observe(4500, Printer::doHeatBedZCompensation, [] {
-        Printer::doHeatBedZCompensation = false;
+    compensation.observe(4500, Printer::zMotion.compensationEnabled(), [] {
+        Printer::zMotion.disableCompensation();
         return true;
     });
     assert(compensation.feedrateFactor() < 1.0f && compensation.intervalScale() == 0);
@@ -2026,10 +2025,10 @@ void primeParameters() {
     Printer::startLine.run(command);
     assert(!primeMoves);
     Printer::axesHomed = true;
-    Printer::doHeatBedZCompensation = false;
+    Printer::zMotion.disableCompensation();
     Printer::startLine.run(command);
     assert(!primeMoves);
-    Printer::doHeatBedZCompensation = true;
+    Printer::zMotion.enableCompensation();
 
     duringPeriodicActions = [] {
         const auto profile = Printer::digitCompensation.flowProfile();
@@ -4292,6 +4291,7 @@ void initializeOffsets() {
 }
 
 int main(int argc, char** argv) {
+    Printer::zMotion.enableCompensation();
     for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
         Printer::manualMotion.setMode(axis, MOVE_MODE_SINGLE_STEPS);
     assert(argc == 2);

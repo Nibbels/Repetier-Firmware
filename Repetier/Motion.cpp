@@ -229,7 +229,7 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         return !Printer::blockAll && Printer::movementUnlocked() &&
                Printer::printJob.isIdle() && !Printer::pause.blocksCalibration() &&
                !hasLines() && !directMoveActive() && !isAnyScanRunning() &&
-               Printer::isAxisHomed(axis) && !Printer::doHeatBedZCompensation &&
+               Printer::isAxisHomed(axis) && !Printer::zMotion.compensationEnabled() &&
                Printer::zMotion.correctionCleared();
     };
     if (!admitted())

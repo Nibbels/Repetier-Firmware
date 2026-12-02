@@ -24,6 +24,7 @@ struct InterruptProtectedBlock {
 };
 struct ZMotion {
     int32_t correctionTarget_=0,appliedCorrection_=0;
+    bool compensationEnabled() const { return comp; }
 ''' + predicate + r'''
 };
 struct GCode {
@@ -42,7 +43,7 @@ namespace Printer {
     struct Job {bool isIdle(){return idle;}} printJob;
     struct Pause {bool blocksCalibration(){return paused;}} pause;
     ZMotion zMotion;
-    bool blockAll=false,doHeatBedZCompensation=false;
+    bool blockAll=false;
     void checkHome(int axis){axes|=1u<<axis;}
 }
 ''' + worker + r'''
@@ -55,7 +56,7 @@ int main(){
                     for(unsigned mask=0;mask<8;++mask){
                         irq=enabled;allowed=state&1;idle=state&2;paused=state&4;
                         queued=state&8;direct=state&16;blocked=state&32;comp=state&64;
-                        Printer::blockAll=blocked;Printer::doHeatBedZCompensation=comp;
+                        Printer::blockAll=blocked;
                         Printer::zMotion.correctionTarget_=target;
                         Printer::zMotion.appliedCorrection_=applied;
                         error=axes=0;

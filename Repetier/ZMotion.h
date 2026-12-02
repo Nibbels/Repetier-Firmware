@@ -66,6 +66,16 @@ public:
         appliedCorrection_ = correctionTarget_ = 0;
     }
 
+    // DigitCompensation re-reads this flag after foreground calculations:
+    // an intervening Timer1 queue task can disable it. Read-only volatile view.
+    const volatile char& compensationEnabled() const { return compensationEnabled_; }
+    void enableCompensation() { compensationEnabled_ = true; }
+    void disableCompensation() {
+        compensationEnabled_ = false;
+        InterruptProtectedBlock lock;
+        requestCorrection(0);
+    }
+
     // The caller publishes this under the same lock as the extrusion correction.
     void requestCorrection(int32_t steps) { correctionTarget_ = steps; }
     int32_t correctionTarget() const { return correctionTarget_; }
@@ -112,7 +122,7 @@ public:
     bool stepPath(Path path, int8_t direction);
     int32_t stepCorrection();
     bool correctionCanMove() const;
-    bool correctionDelaysQueue(bool compensationEnabled) const;
+    bool correctionDelaysQueue() const;
 
     bool scanInProgress() const { return scanInProgress_; }
 
@@ -177,6 +187,7 @@ private:
     volatile uint16_t queueWaitSteps_;
     volatile bool scanInProgress_ = false;
     volatile bool homed_ = false;
+    volatile char compensationEnabled_ = false;
 };
 
 #endif // Z_MOTION_H

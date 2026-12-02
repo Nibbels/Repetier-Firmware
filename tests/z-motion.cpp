@@ -71,7 +71,14 @@ namespace Printer {
 ZMotion zMotion(100.0f);
 // This fixture has no E motion; the common E-owner replay covers debt.
 struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;
-bool blockAll = false, doHeatBedZCompensation = true;
+bool blockAll = false;
+bool allAxesHomed = true;
+bool meshAvailable = true;
+bool scanRunning = false;
+bool areAxisHomed() { return allAxesHomed && zMotion.isHomed(); }
+bool bedMeshAvailable() { return meshAvailable; }
+bool isAnyScanRunning() { return scanRunning; }
+void enableCMPnow();
 struct { bool commandsBlocked() const { return false; } } printJob;
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
@@ -140,7 +147,9 @@ void reset(int32_t position, bool homed = true) {
     maxContact = 1000;
     pulseCount = waitedMs = lastServicePulse = cancelAtPulses = 0;
     Printer::blockAll = false;
-    Printer::doHeatBedZCompensation = true;
+    Printer::allAxesHomed = Printer::meshAvailable = true;
+    Printer::scanRunning = false;
+    zMotion.enableCompensation();
     scanSession.reset();
     scanSession.armRetries(2);
     positive = true; // test pin state, not a second production owner
@@ -310,6 +319,37 @@ void opposingCorrection() {
     assert(motorPosition == -24 && zMotion.directPosition().steps() == 2);
 }
 
+void compensationAdmission() {
+    reset(500);
+    Printer::disableCMPnow();
+    for (unsigned flags = 0; flags < 8; ++flags) {
+        Printer::disableCMPnow();
+        Printer::allAxesHomed = flags & 1;
+        Printer::meshAvailable = flags & 2;
+        Printer::scanRunning = flags & 4;
+        Printer::enableCMPnow();
+        assert(zMotion.compensationEnabled() == (flags == 3));
+        assert(zMotion.correctionCleared());
+    }
+    reset(500, false);
+    Printer::disableCMPnow();
+    Printer::enableCMPnow();
+    assert(!zMotion.compensationEnabled());
+    reset(500);
+    zMotion.requestCorrection(-5);
+    settleCorrection();
+    assert(motorPosition == 495);
+    Printer::enableCMPnow(); // Already enabled: preserve the correction.
+    assert(zMotion.correctionTarget() == -5);
+    Printer::disableCMPnow();
+    assert(interruptsEnabled && !zMotion.compensationEnabled());
+    assert(zMotion.correctionTarget() == 0 && !zMotion.correctionCleared());
+    assert(StepExecutor::needCmpWait());
+    settleCorrection();
+    assert(motorPosition == 500 && zMotion.correctionCleared());
+    assert(!StepExecutor::needCmpWait());
+}
+
 void correctionWaits() {
     // Timer1 queue task: cancellation must never enter a delay with I=0.
     reset(500);
@@ -320,7 +360,7 @@ void correctionWaits() {
         InterruptProtectedBlock lock;
         Printer::disableCMPnow();
         assert(!interruptsEnabled && waitedMs == 0);
-        assert(!Printer::doHeatBedZCompensation && motorPosition == 526);
+        assert(!Printer::zMotion.compensationEnabled() && motorPosition == 526);
     }
     assert(interruptsEnabled);
     settleCorrection();
@@ -339,7 +379,7 @@ void correctionWaits() {
     Printer::disableCMPnow();
     assert(StepExecutor::needCmpWait() && Printer::needsCMPwait());
     Printer::disableCMPnow(true);
-    assert(waitedMs > 0 && !Printer::doHeatBedZCompensation);
+    assert(waitedMs > 0 && !Printer::zMotion.compensationEnabled());
     assert(motorPosition == 500);
 
     // A residual offset with no reference and no ready motor may not
@@ -450,6 +490,7 @@ int main() {
     minimumTravel();
     upperLimitsByModel();
     opposingCorrection();
+    compensationAdmission();
     correctionWaits();
     scanTravel();
 }

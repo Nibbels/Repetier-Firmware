@@ -101,6 +101,11 @@ def checked_layout(elf):
             sl.LAYOUT["ExtrusionOutput"]=(17,{"pendingSteps_":0,"leadSteps_":2,
                 "relaxTicks_":4,"stepInterval_":5,"cooldownRemaining_":9,
                 "direction_":13,"draining_":14,"advanceEnabled_":15,"inhibitMask_":16})
+        if re.search(r"DW_AT_name\s*:.*\bcompensationEnabled_\s*$",raw,re.M):
+            # Preserve the pinned fixture offsets; validate the new owner byte too.
+            fields=dict(sl.LAYOUT["ZMotion"][1])
+            fields["compensationEnabled_"]=42
+            sl.LAYOUT["ZMotion"]=(43,fields)
         if QUEUE_ENERGY:
             sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})

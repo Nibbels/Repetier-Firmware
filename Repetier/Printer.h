@@ -171,8 +171,6 @@ public:
     static IdleStatus idleStatus;
     static ManualMotion manualMotion;
 
-    static volatile char doHeatBedZCompensation;
-
     static volatile char blockAll;
 
 
@@ -691,9 +689,7 @@ public:
     static void enableCMPnow(void);
     // Queue tasks must never enter the foreground correction wait.
     static inline void disableCMPnow() {
-        doHeatBedZCompensation = 0;
-        InterruptProtectedBlock lock;
-        zMotion.requestCorrection(0);
+        zMotion.disableCompensation();
     }
     static void disableCMPnow(bool wait);
 
