@@ -66,9 +66,21 @@ void delayMicroseconds(int microseconds);
 MotorWake motorWake;
 #include "ZMotion.h"
 #include "CalibrationScan.h"
+#include "BedCompensation.h"
+#include "ExtrusionCompensation.h"
+#include "PrintLayers.h"
 
 namespace Printer {
 ZMotion zMotion(100.0f);
+ExtrusionCompensation extrusionCompensation;
+PrintLayers layers(100.0f);
+struct { int32_t nominalSteps(int) const { return 0; } } xyMotion;
+struct { int32_t effectiveSteps() const { return 0; } } zOffset;
+struct {
+    bool digitZEnabled() const { return false; }
+    float filteredDigits() const { return 0; }
+} digitCompensation;
+float stepsPerMm(int) { return 100.0f; }
 // This fixture has no E motion; the common E-owner replay covers debt.
 struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;
 bool blockAll = false;
@@ -114,7 +126,23 @@ struct PrintLine {
 };
 static bool moveZ(int32_t nSteps, bool emergencyRetreat = false);
 
+bool bedMeshAvailable() { return Printer::meshAvailable; }
+int32_t bedMeshHighestZSteps() { return 100; }
+int16_t bedMeshLowestZSteps() { return 0; }
+bool disableDuringMeshRead = false;
+static int32_t getZMeshDepth(int32_t, int32_t);
+
 #include "z-motion-firmware.inc"
+
+static int32_t getZMeshDepth(int32_t, int32_t) {
+    if (disableDuringMeshRead) {
+        assert(interruptsEnabled);
+        InterruptProtectedBlock queuedTask;
+        Printer::disableCMPnow();
+        assert(!interruptsEnabled);
+    }
+    return 0;
+}
 
 namespace {
 using Printer::zMotion;
@@ -350,6 +378,41 @@ void compensationAdmission() {
     assert(!StepExecutor::needCmpWait());
 }
 
+void compensationPublication() {
+    // At nominal Z=500, 100-step relief and a 2000-step fade,
+    // the depth-zero point requires +20 Z steps and 5% extra E.
+    reset(500);
+    Printer::extrusionCompensation.restoreRemainderUnits(123);
+    recalculateZCompensation();
+    assert(zMotion.correctionTarget() == 20);
+    assert(Printer::extrusionCompensation.ratio() > 0);
+    {
+        InterruptProtectedBlock queuedTask;
+        Printer::disableCMPnow();
+        assert(!interruptsEnabled && !zMotion.compensationEnabled());
+        assert(zMotion.correctionTarget() == 0);
+        assert(Printer::extrusionCompensation.ratio() == 0);
+    }
+    assert(interruptsEnabled);
+    assert(Printer::extrusionCompensation.remainderUnits() == 123);
+
+    Printer::enableCMPnow();
+    recalculateZCompensation();
+    assert(Printer::extrusionCompensation.ratio() > 0);
+    settleCorrection();
+    assert(motorPosition == 520);
+    disableDuringMeshRead = true;
+    recalculateZCompensation();
+    disableDuringMeshRead = false;
+    assert(interruptsEnabled && !zMotion.compensationEnabled());
+    assert(zMotion.correctionTarget() == 0);
+    assert(Printer::extrusionCompensation.ratio() == 0);
+    assert(Printer::extrusionCompensation.remainderUnits() == 123);
+    assert(motorPosition == 520); // Only Timer1 unwinds applied correction.
+    settleCorrection();
+    assert(motorPosition == 500 && zMotion.correctionCleared());
+}
+
 void correctionWaits() {
     // Timer1 queue task: cancellation must never enter a delay with I=0.
     reset(500);
@@ -491,6 +554,7 @@ int main() {
     upperLimitsByModel();
     opposingCorrection();
     compensationAdmission();
+    compensationPublication();
     correctionWaits();
     scanTravel();
 }

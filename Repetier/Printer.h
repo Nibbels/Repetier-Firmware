@@ -689,7 +689,9 @@ public:
     static void enableCMPnow(void);
     // Queue tasks must never enter the foreground correction wait.
     static inline void disableCMPnow() {
-        zMotion.disableCompensation();
+        InterruptProtectedBlock lock;
+        zMotion.disableCompensationLocked();
+        extrusionCompensation.publishRatio(0);
     }
     static void disableCMPnow(bool wait);
 
