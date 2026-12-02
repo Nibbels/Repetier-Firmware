@@ -333,48 +333,51 @@ int main(int argc, char** argv) {
             Calibration::PressureResult expected;
         };
         using Result = Calibration::PressureResult;
-        for (const IdleCase test : {
-                IdleCase{0, 0, 0, 1, Result::Stable},
-                IdleCase{5, 0, 0, 1, Result::Stable},
-                IdleCase{-5, 0, 0, 1, Result::Stable},
-                IdleCase{6, 0, 0, 2, Result::Stable},
-                IdleCase{-7500, 0, 0, 2, Result::Stable},
-                IdleCase{7500, 0, 0, 2, Result::Stable},
-                IdleCase{7501, 0, 0, 2, Result::Unstable},
-                IdleCase{500, 10, 1, 3, Result::Stable},
-                IdleCase{500, 10, 5, 5, Result::Unstable}}) {
-            Printer::strainGauge = ScanStrainGauge{};
-            Calibration::scanPressure.reset();
-            Calibration::scanSession.reset();
-            pressureSamples = 0;
-            HAL::now = UINT32_MAX - 200;
-            uint32_t previousBatchEnd = 0;
-            unsigned ticks = 0;
-            short digits = 0;
-            Result result;
-            do {
-                const unsigned batches = pressureSamples / 2;
-                const int16_t input = test.initial + test.driftPerBatch * std::min(batches, test.movingBatches);
-                Printer::strainGauge.service(HAL::now, input);
-                const unsigned before = pressureSamples;
-                Calibration::scanPressure.service(HAL::now);
-                if (pressureSamples != before) {
-                    assert(pressureSamples == before + 1);
-                    if (before && !(before % 2))
-                        assert(uint32_t(acceptedAt - previousBatchEnd) >= 500);
-                    if (!(pressureSamples % 2))
-                        previousBatchEnd = HAL::now;
-                }
-                result = Calibration::scanPressure.idle(digits);
-                HAL::now += 10;
-                assert(++ticks < 1000);
-            } while (result == Result::Pending);
-            assert(result == test.expected && pressureSamples == 2 * test.expectedBatches);
-            assert(!Calibration::scanSession.aborting());
-            if (result == Result::Stable)
-                assert(digits == test.initial + test.driftPerBatch * std::min(test.expectedBatches - 1, test.movingBatches));
-            std::printf("Idle policy: initial=%d batches=%u ticks=%u accepted=%u\n",
-                        test.initial, test.expectedBatches, ticks, unsigned(result == Result::Stable));
+        for (unsigned readings : {2u, 3u}) {
+            scanSettings.pressureReadCount = readings;
+            for (const IdleCase test : {
+                    IdleCase{0, 0, 0, 1, Result::Stable},
+                    IdleCase{5, 0, 0, 1, Result::Stable},
+                    IdleCase{-5, 0, 0, 1, Result::Stable},
+                    IdleCase{6, 0, 0, 2, Result::Stable},
+                    IdleCase{-7500, 0, 0, 2, Result::Stable},
+                    IdleCase{7500, 0, 0, 2, Result::Stable},
+                    IdleCase{7501, 0, 0, 2, Result::Unstable},
+                    IdleCase{500, 10, 1, 3, Result::Stable},
+                    IdleCase{500, 10, 5, 5, Result::Unstable}}) {
+                Printer::strainGauge = ScanStrainGauge{};
+                Calibration::scanPressure.reset();
+                Calibration::scanSession.reset();
+                pressureSamples = 0;
+                HAL::now = UINT32_MAX - 200;
+                uint32_t previousBatchEnd = 0;
+                unsigned ticks = 0;
+                short digits = 0;
+                Result result;
+                do {
+                    const unsigned batches = pressureSamples / readings;
+                    const int16_t input = test.initial + test.driftPerBatch * int32_t(std::min(batches, test.movingBatches));
+                    Printer::strainGauge.service(HAL::now, input);
+                    const unsigned before = pressureSamples;
+                    Calibration::scanPressure.service(HAL::now);
+                    if (pressureSamples != before) {
+                        assert(pressureSamples == before + 1);
+                        if (before && !(before % readings))
+                            assert(uint32_t(acceptedAt - previousBatchEnd) >= 500);
+                        if (!(pressureSamples % readings))
+                            previousBatchEnd = HAL::now;
+                    }
+                    result = Calibration::scanPressure.idle(digits);
+                    HAL::now += 10;
+                    assert(++ticks < 1000);
+                } while (result == Result::Pending);
+                assert(result == test.expected && pressureSamples == readings * test.expectedBatches);
+                assert(!Calibration::scanSession.aborting());
+                if (result == Result::Stable)
+                    assert(digits == test.initial + test.driftPerBatch * int32_t(std::min(test.expectedBatches - 1, test.movingBatches)));
+                std::printf("Idle policy: initial=%d readings=%u batches=%u ticks=%u accepted=%u\n",
+                            test.initial, readings, test.expectedBatches, ticks, unsigned(result == Result::Stable));
+            }
         }
         return 0;
     }
