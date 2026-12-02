@@ -192,10 +192,31 @@ int main() {
     assert(expiredWhileConverting > 0);
     assert(gauge.latestForScan(now + 600, sample) == Availability::Fault);
 
-    // Waiting cannot mask a conversion timeout or a bus failure.
+    // Inject a stuck conversion only after the ADC has accepted its next
+    // trigger. Setting BUSY while the converter is idle would violate the
+    // fixture's own trigger precondition, not exercise a conversion timeout.
+    const auto beforeStuckTrigger = adc.triggers.size();
+    for (unsigned i = 0; i < 250 && adc.triggers.size() == beforeStuckTrigger; ++i)
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+    assert(adc.triggers.size() == beforeStuckTrigger + 1);
+    assert(gauge.history(0, sample));
+    const auto beforeStuckSequence = sample.sequence;
     adc.stuckBusy = true;
-    for (unsigned i = 0; i < 400; ++i) gauge.service(now++, StrainGauge::TriggerMode::Hold);
-    assert(gauge.latestForScan(now, sample) == Availability::Fault);
+    bool waited = false, faulted = false;
+    for (unsigned i = 0; i < 400; ++i) {
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+        const auto status = gauge.latestForScan(now, sample);
+        if (status == Availability::Waiting) {
+            assert(!faulted);
+            waited = true;
+        } else if (status == Availability::Fault) {
+            faulted = true;
+        } else {
+            assert(!faulted);
+        }
+        assert(gauge.history(0, sample) && sample.sequence == beforeStuckSequence);
+    }
+    assert(waited && faulted && gauge.latestForScan(now, sample) == Availability::Fault);
     adc.stuckBusy = false;
     adc.disconnected=true;
     for(unsigned i=0;i<400;++i)gauge.service(now++,StrainGauge::TriggerMode::Hold);
