@@ -27,7 +27,7 @@ def main():
         )
         mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
-            ("bool reloadActive()", "uint8_t maxIndex("),
+            ("bool reloadActive()", "short entry("),
             ("short entry(", "char prepareWorking()"),
             ("char prepareWorking()", "ZOffsetResult applyZOffset("),
         )
