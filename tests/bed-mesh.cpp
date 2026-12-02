@@ -448,6 +448,12 @@ int main() {
     storeMesh(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
     assert(workingMesh.reload());
     workingMesh.beginScanGrid();
+    const short validDepth = workingMesh.entry(2, 2);
+    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), BedMesh::missingScanPoint);
+    assert(workingMesh.prepareGrid() != 0);
+    assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker && !workingMesh.available());
+    assert(workingMesh.entry(2, 2) == BedMesh::missingScanPoint);
+    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), validDepth);
     assert(workingMesh.prepareGrid() == 0);
     assert(workingMesh.entry(0, 0) == EEPROM_FORMAT);
     assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);

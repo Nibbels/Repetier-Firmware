@@ -14,7 +14,7 @@
 namespace {
 using millis_t = uint32_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
-enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 8, COMPENSATION_MESH_MAX_Y = 8 };
+enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
 enum { EEPROM_SECTOR_SIZE = 1536 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
@@ -85,6 +85,8 @@ bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflo
 bool finalNoise = false, finalRetryObserved = false;
 bool deferNoise = false, persistentDeferNoise = false;
 unsigned deferredVisits = 0;
+bool largeGrid = false;
+uint8_t gridVisits[10][10]{};
 unsigned finalNoiseStart = 0;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
          disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
@@ -149,6 +151,13 @@ bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool 
     if(fail) { if(dx) xyMotor[X_AXIS]-=dx>0?1:-1; else xyMotor[Y_AXIS]-=dy>0?1:-1; }
     if (deferNoise && xyMotor[X_AXIS] == 100 && xyMotor[Y_AXIS] == 200)
         ++deferredVisits;
+    if (largeGrid && xyMotor[X_AXIS] >= 100 && xyMotor[X_AXIS] <= 1000 &&
+        xyMotor[Y_AXIS] >= 100 && xyMotor[Y_AXIS] <= 1000) {
+        assert(xyMotor[X_AXIS] % 100 == 0 && xyMotor[Y_AXIS] % 100 == 0);
+        auto& visits = gridVisits[xyMotor[X_AXIS] / 100 - 1][xyMotor[Y_AXIS] / 100 - 1];
+        if (++visits > 1)
+            assert(zMotion.scanSteps() >= 100);
+    }
     return true;
 }
 }
@@ -223,6 +232,9 @@ int16_t probeDigits() {
     if (deferNoise && Printer::xyMotor[X_AXIS] == 100 && Printer::xyMotor[Y_AXIS] == 200 &&
         (deferredVisits == 1 || persistentDeferNoise))
         return pressureReads % 2 ? 700 : 500;
+    if (largeGrid && Printer::xyMotor[X_AXIS] == 1000 && Printer::xyMotor[Y_AXIS] == 100 &&
+        gridVisits[9][0] == 1)
+        return pressureReads % 2 ? 700 : 500;
     if (finalNoise && meshPrepared && pressureReads - finalNoiseStart < 15)
         return pressureReads % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
@@ -245,6 +257,9 @@ void discardMeshOffsetTransfer() {}
 
 char WorkingBedMesh::prepareGrid() {
     assert(format() == BedMesh::scanGridMarker);
+    for (uint8_t x = 2; x <= lastIndex_[X_AXIS]; ++x)
+        for (uint8_t y = 2; y <= lastIndex_[Y_AXIS]; ++y)
+            assert(cells_[x][y] != BedMesh::missingScanPoint);
     meshPrepared = !invalidGrid;
     finalNoiseStart = pressureReads;
     if (meshPrepared)
@@ -368,7 +383,12 @@ int main(int argc, char** argv) {
     injectNoise = retry;
     finalNoise = !std::strcmp(argv[1], "final-noise");
     persistentDeferNoise = !std::strcmp(argv[1], "defer-persistent");
-    deferNoise = persistentDeferNoise || !std::strcmp(argv[1], "defer-recovered");
+    largeGrid = !std::strcmp(argv[1], "defer-grid100");
+    if (largeGrid) {
+        scanSettings.x.maxPositionSteps = 1000;
+        scanSettings.y.maxPositionSteps = 1000;
+    }
+    deferNoise = largeGrid || persistentDeferNoise || !std::strcmp(argv[1], "defer-recovered");
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = cancelOnOverload || !std::strcmp(argv[1], "overload");
     invalidGrid = !std::strcmp(argv[1], "invalid-grid");
@@ -383,7 +403,7 @@ int main(int argc, char** argv) {
     heatBedScan.startOrCancel(mode);
     unsigned ticks = 0;
     while (heatBedScan.active()) {
-        assert(++ticks <= 5000);
+        assert(++ticks <= (largeGrid ? 10000u : 5000u));
         Printer::strainGauge.service(HAL::now, probeDigits());
         if (!Calibration::scanSession.aborting())
             Calibration::scanPressure.service(HAL::now);
@@ -427,10 +447,11 @@ int main(int argc, char** argv) {
         assert(!meshSaved && !completed && ticks == 4 && keepAlives == 3);
     } else {
         assert(aborted == ScanAbort::None && !errors && !loaded && meshSaved && completed == 1 && disabled == 1);
-        assert(workingMesh.maxIndex(X_AXIS) == 4 && workingMesh.maxIndex(Y_AXIS) == 4);
-        for (int x = 2; x <= 4; ++x) {
+        const int last = largeGrid ? 11 : 4;
+        assert(workingMesh.maxIndex(X_AXIS) == last && workingMesh.maxIndex(Y_AXIS) == last);
+        for (int x = 2; x <= last; ++x) {
             assert(workingMesh.entry(x, 0) == x - 1);
-            for (int y = 2; y <= 4; ++y)
+            for (int y = 2; y <= last; ++y)
                 assert(workingMesh.entry(x, y) == -123);
         }
         assert(keepAlives == ticks && bedTarget == 0 && negativeMoves > 9);
@@ -447,5 +468,11 @@ int main(int argc, char** argv) {
         assert(finalRetryObserved && meshSaved && !loaded && completed == 1);
     if (deferNoise && !persistentDeferNoise)
         assert(deferredVisits == 2 && meshSaved && !loaded);
+    if (largeGrid) {
+        for (unsigned x = 0; x < 10; ++x)
+            for (unsigned y = 0; y < 10; ++y)
+                assert(gridVisits[x][y] == ((x == 0 && y == 1) || (x == 9 && y == 0) ? 2 : 1));
+        std::puts("100 points: 98 single visits, two recovered cells visited twice");
+    }
     std::printf("Heat bed scan replay passed (%s, %u ticks)\n", argv[1], ticks);
 }
