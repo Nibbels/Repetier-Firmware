@@ -70,9 +70,9 @@ public:
     // an intervening Timer1 queue task can disable it. Read-only volatile view.
     const volatile char& compensationEnabled() const { return compensationEnabled_; }
     void enableCompensation() { compensationEnabled_ = true; }
-    void disableCompensation() {
+    // Caller closes the joint Z/ECMP publication transaction.
+    void disableCompensationLocked() {
         compensationEnabled_ = false;
-        InterruptProtectedBlock lock;
         requestCorrection(0);
     }
 

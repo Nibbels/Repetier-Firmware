@@ -93,6 +93,8 @@ void recalculateZCompensation(void) {
     // Finish quantization before disabling step interrupts.
     asm volatile("" : : "g"(ratio));
     InterruptProtectedBlock lock;
+    // A queued M3000 may have run during interpolation.
+    if (!Printer::zMotion.compensationEnabled()) return;
     Printer::zMotion.requestCorrection(result.zCorrectionSteps);
     Printer::extrusionCompensation.publishRatio(ratio);
 }

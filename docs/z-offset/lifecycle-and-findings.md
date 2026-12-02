@@ -81,6 +81,12 @@ Because the operator may transfer dynamic SenseOffset into EEPROM-backed manual 
 
 [Documented live transfer](history-and-workflows.md).
 
+### Finding F9: queued CMP disable must invalidate in-flight foreground publication
+
+M3000 runs as a queued Timer1 task. Previously it cleared the Z target but left the geometric extrusion ratio until the next foreground service; a foreground mesh calculation interrupted by the task could then republish both old corrections. The candidate closes disable, zero Z target and zero ECMP ratio in one interrupt-protected transaction, and rechecks the enable flag under the final foreground publication lock. Interpolation and ratio quantization remain outside that lock. The already-applied physical Z correction still unwinds through Timer1; fractional ECMP remainder and already-admitted E debt are preserved. No new enable epoch semantics are assumed (ordinary position snapshot age remains possible after re-enable).
+
+A local source-extraction C++ reproducer failed both immediate-disable and interrupted-publication cases against the predecessor and passed both with the candidate. The existing z-motion replay gains corresponding cases including applied Z unwind. Canonical and native AVR qualification is required; no physical-printer result is claimed.
+
 ## What has *not* been established
 
 - No evidence yet identifies which of F1–F6 caused the user's historical intermittent Z changes.
