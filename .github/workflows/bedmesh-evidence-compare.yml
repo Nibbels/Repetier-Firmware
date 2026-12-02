@@ -1,0 +1,46 @@
+name: BedMesh exact evidence comparison
+on:
+  push:
+    branches: [research/bedmesh-evidence-compare]
+    paths:
+      - 'research/compare-bedmesh-evidence.py'
+      - '.github/workflows/bedmesh-evidence-compare.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Confirm independent firmware inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code a3d97e9288bb135379e21138494a646b9f0ca816 e880e5972b3d1643fc650caa7e95ae1691b59b9f -- Repetier tests
+          git diff --name-only a3d97e9288bb135379e21138494a646b9f0ca816 e880e5972b3d1643fc650caa7e95ae1691b59b9f -- tools
+      - name: Fetch and verify exact original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/compare"
+          for entry in "baseline 15555000873" "baseline-native 15554931058" "lto16 15557250249" "lto16-native 15556481944"; do
+            read -r label id <<< "$entry"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/compare/$label.zip"
+          done
+          python3 research/compare-bedmesh-evidence.py "$RUNNER_TEMP/compare"
+      - name: RF ownership inventory
+        if: always()
+        run: |
+          set -euo pipefail
+          git grep -n -E 'heatBedScan(XStartMm|XEndMm|YStartMm|YEndMm|MinStepMm|PlaBedC|PlaNozzleC)|defaultHeatBedScanLiftMm|defaultZOffsetScanIndex|maxManualZOffsetMicrometers|COMPENSATION_MESH_(MAX_X|MAX_Y|SIZE)|DRV8711_NUM_CHANNELS|ui_text_error\[|static char nEntered|char states\[' -- Repetier tests tools
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: bedmesh-exact-comparison-${{ github.sha }}
+          path: ${{ runner.temp }}/compare/comparison.json
+          retention-days: 7
