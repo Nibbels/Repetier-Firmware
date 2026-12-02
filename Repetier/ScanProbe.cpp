@@ -224,9 +224,13 @@ ProbeProgress ScanProbe::measurePoint() {
     StrainGauge::Sample sample;
     // No motion between the completed baseline and the first approach.
     // Use the latest actual reading, not the averaged zero. A delayed
-    // dispatch or unavailable sample must take the normal fresh-read path.
-    if (firstApproach && HAL::timeInMilliseconds() - phaseStartedAt_ <= 20 &&
-        gauge.latest(HAL::timeInMilliseconds(), sample) == StrainGauge::Availability::Ready) {
+    // dispatch, stale publication or unavailable sample must take the
+    // normal fresh-read path. The deadline is not renewed by consuming
+    // a baseline result that was already waiting in the foreground.
+    const millis_t now = HAL::timeInMilliseconds();
+    if (firstApproach && now - phaseStartedAt_ <= 20 &&
+        gauge.latest(now, sample) == StrainGauge::Availability::Ready &&
+        now - sample.readAtMs <= 20) {
         digits = gauge.correctedDigits(sample);
         if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
             scanSession.requestAbort(ScanAbort::DmsOverload);

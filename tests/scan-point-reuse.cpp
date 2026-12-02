@@ -232,6 +232,28 @@ int main(int argc, char** argv) {
         assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
         assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
     }
+    // Delay consumption of a completed baseline while its publication
+    // remains inside the generic acquisition age limit. Consuming that
+    // old result must not renew the 20-ms shortcut.
+    Calibration::scanSession.armRetries(5);
+    assert(Calibration::scanProbe.preparePoint(contact, release, 250) == P::Pending);
+    bool baselineReady = false;
+    for (unsigned i = 0; i < 5000 && !baselineReady; ++i) {
+        ++HAL::now;
+        baselineReady = tick();
+    }
+    assert(baselineReady && !Calibration::scanSession.aborting());
+    const auto beforeDelayed = moves;
+    HAL::now += 21;
+    StrainGauge::Sample delayed{};
+    assert(Printer::strainGauge.latest(HAL::now, delayed) == A::Ready);
+    assert(HAL::now - delayed.readAtMs > 20);
+    assert(Calibration::scanProbe.preparePoint(contact, release, 250) == P::Done);
+    assert(Calibration::scanProbe.measurePoint() == P::Pending);
+    assert(moves == beforeDelayed);
+    assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
+    assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+
     // A truly expired sample must not authorize movement, even when the
     // preceding baseline was stable.
     Calibration::scanSession.armRetries(5);
