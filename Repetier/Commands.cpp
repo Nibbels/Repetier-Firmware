@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "GCodeInput.h"
 #include "DiagnosticHistory.h"
+#include "ScanProbe.h"
 
 
 static bool serviceTransportFailure() {
@@ -120,7 +121,8 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     }
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
-    Printer::strainGauge.service(HAL::timeInMilliseconds());
+    const millis_t gaugeNow = HAL::timeInMilliseconds();
+    Printer::strainGauge.service(gaugeNow, Calibration::scanPressure.allowConversion(gaugeNow));
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     if (HAL::takeFeatureTick()) {

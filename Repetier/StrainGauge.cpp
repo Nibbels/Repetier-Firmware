@@ -7,6 +7,7 @@ constexpr uint8_t startOrBusy = 0x80;
 constexpr uint8_t startConversion = singleShot16BitGain1 | startOrBusy;
 constexpr uint16_t firstStatusCheckMs = 120;
 constexpr uint16_t statusPollMs = 5;
+constexpr uint16_t maximumProbeTriggerDelayMs = 20;
 constexpr uint16_t conversionTimeoutMs = 200;
 constexpr uint16_t retryDelayMs = 100;
 }
@@ -26,7 +27,7 @@ void StrainGauge::setSampleRateHz(uint8_t hz) {
     sampleIntervalMs_ = interval;
 }
 
-void StrainGauge::service(uint32_t now) {
+void StrainGauge::service(uint32_t now, bool allowTrigger) {
     if (awaitingTransfer_) {
         transfer_.service(now);
         if (transfer_.busy())
@@ -38,8 +39,16 @@ void StrainGauge::service(uint32_t now) {
             retry(now);
     }
 
-    if (phase_ != Phase::Off && static_cast<int32_t>(now - nextAt_) >= 0)
-        startTransfer(now);
+    if (phase_ == Phase::Off || static_cast<int32_t>(now - nextAt_) < 0)
+        return;
+    // After publishing a sample, give the coarse probe time to consume it,
+    // execute its bounded increment and arm the next settled measurement.
+    // Always resume background acquisition after a bounded delay, even
+    // when the consumer has not progressed. No ADC timeout/age changes.
+    if (phase_ == Phase::Trigger && !allowTrigger &&
+        now - nextAt_ < maximumProbeTriggerDelayMs)
+        return;
+    startTransfer(now);
 }
 
 void StrainGauge::startTransfer(uint32_t now) {

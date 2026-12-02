@@ -18,7 +18,9 @@ public:
 
     // Foreground only. The requested rate sets an upper limit on new starts.
     void begin(uint32_t now);
-    void service(uint32_t now);
+    // A scan may briefly defer a new conversion, never an in-flight bus
+    // transaction or timeout. Other callers retain continuous acquisition.
+    void service(uint32_t now, bool allowTrigger = true);
     void setSampleRateHz(uint8_t hz);
 
     // Copy a published snapshot. Age zero selects the newest sample.

@@ -28,11 +28,14 @@ class ScanPressure {
 public:
     PressureResult average(short& digits, uint16_t settleMs = 0);
 
-    PressureResult afterStep(short& digits, uint16_t settleMs);
+    PressureResult afterStep(short& digits, uint16_t settleMs, bool synchronize = false);
 
     PressureResult idle(short& digits);
 
     bool service(millis_t now);
+    bool allowConversion(millis_t now) const {
+        return !synchronize_ || measurement_.acceptsSample(now);
+    }
 
     void reset();
 
@@ -40,6 +43,7 @@ private:
     PressureResult measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings);
 
     PressureMeasurement measurement_;
+    bool synchronize_ = false;
     uint8_t idleComparisons_ = 0;
     short previousIdle_ = 0;
 };

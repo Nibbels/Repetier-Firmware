@@ -62,10 +62,12 @@ static void reportPressureReadFailure(const PressureMeasurement& measurement) {
 }
 
 PressureResult ScanPressure::average(short& digits, uint16_t settleMs) {
+    synchronize_ = false;
     return measure(digits, settleMs, pressureMeasurementSettings());
 }
 
-PressureResult ScanPressure::afterStep(short& digits, uint16_t settleMs) {
+PressureResult ScanPressure::afterStep(short& digits, uint16_t settleMs, bool synchronize) {
+    synchronize_ = synchronize;
     return measure(digits, settleMs, {1, 0, 1});
 }
 
@@ -101,6 +103,7 @@ bool ScanPressure::service(millis_t now) {
 }
 
 void ScanPressure::reset() {
+    synchronize_ = false;
     measurement_.reset();
     idleComparisons_ = 0;
     previousIdle_ = 0;
@@ -162,7 +165,7 @@ ProbeProgress ScanProbe::approach(bool fine) {
     }
 
     short digits;
-    const auto result = scanPressure.afterStep(digits, fine ? probeSettings().slowStepDelayMs : probeSettings().fastStepDelayMs);
+    const auto result = scanPressure.afterStep(digits, fine ? probeSettings().slowStepDelayMs : probeSettings().fastStepDelayMs, !fine);
     if (result == PressureResult::Pending)
         return ProbeProgress::Pending;
     if (result != PressureResult::Stable) {
