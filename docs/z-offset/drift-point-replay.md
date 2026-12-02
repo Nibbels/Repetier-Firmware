@@ -21,3 +21,16 @@ Initial local source-based fixture (same state machines, independent equivalent 
 The existing HBS release requires the current digit reading strictly inside idle +/-5. Once the unloaded signal has drifted out of that band, withdrawing further cannot restore the original zero even after actual contact loss. This explains why a stable initial zero does not prevent subsequent failures at extremely small rates over a multi-second point. The broader ZOS band (30) tolerates more drift but also accepts a systematic geometry error in some cases. Do not solve this by simply enlarging the pressure band or lowering protection. The independent 8000/10000 protection and travel bounds remain unchanged. A release-transition estimator with observed displacement and force change plus confirmed plateau is a promising alternative; it must distinguish a real loaded branch from a false early contact caused by drift. A static zero cannot determine whether a plateau is geometrically free. The local wrapper is not a hardware validation or claim about the prevalence of drift.
 
 Next: compare candidate release transitions against this actual-source fixture, including noise, low initial contact load and adhesion, rather than only fixed synthetic trajectories. Require finite recovery, unchanged force/travel guards, accurate signed compression, and no new permanent statistics buffer. Preserve exact prior implementation until a replacement is validated on the same fixtures. See [filament coupling and DMS ownership](filament-coupling-and-drift.md).
+
+## Reproduction on the committed wrapper
+
+At research head a520ac6616841815dc84e7c8599f2ed15b1725b6 the unmodified
+`tools/scan-drift-replay.py` completed all 1,056 trials locally with the host
+C++ compiler. All 1,056 preparations succeeded. Every per-rate success count
+and ZOS error-over-one-step count in the table above reproduced. For HBS at
+−2 / 0 / +2 digits/s the mean elapsed times over **all attempts** were
+31,578 / 5,462 / 32,831 ms. The two drifted sets requested 47 and 48 retries
+respectively. This timer ends at measurePoint completion or failure. It
+excludes final retreat, revisit, XY motion and storage. The replay therefore
+supports the point-level diagnosis but cannot price a whole grid or establish
+clearance during a traverse.
