@@ -175,8 +175,21 @@ class NestedE:
         return self.now()
 
 
-def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
+def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0):
     c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
+    cmp_rises=[];cmp_falls=[]
+    cmp_sign=1 if cmp_target>0 else -1
+    initial_z=c.symget("Printer::zMotion",4,0,signed=True)
+    nominal_z=c.symget("Printer::zMotion",4,4,signed=True)
+    if cmp_target:
+        assert advance and img.sizes["Printer::zMotion"]==43
+        # Admit the target without delaying activation. Both switches
+        # remain at the prepared fixture's open levels.
+        assert abs(cmp_target)<=c.symget("Printer::zMotion",2,38)
+        assert initial_z-abs(cmp_target)>0
+        assert initial_z+abs(cmp_target)<c.symget("Printer::zMotion",4,32,signed=True)
+        c.symput("Printer::zMotion",1,1,42)
+        c.symput("Printer::zMotion",cmp_target,4,12)
     clock=NestedE(c,defer_sreg)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
@@ -229,7 +242,20 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
             own=c.cy-sum(v["end"]-v["start"] for v in clock.records)
             motion.append((entry,now));motion_own.append(own)
             classes.append(charge.classify(c.timeline,own))
-            other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top))
+            other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top,cmp_target))
+            z=[(v,entry+stamp) for pin,v,stamp in c.edges if pin=="Z"]
+            assert [v for v,_ in z] in ([],[1,0])
+            if z:
+                assert cmp_target and (bool(c.mem[0x10b]&2)==(cmp_sign>0))
+                rise,fall=z[0][1],z[1][1]
+                assert fall-rise>=31
+                if cmp_rises:
+                    assert rise-cmp_rises[-1]>=6002 and rise-cmp_falls[-1]>=31
+                cmp_rises.append(rise);cmp_falls.append(fall)
+            assert c.symget("Printer::zMotion",4,4,signed=True)==nominal_z
+            assert c.symget("Printer::zMotion",4,16,signed=True)==cmp_sign*len(cmp_rises)
+            assert c.symget("Printer::zMotion",4,0,signed=True)==initial_z+cmp_sign*len(cmp_rises)
+            assert len(cmp_rises)<=abs(cmp_target)
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
             count=left-c.get(old_active+88,4) if old_active else 0
@@ -337,12 +363,16 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     # measured exclusive execution to avoid double charging nested work.
     from advance_chain_linked import observed_windows
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,True)
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,not cmp_target,cmp_target)
     assert all(p>=independent.period for p in minimum_periods)
     windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
         motion_own=motion_own,other_reasons=other_reasons)
+    if cmp_target:
+        assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
     return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
+        stableCmpTarget=cmp_target,cmpPhysicalRises=len(cmp_rises),cmpShortContinuations=other_reasons.count('cmpShort'),
+        cmpMinimumRiseGap=min((b-a for a,b in zip(cmp_rises,cmp_rises[1:])),default=None),
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
         physicalRises=len(rises),finalPending=pending,maximumAtomicPending=max_debt,
         maximumOutstandingAgeCycles=max_age,maximumDeliveredAgeCycles=max_delivered_age,
@@ -353,7 +383,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
         observedWindows=windows,releaseProof=False)
 
 
-def replay_nested(mod,img,irq):
+def replay_nested(mod,img,irq,stable_cmp=False):
     charge=MotionPathCharge(irq)
     interval=40 if img.board=="RF2000v2" else 36
     r=419430/(1<<23)
@@ -361,6 +391,11 @@ def replay_nested(mod,img,irq):
     lead=tuple((n,e,sign,1310) for n,e,sign,_ in dense)
     mixed=((96,96,1,1310),(96,0,1,0),(96,31,-1,301),(96,96,-1,1310))
     held=((32,32,1,0),(32,1,-1,0),(64,0,1,0))
+    if stable_cmp:
+        # 1000 primary/s exercises short CMP subevents even in cruise;
+        # 5000 exercises simultaneous E service and correction on ramps.
+        return [trial(mod,img,charge,lead,rate,r,True,interval,defer,target)
+                for rate in (1000,5000) for defer in (False,True) for target in (-32,32)]
     rows=[]
     for defer in (False,True):
         for chain,maximum,ratio,advance in ((dense,5000,r,False),(lead,5000,r,True),

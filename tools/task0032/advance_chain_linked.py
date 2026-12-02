@@ -135,7 +135,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     assert len(motion_classes)==len(motion) and e_own>0
     assert other_reasons is not None and len(other_reasons)==len(motion)
     cfg=[0];blocked_cfg=[0];class_vectors={}
-    work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod','longChunk','idleTail','eWait')}
+    work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod','longChunk','idleTail','eWait','cmpShort')}
     for (start,end),(key,cost,blocked),reason in zip(motion,motion_classes,other_reasons):
         cfg.append(cfg[-1]+cost)
         blocked_cfg.append(blocked_cfg[-1]+blocked)
@@ -143,7 +143,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         flags={category}
         assert not set(key)&{'directExecutor','directEnergyPlan'}
         if category=='other':
-            assert reason in ('longChunk','idleTail','eWait')
+            assert reason in ('longChunk','idleTail','eWait','cmpShort')
             flags.add(reason)
         else:assert reason is None
         if category=='planOnly' and 'queueRecompute' in key:flags.add('planOnlyRecompute')
@@ -232,9 +232,10 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for name,upper in (("planOnlyRecompute","queuePlanOnlyRecomputeUpper"),
                            ("scaleDivide","queueScaleDivideUpper"),("restPeriod","queueRestPeriodUpper")):
             assert independent[upper] is not None and work_max[name]<=independent[upper],(name,work_max[name],independent[upper])
-        other=independent['zeroCorrectionXChainOther']
+        other=independent['zeroCorrectionXChainOther'] or independent['stableCmpXChainOther']
         assert other is not None
         assert work_max['other']<=other['total']
+        assert work_max['cmpShort']<=other['counts'].get('cmpShort',0)
         for name,upper in other['counts'].items():
             assert work_max[name]<=upper,(w,name,work_max[name],upper)
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
@@ -252,9 +253,12 @@ def assert_zero_correction(c):
     assert c.symget("Printer::zMotion",4,16,signed=True)==0
 
 
-def other_queue_reason(c,key,wait,old_count,old_top,final_top):
-    assert_zero_correction(c)
-    assert not any(name=="Z" and value for name,value,_ in c.edges)
+def other_queue_reason(c,key,wait,old_count,old_top,final_top,cmp_target=0):
+    if not cmp_target:
+        assert_zero_correction(c)
+        assert not any(name=="Z" and value for name,value,_ in c.edges)
+    else:
+        assert c.symget("Printer::zMotion",4,12,signed=True)==cmp_target
     assert not set(key)&{"directExecutor","directEnergyPlan"}
     if queue_work_class(key)!="other":
         assert not wait and old_count
@@ -263,10 +267,14 @@ def other_queue_reason(c,key,wait,old_count,old_top,final_top):
     if wait or not old_count:
         assert 'queueExecutor' not in key
     if wait:
-        assert old_top>=32768,(wait,old_top)
+        if old_top<32768:
+            assert cmp_target and sum(name=="Z" and value for name,value,_ in c.edges)==1
+            return "cmpShort"
         return "longChunk"
     if not old_count:
-        assert final_top>=3000
+        # A stable CMP may split the idle delay, but its continuation
+        # consumes no nominal idle tick. The full period still applies.
+        assert cmp_target or final_top>=3000
         return "idleTail"
     # Includes the final physical slot when retirement is deferred by
     # non-Advance E debt. Do not equate every such vector with zero slots.

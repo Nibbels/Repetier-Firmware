@@ -604,6 +604,7 @@ def main():
                 jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
                 continuousChainCases=replay_chains(mod,img,board_irq),
                 nestedChainCases=replay_nested(mod,img,board_irq),
+                stableCmpChainCases=replay_nested(mod,img,board_irq,stable_cmp=True),
                 ecmpFloatHelperCases=replay_ecmp_math(mod,img))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")

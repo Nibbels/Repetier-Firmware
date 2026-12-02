@@ -425,6 +425,58 @@ def zero_correction_other_upper(window, advance, positive_base, negative_base, m
                 releaseProof=False)
 
 
+def stable_cmp_other_upper(window, advance, positive_base, negative_base, max_lead, target):
+    """Same ready X/E contract, but one immutable admitted correction target.
+
+    The pending sign and magnitude do not change between scheduling a
+    short continuation and its service. No intervening vector, Z path,
+    limit/ready change or sticky compare. The clock credits TOP+1, so a
+    short continuation selected by correctionRetryAt must emit a pulse.
+    The idle reset can only increase the threshold after 102034 cycles,
+    already beyond the largest threshold of 51017. Long chunks need
+    not emit a pulse. A final settled target emits no new short request.
+    A physical rise inside each short vector has separation >=6002.
+    Allow both intersecting edge vectors, even when their rise lies
+    outside the half-open window. Also cap by the entire fixed target.
+    No general foreground/CMP-mutation or release proof.
+    """
+    assert type(target) is int and target!=0
+    other=zero_correction_other_upper(window,advance,positive_base,negative_base,max_lead)
+    # This first extension requires Advance with provably no E retry.
+    assert other["advanceReservationNeverRejects"]
+    other["counts"]["cmpShort"]=min(abs(target),(window+6001)//6002+2)
+    other["total"]=sum(other["counts"].values())
+    return dict(other,stableCorrectionTarget=target)
+
+
+def stable_cmp_other_self_test():
+    """Exhaust threshold transition at/around the idle reset and short deadlines."""
+    checked=0
+    for level in range(16):
+        threshold=(level+2)*3001
+        for age in (-30000,-1,0,1,threshold-1,threshold,threshold+1,
+                    51017,102033,102034,102035):
+            for phase in (0,1,128,1000,3000,16000,32767,61000):
+                elapsed=max(0,age+phase)
+                chosen=51017 if elapsed>=102034 else threshold
+                request=chosen-age if chosen-age>phase else phase+1
+                for nominal in (3000,16000,32768,65279,65280,640000000):
+                    top=min(nominal if nominal<65280 else 32768,request)
+                    actual=max(top,phase+128)
+                    if actual<32768 and nominal>actual:
+                        # Under the short-continuation premises, no
+                        # compare was lost and this is a CMP request.
+                        assert request<min(nominal if nominal<65280 else 32768,32768)
+                        next_age=age+actual+1
+                        assert next_age>=(51017 if next_age>=102034 else threshold)
+                        checked+=1
+    assert checked>0
+    for target in (-32,32):
+        row=stable_cmp_other_upper(160000,True,1000,0,99,target)
+        assert row["counts"]["cmpShort"]==29 and row["counts"]["eWait"]==0
+    return checked+2
+
+
 def zero_correction_other_self_test():
     """Concrete release/entry/exit chronology plus signed debt induction."""
     import random
@@ -510,7 +562,7 @@ class PreparedQueueEnvelope:
     at most one initialization and one retirement vector. Other vectors
     are bounded only under the additional zero-correction X/E contract.
     """
-    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False):
+    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False, stable_cmp_target=0):
         from math import isqrt
         assert type(maximum) is int and 1<=maximum<=31250
         assert type(acceleration) is int and 0<acceleration<1024000000
@@ -529,6 +581,8 @@ class PreparedQueueEnvelope:
         self.advance=advance
         assert type(zero_correction_x_chain) is bool
         self.zero_correction_x_chain=zero_correction_x_chain
+        assert type(stable_cmp_target) is int and not (zero_correction_x_chain and stable_cmp_target)
+        self.stable_cmp_target=stable_cmp_target
         self.positive_base=2*sum(e for _,e,sign,_ in segments if sign>0)
         self.negative_base=2*sum(e for _,e,sign,_ in segments if sign<0)
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
@@ -586,6 +640,8 @@ class PreparedQueueEnvelope:
             rest=min(self.slots,self.segment_count if positive else self.slots)
         other=(zero_correction_other_upper(window,self.advance,self.positive_base,
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
+        stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
+                self.negative_base,self.maximum_lead,self.stable_cmp_target) if self.stable_cmp_target else None)
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
@@ -607,7 +663,8 @@ class PreparedQueueEnvelope:
                     absoluteAdditionsUpper=base["absoluteBaseAdditionsUpper"]+variation,
                     atomicAdditionsUpper=base["absoluteBaseAdditionsUpper"]+lead_updates,
                     zeroCorrectionXChainOther=other,
-                    remainingTimer1WorkClassCountUpper=other["total"] if other is not None else None,
+                    stableCmpXChainOther=stable,
+                    remainingTimer1WorkClassCountUpper=(other or stable or {}).get("total"),
                     conditional=True,releaseProof=False)
 
 
