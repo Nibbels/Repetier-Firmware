@@ -5,6 +5,7 @@
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
 #include "StrainGauge.h"
+#include "ScanApproachBudget.h"
 
 namespace Calibration {
 

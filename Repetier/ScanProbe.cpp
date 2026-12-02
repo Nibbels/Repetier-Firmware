@@ -172,13 +172,24 @@ ProbeProgress ScanProbe::approach(bool fine) {
         scanSession.requestAbort(ScanAbort::AveragePressure);
         return ProbeProgress::Failed;
     }
+    if (int32_t(digits) >= approachDigitCeiling || int32_t(digits) <= -approachDigitCeiling) {
+        scanSession.requestAbort(ScanAbort::DmsOverload);
+        return ProbeProgress::Failed;
+    }
     if (digits > contactMax_ || digits < contactMin_)
         return ProbeProgress::Done;
 
-    const int step = fine ? probeSettings().slowApproachSteps : probeSettings().fastApproachSteps;
-    if (step >= 0)
-        return travelLimit(ScanAbort::MaxCompensation);
-    return moveZ(RMath::max(static_cast<long>(step), limit - currentZ))
+    // Keep fine resolution and the old 20 um mesh-height margin. Coarse
+    // approach may use up to three old increments, bounded by the most
+    // recent valid settled DMS value and the remaining travel.
+    const int32_t requested = fine ? -int32_t(probeSettings().slowApproachSteps)
+                                   : -3L * probeSettings().fastApproachSteps;
+    const int32_t step = approachStepBudget(Printer::stepsPerMm(Z_AXIS), digits, requested);
+    if (step <= 0) {
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return ProbeProgress::Failed;
+    }
+    return moveZ(RMath::max(-static_cast<long>(step), limit - currentZ))
         ? ProbeProgress::Pending : ProbeProgress::Failed;
 }
 
