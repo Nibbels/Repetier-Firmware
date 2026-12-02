@@ -15,7 +15,7 @@ def main():
     sections = (
         ("static __attribute__((noinline)) void discardMeshOffsetTransfer()", "long getZMeshDepth_CurrentXY("),
         ("void WorkingBedMesh::clearWorking()", '#include "BedMeshGrid.h"'),
-        ("void WorkingBedMesh::finishZOffset()", '#include "BedMeshCommands.h"'),
+        ("void WorkingBedMesh::finishZOffset()", "// Fit one affine correction"),
     )
     with TemporaryDirectory(prefix="rfx-bed-mesh-") as directory:
         build = Path(directory)

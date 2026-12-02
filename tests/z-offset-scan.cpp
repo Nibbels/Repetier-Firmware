@@ -350,6 +350,7 @@ int main(int argc, char** argv) {
     tiltOutlier = !std::strcmp(argv[1], "level-outlier");
     tiltSurface = tiltOutlier || !std::strcmp(argv[1], "level-tilt");
     const bool levelCancel = !std::strcmp(argv[1], "level-cancel");
+    bool cancelIssued=false;
     const bool levelTiny = !std::strcmp(argv[1], "level-tiny");
     const bool level = !std::strcmp(argv[1], "level") || tiltSurface || levelCancel || levelTiny;
     const bool retry = !std::strcmp(argv[1], "retry");
@@ -397,8 +398,10 @@ int main(int argc, char** argv) {
         handleScanWorkTasks(true);
         assert(serviced == tickCount);
         HAL::now += 10;
-        if(levelCancel && probePoints.size()==2 && !Calibration::scanSession.aborting())
+        if(levelCancel && !cancelIssued && zOffsetScan.active() && probePoints.size()==2) {
+            cancelIssued=true;
             zOffsetScan.startOrCancel(true);
+        }
     }
     if (levelCancel || tiltOutlier || levelTiny) {
         assert(abortedWith == (levelCancel ? ScanAbort::Canceled :
