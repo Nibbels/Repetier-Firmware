@@ -1,0 +1,33 @@
+name: Archive BedMesh research retirement
+on:
+  push:
+    branches: [archive/ci-evidence]
+    paths: [requests/bedmesh-retirement.json]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Retain and verify research artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 requests/archive-bedmesh-retirement.py
+      - name: Publish archive without replacing concurrent evidence
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bedmesh/2026-12-02 BRANCH_RETIREMENT.md
+          git rm .github/workflows/archive-bedmesh-retirement.yml
+          git commit -m "Archive verified BedMesh research ZIPs and mark three refs delete-ready"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin archive/ci-evidence
+            git rebase origin/archive/ci-evidence
+            if git push origin HEAD:archive/ci-evidence; then exit 0; fi
+            sleep 2
+          done
+          exit 1
