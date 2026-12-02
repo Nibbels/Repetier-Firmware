@@ -185,9 +185,9 @@ private:
     volatile int32_t maxSteps_ = 0;
     volatile uint16_t minOvertravel_;
     volatile uint16_t queueWaitSteps_;
-    volatile char compensationEnabled_ = false;
     volatile bool scanInProgress_ = false;
     volatile bool homed_ = false;
+    volatile char compensationEnabled_ = false;
 };
 
 #endif // Z_MOTION_H
