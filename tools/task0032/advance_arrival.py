@@ -394,6 +394,92 @@ def transition_window_self_test():
     return tested+3
 
 
+def zero_correction_other_upper(window, advance, positive_base, negative_base, max_lead):
+    """Intersecting non-plan/transition vectors for an uninterrupted ready X/E chain.
+
+    Requires no CMP debt/publications, Z slots, suspend, direct, rearm,
+    terminal stop, stale pending Timer1 compare or early TOP wrap.
+    Long continuation compares follow a programmed TOP >=32768.
+    Queue retries (including a final slot awaiting nominal E) program
+    TOP >=512. Empty-tail idle compares program TOP >=3000.
+    For each class one intersecting carry-in is allowed; later compares
+    are separated by the inclusive TOP+1. No latency credit.
+
+    From reset q=pending-lead, physical E service moves q one step toward
+    -lead. Thus -max_lead-negative_base <= q <= positive_base at every
+    transaction boundary, even under arbitrary service/cancellation.
+    Reserve two base steps in either direction, without assuming
+    service progress. The sign-specific totals bound the ENTIRE chain.
+    """
+    assert type(window) is int and window>0
+    assert type(advance) is bool
+    assert min(positive_base,negative_base,max_lead)>=0
+    assert max_lead<=16383
+    no_retry=advance and positive_base<=16382 and negative_base+max_lead<=32765
+    def intersect(gap):return (window+gap-1)//gap+1
+    counts=dict(longChunk=intersect(32769),idleTail=intersect(3001),
+                eWait=0 if no_retry else intersect(513))
+    return dict(counts=counts,total=sum(counts.values()),
+                advanceReservationNeverRejects=no_retry,
+                signedQEnvelope=[-max_lead-negative_base,positive_base],
+                releaseProof=False)
+
+
+def zero_correction_other_self_test():
+    """Concrete release/entry/exit chronology plus signed debt induction."""
+    import random
+    rng=random.Random(3201719)
+    windows=transactions=0
+    for _ in range(1200):
+        events=[]
+        release=0
+        previous="normal"
+        # Stress every reason with arbitrary intervening normal vectors,
+        # including a single window carry-in and delays before entry.
+        gaps={"normal":1,"longChunk":1,"idleTail":3001,"eWait":513}
+        end=0
+        for i in range(rng.randint(2,70)):
+            reason=rng.choice(tuple(gaps))
+            if i:
+                release+=max(gaps[previous],32769 if reason=="longChunk" else 1,end-release)+rng.randrange(80)
+            start=release+rng.randrange(200)
+            end=start+rng.randint(1,1000)
+            events.append((reason,start,end))
+            previous=reason
+        for w in (1,513,640,3001,4096,32769,160000):
+            bounds=zero_correction_other_upper(w,False,0,0,0)["counts"]
+            for reason,upper in bounds.items():
+                intervals=[(s,e) for r,s,e in events if r==reason]
+                starts={0}|{s for s,e in intervals}|{s-w+1 for s,e in intervals}|{e for s,e in intervals}
+                observed=max(sum(s<t+w and e>t for s,e in intervals) for t in starts)
+                assert observed<=upper,(reason,w,observed,upper)
+            windows+=1
+        limit=rng.randint(0,16383)
+        lead=q=positive=negative=0
+        for _ in range(rng.randint(1,100)):
+            event=rng.randrange(4)
+            if event==0:
+                lead=rng.randint(0,limit)
+            elif event==1:
+                count=rng.randint(1,2)
+                q+=count;positive+=count
+            elif event==2:
+                count=rng.randint(1,2)
+                q-=count;negative+=count
+            else:
+                pending=q+lead
+                q-=int(pending>0)-int(pending<0)
+            bounds=zero_correction_other_upper(640,True,positive,negative,limit)
+            assert bounds["signedQEnvelope"][0]<=q<=bounds["signedQEnvelope"][1]
+            assert bounds["advanceReservationNeverRejects"]
+            assert -32765<=q<=16382
+            transactions+=1
+    assert zero_correction_other_upper(640,True,16382,16382,16383)["advanceReservationNeverRejects"]
+    assert not zero_correction_other_upper(640,True,16383,0,0)["advanceReservationNeverRejects"]
+    assert not zero_correction_other_upper(640,True,0,16383,16383)["advanceReservationNeverRejects"]
+    return dict(windowCases=windows,signedDebtTransactions=transactions)
+
+
 class PreparedQueueEnvelope:
     """Independent conditional arrival/work-class bounds for a fixed queue.
 
@@ -422,9 +508,9 @@ class PreparedQueueEnvelope:
     outside can be charged at either edge (Timer1 is self-excluded).
     A plan-only vector must complete a slot; each segment contributes
     at most one initialization and one retirement vector. Other vectors
-    (CMP-only, retry, idle) are deliberately left without a count bound.
+    are bounded only under the additional zero-correction X/E contract.
     """
-    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None):
+    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False):
         from math import isqrt
         assert type(maximum) is int and 1<=maximum<=31250
         assert type(acceleration) is int and 0<acceleration<1024000000
@@ -441,6 +527,10 @@ class PreparedQueueEnvelope:
         self.maximum=maximum
         self.acceleration=acceleration
         self.advance=advance
+        assert type(zero_correction_x_chain) is bool
+        self.zero_correction_x_chain=zero_correction_x_chain
+        self.positive_base=2*sum(e for _,e,sign,_ in segments if sign>0)
+        self.negative_base=2*sum(e for _,e,sign,_ in segments if sign<0)
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
         self.scale_publications=scale_publications
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
@@ -494,6 +584,8 @@ class PreparedQueueEnvelope:
             # from energy zero reaches at least one; two zero roots
             # can only occur at a segment's final arm.
             rest=min(self.slots,self.segment_count if positive else self.slots)
+        other=(zero_correction_other_upper(window,self.advance,self.positive_base,
+                 self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
@@ -514,7 +606,8 @@ class PreparedQueueEnvelope:
                     absoluteNetLeadUpperSteps=self.maximum_lead,
                     absoluteAdditionsUpper=base["absoluteBaseAdditionsUpper"]+variation,
                     atomicAdditionsUpper=base["absoluteBaseAdditionsUpper"]+lead_updates,
-                    remainingTimer1WorkClassCountUpper=None,
+                    zeroCorrectionXChainOther=other,
+                    remainingTimer1WorkClassCountUpper=other["total"] if other is not None else None,
                     conditional=True,releaseProof=False)
 
 

@@ -84,7 +84,7 @@ def signed_epoch_trace(publications, alignments):
 def observed_windows(publications, services, motion, rises, changes, elapsed, interval,
                      ratio_publications, motion_classes, e_own, base_times,
                      ratio_upper, lead_upper, response_waits, alignments, nominal_envelope,
-                     independent_envelope, motion_own=None):
+                     independent_envelope, motion_own=None, other_reasons=None):
     """Exact maxima for finite serial traces, not workload arrival bounds.
 
     All event counts use half-open integer-cycle windows. A vector
@@ -133,13 +133,19 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         assert 0<=total<=end-start
         return total
     assert len(motion_classes)==len(motion) and e_own>0
+    assert other_reasons is not None and len(other_reasons)==len(motion)
     cfg=[0];blocked_cfg=[0];class_vectors={}
-    work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod')}
-    for (start,end),(key,cost,blocked) in zip(motion,motion_classes):
+    work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod','longChunk','idleTail','eWait')}
+    for (start,end),(key,cost,blocked),reason in zip(motion,motion_classes,other_reasons):
         cfg.append(cfg[-1]+cost)
         blocked_cfg.append(blocked_cfg[-1]+blocked)
         category=queue_work_class(key)
         flags={category}
+        assert not set(key)&{'directExecutor','directEnergyPlan'}
+        if category=='other':
+            assert reason in ('longChunk','idleTail','eWait')
+            flags.add(reason)
+        else:assert reason is None
         if category=='planOnly' and 'queueRecompute' in key:flags.add('planOnlyRecompute')
         if 'queueScaleDivide' in key:flags.add('scaleDivide')
         if 'queueRestPeriod' in key:flags.add('restPeriod')
@@ -226,6 +232,11 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         for name,upper in (("planOnlyRecompute","queuePlanOnlyRecomputeUpper"),
                            ("scaleDivide","queueScaleDivideUpper"),("restPeriod","queueRestPeriodUpper")):
             assert independent[upper] is not None and work_max[name]<=independent[upper],(name,work_max[name],independent[upper])
+        other=independent['zeroCorrectionXChainOther']
+        assert other is not None
+        assert work_max['other']<=other['total']
+        for name,upper in other['counts'].items():
+            assert work_max[name]<=upper,(w,name,work_max[name],upper)
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
                          independentPreparedChainEnvelope=independent,
                          observedQueueWorkClassMaxima=work_max,
@@ -233,6 +244,35 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                          observedClassCountMaxima=class_max,
                          minimumConditionalServiceSlack=slack,releaseProof=False))
     return rows
+
+def assert_zero_correction(c):
+    # The current linked adapter independently validates these DWARF offsets.
+    # No target owner is injected in these X-only prepared chain fixtures.
+    assert c.symget("Printer::zMotion",4,12,signed=True)==0
+    assert c.symget("Printer::zMotion",4,16,signed=True)==0
+
+
+def other_queue_reason(c,key,wait,old_count,old_top,final_top):
+    assert_zero_correction(c)
+    assert not any(name=="Z" and value for name,value,_ in c.edges)
+    assert not set(key)&{"directExecutor","directEnergyPlan"}
+    if queue_work_class(key)!="other":
+        assert not wait and old_count
+        return None
+    assert not set(key)&{'motorWake','directionUpdate','advanceLead'}
+    if wait or not old_count:
+        assert 'queueExecutor' not in key
+    if wait:
+        assert old_top>=32768,(wait,old_top)
+        return "longChunk"
+    if not old_count:
+        assert final_top>=3000
+        return "idleTail"
+    # Includes the final physical slot when retirement is deferred by
+    # non-Advance E debt. Do not equate every such vector with zero slots.
+    assert final_top>=512
+    return "eWait"
+
 
 def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
@@ -278,6 +318,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     c.symput(OUTPUT,interval,4,5);c.symput(OUTPUT,interval,4,9)
     c.symput(OUTPUT,0,1,13);c.symput(OUTPUT,int(advance),1,15)
     c.mem[0x6e]=5;c.put(0x88,3000,2)
+    assert_zero_correction(c)
     return c,base,q
 
 
@@ -336,7 +377,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     assert len(due_ratios)==len(ratio_changes)
     assert all(0<=idx<len(segments) and 0<=slot<segments[idx][0] and
                type(value) is int and 0<=value<=units for (idx,slot),value in due_ratios.items())
-    ratio_publications=[];motion_classes=[]
+    ratio_publications=[];motion_classes=[];other_reasons=[]
     max_e_response=max_outstanding_age=0
     min_anchor_slack=None
     retries=retirement_waits=overlap=0
@@ -415,6 +456,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                     assert t+t1_elapsed<top+1
                     top=(hi<<8)|v;assert t+t1_elapsed<=top
             assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
+            other_reasons.append(other_queue_reason(c,motion_classes[-1][0],wait,old_count,old_top,top))
             t1_due+=top+1
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
@@ -540,7 +582,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     # minima and anchor chronology are independently established.
     nominal_envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p
                                             in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,len(scale_changes))
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,len(scale_changes),True)
     assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
@@ -560,7 +602,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 signedEpochTrace=epoch,minimumObservedArmedPeriodBySegment=minimum_periods,
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
                     ratio_publications,motion_classes,path_charge.e_own,base_times,
-                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope,independent),
+                    ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope,independent,other_reasons=other_reasons),
                 timer1Invocations=t1_calls,
                 timer0Invocations=e_calls,elapsedCycles=now,releaseProof=False)
 

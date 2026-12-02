@@ -18,7 +18,7 @@ demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
                              prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
-                             transition_window_self_test, queue_work_class)
+                             transition_window_self_test, zero_correction_other_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -222,6 +222,13 @@ def review_prepared_queue_source(root):
         ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
          "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
         ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
+        ("ExtrusionOutput.h",None,None,"e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919"),
+        ("ZMotion.h",None,None,"731faccef1a2ac63f4121554c6363fb7758f18652531daf7e1950ba01fa18509"),
+        ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
+        ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
+         "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
+        ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
+         "\n/**\n  Processes the moves from the queue","c74eeb44ad15168e4e2177075f1d91fccfadf5f091a15c36a56c920affed7982"),
     )
     digests={}
     for filename,start,end,expected in spans:
@@ -301,11 +308,35 @@ def independent_queue_class_charge(timer1, envelope):
     costs=queue_class_costs(timer1)
     counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
             "transition":envelope["queueTransitionIntersectingUpper"]}
-    assert envelope["remainingTimer1WorkClassCountUpper"] is None
+    other=envelope['zeroCorrectionXChainOther']
+    assert other is not None and envelope['remainingTimer1WorkClassCountUpper']==other['total']
+    # Ready zero-correction X/E chains have no direct owner. Neither
+    # a retry nor service-only/idle vector activates a segment or changes
+    # Advance lead. After ordinary final retirement lead is zero; idle
+    # onIdleTick cannot release it again. The fixture checks the tags.
+    # Service-only and idle dispatch also exclude the queue executor.
+    # Keep every data-dependent path within these necessary predicates.
+    rows=timer1['conditionalOwnCpuBudget']['pathBudget']['byAssumedMaxGroup']['1']['classes']
+    forbidden={'directExecutor','directEnergyPlan','motorWake','directionUpdate','advanceLead'}
+    rows=[row for row in rows if queue_work_class(row['visitedLinkedWork'])=='other'
+          and not set(row['visitedLinkedWork'])&forbidden]
+    other_cost={}
+    metrics=('bodyUpperCycles','admissionBlockedBodyUpperCycles')
+    for reason in other['counts']:
+        candidates=[row for row in rows if reason=='eWait' or 'queueExecutor' not in row['visitedLinkedWork']]
+        assert candidates
+        other_cost[reason]={metric:max(row[metric]+demand.ENTRY for row in candidates)
+                            for metric in metrics}
+    refined=refined_queue_cost(timer1,envelope)
+    complete={metric:refined[metric]['planAndTransitionUpperCycles']+
+        sum(other_cost[k][metric]*count for k,count in other['counts'].items()) for metric in metrics}
     return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
                 planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
                 planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
-                refinedConditionalCharge=refined_queue_cost(timer1,envelope),
+                refinedConditionalCharge=refined,
+                conditionalZeroCorrectionXChain=dict(otherCounts=other['counts'],
+                    otherLinkedCosts=other_cost,completeTimer1ClassCharge=complete,
+                    releaseProof=False),
                 otherTimer1CountUpper=None,totalTimer1OwnUpper=None,
                 totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
 
@@ -391,6 +422,7 @@ def main():
                 independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
                 rareWorkArithmeticCases=prepared_queue_rare_work_self_test(),
                 transitionWindowArithmeticCases=transition_window_self_test(),
+                zeroCorrectionOtherArithmeticCases=zero_correction_other_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

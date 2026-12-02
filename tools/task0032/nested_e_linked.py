@@ -7,7 +7,7 @@ modeled; the existing serial replay remains a separate stress reference.
 """
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
-                                  MotionPathCharge, signed_epoch_trace)
+                                  MotionPathCharge, signed_epoch_trace, other_queue_reason)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
 
 
@@ -185,7 +185,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     slots=[0]*len(segments);nominal=[0]*len(segments)
     periods=[];base_times=[];minimum_periods=[None]*len(segments)
     publications=[];alignments=[];motion=[];motion_own=[];classes=[]
-    services=[];rises=[];waits=[]
+    services=[];rises=[];waits=[];other_reasons=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
     max_delivered_age=0;direction_setup_min=None;last_alignment=None
     now=t1_due=0;t1_calls=e_calls=0
@@ -201,9 +201,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
         idx=(old_active-base)//93 if old_active else None
         left=c.get(old_active+88,4) if old_active else None
         period=c.symget("StepExecutor::stepIntervalTicks",4)
+        wait=c.symget("stepperWait",4)
         before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
         if number==17:
-            t1_elapsed=entry-t1_due;top=c.get(0x88,2);hi=top>>8
+            t1_elapsed=entry-t1_due;top=c.get(0x88,2);old_top=top;hi=top>>8
             assert t1_elapsed<=top
             if not t1_calls:c.mem[0x6f]=2
             assert c.mem[0x6f]&2
@@ -228,6 +229,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
             own=c.cy-sum(v["end"]-v["start"] for v in clock.records)
             motion.append((entry,now));motion_own.append(own)
             classes.append(charge.classify(c.timeline,own))
+            other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top))
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
             count=left-c.get(old_active+88,4) if old_active else 0
@@ -335,11 +337,11 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     # measured exclusive execution to avoid double charging nested work.
     from advance_chain_linked import observed_windows
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0)
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,True)
     assert all(p>=independent.period for p in minimum_periods)
     windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
-        motion_own=motion_own)
+        motion_own=motion_own,other_reasons=other_reasons)
     return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
         physicalRises=len(rises),finalPending=pending,maximumAtomicPending=max_debt,
