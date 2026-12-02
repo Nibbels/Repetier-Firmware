@@ -60,7 +60,9 @@ static void reportPressureReadFailure(const PressureMeasurement& measurement) {
 }
 
 PressureResult ScanPressure::average(short& digits, uint16_t settleMs, bool unloadedBaseline) {
-    synchronize_ = false;
+    // Align the fresh local-zero window with the bounded ADC trigger hold.
+    // Other averages keep their established acquisition cadence.
+    synchronize_ = unloadedBaseline;
     unloadedBaseline_ = unloadedBaseline;
     if (recoveringBaseline_)
         return PressureResult::Pending;

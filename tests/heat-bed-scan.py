@@ -96,5 +96,23 @@ def main():
             assert ticks[1] < ticks[0], (scenario, ticks)
 
 
+        # Isolate ADC alignment of the unloaded local-zero window.
+        marker = "    synchronize_ = unloadedBaseline;"
+        assert candidate.count(marker) == 1
+        fragment.write_text(candidate.replace(marker, "    synchronize_ = false;"), encoding="utf-8")
+        reference = build / "free-baseline"
+        subprocess.run([
+            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(reference),
+        ], check=True)
+        for scenario in ("standard", "retry", "defer-recovered", "defer-grid100", "final-noise"):
+            ticks = []
+            for implementation in (reference, executable):
+                result = subprocess.check_output([str(implementation), scenario, "timed"], text=True, timeout=10)
+                print(implementation.name, result.strip())
+                ticks.append(int(re.search(r"(\d+) ticks", result)[1]))
+            assert ticks[1] < ticks[0], (scenario, ticks)
+
+
 if __name__ == "__main__":
     main()
