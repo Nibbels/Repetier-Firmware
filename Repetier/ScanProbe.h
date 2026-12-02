@@ -63,13 +63,7 @@ public:
     ProbeProgress retreat();
     long measuredZ() const { return measuredZ_; }
 
-    void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta) {
-        idleDigits_ = baseline;
-        contactMin_ = baseline - contactDelta;
-        contactMax_ = baseline + contactDelta;
-        releaseMin_ = baseline - retryDelta;
-        releaseMax_ = baseline + retryDelta;
-    }
+    void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);
 
     void forgetPreviousPoint() { lastProbeZ_ = 0; }
 
@@ -102,6 +96,7 @@ private:
     short releaseMax_ = 0;
     PointPhase pointPhase_ = PointPhase::ApproachCoarse;
     millis_t retreatStartedAt_ = 0;
+    millis_t pointSettlingSince_ = 0;
     bool releaseStarted_ = false;
     RetreatPhase retreatPhase_ = RetreatPhase::Idle;
 };

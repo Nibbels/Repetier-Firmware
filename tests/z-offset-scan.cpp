@@ -182,7 +182,7 @@ bool moveZ(long steps) {
         ++positiveRetryRetreats;
     }
     if (budgetPhysical && steps > 0 && Printer::zMotion.scanSteps() < -1600) {
-        assert(static_cast<int32_t>(acceptedAt - lastMoveAt) > 0);
+        assert(static_cast<int32_t>(acceptedAt - lastMoveAt) > scanSettings.slowStepDelayMs);
         ++loadedReleaseMoves;
     }
     returningToZero = false;
@@ -362,8 +362,9 @@ int main(int argc, char** argv) {
     const bool preloadPositive = !std::strcmp(argv[1],"budget-preload-positive");
     const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
     const bool softer = !std::strcmp(argv[1],"budget-soft");
+    const bool longSettle = !std::strcmp(argv[1],"budget-long-settle");
     budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference")
-                  || preloadPositive || preloadNegative || softer;
+                  || preloadPositive || preloadNegative || softer || longSettle;
     if (softer) budgetSlope=65536;
     budgetCeiling = !std::strcmp(argv[1],"budget-ceiling") || !std::strcmp(argv[1],"budget-ceiling-negative");
     if (preloadPositive) budgetIdle=7500;
@@ -377,6 +378,7 @@ int main(int argc, char** argv) {
         scanSettings.slowRetreatSteps=5;
         scanSettings.fastRetreatSteps=256;
         scanSettings.maxTravelSteps=7680;
+        if (longSettle) scanSettings.slowStepDelayMs=180;
     }
     const bool synchronized = !std::strcmp(argv[1], "timing-sync") || budgetPhysical;
     const bool retry = !std::strcmp(argv[1], "retry");

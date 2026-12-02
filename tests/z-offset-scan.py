@@ -97,6 +97,26 @@ def main():
             assert measurements[1][0] < measurements[0][0], measurements
             assert measurements[1][1] < measurements[0][1], measurements
 
+        # Compare actual post-motion settling with the old extra delay
+        # after contact conversion. Keep the final measured mesh identical.
+        marker = "            scanPressure.afterStep(digits, remaining, true);"
+        assert source.count(marker) == 1
+        fragment.write_text(source.replace(marker, "            (void)remaining;"), encoding="utf-8")
+        reference = build / "contact-resettle"
+        subprocess.run([*compile_replay, str(reference)], check=True)
+        for scenario in ("budget-physical", "budget-soft", "budget-long-settle", "budget-preload-negative"):
+            measurements = []
+            for implementation in (reference, executable):
+                output = subprocess.check_output([str(implementation), scenario], text=True, timeout=10)
+                print(implementation.name, output.strip())
+                measurements.append(tuple(int(re.search(key + r"=(\d+)", output)[1])
+                                          for key in ("ticks", "conversions", "loadedReleaseMoves")))
+            assert measurements[1][0] <= measurements[0][0], measurements
+            assert measurements[1][1] <= measurements[0][1], measurements
+            assert measurements[1][2] == measurements[0][2], measurements
+            if scenario == "budget-physical":
+                assert measurements[1][0] < measurements[0][0], measurements
+
         # Reproduce the former extra measurement at slow-settled phase
         # boundaries, without adding a selector or alternate firmware path.
         reference_source = source

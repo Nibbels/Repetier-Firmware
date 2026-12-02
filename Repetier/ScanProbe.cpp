@@ -126,6 +126,17 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
     return result;
 }
 
+void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta) {
+    idleDigits_ = baseline;
+    contactMin_ = baseline - contactDelta;
+    contactMax_ = baseline + contactDelta;
+    releaseMin_ = baseline - retryDelta;
+    releaseMax_ = baseline + retryDelta;
+    // The point's idle reference follows positioning and settling.
+    // Start conservatively here until a guarded point move completes.
+    pointSettlingSince_ = HAL::timeInMilliseconds();
+}
+
 ProbeProgress ScanProbe::measurePoint() {
     const bool coarseApproach = pointPhase_ == PointPhase::ApproachCoarse;
     if (coarseApproach || pointPhase_ == PointPhase::ApproachFine) {
@@ -156,8 +167,15 @@ ProbeProgress ScanProbe::measurePoint() {
         if (progress != ProbeProgress::Done)
             return progress;
         pointPhase_ = PointPhase::ReleaseCoarse;
-        // The coarse approach sample had only the short settle interval.
-        // Require a new, fully settled sample before the first release.
+        // A new conversion is still mandatory, but credit elapsed
+        // mechanical settling since the last completed point movement.
+        // Arm before yielding so the bounded ADC hold can align its start.
+        {
+            const millis_t elapsed = HAL::timeInMilliseconds() - pointSettlingSince_;
+            const uint16_t slow = probeSettings().slowStepDelayMs;
+            const uint16_t remaining = elapsed < slow ? slow - elapsed : 0;
+            scanPressure.afterStep(digits, remaining, true);
+        }
         return ProbeProgress::Pending;
     case PointPhase::ReleaseCoarse:
         progress = release(1, digits);
@@ -210,8 +228,11 @@ ProbeProgress ScanProbe::approach(bool fine, short digits) {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
     }
-    return moveZ(RMath::max(-static_cast<long>(step), limit - currentZ))
-        ? ProbeProgress::Pending : ProbeProgress::Failed;
+    if (!moveZ(RMath::max(-static_cast<long>(step), limit - currentZ)))
+        return ProbeProgress::Failed;
+    if (!fine)
+        pointSettlingSince_ = HAL::timeInMilliseconds();
+    return ProbeProgress::Pending;
 }
 
 ProbeProgress ScanProbe::release(uint8_t divisor, short digits) {
