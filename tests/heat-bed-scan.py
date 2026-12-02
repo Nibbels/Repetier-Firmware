@@ -45,7 +45,7 @@ def main():
             "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(executable),
         ], check=True)
         for scenario in (
-            "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "cancel", "disconnected", "overload",
+            "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "final-noise", "cancel", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "save-failed", "busy-admission",
             "bed-cutoff", "bed-target-rejected", "bed-target-changed", "countdown", "thermal-overflow",
         ):

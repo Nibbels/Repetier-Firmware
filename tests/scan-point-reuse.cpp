@@ -218,5 +218,24 @@ int main(int argc, char** argv) {
     assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Failed);
     assert(HAL::now - faultStart <= 1000);
     assert(Calibration::scanSession.takeAbort() == ScanAbort::DmsUnavailable && moves == prior);
+    // A real fault during approach must never use the unloaded recovery
+    // policy. Recover the test fixture, then inject one failure immediately
+    // after a negative move. No further movement is admitted by the probe.
+    disconnected = false;
+    idle = 500;
+    Calibration::scanProbe.reset();
+    Calibration::scanSession.armRetries(5);
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+    const auto beforeApproach = moves;
+    bool injected = false;
+    assert(run([&]{
+        if (moves > beforeApproach && !injected) {
+            failNextTransfer = true;
+            injected = true;
+        }
+        return Calibration::scanProbe.measurePoint();
+    }) == P::Failed);
+    assert(injected && moves == beforeApproach + 1);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::DmsUnavailable);
     std::puts("Missing zero, 100 points, finite idle retries and genuine sensor failure checks passed");
 }

@@ -82,6 +82,8 @@ ScanSettings scanSettings = [] {
 
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
 bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflow = false;
+bool finalNoise = false, finalRetryObserved = false;
+unsigned finalNoiseStart = 0;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
          disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
 ScanAbort aborted = ScanAbort::None;
@@ -214,6 +216,8 @@ int16_t probeDigits() {
         return 10000;
     if (injectNoise && pressureReads >= 6 && pressureReads < 21)
         return pressureReads % 2 ? 700 : 500;
+    if (finalNoise && meshPrepared && pressureReads - finalNoiseStart < 15)
+        return pressureReads % 2 ? 700 : 500;
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
 } // namespace
@@ -235,6 +239,7 @@ void discardMeshOffsetTransfer() {}
 char WorkingBedMesh::prepareGrid() {
     assert(format() == BedMesh::scanGridMarker);
     meshPrepared = !invalidGrid;
+    finalNoiseStart = pressureReads;
     if (meshPrepared)
         cells_[0][0] = EEPROM_FORMAT;
     return invalidGrid ? -1 : 0;
@@ -354,6 +359,7 @@ int main(int argc, char** argv) {
     const bool cancelOnOverload = !std::strcmp(argv[1], "overload-and-cancel");
     const bool stop = !std::strcmp(argv[1], "stop-mid-grid");
     injectNoise = retry;
+    finalNoise = !std::strcmp(argv[1], "final-noise");
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = cancelOnOverload || !std::strcmp(argv[1], "overload");
     invalidGrid = !std::strcmp(argv[1], "invalid-grid");
@@ -375,6 +381,8 @@ int main(int argc, char** argv) {
         if (cancelOnOverload && Calibration::scanSession.aborting())
             heatBedScan.startOrCancel(HeatBedScanMode::Abs);
         heatBedScan.tick();
+        if (finalNoise && meshPrepared && Calibration::scanSession.retriesRemaining() == Calibration::heatBedScanRetries - 1)
+            finalRetryObserved = true;
         if (cancel && ticks == 3)
             heatBedScan.startOrCancel(HeatBedScanMode::Abs);
         if (stop && negativeMoves) {
@@ -423,5 +431,7 @@ int main(int argc, char** argv) {
             assert(!thermalOffsets && !warmupMessages && homedXY == 2 && homedZ == homedXY);
         }
     }
+    if (finalNoise)
+        assert(finalRetryObserved && meshSaved && !loaded && completed == 1);
     std::printf("Heat bed scan replay passed (%s, %u ticks)\n", argv[1], ticks);
 }
