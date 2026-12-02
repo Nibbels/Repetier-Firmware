@@ -375,6 +375,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     c.read=read;c.write=write
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[]
+    observed_slot_leads=[];extra_lead_updates=0
     minimum_periods=[None]*len(segments)
     net_base=net_e=0;max_pending=max_age=cancelled=0
     ecmp_remainder=initial_remainder
@@ -517,6 +518,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 expected_lead=(segments[new_idx][3]*c.symget("StepExecutor::queuedRate",2))>>16
             assert lead==expected_lead,(img.board,idx,count,lead,expected_lead)
             lead_add=lead-before_lead
+            if count:observed_slot_leads.append(lead)
+            elif lead_add:extra_lead_updates+=1
             expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
             assert [v for _,v in stores]==expected,(img.board,idx,count,stores,expected)
             net_base+=base_add
@@ -603,6 +606,9 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                                       fixed_join_rate=join_rate if not scale_changes else None)
     if independent.fixed_profile is not None:
         assert periods==independent.fixed_profile[0],(img.board,'fixed arm periods',segments,maximum)
+    if independent.fixed_leads is not None:
+        assert extra_lead_updates==0
+        assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,

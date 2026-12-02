@@ -338,7 +338,7 @@ def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
     ceiling=maximum**2
     horizon=(ceiling+drop-1)//drop
     entry=0
-    periods=[];plan=[];recompute=[]
+    periods=[];plan=[];recompute=[];roots=[]
     for i,n in enumerate(segment_slots):
         exit_rate=join_rate if i+1<len(segment_slots) else 0
         before=entry**2
@@ -352,11 +352,37 @@ def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
             denom=r0+r1 or isqrt(min(ceiling,acceleration))
             assert denom
             periods.append((32000000+denom-1)//denom)
+            roots.append(r1)
             plan.append(int(left>0))
             recompute.append(int(left>0 and not (before==end==ceiling and left>horizon)))
             before=end
         entry=min(exit_rate,isqrt(before))
-    return periods,plan,recompute
+    return periods,plan,recompute,roots
+
+
+def fixed_lead_sequence(segments,roots,join_rate):
+    """Lead after each completed slot, including atomic continuous joins.
+
+    Initial activation publishes zero. Advance mode never waits for a
+    nominal E suffix; every terminal slot retires in the same vector.
+    A nonterminal completion publishes its attained root times Q16 gain;
+    a terminal completion either inherits that root into the successor
+    (equal nominal joins) using the successor gain, or releases to zero.
+    The admitted ready chain has no other lead owner or inhibition.
+    """
+    assert len(roots)==sum(n for n,_,_,_ in segments)
+    leads=[];offset=0
+    for i,(n,_,_,gain) in enumerate(segments):
+        for k in range(n):
+            rate=roots[offset+k]
+            if k+1<n:lead=rate*gain//65536
+            elif i+1<len(segments):
+                lead=min(join_rate,rate)*segments[i+1][3]//65536
+            else:lead=0
+            leads.append(lead)
+        offset+=n
+    assert leads[-1]==0
+    return leads
 
 
 def weighted_slot_window(periods, weights, window):
@@ -389,7 +415,8 @@ def fixed_profile_self_test():
         # Arbitrary nonoverlapping vectors around anchors. The oracle
         # only receives lower anchor distances, never actual timing.
         n=rng.randrange(1,33);periods=[rng.randrange(1,200) for _ in range(n)]
-        weights=[rng.randrange(2) for _ in range(n)]
+        # Also exercise arbitrary nonnegative lead-variation weights.
+        weights=[rng.randrange(16384) for _ in range(n)]
         vectors=[];anchor=0;end=0
         for p in periods:
             start=max(end,anchor+p)+rng.randrange(20)
@@ -701,12 +728,15 @@ class PreparedQueueEnvelope:
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
         self.scale_publications=scale_publications
         self.fixed_profile=None
+        self.fixed_leads=None
         if fixed_join_rate is not None:
             assert type(fixed_join_rate) is int and 0<fixed_join_rate<=maximum and scale_publications==0
             # Diagnostic materialization limit only; the general compressed
             # bound remains available for arbitrarily large segments.
             if self.slots<=4096:
                 self.fixed_profile=fixed_profile_slots(self.segment_slots,maximum,acceleration,fixed_join_rate)
+                if advance:
+                    self.fixed_leads=fixed_lead_sequence(segments,self.fixed_profile[3],fixed_join_rate)
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
         self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
@@ -761,11 +791,17 @@ class PreparedQueueEnvelope:
         plan_only=slot_vectors
         fixed_counts=None
         if self.fixed_profile is not None:
-            periods,plan,ramp=self.fixed_profile
+            periods,plan,ramp,_=self.fixed_profile
             fixed_counts=dict(planOnly=weighted_slot_window(periods,plan,window),
                               recompute=weighted_slot_window(periods,ramp,window))
             plan_only=min(plan_only,fixed_counts['planOnly'])
             recompute=min(recompute,fixed_counts['recompute'])
+            if self.fixed_leads is not None:
+                delta=[abs(y-x) for x,y in zip([0]+self.fixed_leads,self.fixed_leads)]
+                fixed_counts['leadVariation']=weighted_slot_window(periods,delta,window)
+                fixed_counts['leadPublications']=weighted_slot_window(periods,[int(v!=0) for v in delta],window)
+                variation=min(variation,fixed_counts['leadVariation'])
+                lead_updates=min(lead_updates,fixed_counts['leadPublications'])
         other=(zero_correction_other_upper(window,self.advance,self.positive_base,
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
