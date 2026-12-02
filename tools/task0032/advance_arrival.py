@@ -324,6 +324,327 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
+    """Independent integer oracle, only for the small immutable replay chains.
+
+    Stable scale zero, equal nominal start/end joins, ready reservation,
+    no braking, suspend, fault, or refill. The actual reached exit root
+    (which need not equal the nominal join) is inherited by the successor.
+    Mark ordinary nonterminal slots and those whose next arm must
+    recompute. Initialization/retirement are charged separately.
+    """
+    from math import isqrt
+    drop=2*acceleration
+    ceiling=maximum**2
+    horizon=(ceiling+drop-1)//drop
+    entry=0
+    periods=[];plan=[];recompute=[]
+    for i,n in enumerate(segment_slots):
+        exit_rate=join_rate if i+1<len(segment_slots) else 0
+        before=entry**2
+        for k in range(n):
+            left=n-k-1
+            cap=exit_rate**2+drop*left if left<horizon else ceiling
+            target=min(ceiling,cap)
+            end=before+max(-drop,min(drop,target-before))
+            assert 0<=end<=min(ceiling,cap)
+            r0,r1=isqrt(before),isqrt(end)
+            denom=r0+r1 or isqrt(min(ceiling,acceleration))
+            assert denom
+            periods.append((32000000+denom-1)//denom)
+            plan.append(int(left>0))
+            recompute.append(int(left>0 and not (before==end==ceiling and left>horizon)))
+            before=end
+        entry=min(exit_rate,isqrt(before))
+    return periods,plan,recompute
+
+
+def weighted_slot_window(periods, weights, window):
+    """All internal anchors lie in the window; first/last may lie outside.
+
+    Timer1 vectors do not overlap. Any intersecting slot vectors form a
+    contiguous range. Drop both boundary anchors, whose phases need not
+    be inside the window. Interior anchors are separated by at least the
+    independently computed destination armed periods. Positive weights
+    permit taking the largest eligible right endpoint for each left.
+    """
+    from bisect import bisect_right
+    assert len(periods)==len(weights) and periods and window>0
+    times=[0];prefix=[0]
+    for i,p in enumerate(periods):
+        if i:times.append(times[-1]+p)
+        prefix.append(prefix[-1]+weights[i])
+    n=len(periods);best=0
+    for left in range(n):
+        right=n-1 if left+1>=n else min(n-1,bisect_right(times,times[left+1]+window-1))
+        best=max(best,prefix[right+1]-prefix[left])
+    return best
+
+
+def fixed_profile_self_test():
+    import random
+    rng=random.Random(3201735)
+    checked=0
+    for _ in range(5000):
+        # Arbitrary nonoverlapping vectors around anchors. The oracle
+        # only receives lower anchor distances, never actual timing.
+        n=rng.randrange(1,33);periods=[rng.randrange(1,200) for _ in range(n)]
+        weights=[rng.randrange(2) for _ in range(n)]
+        vectors=[];anchor=0;end=0
+        for p in periods:
+            start=max(end,anchor+p)+rng.randrange(20)
+            anchor=start+rng.randrange(40)
+            end=anchor+1+rng.randrange(40)
+            vectors.append((start,end))
+        for w in (1,64,640,4096):
+            starts={s for s,e in vectors}|{e for s,e in vectors}|{s-w+1 for s,e in vectors}
+            assert max(sum(v for (s,e),v in zip(vectors,weights) if s<t+w and e>t) for t in starts)<=weighted_slot_window(periods,weights,w)
+            checked+=1
+    return checked
+
+
+def exclusive_plan_idle_charge(window, period, plan_cost, idle_cost):
+    """Cover active-plan and terminal-idle work without simultaneous rates.
+
+    A ready, immutable chain retires once. There is no initial idle wait
+    under the admitted-ready contract and no subsequent activation.
+    Partition the half-open window at the end of the last retirement
+    vector. Plan-only intersections live entirely on the active side;
+    idle-tail intersections on the other. Long/CMP subevents are NOT
+    assigned exclusively to either side and are charged separately.
+    For lengths A and I, A+I<=W, counts are <=ceil(A/P)+2 and
+    ceil(I/3001)+1, with zero for empty sides. Round up each density,
+    allow the respective carry margins, and cover every partition with
+    W times the larger density. No replay-derived phase duration.
+    """
+    assert type(window) is int and window>0
+    assert type(period) is int and period>0
+    assert type(plan_cost) is int and type(idle_cost) is int
+    assert min(plan_cost,idle_cost)>=0
+    return max((window*plan_cost+period-1)//period,
+               (window*idle_cost+3000)//3001)+3*plan_cost+2*idle_cost
+
+
+def exclusive_plan_idle_self_test():
+    import random
+    rng=random.Random(3201734)
+    for _ in range(25000):
+        w=rng.randint(1,200000);p=rng.randint(512,640000000)
+        a=rng.randint(0,12000);b=rng.randint(0,8000);cut=rng.randint(0,w)
+        x=0 if not cut else (cut+p-1)//p+2
+        y=0 if cut==w else (w-cut+3000)//3001+1
+        assert a*x+b*y<=exclusive_plan_idle_charge(w,p,a,b)
+    return 25000
+
+
+def transition_window_upper(segment_slots, period, window):
+    """Bound intersecting activation/retirement vectors for a ready chain.
+
+    Boundary 0 contains activation of the first segment; each interior
+    boundary contains retirement of its predecessor and activation of
+    its successor (possibly combined in one vector); the last contains
+    final retirement. Each boundary therefore has weight 1 or 2.
+
+    Between the END of boundary i and START of boundary i+1, the first
+    through penultimate nominal anchors of segment i must occur.
+    Their span is at least max(0, n-2)*period. The final nominal slot
+    may be in the retirement vector itself, so its anchor is deliberately
+    not credited. A singleton has no credited separation. The bounds
+    require ordinary ready immutable entries traversed once, no
+    suspend/abort/refill, and Timer1 self-exclusion. Boundary spans can
+    include a deferred physical E suffix; charging the entire span only
+    overcounts intersecting vectors. Do not use the duration of a
+    replayed transition as an arrival bound.
+    """
+    assert segment_slots and all(type(n) is int and n>0 for n in segment_slots)
+    assert type(period) is int and period>0 and type(window) is int and window>0
+    weights=[1]+[2]*(len(segment_slots)-1)+[1]
+    gap=[max(0,n-2)*period for n in segment_slots]
+    best=0
+    for first in range(len(weights)):
+        span=0
+        count=weights[first]
+        best=max(best,count)
+        for last in range(first+1,len(weights)):
+            span+=gap[last-1]
+            if span>=window:break
+            count+=weights[last]
+            best=max(best,count)
+    return best
+
+
+def transition_window_self_test():
+    """Random concrete schedules, half-open arbitrary phase, no trace input."""
+    import random
+    rng=random.Random(3201716)
+    tested=0
+    for _ in range(2500):
+        ns=[rng.randint(1,32) for _ in range(rng.randint(1,24))]
+        period=rng.randint(1,1000)
+        t=rng.randint(0,100)
+        vectors=[]
+        for i in range(len(ns)+1):
+            # Two independent vectors or a combined transition.
+            k=rng.randint(1,2) if 0<i<len(ns) else 1
+            for _ in range(k):
+                end=t+rng.randint(1,1000)
+                vectors.append((t,end))
+                t=end+rng.randint(0,1000)
+            if i<len(ns):t+=max(0,ns[i]-2)*period+rng.randint(0,1000)
+        for w in (1,period,period*2,period*10,period*100,t+1):
+            bound=transition_window_upper(ns,period,w)
+            # Intersecting half-open intervals change at either a vector
+            # end or when the right edge passes a vector's first cycle.
+            starts={0}
+            for start,end in vectors:
+                starts.update((start,end-1,start-w+1,end))
+            actual=max(sum(start<s+w and end>s for start,end in vectors) for s in starts)
+            assert actual<=bound<=2*len(ns),(ns,period,w,actual,bound)
+            tested+=1
+    assert transition_window_upper([192]*3,3200,160000)==2
+    assert transition_window_upper([1]*24,3200,1)==48
+    assert transition_window_upper([0x7fffffff]*24,512,160000)==2
+    return tested+3
+
+
+def zero_correction_other_upper(window, advance, positive_base, negative_base, max_lead):
+    """Intersecting non-plan/transition vectors for an uninterrupted ready X/E chain.
+
+    Requires no CMP debt/publications, Z slots, suspend, direct, rearm,
+    terminal stop, stale pending Timer1 compare or early TOP wrap.
+    Long continuation compares follow a programmed TOP >=32768.
+    Queue retries (including a final slot awaiting nominal E) program
+    TOP >=512. Empty-tail idle compares program TOP >=3000.
+    For each class one intersecting carry-in is allowed; later compares
+    are separated by the inclusive TOP+1. No latency credit.
+
+    From reset q=pending-lead, physical E service moves q one step toward
+    -lead. Thus -max_lead-negative_base <= q <= positive_base at every
+    transaction boundary, even under arbitrary service/cancellation.
+    Reserve two base steps in either direction, without assuming
+    service progress. The sign-specific totals bound the ENTIRE chain.
+    """
+    assert type(window) is int and window>0
+    assert type(advance) is bool
+    assert min(positive_base,negative_base,max_lead)>=0
+    assert max_lead<=16383
+    no_retry=advance and positive_base<=16382 and negative_base+max_lead<=32765
+    def intersect(gap):return (window+gap-1)//gap+1
+    counts=dict(longChunk=intersect(32769),idleTail=intersect(3001),
+                eWait=0 if no_retry else intersect(513))
+    return dict(counts=counts,total=sum(counts.values()),
+                advanceReservationNeverRejects=no_retry,
+                signedQEnvelope=[-max_lead-negative_base,positive_base],
+                releaseProof=False)
+
+
+def stable_cmp_other_upper(window, advance, positive_base, negative_base, max_lead, target):
+    """Same ready X/E contract, but one immutable admitted correction target.
+
+    The pending sign and magnitude do not change between scheduling a
+    short continuation and its service. No intervening vector, Z path,
+    limit/ready change or sticky compare. The clock credits TOP+1, so a
+    short continuation selected by correctionRetryAt must emit a pulse.
+    The idle reset can only increase the threshold after 102034 cycles,
+    already beyond the largest threshold of 51017. Long chunks need
+    not emit a pulse. A final settled target emits no new short request.
+    A physical rise inside each short vector has separation >=6002.
+    Allow both intersecting edge vectors, even when their rise lies
+    outside the half-open window. Also cap by the entire fixed target.
+    No general foreground/CMP-mutation or release proof.
+    """
+    assert type(target) is int and target!=0
+    other=zero_correction_other_upper(window,advance,positive_base,negative_base,max_lead)
+    # This first extension requires Advance with provably no E retry.
+    assert other["advanceReservationNeverRejects"]
+    other["counts"]["cmpShort"]=min(abs(target),(window+6001)//6002+2)
+    other["total"]=sum(other["counts"].values())
+    return dict(other,stableCorrectionTarget=target)
+
+
+def stable_cmp_other_self_test():
+    """Exhaust threshold transition at/around the idle reset and short deadlines."""
+    checked=0
+    for level in range(16):
+        threshold=(level+2)*3001
+        for age in (-30000,-1,0,1,threshold-1,threshold,threshold+1,
+                    51017,102033,102034,102035):
+            for phase in (0,1,128,1000,3000,16000,32767,61000):
+                elapsed=max(0,age+phase)
+                chosen=51017 if elapsed>=102034 else threshold
+                request=chosen-age if chosen-age>phase else phase+1
+                for nominal in (3000,16000,32768,65279,65280,640000000):
+                    top=min(nominal if nominal<65280 else 32768,request)
+                    actual=max(top,phase+128)
+                    if actual<32768 and nominal>actual:
+                        # Under the short-continuation premises, no
+                        # compare was lost and this is a CMP request.
+                        assert request<min(nominal if nominal<65280 else 32768,32768)
+                        next_age=age+actual+1
+                        assert next_age>=(51017 if next_age>=102034 else threshold)
+                        checked+=1
+    assert checked>0
+    for target in (-32,32):
+        row=stable_cmp_other_upper(160000,True,1000,0,99,target)
+        assert row["counts"]["cmpShort"]==29 and row["counts"]["eWait"]==0
+    return checked+2
+
+
+def zero_correction_other_self_test():
+    """Concrete release/entry/exit chronology plus signed debt induction."""
+    import random
+    rng=random.Random(3201719)
+    windows=transactions=0
+    for _ in range(1200):
+        events=[]
+        release=0
+        previous="normal"
+        # Stress every reason with arbitrary intervening normal vectors,
+        # including a single window carry-in and delays before entry.
+        gaps={"normal":1,"longChunk":1,"idleTail":3001,"eWait":513}
+        end=0
+        for i in range(rng.randint(2,70)):
+            reason=rng.choice(tuple(gaps))
+            if i:
+                release+=max(gaps[previous],32769 if reason=="longChunk" else 1,end-release)+rng.randrange(80)
+            start=release+rng.randrange(200)
+            end=start+rng.randint(1,1000)
+            events.append((reason,start,end))
+            previous=reason
+        for w in (1,513,640,3001,4096,32769,160000):
+            bounds=zero_correction_other_upper(w,False,0,0,0)["counts"]
+            for reason,upper in bounds.items():
+                intervals=[(s,e) for r,s,e in events if r==reason]
+                starts={0}|{s for s,e in intervals}|{s-w+1 for s,e in intervals}|{e for s,e in intervals}
+                observed=max(sum(s<t+w and e>t for s,e in intervals) for t in starts)
+                assert observed<=upper,(reason,w,observed,upper)
+            windows+=1
+        limit=rng.randint(0,16383)
+        lead=q=positive=negative=0
+        for _ in range(rng.randint(1,100)):
+            event=rng.randrange(4)
+            if event==0:
+                lead=rng.randint(0,limit)
+            elif event==1:
+                count=rng.randint(1,2)
+                q+=count;positive+=count
+            elif event==2:
+                count=rng.randint(1,2)
+                q-=count;negative+=count
+            else:
+                pending=q+lead
+                q-=int(pending>0)-int(pending<0)
+            bounds=zero_correction_other_upper(640,True,positive,negative,limit)
+            assert bounds["signedQEnvelope"][0]<=q<=bounds["signedQEnvelope"][1]
+            assert bounds["advanceReservationNeverRejects"]
+            assert -32765<=q<=16382
+            transactions+=1
+    assert zero_correction_other_upper(640,True,16382,16382,16383)["advanceReservationNeverRejects"]
+    assert not zero_correction_other_upper(640,True,16383,0,0)["advanceReservationNeverRejects"]
+    assert not zero_correction_other_upper(640,True,0,16383,16383)["advanceReservationNeverRejects"]
+    return dict(windowCases=windows,signedDebtTransactions=transactions)
+
+
 class PreparedQueueEnvelope:
     """Independent conditional arrival/work-class bounds for a fixed queue.
 
@@ -352,9 +673,9 @@ class PreparedQueueEnvelope:
     outside can be charged at either edge (Timer1 is self-excluded).
     A plan-only vector must complete a slot; each segment contributes
     at most one initialization and one retirement vector. Other vectors
-    (CMP-only, retry, idle) are deliberately left without a count bound.
+    are bounded only under the additional zero-correction X/E contract.
     """
-    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None):
+    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None, zero_correction_x_chain=False, stable_cmp_target=0, fixed_join_rate=None):
         from math import isqrt
         assert type(maximum) is int and 1<=maximum<=31250
         assert type(acceleration) is int and 0<acceleration<1024000000
@@ -366,12 +687,26 @@ class PreparedQueueEnvelope:
         self.primary=NominalChainEnvelope([(n,n,1,self.period) for n,_,_,_ in segments])
         self.base=NominalChainEnvelope([(n,e,sign,self.period) for n,e,sign,_ in segments])
         self.segment_count=len(segments)
-        self.slots=sum(n for n,_,_,_ in segments)
+        self.segment_slots=tuple(n for n,_,_,_ in segments)
+        self.slots=sum(self.segment_slots)
         self.maximum=maximum
         self.acceleration=acceleration
         self.advance=advance
+        assert type(zero_correction_x_chain) is bool
+        self.zero_correction_x_chain=zero_correction_x_chain
+        assert type(stable_cmp_target) is int and not (zero_correction_x_chain and stable_cmp_target)
+        self.stable_cmp_target=stable_cmp_target
+        self.positive_base=2*sum(e for _,e,sign,_ in segments if sign>0)
+        self.negative_base=2*sum(e for _,e,sign,_ in segments if sign<0)
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
         self.scale_publications=scale_publications
+        self.fixed_profile=None
+        if fixed_join_rate is not None:
+            assert type(fixed_join_rate) is int and 0<fixed_join_rate<=maximum and scale_publications==0
+            # Diagnostic materialization limit only; the general compressed
+            # bound remains available for arbitrarily large segments.
+            if self.slots<=4096:
+                self.fixed_profile=fixed_profile_slots(self.segment_slots,maximum,acceleration,fixed_join_rate)
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
         self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
@@ -385,7 +720,7 @@ class PreparedQueueEnvelope:
         base=self.base.base_upper(window,ratio_units)
         anchors=self.primary.count_upper(window)
         slot_vectors=min(self.slots,anchors+2)
-        transitions=2*self.segment_count
+        transitions=transition_window_upper(self.segment_slots,self.period,window)
         # Nonfinal same-segment publications use the same gain; initial
         # and terminal/join publications may change gain/rate and are
         # separately charged. Normal final retirement releases lead;
@@ -423,11 +758,25 @@ class PreparedQueueEnvelope:
             # from energy zero reaches at least one; two zero roots
             # can only occur at a segment's final arm.
             rest=min(self.slots,self.segment_count if positive else self.slots)
+        plan_only=slot_vectors
+        fixed_counts=None
+        if self.fixed_profile is not None:
+            periods,plan,ramp=self.fixed_profile
+            fixed_counts=dict(planOnly=weighted_slot_window(periods,plan,window),
+                              recompute=weighted_slot_window(periods,ramp,window))
+            plan_only=min(plan_only,fixed_counts['planOnly'])
+            recompute=min(recompute,fixed_counts['recompute'])
+        other=(zero_correction_other_upper(window,self.advance,self.positive_base,
+                 self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
+        stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
+                self.negative_base,self.maximum_lead,self.stable_cmp_target) if self.stable_cmp_target else None)
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
-                    queuePlanOnlyIntersectingUpper=slot_vectors,
+                    queuePlanOnlyIntersectingUpper=plan_only,
+                    fixedProfileWindowCounts=fixed_counts,
                     queueTransitionIntersectingUpper=transitions,
+                    wholeChainTransitionUpper=2*self.segment_count,
                     maximumLeadUpperSteps=self.maximum_lead,
                     sameSegmentRootChangeUpper=self.root_change,
                     sameSegmentLeadChangeUpperSteps=self.lead_change,
@@ -442,7 +791,9 @@ class PreparedQueueEnvelope:
                     absoluteNetLeadUpperSteps=self.maximum_lead,
                     absoluteAdditionsUpper=base["absoluteBaseAdditionsUpper"]+variation,
                     atomicAdditionsUpper=base["absoluteBaseAdditionsUpper"]+lead_updates,
-                    remainingTimer1WorkClassCountUpper=None,
+                    zeroCorrectionXChainOther=other,
+                    stableCmpXChainOther=stable,
+                    remainingTimer1WorkClassCountUpper=(other or stable or {}).get("total"),
                     conditional=True,releaseProof=False)
 
 

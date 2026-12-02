@@ -17,7 +17,10 @@ spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
-                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test, queue_work_class)
+                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
+                             transition_window_self_test, zero_correction_other_self_test,
+                             stable_cmp_other_self_test, exclusive_plan_idle_charge,
+                             exclusive_plan_idle_self_test, fixed_profile_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -221,6 +224,15 @@ def review_prepared_queue_source(root):
         ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
          "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
         ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
+        ("ExtrusionOutput.h",None,None,"e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919"),
+        ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
+        ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
+        ("ZMotion.h",None,None,"731faccef1a2ac63f4121554c6363fb7758f18652531daf7e1950ba01fa18509"),
+        ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
+        ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
+         "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
+        ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
+         "\n/**\n  Processes the moves from the queue","c74eeb44ad15168e4e2177075f1d91fccfadf5f091a15c36a56c920affed7982"),
     )
     digests={}
     for filename,start,end,expected in spans:
@@ -296,15 +308,49 @@ def refined_queue_cost(timer1,envelope):
     return dict(result,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
 
 
-def independent_queue_class_charge(timer1, envelope):
+def independent_queue_class_charge(timer1, envelope, window):
     costs=queue_class_costs(timer1)
     counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
             "transition":envelope["queueTransitionIntersectingUpper"]}
-    assert envelope["remainingTimer1WorkClassCountUpper"] is None
+    other=envelope['zeroCorrectionXChainOther'] or envelope['stableCmpXChainOther']
+    assert other is not None and envelope['remainingTimer1WorkClassCountUpper']==other['total']
+    # Ready zero-correction X/E chains have no direct owner. Neither
+    # a retry nor service-only/idle vector activates a segment or changes
+    # Advance lead. After ordinary final retirement lead is zero; idle
+    # onIdleTick cannot release it again. The fixture checks the tags.
+    # Service-only and idle dispatch also exclude the queue executor.
+    # Keep every data-dependent path within these necessary predicates.
+    rows=timer1['conditionalOwnCpuBudget']['pathBudget']['byAssumedMaxGroup']['1']['classes']
+    forbidden={'directExecutor','directEnergyPlan','motorWake','directionUpdate','advanceLead'}
+    rows=[row for row in rows if queue_work_class(row['visitedLinkedWork'])=='other'
+          and not set(row['visitedLinkedWork'])&forbidden]
+    other_cost={}
+    metrics=('bodyUpperCycles','admissionBlockedBodyUpperCycles')
+    for reason in other['counts']:
+        candidates=[row for row in rows if reason=='eWait' or 'queueExecutor' not in row['visitedLinkedWork']]
+        assert candidates
+        other_cost[reason]={metric:max(row[metric]+demand.ENTRY for row in candidates)
+                            for metric in metrics}
+    refined=refined_queue_cost(timer1,envelope)
+    complete={metric:refined[metric]['planAndTransitionUpperCycles']+
+        sum(other_cost[k][metric]*count for k,count in other['counts'].items()) for metric in metrics}
+    phase_complete={}
+    for metric in metrics:
+        plan=refined[metric]['regularClassCosts']['planOnly']
+        idle=other_cost['idleTail'][metric]
+        old=plan*counts['planOnly']+idle*other['counts']['idleTail']
+        shared=exclusive_plan_idle_charge(window,envelope['minimumArmedSlotPeriodCycles'],plan,idle)
+        phase_complete[metric]=complete[metric]-old+min(old,shared)
     return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
+                phaseExclusiveTimer1ClassCharge=phase_complete,
                 planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
                 planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
-                refinedConditionalCharge=refined_queue_cost(timer1,envelope),
+                refinedConditionalCharge=refined,
+                conditionalStableCmpXChain=(dict(otherCounts=other['counts'],otherLinkedCosts=other_cost,
+                    completeTimer1ClassCharge=complete,releaseProof=False) if envelope['stableCmpXChainOther'] else None),
+                conditionalZeroCorrectionXChain=(dict(otherCounts=other['counts'],
+                    otherLinkedCosts=other_cost,completeTimer1ClassCharge=complete,
+                    releaseProof=False) if envelope['zeroCorrectionXChainOther'] else None),
                 otherTimer1CountUpper=None,totalTimer1OwnUpper=None,
                 totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
 
@@ -328,7 +374,7 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
              observedClassCountMaxima=w["observedClassCountMaxima"],
              conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
              independentPreparedChainEnvelope=w["independentPreparedChainEnvelope"],
-             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"]),
+             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"],n),
              observedQueueWorkClassMaxima=w["observedQueueWorkClassMaxima"],
              observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
                  n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
@@ -339,6 +385,9 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
              residualAfterFullPathChargeAndOther=n-conditional-other_cost,
              representativeRxBytesAt20k=n*20000//16000000,
              foregroundDemandUpper=None,productionAdmission=None)
+    phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
+    assert m['cfgMotionUpperCycles']<=phase['bodyUpperCycles']
+    assert m['cfgMotionAdmissionBlockedUpperCycles']<=phase['admissionBlockedBodyUpperCycles']
     if n==16384:
         # Counts from the longer 16384-cycle window would
         # cover a 16383-cycle response window IF independently
@@ -389,6 +438,11 @@ def main():
                 eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
                 independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
                 rareWorkArithmeticCases=prepared_queue_rare_work_self_test(),
+                transitionWindowArithmeticCases=transition_window_self_test(),
+                zeroCorrectionOtherArithmeticCases=zero_correction_other_self_test(),
+                stableCmpOtherArithmeticCases=stable_cmp_other_self_test(),
+                phaseExclusiveArithmeticCases=exclusive_plan_idle_self_test(),
+                fixedProfileWindowArithmeticCases=fixed_profile_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
@@ -442,6 +496,11 @@ def main():
                 serialMaximumCompareResponseCycles=serial["maximumObservedCompareResponseCycles"],
                 serialWindowMaxima=[w["observedMaxima"] for w in serial["observedWindows"]],
                 scope="Actual nested T0A/T1 on prepared queue; excludes all other IRQs and foreground"))
+        stable_cmp_rows=[dict({k:v for k,v in case.items() if k!='observedWindows'},
+            windows=[window_row(q,fg,motion_upper,e_own,latency,case['intervalTicks'],w)
+                     for w in case['observedWindows']],
+            scope='Stable admitted CMP target with actual nested E; no foreground or other IRQs')
+            for case in chain['boards'][board]['stableCmpChainCases']]
         # These rows use only exact-image cost/gate evidence and explicit
         # calibration examples, never observed arrival or wait counts.
         interval=40 if board=="RF2000v2" else 36
@@ -451,7 +510,7 @@ def main():
             conditionalFixedSignEligibleEpochWindows=epochs,
             preparedQueueSourceReview=source_review,
             timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
-            cases=rows,nestedCases=nested_rows)
+            cases=rows,nestedCases=nested_rows,stableCmpCases=stable_cmp_rows)
     a.out.write_text(json.dumps(result,indent=2)+"\n")
 
 if __name__=="__main__":main()
