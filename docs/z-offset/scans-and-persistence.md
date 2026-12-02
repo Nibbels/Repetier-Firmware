@@ -7,7 +7,7 @@
 | Caller | Use of the measured point |
 | --- | --- |
 | Heat-bed scan, HBS panel actions (standard/PLA/ABS; `M3010` retired) | Fill a mesh cell. The hot-nozzle calibration uses the same probe to measure the change in nozzle length. |
-| Z-offset scan, `M3900` | Adjust an existing mesh using the measured Z and the interpolated Z at the chosen XY. Automatic leveling repeats the same probe at seven points. |
+| Z-offset scan, `M3900` | Adjust an existing mesh using the measured Z and the interpolated Z at the chosen XY. Automatic leveling measures four interior rectangle corners and its centre, then applies one affine correction. |
 
 The current contact deltas are 10 digits by default for the mesh and 33 for Z-offset, relative to the measured idle value. The probe uses the same configured fine increment for both. A lost DMS read or a sample at or beyond ±10,000 corrected digits aborts the scan, permits retreat and prevents automatic homing in the abort path. The 10,000-digit backstop uses the conservative end of the maintainer's 10,000–11,000 digit estimate for protecting the strain strips. Bed contact uses the much smaller deltas above. Establish the bed's permissible contact force for each mounted surface.
 
@@ -65,12 +65,16 @@ The firmware:
 1. Disables bed Z compensation for calibration and loads the active mesh from external EEPROM if the current mesh is not valid **or the learning rate is 1.0** (default).
 2. Uses the selected mesh point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
 3. Acquires a stable DMS idle reference and uses the shared point probe. Force must return to the idle band during release.
-4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. Distance-weighted learning and repeated auto-level scans are optional distinct modes.
+4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. Distance-weighted host learning remains a separate legacy single-point mode. The automatic tilt mode uses one affine correction instead.
 5. Recalculates mesh extrema, marks the working mesh as unsaved, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the mesh to external EEPROM**.
 
 The measurement requires a bounded spread within each sample window. Slow baseline drift remains possible even when each window is stable.
 
 [Z-offset scan implementation](../../Repetier/ZOffsetScan.cpp) · [Offset scan replay](../../tests/z-offset-scan.py)
+
+## Automatic mechanical tilt correction (candidate)
+
+The panel Auto Mesh Level action and M3900 R use the same five-point operation. It retains the current available mesh (or loads the saved mesh if unavailable). Four interior corners are selected from real mesh coordinates within current scan margins, excluding potentially synthetic outer headers. A collapsed rectangle is rejected. Each corner and the centre are probed once with the unchanged guarded probe; no intermediate mesh edits. The corner residuals relative to the original mesh determine mean offset and two orthogonal slopes in physical millimetres. Corner diagonal contrast and the independently measured centre reject inconsistent residuals (candidate threshold 0.05 mm, not yet hardware-qualified). Every target cell, including padded edges, must fit the signed 16-bit and existing maximum-height domain before any cell is changed. After final retreat, a single transaction adds the affine correction, preserving nonplanar reference shape up to integer rounding, updates extrema and marks the mesh dirty. No automatic EEPROM save. Failed fits leave the reference unchanged. Normal ZOS settings do not change during tilt measurement. Existing homing/pressure/retreat protection remains; no repeated contacts per location and no faster approach. A bad measurement compatible with an affine plane cannot be distinguished from tilt by geometry alone; clean/stable thermal conditions remain necessary.
 
 ## Two separate nonvolatile stores: DO NOT CONFUSE THEM
 

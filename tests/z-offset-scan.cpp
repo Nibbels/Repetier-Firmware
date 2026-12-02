@@ -57,6 +57,7 @@ struct {
 unsigned homedZ = 0, homedXY = 0, reported = 0, positiveRetryRetreats = 0, loaded = 0, shutdowns = 0, serviced = 0;
 unsigned corrected = 0, pressureSamples = 0, tickCount = 0, negativeMoves = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false;
+bool tiltSurface = false, tiltOutlier = false;
 uint32_t lastUnstableAt = 0;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false, returningToZero = false;
@@ -151,7 +152,6 @@ using std::min;
 using std::max;
 }
 namespace Com {
-const char* tAutoMeshLeveling = "Auto";
 template<class... Args> void printF(Args...) {}
 template<class... Args> void printFLN(Args...) {}
 }
@@ -192,7 +192,13 @@ int16_t probeDigits() {
         return -10000;
     if (injectNoise && pressureSamples < 10)
         return Printer::strainGauge.conversionsStarted() % 2 ? 700 : 500;
-    return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
+    long contact = -124;
+    if (tiltSurface && !probePoints.empty()) {
+        const auto xy = probePoints.back();
+        contact += long((xy.first - 50) / 5 + (xy.second - 60) / 5);
+        if (tiltOutlier && probePoints.size() == 2) contact += 60;
+    }
+    return Printer::zMotion.scanSteps() <= contact ? 600 : 500;
 }
 namespace ZScrewAdjustment {
 void calculate() {
@@ -267,6 +273,47 @@ void Calibration::discardZOffsetScan() { zOffsetScan.discard(); }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
+    if (!std::strcmp(argv[1], "plane-math")) {
+        assert(BedMesh::reloadActive());
+        // Non-planar reference geometry, affine change in actual mm.
+        // Include irregular edge intervals; index-space slopes are wrong.
+        const auto old = [](unsigned x,unsigned y) { return short(-1000 + 2*x*x - y*y); };
+        const auto shift = [](long x,long y) { return 12 + 2*x - 3*y; };
+        for(unsigned x=1;x<=9;++x)
+            for(unsigned y=1;y<=9;++y)
+                workingMesh.recordScanPoint(x,y,workingMesh.entry(0,y),old(x,y));
+        BedMesh::TiltMeasurements m{20,80,30,90,{
+            shift(20,30),shift(80,30),shift(80,90),shift(20,90),shift(50,60)}};
+        bool above=false;
+        const auto unchanged = [&] {
+            for(unsigned x=1;x<=9;++x)
+                for(unsigned y=1;y<=9;++y) assert(workingMesh.entry(x,y)==old(x,y));
+            assert(!workingMesh.hasUnsavedChanges() && !corrected);
+        };
+        m.residual[1]+=60;
+        assert(BedMesh::applyTilt(m,5,96,above)==ScanAbort::UnevenBed);
+        unchanged();
+        m.residual[1]-=60;
+        m.residual[4]+=60;
+        assert(BedMesh::applyTilt(m,5,96,above)==ScanAbort::UnevenBed);
+        unchanged();
+        m.residual[4]-=60;
+        assert(BedMesh::applyTilt(m,5,-1500,above)==ScanAbort::MeshHeight);
+        unchanged();
+        auto overflow=m;
+        for(auto& d:overflow.residual) d-=32768;
+        assert(BedMesh::applyTilt(overflow,5,96,above)==ScanAbort::MeshOverflow);
+        unchanged();
+        auto collapsed=m;collapsed.x1=collapsed.x0;
+        assert(BedMesh::applyTilt(collapsed,5,96,above)==ScanAbort::MeshDimensions);
+        unchanged();
+        assert(BedMesh::applyTilt(m,5,96,above)==ScanAbort::None);
+        assert(!above && corrected==1 && workingMesh.hasUnsavedChanges());
+        for(unsigned x=1;x<=9;++x)
+            for(unsigned y=1;y<=9;++y)
+                assert(workingMesh.entry(x,y)==old(x,y)+shift(workingMesh.entry(x,0),workingMesh.entry(0,y)));
+        return 0;
+    }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
         zOffsetScan.startOrCancel(false);
@@ -300,7 +347,11 @@ int main(int argc, char** argv) {
         assert(Calibration::scanSession.aborting());
         return 0;
     }
-    const bool level = !std::strcmp(argv[1], "level");
+    tiltOutlier = !std::strcmp(argv[1], "level-outlier");
+    tiltSurface = tiltOutlier || !std::strcmp(argv[1], "level-tilt");
+    const bool levelCancel = !std::strcmp(argv[1], "level-cancel");
+    const bool levelTiny = !std::strcmp(argv[1], "level-tiny");
+    const bool level = !std::strcmp(argv[1], "level") || tiltSurface || levelCancel || levelTiny;
     const bool retry = !std::strcmp(argv[1], "retry");
     if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
     if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=1; truncateXY=true; }
@@ -310,7 +361,7 @@ int main(int argc, char** argv) {
     const bool tinyMesh = !std::strcmp(argv[1], "tiny-mesh");
     const bool noInterior = !std::strcmp(argv[1], "no-interior");
     const bool weighted = !std::strcmp(argv[1], "weighted");
-    tinyFixture = tinyMesh || noInterior;
+    tinyFixture = tinyMesh || noInterior || levelTiny;
     if (tinyFixture)
         fixtureLast = noInterior ? 2 : 3;
     if (cancel) {
@@ -346,8 +397,17 @@ int main(int argc, char** argv) {
         handleScanWorkTasks(true);
         assert(serviced == tickCount);
         HAL::now += 10;
+        if(levelCancel && probePoints.size()==2 && !Calibration::scanSession.aborting())
+            zOffsetScan.startOrCancel(true);
     }
-    if (failXYAt) {
+    if (levelCancel || tiltOutlier || levelTiny) {
+        assert(abortedWith == (levelCancel ? ScanAbort::Canceled :
+                               tiltOutlier ? ScanAbort::UnevenBed : ScanAbort::MeshDimensions));
+        assert(!corrected && !reported && !workingMesh.hasUnsavedChanges());
+        for(unsigned x=1;x<=fixtureLast;++x)
+            for(unsigned y=1;y<=fixtureLast;++y)
+                assert(workingMesh.entry(x,y)==-100);
+    } else if (failXYAt) {
         assert(abortedWith==ScanAbort::PositioningFailed && homedZ==1 && shutdowns==1);
         assert(xyMoveCount==1 && !negativeMoves && !corrected && !reported);
     } else if (injectDisconnection || injectOverload) {
@@ -367,14 +427,24 @@ int main(int argc, char** argv) {
         assert(tickCount == 4 && loaded == 1 && homedZ == 2 && !reported && !corrected);
     } else {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && workingMesh.hasUnsavedChanges());
-        assert(homedZ == (level ? 7u : 1u) && corrected == homedZ && homedXY == homedZ);
+        assert(homedZ == (level ? 5u : 1u) && corrected == 1 && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
         const int checkX = tinyMesh ? 2 : weighted ? 3 : 4;
         const int checkY = tinyMesh ? 2 : 4;
-        assert(workingMesh.entry(checkX, checkY) == -123);
+        if (tiltSurface) {
+            for(unsigned x=1;x<=9;++x)
+                for(unsigned y=1;y<=9;++y) {
+                    const long expected=-123+(workingMesh.entry(x,0)-50)/5+(workingMesh.entry(0,y)-60)/5;
+                    assert(std::abs(long(workingMesh.entry(x,y))-expected)<=2);
+                }
+        } else assert(workingMesh.entry(checkX, checkY) == -123);
+        if(level) {
+            const auto saved=zOffsetScan.settings();
+            assert(saved.point.x==3 && saved.point.y==4 && saved.learningRate==1.0f && saved.learningGradient==0.0f);
+        }
         assert(positiveRetryRetreats == static_cast<unsigned>(retry));
         const std::vector<std::pair<float, float>> expected = level
-            ? std::vector<std::pair<float, float>>{{40, 50}, {20, 30}, {80, 90}, {40, 40}, {20, 90}, {80, 30}, {40, 60}}
+            ? std::vector<std::pair<float, float>>{{20, 30}, {80, 30}, {80, 90}, {20, 90}, {50, 60}}
             : tinyMesh ? std::vector<std::pair<float, float>>{{40, 50}}
                          : std::vector<std::pair<float, float>>{{30, 50}};
         assert(probePoints.size() == expected.size() && probeTimes.size() == expected.size());
