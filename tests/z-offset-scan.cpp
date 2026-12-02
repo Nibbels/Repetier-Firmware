@@ -162,8 +162,10 @@ template<class... Args> void printErrorFLN(Args...) {}
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
 void showMyPage(void*, void*, void*, void*) {}
+static bool eMotorPowered = true, oldOutputsDrained = false;
 bool moveZ(long steps) {
     if (steps < 0 && !returningToZero) {
+        assert(!eMotorPowered);
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
         assert(!moved || static_cast<int32_t>(acceptedAt - lastMoveAt) > 0);
         ++negativeMoves;
@@ -266,6 +268,18 @@ bool isAnyScanRunning();
 #include "DiagnosticHistory.h"
 namespace DiagnosticHistory {
 void recordScan(ScanAbort,ScanKind){}
+}
+namespace Commands {
+enum class MotionWait { AllOutputs };
+enum class PauseWait { Cancel };
+bool waitForMotion(MotionWait motion, PauseWait pause) {
+    assert(motion == MotionWait::AllOutputs && pause == PauseWait::Cancel);
+    oldOutputsDrained = true;
+    return true;
+}
+}
+namespace Extruder {
+void disableAllExtruders() { assert(oldOutputsDrained); eMotorPowered = false; }
 }
 #include "z-offset-scan-firmware.inc"
 

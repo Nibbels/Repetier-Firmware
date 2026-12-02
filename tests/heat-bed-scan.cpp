@@ -172,11 +172,17 @@ bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool 
 }
 }
 
+static bool eMotorPowered = true, oldOutputsDrained = false;
 namespace Commands {
 enum class MotionWait { QueueAndZ, AllOutputs };
 enum class PauseWait { Resume, Cancel };
 bool waitForMotion(MotionWait motion, PauseWait pause) {
-    assert(motion == MotionWait::QueueAndZ && pause == PauseWait::Resume);
+    if (motion == MotionWait::AllOutputs) {
+        assert(pause == PauseWait::Cancel);
+        oldOutputsDrained = true;
+    } else {
+        assert(motion == MotionWait::QueueAndZ && pause == PauseWait::Resume);
+    }
     return true;
 }
 }
@@ -190,9 +196,10 @@ InterruptProtectedBlock::InterruptProtectedBlock() {
 }
 
 namespace Extruder {
+void disableAllExtruders() { assert(oldOutputsDrained); eMotorPowered = false; }
 bool calibrated = true;
 bool allHeatersCalibrated() { return calibrated; }
-bool selectExtruderById(unsigned int tool) { return tool == 0; }
+bool selectExtruderById(unsigned int tool) { assert(!eMotorPowered); return tool == 0; }
 void setHeatedBedTemperature(int target) { bedTarget = target && rejectBedTarget ? 0 : target; }
 void setTemperatureForAllExtruders(int target) { nozzleTargets.push_back(target); }
 }
@@ -217,6 +224,7 @@ int testHeatBedTemperature() { return 0; }
 int testExtruderTemperature() { return 0; }
 bool moveZ(long distance) {
     if (distance < 0) {
+        assert(!eMotorPowered);
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
         assert(!moved || static_cast<int32_t>(acceptedAt - lastMoveAt) > 0);
         ++negativeMoves;

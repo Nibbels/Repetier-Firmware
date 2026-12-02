@@ -159,6 +159,12 @@ void ZOffsetScan::tick() {
 }
 
 void ZOffsetScan::initialize() {
+    // Drain the old motion/Advance owner before removing E holding torque.
+    // The local DMS baseline must be taken with the extruder motors off.
+    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
+        Calibration::scanSession.aborting())
+        return;
+    Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     phase_ = Phase::HomeForProbe;
     probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm); // Nur nutzen wenn kleiner.

@@ -396,6 +396,8 @@ bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, 
 
 /** \brief Move printer the given number of mm. Puts the move into the queue. */
 bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de, float feedrate, bool waitEnd, bool abortAtEndstops) {
+    if (de != 0 && isAnyScanRunning())
+        return false;
     if (de != 0 && !Extruder::current->tempControl.pidCalibrationValid()) {
         Com::printFLN(PSTR("Error: PID tune required before extrusion"));
         return false;
@@ -404,6 +406,8 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
         return false;
 
     if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (de != 0 && isAnyScanRunning())
+        return false; // The wait may have admitted calibration.
     MoveTarget draft=moveTarget;
     draft.addMM(X_AXIS,dx);
     draft.addMM(Y_AXIS,dy);
@@ -428,7 +432,8 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
-    if (configuration != DirectMoveMode::Configured && !pause.allowsManualMove())
+    if ((de != 0 && isAnyScanRunning()) ||
+        (configuration != DirectMoveMode::Configured && !pause.allowsManualMove()))
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -436,7 +441,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll)
+    if (Printer::blockAll || (de != 0 && isAnyScanRunning()))
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)

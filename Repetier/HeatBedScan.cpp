@@ -390,6 +390,12 @@ void HeatBedScan::finish() {
 }
 
 void HeatBedScan::initialize() {
+    // Drain the old motion/Advance owner before removing E holding torque.
+    // The local DMS baseline must be taken with the extruder motors off.
+    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
+        Calibration::scanSession.aborting())
+        return;
+    Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
 
 
