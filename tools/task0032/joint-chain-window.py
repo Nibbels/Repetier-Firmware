@@ -19,7 +19,8 @@ from advance_service import pending_admission_upper, response_limited_lower_boun
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
                              prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
                              transition_window_self_test, zero_correction_other_self_test,
-                             stable_cmp_other_self_test, queue_work_class)
+                             stable_cmp_other_self_test, exclusive_plan_idle_charge,
+                             exclusive_plan_idle_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -307,7 +308,7 @@ def refined_queue_cost(timer1,envelope):
     return dict(result,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
 
 
-def independent_queue_class_charge(timer1, envelope):
+def independent_queue_class_charge(timer1, envelope, window):
     costs=queue_class_costs(timer1)
     counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
             "transition":envelope["queueTransitionIntersectingUpper"]}
@@ -333,7 +334,15 @@ def independent_queue_class_charge(timer1, envelope):
     refined=refined_queue_cost(timer1,envelope)
     complete={metric:refined[metric]['planAndTransitionUpperCycles']+
         sum(other_cost[k][metric]*count for k,count in other['counts'].items()) for metric in metrics}
+    phase_complete={}
+    for metric in metrics:
+        plan=refined[metric]['regularClassCosts']['planOnly']
+        idle=other_cost['idleTail'][metric]
+        old=plan*counts['planOnly']+idle*other['counts']['idleTail']
+        shared=exclusive_plan_idle_charge(window,envelope['minimumArmedSlotPeriodCycles'],plan,idle)
+        phase_complete[metric]=complete[metric]-old+min(old,shared)
     return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
+                phaseExclusiveTimer1ClassCharge=phase_complete,
                 planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
                 planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
                 refinedConditionalCharge=refined,
@@ -365,7 +374,7 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
              observedClassCountMaxima=w["observedClassCountMaxima"],
              conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
              independentPreparedChainEnvelope=w["independentPreparedChainEnvelope"],
-             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"]),
+             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"],n),
              observedQueueWorkClassMaxima=w["observedQueueWorkClassMaxima"],
              observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
                  n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
@@ -376,6 +385,9 @@ def window_row(q,fg,motion_upper,e_own,latency,interval,w):
              residualAfterFullPathChargeAndOther=n-conditional-other_cost,
              representativeRxBytesAt20k=n*20000//16000000,
              foregroundDemandUpper=None,productionAdmission=None)
+    phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
+    assert m['cfgMotionUpperCycles']<=phase['bodyUpperCycles']
+    assert m['cfgMotionAdmissionBlockedUpperCycles']<=phase['admissionBlockedBodyUpperCycles']
     if n==16384:
         # Counts from the longer 16384-cycle window would
         # cover a 16383-cycle response window IF independently
@@ -429,6 +441,7 @@ def main():
                 transitionWindowArithmeticCases=transition_window_self_test(),
                 zeroCorrectionOtherArithmeticCases=zero_correction_other_self_test(),
                 stableCmpOtherArithmeticCases=stable_cmp_other_self_test(),
+                phaseExclusiveArithmeticCases=exclusive_plan_idle_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

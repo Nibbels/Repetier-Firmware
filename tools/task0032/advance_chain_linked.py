@@ -136,10 +136,15 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     assert other_reasons is not None and len(other_reasons)==len(motion)
     cfg=[0];blocked_cfg=[0];class_vectors={}
     work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod','longChunk','idleTail','eWait','cmpShort')}
+    terminal_idle_seen=False
     for (start,end),(key,cost,blocked),reason in zip(motion,motion_classes,other_reasons):
         cfg.append(cfg[-1]+cost)
         blocked_cfg.append(blocked_cfg[-1]+blocked)
         category=queue_work_class(key)
+        # No plan, activation, retirement or queue retry after terminal
+        # idle. A long/CMP subevent may occur on either side of the cut.
+        terminal_idle_seen |= reason=='idleTail'
+        if terminal_idle_seen:assert category=='other' and reason in ('idleTail','longChunk','cmpShort')
         flags={category}
         assert not set(key)&{'directExecutor','directEnergyPlan'}
         if category=='other':

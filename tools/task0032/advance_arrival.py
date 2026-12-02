@@ -324,6 +324,40 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+def exclusive_plan_idle_charge(window, period, plan_cost, idle_cost):
+    """Cover active-plan and terminal-idle work without simultaneous rates.
+
+    A ready, immutable chain retires once. There is no initial idle wait
+    under the admitted-ready contract and no subsequent activation.
+    Partition the half-open window at the end of the last retirement
+    vector. Plan-only intersections live entirely on the active side;
+    idle-tail intersections on the other. Long/CMP subevents are NOT
+    assigned exclusively to either side and are charged separately.
+    For lengths A and I, A+I<=W, counts are <=ceil(A/P)+2 and
+    ceil(I/3001)+1, with zero for empty sides. Round up each density,
+    allow the respective carry margins, and cover every partition with
+    W times the larger density. No replay-derived phase duration.
+    """
+    assert type(window) is int and window>0
+    assert type(period) is int and period>0
+    assert type(plan_cost) is int and type(idle_cost) is int
+    assert min(plan_cost,idle_cost)>=0
+    return max((window*plan_cost+period-1)//period,
+               (window*idle_cost+3000)//3001)+3*plan_cost+2*idle_cost
+
+
+def exclusive_plan_idle_self_test():
+    import random
+    rng=random.Random(3201734)
+    for _ in range(25000):
+        w=rng.randint(1,200000);p=rng.randint(512,640000000)
+        a=rng.randint(0,12000);b=rng.randint(0,8000);cut=rng.randint(0,w)
+        x=0 if not cut else (cut+p-1)//p+2
+        y=0 if cut==w else (w-cut+3000)//3001+1
+        assert a*x+b*y<=exclusive_plan_idle_charge(w,p,a,b)
+    return 25000
+
+
 def transition_window_upper(segment_slots, period, window):
     """Bound intersecting activation/retirement vectors for a ready chain.
 
