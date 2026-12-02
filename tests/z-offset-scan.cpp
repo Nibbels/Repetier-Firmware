@@ -278,7 +278,7 @@ int main(int argc, char** argv) {
         // Non-planar reference geometry, affine change in actual mm.
         // Include irregular edge intervals; index-space slopes are wrong.
         const auto old = [](unsigned x,unsigned y) { return short(-1000 + 2*x*x - y*y); };
-        const auto shift = [](long x,long y) { return 12 + 2*x - 3*y; };
+        const auto shift = [](int32_t x,int32_t y) { return int32_t(12 + 2*x - 3*y); };
         for(unsigned x=1;x<=9;++x)
             for(unsigned y=1;y<=9;++y)
                 workingMesh.recordScanPoint(x,y,workingMesh.entry(0,y),old(x,y));
