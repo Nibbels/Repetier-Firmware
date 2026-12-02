@@ -32,6 +32,8 @@ float stepsPerMm(int) { return 1280; }
 constexpr int Z_AXIS = 2;
 ScanSettings settings(1.0f);
 static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = 1;
+static int driftPerSecond = 0;
+static uint32_t driftStartedAt = 0;
 static bool disconnected = false, stuckBusy = false, noisy = false;
 static bool failNextTransfer = false;
 static unsigned conversions = 0, waiting = 0, moves = 0;
@@ -57,7 +59,7 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         const long load = (std::max(0L, long(target) - Printer::zMotion.position) * slope + 1279) / 1280;
         assert(load <= 8000);
         const int noise = noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0;
-        input = idle + polarity * load + noise;
+        input = idle + polarity * load + noise + int32_t(now - driftStartedAt) * driftPerSecond / 1000;
         assert(std::abs(int(input)) < 10000);
     } else {
         assert(b[0] == 0x1c);
@@ -135,7 +137,8 @@ template<class F> P run(F f, unsigned limit = 60000) {
     return P::Failed;
 }
 int main(int argc, char** argv) {
-    assert(argc == 2 || argc == 8);
+    assert(argc == 2 || argc == 7 || argc == 8);
+    const bool driftExperiment = argc == 7;
     const bool profile = argc == 8;
     const int retreatSteps = profile ? std::atoi(argv[2]) : 256;
     const int slope1 = profile ? std::atoi(argv[3]) : 65536;
@@ -143,7 +146,7 @@ int main(int argc, char** argv) {
     polarity = profile ? std::atoi(argv[5]) : 1;
     const int offset = profile ? std::atoi(argv[6]) : 0;
     const int settle = profile ? std::atoi(argv[7]) : 100;
-    const bool mesh = std::atoi(argv[1]) == 1;
+    const bool mesh = std::atoi(argv[driftExperiment ? 4 : 1]) == 1;
     const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
     settings.fastApproachSteps = -25;
     settings.slowApproachSteps = -5;
@@ -163,6 +166,30 @@ int main(int argc, char** argv) {
     Calibration::scanProbe.reset();
     if (profile)
         Printer::zMotion.position = 1280;
+
+    if (driftExperiment) {
+        // Diagnostic only: a continuously changing unloaded reference,
+        // starting before preparation. Actual ADC and probe code, not a
+        // new motion algorithm or an expected failure contract.
+        driftPerSecond = std::atoi(argv[1]);
+        slope = std::atoi(argv[2]);
+        duration = std::atoi(argv[3]);
+        polarity = std::atoi(argv[5]);
+        target = -640;
+        idle = 500;
+        settings.maxTravelSteps = 1664;
+        Printer::zMotion.position = target + std::atoi(argv[6]);
+        driftStartedAt = HAL::now;
+        Calibration::scanSession.armRetries(5);
+        const auto prepared = run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); });
+        const auto result = prepared == P::Done ? run([]{ return Calibration::scanProbe.measurePoint(); }) : P::Failed;
+        const auto error = result == P::Done ? Calibration::scanProbe.measuredZ() - target : 0L;
+        const auto reason = Calibration::scanSession.takeAbort();
+        const bool retry = Calibration::scanSession.takeRetryRequest();
+        std::printf("%d,%d,%ld,%d,%d,%u,%u\n", int(prepared), int(result), error, int(reason),
+                    int(retry), HAL::now - driftStartedAt, conversions);
+        return 0;
+    }
 
     // A caller cannot descend without a fresh local zero.
     assert(Calibration::scanProbe.measurePoint() == P::Failed);
