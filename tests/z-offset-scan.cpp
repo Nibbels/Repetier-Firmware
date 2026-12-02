@@ -343,7 +343,7 @@ int main(int argc, char** argv) {
     zOffsetScan.startOrCancel(level);
     while (zOffsetScan.active()) {
         assert(++tickCount <= 15000);
-        Printer::strainGauge.service(HAL::now, probeDigits(), !synchronized || Calibration::scanPressure.allowConversion(HAL::now));
+        Printer::strainGauge.service(HAL::now, probeDigits(), synchronized ? Calibration::scanPressure.conversionMode(HAL::now) : StrainGauge::TriggerMode::Free);
         handleScanWorkTasks(true);
         assert(serviced == tickCount);
         HAL::now += 10;

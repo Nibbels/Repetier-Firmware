@@ -4,6 +4,7 @@
 #include "CalibrationScan.h"
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
+#include "StrainGauge.h"
 
 namespace Calibration {
 
@@ -33,8 +34,10 @@ public:
     PressureResult idle(short& digits);
 
     bool service(millis_t now);
-    bool allowConversion(millis_t now) const {
-        return !synchronize_ || measurement_.acceptsSample(now);
+    StrainGauge::TriggerMode conversionMode(millis_t now) const {
+        using Mode = StrainGauge::TriggerMode;
+        return !synchronize_ ? Mode::Free :
+            measurement_.acceptsSample(now) ? Mode::Ready : Mode::Hold;
     }
 
     void reset();

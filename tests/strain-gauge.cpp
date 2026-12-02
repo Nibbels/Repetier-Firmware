@@ -149,30 +149,30 @@ int main() {
     adc.conversionMs=125;
     const auto priorSequence=sample.sequence;
     do {
-        gauge.service(now++, false);
+        gauge.service(now++, StrainGauge::TriggerMode::Ready);
         assert(gauge.history(0,sample));
     } while (sample.sequence==priorSequence);
     const auto triggerCount=adc.triggers.size();
     const auto publishedAt=sample.readAtMs;
-    for (unsigned i=0;i<8;++i) gauge.service(now++, false);
+    for (unsigned i=0;i<8;++i) gauge.service(now++, StrainGauge::TriggerMode::Hold);
     assert(adc.triggers.size()==triggerCount);
-    gauge.service(now++, true);
+    gauge.service(now++, StrainGauge::TriggerMode::Ready);
     assert(adc.triggers.size()==triggerCount+1);
     assert(adc.triggers.back()-publishedAt>=9);
     const auto nextSequence=sample.sequence;
     do {
-        gauge.service(now++,false);
+        gauge.service(now++,StrainGauge::TriggerMode::Hold);
         assert(gauge.history(0,sample));
     } while(sample.sequence==nextSequence);
     const auto heldCount=adc.triggers.size();
     const auto heldSince=sample.readAtMs;
-    while(now-heldSince<20) gauge.service(now++,false);
+    while(now-heldSince<20) gauge.service(now++,StrainGauge::TriggerMode::Hold);
     assert(adc.triggers.size()==heldCount);
-    gauge.service(now++,false);
+    gauge.service(now++,StrainGauge::TriggerMode::Hold);
     assert(adc.triggers.size()==heldCount+1);
     assert(adc.triggers.back()-heldSince==20);
     adc.disconnected=true;
-    for(unsigned i=0;i<400;++i)gauge.service(now++,false);
+    for(unsigned i=0;i<400;++i)gauge.service(now++,StrainGauge::TriggerMode::Hold);
     assert(gauge.latest(now,sample)==Availability::Fault);
 
 }

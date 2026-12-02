@@ -5,14 +5,15 @@
 
 class ScanStrainGauge {
 public:
-    void service(uint32_t now, int16_t digits, bool allowTrigger = true) {
+    void service(uint32_t now, int16_t digits, StrainGauge::TriggerMode mode = StrainGauge::TriggerMode::Free) {
         if (started_ && now - startedAt_ < 125)
             return;
         if (started_) {
             published_ = {startedAt_, now, static_cast<uint16_t>(published_.sequence + 1), input_};
             started_ = false;
+            if(mode != StrainGauge::TriggerMode::Free) return;
         }
-        if (published_.sequence && !allowTrigger && now-published_.readAtMs<20)
+        if (published_.sequence && mode == StrainGauge::TriggerMode::Hold && now-published_.readAtMs<20)
             return;
         startedAt_ = now;
         input_ = digits;

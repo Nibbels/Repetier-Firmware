@@ -122,7 +122,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     const millis_t gaugeNow = HAL::timeInMilliseconds();
-    Printer::strainGauge.service(gaugeNow, Calibration::scanPressure.allowConversion(gaugeNow));
+    Printer::strainGauge.service(gaugeNow, Calibration::scanPressure.conversionMode(gaugeNow));
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     if (HAL::takeFeatureTick()) {

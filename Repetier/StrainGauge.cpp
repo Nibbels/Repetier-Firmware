@@ -27,15 +27,20 @@ void StrainGauge::setSampleRateHz(uint8_t hz) {
     sampleIntervalMs_ = interval;
 }
 
-void StrainGauge::service(uint32_t now, bool allowTrigger) {
+void StrainGauge::service(uint32_t now, TriggerMode trigger) {
     if (awaitingTransfer_) {
         transfer_.service(now);
         if (transfer_.busy())
             return;
         awaitingTransfer_ = false;
-        if (transfer_.succeeded())
+        if (transfer_.succeeded()) {
+            const bool reading = phase_ == Phase::ReadResult;
             completeTransfer(now);
-        else
+            // The caller has not yet consumed the freshly published value.
+            // Yield once even if the OLD pending request allowed a trigger.
+            if (reading && phase_ == Phase::Trigger && trigger != TriggerMode::Free)
+                return;
+        } else
             retry(now);
     }
 
@@ -45,7 +50,7 @@ void StrainGauge::service(uint32_t now, bool allowTrigger) {
     // execute its bounded increment and arm the next settled measurement.
     // Always resume background acquisition after a bounded delay, even
     // when the consumer has not progressed. No ADC timeout/age changes.
-    if (phase_ == Phase::Trigger && !allowTrigger &&
+    if (phase_ == Phase::Trigger && trigger == TriggerMode::Hold &&
         now - nextAt_ < maximumProbeTriggerDelayMs)
         return;
     startTransfer(now);

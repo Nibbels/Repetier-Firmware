@@ -20,7 +20,8 @@ public:
     void begin(uint32_t now);
     // A scan may briefly defer a new conversion, never an in-flight bus
     // transaction or timeout. Other callers retain continuous acquisition.
-    void service(uint32_t now, bool allowTrigger = true);
+    enum class TriggerMode : uint8_t { Free, Ready, Hold };
+    void service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
     void setSampleRateHz(uint8_t hz);
 
     // Copy a published snapshot. Age zero selects the newest sample.
