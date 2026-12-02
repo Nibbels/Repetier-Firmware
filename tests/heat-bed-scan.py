@@ -27,6 +27,7 @@ def main():
         mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "uint8_t storedMaxIndex("),
+            ("short entry(", "char prepareWorking()"),
             ("char prepareWorking()", "ZOffsetResult applyZOffset("),
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
