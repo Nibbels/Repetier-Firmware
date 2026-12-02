@@ -197,6 +197,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     assert c.symget("Printer::extrusionCompensation",4,signed=True)==ratio_units
     slots=[0]*len(segments);nominal=[0]*len(segments)
     periods=[];base_times=[];minimum_periods=[None]*len(segments)
+    observed_slot_leads=[];extra_lead_updates=0
     publications=[];alignments=[];motion=[];motion_own=[];classes=[]
     services=[];rises=[];waits=[];other_reasons=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
@@ -285,6 +286,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             expected_lead=(segments[(new_active-base)//93][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
             assert lead==expected_lead
             lead_add=lead-before_lead
+            if count:observed_slot_leads.append(lead)
+            elif lead_add:extra_lead_updates+=1
             expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
             assert [v for _,v in clock.base_stores]==expected
             net_base+=base_add
@@ -367,6 +370,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                                       fixed_join_rate=1000)
     if independent.fixed_profile is not None:
         assert periods==independent.fixed_profile[0],(img.board,'fixed nested arm periods',segments,maximum,cmp_target)
+    if independent.fixed_leads is not None:
+        assert extra_lead_updates==0
+        assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
     windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
