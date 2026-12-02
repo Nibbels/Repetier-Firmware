@@ -251,11 +251,11 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             # No reset, drain, policy or calibration change in this
             # fixed-profile Advance scope. Only atomic base/lead stores
             # can arm an idle compare. Charge one extra boundary start.
-            mutations=independent['atomicAdditionsUpper']
+            mutation_upper=independent['atomicAdditionsUpper']
             fixed_service=window_service_budget(w,direction['carryPendingUpper'],
-                independent['absoluteAdditionsUpper'],mutations,interval,
-                cold_starts=mutations+1,direction_services=direction['directionServicesUpper'],
-                guard_arms=mutations+1)
+                independent['absoluteAdditionsUpper'],mutation_upper,interval,
+                cold_starts=mutation_upper+1,direction_services=direction['directionServicesUpper'],
+                guard_arms=mutation_upper+1)
             assert maxima['timer0Intersecting']<=fixed_service['upperServices']
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
                          independentFixedProfileECompareUpper=fixed_service,
