@@ -42,6 +42,8 @@ public:
     void flatten();
     BedMesh::ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight);
     void finishZOffset();
+    ScanAbort applyTilt(const BedMesh::TiltMeasurements& measurements, float toleranceSteps,
+                        long maximumHeight, bool& aboveZero);
 
     void restoreAtStartup(void (*progress)());
     void prepareForUse(void (*progress)() = nullptr);

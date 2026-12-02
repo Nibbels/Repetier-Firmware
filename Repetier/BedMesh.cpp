@@ -139,6 +139,10 @@ ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, 
     return workingMesh.applyZOffset(offset, point, gradient, maximumHeight);
 }
 void finishZOffset() { workingMesh.finishZOffset(); }
+ScanAbort applyTilt(const TiltMeasurements& m, float toleranceSteps,
+                    long maximumHeight, bool& aboveZero) {
+    return workingMesh.applyTilt(m, toleranceSteps, maximumHeight, aboveZero);
+}
 
 } // namespace BedMesh
 
@@ -186,6 +190,56 @@ BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(long nZ, ZOffsetScanPoint po
 void WorkingBedMesh::finishZOffset() {
     updateExtents();
     dirty_ = 1;
+}
+
+// Fit one affine correction, not a series of local deformations.
+// For a rectangle the orthogonal corner contrasts give both slopes,
+// the average gives the centre offset. The independent centre observation
+// and the corner twist reject nonplanar/inconsistent changes.
+ScanAbort WorkingBedMesh::applyTilt(const BedMesh::TiltMeasurements& m, float toleranceSteps,
+                                    long maximumHeight, bool& aboveZero) {
+    aboveZero = false;
+    if (!available() || m.x1 <= m.x0 || m.y1 <= m.y0 ||
+        !(toleranceSteps > 0.0f && toleranceSteps <= 32767.0f))
+        return ScanAbort::MeshDimensions;
+    for (uint8_t i = 0; i < 5; ++i)
+        if (m.residual[i] < -65535L || m.residual[i] > 65535L)
+            return ScanAbort::MeshOverflow;
+    const float a = m.residual[0], b = m.residual[1],
+                c = m.residual[2], d = m.residual[3];
+    const float centre = (a + b + c + d) * 0.25f;
+    if (fabsf((a + c - b - d) * 0.25f) > toleranceSteps ||
+        fabsf(float(m.residual[4]) - centre) > toleranceSteps)
+        return ScanAbort::UnevenBed;
+    const float sx = (b + c - a - d) * 0.5f / (float(m.x1) - m.x0);
+    const float sy = (c + d - a - b) * 0.5f / (float(m.y1) - m.y0);
+    const float cx = (float(m.x0) + m.x1) * 0.5f;
+    const float cy = (float(m.y0) + m.y1) * 0.5f;
+
+    // Validate every cell before modifying any of them. The identical
+    // second pass commits the correction, including the padded boundary.
+    // No motion or reentrant foreground calls between the passes.
+    for (uint8_t pass = 0; pass < 2; ++pass) {
+        for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x) {
+            const float column = centre + sx * (float(cells_[x][0]) - cx);
+            for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y) {
+                const float delta = column + sy * (float(cells_[0][y]) - cy);
+                if (!(delta >= -65535.0f && delta <= 65535.0f))
+                    return ScanAbort::MeshOverflow;
+                const long value = long(cells_[x][y]) + lroundf(delta);
+                if (value < -32768L || value > 32767L)
+                    return ScanAbort::MeshOverflow;
+                if (value > maximumHeight)
+                    return ScanAbort::MeshHeight;
+                if (value > 0)
+                    aboveZero = true;
+                if (pass)
+                    cells_[x][y] = short(value);
+            }
+        }
+    }
+    finishZOffset();
+    return ScanAbort::None;
 }
 
 #include "BedMeshCommands.h"

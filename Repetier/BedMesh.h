@@ -36,6 +36,15 @@ struct ZOffsetResult {
 ZOffsetResult applyZOffset(long offset, ZOffsetScanPoint point, float gradient, long maximumHeight);
 void finishZOffset();
 
+// Four rectangle corners (LL, HL, HH, LH) and one centre observation.
+// Residuals are relative to the unchanged reference mesh, in Z steps.
+struct TiltMeasurements {
+    int16_t x0, x1, y0, y1;
+    int32_t residual[5];
+};
+ScanAbort applyTilt(const TiltMeasurements& measurements, float toleranceSteps,
+                    long maximumHeight, bool& aboveZero);
+
 } // namespace BedMesh
 
 #endif

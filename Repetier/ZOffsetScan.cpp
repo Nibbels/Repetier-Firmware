@@ -80,11 +80,11 @@ private:
         Aborting,
     };
     enum class LevelingPass : uint8_t {
-        None, Center, MinXMinY, MaxXMaxY, CenterYMinusOne, MinXMaxY, MaxXMinY, CenterYPlusOne
+        None, MinXMinY, MaxXMinY, MaxXMaxY, MinXMaxY, Center
     };
 
     void abort(bool reloadMesh);
-    void selectLevelingPoint(unsigned short maxX, unsigned short maxY);
+    bool selectTiltBounds();
     void initialize();
     void homeForProbe();
     void liftForProbe();
@@ -107,6 +107,7 @@ private:
     volatile Phase phase_ = Phase::Idle;
     LevelingPass levelingPass_ = LevelingPass::None;
     Settings settings_;
+    BedMesh::TiltMeasurements tilt_{};
     void retryProbe(ScanAbort failure);
     long probeZSteps_ = 0;
     millis_t retryWaitStartedMs_ = 0;
@@ -133,7 +134,7 @@ void ZOffsetScan::startOrCancel(bool levelMesh) {
         if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
             return;
         Calibration::scanSession.reset();
-        levelingPass_ = levelMesh ? LevelingPass::Center : LevelingPass::None;
+        levelingPass_ = levelMesh ? LevelingPass::MinXMinY : LevelingPass::None;
         phase_ = Phase::Initialize;
     }
     Com::printFLN(PSTR("Z-offset scan started"));
@@ -170,45 +171,28 @@ void ZOffsetScan::tick() {
     }
 }
 
-void ZOffsetScan::selectLevelingPoint(unsigned short maxX, unsigned short maxY) {
-    const LevelingPass pass = levelingPass_;
-    switch (pass) {
-    case LevelingPass::None: return;
-    case LevelingPass::Center:
-        settings_.point = {uint8_t(maxX / 2), uint8_t(maxY / 2)};
-        levelingPass_ = LevelingPass::MinXMinY;
-        break;
-    case LevelingPass::MinXMinY:
-        settings_.point = {1, 1};
-        levelingPass_ = LevelingPass::MaxXMaxY;
-        break;
-    case LevelingPass::MaxXMaxY:
-        settings_.point = {uint8_t(maxX), uint8_t(maxY)};
-        levelingPass_ = LevelingPass::CenterYMinusOne;
-        break;
-    case LevelingPass::CenterYMinusOne:
-        settings_.point = {uint8_t(maxX / 2), uint8_t(maxY / 2 - 1)};
-        levelingPass_ = LevelingPass::MinXMaxY;
-        break;
-    case LevelingPass::MinXMaxY:
-        settings_.point = {1, uint8_t(maxY)};
-        levelingPass_ = LevelingPass::MaxXMinY;
-        break;
-    case LevelingPass::MaxXMinY:
-        settings_.point = {uint8_t(maxX), 1};
-        levelingPass_ = LevelingPass::CenterYPlusOne;
-        break;
-    case LevelingPass::CenterYPlusOne:
-        settings_.point = {uint8_t(maxX / 2), uint8_t(maxY / 2 + 1)};
-        levelingPass_ = LevelingPass::None;
-        break;
+bool ZOffsetScan::selectTiltBounds() {
+    // Use real interior support coordinates and current travel margins.
+    // Exclude synthetic outer headers, and reject a collapsed rectangle.
+    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        const int16_t lower = axis == X_AXIS ? heatBedScanXStartMm : heatBedScanYStartMm;
+        const int16_t upper = ScanPointSpread::safeUpperMm(Printer::axisLengthMm(axis),
+            axis == X_AXIS ? heatBedScanXEndMm : heatBedScanYEndMm);
+        int16_t first = -1, last = -1;
+        for (uint8_t i = 2; i < BedMesh::maxIndex(axis); ++i) {
+            const int16_t mm = axis == X_AXIS ? BedMesh::entry(i, 0) : BedMesh::entry(0, i);
+            if (mm < lower || mm > upper)
+                continue;
+            if (first < 0)
+                first = mm;
+            last = mm;
+        }
+        if (first < 0 || last <= first)
+            return false;
+        if (axis == X_AXIS) { tilt_.x0 = first; tilt_.x1 = last; }
+        else { tilt_.y0 = first; tilt_.y1 = last; }
     }
-
-    settings_.learningRate = pass == LevelingPass::Center ? 1.0f : 0.8f;
-    settings_.learningGradient = pass == LevelingPass::Center ? 0.0f : 1.0f;
-    probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm);
-    Com::printF(Com::tAutoMeshLeveling, settings_.point.x);
-    Com::printFLN(PSTR(" Y:"), settings_.point.y);
+    return true;
 }
 
 void ZOffsetScan::initialize() {
@@ -218,22 +202,7 @@ void ZOffsetScan::initialize() {
 }
 
 void ZOffsetScan::homeForProbe() {
-    // Bissel übertrieben, sollte aber jede eventualität abfangen: Wir brauchen die maximale Mesh-Dimension auch schon hier (ganz grob) und wollen nicht so lange warten.
-    unsigned short uDimensionX, uDimensionY;
-    if (bedMeshAvailable()) {
-        uDimensionX = BedMesh::maxIndex(X_AXIS) - 1;
-        uDimensionY = BedMesh::maxIndex(Y_AXIS) - 1;
-    } else {
-        uDimensionX = BedMesh::storedMaxIndex(X_AXIS) - 1;
-        uDimensionY = BedMesh::storedMaxIndex(Y_AXIS) - 1;
-    }
-    if (uDimensionX > COMPENSATION_MESH_MAX_X - 1)
-        uDimensionX = (unsigned char)(COMPENSATION_MESH_MAX_X - 1);
-    if (uDimensionY > COMPENSATION_MESH_MAX_Y - 1)
-        uDimensionY = (unsigned char)(COMPENSATION_MESH_MAX_Y - 1);
-
-    selectLevelingPoint(uDimensionX, uDimensionY);
-
+    probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm);
     // start at the home position
     Printer::homeAxis(true, true, true); //home z resets ZCMP
     if (Calibration::scanSession.aborting())
@@ -251,7 +220,7 @@ void ZOffsetScan::liftForProbe() {
 
 void ZOffsetScan::loadMesh() {
     // load the unaltered compensation mesh from the EEPROM
-    if (!bedMeshAvailable() || settings_.learningRate == 1.0) {
+    if (!bedMeshAvailable() || (levelingPass_ == LevelingPass::None && settings_.learningRate == 1.0f)) {
         if (!BedMesh::reloadActive()) {
             // Error: there is no valid compensation mesh available
             BedMesh::clearWorking();
@@ -265,15 +234,26 @@ void ZOffsetScan::loadMesh() {
         abort(false);
         return;
     }
+    if (levelingPass_ == LevelingPass::MinXMinY && !selectTiltBounds()) {
+        Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
+        return;
+    }
     phase_ = Phase::PositionProbe;
 }
 
 void ZOffsetScan::positionProbe() {
     auto& point = settings_.point;
     float xScanPosition, yScanPosition;
-    // The automatic seven-point leveling pass and distance-weighted scans
-    // retain their explicit mesh anchors and no longer jitter around them.
-    if (levelingPass_ != LevelingPass::None || settings_.learningGradient != 0.0f) {
+    if (levelingPass_ != LevelingPass::None) {
+        switch (levelingPass_) {
+        case LevelingPass::MinXMinY: xScanPosition=tilt_.x0; yScanPosition=tilt_.y0; break;
+        case LevelingPass::MaxXMinY: xScanPosition=tilt_.x1; yScanPosition=tilt_.y0; break;
+        case LevelingPass::MaxXMaxY: xScanPosition=tilt_.x1; yScanPosition=tilt_.y1; break;
+        case LevelingPass::MinXMaxY: xScanPosition=tilt_.x0; yScanPosition=tilt_.y1; break;
+        default: xScanPosition=(float(tilt_.x0)+tilt_.x1)*0.5f;
+                 yScanPosition=(float(tilt_.y0)+tilt_.y1)*0.5f; break;
+        }
+    } else if (settings_.learningGradient != 0.0f) {
         const int minX = heatBedScanXStartMm == 0 ? 1 : 2;
         const int minY = heatBedScanYStartMm == 0 ? 1 : 2;
         point.x = RMath::min(RMath::max(int(point.x), minX), BedMesh::maxIndex(X_AXIS) - 1);
@@ -372,6 +352,11 @@ void ZOffsetScan::applyMeshCorrection() {
     // compute number of steps we need to shift the entire mesh by
     const long meshDepth = getZMeshDepth_CurrentXY();
     long nZ = probeZSteps_ - meshDepth;
+    if (levelingPass_ != LevelingPass::None) {
+        tilt_.residual[uint8_t(levelingPass_) - 1] = nZ;
+        phase_ = Phase::ContinueLeveling;
+        return;
+    }
 
     nZ = (long)((float)nZ * settings_.learningRate);
     const auto& settings = Calibration::probeSettings();
@@ -407,10 +392,11 @@ void ZOffsetScan::applyMeshCorrection() {
 }
 
 void ZOffsetScan::continueLeveling() {
-    if (levelingPass_ == LevelingPass::None) {
+    if (levelingPass_ == LevelingPass::None || levelingPass_ == LevelingPass::Center) {
         phase_ = Phase::RetreatForFinish;
         return;
     }
+    levelingPass_ = LevelingPass(uint8_t(levelingPass_) + 1);
     phase_ = Phase::HomeForProbe;
     if (!Calibration::moveZ(Printer::stepsPerMm(Z_AXIS)))
         return;
@@ -433,6 +419,22 @@ void ZOffsetScan::retreatForFinish() {
 }
 
 void ZOffsetScan::reportScrewAdjustment() {
+    if (levelingPass_ != LevelingPass::None) {
+        const auto& settings = Calibration::probeSettings();
+        const long maximumHeight = long(Printer::stepsPerMm(Z_AXIS) * settings.startLiftMm) + settings.fastApproachSteps;
+        bool aboveZero;
+        // Candidate consistency threshold, pending physical repeatability
+        // qualification. Refuse nonplanar data rather than warp the mesh.
+        const auto result = BedMesh::applyTilt(tilt_, 0.05f * Printer::stepsPerMm(Z_AXIS), maximumHeight, aboveZero);
+        if (result != ScanAbort::None) {
+            Calibration::scanSession.requestAbort(result);
+            abort(false);
+            return;
+        }
+        if (aboveZero)
+            Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
+        Com::printFLN(PSTR("Bed tilt corrected"));
+    }
     discard();
     ZScrewAdjustment::calculate();
 
