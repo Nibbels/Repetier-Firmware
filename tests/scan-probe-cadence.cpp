@@ -52,6 +52,12 @@ struct Gauge {
         s = published;
         return now - s.startedAtMs <= 325 ? StrainGauge::Availability::Ready : StrainGauge::Availability::Fault;
     }
+    StrainGauge::Availability latestForScan(uint32_t now, StrainGauge::Sample& s) const {
+        const auto status = latest(now, s);
+        if (status == StrainGauge::Availability::Fault && started && now - startedAt < 200)
+            return StrainGauge::Availability::Waiting;
+        return status;
+    }
     int16_t correctedDigits(const StrainGauge::Sample& s) const { return s.rawDigits; }
 };
 constexpr int Z_AXIS = 2;

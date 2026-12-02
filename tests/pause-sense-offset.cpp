@@ -242,6 +242,10 @@ StrainGauge::Availability StrainGauge::latest(uint32_t, Sample& sample) const {
     return history(0, sample) ? Availability::Ready : Availability::Waiting;
 }
 
+StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
+    return latest(now, sample);
+}
+
 namespace Printer {
 extern PrintPause pause;
 extern PrintJob printJob;

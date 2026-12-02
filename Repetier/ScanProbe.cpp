@@ -32,7 +32,7 @@ static PressureMeasurement::Settings pressureMeasurementSettings() {
 static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, millis_t now, bool scanning = false) {
     const auto& gauge = Printer::strainGauge;
     StrainGauge::Sample sample;
-    const auto availability = gauge.latest(now, sample);
+    const auto availability = scanning ? gauge.latestForScan(now, sample) : gauge.latest(now, sample);
     if (availability == StrainGauge::Availability::Waiting)
         return ScanAbort::None;
     if (availability == StrainGauge::Availability::Fault) {

@@ -171,8 +171,35 @@ int main() {
     gauge.service(now++,StrainGauge::TriggerMode::Hold);
     assert(adc.triggers.size()==heldCount+1);
     assert(adc.triggers.back()-heldSince==20);
+    // A slow but timely conversion may outlive the age of the previous
+    // sample. Only the stationary scan waiter may wait for the new value;
+    // printing must still observe the original age fault.
+    adc.conversionMs = 190;
+    unsigned expiredWhileConverting = 0;
+    for (unsigned i = 0; i < 1000; ++i) {
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+        StrainGauge::Sample ordinary{}, scan{};
+        const auto status = gauge.latest(now, ordinary);
+        const auto probe = gauge.latestForScan(now, scan);
+        if (status == Availability::Fault) {
+            assert(probe == Availability::Waiting);
+            ++expiredWhileConverting;
+        } else {
+            assert(status == Availability::Ready && probe == status);
+            assert(scan.sequence == ordinary.sequence);
+        }
+    }
+    assert(expiredWhileConverting > 0);
+    assert(gauge.latestForScan(now + 600, sample) == Availability::Fault);
+
+    // Waiting cannot mask a conversion timeout or a bus failure.
+    adc.stuckBusy = true;
+    for (unsigned i = 0; i < 400; ++i) gauge.service(now++, StrainGauge::TriggerMode::Hold);
+    assert(gauge.latestForScan(now, sample) == Availability::Fault);
+    adc.stuckBusy = false;
     adc.disconnected=true;
     for(unsigned i=0;i<400;++i)gauge.service(now++,StrainGauge::TriggerMode::Hold);
     assert(gauge.latest(now,sample)==Availability::Fault);
+    assert(gauge.latestForScan(now,sample)==Availability::Fault);
 
 }

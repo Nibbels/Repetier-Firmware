@@ -170,6 +170,15 @@ StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) cons
         ? Availability::Ready : Availability::Fault;
 }
 
+StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
+    const auto status = latest(now, sample);
+    if (status == Availability::Fault && availability_ == Availability::Ready &&
+        (phase_ == Phase::CheckConversion || phase_ == Phase::ReadResult) &&
+        static_cast<int32_t>(now - busyUntil_) < 0)
+        return Availability::Waiting;
+    return status;
+}
+
 int16_t StrainGauge::correctedDigits(const Sample& sample) const {
     int16_t digits = sample.rawDigits;
     // Leave values near the ADC rails in raw digits.

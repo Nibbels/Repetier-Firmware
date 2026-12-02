@@ -29,6 +29,9 @@ public:
         return StrainGauge::Availability::Ready;
     }
 
+    StrainGauge::Availability latestForScan(uint32_t now, StrainGauge::Sample& sample) const {
+        return latest(now, sample);
+    }
     int16_t correctedDigits(const StrainGauge::Sample& sample) const { return sample.rawDigits; }
     uint32_t latestStart() const { return published_.startedAtMs; }
     unsigned conversionsStarted() const { return published_.sequence + (started_ ? 1 : 0); }

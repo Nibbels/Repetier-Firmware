@@ -27,6 +27,9 @@ public:
     // Copy a published snapshot. Age zero selects the newest sample.
     bool history(uint8_t age, Sample& sample) const;
     Availability latest(uint32_t now, Sample& sample) const;
+    // Foreground scan only: wait without accepting stale data while a
+    // confirmed conversion is still within its existing timeout.
+    Availability latestForScan(uint32_t now, Sample& sample) const;
     int16_t correctedDigits(const Sample& sample) const;
     bool readDigits(uint32_t now, int16_t& digits) const;
     int16_t lastKnownDigits() const;
