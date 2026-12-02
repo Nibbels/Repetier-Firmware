@@ -1,3 +1,4 @@
+#include <cmath>
 #include "ScanSettings.h"
 #include <algorithm>
 #include <cassert>

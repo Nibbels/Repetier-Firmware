@@ -283,7 +283,7 @@ void compactServiceTest(){
       assert(l.buffer==std::string(shortText)+(sizeof(hint)>1?" ":"")+hint); }
     RF_SCAN_FAULTS(RF_TEST_SCAN)
 #undef RF_TEST_SCAN
-    assert(seen==((1UL<<18)-1));
+    assert(seen==((1UL<<19)-1));
 }
 void captureTest(){
     int16_t v=0;
