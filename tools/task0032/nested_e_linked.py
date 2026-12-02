@@ -335,7 +335,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg):
     # measured exclusive execution to avoid double charging nested work.
     from advance_chain_linked import observed_windows
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance)
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0)
     assert all(p>=independent.period for p in minimum_periods)
     windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,

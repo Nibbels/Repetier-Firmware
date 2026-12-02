@@ -17,7 +17,7 @@ spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
-                             prepared_queue_envelope_self_test, queue_work_class)
+                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -259,6 +259,43 @@ def queue_class_costs(timer1):
     return costs
 
 
+def refined_queue_cost(timer1,envelope):
+    """Charge rare work only when its independent occurrence bound allows it.
+
+    For each linked class, verify a component-wise covering cost. Both
+    kinds of cost use identical class predicates; never infer arrival
+    bounds from the measured replay count or from CPU residual.
+    """
+    rows=timer1["conditionalOwnCpuBudget"]["pathBudget"]["byAssumedMaxGroup"]["1"]["classes"]
+    rows=[(set(row["visitedLinkedWork"]),row) for row in rows]
+    rare={"queueScaleDivide","queueRestPeriod"}
+    assert all("queueEnergyPlan" in tags for tags,_ in rows if tags&(rare|{"queueRecompute"}))
+    result={}
+    for metric in ("bodyUpperCycles","admissionBlockedBodyUpperCycles"):
+        def cost(row):return row[metric]+demand.ENTRY
+        base={}
+        for category in ("planOnly","transition"):
+            base[category]=max(cost(row) for tags,row in rows
+                if queue_work_class(tags)==category and not tags&rare and
+                    (category=="transition" or "queueRecompute" not in tags))
+        ramp=max(0,max(cost(row)-base["planOnly"] for tags,row in rows
+                       if queue_work_class(tags)=="planOnly" and "queueRecompute" in tags and not tags&rare))
+        def regular(tags):
+            category=queue_work_class(tags)
+            return base[category]+ramp*int(category=="planOnly" and "queueRecompute" in tags)
+        extra=max(0,max(cost(row)-regular(tags) for tags,row in rows if tags&rare))
+        for tags,row in rows:
+            if queue_work_class(tags)!="other":
+                assert cost(row)<=regular(tags)+extra*int(bool(tags&rare))
+        bound=(base["planOnly"]*envelope["queuePlanOnlyIntersectingUpper"]+
+               base["transition"]*envelope["queueTransitionIntersectingUpper"]+
+               ramp*envelope["queuePlanOnlyRecomputeUpper"]+
+               extra*(envelope["queueScaleDivideUpper"]+envelope["queueRestPeriodUpper"]))
+        result[metric]=dict(regularClassCosts=base,recomputeExtra=ramp,rareExtra=extra,
+                            planAndTransitionUpperCycles=bound)
+    return dict(result,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
+
+
 def independent_queue_class_charge(timer1, envelope):
     costs=queue_class_costs(timer1)
     counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
@@ -267,6 +304,7 @@ def independent_queue_class_charge(timer1, envelope):
     return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
                 planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
                 planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
+                refinedConditionalCharge=refined_queue_cost(timer1,envelope),
                 otherTimer1CountUpper=None,totalTimer1OwnUpper=None,
                 totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
 
@@ -350,6 +388,7 @@ def main():
                 scope="Observed serial and nested traces plus independent conditional fixed-sign E epoch clock/pending cover; not a complete concurrent workload certificate",
                 eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
                 independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
+                rareWorkArithmeticCases=prepared_queue_rare_work_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

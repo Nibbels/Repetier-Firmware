@@ -354,7 +354,7 @@ class PreparedQueueEnvelope:
     at most one initialization and one retirement vector. Other vectors
     (CMP-only, retry, idle) are deliberately left without a count bound.
     """
-    def __init__(self, segments, maximum, acceleration, advance):
+    def __init__(self, segments, maximum, acceleration, advance, scale_publications=None):
         from math import isqrt
         assert type(maximum) is int and 1<=maximum<=31250
         assert type(acceleration) is int and 0<acceleration<1024000000
@@ -370,6 +370,10 @@ class PreparedQueueEnvelope:
         self.maximum=maximum
         self.acceleration=acceleration
         self.advance=advance
+        assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
+        self.scale_publications=scale_publications
+        self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
+        self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
         self.maximum_lead=maximum*gain//65536
         # For |x-y|<=drop, |floor(sqrt(x))-floor(sqrt(y))|<=ceil(sqrt(drop)).
@@ -388,6 +392,37 @@ class PreparedQueueEnvelope:
         # no additional foreground lead/reset owner in this contract.
         lead_updates=slot_vectors+transitions if self.maximum_lead else 0
         variation=slot_vectors*self.lead_change+transitions*self.maximum_lead
+        # The fixture starts with zero DigitFlow scale. The caller must
+        # bound every external scale publication for the ENTIRE prepared
+        # chain, not use a replay maximum. A stable effective target
+        # (min(target energy, decreasing stop cap)) yields an energy
+        # sequence with at most one rising and one falling part.
+        # Extend each such run's lead with zero at either end: the
+        # triangle inequality covers gain/target discontinuities and
+        # normal initial/final zero lead, without assuming cancellation.
+        chain_variation=None
+        recompute=scale_divide=rest=None
+        if self.scale_publications is not None:
+            s=self.scale_publications
+            chain_variation=2*(self.segment_lead_sum+s*self.maximum_lead)
+            variation=min(variation,chain_variation)
+            # If a reduced target can round to zero, the plateau cache
+            # is unavailable: do not impose a new lower speed bound.
+            positive=self.maximum>=20 or s==0
+            # With positive stable target, at most H arms to reach its
+            # exact energy outside the stopping horizon, plus cache
+            # publication and the prior-root equality; tail <= H arms.
+            # A new scale epoch can restart this work, not the tail.
+            global_recompute=(self.horizon*self.segment_count+
+                (self.horizon+2)*(self.segment_count+s)) if positive else self.slots
+            recompute=min(slot_vectors,global_recompute)
+            # A divide needs a changed nonzero sampled scale. Zero at
+            # every arm excludes it, even at initial cache invalidation.
+            scale_divide=min(self.slots,self.segment_count+s) if s else 0
+            # With target>=1 and remainingAfter>=1, a valid arm
+            # from energy zero reaches at least one; two zero roots
+            # can only occur at a segment's final arm.
+            rest=min(self.slots,self.segment_count if positive else self.slots)
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     primaryAnchorCountUpper=anchors,slotIntersectingVectorUpper=slot_vectors,
@@ -398,6 +433,12 @@ class PreparedQueueEnvelope:
                     sameSegmentLeadChangeUpperSteps=self.lead_change,
                     leadPublicationCountUpper=lead_updates,
                     leadVariationUpperSteps=variation,
+                    wholeChainLeadVariationUpperSteps=chain_variation,
+                    externalScalePublicationsUpper=self.scale_publications,
+                    queueHorizonSlots=self.horizon,
+                    queuePlanOnlyRecomputeUpper=recompute,
+                    queueScaleDivideUpper=scale_divide,
+                    queueRestPeriodUpper=rest,
                     absoluteNetLeadUpperSteps=self.maximum_lead,
                     absoluteAdditionsUpper=base["absoluteBaseAdditionsUpper"]+variation,
                     atomicAdditionsUpper=base["absoluteBaseAdditionsUpper"]+lead_updates,
@@ -412,6 +453,69 @@ def queue_work_class(tags):
     if "queueEnergyPlan" in tags:
         return "planOnly"
     return "other"
+
+
+def prepared_queue_rare_work_self_test():
+    """Independent model of stable target/cache/horizon and zero bridges.
+
+    Count entire valid single-segment chains. Failed stop envelopes are
+    not eligible. No assertion about timing of actual AVR publications.
+    """
+    from math import isqrt
+    import random
+    rng=random.Random(3201714)
+    valid=zero_targets=0
+    for _ in range(25000):
+        maximum=rng.randint(1,31250)
+        accel=rng.randint(1,1023999999) if rng.randrange(2) else rng.randint(1,10000000)
+        drop=2*accel
+        horizon=(maximum**2+drop-1)//drop
+        n=rng.randint(1,200)
+        gain=rng.randint(0,16384)
+        entry=rng.randrange(maximum+1)
+        exit_rate=rng.randrange(maximum+1)
+        energy=entry**2
+        peak=previous=entry
+        scale=target=changes=recompute=divide=rest=0
+        cached_scale=65535
+        lead=[entry*gain//65536]
+        all_positive=True
+        for remaining in range(n,0,-1):
+            if rng.randrange(20)==0:
+                value=rng.choice((0,rng.randint(1024,20480)))
+                changes+=int(value!=scale)
+                scale=value
+            if cached_scale!=scale:
+                cached_scale=scale
+                target=maximum*1024//scale if scale else maximum
+                divide+=bool(scale)
+            elif target and previous==peak==target and remaining>horizon and energy==peak**2:
+                previous=peak
+                lead.append(peak*gain//65536)
+                continue
+            all_positive &= target>0
+            recompute+=1
+            cap=exit_rate**2+drop*(remaining-1) if remaining-1<horizon else 0xffffffff
+            desired=min(target**2,cap)
+            end=energy+max(-drop,min(drop,desired-energy))
+            if end>cap:break
+            previous,peak=peak,isqrt(end)
+            energy=end
+            rest+=not(previous+peak)
+            lead.append(peak*gain//65536)
+        else:
+            e=PreparedQueueEnvelope([(n,n,1,gain)],maximum,accel,True,changes)
+            row=e.upper(n*e.period,0)
+            assert recompute<=row["queuePlanOnlyRecomputeUpper"]
+            assert divide<=row["queueScaleDivideUpper"]
+            assert rest<=row["queueRestPeriodUpper"]
+            variation=sum(abs(x-y) for x,y in zip([0]+lead,lead+[0]))
+            assert variation<=row["wholeChainLeadVariationUpperSteps"]
+            if all_positive:assert rest<=1
+            valid+=1
+            zero_targets+=not all_positive
+    assert valid>24000 and zero_targets>0
+    return dict(validChains=valid,zeroTargetChains=zero_targets)
 
 
 def prepared_queue_envelope_self_test():

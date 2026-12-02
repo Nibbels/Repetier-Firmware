@@ -134,12 +134,16 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         return total
     assert len(motion_classes)==len(motion) and e_own>0
     cfg=[0];blocked_cfg=[0];class_vectors={}
-    work_counts={k:[0] for k in ('transition','planOnly','other')}
+    work_counts={k:[0] for k in ('transition','planOnly','other','planOnlyRecompute','scaleDivide','restPeriod')}
     for (start,end),(key,cost,blocked) in zip(motion,motion_classes):
         cfg.append(cfg[-1]+cost)
         blocked_cfg.append(blocked_cfg[-1]+blocked)
         category=queue_work_class(key)
-        for k,counts in work_counts.items():counts.append(counts[-1]+int(k==category))
+        flags={category}
+        if category=='planOnly' and 'queueRecompute' in key:flags.add('planOnlyRecompute')
+        if 'queueScaleDivide' in key:flags.add('scaleDivide')
+        if 'queueRestPeriod' in key:flags.add('restPeriod')
+        for k,counts in work_counts.items():counts.append(counts[-1]+int(k in flags))
         label=','.join(key) if key else 'none'
         starts,ends=class_vectors.setdefault(label,([],[]))
         starts.append(start);ends.append(end)
@@ -219,6 +223,9 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
             assert maxima[observed]<=independent[upper],(w,observed,maxima[observed],independent[upper])
         assert work_max["transition"]<=independent["queueTransitionIntersectingUpper"]
         assert work_max["planOnly"]<=independent["queuePlanOnlyIntersectingUpper"]
+        for name,upper in (("planOnlyRecompute","queuePlanOnlyRecomputeUpper"),
+                           ("scaleDivide","queueScaleDivideUpper"),("restPeriod","queueRestPeriodUpper")):
+            assert independent[upper] is not None and work_max[name]<=independent[upper],(name,work_max[name],independent[upper])
         rows.append(dict(windowCycles=w,checkedStarts=tested,observedMaxima=maxima,
                          independentPreparedChainEnvelope=independent,
                          observedQueueWorkClassMaxima=work_max,
@@ -533,7 +540,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     # minima and anchor chronology are independently established.
     nominal_envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p
                                             in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance)
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,len(scale_changes))
     assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,
