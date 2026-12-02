@@ -43,7 +43,7 @@ def build_verified(baseline, recovery, timing, cli, mode_dir, board, definitions
         probe_map=probe_board/"build/firmware.map"
         if archive:
             dest=archive/mode/(board+"-"+label)
-            dest.mkdir()
+            dest.mkdir(parents=True)
             for name in ("firmware.map","avr6-recovery.x","properties-with-linker.txt","compile.txt"):
                 source=probe_map if name=="firmware.map" else probe_board/name
                 shutil.copy2(source,dest/name)
