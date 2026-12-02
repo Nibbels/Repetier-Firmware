@@ -283,15 +283,17 @@ def prepared_scope_rows(timer1,envelope):
     """Narrow only the explicitly admitted ready X/E fixture scope.
 
     Source-review fingerprints cover the Z owner, cadence, ordinary
-    executor and Advance publication. No Z slot can reach the inlined
+    executor and Advance publication. X-only geometry never enters the
+    Y-axis body; the linked skip topology and fixture flags are checked.
+    No Z slot can reach the inlined
     stepPath reset; zero target/applied never reaches either nonzero CMP
     helper. Advance-disabled from zero lead never calls setLeadSteps.
     Do not exclude any path from the general linked CFG certificate.
     """
     p=timer1["conditionalOwnCpuBudget"]["pathBudget"]
-    assert {'queueNominalZ','cmpPendingWork','advanceLead'}<=set(p["landmarks"])
+    assert {'queueNominalY','queueNominalZ','cmpPendingWork','advanceLead'}<=set(p["landmarks"])
     assert envelope['zeroCorrectionXChainOther'] or envelope['stableCmpXChainOther']
-    excluded={'directExecutor','directEnergyPlan','queueNominalZ'}
+    excluded={'directExecutor','directEnergyPlan','queueNominalY','queueNominalZ'}
     if envelope['zeroCorrectionXChainOther']:excluded.add('cmpPendingWork')
     if not envelope['advanceEnabled']:excluded.add('advanceLead')
     rows=p["byAssumedMaxGroup"]["1"]["classes"]
