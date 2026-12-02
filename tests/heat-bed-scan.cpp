@@ -222,6 +222,7 @@ void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
 void showInformation(const void*, const void*, const void*) { ++completed; }
 int testHeatBedTemperature() { return 0; }
 int testExtruderTemperature() { return 0; }
+unsigned unpublishedRetreats = 0;
 void assertCellNotPublishedBeforeRetreat(long distance);
 bool moveZ(long distance) {
     assertCellNotPublishedBeforeRetreat(distance);
@@ -288,10 +289,10 @@ void assertCellNotPublishedBeforeRetreat(long distance) {
         return;
     const auto x = Printer::xyMotor[X_AXIS] / 100 + 1;
     const auto y = Printer::xyMotor[Y_AXIS] / 100 + 1;
-    if (x >= 2 && y >= 2 && x <= workingMesh.maxIndex(X_AXIS) && y <= workingMesh.maxIndex(Y_AXIS)) {
-        const auto cell = workingMesh.entry(x, y);
-        assert(cell == 0 || cell == BedMesh::missingScanPoint);
-    }
+    assert(x >= 2 && y >= 2 && x < COMPENSATION_MESH_MAX_X && y < COMPENSATION_MESH_MAX_Y);
+    const auto cell = workingMesh.entry(x, y);
+    assert(cell == 0 || cell == BedMesh::missingScanPoint);
+    ++unpublishedRetreats;
 }
 }
 
@@ -505,6 +506,7 @@ int main(int argc, char** argv) {
         assert(aborted == ScanAbort::None && !errors && !loaded && meshSaved && completed == 1 && disabled == 1);
         const int last = largeGrid ? 11 : 4;
         assert(workingMesh.maxIndex(X_AXIS) == last && workingMesh.maxIndex(Y_AXIS) == last);
+        assert(unpublishedRetreats == unsigned((last - 1) * (last - 1)));
         for (int x = 2; x <= last; ++x) {
             assert(workingMesh.entry(x, 0) == x - 1);
             for (int y = 2; y <= last; ++y)
