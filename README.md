@@ -95,3 +95,7 @@ Exact tested integration SHAs, original artifact digests and retained member has
 ## Push #1734 / Native #170 / Supplemental #690
 
 [Manifest](task0032/2026-12-01/push-evidence-1734/manifest.json): selected canonical/native members and original Supplemental uploads. Original SHA256, exact checkout and four-board pair checks verified. Development evidence; FLASH FORBIDDEN.
+
+## Push #1735 / Native #171 / Supplemental #691
+
+[Manifest](task0032/2026-12-01/push-evidence-1735/manifest.json): selected canonical/native members and original Supplemental uploads. Original SHA256, exact checkout and four-board pair checks verified. Development evidence; FLASH FORBIDDEN.
