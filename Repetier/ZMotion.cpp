@@ -34,7 +34,8 @@ bool ZMotion::correctionCanMove() const {
     return pending && !correctionLimited(pending > 0);
 }
 
-bool ZMotion::correctionDelaysQueue(bool compensationEnabled) const {
+bool ZMotion::correctionDelaysQueue() const {
+    const bool compensationEnabled = compensationEnabled_;
     const int32_t target = correctionTarget_;
     const int32_t pending = target - appliedCorrection_;
     if (!pending)

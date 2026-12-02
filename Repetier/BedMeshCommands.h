@@ -12,7 +12,7 @@ void disableBedCompensation() {
 void enableBedCompensation() {
     if (!requireNoScan())
         return;
-    if (Printer::doHeatBedZCompensation) {
+    if (Printer::zMotion.compensationEnabled()) {
         Com::printFLN(PSTR("Z compensation already on"));
         return;
     }
@@ -38,7 +38,7 @@ void enableBedCompensation() {
 
 void selectBedMesh(GCode* pCommand) {
     long nTemp;
-    if (Printer::doHeatBedZCompensation) {
+    if (Printer::zMotion.compensationEnabled()) {
         // do not allow to change the current heat bed z-compensation mesh while the z-compensation is active
         Com::printFLN(PSTR("Disable Z compensation before changing mesh"));
         showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);

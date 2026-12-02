@@ -110,7 +110,7 @@ void StartLine::run(GCode& command) {
     if (active_ || isAnyScanRunning() ||
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle()))
         return;
-    if (!Printer::areAxisHomed() || !Printer::doHeatBedZCompensation) {
+    if (!Printer::areAxisHomed() || !Printer::zMotion.compensationEnabled()) {
         Com::printFLN(PSTR("M3912 error missing homing or zCMP"));
         return;
     }

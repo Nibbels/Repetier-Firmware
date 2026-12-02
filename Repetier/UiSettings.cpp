@@ -371,7 +371,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         return changeExtruderSetting(action, increment);
 
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
-        if (Printer::doHeatBedZCompensation) {
+        if (Printer::zMotion.compensationEnabled()) {
             // do not allow to change the current heat bed z-compensation mesh while the z-compensation is active
             showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);
             break;

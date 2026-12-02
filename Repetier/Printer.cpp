@@ -84,8 +84,6 @@ CartesianPlanner Printer::cartesianPlanner;
 XYMotion Printer::xyMotion;
 char Printer::ZMode = DEFAULT_Z_SCALE_MODE;                       // Z-min distance or nominal layer height
 
-volatile char Printer::doHeatBedZCompensation = false;
-
 volatile char Printer::blockAll = 0;
 
 DirectPosition Printer::extruderDirect;
@@ -645,8 +643,6 @@ void Printer::setup() {
     Printer::manualMotion.setMode(Y_AXIS, DEFAULT_MOVE_MODE_Y);
     Printer::manualMotion.setMode(Z_AXIS, DEFAULT_MOVE_MODE_Z);
 
-    doHeatBedZCompensation = 0; //init
-
     blockAll = 0;
 
 
@@ -704,10 +700,10 @@ void Printer::enableSenseOffsetnow(void) {
 }
 
 void Printer::enableCMPnow(void) {
-    if (doHeatBedZCompensation || !areAxisHomed() || !bedMeshAvailable() || isAnyScanRunning()) {
+    if (zMotion.compensationEnabled() || !areAxisHomed() || !bedMeshAvailable() || isAnyScanRunning()) {
         return;
     }
-    doHeatBedZCompensation = 1;
+    zMotion.enableCompensation();
 }
 
 bool Printer::needsCMPwait(void) {

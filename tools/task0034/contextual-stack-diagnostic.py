@@ -105,7 +105,7 @@ ANCHORS = {
     "GCodeMotion.cpp": ("void homeAxes(GCode* com)", "if (!isHomingAllowed(com))",
                         "void testHomingRepeatability(GCode* pCommand)",
                         "if (!isHomingAllowed(pCommand))",
-                        "Printer::doHeatBedZCompensation || !Printer::zMotion.correctionCleared()"),
+                        "Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()"),
     "GCodeCommands.cpp": ("__attribute__((noinline)) void Commands::executeGCode(",
                           "GCodeCommands::dispatchMotion(com);", "case 28: homeAxes(com); break;",
                           "GCodeCommands::dispatchMachine(com);", "case 3028: return testHomingRepeatability(com);"),

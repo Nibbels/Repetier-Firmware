@@ -949,7 +949,7 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             }
             if (c2 == 'C') // %sC : State of the z compensation
             {
-                if (Printer::doHeatBedZCompensation) {
+                if (Printer::zMotion.compensationEnabled()) {
                     addStringP(ui_text_z_compensation_active);
                 }
 
@@ -957,7 +957,7 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
 
             if (c2 == 'S') // %sS : State of the sensible offset
             {
-                if (Printer::doHeatBedZCompensation) {
+                if (Printer::zMotion.compensationEnabled()) {
                     addInt(Printer::zOffset.senseMicrometers(), 4);
                 } else {
                     addInt(0, 4);
@@ -967,7 +967,7 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             if (c2 == 'M') // %sM : State of the sensible offset
             {
                 const int16_t threshold = Printer::senseOffsetControl.limits().thresholdDigits;
-                if (Printer::doHeatBedZCompensation && threshold > 0) {
+                if (Printer::zMotion.compensationEnabled() && threshold > 0) {
                     if (Printer::senseOffsetControl.inLearningRange() && Printer::pause.allowsQueueAdvance())
                         addStringP(PSTR("^"));
                     else

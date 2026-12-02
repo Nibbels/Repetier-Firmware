@@ -66,7 +66,7 @@ long bedMeshFadeEndSteps() {
 
 void recalculateZCompensation(void) {
     BedCompensation::Result result{0, 0.0f};
-    if (Printer::doHeatBedZCompensation && bedMeshAvailable()) {
+    if (Printer::zMotion.compensationEnabled() && bedMeshAvailable()) {
         int32_t x,y,z;
         {
             InterruptProtectedBlock lock;

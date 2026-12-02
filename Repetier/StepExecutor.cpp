@@ -177,7 +177,7 @@ bool StepExecutor::needCmpWait() {
 
     if (!motorWake.readyFor(4) && !Printer::isAxisHomed(Z_AXIS))
         return false;
-    return Printer::zMotion.correctionDelaysQueue(Printer::doHeatBedZCompensation);
+    return Printer::zMotion.correctionDelaysQueue();
 }
 
 // IRQ exclusion makes the signed16 snapshot coherent. While Timer1 owns
