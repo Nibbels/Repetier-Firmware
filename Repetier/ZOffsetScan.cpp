@@ -118,7 +118,7 @@ void ZOffsetScan::startOrCancel(bool levelMesh) {
     if (phase_ == Phase::Aborting)
         return;
     if (active()) {
-        Com::printFLN(PSTR("ZOS cancelled"));
+        Com::printFLN(PSTR("Z-offset scan cancelled"));
         Calibration::scanSession.requestAbort(ScanAbort::Canceled);
         return;
     }
@@ -126,7 +126,7 @@ void ZOffsetScan::startOrCancel(bool levelMesh) {
     // Like a mesh scan, Z-offset calibration must not begin inside a
     // print, filament program or the pending post-stop output phase.
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
-        Com::printFLN(PSTR("ZOS requires idle print job"));
+        Com::printFLN(PSTR("Z-offset scan requires idle printer"));
         return;
     }
     {
@@ -137,7 +137,7 @@ void ZOffsetScan::startOrCancel(bool levelMesh) {
         levelingPass_ = levelMesh ? LevelingPass::Center : LevelingPass::None;
         phase_ = Phase::Initialize;
     }
-    Com::printFLN(PSTR("ZOS started"));
+    Com::printFLN(PSTR("Z-offset scan started"));
 }
 
 void ZOffsetScan::tick() {
@@ -214,7 +214,7 @@ void ZOffsetScan::selectLevelingPoint(unsigned short maxX, unsigned short maxY) 
 
 void ZOffsetScan::initialize() {
     Printer::idleStatus.cancel();
-    Com::printFLN(PSTR("ZOS init"));
+    Com::printFLN(PSTR("Preparing Z-offset scan"));
     phase_ = Phase::HomeForProbe;
     probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm); // Nur nutzen wenn kleiner.
 }
@@ -407,8 +407,8 @@ void ZOffsetScan::applyMeshCorrection() {
     // fail if z>0 occurred
     if (result.aboveZero) {
         // load the unaltered compensation mesh from the EEPROM since the current in-memory mesh is bigger than z=zero
-        Com::printFLN(PSTR("FIX::Clean Hotend-Nozzle"));
-        Com::printFLN(PSTR("FIX::Fix Z-Schraube"));
+        Com::printFLN(PSTR("Warning: clean the nozzle"));
+        Com::printFLN(PSTR("Check Z screw adjustment"));
     }
     // determine the minimal distance between extruder and heat bed
     BedMesh::finishZOffset();
@@ -452,7 +452,7 @@ void ZOffsetScan::reportScrewAdjustment() {
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
 
     //Printer::zMotion.scanSteps() is 0 now.
-    Com::printFLN(PSTR("ZOS finished"));
+    Com::printFLN(PSTR("Z-offset scan finished"));
 }
 
 void ZOffsetScan::abort(bool reloadMesh) {
@@ -468,7 +468,7 @@ void ZOffsetScan::abort(bool reloadMesh) {
         }
     }
     // the search has been aborted
-    Com::printFLN(PSTR("ZOS aborted"));
+    Com::printFLN(PSTR("Z-offset scan aborted"));
 
     // The scan's physical ledger owns the clearance lift, including abort.
     // Never rehome unless the bounded common-drive retreat actually completed.
