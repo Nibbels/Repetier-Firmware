@@ -1,0 +1,194 @@
+// Repeated point probing with the real acquisition and probe state machines.
+// The TWI peripheral and mechanical plant are deterministic host fixtures.
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+using millis_t = uint32_t;
+#include "ScanProbe.h"
+#define PSTR(x) x
+#define I2C_ADDRESS_STRAIN_GAUGE 0x49
+struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+namespace Com {
+template<typename... T> void printF(T...) {}
+template<typename... T> void printFLN(T...) {}
+}
+namespace RMath { using std::max; using std::min; }
+#define constrain(x,a,b) std::max(int(a),std::min(int(b),int(x)))
+namespace HAL {
+uint32_t now = UINT32_MAX - 200;
+uint32_t timeInMilliseconds() { return now; }
+}
+namespace Printer {
+StrainGauge strainGauge;
+struct {
+    long position = 0;
+    long scanSteps() const { return position; }
+} zMotion;
+float stepsPerMm(int) { return 1280; }
+}
+constexpr int Z_AXIS = 2;
+ScanSettings settings(1.0f);
+static int idle = 0, target = -1600, duration = 125, slope = 131072;
+static bool disconnected = false, stuckBusy = false, noisy = false;
+static unsigned conversions = 0, waiting = 0, moves = 0;
+static uint32_t acceptedAt = 0, lastMoveAt = 0, noiseUntil = 0;
+static bool moved = false;
+static int16_t input = 0;
+static uint32_t readyAt = 0;
+static bool checkedReady = false;
+
+TwiTransfer* TwiTransfer::active_ = nullptr;
+bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t now) {
+    assert(addr == I2C_ADDRESS_STRAIN_GAUGE && len == 1 && !active_);
+    active_ = this;
+    state_ = disconnected ? State::Error : State::Done;
+    if (disconnected)
+        return true;
+    if (b[0] == 0x9c) {
+        ++conversions;
+        readyAt = now + duration;
+        checkedReady = false;
+        const long load = (std::max(0L, long(target) - Printer::zMotion.position) * slope + 1279) / 1280;
+        assert(load <= 8000);
+        const int noise = noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0;
+        input = idle + load + noise;
+        assert(std::abs(int(input)) < 10000);
+    } else {
+        assert(b[0] == 0x1c);
+    }
+    return true;
+}
+bool TwiTransfer::read(uint8_t addr, uint8_t len, uint32_t now) {
+    assert(addr == I2C_ADDRESS_STRAIN_GAUGE && len == 3 && !active_);
+    active_ = this;
+    state_ = disconnected ? State::Error : State::Done;
+    const bool ready = !stuckBusy && int32_t(now - readyAt) >= 0;
+    const uint16_t val = ready && checkedReady ? uint16_t(input) : uint16_t(0x8000);
+    bytes_[0] = val >> 8;
+    bytes_[1] = val & 255;
+    bytes_[2] = ready ? 0x1c : 0x9c;
+    checkedReady = ready;
+    return true;
+}
+void TwiTransfer::service(uint32_t) {
+    if (busy())
+        active_ = nullptr;
+}
+#include "gauge.inc"
+
+void updateDigitCompensation(int16_t) {
+    StrainGauge::Sample s;
+    assert(Printer::strainGauge.latest(HAL::now, s) == StrainGauge::Availability::Ready);
+    acceptedAt = s.startedAtMs;
+}
+namespace Calibration {
+const ScanSettings& probeSettings() { return settings; }
+bool moveZ(int32_t n, bool) {
+    if (n < 0) {
+        assert(!scanSession.aborting());
+        assert(!moved || int32_t(acceptedAt - lastMoveAt) > 0);
+    }
+    if (n > 0 && Printer::zMotion.position < target)
+        assert(int32_t(acceptedAt - lastMoveAt) > settings.slowStepDelayMs);
+    Printer::zMotion.position += n;
+    lastMoveAt = HAL::now;
+    moved = true;
+    ++moves;
+    return true;
+}
+}
+#include "probe.inc"
+using P = Calibration::ProbeProgress;
+using A = StrainGauge::Availability;
+
+static bool tick() {
+    auto& gauge = Printer::strainGauge;
+    gauge.service(HAL::now, Calibration::scanPressure.conversionMode(HAL::now));
+    StrainGauge::Sample s{};
+    if (gauge.latest(HAL::now, s) == A::Fault && gauge.latestForScan(HAL::now, s) == A::Waiting)
+        ++waiting;
+    return Calibration::scanPressure.service(HAL::now);
+}
+template<class F> P run(F f, unsigned limit = 60000) {
+    for (unsigned i = 0; i < limit; ++i) {
+        const bool ready = tick();
+        if (Calibration::scanSession.aborting())
+            return P::Failed;
+        if (ready || i % 10 == 0) {
+            const P result = f();
+            if (result != P::Pending)
+                return result;
+        }
+        ++HAL::now;
+    }
+    assert(false);
+    return P::Failed;
+}
+int main(int argc, char** argv) {
+    assert(argc == 2);
+    const bool mesh = std::atoi(argv[1]) == 1;
+    const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
+    settings.fastApproachSteps = -25;
+    settings.slowApproachSteps = -5;
+    settings.slowRetreatSteps = 5;
+    settings.fastRetreatSteps = 256;
+    settings.maxTravelSteps = 7680;
+    settings.fastStepDelayMs = 1;
+    settings.slowStepDelayMs = 100;
+    settings.idleDelayMs = 250;
+    settings.pressureReadCount = 3;
+    settings.pressureReadDelayMs = 15;
+    settings.pressureTolerance = 15;
+    settings.idlePressureMin = -7500;
+    settings.idlePressureMax = 7500;
+    readyAt = HAL::now;
+    Printer::strainGauge.begin(HAL::now);
+    Calibration::scanProbe.reset();
+
+    // A caller cannot descend without a fresh local zero.
+    assert(Calibration::scanProbe.measurePoint() == P::Failed);
+    assert(!moves);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::IdlePressure);
+    const uint32_t start = HAL::now;
+    unsigned retryPoints = 0;
+    for (int i = 0; i < 100; ++i) {
+        idle = -4500 + 90 * i;
+        target = -1600 + (i % 10 - 5) * 8 + (i / 10 - 5) * 6;
+        duration = i % 3 == 0 ? 190 : i % 3 == 1 ? 154 : 125;
+        slope = i % 2 ? 65536 : 131072;
+        noisy = i == 23 || i == 74;
+        noiseUntil = HAL::now + 4000;
+        Calibration::scanSession.armRetries(5);
+        const unsigned before = moves;
+        assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+        assert(moves == before);
+        if (Calibration::scanSession.retriesRemaining() < 5)
+            ++retryPoints;
+        assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
+        assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
+        assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+    }
+    assert(retryPoints == 2 && waiting > 0);
+    std::printf("points=100 retry_points=%u moves=%u conversions=%u elapsed_ms=%u expired_wait_ticks=%u\n",
+                retryPoints, moves, conversions, HAL::now - start, waiting);
+
+    // Persistent invalid zero consumes only the finite retry budget, no motion.
+    idle = 7600;
+    duration = 125;
+    noisy = false;
+    Calibration::scanSession.armRetries(2);
+    const auto prior = moves;
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Failed);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::IdlePressure && moves == prior);
+
+    // A genuine sensor failure is not silently treated as unstable idle.
+    Calibration::scanProbe.reset();
+    Calibration::scanSession.armRetries(5);
+    disconnected = true;
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Failed);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::DmsUnavailable && moves == prior);
+    std::puts("Missing zero, 100 points, finite idle retries and genuine sensor failure checks passed");
+}

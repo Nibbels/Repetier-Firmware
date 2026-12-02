@@ -61,6 +61,18 @@ def main():
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+        # Repeated use of the shared probe and real ADC acquisition state machine.
+        gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
+        (build / "gauge.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")
+        (build / "probe.inc").write_text(
+            probe[probe.index("namespace Calibration {"):probe.index("// Scan phases own")] + "\n}\n",
+            encoding="utf-8",
+        )
+        reuse = build / "point-reuse"
+        subprocess.run([*compile_replay[:-2], str(tests / "scan-point-reuse.cpp"), "-o", str(reuse)],
+                       check=True)
+        for mode in ("0", "1"):
+            subprocess.run([str(reuse), mode], check=True, timeout=10)
         # Identical fixture and simulated ADC speed; only conversion start
         # scheduling differs. Keep the existing fresh-sample assertions.
         results = []
