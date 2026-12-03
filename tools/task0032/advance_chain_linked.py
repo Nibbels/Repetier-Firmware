@@ -194,7 +194,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     assert list(ratio_publications)==sorted(ratio_publications)
     boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications)+ws+we)
     rows=[]
-    for w in (640,4096,16384,160000):
+    for w in (640,1280,4096,16384,160000):
         starts={0,elapsed}
         for t in boundaries:
             # Count breakpoints plus the clipped response-overlap slope
