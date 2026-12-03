@@ -26,6 +26,44 @@ def replay(executable, args):
     return outcome, samples
 
 
+def build_policy(directory, adaptive):
+    source = plateau["candidate"](plateau["probe_source"]())
+    start = source.index("    // Diagnostic state only")
+    end = source.index("    const long currentZ", start)
+    # Keep the actual release travel checks and moveZ call assembled by the
+    # predecessor experiment. Every observation follows the real ADC path.
+    body = r"""
+    static ResearchRelease trace;
+    const long z = Printer::zMotion.scanSteps();
+    if (!releaseStarted_) {
+        trace = ResearchRelease{};
+        releaseStartZ_ = z;
+        releaseStarted_ = true;
+    }
+    const auto now = HAL::timeInMilliseconds();
+    trace.observe(z, digits, acceptedAt, now);
+    std::fprintf(stderr, "%ld,%d,%u,%u\n", z, int(digits),
+                 unsigned(acceptedAt - driftStartedAt), unsigned(now - driftStartedAt));
+    long height;
+    if (trace.estimate(z, height)) {
+        measuredZ_ = height;
+        releaseStarted_ = false;
+        return ProbeProgress::Done;
+    }
+    if (trace.inconsistent || trace.lower > trace.upper ||
+        (z - releaseStartZ_ >= 4 && !std::isfinite(trace.lower)) ||
+        trace.samples.size() >= 96 ||
+        (std::isfinite(trace.upper) && z >= trace.upper + 4))
+        return travelLimit(ScanAbort::StepDeltaOutOfRange);
+    const long step = STRIDE;
+"""
+    stride = "trace.stride(idleDigits_, digits, uint32_t(now - driftStartedAt))" if adaptive else "1"
+    source = source[:start] + body.replace("STRIDE", stride) + source[end:]
+    source = source.replace("    previousZ = z;\n    previousDigits = digits;\n", "")
+    header = Path(__file__).with_name("scan-interval-release.h").read_text()
+    return plateau["build_fixture"](directory, header + "\n" + source)
+
+
 def summarize(executable, policy, noise):
     counts = Counter()
     elapsed = conversions = bad = premature = 0
@@ -47,6 +85,8 @@ def summarize(executable, policy, noise):
             reason = "controller-rejected"
         if reason == "accepted":
             error = abs(height - truth)
+            if policy != "plateau":
+                assert height == -640 + row[2]
             worst = max(worst, error)
             bad += error > 1
         counts[reason] += 1
@@ -63,6 +103,13 @@ def main():
         for noise, expected in ((0, 648), (5, 635), (10, 441)):
             counts, bad = summarize(exe, "plateau", noise)
             assert counts["accepted"] == expected and not bad
+        for policy in ("one-step", "load-bounded"):
+            path = Path(directory) / policy
+            path.mkdir()
+            exe = build_policy(path, policy == "load-bounded")
+            for noise in (0, 5, 10):
+                _, bad = summarize(exe, policy, noise)
+                assert not bad
 
 
 if __name__ == "__main__":
