@@ -400,6 +400,8 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     // A scan-specific XY cap never changes Z/E or persistent calibration.
     if (xyAccelerationLimit && (dz != 0 || de != 0))
         return false;
+    if (de != 0 && isAnyScanRunning())
+        return false;
     if (de != 0 && !Extruder::current->tempControl.pidCalibrationValid()) {
         Com::printFLN(PSTR("Error: PID tune required before extrusion"));
         return false;
@@ -408,6 +410,8 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
         return false;
 
     if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (de != 0 && isAnyScanRunning())
+        return false; // The wait may have admitted calibration.
     MoveTarget draft=moveTarget;
     draft.addMM(X_AXIS,dx);
     draft.addMM(Y_AXIS,dy);
@@ -432,7 +436,8 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
-    if (configuration != DirectMoveMode::Configured && !pause.allowsManualMove())
+    if ((de != 0 && isAnyScanRunning()) ||
+        (configuration != DirectMoveMode::Configured && !pause.allowsManualMove()))
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -440,7 +445,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll)
+    if (Printer::blockAll || (de != 0 && isAnyScanRunning()))
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
@@ -477,35 +482,35 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
 }
 
 void Printer::setOrigin(float xOff, float yOff, float zOff) {
-    Com::printF(PSTR("setOrigin():"));
+    Com::printF(PSTR("Work offset [mm]: "));
     bool someFailed = false;
 
     if (isAxisHomed(X_AXIS) || xOff == 0.0f) {
         moveTarget.setWorkOffsetMM(X_AXIS, xOff);
-        Com::printF(PSTR("x="), xOff);
+        Com::printF(PSTR("X="), xOff);
     } else {
-        Com::printF(PSTR("x-fail"));
+        Com::printF(PSTR("X unchanged"));
         someFailed = true;
     }
     if (isAxisHomed(Y_AXIS) || yOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Y_AXIS, yOff);
-        Com::printF(PSTR(" y="), yOff);
+        Com::printF(PSTR(" Y="), yOff);
     } else {
-        Com::printF(PSTR(" y-fail"));
+        Com::printF(PSTR(" Y unchanged"));
         someFailed = true;
     }
     if (isAxisHomed(Z_AXIS) || zOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Z_AXIS, zOff);
-        Com::printF(PSTR(" z="), zOff);
+        Com::printF(PSTR(" Z="), zOff);
     } else {
-        Com::printF(PSTR(" z-fail"));
+        Com::printF(PSTR(" Z unchanged"));
         someFailed = true;
     }
     Com::println();
 
     if (someFailed) {
         // we can not set the origin when we do not know the home position
-        Com::printFLN(PSTR("WARNING: Home positions were unknown/Value not 0 -> ignored!"));
+        Com::printFLN(PSTR("Warning: home axes before setting nonzero offsets"));
         showError((void*)ui_text_set_origin, (void*)ui_text_home_unknown);
     }
 } // setOrigin

@@ -52,14 +52,16 @@ both previously prepared acceleration fields unchanged. A product at least
 ## Local diagnostic evidence
 
 `tests/scan-motion-policy.py` extracts the actual limiter into a small fixture,
-uses the real `MotionNumericDomain.h`, and compares 4519 cases to exact rational
+uses the real `MotionNumericDomain.h`, and compares 4531 cases to exact rational
 physical axis bounds. Cases cover axial/diagonal/unequal calibrations, unequal
 step ratios through signed-32 endpoint sizes, representable lower limits,
-large caps, and NaN/infinite/negative invalid calibration inputs.
+large caps, and NaN/infinite/negative invalid calibration inputs. Twelve
+additional controls use the real signed int32 delta type and reject negative,
+INT32_MIN and inconsistent primary geometries.
 
 - 4400 admitted cases, including 900 zero-default cases with both fields exactly
   unchanged.
-- 119 rejections with both fields unchanged, including conservative minimum
+- 131 rejections with both fields unchanged, including conservative minimum
   coefficient boundaries and explicit invalid requests.
 - Every admitted nonzero result satisfies the independently evaluated exact
   rational per-axis acceleration inequality and does not exceed the old limit.
@@ -74,3 +76,8 @@ Files modified: Printer.h/.cpp, Motion.h/.cpp, MotionPlanner.h/.cpp, and the new
 dedicated test. The missing MotionNumericDomain.h was copied unchanged from
 target7c into the partial local snapshot for the test (Git blob
 9b84495076084ac670e8370179d8a8232f22e2b9); it is not a source modification.
+
+The final Printer.cpp delta is checked against the scan branch predecessor
+(f2c70a17), not only the target baseline: all pre-wait/post-wait extrusion
+rejection guards during calibration and existing operator messages are
+preserved. They must survive the optional-argument integration.

@@ -345,20 +345,23 @@ public:
             const float value = rawY(i);
             if (absf(value) > scale) scale = absf(value);
         }
+        // scale is in [1, 65535], so this reciprocal is positive and finite.
+        // Reuse it instead of repeating software division in each candidate.
+        const float inverseScale = 1.0f / scale;
         const float span = x(count_ - 1);
         float xm = 0, ym = 0;
-        for (uint8_t i = 0; i < count_; ++i) { xm += x(i); ym += rawY(i) / scale; }
+        for (uint8_t i = 0; i < count_; ++i) { xm += x(i); ym += rawY(i) * inverseScale; }
         xm /= count_; ym /= count_;
         float xx = 0, xy = 0, nullLoss = 0;
         for (uint8_t i = 0; i < count_; ++i) {
-            const float dx = x(i) - xm, dy = rawY(i) / scale - ym;
+            const float dx = x(i) - xm, dy = rawY(i) * inverseScale - ym;
             xx += dx * dx; xy += dx * dy; nullLoss += dy * dy;
         }
         if (!(xx > 0)) return FitStatus::Unsupported;
         const float affineSlope = xy / xx;
         float affineLoss = 0;
         for (uint8_t i = 0; i < count_; ++i) {
-            const float r = rawY(i) / scale - ym - affineSlope * (x(i) - xm);
+            const float r = rawY(i) * inverseScale - ym - affineSlope * (x(i) - xm);
             affineLoss += r * r;
         }
         Candidate best = {0, 0, 0, FLT_MAX};
@@ -370,22 +373,22 @@ public:
         // search; clamping an independent intersection would be incorrect.
         for (uint8_t split = 2; split <= count_ - 3; ++split) {
             float b = 0, rx = 0, ry = 0;
-            for (uint8_t i = 0; i < split; ++i) b += rawY(i) / scale;
+            for (uint8_t i = 0; i < split; ++i) b += rawY(i) * inverseScale;
             b /= split;
             const uint8_t loaded = count_ - split;
-            for (uint8_t i = split; i < count_; ++i) { rx += x(i); ry += rawY(i) / scale; }
+            for (uint8_t i = split; i < count_; ++i) { rx += x(i); ry += rawY(i) * inverseScale; }
             rx /= loaded; ry /= loaded;
             float rxx = 0, rxy = 0;
             for (uint8_t i = split; i < count_; ++i) {
                 const float dx = x(i) - rx;
                 rxx += dx * dx;
-                rxy += dx * (rawY(i) / scale - ry);
+                rxy += dx * (rawY(i) * inverseScale - ry);
             }
             if (rxx > 0 && rxy > 0) {
                 const float slope = rxy / rxx;
                 const float c = rx + (b - ry) / slope;
                 if (c >= x(split - 1) && c <= x(split))
-                    consider({c, b, slope, loss(c, b, slope, scale)}, best, ambiguous, coordinateTolerance);
+                    consider({c, b, slope, loss(c, b, slope, inverseScale)}, best, ambiguous, coordinateTolerance);
             }
         }
         for (uint8_t boundary = 1; boundary <= count_ - 3; ++boundary) {
@@ -396,11 +399,11 @@ public:
             float hh = 0, hy = 0;
             for (uint8_t i = 0; i < count_; ++i) {
                 const float h = hinge(x(i) - c) - hm;
-                hh += h * h; hy += h * (rawY(i) / scale - ym);
+                hh += h * h; hy += h * (rawY(i) * inverseScale - ym);
             }
             if (hh > 0 && hy > 0) {
                 const float slope = hy / hh, b = ym - slope * hm;
-                consider({c, b, slope, loss(c, b, slope, scale)}, best, ambiguous, coordinateTolerance);
+                consider({c, b, slope, loss(c, b, slope, inverseScale)}, best, ambiguous, coordinateTolerance);
             }
         }
         if (!(best.slope > 0) || best.sse >= nullLoss - lossTolerance(nullLoss, best.sse) ||
@@ -429,10 +432,10 @@ private:
     static float hinge(float value) { return value > 0 ? value : 0; }
     float x(uint8_t i) const { return int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z; }
     float rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
-    float loss(float c, float b, float slope, float scale) const {
+    float loss(float c, float b, float slope, float inverseScale) const {
         float result = 0;
         for (uint8_t i = 0; i < count_; ++i) {
-            const float residual = rawY(i) / scale - b - slope * hinge(x(i) - c);
+            const float residual = rawY(i) * inverseScale - b - slope * hinge(x(i) - c);
             result += residual * residual;
         }
         return result;

@@ -86,7 +86,10 @@ retained as runtime alternatives.
 
 Coordinates are relative to the final free position. Signal values are
 centered there and scaled; SSE uses actual residuals rather than subtracting
-large moment products. Arithmetic uses float explicitly, including on the
+large moment products. The signal scale is in [1, 65535], so its once-computed
+reciprocal is positive and finite. Inner point loops multiply by this reciprocal
+instead of repeating software division; final coefficients and SSE still use
+the original scale. Arithmetic uses float explicitly, including on the
 host, to match the AVR's float-sized double. The function has no heap allocation
 or local point arrays. The finite full search is O(16²), synchronous and outside
 interrupt masking; actual AVR stack/runtime/service-gap costs still require
@@ -112,7 +115,9 @@ estimator (whose own test uses dense fixed-knot QR).
   irregular spacing, noise and exact boundary knots: 137 identified and three
   affine cases rejected, matching the independent reference decisions. Largest
   coordinate difference: 0.0009635565729695372 step; largest SSE difference:
-  0.0008309232100698338 digit squared.
+  0.0011928422100693226 digit squared after reciprocal reuse. Before that
+  arithmetic change the same replay had the same decisions and largest
+  coordinate difference, and largest SSE difference 0.0008309232100698338.
 
 Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 80 bytes.
 These are not AVR layout/stack measurements. This file records local diagnostics
@@ -121,3 +126,82 @@ only; the root worker owns hosted CI, integration and final evidence.
 No numerical test, plateau policy or fitted mark by itself proves physical
 contact or hardware accuracy. Retained force-free counterexamples and the
 single frozen-offset full-caller comparison remain required evidence.
+
+## Foreground service and execution bounds
+
+The actual foreground call path is
+`Commands::checkForPeriodicalActions -> handleScanWorkTasks -> dispatchScanWork
+-> tickHeatBedScan/tickZOffsetScan -> ScanProbe::measurePoint
+-> ScanProbe::finishClearance -> ScanPressure::fitTrace -> ProbeTrace::fit`.
+The full configured clearance has executed before `finishClearance` fits or
+publishes a mark. A fit neither moves an axis nor changes the actual Z coordinate.
+
+`checkForPeriodicalActions` services due temperature control and UI work,
+then the shared `StrainGauge`, then due print features before dispatching scan
+work. `servicePrintFeatures -> handleStrainGaugeFeatures` independently reads
+the shared DMS cache and calls `updateDigitCompensation` for due sense/pause/stop
+consumers. The drift branch of `ScanPressure::service` returning false only
+suppresses an extra immediate measurement-ready dispatch; the regular scan tick
+still polls the nonblocking drift phase. Both full callers renew activity and
+keepalive while waiting. The unchanged Z move executor pumps periodic actions,
+with the scan dispatch guard preventing reentrant scan phases.
+
+During point acquisition, absolute and point-local relative raw guards run
+before `measurement.record`, so they also cover values rejected by the window's
+settling/freshness admission and discarded unstable attempts. Window extrema
+have the narrower documented scope of accepted values. During unloaded drift,
+the independent absolute guard and shared consumer services remain active.
+
+The fitter runs synchronously with interrupts enabled and no explicit periodic
+pump inside it. That is a bounded foreground interval, not a zero-cost or
+already-qualified interval. For n accepted points (5 through 16):
+
+| Source work | Upper bound | At n = 16 |
+| --- | ---: | ---: |
+| Interior candidate models | n - 4 | 12 |
+| Refitted boundary models | n - 3 | 13 |
+| Point-loop visits including loss and support | 5n + (n-4)(5n+1)/2 + 3n(n-3) | 1190 |
+| Normalization multiplications | 3n + (n-4)(5n+1)/2 + 2n(n-3) | 950 |
+| Float division evaluations, including the reciprocal | 4 + 5(n-4) + 2(n-3) | 90 |
+
+These are conservative source-expression counts assuming every eligible
+candidate reaches its loss calculation, not processor-cycle measurements.
+Reciprocal reuse replaces up to 950 normalization divisions with one division
+and 950 multiplications, lowering the total division bound from 1039 to 90.
+There are no variable-sized arrays, recursion or allocation in this fit.
+
+Compiling `tests/pressure-analysis.cpp` locally with g++ 14.2.0, `-O2` and
+`-fstack-usage` reported a 56-byte static frame for `ProbeTrace::fit`. This is a
+host diagnostic only. The AVR may spill more float temporaries, inline or clone
+functions differently, and its software float helpers add nested frames. Add
+the actual scan caller chain and admitted interrupt nesting when assessing SRAM
+reserve. Neither this host frame nor host elapsed time proves an AVR service
+gap or stack bound. Heater lease/progress deadlines and their qualification are
+owned by [heater safety](../heater-safety.md).
+
+### Follow-up on the exact CI image
+
+The existing repository tools can support this measurement without changing
+the global CI workflow. `tools/avr-motion-diagnostics/linked_motion.py` loads a
+canonical build archive's symbols, disassembly and HEX, interprets linked AVR
+instructions, and records cycle count and minimum stack pointer. The existing
+`tools/task0032/ecmp_float_linked.py` demonstrates execution of the actual linked
+float conversion/division/multiplication helpers rather than host replacements.
+The interpreter has no peripheral time model; unknown instructions or an
+instruction-limit breach fail explicitly.
+
+For each exact hashed four-board CI artifact, first locate and review the linked
+fit entry, clones/callers and argument/object layout. Then replay valid traces
+of lengths 5 through 16, exact and near-boundary knots, and rejected/tied curves,
+recording fit return/output, cycles, nested float-helper calls, and stack low
+water. Reuse the independent A oracle for output checks. Do not silently guess
+an entry ABI or replace missing/inlined code with a host implementation.
+
+`tools/task0034/foreground-stack-depth.py` accepts that canonical archive and
+hash (`--canonical`) and inventories linked frames and callsites.
+`tools/task0034/contextual-stack-diagnostic.py` adds reviewed foreground guards;
+its source anchors must agree with the actual candidate. These diagnostics are
+useful inputs, not a global stack or timing proof. Finite fit replay yields
+observed own cycles; IRQ demand and the surrounding foreground interval still
+belong in the joint service-gap/stack qualification. No such linked fit replay
+has been executed for this beta in the local diagnostic reported above.

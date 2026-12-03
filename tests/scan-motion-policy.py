@@ -43,18 +43,19 @@ def scaled(value):
 
 
 def reference(case):
-    dx, dy, sx, sy, original, limit, flags, direct, primary_axis = case
+    dx, dy, sx, sy, original, limit, flags, direct, primary_axis, primary = case
     if limit == 0:
         return original
     if limit < 100 or direct or not flags & 3 or flags & 12:
         return None
-    primary = max(dx, dy)
-    if primary <= 0 or primary_axis > 1 or (dx, dy)[primary_axis] != primary:
+    if min(dx, dy) < 0 or primary <= 0 or primary_axis > 1 or (dx, dy)[primary_axis] != primary:
         return None
     result = original
     for steps, raw in ((dx, sx), (dy, sy)):
         if not steps:
             continue
+        if steps > primary:
+            return None
         if not (0x00800000 <= raw < 0x7f800000):
             return None
         scale = Fraction(unbits(raw))
@@ -88,7 +89,7 @@ struct PrintLine {
     static PrintLine direct;
     struct {uint32_t accelerationPrim;} lookahead;
     struct {uint32_t fAcceleration;} stepProfile;
-    uint32_t delta[4]{};
+    int32_t delta[4]{};
     int32_t stepsRemaining=0;
     uint8_t primaryAxis=0, flags=0;
     bool isXOrYMove()const{return flags&3;}
@@ -104,12 +105,12 @@ float Printer::scales[2];
 struct MotionPlanner {static bool limitXYAcceleration(PrintLine&,uint16_t);};
 ''' + helper + r'''
 int main(){
-    uint32_t dx,dy,sx,sy,old; unsigned limit,flags,direct,axis;
-    while(std::cin>>dx>>dy>>sx>>sy>>old>>limit>>flags>>direct>>axis){
+    int32_t dx,dy,remaining; uint32_t sx,sy,old; unsigned limit,flags,direct,axis;
+    while(std::cin>>dx>>dy>>sx>>sy>>old>>limit>>flags>>direct>>axis>>remaining){
         PrintLine local;
         PrintLine& move=direct?PrintLine::direct:local;
         move=PrintLine{};
-        move.delta[0]=dx;move.delta[1]=dy;move.stepsRemaining=dx>dy?dx:dy;
+        move.delta[0]=dx;move.delta[1]=dy;move.stepsRemaining=remaining;
         move.primaryAxis=axis;move.flags=flags;
         move.lookahead.accelerationPrim=old;move.stepProfile.fAcceleration=739;
         Printer::scales[0]=MotionNumericDomain::floatFromBits(sx);
@@ -142,6 +143,17 @@ int main(){
                     (10, 0, bits(160), bits(160), 64000, 500, 1, 0, 2),
                     (0, 0, bits(160), bits(160), 64000, 500, 3, 0, 0)])
     cases.extend(invalid)
+    cases = [(*case, max(case[:2])) for case in cases]
+    # Real PrintLine deltas are signed. Refuse negative axis magnitudes and
+    # inconsistent primary/remaining geometry without mutating either field.
+    for dx, dy in ((-1, 10), (10, -1), (-2147483648, 10),
+                   (10, -2147483648), (-1, -1)):
+        cases.append((dx, dy, bits(160), bits(160), 64000, 500, 3, 0,
+                      int(dy > dx), max(dx, dy)))
+    for remaining in (-1, 0, 9, 11, 2147483647):
+        cases.append((10, 0, bits(160), bits(160), 64000, 500, 1, 0, 0, remaining))
+    cases.extend([(10, 11, bits(160), bits(160), 64000, 500, 3, 0, 0, 10),
+                  (11, 10, bits(160), bits(160), 64000, 500, 3, 0, 1, 10)])
     with tempfile.TemporaryDirectory(prefix='scan-motion-policy-') as td:
         cpp, exe = Path(td)/'test.cpp', Path(td)/'test'
         cpp.write_text(fixture)
@@ -167,7 +179,7 @@ int main(){
             assert actual_scaled == 739
             continue
         assert actual_scaled == scaled(actual)
-        primary = max(case[:2])
+        primary = case[9]
         for steps, raw in ((case[0], case[2]), (case[1], case[3])):
             if steps:
                 # This is the independent physical inequality, with exact

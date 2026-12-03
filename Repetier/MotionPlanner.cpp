@@ -221,10 +221,12 @@ bool MotionPlanner::limitXYAcceleration(PrintLine& move, uint16_t unitsPerSecond
         return false;
 
     const uint32_t primarySteps = move.stepsRemaining;
-    if (move.delta[move.primaryAxis] != primarySteps)
+    if (move.delta[move.primaryAxis] != move.stepsRemaining)
         return false;
     uint32_t acceleration = move.lookahead.accelerationPrim;
     for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        if (move.delta[axis] < 0)
+            return false;
         const uint32_t axisSteps = move.delta[axis];
         if (!axisSteps)
             continue;
