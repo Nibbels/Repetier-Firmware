@@ -1,0 +1,656 @@
+{
+  "baselineCasesWithLoss": 13,
+  "candidateCasesRetainAll96": 16,
+  "caseCount": 32,
+  "cases": [
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1311,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1342,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1303,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1334,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1307,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1338,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1311,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1342,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1303,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1334,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [
+        3
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1307,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [
+        34
+      ],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1338,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 32,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 1307,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1817,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [
+        2
+      ],
+      "detectorOffset": 32,
+      "firmwareLossFlags": 8,
+      "lostByteIds": [
+        74
+      ],
+      "maximumCompleteToUdrCycles": 1338,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 74,
+      "run": 1817,
+      "udrReads": 95
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 36,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 1307,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1817,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 36,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 1338,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1817,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 854,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 885,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 846,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 877,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 850,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 881,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 854,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 612,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 885,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 846,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 620,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 877,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 850,
+      "peripheralFirst": true,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 0,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 881,
+      "peripheralFirst": true,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 32,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 850,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 32,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 881,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 36,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 850,
+      "peripheralFirst": false,
+      "phase": 0,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    },
+    {
+      "completionOffset": 616,
+      "cyclesLateAtLoss": [],
+      "detectorOffset": 36,
+      "firmwareLossFlags": 0,
+      "lostByteIds": [],
+      "maximumCompleteToUdrCycles": 881,
+      "peripheralFirst": false,
+      "phase": 32,
+      "ringBytes": 96,
+      "run": 1821,
+      "udrReads": 96
+    }
+  ],
+  "datasheet": {
+    "localPdfSha256": "978a018098bc1a136d3232b1b58aa3c652324c9b693a99830e0770bed2c76fb4",
+    "name": "DS40002211A",
+    "url": "https://ww1.microchip.com/downloads/en/devicedoc/atmega640-1280-1281-2560-2561-datasheet-ds40002211a.pdf"
+  },
+  "driverSha256": "06d15e73dd53fb0a57a9e9729956ca737910cd98abeb404008f85b80547a3b7b",
+  "modelModulesSha256": {
+    "research/task0032-step-output/linked_timer1.py": "8ca974fd7bbcc05bacc3abd2889b6b726c5fe8d4c39c4d236b2e0e1c66fb2f2d",
+    "tools/avr-motion-diagnostics/linked_motion.py": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+    "tools/task0032/advance_arrival.py": "a554159a87ee75b64b266a3ee58c8314b4695c350d14a6a9d9f77b10d45b4eae",
+    "tools/task0032/advance_chain_linked.py": "99b810a733735e606998f9d71087b813292061630cdf618ae754473b5a4ba992",
+    "tools/task0032/advance_service.py": "fb0e87a028defd00a70f486cd6f5a3c9bb72bdbaa260cb9ff3a4aa236401b814",
+    "tools/task0032/current-direct-energy-linked.py": "41ac503bb1a080738d108dfe9aa62dc55c86a650751807b4ed7e84922cb434c0",
+    "tools/task0032/current-stop-tail-linked.py": "9a94508a82a8f2bd4615634616d5e110006a6f611c80b9b9873cf8748ebedbb1",
+    "tools/task0032/nested_e_linked.py": "57f6954db779d6d22f6c2addeec118ae305f8b6efd895b2e6be5f42c54eabfb2",
+    "tools/task0032/timer0_compare.py": "4cca7d9e864c51c747dec6d2ad54b62fcdfd1cfa9d629e4f98d36174e255bb88",
+    "tools/task0032/usart_rx.py": "8cff97842b6de56007213c5ae83a4f6de3cbc34da2fd596eea7ebe2bddbe9c2f"
+  },
+  "priorFixed616Comparisons": [
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule",
+        "/expectedSuccessAssertionPassed",
+        "/actualRx/scope"
+      ],
+      "peripheralFirst": false,
+      "phase": 0,
+      "priorFile": "rx-smoke-1817-RF2000.json",
+      "priorSha256": "2652fd570ca29d617c774732d0ec67188cd96dd8f5a49cce3a7a982bbe1bfaa3",
+      "run": 1817
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule",
+        "/expectedSuccessAssertionPassed",
+        "/actualRx/scope"
+      ],
+      "peripheralFirst": false,
+      "phase": 32,
+      "priorFile": "rx-smoke-1817-RF2000.json",
+      "priorSha256": "2652fd570ca29d617c774732d0ec67188cd96dd8f5a49cce3a7a982bbe1bfaa3",
+      "run": 1817
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule",
+        "/expectedSuccessAssertionPassed",
+        "/actualRx/scope"
+      ],
+      "peripheralFirst": true,
+      "phase": 0,
+      "priorFile": "rx-smoke-1817-RF2000.json",
+      "priorSha256": "2652fd570ca29d617c774732d0ec67188cd96dd8f5a49cce3a7a982bbe1bfaa3",
+      "run": 1817
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule",
+        "/expectedSuccessAssertionPassed",
+        "/actualRx/scope"
+      ],
+      "peripheralFirst": true,
+      "phase": 32,
+      "priorFile": "rx-smoke-1817-RF2000.json",
+      "priorSha256": "2652fd570ca29d617c774732d0ec67188cd96dd8f5a49cce3a7a982bbe1bfaa3",
+      "run": 1817
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule"
+      ],
+      "peripheralFirst": false,
+      "phase": 0,
+      "priorFile": "rx-smoke-1821-RF2000.json",
+      "priorSha256": "634fa3e2b76ebf2e4d710d2f74a76b07570ec3b194839c5aad7fb32031105264",
+      "run": 1821
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule"
+      ],
+      "peripheralFirst": false,
+      "phase": 32,
+      "priorFile": "rx-smoke-1821-RF2000.json",
+      "priorSha256": "634fa3e2b76ebf2e4d710d2f74a76b07570ec3b194839c5aad7fb32031105264",
+      "run": 1821
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule"
+      ],
+      "peripheralFirst": true,
+      "phase": 0,
+      "priorFile": "rx-smoke-1821-RF2000.json",
+      "priorSha256": "634fa3e2b76ebf2e4d710d2f74a76b07570ec3b194839c5aad7fb32031105264",
+      "run": 1821
+    },
+    {
+      "allDynamicTrialDataEqual": true,
+      "onlyNonDynamicFieldDifferences": [
+        "/receiveSchedule"
+      ],
+      "peripheralFirst": true,
+      "phase": 32,
+      "priorFile": "rx-smoke-1821-RF2000.json",
+      "priorSha256": "634fa3e2b76ebf2e4d710d2f74a76b07570ec3b194839c5aad7fb32031105264",
+      "run": 1821
+    }
+  ],
+  "provenance": [
+    {
+      "archiveSha256": "82005ed97df0dcfd6c1691a40a1aaf434151b827b19ee888d9579bc563caa746",
+      "bytes": 483405,
+      "cases": 12,
+      "complete": true,
+      "elfSha256": "a63f067f4056a2143d0c0af7b79756b245bfc9b5de457900d004edc356d2dcd1",
+      "file": "rx-timing-sensitivity-1817-detector0.json",
+      "firmwareSourceSha": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+      "sha256": "57c57ee0a50489f0e2c34a85d623734d6e2606fed20644b1aec102470c5094da"
+    },
+    {
+      "archiveSha256": "82005ed97df0dcfd6c1691a40a1aaf434151b827b19ee888d9579bc563caa746",
+      "bytes": 85706,
+      "cases": 2,
+      "complete": true,
+      "elfSha256": "a63f067f4056a2143d0c0af7b79756b245bfc9b5de457900d004edc356d2dcd1",
+      "file": "rx-timing-sensitivity-1817-detector32.json",
+      "firmwareSourceSha": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+      "sha256": "95c4edbabe5529bcacd4fed9db228251067996dc169ae7254b928f3d010b5fdd"
+    },
+    {
+      "archiveSha256": "82005ed97df0dcfd6c1691a40a1aaf434151b827b19ee888d9579bc563caa746",
+      "bytes": 85510,
+      "cases": 2,
+      "complete": true,
+      "elfSha256": "a63f067f4056a2143d0c0af7b79756b245bfc9b5de457900d004edc356d2dcd1",
+      "file": "rx-timing-sensitivity-1817-detector36.json",
+      "firmwareSourceSha": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+      "sha256": "3934542c91fa8ebd03745aa75381898931d44ca1f628cd988d2e0fbfb7228656"
+    },
+    {
+      "archiveSha256": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
+      "bytes": 481042,
+      "cases": 12,
+      "complete": true,
+      "elfSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+      "file": "rx-timing-sensitivity-1821-detector0.json",
+      "firmwareSourceSha": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+      "sha256": "885fa8a94669f1996edf2e5936e13c616d51d008bc24ced179ecadb6f18e4efb"
+    },
+    {
+      "archiveSha256": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
+      "bytes": 85509,
+      "cases": 2,
+      "complete": true,
+      "elfSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+      "file": "rx-timing-sensitivity-1821-detector32.json",
+      "firmwareSourceSha": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+      "sha256": "9d9f617439a983190ee7053c17d899cee18fca7567826e27edfc6abc20d1d0fe"
+    },
+    {
+      "archiveSha256": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
+      "bytes": 85508,
+      "cases": 2,
+      "complete": true,
+      "elfSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+      "file": "rx-timing-sensitivity-1821-detector36.json",
+      "firmwareSourceSha": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+      "sha256": "ee10c04d44578aa650713548399cf5e8affcf143f2b2a77da1bd54df9a3a0dec"
+    }
+  ],
+  "rawFilesUnmodifiedAfterCompletion": true,
+  "readTieOrdersHaveIdenticalDynamicResults": true,
+  "releaseProof": false
+}
