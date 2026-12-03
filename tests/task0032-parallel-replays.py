@@ -94,7 +94,8 @@ def atomic_publication(directory):
 
 def cli_failures(directory):
     output = directory / 'stale.json'
-    command = [sys.executable, str(ROOT / 'tools/task0032/advance-debt-linked.py'),
+    # sys.dont_write_bytecode is process-local; fresh CLI interpreters need -B.
+    command = [sys.executable, '-B', str(ROOT / 'tools/task0032/advance-debt-linked.py'),
                '--evidence', str(directory / 'missing-evidence'), '--out', str(output)]
     for value in ('0', '-1', '1.5', 'many'):
         result = subprocess.run(command + ['--jobs', value], capture_output=True,
