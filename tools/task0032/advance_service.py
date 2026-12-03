@@ -9,8 +9,9 @@ A mismatched singleton can intentionally remain unarmed outside a drain.
 
 For P completed pulses, charge P+2 complete cooldown/pulse blocks
 including both boundary fragments. Each block has ceil(interval/254)
-invocations and a full interval plus one timer tick per chunk of wait.
-Each direction alignment contributes its own invocation and 41 timer ticks.
+invocations and a full interval plus two timer ticks per chunk of wait:
+one for the phase-safe OCR offset and one from equality to visible OCF.
+Each direction alignment contributes its own invocation and 42 timer ticks.
 Charge every alignment including possible carry-in separately. This cover
 requires continuously eligible debt and stable calibration; it is not an
 admission proof. All unavailable wall cycles must be covered independently.
@@ -21,6 +22,7 @@ import json
 from pathlib import Path
 import re
 import zipfile
+from timer0_compare import compare_times
 
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 PRESCALE = 64
@@ -53,9 +55,9 @@ def service_lower_bound(window, interval, own_cycles, competing_cycles,
     assert competing_cycles >= 0 and direction_services >= 0
     assert type(initial_direction_wait) is bool
     chunks = ceildiv(interval, CHUNK)
-    normal = PRESCALE * (interval + chunks)
+    normal = PRESCALE * (interval + 2*chunks)
     block = chunks * own_cycles + normal
-    reverse = PRESCALE * (DIRECTION_DELAY + 1)
+    reverse = PRESCALE * (DIRECTION_DELAY + 2)
     unavailable = competing_cycles + (own_cycles + reverse) * (
         direction_services + int(initial_direction_wait))
     n = max(0, ceildiv(window - unavailable, block) - 2)
@@ -194,19 +196,24 @@ def review_elapsed_arrival_source(z,root):
 
 def phase_replay():
     """Exhaust fresh modulo compare offsets and every prescaler phase."""
-    tested, shortest = 0, None
+    tested, shortest, shortest_flag = 0, None, None
     for chunk in range(1, CHUNK+1):
         for now in range(256):
             target = (now + chunk + 1) & 255
             ticks = (target-now) & 255
             assert ticks == chunk+1
             for phase in range(PRESCALE):
-                clocks = ticks*PRESCALE-phase
+                sample=now*PRESCALE+phase
+                equality,flag=compare_times(sample,ticks)
+                clocks = equality-sample
                 assert clocks >= chunk*PRESCALE+1
+                assert (chunk+1)*PRESCALE+1 <= flag-sample <= (chunk+2)*PRESCALE
                 shortest = clocks if shortest is None else min(shortest, clocks)
+                shortest_flag = flag-sample if shortest_flag is None else min(shortest_flag,flag-sample)
                 tested += 1
-    assert shortest == 65
-    return dict(cases=tested, earliestEqualityAfterCounterReadCycles=shortest)
+    assert shortest == 65 and shortest_flag == 129
+    return dict(cases=tested, earliestEqualityAfterCounterReadCycles=shortest,
+                earliestFlagAfterCounterReadCycles=shortest_flag,equalityToFlagCycles=PRESCALE)
 
 
 def linked_compare_paths(dump, table_ranges=()):
@@ -308,8 +315,8 @@ def self_test():
                     for b in (0,500,50000):
                         for initial in (False,True):
                             k = ceildiv(interval,CHUNK)
-                            d = k*cost + PRESCALE*(interval+k)
-                            r = cost+PRESCALE*(DIRECTION_DELAY+1)
+                            d = k*cost + PRESCALE*(interval+2*k)
+                            r = cost+PRESCALE*(DIRECTION_DELAY+2)
                             w = b+(n+2)*d+(h+int(initial))*r
                             for window in (w-1,w,w+1):
                                 lower = service_lower_bound(window,interval,cost,b,h,initial)

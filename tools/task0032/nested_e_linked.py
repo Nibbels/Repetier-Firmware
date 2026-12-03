@@ -1,28 +1,41 @@
 """Actual nested T0A in T1 using the pinned instruction interpreter.
 
-The only asynchronous peripheral admitted here is the physical E compare.
-T1 retains the current single-slot queue and self-mask. Lower IRQs, real
-foreground work, lease expiry and independent response envelopes are NOT
-modeled. The RX-gap observer identifies candidate hardware-overrun witnesses
-without injecting lower IRQs or asserting an upper response bound.
+The default trace admits only the physical E compare and observes RX gaps.
+Separate optional RX cases execute the real receive ISR with a FIFO/shift
+event model. T1 retains the single-slot queue and self-mask. PWM, OVF, TX,
+real foreground work, lease expiry and general response bounds are NOT
+modeled. Neither finite trace mode is a production admission certificate.
 """
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   MotionPathCharge, signed_epoch_trace, other_queue_reason,
                                   primary_edge_timing)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
+from timer0_compare import compare_times
+from usart_rx import UsartRx
 
 
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
-    def __init__(self,c,defer_sreg):
+    def __init__(self,c,defer_sreg,cmp_gate=None,*,rx=None,rx_bounds=None):
         self.c=c;self.defer_sreg=defer_sreg
+        self.cmp_gate=cmp_gate;self.cmp_gate_visits=0
         self.entry=0;self.t1_elapsed=0;self.vector=None
         self.due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
         self.partial=set();self.before=0;self.base_stores=[]
         self.active=None;self.resume=None;self.records=[]
+        self.rx=rx;self.rx_bounds=rx_bounds;self.rx_active=None;self.rx_records=[]
+        assert (rx is None)==(rx_bounds is None)
+        self.rx_invocations=self.nested_rx_count=self.rx_max_own=0
+        self.rx_max_prefix=0;self.instruction=None
+        if rx is not None:
+            ring=c.img.addr('UsbSerial::rx_')
+            # Payload/head, sticky loss, and legitimate CPU restores.
+            # RX owns neither the ring tail nor any motion/GPIO state.
+            self.rx_writes=set(range(ring,ring+129))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
         self.nested_count=0;self.previous=False
-        self.rx_gap_start=None;self.rx_longest=None;self.rx_long_gaps=0
+        self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
+        self.rx_longest=None;self.rx_long_gaps=0
         self.rx_admission_opportunities=0
         self.debt=c.img.addr(OUTPUT)
         self.original_read=c.read;self.original_write=c.write
@@ -33,9 +46,16 @@ class NestedE:
         return self.entry+self.c.cy
 
     def read(self,addr):
-        # A hypothetical incoming byte may not change this recorded path.
-        # No executed T1/E instruction may inspect or consume USART0 state.
-        assert addr not in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6),hex(addr)
+        if addr in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6):
+            # Only actual RX execution may observe USART state. The old
+            # hypothetical-gap trace still forbids every USART access.
+            assert self.rx_active is not None and addr in (0xc0,0xc6),hex(addr)
+            _,op,args,_=self.instruction
+            assert op=='lds' and int(args[1],0)==addr
+            if addr==0xc0:return self.rx.status(self.now())
+            # The pinned CPU calls read after LDS's first charged cycle.
+            # Record/release at its end; test both equal-cycle event orders.
+            return self.rx.begin_read(self.now(),self.now()+1)
         c=self.c
         if addr==0x46:
             assert self.sample is None and self.arm is None
@@ -47,31 +67,33 @@ class NestedE:
             if self.due is not None and self.now()>=self.due:value|=2
             return value
         if addr==0x84:
-            assert self.vector==17 and self.active is None
+            assert self.vector==17 and self.active is None and self.rx_active is None
             c.tcnt_latch=self.t1_elapsed+c.cy
             assert c.tcnt_latch<61001
             return c.tcnt_latch&255
         if addr==0x85:
-            assert self.vector==17 and self.active is None
+            assert self.vector==17 and self.active is None and self.rx_active is None
             return c.tcnt_latch>>8
         return self.original_read(addr)
 
     def write(self,addr,value):
         assert addr not in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6),hex(addr)
+        if self.rx_active is not None:assert addr in self.rx_writes,('unexpected RX write',hex(addr))
         c=self.c
         if addr==0x47:
             assert self.sample is not None and self.arm is None
             stamp,counter=self.sample
             ticks=(value-counter)&255
             assert 2<=ticks<=255
-            self.arm=(stamp,(stamp//64+ticks)*64)
+            equality,flag=compare_times(stamp,ticks)
+            self.arm=(stamp,equality,flag)
             self.sample=None
         if addr==0x35:
             if value&1:self.overflow_cleared=self.now()//16384
             if value&2:
                 assert self.arm is not None
-                stamp,self.due=self.arm
-                assert self.now()-stamp<65 and self.now()<self.due
+                stamp,equality,self.due=self.arm
+                assert self.now()-stamp<65 and self.now()<equality
                 self.arm=None
         if addr==0x6e and not value&2:self.due=None
         if self.debt<=addr<self.debt+2:
@@ -94,7 +116,7 @@ class NestedE:
 
     def begin_e(self,nested_pc=None):
         c=self.c
-        assert self.active is None and self.due is not None and self.now()>=self.due
+        assert self.active is None and self.rx_active is None and self.due is not None and self.now()>=self.due
         assert c.mem[0x6e]&2 and not self.partial and self.arm is None
         self.active=dict(start=self.now(),due=self.due,stores=[],edge=len(c.edges),
             timeline=len(c.timeline),pending=c.symget(OUTPUT,2,signed=True),
@@ -137,15 +159,53 @@ class NestedE:
         del c.timeline[v["timeline"]:]
         self.active=None
 
-    def close_rx_gap(self, end):
+    def begin_rx(self,nested_pc=None):
+        c=self.c
+        assert self.rx is not None and self.rx.pending and (c.mem[0xc1]&0x90)==0x90
+        assert self.active is None and self.rx_active is None and not self.partial
+        assert self.sample is None and self.arm is None
+        self.rx_active=dict(start=self.now(),edge=len(c.edges),timeline=len(c.timeline),
+            writes=len(c.timer_writes),reads=len(self.rx.reads),status=len(self.rx.status_reads),
+            extrusion=bytes(c.mem[self.debt:self.debt+17]),timer1=bytes(c.mem[0x84:0x8c]))
+        if nested_pc is not None:
+            assert c.flag(7) and not c.mem[0x6f]&2
+            self.resume=(nested_pc,len(c.return_stack),c.sp,bytes(c.r),c.sreg,bytes(c.mem[0x5b:0x5d]))
+            c.pushreturn(nested_pc);c.setflag(7,0);c.cy+=5;c.pc=25*4
+            self.nested_rx_count+=1
+
+    def finish_rx(self):
+        c=self.c;v=self.rx_active
+        assert v is not None and self.active is None and self.rx.pending_read is None
+        assert len(c.edges)==v['edge'] and len(c.timer_writes)==v['writes']
+        assert bytes(c.mem[self.debt:self.debt+17])==v['extrusion']
+        assert bytes(c.mem[0x84:0x8c])==v['timer1']
+        read,=self.rx.reads[v['reads']:]
+        status,=self.rx.status_reads[v['status']:]
+        assert status[1]==read['id'] and status[0]<read['readAccess']
+        own=self.now()-v['start'];prefix=read['readComplete']-v['start']
+        assert 0<prefix<=self.rx_bounds['prefix'] and own<=self.rx_bounds['own']
+        self.rx_records.append(dict(start=v['start'],end=self.now(),byteId=read['id']))
+        self.rx_invocations+=1;self.rx_max_own=max(self.rx_max_own,own)
+        self.rx_max_prefix=max(self.rx_max_prefix,prefix)
+        del c.timeline[v['timeline']:]
+        self.rx_active=None
+
+    def close_rx_gap(self, end, pc):
+        if self.rx is not None:return # actual RX has byte-level measurements
         # Deliberately use only gaps contained within a single T1 vector,
         # ending at the earliest *possible* RX selection or T1 return.
         # Entry after selection is not an RX opportunity; nested T0A
         # consumes the sole gate if it is due. No cross-vector accumulation.
         assert self.rx_gap_start is not None and end>=self.rx_gap_start
         length=end-self.rx_gap_start
+        nested=self.records[self.rx_gap_record_start:]
+        assert all(self.rx_gap_start<=x['start']<x['end']<=end for x in nested)
+        nested_cycles=sum(x['end']-x['start'] for x in nested)
         row=dict(start=self.rx_gap_start,end=end,cycles=length,
-                 vectorEntry=self.entry)
+                 vectorEntry=self.entry,startPc=hex(self.rx_gap_pc),endPc=hex(pc),
+                 nestedEInvocations=len(nested),nestedEOwnCycles=nested_cycles,
+                 timer1OwnCycles=length-nested_cycles)
+        assert row['timer1OwnCycles']>=0
         if self.rx_longest is None or length>self.rx_longest["cycles"]:
             self.rx_longest=row
         # Three complete contiguous 8N1 frames, then a new start, from
@@ -153,9 +213,11 @@ class NestedE:
         # times extra for start detection/phase and strict boundaries.
         # This is deliberately sufficient only, not a necessary DOR limit.
         self.rx_long_gaps+=int(length>2048)
-        self.rx_gap_start=end
+        self.rx_gap_start=end;self.rx_gap_pc=pc
+        self.rx_gap_record_start=len(self.records)
 
     def rx_gap_report(self):
+        if self.rx is not None:return None
         assert self.rx_longest is not None
         return dict(longestNoSelectionOpportunity=self.rx_longest,
             interiorPossibleRxAdmissions=self.rx_admission_opportunities,
@@ -168,15 +230,27 @@ class NestedE:
 
     def boundary(self,pc):
         c=self.c
+        if self.rx is not None:self.rx.advance(self.now())
+        if pc==self.cmp_gate:
+            # The new open window must follow a completed Z transaction,
+            # never an unfinished STEP, torn E publication or TOP write.
+            assert self.vector==17 and self.active is None and self.rx_active is None and self.resume is None
+            assert not c.flag(7) and not c.mem[0x6f]&2 and c.get(0x88,2)==61000
+            assert not self.partial and self.arm is None and not self.base_stores
+            assert [v for pin,v,_ in c.edges if pin=='Z'] in ([],[1,0])
+            assert not any(pin in ('X','Y') for pin,_,_ in c.edges)
+            self.cmp_gate_visits+=1
         if self.resume is not None:
             resume,depth,sp,regs,sreg,far=self.resume
             if pc==resume and len(c.return_stack)==depth:
                 assert c.sp==sp and bytes(c.r)==regs and c.sreg==sreg
                 assert bytes(c.mem[0x5b:0x5d])==far and not c.mem[0x6f]&2
-                self.finish_e();self.resume=None
+                if self.rx_active is not None:self.finish_rx()
+                else:self.finish_e()
+                self.resume=None
                 # Mandatory one instruction after RETI.
                 self.previous=True
-        if (self.active is None and self.vector==17 and pc!=0x3fffe
+        if (self.active is None and self.rx_active is None and self.vector==17 and pc!=0x3fffe
                 and c.flag(7) and not self.previous):
             assert not c.mem[0x6f]&2
             if c.mem[0x6e]&2 and self.due is not None and self.now()>=self.due:
@@ -185,43 +259,122 @@ class NestedE:
             else:
                 # Any possible RX opportunity invalidates a continuous
                 # no-service witness, even if a real higher vector wins.
-                self.close_rx_gap(self.now())
+                self.close_rx_gap(self.now(),pc)
                 self.rx_admission_opportunities+=1
-        if self.active is not None and pc!=0x3fffe:
-            assert not c.flag(7),"T0A is nonnested"
+                if self.rx is not None and self.rx.pending and c.mem[0xc1]&0x80:
+                    self.begin_rx(pc);pc=c.pc
+        if (self.active is not None or self.rx_active is not None) and pc!=0x3fffe:
+            assert not c.flag(7),"T0A and RX are nonnested"
         self.original_boundary(pc)
         if pc==0x3fffe:
             self.previous=True
         else:
-            _,op,args,_=c.img.code[pc]
+            self.instruction=c.img.code[pc]
+            _,op,args,_=self.instruction
             self.previous=(op in ("sei","reti") or (op=="bset" and int(args[0],0)==7)
                 or (self.defer_sreg and op in ("out","sts") and int(args[0],0)==
                     (0x3f if op=="out" else 0x5f)))
 
     def run(self,vector,entry,t1_elapsed=0):
         c=self.c
-        assert self.active is None and self.resume is None and not self.partial
+        assert self.active is None and self.rx_active is None and self.resume is None and not self.partial
         self.vector=vector;self.entry=entry;self.t1_elapsed=t1_elapsed
-        self.base_stores=[];self.records=[];self.previous=False
+        self.base_stores=[];self.records=[];self.rx_records=[];self.previous=False
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.cy=0;c.sreg=0
         self.rx_gap_start=entry if vector==17 else None
+        self.rx_gap_pc=vector*4;self.rx_gap_record_start=0
         c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
         c.timer0_flag_cleared_at_wrap=0
+        if self.rx is not None:self.rx.advance(entry)
         if vector==21:self.begin_e()
+        elif vector==25:self.begin_rx()
         c.cy=5
         c.run(vector*4)
         if vector==21:self.finish_e()
-        else:self.close_rx_gap(self.now())
+        elif vector==25:self.finish_rx()
+        else:self.close_rx_gap(self.now(),0x3fffe)
         self.rx_gap_start=None
-        assert self.active is None and self.resume is None and not self.partial
+        assert self.active is None and self.rx_active is None and self.resume is None and not self.partial
         assert self.sample is None and self.arm is None
         assert c.sp==0x21ff and not c.return_stack
         assert bool(c.mem[0x6e]&2)==(self.due is not None)
         return self.now()
 
 
-def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0):
+def initialize_rx(c, initial_bytes=()):
+    # Explicit cold, already initialized 250000/8N1 receiver fixture.
+    # No parser or fabricated foreground ring consumption is supplied.
+    assert c.img.sizes['UsbSerial::rx_']==130 and len(initial_bytes)<128
+    base=c.img.addr('UsbSerial::rx_')
+    c.mem[base:base+130]=bytes(130)
+    c.mem[base:base+len(initial_bytes)]=bytes(initial_bytes)
+    c.mem[base+128]=len(initial_bytes)
+    c.symput('UsbSerial::lossFlags_',0)
+    c.mem[0xc0]=0x20;c.mem[0xc1]=0x98;c.mem[0xc2]=6
+    c.mem[0xc4]=3;c.mem[0xc5]=0
+
+
+def receiver_result(c,clock,initial_bytes=()):
+    rx=clock.rx;out=rx.report()
+    expected=list(initial_bytes);loss=0
+    for row in rx.reads:
+        loss|=row['status']&0x1c
+        if loss:continue
+        if len(expected)==127:loss|=1
+        else:expected.append(row['value'])
+    base=c.img.addr('UsbSerial::rx_')
+    assert c.mem[base+129]==0 and c.mem[base+128]==len(expected)
+    assert list(c.mem[base:base+len(expected)])==expected
+    assert c.symget('UsbSerial::lossFlags_')==loss
+    out.update(firmwareLossFlags=loss,softwareRingNewBytes=len(expected)-len(initial_bytes),
+        softwareRingInitialBytes=len(initial_bytes),rxInvocations=clock.rx_invocations,
+        nestedRxInvocations=clock.nested_rx_count,maximumRxOwnCycles=clock.rx_max_own,
+        maximumRxReadPrefixCycles=clock.rx_max_prefix,
+        scope='Actual linked RX on declared clean-frame events plus modeled DOR; no FE/UPE injection, PWM/OVF/TX/parser or oscillator proof')
+    assert clock.rx_invocations==len(rx.reads)
+    return out
+
+
+def receiver_bounds(transport):
+    assert all(r['reads']==1 and r['writes']==0 for r in transport['rx'])
+    return dict(own=transport['rx_max_cycles'],
+                prefix=max(max(r['last_read']) for r in transport['rx']))
+
+
+def replay_rx_controls(mod,img,transport):
+    """Real RX ISR: buffered third byte, hardware loss, and software full.
+
+    The late initial selection is a deliberately supplied blocking state,
+    not a timing claim for the motion workload or the real foreground.
+    """
+    rows=[]
+    for name,start,initial in (('held-third-byte',1886,()),
+                               ('hardware-overrun',1921,()),
+                               ('software-ring-full',616,(0,)*127)):
+        frames=[(i*640,i*640+616,65+i) for i in range(1 if initial else 4)]
+        rx=UsartRx(frames)
+        c=mod.CPU(img);c.mem[0x6e]=0;initialize_rx(c,initial)
+        clock=NestedE(c,False,rx=rx,rx_bounds=receiver_bounds(transport))
+        now=start
+        while rx.unfinished:
+            rx.advance(now)
+            if not rx.pending:
+                assert rx.next_event is not None
+                now=rx.next_event;continue
+            now=clock.run(25,now)+1
+        out=receiver_result(c,clock,initial)
+        assert out['lostByteIds']==([2] if name=='hardware-overrun' else [])
+        assert out['firmwareLossFlags']==(1 if initial else 8 if name=='hardware-overrun' else 0)
+        rows.append(dict(case=name,initialSelectionCycle=start,rx=out))
+    return rows
+
+
+def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
+          initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None):
+    assert 0<=initial_phase<64
+    assert not initial_phase or phase_probe
+    assert not phase_probe or (advance and cmp_target and maximum==5000 and not defer_sreg)
     c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
     cmp_rises=[];cmp_falls=[]
     cmp_sign=1 if cmp_target>0 else -1
@@ -236,7 +389,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert initial_z+abs(cmp_target)<c.symget("Printer::zMotion",4,32,signed=True)
         c.symput("Printer::zMotion",1,1,42)
         c.symput("Printer::zMotion",cmp_target,4,12)
-    clock=NestedE(c,defer_sreg)
+    if rx is not None:initialize_rx(c)
+    clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -248,12 +402,20 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     services=[];rises=[];waits=[];other_reasons=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
     max_delivered_age=0;direction_setup_min=None;last_alignment=None
-    now=t1_due=0;t1_calls=e_calls=0
+    now=t1_due=initial_phase;t1_calls=e_calls=0
     last_rise=last_fall=None
-    while c.get(q+4) or clock.due is not None:
-        assert t1_calls+e_calls<20000
-        now=max(now,min(t1_due,clock.due if clock.due is not None else t1_due))
-        number=17 if t1_due<=now else 21
+    while c.get(q+4) or clock.due is not None or (rx is not None and rx.unfinished):
+        assert t1_calls+e_calls+clock.rx_invocations<20000
+        # AVR executes one foreground instruction after top-level RETI,
+        # even with another IRQ pending. This fixture has a NOP stream,
+        # not actual foreground work or a worst-case resume instruction.
+        if t1_calls+e_calls+clock.rx_invocations:now+=1
+        while True:
+            if rx is not None:rx.advance(now)
+            if t1_due<=now:number=17;break
+            if clock.due is not None and clock.due<=now:number=21;break
+            if rx is not None and rx.pending:number=25;break
+            now=min(t for t in (t1_due,clock.due,rx.next_event if rx is not None else None) if t is not None)
         entry=now
         before_pending=c.symget(OUTPUT,2,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
@@ -286,10 +448,19 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     top=(hi<<8)|v;assert t+t1_elapsed<=top
             assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
             t1_due+=top+1
-            own=c.cy-sum(v["end"]-v["start"] for v in clock.records)
+            own=c.cy-sum(v["end"]-v["start"] for v in clock.records+clock.rx_records)
             motion.append((entry,now));motion_own.append(own)
             classes.append(charge.classify(c.timeline,own))
             other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top,cmp_target))
+            if clock.rx_longest is not None and clock.rx_longest['vectorEntry']==entry:
+                clock.rx_longest.update(linkedWork=list(classes[-1][0]),
+                    otherReason=other_reasons[-1],oldTop=old_top,remainingWait=wait,
+                    vectorOwnCycles=own)
+                # A nested RETI can consume the otherwise eligible
+                # point, so one observed wall gap may concatenate
+                # several intrinsic own fragments. Do not compare it
+                # against a single-fragment bound without that charge.
+                assert clock.rx_longest['timer1OwnCycles']<=own
             z=[(v,entry+stamp) for pin,v,stamp in c.edges if pin=="Z"]
             assert [v for v,_ in z] in ([],[1,0])
             if z:
@@ -422,12 +593,17 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert extra_lead_updates==0
         assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
-    windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
+    # Additional phase probes retain all electrical, profile, debt,
+    # exact slot and CMP assertions. They do not duplicate the expensive
+    # finite-window scan; the original phase-zero cases still run it.
+    windows=None if phase_probe or rx is not None else observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
         motion_own=motion_own,other_reasons=other_reasons)
     if cmp_target:
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
-    return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
+        if charge.cmp_gate is not None:assert clock.cmp_gate_visits>0
+    return dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
+        segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         stableCmpTarget=cmp_target,cmpPhysicalRises=len(cmp_rises),cmpShortContinuations=other_reasons.count('cmpShort'),
         cmpMinimumRiseGap=min((b-a for a,b in zip(cmp_rises,cmp_rises[1:])),default=None),
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
@@ -436,8 +612,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         maximumCompareResponseCycles=max_wait,minimumObservedDirectionSetupCycles=direction_setup_min,
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
-        peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
+        peakStackBytes=0x21ff-c.minsp,elapsedCycles=now-initial_phase,signedEpochTrace=epoch,
+        cmpServiceGateVisits=clock.cmp_gate_visits,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
+        actualRx=receiver_result(c,clock) if rx is not None else None,
         observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
 
@@ -462,5 +640,64 @@ def replay_nested(mod,img,irq,stable_cmp=False):
             row=trial(mod,img,charge,chain,maximum,ratio,advance,interval,defer)
             if chain!=held:assert row["nestedEInvocations"]>0
             if chain==held:assert row["finalPending"]==-1
+            rows.append(row)
+    return rows
+
+
+def replay_initial_timer_phase(mod,img,irq,stable_rows):
+    """Same workload and clock, change only initial /64 prescaler phase.
+
+    Uniform 8-cycle sampling is deliberately NOT exhaustive phase
+    coverage, nor arbitrary in-flight E or foreground arrival coverage.
+    Preserve both stock E intervals; compare across boards only after
+    checking each board's own phase sensitivity.
+    """
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=="RF2000v2" else 36
+    lead=((192,192,1,1310),)*3
+    r=419430/(1<<23)
+    baseline,=[x for x in stable_rows if x["maximum"]==5000
+               and x["stableCmpTarget"]==-32 and not x["deferSregRestore"]]
+    rows=[baseline]+[trial(mod,img,charge,lead,5000,r,True,interval,False,-32,
+                          initial_phase=p,phase_probe=True) for p in range(8,64,8)]
+    assert [x["initialTimer0PrescalerPhase"] for x in rows]==list(range(0,64,8))
+    return dict(sampledPhases=list(range(0,64,8)),exhaustive=False,
+        cases=[dict(initialPhase=x["initialTimer0PrescalerPhase"],
+                    gap=x["observedRxNoSelectionGaps"]["longestNoSelectionOpportunity"],
+                    maximumCompareResponseCycles=x["maximumCompareResponseCycles"],
+                    maximumAtomicPending=x["maximumAtomicPending"],
+                    maximumDeliveredAgeCycles=x["maximumDeliveredAgeCycles"],
+                    physicalRises=x["physicalRises"],completedSlots=x["completedSlots"],
+                    cmpPhysicalRises=x["cmpPhysicalRises"],
+                    cmpServiceGateVisits=x["cmpServiceGateVisits"]) for x in rows],
+        releaseProof=False)
+
+
+def replay_nested_rx(mod,img,irq,transport):
+    """Finite 96-byte bursts, actual T1/E/RX execution, no ring draining.
+
+    Frame starts are spaced 640 CPU cycles, with completed reception at
+    start+616 as a declared event schedule. This is not a validated analog
+    receiver sampling/pipeline model. Exercise neighboring burst positions
+    and both simultaneous peripheral/read-completion orders explicitly.
+    """
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=='RF2000v2' else 36
+    segments=((192,192,1,1310),)*3
+    rows=[]
+    for phase,shift in ((0,-1),(32,0),(63,1)):
+        start=49152+shift
+        frames=[(start+i*640,start+i*640+616,(73*i+19)&255) for i in range(96)]
+        for order in (False,True):
+            rx=UsartRx(frames,peripheral_first=order)
+            row=trial(mod,img,charge,segments,5000,419430/(1<<23),True,
+                interval,False,-32,initial_phase=phase,phase_probe=True,
+                rx=rx,rx_bounds=receiver_bounds(transport))
+            row['receiveSchedule']=dict(firstDetectedStart=start,framePeriod=640,
+                completionAfterStart=616,frames=96,analogSamplingValidated=False)
+            result=row['actualRx']
+            assert result['udrReads']==96 and result['softwareRingNewBytes']==96
+            assert not result['dorEvents'] and not result['firmwareLossFlags']
+            assert result['nestedRxInvocations']>0
             rows.append(row)
     return rows

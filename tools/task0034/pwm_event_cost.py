@@ -89,6 +89,9 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, n
                 excludedEventCombination=["heaterFrame","keyScan"],
                 ocr0bWrite=hex(rearm),bodyThroughOcr0bWriteUpperCycles=max(write),
                 compareSpacingCycles=4096,entryCyclesExcluded=True,
+                compareFlagDelayCycles=64,visibleFlagToNextEqualityCycles=4032,
+                rearmMustPrecedeNextEquality=True,
+                rearmChronologyPremise="steady OCR0B+=64 sequence, intact /64 clock; startup pending flags require separate initialization",
                 conditionalOnValidObjectAccesses=True,releaseProof=False)
 
 

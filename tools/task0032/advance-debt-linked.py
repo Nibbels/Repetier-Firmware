@@ -13,8 +13,10 @@ import math
 from pathlib import Path
 import tempfile
 from advance_chain_linked import replay_chains
-from nested_e_linked import replay_nested
+from nested_e_linked import (replay_nested, replay_initial_timer_phase,
+                             replay_nested_rx, replay_rx_controls)
 from ecmp_float_linked import replay_ecmp_math
+from timer0_compare import compare_times
 
 OUTPUT = "Printer::extrusionOutput"
 
@@ -190,8 +192,8 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         assert clear[0]-sample<65
         ticks=(writes[0][1]-counter)&255
         assert 2<=ticks<=255
-        next_due=((epoch+sample)//64+ticks)*64
-        assert epoch+clear[0]<next_due
+        equality,next_due=compare_times(epoch+sample,ticks)
+        assert epoch+clear[0]<equality
         return next_due
 
     old=el.sl.lt.snapshot(c,move,errors,o)
@@ -203,7 +205,9 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
     assert c.symget(OUTPUT,2,0,signed=True)==2*sign
     end=c.cy; rises=[];falls=[];services=0;worst=0;dir_at=None
     while due is not None:
-        epoch=max(end,due)+late
+        # The foreground is an ideal NOP stream, including the required
+        # single resumed instruction after the preceding top-level RETI.
+        epoch=max(end+1,due)+late
         before=c.symget(OUTPUT,2,0,signed=True)
         due=run_at(21,epoch)
         after=c.symget(OUTPUT,2,0,signed=True)
@@ -328,6 +332,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
     c.read=read;c.write=write
     while c.get(queue_count) or c.mem[0x6e]&2:
         assert services<12000,(img.board,negative,advance,rate,ratio,late,completed,delivered)
+        if services:now+=1 # mandatory top-level RETI resume; ideal NOP
         # T1 outranks Compare A. The extra E delay is an explicit test
         # input, not a proven interrupt response bound.
         e_available=e_due+late if e_due is not None else None
@@ -375,8 +380,8 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             assert clear[0]-sample<65
             ticks=(writes[0][1]-counter)&255
             assert 2<=ticks<=255
-            e_due=((entry+sample)//64+ticks)*64
-            assert entry+clear[0]<e_due
+            equality,e_due=compare_times(entry+sample,ticks)
+            assert entry+clear[0]<equality
         elif not(c.mem[0x6e]&2):
             e_due=None
         else:
@@ -568,16 +573,22 @@ def main():
         "relaxTicks_":4,"stepInterval_":5,"cooldownRemaining_":9,
         "direction_":13,"draining_":14,"advanceEnabled_":15,"inhibitMask_":16})
     mod=el.load_interpreter(a.evidence)
-    result={"scope":__doc__,"boards":{},"releaseProof":False}
+    result={"scope":__doc__,"boards":{},"releaseProof":False,
+        "timer0CompareFlagDelayCycles":64,
+        "foregroundModel":"ideal one-cycle NOP stream including top-level RETI resume; no foreground completion proof"}
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/"firmware.zip"
         result["candidate_sha"],result["metadata"]=el.sl.evidence(a.evidence,archive)
         irq=json.loads((a.evidence/"task0032/irq-cpu.json").read_text())
         assert irq["testedMerge"]==result["candidate_sha"]
+        transport=json.loads((a.evidence/"task0032/linked-transport.json").read_text())
+        assert transport['candidate_sha']==result['candidate_sha']
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
             board_irq=irq["boards"][board]
             assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==result["metadata"][board]["elf_sha256"]
+            rx_transport=transport['boards'][board]
+            assert rx_transport['elf_sha256']==result['metadata'][board]['elf_sha256']
             rows=[trial(mod,el,img,*args) for args in itertools.product(
                 (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
             physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -600,11 +611,15 @@ def main():
                     (5000,1,0,23,301),
                     (5000,1,17000,23,301),
                     (5000,1,0,100,16384))]
+            stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
             result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
                 jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
                 continuousChainCases=replay_chains(mod,img,board_irq),
                 nestedChainCases=replay_nested(mod,img,board_irq),
-                stableCmpChainCases=replay_nested(mod,img,board_irq,stable_cmp=True),
+                stableCmpChainCases=stable_rows,
+                initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
+                nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
+                rxControlCases=replay_rx_controls(mod,img,rx_transport),
                 ecmpFloatHelperCases=replay_ecmp_math(mod,img))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")

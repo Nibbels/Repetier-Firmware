@@ -36,6 +36,63 @@ def uart_wire_envelope(window):
     return dict(rx=delivered, tx=delivered, empty=delivered+1)
 
 
+def ack_only_counts(rx, minimum_frame_bytes, maximum_ack_bytes=15):
+    """Bound successful ACK span publications and TX invocations.
+
+    127 RX bytes may already be buffered, one partial/complete frame
+    may precede the window, and one staged/in-flight ACK may precede it.
+    No extra ACK for a retry of the same publication.
+    The TX ring carries at most 63 bytes plus an intersecting service.
+    Each whole span can initiate at most one enabled UDRE epoch. Allow
+    an initial epoch and a left-boundary empty invocation.
+    """
+    assert rx>=0 and minimum_frame_bytes>=10 and 6<=maximum_ack_bytes<=15
+    spans=(rx+127)//minimum_frame_bytes+2
+    return dict(ackSpans=spans, tx=64+maximum_ack_bytes*spans, empty=spans+2)
+
+
+def ack_only_uart_envelope(window, minimum_frame_bytes):
+    wire=uart_wire_envelope(window)
+    ack=ack_only_counts(wire['rx'],minimum_frame_bytes)
+    return dict(rx=wire['rx'],tx=min(wire['tx'],ack['tx']),
+                empty=min(wire['empty'],ack['empty']),
+                ackSpans=ack['ackSpans'])
+
+
+def ack_span_self_test():
+    import random
+    rng=random.Random(3201760);count=0
+    for minimum in (14,22,26):
+        for _ in range(160):
+            rx=rng.randrange(128);tx=rng.randrange(64)
+            frame=rng.randrange(minimum,minimum+17)
+            partial=rng.randrange(frame);pending=rng.randrange(6,16) if rng.randrange(2) else 0
+            enabled=bool(tx or rng.randrange(2))
+            prefix=[(0,0,0,0)]
+            for i in range(600):
+                event=rng.randrange(4);r=s=t=e=0
+                if event==0 and rx<127:
+                    rx+=1;r=1
+                elif event==1 and rx and not pending:
+                    rx-=1;partial+=1
+                    if partial==frame:
+                        partial=0;frame=rng.randrange(minimum,minimum+17)
+                        pending=rng.randrange(6,16)
+                elif event==2 and pending and tx+pending<=63:
+                    tx+=pending;pending=0;enabled=True;s=1
+                elif event==3 and enabled:
+                    if tx:tx-=1;t=1
+                    else:enabled=False;e=1
+                prefix.append(tuple(x+y for x,y in zip(prefix[-1],(r,s,t,e))))
+            for i in range(240):
+                a=rng.randrange(len(prefix)-1);b=rng.randrange(a+1,len(prefix))
+                r,s,t,e=(y-x for x,y in zip(prefix[a],prefix[b]))
+                u=ack_only_counts(r,minimum)
+                assert s<=u['ackSpans'] and t<=u['tx'] and e<=u['empty']
+                count+=1
+    return count
+
+
 def motion_charge(timer1, budget):
     """Charge explicit invocation envelopes, never infer arrival counts.
 
