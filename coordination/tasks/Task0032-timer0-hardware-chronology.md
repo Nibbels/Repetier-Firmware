@@ -45,6 +45,12 @@ closed-I, self-mask, temporary TOP and completed-CMP boundary. Both
 host wait tests pass locally (320000 nominal events, 61670 long-wait
 vectors); hosted qualification must be rerun. No assertion waived.
 
+On `8f3ee29a`, #1820 passed all host cases and built all four images,
+then correctly rejected checkout changes caused by the new Python test's
+import cache. `39ca0549` disables bytecode writes in that test; the clean
+checkout gate is unchanged. The native pair failure inherits the failed
+canonical summary; it does not identify a binary mismatch.
+
 All changes remain under exact four-image CI qualification. They do
 not establish full foreground completion, physical mechanical tracking,
 actual UART loss-freedom or a production rate/group. FLASH FORBIDDEN.

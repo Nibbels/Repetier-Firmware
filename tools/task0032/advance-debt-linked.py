@@ -13,7 +13,8 @@ import math
 from pathlib import Path
 import tempfile
 from advance_chain_linked import replay_chains
-from nested_e_linked import replay_nested, replay_initial_timer_phase
+from nested_e_linked import (replay_nested, replay_initial_timer_phase,
+                             replay_nested_rx, replay_rx_controls)
 from ecmp_float_linked import replay_ecmp_math
 from timer0_compare import compare_times
 
@@ -580,10 +581,14 @@ def main():
         result["candidate_sha"],result["metadata"]=el.sl.evidence(a.evidence,archive)
         irq=json.loads((a.evidence/"task0032/irq-cpu.json").read_text())
         assert irq["testedMerge"]==result["candidate_sha"]
+        transport=json.loads((a.evidence/"task0032/linked-transport.json").read_text())
+        assert transport['candidate_sha']==result['candidate_sha']
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
             board_irq=irq["boards"][board]
             assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==result["metadata"][board]["elf_sha256"]
+            rx_transport=transport['boards'][board]
+            assert rx_transport['elf_sha256']==result['metadata'][board]['elf_sha256']
             rows=[trial(mod,el,img,*args) for args in itertools.product(
                 (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
             physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -613,6 +618,8 @@ def main():
                 nestedChainCases=replay_nested(mod,img,board_irq),
                 stableCmpChainCases=stable_rows,
                 initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
+                nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
+                rxControlCases=replay_rx_controls(mod,img,rx_transport),
                 ecmpFloatHelperCases=replay_ecmp_math(mod,img))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
