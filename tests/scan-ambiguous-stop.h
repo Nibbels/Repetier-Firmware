@@ -96,7 +96,12 @@ static int investigateStop(int contact, int release) {
         // retreat from a fresh conversion. No mid-contact baseline reset.
         finishPoint = true;
         limitRetry = false;
-        if (run([]{ return scanProbe.measurePoint(); }) == P::Done) {
+        // A false contact can leave the fine approach traversing the entire
+        // remaining legal Z range: 5 steps per settled conversion. The
+        // generic 60 s host watchdog can expire before the real travel
+        // limit (observed in the free-force-pulse challenge). Keep a finite
+        // diagnostic deadline, without changing production travel/ADC guards.
+        if (run([]{ return scanProbe.measurePoint(); }, 180000) == P::Done) {
             height = scanProbe.measuredZ();
             cleared = run([]{ return scanProbe.retreat(); }) == P::Done && !scanSession.aborting();
         }
