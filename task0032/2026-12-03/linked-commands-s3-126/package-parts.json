@@ -1,0 +1,26 @@
+{
+  "format": "sha256-ordered-binary-parts-v1",
+  "filename": "linked-commands-s3-126.zip",
+  "bytes": 21318312,
+  "sha256": "f60b16bc76826e26cb095e26728ba386bdc59afde03337e9065ccbe13b600365",
+  "parts": [
+    {
+      "name": "linked-commands-s3-126.zip.part01",
+      "bytes": 8388576,
+      "sha256": "f035f2738ee88e49ef34d7062350690274dbbe7f23cfcd71cc438b4a2a313a5c",
+      "gitBlobSha": "0d7f167ef79a3b9623cba44c9a8a53feff0fc6fd"
+    },
+    {
+      "name": "linked-commands-s3-126.zip.part02",
+      "bytes": 8388576,
+      "sha256": "5b1aa96778184019ab9864f1dc9b40e4e14e181d71a886ec86397a4e1606e1da",
+      "gitBlobSha": "10cf16a7b7bcfa77b5a0057009ee34d0e0566043"
+    },
+    {
+      "name": "linked-commands-s3-126.zip.part03",
+      "bytes": 4541160,
+      "sha256": "099e353d9e4a22d09a9190b786cbf54ae5f357d7475f7a230d812a80975e284e",
+      "gitBlobSha": "159b461633f00e66c0bbd3fbe999e81a79db5a2d"
+    }
+  ]
+}

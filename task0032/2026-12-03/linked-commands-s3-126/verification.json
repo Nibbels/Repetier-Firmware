@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "sourceCommit": "54202ab990b8ed54ae1b440774de795df60168f3",
+  "hashedMembers": 954,
+  "capturedSourceFiles": 736,
+  "sourceBlobsCryptographicallyBoundToGitTree": 736,
+  "recordedSuccessfulCiFamilies": 3,
+  "rawCommandCasesIndependentlyChecked": 8,
+  "deliberateRawCorruptionsRejected": 10,
+  "fullCommandCaseReproductionVerified": 8,
+  "oldFullBoardObjectsCompared": true,
+  "retainedNativeReportsRechecked": true,
+  "originalImageIdentitiesVerifiedByComparison": 40,
+  "referenceImagesByteChecked": 40,
+  "releaseProof": false,
+  "scope": "Offline package/source/Git/CI/raw-report integrity audit and retained reproduction records; no fresh CPU execution, global deadline or hardware qualification."
+}
