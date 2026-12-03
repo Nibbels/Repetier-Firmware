@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
@@ -46,6 +47,12 @@ def main():
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
             "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(executable),
         ], check=True)
+        if sys.argv[1:] == ["--traverse"]:
+            for shape in ("flat", "rising", "falling", "saddle", "ridge"):
+                for lift in ("100um", "200um"):
+                    subprocess.run([executable, f"traverse-{shape}-{lift}", "timed"], check=True)
+            subprocess.run([executable, "traverse-partial", "timed"], check=True)
+            return
         for scenario in (
             "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
             "cancel", "disconnected", "overload",

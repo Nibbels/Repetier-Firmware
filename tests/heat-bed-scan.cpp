@@ -6,13 +6,16 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <string>
 #include "CalibrationScan.h"
 #include "BedMesh.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
+using millis_t = uint32_t;
+#include "ScanProbe.h"
+#include "scan-traverse-plant.h"
 
 namespace {
-using millis_t = uint32_t;
 enum { X_AXIS, Y_AXIS, Z_AXIS };
 enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
 enum { EEPROM_SECTOR_SIZE = 1536 };
@@ -87,6 +90,7 @@ bool deferNoise = false, persistentDeferNoise = false;
 unsigned deferredVisits = 0, negativeMovesAtDeferred = 0;
 ScanAbort deferredFault = ScanAbort::None;
 bool failRevisitXY = false;
+TraversePlant traverse;
 bool largeGrid = false;
 uint8_t gridVisits[10][10]{};
 unsigned finalNoiseStart = 0;
@@ -151,6 +155,15 @@ bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool 
     if (failRevisitXY && deferredVisits == 1 && xyMotor[X_AXIS] + dx == 100 && xyMotor[Y_AXIS] + dy == 200) {
         failXYAt = xyMoveCount;
         return false;
+    }
+    if (traverse.enabled) {
+        traverse.evaluate(xyMotor[X_AXIS], xyMotor[Y_AXIS], dx, dy, zMotion.scanSteps());
+        // A plane with a loaded destination invalidates the unloaded-baseline
+        // assumption. End that diagnostic at the first infeasible segment.
+        // On the hidden ridge all sampled nodes are flat; count the entire
+        // counterfactual path without simulating mechanical collision.
+        if (traverse.contacts && traverse.shape != TraversePlant::Shape::Ridge)
+            return false;
     }
     cartesianPlanner.steps[X_AXIS]+=dx;cartesianPlanner.steps[Y_AXIS]+=dy;
     xyMotor[X_AXIS]+=dx;xyMotor[Y_AXIS]+=dy;
@@ -226,6 +239,17 @@ unsigned unpublishedRetreats = 0;
 void assertCellNotPublishedBeforeRetreat(long distance);
 bool moveZ(long distance) {
     assertCellNotPublishedBeforeRetreat(distance);
+    if (traverse.enabled) {
+        if (traverse.partialLift && !traverse.failedLift && negativeMoves &&
+            distance == scanSettings.fastRetreatSteps) {
+            traverse.failedLift = true;
+            traverse.movesAtFailure = xyMoveCount;
+            Printer::zMotion.position += distance / 2;
+            Calibration::scanSession.requestAbort(ScanAbort::MaxCompensation);
+            return false;
+        }
+        traverse.zTravel += std::abs(distance);
+    }
     if (distance < 0) {
         assert(!eMotorPowered);
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
@@ -264,6 +288,10 @@ int16_t probeDigits() {
         return pressureReads % 2 ? 700 : 500;
     if (finalNoise && meshPrepared && pressureReads - finalNoiseStart < 15)
         return pressureReads % 2 ? 700 : 500;
+    if (traverse.enabled) {
+        const double h = traverse.height(traverse.lattice(Printer::xyMotor[X_AXIS]), traverse.lattice(Printer::xyMotor[Y_AXIS]));
+        return Printer::zMotion.scanSteps() < h ? 400 : 500;
+    }
     return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
 }
 } // namespace
@@ -284,7 +312,9 @@ void assertCellNotPublishedBeforeRetreat(long distance) {
     // The test plant releases at -123. This is the inter-point retreat,
     // not the small loaded-release steps or homing lift. Raw cell must
     // still be zero (first visit) or the missing marker (revisit).
-    if (distance != scanSettings.fastRetreatSteps || Printer::zMotion.scanSteps() != -123 ||
+    const double contact = traverse.enabled ? traverse.height(traverse.lattice(Printer::xyMotor[X_AXIS]),
+                                                              traverse.lattice(Printer::xyMotor[Y_AXIS])) : -123;
+    if (distance != scanSettings.fastRetreatSteps || Printer::zMotion.scanSteps() != contact ||
         workingMesh.format() != BedMesh::scanGridMarker)
         return;
     const auto x = Printer::xyMotor[X_AXIS] / 100 + 1;
@@ -426,6 +456,17 @@ int main(int argc, char** argv) {
     finalNoise = !std::strcmp(argv[1], "final-noise");
     persistentDeferNoise = !std::strcmp(argv[1], "defer-persistent");
     largeGrid = !std::strcmp(argv[1], "defer-grid100");
+    if (!std::strncmp(argv[1], "traverse-", 9)) {
+        traverse.enabled = largeGrid = true;
+        Printer::axisStepsPerMM[X_AXIS] = Printer::axisStepsPerMM[Y_AXIS] = 5;
+        const std::string scenario(argv[1]);
+        if (scenario.find("rising") != std::string::npos) traverse.shape = TraversePlant::Shape::Rising;
+        if (scenario.find("falling") != std::string::npos) traverse.shape = TraversePlant::Shape::Falling;
+        if (scenario.find("saddle") != std::string::npos) traverse.shape = TraversePlant::Shape::Saddle;
+        if (scenario.find("ridge") != std::string::npos) traverse.shape = TraversePlant::Shape::Ridge;
+        traverse.partialLift = scenario.find("partial") != std::string::npos;
+        scanSettings.fastRetreatSteps = scenario.find("100um") != std::string::npos ? 10 : 20;
+    }
     if (largeGrid) {
         scanSettings.x.maxPositionSteps = 1000;
         scanSettings.y.maxPositionSteps = 1000;
@@ -471,6 +512,48 @@ int main(int argc, char** argv) {
         }
         HAL::now += timed ? 10 : 200000;
     }
+    if (traverse.failedLift) {
+        assert(aborted == ScanAbort::MaxCompensation && xyMoveCount == traverse.movesAtFailure);
+        assert(!meshSaved && !completed);
+        std::puts("failed lift: no subsequent XY enqueue or mesh save");
+        return 0;
+    }
+    if (traverse.enabled) {
+        std::printf("%s segments=%u diagonal=%u gap_um=%.2f contacts=%u ticks=%u adc=%u z_mm=%.2f saved=%d\n",
+                    argv[1], traverse.segments, traverse.diagonals, traverse.minimum * 10,
+                    traverse.contacts, ticks, Printer::strainGauge.conversionsStarted(), traverse.zTravel / 100., meshSaved);
+        assert(!traverse.partialLift);
+        if (traverse.shape == TraversePlant::Shape::Ridge) {
+            assert(traverse.minimum == scanSettings.fastRetreatSteps - 30);
+            assert(traverse.contacts > 0 && meshSaved);
+        }
+        if (traverse.shape == TraversePlant::Shape::Flat)
+            assert(traverse.minimum == scanSettings.fastRetreatSteps && !traverse.contacts);
+
+        if (traverse.shape == TraversePlant::Shape::Rising || traverse.shape == TraversePlant::Shape::Falling)
+            assert(traverse.minimum == scanSettings.fastRetreatSteps - 18);
+        if (traverse.shape == TraversePlant::Shape::Saddle)
+            assert(traverse.minimum == scanSettings.fastRetreatSteps - 10);
+        if (meshSaved) {
+            double maxInteriorError = 0;
+            for (int x = 2; x < 11; ++x) {
+                for (int y = 2; y < 11; ++y) {
+                    const double interpolated = (workingMesh.entry(x,y) + workingMesh.entry(x+1,y) +
+                                                 workingMesh.entry(x,y+1) + workingMesh.entry(x+1,y+1)) / 4.;
+                    maxInteriorError = std::max(maxInteriorError,
+                        std::abs(interpolated - traverse.height(x - 1.5, y - 1.5)));
+                }
+            }
+            assert(maxInteriorError == (traverse.shape == TraversePlant::Shape::Ridge ? 30 : 0));
+            std::printf("81 cell centers: largest ideal bilinear error %.2f um\n", maxInteriorError * 10);
+        }
+        // A rising edge higher than the lift can already load the sensor
+        // on arrival; the original retry logic is allowed to abort.
+        if (aborted != ScanAbort::None) {
+            assert(aborted == ScanAbort::PositioningFailed && traverse.contacts && !meshSaved && !completed);
+            return 0;
+        }
+    }
     if (failXYAt) {
         assert(aborted==ScanAbort::PositioningFailed && homedZ==1 && disabled==1 && loaded==1);
         assert(xyMoveCount==failXYAt && !meshSaved && !completed);
@@ -508,9 +591,9 @@ int main(int argc, char** argv) {
         assert(workingMesh.maxIndex(X_AXIS) == last && workingMesh.maxIndex(Y_AXIS) == last);
         assert(unpublishedRetreats == unsigned((last - 1) * (last - 1)));
         for (int x = 2; x <= last; ++x) {
-            assert(workingMesh.entry(x, 0) == x - 1);
+            assert(workingMesh.entry(x, 0) == (x - 1) * (traverse.enabled ? 20 : 1));
             for (int y = 2; y <= last; ++y)
-                assert(workingMesh.entry(x, y) == -123);
+                assert(workingMesh.entry(x, y) == (traverse.enabled ? traverse.height(x - 2, y - 2) : -123));
         }
         assert(keepAlives == ticks && bedTarget == 0 && negativeMoves > 9);
         if (mode != HeatBedScanMode::Standard) {
