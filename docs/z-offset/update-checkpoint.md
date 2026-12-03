@@ -17,13 +17,19 @@ plateau/line fit after verified clearance. The old fine reapproach/release is
 removed. Scan XY positioning is limited to 40 mm/s and 500 mm/s² per axis.
 The ADS1100 stays at 8 SPS/PGA1.
 
-Implementation checkpoints are persisted through `d2b7a81f`: pressure analysis
-`a18cd239`, scan-local queued acceleration `23150b91`, and complete probe/caller
-replacement `d2b7a81f`. These intermediate commits deliberately defer CI.
-Local mathematical, point, caller, real-ADC reuse and traverse diagnostics
-pass; they are not linked-image or hardware qualification. The integration
-candidate remains on its previously qualified source until the coherent beta
-is assembled and its own exact-source CI runs.
+Implementation is persisted through the pressure, motion, probe/caller,
+retirement, compatibility and capacity commits. The coherent source now uses
+24 curve positions, justified by the retained 21–22-position soft-relaxation
+case. All targeted local safety/mathematical/caller/compatibility gates pass.
+The [46-case dynamic record](beta-dynamic-results.md) keeps successful points
+and refusals visible. It includes a synthetic amplitude-one 100-point control
+matching only the rough quiet range reported by the owner; it is not raw
+printer data. Full software CI and actual linked-resource review follow.
+
+The latest synchronized target is `54202ab990b8ed54ae1b440774de795df60168f3`,
+carried by merge `a7fa58cc`. Its seven additional task/host-proof files contain
+no production source change. Intermediate research commits deferred CI;
+the assembled candidate is now submitted to the three existing PR workflows.
 
 ## Qualified predecessor and preserved history
 
@@ -53,9 +59,8 @@ and deleted source blobs. No branch deletion is implied.
 
 ## Remaining completion work
 
-1. Replay the selected beta on retained dynamic noise, wave, relaxation and
-   late-release counterexamples. Report accepted wrong heights as errors,
-   even when the fit residual is small.
+1. Preserve the completed dynamic record and its refusal rates; do not
+   relabel a small fit residual as physical contact or hardware accuracy.
 2. Finish integration compatibility and service/stack review. Keep raw
    extrema protection independent of averaging/fit, and actual Z independent
    of the estimated mark.

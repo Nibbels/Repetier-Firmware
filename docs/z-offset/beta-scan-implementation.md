@@ -108,10 +108,19 @@ per-axis acceleration cap; ordinary callers retain the default-zero path.
 4531 rational-bound cases cover the cap's conservative arithmetic. Direct Z
 execution is unchanged. See [motion policy](beta-motion-policy.md).
 
-Remaining integration gates are the retained dynamic counterexamples,
-exact-source canonical/native/CMake/pair/supplemental CI, actual linked
-resources and the fit's service/stack cost. No beta AVR or hardware acceptance
-is claimed by this implementation checkpoint.
+The selected 24-position source has been replayed on the unchanged independent
+mechanical/aperture model: 46 fixed cases, 1436 requested points, 697 published
+points, 15 complete series and no accepted point without physical contact.
+The largest accepted geometric error is 1.171875 µm in this synthetic corpus.
+The owner-quiet amplitude-one control completes 100/100 points; stronger
+noise/wave/late relaxation cases remain partly or completely refused. These
+counts are a selected sensitivity set, not a reliability distribution. See
+[all dynamic outcomes and raw data](beta-dynamic-results.md).
+
+The coherent candidate is ready for its existing canonical/native/CMake/pair
+and supplemental gates, with actual linked resources and fit service/stack
+cost still to be checked. No beta AVR or hardware acceptance is claimed by
+this source checkpoint.
 
 The [controlled capacity diagnosis](beta-capacity-decision.md) increased the
 trace from 16 to 24 positions, adding 32 bytes. The softer SLS endpoint needs
