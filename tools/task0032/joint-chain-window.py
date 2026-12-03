@@ -572,6 +572,7 @@ def main():
                              cancelledOppositePairs=case["cancelledOppositePairs"],
                              signedEpochTrace=case["signedEpochTrace"],
                              lateCycles=case["lateCycles"],scaleChanges=case["scaleChanges"],
+                             observedPrimaryEdgeTiming=case['observedPrimaryEdgeTiming'],
                              maximumObservedCompareResponseCycles=case["maximumObservedCompareResponseCycles"],
                              maximumOutstandingAgeCycles=case["maximumObservedOutstandingAgeCycles"],
                              windows=case_rows))
