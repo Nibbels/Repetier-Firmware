@@ -31,18 +31,61 @@ static bool thirdReading() {
     return observation.support(digits);
 }
 
+static bool returnToStart(long origin) {
+    const auto distance = origin - Printer::zMotion.position;
+    assert(distance >= 0);
+    return !Calibration::scanSession.aborting() &&
+           (!distance || Calibration::moveZ(distance)) && Printer::zMotion.position == origin;
+}
+
+static bool checkClearance(long origin) {
+    using namespace Calibration;
+    if (!returnToStart(origin)) return false;
+    scanPressure.reset();
+    return run([]{
+        short digits = 0;
+        const auto result = scanPressure.average(digits, 250);
+        if (result == PressureResult::Pending) return P::Pending;
+        if (result == PressureResult::Unstable && scanSession.consumeRetry()) return P::Pending;
+        return result == PressureResult::Stable ? P::Done : P::Failed;
+    }) == P::Done;
+}
+
 static int investigateStop(int contact, int release) {
     using namespace Calibration;
+    const char* action = std::getenv("RFX_STOP_ACTION");
+    const std::string policy = action ? action : "hold";
+    const auto origin = Printer::zMotion.position;
     const bool reached = reachStop(contact, release);
     const long initialStop = Printer::zMotion.position;
     const auto start = HAL::now;
     const unsigned before = conversions;
     const int initialVotes = observation.votes;
     bool supported = reached && initialVotes == 2;
-    if (reached && !supported)
+    if (reached && !supported && (policy == "hold" || policy == "hold-retry"))
         supported = thirdReading() && initialVotes >= 1;
-    std::printf("%d,%ld,%d,%d,%ld,%u,%u,%u,%u,%d\n", reached, initialStop, initialVotes,
-                supported, Printer::zMotion.position, HAL::now - start, conversions - before,
-                HAL::now - driftStartedAt, conversions, int(scanSession.aborting()));
+
+    bool retried = false;
+    if (reached && !supported && (policy == "retry" || policy == "hold-retry" || policy == "capped") &&
+        scanSession.consumeRetry() && returnToStart(origin)) {
+        // The second attempt starts at the same known free Z as the first.
+        // TWI sequence, noise, drift, elapsed time and retry budget continue.
+        retried = true;
+        scanProbe.reset();
+        scanProbe.forgetPreviousPoint();
+        limitRetry = policy == "capped";
+        retryFloor = initialStop;
+        supported = reachStop(contact, release) && !observation.floorWithoutTrigger &&
+                    observation.votes == 2;
+    }
+    const auto last = Printer::zMotion.position;
+    const auto decisionMs = HAL::now - start;
+    const auto decisionReads = conversions - before;
+    const bool cleared = checkClearance(origin);
+    std::printf("%d,%ld,%d,%d,%ld,%u,%u,%u,%u,%d,%d,%d,%d,%ld,%ld\n",
+                reached, initialStop, initialVotes, supported, last, decisionMs,
+                decisionReads, HAL::now - driftStartedAt, conversions, int(scanSession.aborting()),
+                cleared, retried, observation.floorWithoutTrigger,
+                retried ? 2 * (origin - last) : 0L, peakPlantLoad);
     return 0;
 }

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Replay stationary confirmation of ambiguous HBS stops using actual ADC timing."""
 import itertools
+import os
+from typing import NamedTuple
 from pathlib import Path
 import runpy
 import subprocess
@@ -11,14 +13,16 @@ plateau = comparison["plateau"]
 
 OBSERVER = r"""
 #define RFX_AMBIGUOUS_STOP_REPLAY
+static bool limitRetry = false;
+static long retryFloor = 0;
 struct StopObservation {
     uint32_t previousStart = 0;
     long previousZ = 0;
     int previousDigits = 0, idle = 0, votes = 0;
-    bool previous = false, settled = false;
+    bool previous = false, settled = false, floorWithoutTrigger = false;
     bool support(int digits) const {
         return previous && previousZ > Printer::zMotion.position &&
-            (previousDigits - digits) * 1000L > 22000L + 5L * uint32_t(HAL::now - previousStart);
+            int64_t(previousDigits - digits) * 1000 > 22000 + int64_t(5) * uint32_t(HAL::now - previousStart);
     }
 } observation;
 """
@@ -55,6 +59,18 @@ def build(path):
     a = source.index("        return ProbeProgress::Pending;", source.index("observation.settled = true;"))
     b = source.index("    case PointPhase::ApproachFine:", a)
     source = source[:a] + "        return ProbeProgress::Pending;\n" + source[b:]
+    step = "    if (!moveZ(RMath::max(-static_cast<long>(step), limit - currentZ)))"
+    assert source.count(step) == 1
+    source = source.replace(step, """    long dz = RMath::max(-static_cast<long>(step), limit - currentZ);
+    if (limitRetry) {
+        assert(currentZ >= retryFloor);
+        if (currentZ == retryFloor) {
+            observation.floorWithoutTrigger = true;
+            return ProbeProgress::Done; // settle here before the diagnostic retreat
+        }
+        dz = RMath::max(dz, retryFloor - currentZ);
+    }
+    if (!moveZ(dz))""")
     return plateau["build_fixture"](path, OBSERVER + source)
 
 
@@ -67,36 +83,64 @@ def cases(matrix, noise):
             yield (drift, slope, 125, 1, -1, clearance, phase, noise, seed)
 
 
-def trial(exe, args):
-    raw = subprocess.check_output([exe, *map(str, args)], text=True, timeout=10)
-    return tuple(map(int, raw.strip().split(",")))
+class Result(NamedTuple):
+    reached: int
+    first: int
+    votes: int
+    supported: int
+    last: int
+    extra_ms: int
+    extra_adc: int
+    total_ms: int
+    total_adc: int
+    fault: int
+    cleared: int
+    retry: int
+    floor: int
+    extra_travel: int
+    peak_load: int
+
+
+def trial(exe, args, policy):
+    raw = subprocess.check_output([exe, *map(str, args)], text=True, timeout=10,
+                                  env={**os.environ, "RFX_STOP_ACTION": policy})
+    return Result(*map(int, raw.strip().split(",")))
 
 
 def summarize(exe, matrix, noise):
-    ambiguous = confirmed = free = shallow = shallow_ok = elapsed = reads = 0
+    groups = {policy: [] for policy in ("stop", "hold", "retry", "capped", "hold-retry")}
     for args in cases(matrix, noise):
-        reached, first, votes, supported, last, ms, adc, _, _, fault = trial(exe, args)
-        assert reached and not fault and last == first
-        if votes == 2:
-            assert supported and not ms and not adc
+        ref = trial(exe, args, "stop")
+        assert ref.reached
+        if ref.votes == 2:
             continue
-        ambiguous += 1
-        penetration = -640 + args[6] / 8 - last
-        confirmed += supported
-        free += penetration <= 0
-        assert not supported or penetration > 0
-        shallow += 0 < penetration <= 1
-        shallow_ok += supported and 0 < penetration <= 1
-        elapsed += ms
-        reads += adc
-    print(matrix, noise, ambiguous, free, confirmed, shallow, shallow_ok,
-          round(elapsed / ambiguous) if ambiguous else 0,
-          round(reads / ambiguous, 2) if ambiguous else 0, sep=",", flush=True)
+        truth = -640 + args[6] / 8
+        for policy, group in groups.items():
+            r = ref if policy == "stop" else trial(exe, args, policy)
+            assert (r.reached, r.first, r.votes) == (ref.reached, ref.first, ref.votes)
+            assert not r.supported or r.last < truth
+            assert policy != "capped" or r.last >= r.first
+            group.append((r, truth))
+    for policy, group in groups.items():
+        n = len(group)
+        committed = [(r, h) for r, h in group if r.supported and r.cleared]
+        shallow = sum(0 < h-r.first <= 1 for r, h in group)
+        shallow_same = sum(0 < h-r.first <= 1 and r.last == r.first for r, h in committed)
+        free_recovered = sum(r.first >= h for r, h in committed)
+        print(matrix, noise, policy, n, len(committed), free_recovered, shallow, shallow_same,
+              sum(r.retry for r, _ in group), sum(r.floor for r, _ in group),
+              sum(not r.cleared for r, _ in group), max(r.peak_load for r, _ in group),
+              round(sum(r.extra_ms for r, _ in group) / n),
+              round(sum(r.total_ms for r, _ in group) / n),
+              round(sum(r.extra_travel for r, _ in group) / n, 1),
+              max((r.first-r.last for r, _ in committed), default=0), sep=",", flush=True)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="rfx-ambiguity-") as directory:
         exe = build(Path(directory))
-        print("matrix,noise,ambiguous,free,confirmed,shallow,shallow_ok,mean_extra_ms,mean_extra_adc")
+        print("matrix,noise,policy,ambiguous,supported_and_cleared,initially_free_recovered,"
+              "initially_shallow,shallow_same_z,retries,floor_no_trigger,cleanup_failed,"
+              "peak_true_load_digits,mean_decision_extra_ms,mean_total_ms,mean_extra_z_steps,max_deeper_steps")
         for matrix, noise in itertools.product(("matched", "grazing"), (0, 5, 10)):
             summarize(exe, matrix, noise)

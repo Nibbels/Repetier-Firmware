@@ -36,6 +36,7 @@ static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = 
 static int driftPerSecond = 0;
 static uint32_t driftStartedAt = 0;
 static int phase8 = 0, noiseAmplitude = 0;
+static long peakPlantLoad = 0;
 static uint32_t noiseRng = 1;
 static bool disconnected = false, stuckBusy = false, noisy = false;
 static bool failNextTransfer = false;
@@ -71,6 +72,7 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         if (disturbance == "no-contact") physicalZ = target + 2;
         checkedReady = false;
         const long load = (std::max(0L, 8 * (long(target) - physicalZ) + phase8) * slope + 10239) / 10240;
+        peakPlantLoad = std::max(peakPlantLoad, load);
         assert(load <= 8000);
         noiseRng = noiseRng * 1664525u + 1013904223u;
         int boundedNoise = int((noiseRng >> 16) % unsigned(2 * noiseAmplitude + 1)) - noiseAmplitude;
