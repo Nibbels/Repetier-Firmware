@@ -367,3 +367,17 @@ are not physical reliability estimates. Interpolation, reference changes and
 subsequent physical printing are outside those node metrics. The proposed
 10-um total gap objective is an engineering target, not a new selected
 production threshold, and the negative height-qualification decision remains.
+
+## Subsequent direct Community comparison
+
+The [historical/current comparison](community-scan-comparison.md) executes
+the actual old point helpers and current probe/gauge core on one shared
+timed plant. Its separately qualified [Research #33](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47146136978)
+contains a current contactless completed point at +116.796875 um in the
+noise control, versus a 4.296875-um maximum for Community. Both arms finish
+100 point probes. The ideal current global-correction remainder is still
++/-58.203125 um. The four quiet controls show lower current kernel time but
+higher peak model load. These point sequences are not complete HBS callers
+or spatial meshes; the existing full-caller witness and late-release
+counterexamples remain independently relevant. No witness is selected by
+this added comparison.

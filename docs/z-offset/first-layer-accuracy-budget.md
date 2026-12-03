@@ -2,7 +2,9 @@
 
 Status: derived engineering targets and offline analysis of retained CI data,
 2026-12-03. No firmware tolerance or candidate has been selected. No new plant
-run, firmware build, CI qualification or hardware action is claimed.
+run, firmware build, CI qualification or hardware action is claimed by this
+offline analysis. The later [Community comparison](community-scan-comparison.md)
+has a separate new host-CI run and retained actual archive.
 
 ## Requirement and decision
 
@@ -26,6 +28,15 @@ counterexample still needs +/-12.109375 um even with the best possible global
 correction, before interpolation, later movement or thermal changes. A
 directional contact witness by itself is therefore still not selected as a
 height-publication qualifier.
+
+The subsequent direct historical/current probe-core experiment adds a
+separate noise counterexample: both cores complete 100 points, but the
+current core accepts one without contact at +116.796875 um geometric
+error. Its point-sequence PTV requires at least +/-58.203125 um even after
+an ideal global correction; Community's remainder in that same case is
++/-1.953125 um. This does not change the retained full-caller tables below
+and is not an actually sampled spatial mesh. It strengthens the conclusion
+that fine command resolution alone does not establish reliable gap accuracy.
 
 ## 1. From the desired gap to an explicit accuracy target
 
