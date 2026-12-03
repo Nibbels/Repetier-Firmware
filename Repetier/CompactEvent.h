@@ -9,7 +9,7 @@ namespace EventLog {
 // Channel System is used for operation-level events; no invented sensor
 // values. The code is diagnostic and never drives scan cleanup.
 enum class ScanContext : uint8_t { HeatBed=1, ZOffset=2 };
-inline bool isScanReason(uint8_t reason) { return reason>=12&&reason<=scanFaultCode(ScanAbort::PositioningFailed); }
+inline bool isScanReason(uint8_t reason) { return reason>=12&&reason<=scanFaultCode(ScanAbort::Drift); }
 struct CompactEvent {
     uint32_t uptime=0;
     uint8_t id=0,context=0;
@@ -34,3 +34,4 @@ struct CompactEvent {
     }
 };
 }
+

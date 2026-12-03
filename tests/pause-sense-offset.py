@@ -67,6 +67,7 @@ def main():
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
         " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
     fragments = [root, reference_root,
+        section(printer_header, "#define FEEDRATE_DIRECTCONFIG", "\n"),
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
@@ -75,8 +76,9 @@ def main():
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],
         section(pressure, "void updateDigitCompensation(", "static void serviceSenseOffset("),
         'const ScanSettings& probeSettings() { return scanSettings; }',
-        section((firmware / "ScanApproachBudget.h").read_text(encoding="utf-8"),
-                "constexpr int16_t scanOverloadDigits =", "\n"),
+        '#include "ScanApproachBudget.h"\n'
+        'using Calibration::scanOverloadDigits;\n'
+        'using Calibration::contactOverload;',
         section(probe, "static PressureMeasurement::Settings pressureMeasurementSettings() {", "PressureResult ScanPressure::average"),
         probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
         section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
@@ -94,6 +96,10 @@ def main():
         section(printer, "inline bool isExtrusionAllowed(", "\n/**\n* Set the printers feedrate"),
         section(printer, "void Printer::updateWobbleFixOffsets(", "\ninline bool isExtrusionAllowed("),
         section(printer, "void Printer::setFeedrate(", "\n/** Move to machine coordinates"),
+        section(printer, "bool Printer::queueRelativeMMCoordinates(", "} // queueRelativeMMCoordinates")
+          .replace("Printer::queueRelativeMMCoordinates(", "Printer::queueRelativeMMCoordinatesActual(", 1) + "}",
+        section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
+          .replace("Printer::offsetRelativeStepsCoordinates(", "Printer::offsetRelativeStepsCoordinatesActual(", 1),
         section(printer, "void Printer::stopPrint()", "\n#define START_EXTRUDER_CONFIG"),
         section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) void Printer::homeAxis("),
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
@@ -212,7 +218,7 @@ def main():
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
-            "gcode-target", "queued-transaction", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "gcode-target", "queued-transaction", "scan-extrusion-admission", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
@@ -225,3 +231,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

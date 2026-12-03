@@ -283,7 +283,11 @@ void compactServiceTest(){
       assert(l.buffer==std::string(shortText)+(sizeof(hint)>1?" ":"")+hint); }
     RF_SCAN_FAULTS(RF_TEST_SCAN)
 #undef RF_TEST_SCAN
-    assert(seen==((1UL<<19)-1));
+    assert(seen==((1UL<<20)-1));
+    static_assert(uint8_t(ScanAbort::Drift)==22,"drift enum is stable");
+    static_assert(scanFaultCode(ScanAbort::Drift)==31,"drift wire code is stable");
+    for (unsigned raw=0; raw<256; ++raw)
+        assert(isScanReason(uint8_t(raw)) == (raw>=12 && raw<=31));
 }
 void captureTest(){
     int16_t v=0;
@@ -450,3 +454,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",
                     str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+

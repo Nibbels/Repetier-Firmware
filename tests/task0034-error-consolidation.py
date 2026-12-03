@@ -82,6 +82,7 @@ int main(){
     check(ScanAbort::HeaterTargetRejected,"Bed target","not admitted");
     check(ScanAbort::HeaterTargetChanged,"Bed target","changed");
     check(ScanAbort::PositioningFailed,"XY move failed");
+    check(ScanAbort::Drift,"Relax or wait","DMS keeps moving");
     check(ScanAbort(255),"Fail");
     const int actions[]={UI_ACTION_HOME_ALL,UI_ACTION_HOME_X,UI_ACTION_HOME_Y,UI_ACTION_HOME_Z};
     const unsigned masks[]={7,1,2,4};
@@ -98,7 +99,7 @@ int main(){
             if(b)assert(std::strcmp(head,"Home")==0&&std::strcmp(line1,"Operation denied")==0);
             ++cases;
         }
-    std::printf("Error consolidation: 21 exact scan displays, %u homing admission/axis cases PASS\n",cases);
+    std::printf("Error consolidation: 23 exact scan displays, %u homing admission/axis cases PASS\n",cases);
 }
 """
 with tempfile.TemporaryDirectory() as d:
@@ -107,3 +108,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-I",str(firmware),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+

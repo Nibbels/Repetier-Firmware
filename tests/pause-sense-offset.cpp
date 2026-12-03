@@ -78,6 +78,7 @@ unsigned strainGaugeReads = 0;
 void (*duringMove)(long, long, long, long) = nullptr;
 void (*duringHeatWait)() = nullptr;
 std::function<void()> duringPeriodicActions;
+std::function<void()> duringQueueAdmission;
 std::function<void()> duringOutputScript;
 unsigned motorShutdowns = 0;
 unsigned primePolls = 0, primeMoves = 0, skipPrimeAt = 0, abortPrimeAt = 0;
@@ -115,6 +116,7 @@ constexpr uint16_t EPR_RF_EMERGENCYZSTOPDIGITSMIN = EepromZones::address(EepromZ
 constexpr uint16_t EPR_RF_EMERGENCYZSTOPDIGITSMAX = EepromZones::address(EepromZones::Field::F_RF_EMERGENCYZSTOPDIGITSMAX);
 
 namespace EEPROM {
+bool settingsReady() { return true; }
 unsigned persistenceCommits = 0;
 void publishSenseOffsetSettings();
 void storeSenseOffsetSettings(int16_t, int16_t, bool, bool);
@@ -255,6 +257,7 @@ SenseOffsetControl senseOffsetControl{SENSIBLE_PRESSURE_MAX_OFFSET};
 PressureProtection pressureProtection;
 StrainGauge strainGauge;
 ExtrusionPlanner extrusionPlanner;
+DirectPosition extruderDirect;
 ZMotion zMotion(zStepsPerMm);
 PrintLayers layers{zStepsPerMm};
 DigitCompensation digitCompensation{
@@ -366,6 +369,8 @@ void setEPositionMM(float value, float remainder = 0.0f);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
+bool queueRelativeMMCoordinatesActual(float, float, float, float, float, bool, bool, uint16_t);
+void offsetRelativeStepsCoordinatesActual(int32_t, int32_t, int32_t, int32_t, DirectMoveMode);
 void unmarkAllSteppersDisabled() {}
 void updateWobbleFixOffsets();
 void updateWobbleFixOffsets(WobbleCorrection& correction);
@@ -525,13 +530,19 @@ struct PrintLine {
     static bool hasStoppableDirectMove();
     static unsigned plannedMoves;
     static float plannedFeedrate;
+    static uint16_t plannedXYAcceleration;
     static bool updatesWobble, ordinaryHostMove;
     static bool publishesMove;
-    static bool waitForXFreeLines(uint8_t=1) { return !Printer::printJob.commandsBlocked(); }
+    static bool waitForXFreeLines(uint8_t=1) {
+        if (duringQueueAdmission) duringQueueAdmission();
+        return !Printer::printJob.commandsBlocked();
+    }
     static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
                                                   uint8_t pathOptimize, float feedrate,
-                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0, bool ordinaryHost=false);
-    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0, bool ordinaryHost=false) {
+                                                  bool updateWobble=false, uint8_t clearWobbleAxes=0, bool ordinaryHost=false,
+                                                  uint16_t xyAccelerationLimit=0);
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0, bool ordinaryHost=false, uint16_t xyAccelerationLimit=0) {
+        plannedXYAcceleration = xyAccelerationLimit;
         ++plannedMoves;
         plannedFeedrate = feedrate;
         updatesWobble = wobble;
@@ -576,6 +587,7 @@ QueueTask PrintLine::queuedTask = QueueTask::None;
 int PrintLine::stopRequests = 0;
 unsigned PrintLine::plannedMoves = 0;
 float PrintLine::plannedFeedrate = 0;
+uint16_t PrintLine::plannedXYAcceleration = 0;
 bool PrintLine::updatesWobble = false;
 bool PrintLine::ordinaryHostMove = false;
 const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
@@ -608,6 +620,7 @@ struct UIDisplay {
     void initializeLCD() {}
     void ui_check_keys(int16_t& action) { action = nextKey; }
     void setStatusP(const char*) {}
+    void rememberJogButton() { jogButtonAction = lastButtonAction; }
     void refreshPage() {}
     void pressPlay();
     void fastAction();
@@ -2250,10 +2263,59 @@ void gcodeTarget() {
     const unsigned beforeNoMotion=PrintLine::plannedMoves;
     assert(!Printer::queueGCodeCoordinates(&slow));
     assert(PrintLine::plannedMoves==beforeNoMotion);
+    assert(PrintLine::plannedXYAcceleration == 0);
     Printer::printJob.finishPrintMotion();
     Printer::moveTarget=savedTarget;
     Printer::feedrate=savedFeed;
     Printer::feedrateMultiply=savedMultiplier;
+}
+
+void scanExtrusionAdmission() {
+    unsigned refused = 0;
+    for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
+        for (const int extrusion : {-28, 28}) {
+            for (const bool duringWait : {false, true}) {
+                *scan = !duringWait;
+                const auto before = PrintLine::plannedMoves;
+                const auto e = Printer::moveTarget.machineMM(E_AXIS);
+                unsigned waits = 0;
+                duringQueueAdmission = [&] { ++waits; *scan = 1; };
+                assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, extrusion, 20, false, false, 0));
+                duringQueueAdmission = nullptr;
+                assert(waits == unsigned(duringWait));
+                assert(PrintLine::plannedMoves == before && Printer::moveTarget.machineMM(E_AXIS) == e);
+                ++refused;
+
+                *scan = !duringWait;
+                Printer::extruderDirect.reset();
+                PrintLine::direct.task = duringWait ? DIRECT_RUNNING : DIRECT_IDLE;
+                waits = 0;
+                duringPeriodicActions = [&] { ++waits; *scan = 1; PrintLine::direct.task = DIRECT_IDLE; };
+                Printer::offsetRelativeStepsCoordinatesActual(0, 0, 0, extrusion, DirectMoveMode::Configured);
+                duringPeriodicActions = nullptr;
+                assert(waits == unsigned(duringWait));
+                assert(Printer::extruderDirect.target() == 0 && Printer::extruderDirect.steps() == 0);
+                assert(PrintLine::direct.task == DIRECT_IDLE);
+                ++refused;
+                *scan = 0;
+            }
+        }
+    }
+    assert(refused == 16);
+    // Normal extrusion still reaches the queue with its default policy.
+    const auto normal = PrintLine::plannedMoves;
+    assert(Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 0));
+    assert(PrintLine::plannedMoves == normal + 1 && PrintLine::plannedXYAcceleration == 0);
+    // Only the requested XY move carries the cap through the real Printer API.
+    g_nHeatBedScanStatus = 1;
+    assert(Printer::queueRelativeMMCoordinatesActual(1, 2, 0, 0, 40, false, true, 500));
+    assert(PrintLine::plannedXYAcceleration == 500);
+    const auto capped = PrintLine::plannedMoves;
+    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 1, 0, 20, false, false, 500));
+    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 500));
+    assert(PrintLine::plannedMoves == capped);
+    g_nHeatBedScanStatus = 0;
+    std::puts("Scan extrusion admission: 16 queued/direct refusals before/after wait, normal E and isolated XY cap passed");
 }
 
 void queuedTransaction() {
@@ -4386,6 +4448,8 @@ int main(int argc, char** argv) {
         outputSafetyLock();
     else if (!std::strcmp(argv[1], "gcode-target"))
         gcodeTarget();
+    else if (!std::strcmp(argv[1], "scan-extrusion-admission"))
+        scanExtrusionAdmission();
     else if (!std::strcmp(argv[1], "queued-transaction"))
         queuedTransaction();
     else if (!std::strcmp(argv[1], "wobble-target"))
@@ -4444,3 +4508,4 @@ int main(int argc, char** argv) {
         return 1;
     std::printf("Print lifecycle replay passed (%s)\n", argv[1]);
 }
+
