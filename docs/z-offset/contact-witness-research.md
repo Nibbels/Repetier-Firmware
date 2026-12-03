@@ -228,6 +228,12 @@ retains both original raw and observation hashes. The candidate results are:
 | directional_both | 22 | 41 | 0 / 0 | 147 |
 | directional_repeat_both | 21 | 42 | 0 / 0 | 235 |
 
+Here `false_raw_cells` counts original point publications with more than
+20 um positive free model gap at their measurement times. `false_saved_cells`
+is that same count if the complete run reaches successful save admission,
+otherwise zero. These counters do not count arbitrary signed height errors,
+padded matrix entries or independently reloaded EEPROM cells.
+
 All quiet elastic and Relax73 controls keep their heights. The stricter rule
 loses the previously completed combined case 14 with 12.5-um landing; in timed
 noise case 20 with 25-um landing it adds 428.316 seconds of model time and 36
@@ -261,8 +267,8 @@ free-offset imitation outside that envelope, and no threshold is adjusted.
 
 | Complete caller result | Observe | directional_both | directional_repeat_both |
 |---|---:|---:|---:|
-| Saved cells | 100 | 100 | 100 |
-| Cells with free error >20 um | 1 | 1 | 1 |
+| Original points reaching save path | 100 | 100 | 100 |
+| Original points with free gap >20 um | 1 | 1 | 1 |
 | First published height error | +24.609375 um | +24.609375 um | +24.609375 um |
 | Vetoes / retry homes | 0 / 0 | 0 / 0 | 0 / 0 |
 | Complete contact masks (15) | 100 | 100 | 100 |
@@ -272,9 +278,28 @@ All three full raw results have SHA256
 The first point is measured at -608 steps = -475 um at 20344.8 ms, with zero
 model contact force and 24.609375 um free gap. It is published after successful
 retreat at 20860 ms, and the complete mesh reaches save admission at 426022 ms.
-The other 99 raw points each have a +0.390625-um error. Save transport/reload
-remains mocked as in the original caller; save admission and mesh validity
-use the actual extracted logic.
+The other 99 raw points each have a +0.390625-um error. Save admission and mesh
+validity use the actual extracted logic; the EEPROM transport is mocked and
+there is no reload in this result (`reloaded_at_ms = -1`).
+
+The real `prepareGrid()` does not normalize all heights to the first point.
+It preserves the original 100 values and copies the first value, internally
+at (2,2), into three additional left/front padding positions (1,2), (2,1) and
+(1,1). Thus one erroneous original measurement creates four equal elevated
+support values in the prepared edge region. `updateExtents()` records
+highest=-608 and lowest=-639 without moving the coordinate frame. The
+31-step relative mesh discrepancy is 24.21875 um, distinct from the first
+point's 24.609375-um error against the true surface.
+
+`final_frame_error_um` re-evaluates the largest original-point error under the
+last modeled homing origin. In this challenge every measurement and final
+homing use zero origin shift, so its 24.609375-um value is the same error again,
+not an additional global frame shift. The write-sector mock checks the 100
+original values against their published heights; it does not validate physical
+EEPROM transport, a reconstructed mesh or subsequent printing. The actual
+compensation source can later use the highest mesh value in its fade endpoint;
+that later print behavior is outside this caller experiment. Do not describe
+the result as a tested shift of all 99 remaining raw points.
 
 The initial baseline is 508, and fine release requires strictly `503 < q < 513`.
 The fine loading witness already sees a 230-digit directed difference; fine

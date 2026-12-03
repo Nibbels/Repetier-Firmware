@@ -10,10 +10,13 @@ explicit zeroing history and measurement uncertainties were not reported.
 The current `update/zscan` candidate has not been flashed. Its software tests
 remain separate from observations made with the installed community firmware.
 
-The [structured record](../../research/scan-empirical-load-observations.json)
-preserves the reported readings, sequence, setup clarifications, assumptions
-and derived arithmetic. No plant, filter, protection or firmware parameter is
-changed from these observations.
+The [initial structured A/B record](../../research/scan-empirical-load-observations.json)
+preserves the first readings and sequence. The later
+[structured C observation](evidence/empirical-load-observation-c.json) records
+the third pair and the owner's explicit force-direction clarification without
+rewriting that original record. This document combines all three observations,
+their setup clarifications, assumptions and derived arithmetic. No plant,
+filter, protection or firmware parameter is changed from these observations.
 
 ## Reported sequence
 
@@ -25,14 +28,19 @@ changed from these observations.
 | Later plateau | After the owner reported relaxing the filament; approximately 5 cm had emerged from the nozzle during the sequence | Approximately 490 digits, roughly +/-1 on a seconds timescale, rare further drift of a digit |
 | B, unloaded | Filament removed; tensioner operated to keep the bearing arm from pressing on this hotend | 668 digits |
 | B, added load | Same reported 1000-g load, no filament; approximately the same tensioner actuation | 2365 digits |
+| C, unloaded | Reported exactly 180 deg C, filament cleanly clamped | 650 digits |
+| C, added load | 1000 g reweighed and hung downward, filament still cleanly clamped | 2339 digits |
 
 The temperature of A was not separately measured; it precedes the reported
 heating from approximately 20 deg C. B follows heating to 180 deg C, but neither
 its exact temperature nor the temperature of the DMS or supporting structure
 was recorded. The interval lengths and the exact time of each mechanical
 intervention are unknown. The readings 490 and 668 are different states, not
-interchangeable unloaded references for B. A post-removal return reading for
-the 1000-g load was not reported.
+interchangeable unloaded references for B. C explicitly reports a hotend
+temperature of 180 deg C; it does not measure DMS or supporting-structure
+temperature. A post-removal return reading for the 1000-g load was not reported
+for any pair. The owner explicitly distinguishes the downward hanging force
+from the upward force on the nozzle during nozzle-against-bed probing.
 
 ### Filament and bearing-arm topology
 
@@ -51,11 +59,11 @@ force is available.
 
 The owner suspects cold filament may have pushed or pulled on the hotend.
 Both remain hypotheses. A short piece clamped only between gear and bearing
-was suggested as an alternative way to maintain arm position; no measurement
-with that arrangement was reported. Such a future comparison would have to
-distinguish maintaining arm position from opening a new axial filament load
-path. This document records the suggestion, not an instruction or performed
-experiment.
+was suggested as an alternative way to maintain arm position. C subsequently
+reports cleanly clamped filament, but does not yet resolve whether this was
+only a short spacer or filament extending into the hotend. That distinction
+remains open; do not silently assign C either geometry. Maintaining arm position
+and opening an axial filament load path are separate mechanical conditions.
 
 ## Readout source comparison
 
@@ -88,17 +96,18 @@ Use the conventional standard gravity 9.80665 m/s^2 for arithmetic, not an
 assertion about local gravity or a certified mass. The nominal force increment
 from 1.000 kg is 9.80665 N. Subtract each pair's own unloaded reading:
 
-| Derived quantity | A: filament clamped | B: no filament, arm held away |
-|---|---:|---:|
-| Increment | 1439 digits | 1697 digits |
-| Digits per gram of added mass | 1.439 | 1.697 |
-| Effective digits/N | 146.737163 | 173.045841 |
-| N/digit | 0.006814906 | 0.005778816 |
-| Gram-force equivalent per digit | 0.694927 | 0.589275 |
-| Nominal equivalent of 100 digits | 0.681491 N | 0.577882 N |
+| Derived quantity | A: filament clamped | B: no filament, arm held away | C: 180 deg C, filament cleanly clamped |
+|---|---:|---:|---:|
+| Increment | 1439 digits | 1697 digits | 1689 digits |
+| Digits per gram of added mass | 1.439 | 1.697 | 1.689 |
+| Effective digits/N | 146.737163 | 173.045841 | 172.230068 |
+| N/digit | 0.006814906 | 0.005778816 | 0.005806187 |
+| Gram-force equivalent per digit | 0.694927 | 0.589275 | 0.592066 |
+| Nominal equivalent of 100 digits | 0.681491 N | 0.577882 N | 0.580619 N |
 
-B's observed increment is 17.9291% larger than A's. These are two one-step
-secants of different tested configurations. They are neither an uncertainty
+B's observed increment is 17.9291% larger than A's; C is 17.3732% larger than
+A and 0.4714% smaller than B. These are three one-step secants of different
+tested configurations. They are neither an uncertainty
 interval for one universal gain nor proof that filament removal changes the
 intrinsic DMS sensitivity by that amount. Temperature, preload, arm condition,
 nonlinearity and load sharing are not independently controlled between A and B.
@@ -106,13 +115,24 @@ In a linear unchanging load path, a constant preload cancels in a within-pair
 difference; a different increment then requires some other changing component
 or departure from those assumptions.
 
-For a rough force estimate in the B configuration, the proposed interpretation
-is |loaded digits - current unloaded digits| / 173.045841 N. It additionally
-assumes a comparable readout chain, no changing parasitic load and transfer of
-the measured hanging-load sensitivity to nozzle-against-bed compression.
-Compression polarity, directional symmetry and local linearity near contact
-have not been measured. The hanging load increases the readout; do not silently
-invert or assert the compression sign. Mechanical stress or contact pressure
+C is close to B despite the reported reintroduction of clamped filament. Mere
+filament presence is therefore insufficient to explain A's different increment.
+Cold mechanical constraint, evolving temperature, preload, load sharing and
+readout changes remain possible contributors, without an identified cause.
+Agreement of the two warm increments within approximately 0.47% is not a
+statistical uncertainty bound, repeated-cycle hysteresis measurement or proof
+of equal tension/compression sensitivity. No arithmetic mean is selected as a
+new calibration constant.
+
+For a rough hanging-force estimate in the warm configurations, approximately
+173 digits/N corresponds to 0.58 N per 100 digits. If the opposite direction
+has the same effective sensitivity and force transmission, upward nozzle force
+would conditionally satisfy `F_up = (current_unloaded_digits - pressed_digits)
+/ G`, with G approximately 173 digits/N. This formula predicts a falling
+readout under upward force; the owner has confirmed the geometry, not yet
+reported an upward-force readout. A comparable readout chain, unchanged
+parasitic loads and directional symmetry remain assumptions. Local linearity
+near first contact has not been measured. Mechanical stress or contact pressure
 also requires the relevant cross-section/contact area. No digit-to-voltage
 conversion is identified by the hanging mass.
 
