@@ -404,7 +404,9 @@ ProbeProgress ScanProbe::approach(short digits, short minimum, short maximum) {
     return ProbeProgress::Pending;
 }
 
-bool ScanProbe::admitRelease(long step) {
+// Both the full segment and its observed remainder use the same guard.
+// Keep one copy instead of expanding it twice into the phase dispatcher.
+__attribute__((noinline)) bool ScanProbe::admitRelease(long step) {
     const long currentZ = Printer::zMotion.scanSteps();
     const long nextZ = currentZ + step;
     const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
@@ -470,7 +472,8 @@ ProbeProgress ScanProbe::release(short digits) {
     return moveRelease(step) ? ProbeProgress::Pending : ProbeProgress::Failed;
 }
 
-bool ScanProbe::plateauAgrees(short digits) {
+// First-free, middle and final-clearance observations share this exact test.
+__attribute__((noinline)) bool ScanProbe::plateauAgrees(short digits) {
     if (!(digits > releaseMin_ && digits < releaseMax_))
         return false;
     plateauMin_ = RMath::min(plateauMin_, scanPressure.minimum());

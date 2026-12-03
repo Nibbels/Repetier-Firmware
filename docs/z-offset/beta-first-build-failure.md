@@ -45,7 +45,7 @@ next actual four-image result.
 
 ## Hosted tests and test-only repairs
 
-The hosted pressure analysis passed all 325 cases:322 identified and3 affine
+The hosted pressure analysis passed all 325 cases: 322 identified and 3 affine
 rejections. The new probe protection fixture and complete HBS/ZOS caller
 replays passed. The hosted dynamic test produced **46 observation rows and its
 summary byte-equivalent in data to the local final dataset**. The manifest
@@ -56,7 +56,7 @@ The actual committed cadence fixture retained one assignment to removed
 `ScanSettings::slowApproachSteps`. Remove that assignment; the remaining
 fixture already checks the selected Beta source, compression direction,
 physical clearance and repeated-retreat behavior. The repaired actual local
-file passes144 pairs:108 faster,36 equal,0 candidate age faults,0–1050ms gain.
+file passes 144 pairs: 108 faster, 36 equal, 0 candidate age faults, 0–1050 ms gain.
 This final-file run supersedes the earlier premature cadence-pass statement.
 
 `tests/pressure-analysis.py` dynamically imports its oracle without disabling
@@ -64,5 +64,5 @@ Python bytecode. With the repository's existing ignore policy that creates
 an untracked cache and violates checkout cleanliness. Set
 `sys.dont_write_bytecode=True` locally in that test, matching the QR test.
 A clean temporary minimal source layout then retains exactly its original
-four files after the complete325-case run; no cache is created. No global
+four files after the complete 325-case run; no cache is created. No global
 ignore or CI policy is changed. Hosted rerun remains required.

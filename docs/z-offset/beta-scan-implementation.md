@@ -117,10 +117,7 @@ noise/wave/late relaxation cases remain partly or completely refused. These
 counts are a selected sensitivity set, not a reliability distribution. See
 [all dynamic outcomes and raw data](beta-dynamic-results.md).
 
-The coherent candidate is ready for its existing canonical/native/CMake/pair
-and supplemental gates, with actual linked resources and fit service/stack
-cost still to be checked. No beta AVR or hardware acceptance is claimed by
-this source checkpoint.
+The first coherent candidate 446bfef8 failed the actual four-board Flash budget; its canonical cadence fixture and checkout-cleanliness problems are separately repaired. Supplemental checks and the hosted 46-case dynamic record passed, but do not qualify that firmware. See [the exact failure and retained artifacts](beta-first-build-failure.md). Sharing repeated arithmetic and acceleration projection is in progress before a new candidate. Actual linked fit service/stack cost remains open. No Beta AVR or hardware acceptance is claimed.
 
 The [controlled capacity diagnosis](beta-capacity-decision.md) increased the
 trace from 16 to 24 positions, adding 32 bytes. The softer SLS endpoint needs
