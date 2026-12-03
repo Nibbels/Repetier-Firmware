@@ -88,7 +88,15 @@ def reference(case):
 
 def main():
     source = (ROOT/'Repetier/MotionPlanner.cpp').read_text()
-    helper = extract(source, 'static bool prepareAcceleration(')
+    helper = extract(source, 'bool MotionPlanner::prepareAcceleration(')
+    planner_header = (ROOT/'Repetier/MotionPlanner.h').read_text()
+    # Keep the production private member declaration. Only this test adapter
+    # may call it directly; PrintLine retains the actual planner friendship.
+    # A free helper cannot accidentally pass against public fixture fields.
+    assert planner_header.count('private:') == 1
+    assert 'static bool prepareAcceleration(' in planner_header.split('private:', 1)[1]
+    planner_header = planner_header.replace('private:',
+        'private:\n    friend struct AccelerationFixture;', 1)
     prepare = extract(source, 'bool MotionPlanner::prepareCheckedMove(')
     queue = (ROOT/'Repetier/Motion.cpp').read_text()
     assert 'xyAccelerationLimit && ordinaryHost' in prepare
@@ -99,15 +107,20 @@ def main():
 #include <cstdint>
 #include <iostream>
 #include "MotionNumericDomain.h"
+''' + planner_header + r'''
 enum {X_AXIS=0,Y_AXIS=1};
 #define ACCELERATION_MIN_XY 100
-struct PrintLine {
+class PrintLine {
+    friend class MotionPlanner;
+    friend struct AccelerationFixture;
+private:
     static PrintLine direct;
     struct {uint32_t accelerationPrim;} lookahead;
     struct {uint32_t fAcceleration;} stepProfile;
     int32_t delta[4]{};
     int32_t stepsRemaining=0;
     uint8_t primaryAxis=0, flags=0;
+public:
     bool isXOrYMove()const{return flags&3;}
     bool isZMove()const{return flags&4;}
     bool isEMove()const{return flags&8;}
@@ -123,7 +136,8 @@ struct Printer {
 float Printer::scales[2];
 uint32_t Printer::acceleration[4];
 ''' + helper + r'''
-int main(){
+struct AccelerationFixture {
+static void run(){
     int32_t dx,dy,remaining; uint32_t sx,sy,old,ax,ay; unsigned limit,flags,direct,axis;
     while(std::cin>>dx>>dy>>sx>>sy>>old>>limit>>flags>>direct>>axis>>remaining>>ax>>ay){
         PrintLine local;
@@ -136,10 +150,12 @@ int main(){
         Printer::scales[1]=MotionNumericDomain::floatFromBits(sy);
         Printer::acceleration[0]=ax;Printer::acceleration[1]=ay;
         Printer::acceleration[2]=Printer::acceleration[3]=old;
-        bool ok=prepareAcceleration(move,limit);
+        bool ok=MotionPlanner::prepareAcceleration(move,limit);
         std::cout<<ok<<' '<<move.lookahead.accelerationPrim<<' '<<move.stepProfile.fAcceleration<<'\n';
     }
 }
+};
+int main(){AccelerationFixture::run();}
 '''
     cases = []
     scales = [0.62, 0.62000006, 1.25, 80, 152.38, 160, 320, 1280, 65535.5, 102399.99]

@@ -35,6 +35,7 @@ public:
     static void updateLookahead(MoveQueue& queue);
 
 private:
+    static bool prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit);
     static float safeSpeed(PrintLine& move, int8_t drivingAxis);
     static void limitJunction(PrintLine& previous, const PrintLine& next);
 };

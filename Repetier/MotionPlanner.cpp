@@ -62,7 +62,7 @@ bool MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
 
 // Select all axis limits before their shared primary-step projection. A scan
 // cap changes only unpublished preparation, never persistent calibration.
-static bool prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit) {
+bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit) {
     using namespace MotionNumericDomain;
     if (xyAccelerationLimit &&
         (xyAccelerationLimit < ACCELERATION_MIN_XY || &move == &PrintLine::direct ||
