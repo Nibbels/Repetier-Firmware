@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "reported_date": "2026-12-03",
-  "source": "Owner observations and force-direction clarification in the RFx000 project conversation",
+  "source": "Owner observations, force-direction clarification and subsequent short-spacer clarification in the RFx000 project conversation",
   "evidence_type": "reported_static_readout_pair_not_timestamped_ADC_or_motion_trace",
   "initial_A_B_record": "../../../research/scan-empirical-load-observations.json",
   "id": "C_180C_filament_cleanly_clamped",
@@ -16,9 +16,9 @@
   "delta_digits": 1689,
   "hotend_temperature_c_reported": 180,
   "dms_and_structure_temperature_c": null,
-  "filament": "cleanly_clamped_owner_reported",
-  "filament_path_into_hotend": null,
-  "open_setup_question": "Short piece only between gear and bearing, or filament reaching into hotend",
+  "filament": "short_cut_piece_clamped_only_between_drive_gear_and_counterpressure_bearing",
+  "filament_path_into_hotend": false,
+  "open_setup_question": null,
   "post_mass_removal_readout_digits": null,
   "times_and_durations": null,
   "force_direction": {
@@ -50,7 +50,6 @@
     ]
   },
   "unidentified": [
-    "filament path in C",
     "installed revision, actual display field and explicit zeroing history",
     "repeatability, hysteresis and measurement uncertainty",
     "local low-force sensitivity and upward-force polarity measurement",
@@ -59,5 +58,16 @@
   ],
   "research_parameter_changes": [],
   "firmware_parameter_changes": [],
-  "hardware_actions_performed_by_assistant": []
+  "hardware_actions_performed_by_assistant": [],
+  "setup_clarification": {
+    "reported_date": "2026-12-03",
+    "evidence": "explicit_owner_description",
+    "original_wording": "eben abgschnitten und zwischen ritzel und kugellager geklemmt, sodass das nicht zusammengezogen ist und darum nicht ans hotend drankommt, kein dms kontakt.",
+    "spacer_purpose": "keep_gear_and_bearing_separated_so_bearing_arm_does_not_contact_hotend",
+    "filament_contact_with_hotend_reported": false,
+    "filament_contact_with_dms_assembly_reported": false,
+    "bearing_arm_contact_with_hotend_reported": false,
+    "interpretation": "C uses a short feeder spacer without the direct filament-to-hotend force path; it is not a warm filament-in-hotend comparison",
+    "independent_clearance_or_parasitic_force_measurement": false
+  }
 }

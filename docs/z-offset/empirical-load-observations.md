@@ -13,7 +13,7 @@ remain separate from observations made with the installed community firmware.
 The [initial structured A/B record](../../research/scan-empirical-load-observations.json)
 preserves the first readings and sequence. The later
 [structured C observation](evidence/empirical-load-observation-c.json) records
-the third pair and the owner's explicit force-direction clarification without
+the third pair, force direction and subsequent spacer-geometry clarification without
 rewriting that original record. This document combines all three observations,
 their setup clarifications, assumptions and derived arithmetic. No plant,
 filter, protection or firmware parameter is changed from these observations.
@@ -28,8 +28,8 @@ filter, protection or firmware parameter is changed from these observations.
 | Later plateau | After the owner reported relaxing the filament; approximately 5 cm had emerged from the nozzle during the sequence | Approximately 490 digits, roughly +/-1 on a seconds timescale, rare further drift of a digit |
 | B, unloaded | Filament removed; tensioner operated to keep the bearing arm from pressing on this hotend | 668 digits |
 | B, added load | Same reported 1000-g load, no filament; approximately the same tensioner actuation | 2365 digits |
-| C, unloaded | Reported exactly 180 deg C, filament cleanly clamped | 650 digits |
-| C, added load | 1000 g reweighed and hung downward, filament still cleanly clamped | 2339 digits |
+| C, unloaded | Reported exactly 180 deg C; short cut filament piece clamped only between gear and bearing, no hotend/DMS contact | 650 digits |
+| C, added load | 1000 g reweighed and hung downward; same short spacer keeps the bearing arm clear of the hotend | 2339 digits |
 
 The temperature of A was not separately measured; it precedes the reported
 heating from approximately 20 deg C. B follows heating to 180 deg C, but neither
@@ -58,12 +58,20 @@ comparability of the pair; no independently measured clearance or parasitic
 force is available.
 
 The owner suspects cold filament may have pushed or pulled on the hotend.
-Both remain hypotheses. A short piece clamped only between gear and bearing
-was suggested as an alternative way to maintain arm position. C subsequently
-reports cleanly clamped filament, but does not yet resolve whether this was
-only a short spacer or filament extending into the hotend. That distinction
-remains open; do not silently assign C either geometry. Maintaining arm position
-and opening an axial filament load path are separate mechanical conditions.
+Both remain hypotheses for A and the heating sequence.
+
+The subsequent owner clarification resolves C: the filament had been cut short
+and clamped **only between the drive gear and counterpressure bearing**. It
+kept the mechanism from closing far enough for the bearing arm to contact the
+hotend. The owner explicitly reports no contact with the hotend or DMS assembly.
+Thus C has a short filament spacer in the feeder, with no filament path into
+the hotend; it is not a measurement with filament clamped in the hotend.
+
+B and C both avoid the described direct filament/hotend and bearing-arm/hotend
+contact paths, using different ways to maintain arm clearance. C replaces the
+manual tensioner actuation described for B with the clamped spacer, making this
+part of the setup better specified. This is owner-reported geometry, not an
+independent measurement of every parasitic force or of repeatability.
 
 ## Readout source comparison
 
@@ -96,7 +104,7 @@ Use the conventional standard gravity 9.80665 m/s^2 for arithmetic, not an
 assertion about local gravity or a certified mass. The nominal force increment
 from 1.000 kg is 9.80665 N. Subtract each pair's own unloaded reading:
 
-| Derived quantity | A: filament clamped | B: no filament, arm held away | C: 180 deg C, filament cleanly clamped |
+| Derived quantity | A: filament clamped | B: no filament, arm held away | C: 180 deg C, short feeder spacer without hotend contact |
 |---|---:|---:|---:|
 | Increment | 1439 digits | 1697 digits | 1689 digits |
 | Digits per gram of added mass | 1.439 | 1.697 | 1.689 |
@@ -115,9 +123,13 @@ In a linear unchanging load path, a constant preload cancels in a within-pair
 difference; a different increment then requires some other changing component
 or departure from those assumptions.
 
-C is close to B despite the reported reintroduction of clamped filament. Mere
-filament presence is therefore insufficient to explain A's different increment.
-Cold mechanical constraint, evolving temperature, preload, load sharing and
+C is close to B with the described direct filament-to-hotend connection absent
+in both warm observations. This supports a similar effective hanging-load scale
+for these two arrangements. It does not show that filament clamped into the
+hotend has no effect: C did not test that condition. The earlier provisional
+inference based on reintroduced filament is withdrawn after the owner's setup
+clarification. A still differs in both thermal and filament/mechanical state;
+cold mechanical constraint, evolving temperature, preload, load sharing and
 readout changes remain possible contributors, without an identified cause.
 Agreement of the two warm increments within approximately 0.47% is not a
 statistical uncertainty bound, repeated-cycle hysteresis measurement or proof
