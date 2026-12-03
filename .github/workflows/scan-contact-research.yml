@@ -13,6 +13,8 @@ on:
       - 'tools/scan-scaled-caller.py'
       - 'tools/scan-contact-witness.py'
       - 'tools/scan-community-comparison.py'
+      - 'tools/scan-pressure-window-research.py'
+      - 'tools/scan-pressure-noise-trace.py'
       - 'tests/scan-dynamic-*'
       - 'tests/scan-contact-witness-*'
       - 'tests/scan-community-comparison*'
@@ -42,6 +44,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pressure-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Read-only pinned Community source
+        uses: actions/checkout@v4
+        with:
+          repository: Nibbels/Repetier-Firmware
+          ref: 49a60a97eefb5dbd5b5eeea4344f090979c2d070
+          path: community-reference
+          persist-credentials: false
+      - name: Verify the historical comparison source
+        run: test "$(git -C community-reference rev-parse HEAD)" = "49a60a97eefb5dbd5b5eeea4344f090979c2d070"
+      - name: Compare one two and three fresh post-move values
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -B -u tools/scan-pressure-window-research.py --legacy-root community-reference --output-dir scan-pressure-evidence/windows --corpus both | tee pressure-windows.log
+      - name: Reconstruct the retained contactless noise point
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -B -u tools/scan-pressure-noise-trace.py --legacy-root community-reference --output-dir scan-pressure-evidence/noise-trace | tee pressure-noise-trace.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-pressure-windows-${{ github.sha }}
+          path: |
+            scan-pressure-evidence/
+            pressure-windows.log
+            pressure-noise-trace.log
+          if-no-files-found: error
+          retention-days: 30
+
   community-comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 15
