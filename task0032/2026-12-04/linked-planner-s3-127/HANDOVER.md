@@ -1,0 +1,5 @@
+# S3.127 closed checkpoint
+
+Source `2b028d46959d7bb91225b1bfb8d568a9c2476af3`, tree `3c5f0d3341571b53ee6330981abb813e40f7fc0d`. Canonical #1841, Native/CMake/pair #277, Supplemental #797, attempt 1. The eight real checked G1 cases cover ASCII and Binary V2 on all four boards; each actual move appends eight X steps during the prepared X/E prefix, is activated by Timer1, produces physical steps and retires. Their pulses occur after ACK wire completion. Complete prior cases and all forty final image/recovery bytes are preserved.
+
+Root comparison, independent raw audit (8 cases, 15 rejected mutants), 739-source Git binding, eight CPU reproductions and final offline verification all pass. Firmware and interpreter remain unchanged. Next integration is the owner-authorized PR130 scheduling change with all four planner additions preserved, then exact new qualification. General arrival/service, mechanical tolerance, settings-domain repair, saturation, phases, final stack/P0 and rate/group obligations remain open. `releaseProof=false`; no flashing.

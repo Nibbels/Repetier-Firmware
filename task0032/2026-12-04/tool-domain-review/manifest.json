@@ -1,0 +1,123 @@
+{
+  "format": "task0032-c1-domain-next-analysis-v1",
+  "sourceCommit": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "sourceTree": "63418c2d9c588787136836ba95deae896c4419d0",
+  "canonicalRun": 1836,
+  "nativeRun": 272,
+  "nativeAttempt": 2,
+  "supplementalRun": 792,
+  "retainedPackageManifestSha256": "de296b7bdfcaae6b73b3965d2968f8f2506a8977af1bef6bef04ff2593ecca64",
+  "releaseProof": false,
+  "productionModified": false,
+  "frozenAUnchanged": {
+    "arrival_review.py": "4d78a60739069cc2940d1fe8e4c8b57a4852b8a02e6093e81b428ec97d79aeca",
+    "report.md": "56f441b4308ded387c4f7d1ecdf3bac543147576bcaf1e2674c393a698f8f800",
+    "results.json": "391be12a07edace74bed3398af37a3951c1d1aa952642175458fe8e968e11414",
+    "retained-results.json": "07e4bf95e8fd05f9d66345efadbb522b8c68b368192cf51e891a0b0089d5db43"
+  },
+  "members": {
+    "all-tool-fields/all_tool_fields.cpp": {
+      "sha256": "c17a9a0dec16ce9e4fe41990edd1f0db48dfbc34bae762e9a390f9b47fae46a6",
+      "bytes": 14733
+    },
+    "all-tool-fields-results.json": {
+      "sha256": "cd88cb0b6063029dff97be5738f50e5e079c17782b1216fbe1d00003de3ac317",
+      "bytes": 12338
+    },
+    "dependencies/c_runtime_domain.cpp": {
+      "sha256": "c42ff01d17c091e05e104471e3e3541c9f43d08b89358d69cb02b7dca148e52e",
+      "bytes": 6535
+    },
+    "dependencies/planner_snapshot_probe.py": {
+      "sha256": "777903961c714e397eaabe8a74277a6b1a8e3e7c30e9bb38ba5504ca35337397",
+      "bytes": 10609
+    },
+    "direct-jerk-results.json": {
+      "sha256": "b269401409ea26321884ab92b0c47f14116984bdde947a59593b32ab3d418678",
+      "bytes": 66397
+    },
+    "direct-jerk-run.txt": {
+      "sha256": "00f3b5e8e32286d5af904d8992a0a8f16010b177218f0b2427e5e0642390106b",
+      "bytes": 2750
+    },
+    "portable-equivalence.json": {
+      "sha256": "09aa3cb2d5502891127e53fd1babaefb2ee9eea79185e4bd2a3cb65a8606c35a",
+      "bytes": 1005
+    },
+    "portable_paths.py": {
+      "sha256": "dc4ac4c28f3308c8655c7bb2cfa0898b46d13af349b87ffb287eb4cc8d083b1c",
+      "bytes": 3859
+    },
+    "probe_all_tool_fields-inputs.json": {
+      "sha256": "47a8d61ff8cf3f08875df3742f9bcaeede453faf46769bea713c365bbf878a67",
+      "bytes": 390
+    },
+    "probe_all_tool_fields.py": {
+      "sha256": "eadf0807094688d76b7bd7a4f506bb945c11fe75c3754d87b63f381b669b8984",
+      "bytes": 10519
+    },
+    "probe_direct_jerk-inputs.json": {
+      "sha256": "7c03dad093a905c71f861d03c0929b03764807271d7b5f3ab89e9163c004416b",
+      "bytes": 5272
+    },
+    "probe_direct_jerk.py": {
+      "sha256": "0368de108b290d3ff3b20429370a84e9e3b1d4d152cf613b2011cd8df737e817",
+      "bytes": 5908
+    },
+    "probe_setting_owner-inputs.json": {
+      "sha256": "47a8d61ff8cf3f08875df3742f9bcaeede453faf46769bea713c365bbf878a67",
+      "bytes": 390
+    },
+    "probe_setting_owner.py": {
+      "sha256": "a73c6fdf71e93d5825bb09a46332fe56ab577004ddd38d6bef6c14d67deb3d79",
+      "bytes": 11048
+    },
+    "report.md": {
+      "sha256": "866b2aee6788cd97398a525f22636430226520e5e90668a0e2285a0989eaf122",
+      "bytes": 29957
+    },
+    "setting-owner/apply-current-original.inc": {
+      "sha256": "bec79a67feda163bec9e2183ab9943e67dc01adbaa62f5638aa4885c2320d500",
+      "bytes": 1480
+    },
+    "setting-owner/apply-current-split.inc": {
+      "sha256": "3b742910d24898547243c00b38f8006bf9a7034f2b19dc818f67610b3b4d8bed",
+      "bytes": 1515
+    },
+    "setting-owner/apply-tool.inc": {
+      "sha256": "fa3ec215071031c6855f5f06587362ae7e738b3de4fe374d9697f8aa846a54ac",
+      "bytes": 615
+    },
+    "setting-owner/clamps.inc": {
+      "sha256": "7806e07f560fb6e8cc8983516be364904b3089002ebbfe3a1d24e6e4a29cef61",
+      "bytes": 178
+    },
+    "setting-owner/persist-owner.inc": {
+      "sha256": "67012fa61c64d42c545ca4fc5a9cf2e8e9a104b1b0d3e166627c9996ff83774e",
+      "bytes": 1200
+    },
+    "setting-owner/setting_owner.cpp": {
+      "sha256": "84a87c59c833a3e8b544e89da45e1d1f9b1c3830f6c5cd585a9241551696838e",
+      "bytes": 10610
+    },
+    "setting-owner/store-tool.inc": {
+      "sha256": "b202300e346654446172e1df76128b4411fc78a940e728ec7bbec9e2ec5bdeb5",
+      "bytes": 582
+    },
+    "setting-owner/ui-feed.inc": {
+      "sha256": "f7d87c332ae6edc9b78925b61063790fa12b114c5168a8a7a06c86bf37c82aea",
+      "bytes": 533
+    },
+    "setting-owner/ui-jerk.inc": {
+      "sha256": "1ce4a6eb4daf550d0a764ebd0a9cf8524bc4e8e94528abd099a77743fbf70d08",
+      "bytes": 530
+    },
+    "setting-owner-results.json": {
+      "sha256": "c52accbb69ffb50302884c3c7659cbe667d586d361922431f1992358d7dea457",
+      "bytes": 34246
+    }
+  },
+  "memberCount": 25,
+  "memberBytes": 233199,
+  "excluded": "Reproducible host binaries and Python bytecode; not required for reproduction."
+}

@@ -1,0 +1,26 @@
+{
+  "format": "sha256-ordered-binary-parts-v1",
+  "filename": "linked-planner-s3-127.zip",
+  "bytes": 23932510,
+  "sha256": "374e574186a4b1996a18c093adfdc60b3028bc935e5d020c0081cf4a80bdf874",
+  "parts": [
+    {
+      "name": "linked-planner-s3-127.zip.part01",
+      "bytes": 8388576,
+      "sha256": "86354a41a1bfec26fccac48258ba0f29161f4c083f822e2b1d613a6451311cbc",
+      "gitBlobSha": "7325a1aded3e7083784dd3b115c1261c06477a60"
+    },
+    {
+      "name": "linked-planner-s3-127.zip.part02",
+      "bytes": 8388576,
+      "sha256": "c2408db3b1a0395e6941557d9ec2ca5a362039cf72c772d48a56f94e9f3f8a54",
+      "gitBlobSha": "edeadd407ef90956c942a79b236d8f0d1497562f"
+    },
+    {
+      "name": "linked-planner-s3-127.zip.part03",
+      "bytes": 7155358,
+      "sha256": "65da11fde5a5bcfc05cfc7fdb320ba7feaf04d733b054b98b7dae754cce78854",
+      "gitBlobSha": "0f3634c7ad07c536207d3892293da8878a229cff"
+    }
+  ]
+}

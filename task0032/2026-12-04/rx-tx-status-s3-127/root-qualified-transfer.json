@@ -1,0 +1,94 @@
+{
+  "sourceCommit": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "qualifiedTargetCommit": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+  "targetTree": "3c5f0d3341571b53ee6330981abb813e40f7fc0d",
+  "sourceFiles": {
+    "Repetier/UsbSerial.cpp": {
+      "baselineSha256": "a7b67bbd7eba89f4ac8c373cd59f06d6eaecfc3f324e1dee023e049baa6aff91",
+      "targetSha256": "a7b67bbd7eba89f4ac8c373cd59f06d6eaecfc3f324e1dee023e049baa6aff91",
+      "identical": true
+    },
+    "Repetier/UsbSerial.h": {
+      "baselineSha256": "a3752f1946cbb2a4bb1cc73c8339d2f42c6b59c95aaaf590f7cb7a41086a007a",
+      "targetSha256": "a3752f1946cbb2a4bb1cc73c8339d2f42c6b59c95aaaf590f7cb7a41086a007a",
+      "identical": true
+    },
+    "tools/avr-motion-diagnostics/linked_motion.py": {
+      "baselineSha256": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+      "targetSha256": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+      "identical": true
+    },
+    "research/task0032-step-output/linked_timer1.py": {
+      "baselineSha256": "cfb6ff024803c8cb00a84d23bed2ebb17b832f15bbdc3e3ba6ed9518ca73467a",
+      "targetSha256": "cfb6ff024803c8cb00a84d23bed2ebb17b832f15bbdc3e3ba6ed9518ca73467a",
+      "identical": true
+    },
+    "tools/task0032/usart_tx.py": {
+      "baselineSha256": "1888b14d28dc6815844d627fea162fe2d57269fe0d8d7f1403aac1496c0fefa2",
+      "targetSha256": "1888b14d28dc6815844d627fea162fe2d57269fe0d8d7f1403aac1496c0fefa2",
+      "identical": true
+    },
+    "tools/task0032/usart_rx.py": {
+      "baselineSha256": "d0ee28ba55c869f5ed00fedb77d0ffad25b10c2cb4bf94c12515a9a2b6ba3a28",
+      "targetSha256": "d0ee28ba55c869f5ed00fedb77d0ffad25b10c2cb4bf94c12515a9a2b6ba3a28",
+      "identical": true
+    },
+    "tools/task0032/nested_e_linked.py": {
+      "baselineSha256": "7d0ba77d8cda6e66f7f2e0d85fd0dbbfa6f84271955da5eead833e2924a10e62",
+      "targetSha256": "6c6d687527104bfa230d15134aec65d36148e94c030930d7145f02d4248512e5",
+      "identical": false
+    }
+  },
+  "firmwareSubtreeIdentical": true,
+  "targetOriginalCanonicalZipSha256": "929a700b389b9b70542909612f32e65fb53d83ae2e43a9afa5bcd74ff4a7d730",
+  "actualTargetElfsReadAndIdentical": {
+    "RF1000": {
+      "member": "RF1000/build/Repetier.ino.elf",
+      "bytes": 1575036,
+      "sha256": "205e7340d29d1e7bfdff86b42e318eab5ca6925ab73784243c0f8cd98b5f53c4"
+    },
+    "RF2000": {
+      "member": "RF2000/build/Repetier.ino.elf",
+      "bytes": 1613504,
+      "sha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949"
+    },
+    "RF2000v2": {
+      "member": "RF2000v2/build/Repetier.ino.elf",
+      "bytes": 1613528,
+      "sha256": "ef8fc1559732db4a4660d448ffd672b9003bcc0204bb62f23d29790824829374"
+    },
+    "RF2000-X44": {
+      "member": "RF2000-X44/build/Repetier.ino.elf",
+      "bytes": 1593796,
+      "sha256": "95347be10a5d13b78c11004f5015ce9c9372a304bb8fdc0ab8b361fa1dbbb4e1"
+    }
+  },
+  "exactTargetCi": {
+    "canonical": {
+      "id": 47224528650,
+      "number": 1841,
+      "attempt": 1,
+      "conclusion": "success"
+    },
+    "native": {
+      "id": 47224528594,
+      "number": 277,
+      "attempt": 1,
+      "conclusion": "success"
+    },
+    "supplemental": {
+      "id": 47224528626,
+      "number": 797,
+      "attempt": 1,
+      "conclusion": "success"
+    }
+  },
+  "targetCiMetadataSha256": "22ab3dd1accdfd92c3d77934be290d532e9a13c518ec9a307a4c64c3e87d56fb",
+  "targetCompleteComparisonSha256": "460c627dd0d32bb80cf6c5057b74da61a399e739d56c03f12330c4cd9fccfffc",
+  "localLinkedNoninterferenceTransfers": true,
+  "finiteC3TracesRemainBoundTo": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "finiteTracesRelabeledAsTarget": false,
+  "hardwareSamplingOrderProved": false,
+  "productionModelChanged": false,
+  "releaseProof": false
+}
