@@ -1,0 +1,974 @@
+{
+  "format": "task0032-joint-peripheral-retention-v1",
+  "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+  "releaseProof": false,
+  "packageIsOriginalGitHubArtifact": false,
+  "originalArtifacts": {
+    "canonical": {
+      "runNumber": 1831,
+      "runId": 47128780477,
+      "artifactId": 15737860556,
+      "artifactName": "firmware-evidence-3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "originalZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "originalZipBytes": 36095502,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "event": "push",
+      "reportedConclusion": "success",
+      "runUrl": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47128780477",
+      "originalZipRetainedInThisPackage": false
+    },
+    "native": {
+      "runNumber": 267,
+      "runId": 47128779635,
+      "artifactId": 15738050277,
+      "artifactName": "native-evidence-3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "originalZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "originalZipBytes": 26808684,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "event": "push",
+      "reportedConclusion": "success",
+      "runUrl": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47128779635",
+      "originalZipRetainedInThisPackage": false
+    }
+  },
+  "members": {
+    "original-artifacts/canonical-1831/summary.json": {
+      "sha256": "e3d1caae8391fbdf5fa5597d870a988c72606ee8e85e44e34d743c3aafa8d67e",
+      "bytes": 24181,
+      "originalArtifact": "canonical",
+      "originalMember": "summary.json"
+    },
+    "original-artifacts/canonical-1831/a73-linked.json": {
+      "sha256": "455dcde18051fe59f443b1a6707f5a4d865c0bab042eead5529cb5ac89611ba2",
+      "bytes": 1195484,
+      "originalArtifact": "canonical",
+      "originalMember": "a73-linked.json"
+    },
+    "original-artifacts/canonical-1831/task0032/irq-cpu.json": {
+      "sha256": "939a5c61eb6f28fcb05c5d4ddecc1bec800e18ba7d8367ded0de33cc5bbfe995",
+      "bytes": 5524565,
+      "originalArtifact": "canonical",
+      "originalMember": "task0032/irq-cpu.json"
+    },
+    "original-artifacts/canonical-1831/task0032/linked-advance-debt.json": {
+      "sha256": "c5d655d89603f8d127d4ec008a64acf044513e29ea7a130356876df5f337f0a6",
+      "bytes": 15730695,
+      "originalArtifact": "canonical",
+      "originalMember": "task0032/linked-advance-debt.json"
+    },
+    "original-artifacts/canonical-1831/task0032/linked-transport.json": {
+      "sha256": "5f89e22156ed4463bbcaa86c618edde2bb12b0a32100be1ba0bfc9a7380e73ef",
+      "bytes": 15087,
+      "originalArtifact": "canonical",
+      "originalMember": "task0032/linked-transport.json"
+    },
+    "original-artifacts/canonical-1831/host/task0032-avr-peripherals.txt": {
+      "sha256": "e400bd037aba35edff163ae366d6227aa08cd4ed0e7e273b9bc86004b9982d62",
+      "bytes": 98,
+      "originalArtifact": "canonical",
+      "originalMember": "host/task0032-avr-peripherals.txt"
+    },
+    "original-artifacts/canonical-1831/host/task0032-uart-fifo2.txt": {
+      "sha256": "53371ffcb0f5c34dae451b3d1dfaa2c6e9de0c3d9eef68883e5488c1151da0ca",
+      "bytes": 106,
+      "originalArtifact": "canonical",
+      "originalMember": "host/task0032-uart-fifo2.txt"
+    },
+    "original-artifacts/canonical-1831/host/task0032-usart-fifo.txt": {
+      "sha256": "54ee672ea82e1503c7da3a7faa2783d8bc48aad0ed91831e08507380ea2d6b6f",
+      "bytes": 83,
+      "originalArtifact": "canonical",
+      "originalMember": "host/task0032-usart-fifo.txt"
+    },
+    "original-artifacts/canonical-1831/RF1000/build/sketch/ExtrusionCompensation.h": {
+      "sha256": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+      "bytes": 2110,
+      "originalArtifact": "canonical",
+      "originalMember": "RF1000/build/sketch/ExtrusionCompensation.h"
+    },
+    "original-artifacts/canonical-1831/RF2000/build/sketch/ExtrusionCompensation.h": {
+      "sha256": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+      "bytes": 2110,
+      "originalArtifact": "canonical",
+      "originalMember": "RF2000/build/sketch/ExtrusionCompensation.h"
+    },
+    "original-artifacts/canonical-1831/RF2000-X44/build/sketch/ExtrusionCompensation.h": {
+      "sha256": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+      "bytes": 2110,
+      "originalArtifact": "canonical",
+      "originalMember": "RF2000-X44/build/sketch/ExtrusionCompensation.h"
+    },
+    "original-artifacts/canonical-1831/RF2000v2/build/sketch/ExtrusionCompensation.h": {
+      "sha256": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+      "bytes": 2110,
+      "originalArtifact": "canonical",
+      "originalMember": "RF2000v2/build/sketch/ExtrusionCompensation.h"
+    },
+    "original-artifacts/native-267/summary.json": {
+      "sha256": "41a3f44d75d95ecf3fa3345b635f84aa105be77dc872c2dd6f8f6f6d6ab9d358",
+      "bytes": 16538,
+      "originalArtifact": "native",
+      "originalMember": "summary.json"
+    },
+    "original-artifacts/native-267/build-comparison.json": {
+      "sha256": "f78fc94715929981263fb4d89b012139b06f0b49af1fe9e767cb96dcc72266ce",
+      "bytes": 7719,
+      "originalArtifact": "native",
+      "originalMember": "build-comparison.json"
+    },
+    "original-artifacts/native-267/RF1000/native-input-audit.json": {
+      "sha256": "dbee65b85184d7a069e2472acc24631372c28052b662c327ee557b3cf7c931dc",
+      "bytes": 39959,
+      "originalArtifact": "native",
+      "originalMember": "RF1000/native-input-audit.json"
+    },
+    "original-artifacts/native-267/RF1000/verification.json": {
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+      "bytes": 41,
+      "originalArtifact": "native",
+      "originalMember": "RF1000/verification.json"
+    },
+    "original-artifacts/native-267/RF2000/native-input-audit.json": {
+      "sha256": "4a86a9e8c1bf8cab26e96a23455d2bdc8caa4778ac37c13cfa41ec44f948ebb5",
+      "bytes": 39959,
+      "originalArtifact": "native",
+      "originalMember": "RF2000/native-input-audit.json"
+    },
+    "original-artifacts/native-267/RF2000/verification.json": {
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+      "bytes": 41,
+      "originalArtifact": "native",
+      "originalMember": "RF2000/verification.json"
+    },
+    "original-artifacts/native-267/RF2000-X44/native-input-audit.json": {
+      "sha256": "0cbfae0d1b6d67082cdb801844c64325c6b2dfb05763db1deab34433ed226d2d",
+      "bytes": 40223,
+      "originalArtifact": "native",
+      "originalMember": "RF2000-X44/native-input-audit.json"
+    },
+    "original-artifacts/native-267/RF2000-X44/verification.json": {
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+      "bytes": 41,
+      "originalArtifact": "native",
+      "originalMember": "RF2000-X44/verification.json"
+    },
+    "original-artifacts/native-267/RF2000v2/native-input-audit.json": {
+      "sha256": "a2121169bf6f972ce4b52a3a5f7625bc8f3d573459d09102ac347a08fe1101db",
+      "bytes": 40091,
+      "originalArtifact": "native",
+      "originalMember": "RF2000v2/native-input-audit.json"
+    },
+    "original-artifacts/native-267/RF2000v2/verification.json": {
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+      "bytes": 41,
+      "originalArtifact": "native",
+      "originalMember": "RF2000v2/verification.json"
+    },
+    "original-artifacts/native-267/cmake-reports/RF1000.json": {
+      "sha256": "f3f4fcc6bc9db72b0a9a44100d3c5e5e08c1294b2a41fa411088b06cb7af74e3",
+      "bytes": 6265,
+      "originalArtifact": "native",
+      "originalMember": "cmake-reports/RF1000.json"
+    },
+    "original-artifacts/native-267/cmake-reports/RF2000-X44.json": {
+      "sha256": "dd614925a2d568dc655e88f903bf16f442c2af16db7e4be53ee1c6106e015ca4",
+      "bytes": 6298,
+      "originalArtifact": "native",
+      "originalMember": "cmake-reports/RF2000-X44.json"
+    },
+    "original-artifacts/native-267/cmake-reports/RF2000.json": {
+      "sha256": "9506ec26b3bc566484fed76ad1b5fe76f44f0f537ecd21be66543140b6588238",
+      "bytes": 6280,
+      "originalArtifact": "native",
+      "originalMember": "cmake-reports/RF2000.json"
+    },
+    "original-artifacts/native-267/cmake-reports/RF2000v2.json": {
+      "sha256": "ce86874696549f694c8515fb2fc476d182d923cd281e5a41cefea3bf61418704",
+      "bytes": 6281,
+      "originalArtifact": "native",
+      "originalMember": "cmake-reports/RF2000v2.json"
+    },
+    "source/tools/task0032/nested_e_linked.py": {
+      "sha256": "e0997712645fcee6abac5868e5b42bbfd869e30d273c8fa2a977d7f1027fdf08",
+      "bytes": 45632,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/nested_e_linked.py"
+    },
+    "source/tools/task0032/avr_peripherals.py": {
+      "sha256": "68e140797a701f88d5b0540aab7de74b4fbf2ccde08b7bb69c3574064d139612",
+      "bytes": 10196,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/avr_peripherals.py"
+    },
+    "source/tools/task0032/peripheral_fixture.py": {
+      "sha256": "ac9ec1ec7a873c9b2ed6b517e35f2c59eb6b3401274fdab2f659ffcfa1bc25ce",
+      "bytes": 15828,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/peripheral_fixture.py"
+    },
+    "source/tools/task0032/advance_chain_linked.py": {
+      "sha256": "99b810a733735e606998f9d71087b813292061630cdf618ae754473b5a4ba992",
+      "bytes": 41373,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/advance_chain_linked.py"
+    },
+    "source/tools/task0032/advance_arrival.py": {
+      "sha256": "a554159a87ee75b64b266a3ee58c8314b4695c350d14a6a9d9f77b10d45b4eae",
+      "bytes": 61050,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/advance_arrival.py"
+    },
+    "source/tools/task0032/advance_service.py": {
+      "sha256": "fb0e87a028defd00a70f486cd6f5a3c9bb72bdbaa260cb9ff3a4aa236401b814",
+      "bytes": 20976,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/advance_service.py"
+    },
+    "source/tools/task0032/timer0_compare.py": {
+      "sha256": "4cca7d9e864c51c747dec6d2ad54b62fcdfd1cfa9d629e4f98d36174e255bb88",
+      "bytes": 1099,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/timer0_compare.py"
+    },
+    "source/tools/task0032/usart_rx.py": {
+      "sha256": "1bc51afcee6a9232d0cc7d8a391aa2d1c5a3ed3e8d1b1c21edbc0f4698b05f5e",
+      "bytes": 5139,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/usart_rx.py"
+    },
+    "source/tools/task0032/uart_fifo2.py": {
+      "sha256": "1ac4add4aaf11d1c48a2a988e99059d619fc7c00fc10ed5b13fc572a49730137",
+      "bytes": 2965,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/uart_fifo2.py"
+    },
+    "source/tools/task0032/current-direct-energy-linked.py": {
+      "sha256": "41ac503bb1a080738d108dfe9aa62dc55c86a650751807b4ed7e84922cb434c0",
+      "bytes": 36921,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/current-direct-energy-linked.py"
+    },
+    "source/tools/task0032/current-stop-tail-linked.py": {
+      "sha256": "9a94508a82a8f2bd4615634616d5e110006a6f611c80b9b9873cf8748ebedbb1",
+      "bytes": 14880,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/current-stop-tail-linked.py"
+    },
+    "source/tools/task0032/advance-debt-linked.py": {
+      "sha256": "30c83fb592ad11f06e34f3edff0bb984998ac8acfaf2aa71a4fca33397aea521",
+      "bytes": 32228,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/task0032/advance-debt-linked.py"
+    },
+    "source/research/task0032-step-output/linked_timer1.py": {
+      "sha256": "8ca974fd7bbcc05bacc3abd2889b6b726c5fe8d4c39c4d236b2e0e1c66fb2f2d",
+      "bytes": 24952,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "research/task0032-step-output/linked_timer1.py"
+    },
+    "source/tools/avr-motion-diagnostics/linked_motion.py": {
+      "sha256": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+      "bytes": 17022,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tools/avr-motion-diagnostics/linked_motion.py"
+    },
+    "source/tests/task0032-avr-peripherals.py": {
+      "sha256": "bdfbc8b9e15d7a955a49d38ad372fc1391fbfddbbd7e7d6a4e0ec54197f776ad",
+      "bytes": 10313,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "tests/task0032-avr-peripherals.py"
+    },
+    "source/coordination/tasks/Task0032-joint-peripherals.md": {
+      "sha256": "b2257f051498f4e58f9e14f0b232232f721d4c8fc3152418ad22fcc606cc5610",
+      "bytes": 10485,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "coordination/tasks/Task0032-joint-peripherals.md"
+    },
+    "source/coordination/tasks/Task0032.md": {
+      "sha256": "dab6a5470585be139903ca7cc707eb2ff29e7e05c9adcbbab5cf727268517667",
+      "bytes": 24077,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": "coordination/tasks/Task0032.md"
+    },
+    "source/.github/workflows/firmware-check.yml": {
+      "sha256": "6247d50b219132090cf4405985153885051006888e988c8444fc5ed8cb7b1661",
+      "bytes": 9592,
+      "sourceCommit": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+      "sourcePath": ".github/workflows/firmware-check.yml"
+    },
+    "comparison/compare-1829-1831.py": {
+      "sha256": "90827e3b1c193cbbf0c7bb21ad6713f705e5deefc037e32c723cca8380c3f4b8",
+      "bytes": 8689,
+      "kind": "retention or independent audit"
+    },
+    "comparison/comparison-1829-1831.json": {
+      "sha256": "7a90a85b5faa3f681ab89ac1af633b07c1c4a98c69c1a443612749c9c4af4711",
+      "bytes": 171524,
+      "kind": "retention or independent audit"
+    },
+    "comparison/audit_common.py": {
+      "sha256": "fe9d14e5b4d299ed06f53d88eda2bb24b9e177a5690d03268d6cb0182d7e0b67",
+      "bytes": 1242,
+      "kind": "retention or independent audit"
+    },
+    "comparison/joint_observations.py": {
+      "sha256": "081edafc77305ec11edad828c26eb209cd26944f05b4e324568e0dba97395611",
+      "bytes": 7093,
+      "kind": "retention or independent audit"
+    },
+    "comparison/artifact-inputs.json": {
+      "sha256": "7ee10ce30332327c23397ebbbc973491bced148254fdcb195d380c67e1be3caa",
+      "bytes": 423,
+      "kind": "retention or independent audit"
+    },
+    "provenance/jobs.json": {
+      "sha256": "ab6795637acbc8288c07cdd53483e166d5a6da464c2e9d1656ba1fa5361b23e8",
+      "bytes": 14932,
+      "kind": "retention or independent audit"
+    },
+    "provenance/workflow-runs.json": {
+      "sha256": "38bba032ee6bdc03257a05cb127c86ebbc1d09042f34182965f590d8338f5ac1",
+      "bytes": 1249,
+      "kind": "retention or independent audit"
+    },
+    "provenance/ci-artifacts.json": {
+      "sha256": "e82489312e754fea103bf9e09ace4d5577079cc1c87d5d7ca1e46fef33633ec0",
+      "bytes": 1666,
+      "kind": "retention or independent audit"
+    },
+    "provenance/canonical-1831-job.log": {
+      "sha256": "e72568313aa24266a3deea5f701213d6c33ba1eda14ab796d8a28bc8d1989020",
+      "bytes": 474231,
+      "kind": "retention or independent audit"
+    },
+    "verify_retained.py": {
+      "sha256": "4278e3b9b43a6c90f9577e686ed1df9f8286a9cc45883527c7207fe801d3cd80",
+      "bytes": 3116,
+      "kind": "retention or independent audit"
+    },
+    "reproduce-joint.py": {
+      "sha256": "aaa18561b8a029016f9184fede773375ac0356317f9c8ba989384702f2fd1b33",
+      "bytes": 3481,
+      "kind": "retention or independent audit"
+    },
+    "joint_observations.py": {
+      "sha256": "081edafc77305ec11edad828c26eb209cd26944f05b4e324568e0dba97395611",
+      "bytes": 7093,
+      "kind": "retention or independent audit"
+    },
+    "research/strict-reprobe.py": {
+      "sha256": "c5f56a9a7ba396877657d0c4d2e5df6d8f97e3262bb459c18266173ca0b0be32",
+      "bytes": 5277,
+      "kind": "retention or independent audit"
+    },
+    "research/strict-reprobe-3ad16afc.json": {
+      "sha256": "27663a0853dfd559b17a343aead72886fdd35847fd8414a3596a88b8fe5de694",
+      "bytes": 4172,
+      "kind": "retention or independent audit"
+    },
+    "research/peripheral-review/e-ocr-retarget-audit-1825.json": {
+      "sha256": "3ee90a2c1c209f38e52cfd7dcad33588fb73981c357a5f62358f275e873e6237",
+      "bytes": 683,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/e_ocr_retarget_audit.py": {
+      "sha256": "64f9fcc9d211391ec8f03ed3c401aa3089e47ea1ffe133ebd53d876f01d4f74b",
+      "bytes": 2916,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/joint-adapter-audit-1825-other.json": {
+      "sha256": "b0dd3f402974659192c33917c993e8ec713db62595cbdf38f61550daf20ad002",
+      "bytes": 12243,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/joint-adapter-audit-1825-x44.json": {
+      "sha256": "a073d74670c19596409beffba332fa93336bc85b1bb7944340e0187e08b9757d",
+      "bytes": 6549,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/joint_adapter_audit.py": {
+      "sha256": "6ceac8b153b1683633801196580ce9cfdc72f9687cebc0c6e42fbe74feaed52d",
+      "bytes": 7039,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/mmio-window-oracle.json": {
+      "sha256": "a224d2a2fc9ecf5ecbb4ee0aee361f15af9d538de55a8aac3857cb485a216458",
+      "bytes": 296,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/mmio_window_oracle.py": {
+      "sha256": "c97d90c12959aef1fd12e90700e160fdfc27a19da2b31fc253a19e1904899575",
+      "bytes": 9144,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/ovf-linked-oracle-1825.json": {
+      "sha256": "194a1a155fa48d3b2197473f5fbfc60229e24ccaaaa9d0d7d59b047d80cdf16a",
+      "bytes": 2048,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/ovf_linked_oracle.py": {
+      "sha256": "beca302f1b159ab7df8e2f02af2b90642547564ead935c96362a7fb2768d7719",
+      "bytes": 3749,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/pinned-mmio-hooks.json": {
+      "sha256": "d820a8b7a82ecdea024c03071257949594ceedf4283f4595aa049bf7dbaf45f7",
+      "bytes": 1939,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/pinned_mmio_hooks.py": {
+      "sha256": "5bd1beb59dec6a1f6acec1fafb85d89532d73a5a1b43380c3fc7ded1cfbc6d4b",
+      "bytes": 3064,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/timer-retarget-oracle.json": {
+      "sha256": "09d4b9587cec2c99f089c57821f8ce028c1ac410385ab68fa8cdde4c86bc915a",
+      "bytes": 2794,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/peripheral-review/timer_retarget_oracle.py": {
+      "sha256": "a7ab53daeb21446a584307752dd2abcca4228c2b26d0dce972c82844cdb16b40",
+      "bytes": 7651,
+      "kind": "independent pre-integration research; inspect embedded hashes"
+    },
+    "research/pure-model-review/task0032-avr-peripherals.py": {
+      "sha256": "8d1ed93ded3e5d9e9e090aefb8fb7ed65eb12c0667fce693ca84bb5619f23272",
+      "bytes": 8874,
+      "kind": "pre-integration model review or test draft"
+    },
+    "research/pure-model-review/test-puremodel-independent.py": {
+      "sha256": "4c8851a845a4d27cfaea716d765a84b94eb1d4e805f5a998a9f196fd215aeb6b",
+      "bytes": 3952,
+      "kind": "pre-integration model review or test draft"
+    },
+    "research/default-regression/default-regression-extended.json": {
+      "sha256": "a03c7292d8dc1bba7f20af5a05e6845545571de66aabf588493d45afc076adf3",
+      "bytes": 2703,
+      "kind": "local default regression on recorded in-progress source; not final commit execution"
+    },
+    "research/default-regression/default-regression-rx.json": {
+      "sha256": "fd80639a98a0d2de2845e01f05e70b183b70747975c0a458d8a2cdb191ef5dd8",
+      "bytes": 2661,
+      "kind": "local default regression on recorded in-progress source; not final commit execution"
+    },
+    "research/default-regression/default-regression.py": {
+      "sha256": "c7ffd7f9c38655181e7ffeb7b955bc8075781ab83097d01199715c857865606a",
+      "bytes": 5672,
+      "kind": "local default regression on recorded in-progress source; not final commit execution"
+    },
+    "research/historical-local/peripheral-probe-cases.json": {
+      "sha256": "4ca61f0e00617847223c5857bea1163682348c36b9b2db101b8f754c08341928",
+      "bytes": 2157373,
+      "kind": "historical local development; exact in-progress model bytes not captured"
+    },
+    "research/historical-local/probe_peripheral_cases.py": {
+      "sha256": "296fc174b3be00daf3e67af3cdaf10a7852e3e2ab33052db7f5e2be073a5d27c",
+      "bytes": 1826,
+      "kind": "historical local development; exact in-progress model bytes not captured"
+    },
+    "research/historical-local/peripheral-development.json": {
+      "sha256": "c7e979544659071cc60ebb803886465d6eeb0313aa45c9b8fa2efe3ed08859ff",
+      "bytes": 7533923,
+      "kind": "historical local development; exact in-progress model bytes not captured"
+    },
+    "research/historical-local/run_peripherals.py": {
+      "sha256": "33337dd6bf7a0b83801d8d10a59533c3111a562bdf2a192f32c6e9f89981862f",
+      "bytes": 1538,
+      "kind": "historical local development; exact in-progress model bytes not captured"
+    },
+    "next-step-research/foreground-rx-component.py": {
+      "sha256": "29681fdb7665b8e3e8ce0b76a28033ce72757a99edf5a1926bcf3a8e96ec0779",
+      "bytes": 3178,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/foreground-rx-component.json": {
+      "sha256": "be48e29eda3f0383022aa0767cb7ac5cfdb587fc429e5b8c9c46fbef1a160570",
+      "bytes": 86998,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/thermal/thermal_component_probe.py": {
+      "sha256": "89a6c4c934daca3faebc6b0b0b0334734f3483be1b9c249443ecdf888d6b7573",
+      "bytes": 12590,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/thermal/thermal-component-1825-settings-inhibited.json": {
+      "sha256": "e5a0fd5f70e8248804260db86121b7fd4d4cdfc22958559c49c5f8d2da0832dc",
+      "bytes": 87484,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/thermal/thermal-component-1825-settings-admitted.json": {
+      "sha256": "6e0ce2152ff36a88a2d7879da266ff5e23915faeb5ff43dd01e5742357e77215",
+      "bytes": 88037,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/main-entry/analyze-main-entry.py": {
+      "sha256": "78c2d6525de763ba3607328036dc6d74d97ae18b0949720bb64e35b433252c2b",
+      "bytes": 11507,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/main-entry/main-entry-f4e.json": {
+      "sha256": "86f7caef44638b003c9bd402ec13d776fb38ba4238bc913dfdf107ac98769a35",
+      "bytes": 137074,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/main-entry/README.md": {
+      "sha256": "afbbdc15850d89f8439df9e789bbce72ed2e630cecd2bdc0f197d42c208cbd69",
+      "bytes": 8353,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "next-step-research/main-entry/manifest.json": {
+      "sha256": "58a4bfb568df8eb83466331d5e8455acb15d759302771ee435321d51a80a6657",
+      "bytes": 1524,
+      "kind": "isolated continuation component; not part of this CI or joint foreground proof"
+    },
+    "reproduction/local-joint-reproduction.json": {
+      "sha256": "7a521c6fe7e3c43e87748601919f3950831e2cf9f55e627efa68dc0f99d375aa",
+      "bytes": 1444,
+      "kind": "local replay of the exact archived source and mapped image bytes"
+    },
+    "provenance/research-versions.json": {
+      "sha256": "b46c596f84daf2cd6c120bdab6c446a17b7ec630540679ef2b802679b66c4c23",
+      "bytes": 1955,
+      "kind": "explicit research version separation"
+    },
+    "README.md": {
+      "sha256": "b8e3c58ebf04f56b3501fd7be040a98d9fcd3dbad98eecedeff1cbc0eed553e2",
+      "bytes": 10710,
+      "kind": "retention explanation"
+    }
+  },
+  "referenceImages": {
+    "canonical": {
+      "archiveCommit": "ff08330b064b40742c76e99fb52977b72a6799d5",
+      "selectedZipPath": "task0032/2026-12-03/push-evidence-1825/canonical-1825/selected.zip",
+      "selectedZipSha256": "220a47715571555ef60a739347d3573fd8a1635eff36f68c0180f777b52172c0",
+      "originalZipSha256": "5190490c51d225e755c59d1ff1fa6d5c6e1d9f99e7a6c6e7566d141e92ff7ec4",
+      "runNumber": 1825,
+      "runId": 47098355998,
+      "artifactId": 15715439480,
+      "sourceCommit": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/blob/ff08330b064b40742c76e99fb52977b72a6799d5/task0032/2026-12-03/push-evidence-1825/canonical-1825/selected.zip"
+    },
+    "native": {
+      "archiveCommit": "ff08330b064b40742c76e99fb52977b72a6799d5",
+      "selectedZipPath": "task0032/2026-12-03/push-evidence-1825/native-261/selected.zip",
+      "selectedZipSha256": "e6977ffb0e3604945596b7d84c930a965038f216ba020eb0ab1040762d86563a",
+      "originalZipSha256": "22cbd46ee1f9a0974c76ec4b43b9085399095cb5b0e0ab2df4c006f60115136c",
+      "runNumber": 261,
+      "runId": 47098356182,
+      "artifactId": 15715564130,
+      "sourceCommit": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/blob/ff08330b064b40742c76e99fb52977b72a6799d5/task0032/2026-12-03/push-evidence-1825/native-261/selected.zip"
+    }
+  },
+  "manifestSelfHashExcluded": true,
+  "predecessorRetention": {
+    "sourceCommit": "f4e2f5566666cbe6bb83874c8d60dc592aaea031",
+    "archiveCommit": "9037a0d84d09d1f50d4818d46643f002e729dbdf",
+    "path": "task0032/2026-12-03/fifo2-checkpoint-1829/retained.zip",
+    "zipSha256": "92c14c757084da947d233870b199c847b3687597fdf762729789e06a47520478",
+    "url": "https://github.com/Nibbels/Repetier-Firmware/blob/9037a0d84d09d1f50d4818d46643f002e729dbdf/task0032/2026-12-03/fifo2-checkpoint-1829/retained.zip"
+  },
+  "unchangedImageMappings": [
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/build/Repetier.ino.eep",
+      "referenceArchive": "canonical",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/build/Repetier.ino.elf",
+      "referenceArchive": "canonical",
+      "memberSha256": "205e7340d29d1e7bfdff86b42e318eab5ca6925ab73784243c0f8cd98b5f53c4",
+      "bytes": 1575036,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/build/Repetier.ino.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "64e4d794d43c7c9c5984549032e6afce2e741141c4d537122397796d17b76f2f",
+      "bytes": 686413,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.with_bootloader.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/build/Repetier.ino.with_bootloader.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "97f134ec2f4f1eafb1553353e896b2d57b0fa68f89cbfc620ae32bce90eac4f9",
+      "bytes": 261406,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.with_bootloader.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/build/Repetier.ino.with_bootloader.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "051f4b2def7b4b7b79de8522ffd893871340a081d8b919b8b21cf134bab4485c",
+      "bytes": 691660,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF1000/recovery-text.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF1000/recovery-text.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "37938a3da9aec9f71137f3dc4ec90147904a6d28b331e5314d69022a1bc60bf8",
+      "bytes": 243260,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/build/Repetier.ino.eep",
+      "referenceArchive": "canonical",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/build/Repetier.ino.elf",
+      "referenceArchive": "canonical",
+      "memberSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+      "bytes": 1613504,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/build/Repetier.ino.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "8938d88a615301415fd88ac274656a5e058176f6fc14a19c0c7be8e5e0748ecc",
+      "bytes": 704343,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.with_bootloader.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/build/Repetier.ino.with_bootloader.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "4387f8ab5edf987edc310a30592135b6c76609b423d604646747026a33f93455",
+      "bytes": 261406,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.with_bootloader.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/build/Repetier.ino.with_bootloader.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "8c7bcdfedfff8c5eb024d1fcfc2e1746cc2ec03abf5e9ab90ef80c6760061929",
+      "bytes": 709204,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000/recovery-text.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000/recovery-text.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "538bd7760f11a4aafbc217dc951794dc3817954039da904ef9c373efd2040ec1",
+      "bytes": 249530,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/build/Repetier.ino.eep",
+      "referenceArchive": "canonical",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/build/Repetier.ino.elf",
+      "referenceArchive": "canonical",
+      "memberSha256": "ef8fc1559732db4a4660d448ffd672b9003bcc0204bb62f23d29790824829374",
+      "bytes": 1613528,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/build/Repetier.ino.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "5849cad2363ece70f6139aab92cb9e236f747e7de35fe1ffab4d21828fbb2c2f",
+      "bytes": 704351,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.with_bootloader.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/build/Repetier.ino.with_bootloader.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "596f358989c7663aec5e7e6f702aa56044a0e7c3ec1d0c0f084365b44acbb33c",
+      "bytes": 261406,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.with_bootloader.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/build/Repetier.ino.with_bootloader.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "2d394c7fd0ea1805050f4ad6eb06f7265977eccbb26a1e4be5a832a4685c6df9",
+      "bytes": 709212,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000v2/recovery-text.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000v2/recovery-text.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "96deca45229239542e13708e9c567e8efabe97ed051851135d4e64784e232c3b",
+      "bytes": 249534,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.eep",
+      "referenceArchive": "canonical",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.elf",
+      "referenceArchive": "canonical",
+      "memberSha256": "95347be10a5d13b78c11004f5015ce9c9372a304bb8fdc0ab8b361fa1dbbb4e1",
+      "bytes": 1593796,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "6a603ae8165cd455d1dcc3421dcd1d6afda016c2ea1bf670d72ad8c60586d2d0",
+      "bytes": 692934,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.with_bootloader.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.with_bootloader.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "1f5469aca3a24bff44e381d09b17f2a8730a3b569203a280889bbf0a3ab63bab",
+      "bytes": 261406,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.with_bootloader.hex",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.with_bootloader.hex",
+      "referenceArchive": "canonical",
+      "memberSha256": "6e251fb1d86bd33946d54b3293f46ac71d534540261db9a558d915dd95733db1",
+      "bytes": 698036,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "canonical",
+      "originalCurrentMember": "RF2000-X44/recovery-text.bin",
+      "originalCurrentZipSha256": "958ba4266c056f4c4679928e4edd86b5cf77ca6a0ef8712b704447d4ad27ff81",
+      "referenceMember": "RF2000-X44/recovery-text.bin",
+      "referenceArchive": "canonical",
+      "memberSha256": "82ff9af4600b69f50ceeaa9e027d74f8a075cbc99e844cc8896e1f4948a23ff1",
+      "bytes": 245574,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF1000/build/Repetier.ino.eep",
+      "referenceArchive": "native",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF1000/build/Repetier.ino.elf",
+      "referenceArchive": "native",
+      "memberSha256": "e9051c22089656778cf68319498ad55102346f62d1c09183cbdc252c479cc0b3",
+      "bytes": 1574092,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF1000/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF1000/build/Repetier.ino.hex",
+      "referenceArchive": "native",
+      "memberSha256": "2a462ed457ea7f8696b78c00778a6f9aa56176f96c24a851c276eb1adb730055",
+      "bytes": 686413,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF1000/recovery-text.bin",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF1000/recovery-text.bin",
+      "referenceArchive": "native",
+      "memberSha256": "4eb1bf258d2321737e219c764adac629c7ee0d08e20ff306ca6a6436e6726583",
+      "bytes": 243260,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000/build/Repetier.ino.eep",
+      "referenceArchive": "native",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000/build/Repetier.ino.elf",
+      "referenceArchive": "native",
+      "memberSha256": "53c79159b1d3beecfac3d5da7d29e53f05324c9c8f9c928bcf55f0c53472e192",
+      "bytes": 1612556,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000/build/Repetier.ino.hex",
+      "referenceArchive": "native",
+      "memberSha256": "8812231718cc1f588ec1358fbc164744a62ee64d7957d00d4a580d685d4eeb43",
+      "bytes": 704343,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000/recovery-text.bin",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000/recovery-text.bin",
+      "referenceArchive": "native",
+      "memberSha256": "74610e7d44d4a6b4a948350c5df1a4645fd33c3730e6cdd6bb4e250b859c3b9b",
+      "bytes": 249530,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000v2/build/Repetier.ino.eep",
+      "referenceArchive": "native",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000v2/build/Repetier.ino.elf",
+      "referenceArchive": "native",
+      "memberSha256": "a8589f5812903b95e1f3b2cf027fa0c38de2c8ae624f21018a30d97b402bbf98",
+      "bytes": 1612580,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000v2/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000v2/build/Repetier.ino.hex",
+      "referenceArchive": "native",
+      "memberSha256": "757104780aec444b6e45e5fdb6e6fdf94174ed05cff2803f9d331cec3993a3f5",
+      "bytes": 704351,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000v2/recovery-text.bin",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000v2/recovery-text.bin",
+      "referenceArchive": "native",
+      "memberSha256": "7e711787d0d39108d7a2a7fbe2ac67d8d9ca98fc0a622bdc9e5db35ea9fbcade",
+      "bytes": 249534,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.eep",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.eep",
+      "referenceArchive": "native",
+      "memberSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "bytes": 13,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.elf",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.elf",
+      "referenceArchive": "native",
+      "memberSha256": "a69557090aba8481daa308a7e8fab05e09e3a8ee27995328f11b3d155e92d9c6",
+      "bytes": 1592848,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000-X44/build/Repetier.ino.hex",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000-X44/build/Repetier.ino.hex",
+      "referenceArchive": "native",
+      "memberSha256": "03953733d0f454528f157c6c9c5995606a60a82cee97a7d39d5d2fef584fdaf8",
+      "bytes": 692934,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    },
+    {
+      "family": "native",
+      "originalCurrentMember": "RF2000-X44/recovery-text.bin",
+      "originalCurrentZipSha256": "e31c2f01aad45a4b0ac9c8294cf9d954ae704134fd5562530d1936008ae9aab6",
+      "referenceMember": "RF2000-X44/recovery-text.bin",
+      "referenceArchive": "native",
+      "memberSha256": "b594140ad881e294939e7dc021446425cf146554d4fdf38c5f5e084a5e930968",
+      "bytes": 245574,
+      "byteIdentityVerifiedBy": "comparison/comparison-1829-1831.json and immutable predecessor comparisons"
+    }
+  ]
+}
