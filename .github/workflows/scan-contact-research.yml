@@ -18,6 +18,7 @@ on:
       - 'Repetier/ScanApproachBudget.h'
       - 'Repetier/ScanSettings.*'
       - 'Repetier/CalibrationScan.h'
+      - 'Repetier/DiagnosticHistory.h'
       - 'Repetier/PressureMeasurement.h'
       - 'Repetier/StrainGauge.*'
       - 'Repetier/TwiTransfer.h'
@@ -55,6 +56,28 @@ jobs:
           path: |
             scan-model-evidence/
             dynamic-model.log
+          if-no-files-found: error
+          retention-days: 30
+
+  dynamic-caller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Timed HBS through actual mesh and save admission
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-dynamic-caller.py --output-dir scan-caller-evidence | tee dynamic-caller.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-dynamic-caller-${{ github.sha }}
+          path: |
+            scan-caller-evidence/
+            dynamic-caller.log
           if-no-files-found: error
           retention-days: 30
 
