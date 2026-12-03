@@ -10,7 +10,9 @@
     "pwm-sample-coherence-1821-RF2000v2.json": "d446a1561e9f2f484057a0b4e0ca9c5203e755f65898a29c51bbf4bf043d6904",
     "pwm-sample-coherence-1821-RF2000-X44.json": "514825c815d2056bd04c969d066ba5dddfa9391a6011753e82e1c5de6797b34b",
     "heater-sync-helper-1821-RF2000.py": "8d2de551069bc451f01f280e2ab79d276ceb7df328ccfadda6f6b7696b4d5469",
-    "heater-sync-helper-1821-RF2000.json": "bce2ae7760308dab421d2e84e10f2ee14fed96fb50bad3e1c785717c88feea53"
+    "heater-sync-helper-1821-RF2000.json": "bce2ae7760308dab421d2e84e10f2ee14fed96fb50bad3e1c785717c88feea53",
+    "pwm-sample-coherence-independent-review-1821-RF2000.py": "83cc52bb7118cf3718aef2b5a9ff1f5661e06397782e512ef1aef70e1b81ff95",
+    "pwm-sample-coherence-independent-review-1821-RF2000.json": "d897741404627c1fbf15d927969b1862ee3f29dd4a0e3a52824011678c4fb048"
   },
   "releaseProof": false
 }
