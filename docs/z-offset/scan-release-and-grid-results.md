@@ -163,3 +163,5 @@ Score full retry cost, false contacts and position relative to the original
 approach datum. Before committing to AVR, challenge any successful design
 against relaxation and reversal play; a mechanically justified play bound
 or independent position evidence is needed for a physical precision claim.
+
+[Next investigation: ambiguous coarse stops, stationary confirmation and bounded retry outcomes](ambiguous-contact-stops.md).
