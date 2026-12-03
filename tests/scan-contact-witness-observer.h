@@ -2,6 +2,7 @@
 // Every field below is software-visible. Plant state is deliberately absent.
 #ifndef SCAN_CONTACT_WITNESS_OBSERVER_H
 #define SCAN_CONTACT_WITNESS_OBSERVER_H
+#include "scan-contact-witness-rule.h"
 
 namespace ScanWitness {
 
@@ -16,6 +17,11 @@ static Input accepted, consumed;
 static unsigned attempt = 0;
 static bool prepared = false, measured = false, retreated = false;
 static long measuredZ = 0;
+static ScanWitnessRule::Evidence evidence;
+static unsigned mode = 0, vetoes = 0, admitted = 0;
+// Explicit harness controls are separate from the rule's input and decision.
+static unsigned control = 0, forcedVetoes = 0;
+static bool faultArmed = false, partialFault = false;
 
 static Input input(const StrainGauge::Sample& sample, int16_t digits, uint32_t now, bool shortcut) {
     Input result;
@@ -53,6 +59,7 @@ static void begin(int16_t baseline, uint32_t now, long z, int32_t x, int32_t y, 
     prepared = true;
     measured = retreated = false;
     consumed = Input{};
+    evidence.reset(now);
     std::fprintf(stderr, "B,%u,%d,%u,%ld,%ld,%ld,%u\n", attempt, int(baseline),
         unsigned(now), z, long(x), long(y), retries);
 }
@@ -60,6 +67,8 @@ static void begin(int16_t baseline, uint32_t now, long z, int32_t x, int32_t y, 
 static void use(unsigned leg, int16_t digits, uint32_t now, long z) {
     assert(prepared && consumed.valid && consumed.correctedDigits == digits);
     assert(leg < 4);
+    evidence.observe(leg, {z, consumed.rawDigits, digits, consumed.sequence,
+                          consumed.startedAtMs, consumed.readAtMs}, now);
     // A sample reused at a motion-free phase transition keeps its sequence,
     // start/read time and accepted time; it is not a second conversion.
     std::fprintf(stderr, "S,%u,%u,%u,%u,%u,%u,%ld,%d,%d,%u,%u\n", attempt, leg,
@@ -78,6 +87,10 @@ static void completedMeasurement(uint32_t now, long z) {
     measured = true;
     measuredZ = z;
     std::fprintf(stderr, "D,%u,%u,%ld\n", attempt, unsigned(now), z);
+    if (control >= 1 && control <= 5 && !faultArmed) {
+        faultArmed = true;
+        std::fprintf(stderr, "F,%u,%u,%u\n", attempt, unsigned(now), control);
+    }
 }
 
 static void completedRetreat(uint32_t now, long z) {
@@ -91,10 +104,30 @@ static void beforePublication(uint32_t now, int x, int y, long z, unsigned retri
     std::fprintf(stderr, "P,%u,%u,%d,%d,%ld,%u\n", attempt, unsigned(now), x, y, z, retries);
 }
 
+static bool allowPublication(uint32_t now) {
+    if (!mode) return true;
+    const unsigned legs = evidence.mask();
+    const bool allow = evidence.valid() && ScanWitnessRule::Evidence::permits(mode, legs);
+    if (allow) ++admitted; else ++vetoes;
+    std::fprintf(stderr, "W,%u,%u,%u,%u,%u,%u\n", attempt, unsigned(now), mode,
+        legs, unsigned(allow), unsigned(evidence.valid()));
+    return allow;
+}
+
+static bool injectVeto(uint32_t now, unsigned retries) {
+    if (control != 7 && (control != 6 || forcedVetoes)) return false;
+    ++forcedVetoes;
+    ++vetoes;
+    if (mode) { assert(admitted); --admitted; }
+    std::fprintf(stderr, "I,%u,%u,%u,%u\n", attempt, unsigned(now), control, retries);
+    return true;
+}
+
 static void reset(uint32_t now, long z, unsigned retries) {
     std::fprintf(stderr, "R,%u,%u,%ld,%u\n", attempt, unsigned(now), z, retries);
     prepared = measured = retreated = false;
     consumed = Input{};
+    evidence.reset(now);
 }
 
 static void retry(uint32_t now, long z, unsigned retries) {

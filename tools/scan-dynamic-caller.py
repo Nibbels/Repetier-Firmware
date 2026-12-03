@@ -435,6 +435,12 @@ def cases(quick=False):
     return rows
 
 
+def validate_result(row, parameters):
+    assert row["status"] != "harness-timeout", row
+    if parameters["scenario"] == "elastic":
+        assert row["saved"] and row["false_saved_cells"] == 0 and row["max_error_um"] <= 1, row
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick",action="store_true")
@@ -483,9 +489,7 @@ def main():
                         for key in ("max_error_um","max_gap_um","final_frame_error_um"): row[key]=None
                     output.write(json.dumps(row,sort_keys=True)+"\n");output.flush();rows.append(row)
                     print(json.dumps({k:v for k,v in row.items() if k!="commits"},sort_keys=True),flush=True)
-                    assert row["status"]!="harness-timeout", row
-                    if p["scenario"]=="elastic":
-                        assert row["saved"] and row["false_saved_cells"]==0 and row["max_error_um"]<=1, row
+                    validate_result(row, p)
     inputs=("tools/scan-dynamic-caller.py","tools/scan-scaled-caller.py","tests/scan-dynamic-plant.h",
             "tests/heat-bed-scan.cpp","Repetier/HeatBedScan.cpp","Repetier/ScanProbe.cpp","Repetier/StrainGauge.cpp",
             "Repetier/RF.cpp","Repetier/ScanSettings.cpp","Repetier/RF1000.h","Repetier/BedMeshGrid.h",

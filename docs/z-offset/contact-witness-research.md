@@ -174,14 +174,47 @@ all incomplete outcomes, elapsed model time, retries, Z travel, physical model
 peak load and the actual commit/save outcome. Existing force/travel, fresh-ADC,
 retreat-before-publication and finite-retry invariants remain independently active.
 
-**Passive implementation qualified; active veto outcomes pending.** The new
+**Passive implementation qualified; active hosted qualification pending.** The new
 [`scan-contact-witness.py`](../../tools/scan-contact-witness.py) imports the existing
 dynamic caller unchanged and instruments only its extracted host source.
 Local diagnostics reproduce all 63 raw results byte for byte, including 46
 saved and 17 aborted outcomes. Separate observations contain 110907 accepted
 samples, 93757 phase uses and 4628 successful measurement/retreat/publication
-boundaries. No veto is active in this checkpoint. The focused research workflow
-now includes this passive comparison with exact source and input provenance.
+boundaries. No veto is active in the qualified 8c26 checkpoint.
+
+The next source checkpoint adds the two isolated host veto modes, C++ boundary
+checks under UBSan and an independent Python all-pairs oracle. The only change
+to the existing dynamic caller extracts its unchanged per-result validation
+into `validate_result`; its default behavior and golden output remain unchanged.
+The active experiment retains candidate rejections rather than aborting the
+entire result collection at a failed positive case.
+
+Seven integration controls per mode cover ADC loss, indefinitely busy ADC,
+ADC rail, partial retreat, cancellation and one-shot/persistent injected veto.
+The five terminal faults must not reach publication or permit subsequent
+negative Z motion. One injected veto must recover through one existing retry;
+persistent veto must exhaust budgets 5 through 0, with five retries and no cell.
+Control injections remain distinct from the actual directional rule decision.
+
+Local diagnostics for all three 63-case runs and all 21 controls pass. Observe
+retains both original raw and observation hashes. The candidate results are:
+
+| Mode | Saved | Aborted | False raw/saved cells | Vetoes |
+|---|---:|---:|---:|---:|
+| Observe | 46 | 17 | 2360 / 2360 | 0 |
+| directional_both | 22 | 41 | 0 / 0 | 147 |
+| directional_repeat_both | 21 | 42 | 0 / 0 | 235 |
+
+All quiet elastic and Relax73 controls keep their heights. The stricter rule
+loses the previously completed combined case 14 with 12.5-um landing; in timed
+noise case 20 with 25-um landing it adds 428.316 seconds of model time and 36
+vetoes. Both repairs the three previously false saved noise grids with one
+veto/retry each. The 24 wave grids terminate within the existing retry budget.
+These are local diagnostics pending exact hosted artifacts, and do not select
+a production rule or establish a final-height accuracy guarantee.
+
+The focused workflow now executes all three modes with exact source/input
+provenance, the independent oracle and the fault/retry controls.
 
 A passing research job establishes reproducibility and stated software
 invariants. It does not certify physical parameter bounds, actual scan timing
