@@ -4,13 +4,13 @@ Single integration candidate: `update/zscan` (HBS, ZOS, shared scan probe and as
 
 Use small, short-lived `research/zscan-*` branches for one coherent experiment. Integrate selected changes and reproducible negative evidence into update/zscan, preferably by guarded fast-forward. Retain one selected production implementation; no shipping experimental selectors. Retire experimental branches only after their exact head is contained or uniquely preserved and the disposition is recorded. Keep the final PR draft until authorized production handoff and all relevant exact-image gates pass.
 
-**Current decision:** the completed continuous-fit second opinion selects A (joint constant plateau / loaded line) on settled coarse withdrawal as the preferred next acquisition experiment; B remains a focused comparator for affine spatial trend. No production replacement, landing optimization or standalone directional veto is selected. Final-height evidence, stable mesh shape and repeatable scan offset take priority over mean scan-time gains. A fixed common offset is acceptable through the existing manual ZOffset; spatial bias and varying scan-wide offset remain errors. The candidate has not been flashed; the owner prioritizes a stable software baseline.
+**Current decision:** the owner now authorizes an actual single beta scan. Implement A on settled coarse withdrawal with bounded pressure-owned trace capture, two fresh decision samples and independent raw protection; replace the superseded fine reapproach/release. Add an asynchronous unloaded drift gate with actionable wait status, retain XY point variation, and keep ADC 8 SPS/PGA1 for the first beta. The [live beta checkpoint](beta-scan-implementation.md) owns implementation status and excluded alternatives. Stable common offset remains acceptable; shape error and scan-to-scan offset change remain errors. No beta build or hardware result is claimed at this starting checkpoint.
 
 ## Qualified source and completion record
 
 The exact software candidate on `update/zscan` is `bc7f925f306b07f089607f56139d8043d3101ff7`, synchronized with target `f4e2f5566666cbe6bb83874c8d60dc592aaea031`. Canonical [#1830](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726383), Native/CMake/Pair [#266](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726475) and Supplemental [#786](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726390) all passed on tested merge `c6989e52535cd021bd58a8f471a959b9b924f0d9`. Head and tested merge have identical complete file trees. Actual archives, image bytes, source bindings, all four CMake reports and the exact Canonical archive used by Pair were checked. [Complete integration audit](evidence/scan-integration-bc7f925f.json).
 
-At the subsequent live check, `ai-firmware-review` has advanced to `932c8e20076d0e23095c01db708e154d7a0383e1` (Task0032 joint-DMS chronology and CI-budget work following the earlier peripheral/foreground evidence). The target instructions and current task handover were inspected. The two commits since fe7 change ten workflow/task/proof paths and no Repetier source. That advance has not been imported or qualified with this scan candidate. The archived results above remain bound to the exact f4 combination; the subsequent observations, gap-budget analysis, sampling and curve-fit experiments do not change firmware.
+For beta implementation the live target was refreshed to `7c4f5c6064f1130f30f4ba297d42db8ba93c0558`. Its 27 workflow/task/proof changes since f4 are nonoverlapping and contain no Repetier source change. History-preserving synchronization `647b722f48911777aa3c8e83927be7e5b239cdcc` carries exact target blobs on the research chain. This is not a new scan-image qualification. The archived green image results remain bound to bc7/f4 until the beta's own exact-source gates complete.
 
 This completion record follows that tested source on `research/zscan-contact-witness`. It retains documentation, recorded evidence, offline analysis and the later isolated Community, pressure-window and continuous-fit harnesses/workflow. No production firmware input changes. `update/zscan` remains at the exact qualified bc7 head; [draft #128](https://github.com/Nibbels/Repetier-Firmware/pull/128) links the immutable addendum. Do not relabel AVR CI as a run on a later research/documentation commit. The separate host experiments have their own exact-source Research #33/#34/#35/#36 runs. Preserve the addendum until incorporated or equivalently retained; there is no second executable firmware candidate.
 
@@ -65,20 +65,15 @@ Separate ownership review (NOT eligible for removal on this scan-only assessment
 
 ## Next work
 
-The owner's [continuous-fit brainstorming](evidence/hinge-fit-owner-handover.md)
-has a [completed bounded second opinion](hinge-fit-research.md), with actual
-CI mathematics, observation-support and same-tuple comparisons. The next
-[active acquisition experiment](hinge-fit-acquisition-plan.md) starts A at
-the fresh settled coarse-release window, adds at most one observation inside
-an admitted loaded withdrawal and at most one inside final clearance, and
-scores the complete caller, retries, actual position and stored/applied mesh.
-Use the existing final clearance observation to corroborate the plateau.
-Do not assume the added midpoint is physically loaded, turn duplicate ADC
-conversions into spatial support, or use an extrapolated mark as executed Z.
-Keep one frozen scalar correction across repeated and changed-state scans,
-retain tilt and all old negative controls, and measure complete timing and
-bounded AVR resources before a replacement decision. B remains a targeted
-affine-trend comparator. No production curve-fit path is selected.
+Execute the [authorized beta implementation](beta-scan-implementation.md):
+central pressure-owned drift/trace arithmetic, a single coarse approach and
+supported monotone release, verified clearance before publication, complete
+caller/storage regression and exact four-image qualification. Retire the
+replaced path and obsolete implementation-specific benchmark alternatives;
+retain all fault assertions, uniquely useful negative data and pinned history.
+The [completed second opinion](hinge-fit-research.md) remains its evidence
+basis. The ADC and gentle-motion choices are recorded in the
+[hardware/motion review](beta-adc-and-motion-review.md).
 
 The [pressure-window follow-up](pressure-window-research.md) has completed
 N=1/2/3 comparison and actual CI audit. N=2 is the useful small sampling

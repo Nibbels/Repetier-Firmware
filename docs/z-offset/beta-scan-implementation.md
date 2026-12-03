@@ -1,0 +1,92 @@
+# Beta Z scan: selected implementation and live checkpoint
+
+## Owner direction, 2026-12-03
+
+The owner authorizes one actual beta implementation, small durable commits,
+retirement of superseded scan paths and subsequent exact software qualification.
+Keep the existing small XY variation. Select for repeatable mesh shape and a
+repeatable common reference; an unknown fixed manual Z correction is acceptable.
+Hardware measurements and first deployment remain a separate owner action.
+
+The new physical observation is a slow unloaded signal change while warming
+with filament coupled into the hotend: approximately -130 to above +500 digits,
+possibly over several minutes. Relaxing filament preload is a plausible cause,
+not an identified exponential time constant. A free hotend means both filament
+and any modification-dependent feeder/bearing contact must be clear of its DMS
+load path. A short feeder-only filament spacer may prevent the reported bearing
+arm contact. Software cannot verify that mechanical preparation from one DMS
+reading, nor certify thermal geometry from a stable force signal.
+
+The owner reports that X motion carries the hotend/DMS, whereas Y/Z move the
+bed. This motivates settling and scan-local gentle movement, not an assumption
+that the shared frame and loaded contact cannot transmit Y/Z disturbances.
+
+## Selected design
+
+1. Reuse the current single-shot ADS1100 at 8 SPS nominal and PGA 1 for the
+   first beta. Higher rates reduce code resolution; PGA changes range and
+   clipping. The alternatives and exact data-sheet evidence are archived in
+   the ADC review. Do not silently change the meaning of every pressure limit.
+2. Before approach, observe a rolling, multi-second unloaded stability window.
+   Continue asynchronous foreground/heater service during a bounded minutes-
+   long wait, display actionable relaxation/wait status, and resume when the
+   observed window is sufficiently stable. Do not fit a guessed exponential
+   or re-zero contact force away. Recheck after thermal changes and recovery.
+3. Keep the hardware sample ring short. Own optional scan drift and finite
+   per-point curve capture in the pressure measurement module. Scope capture
+   explicitly, reject overflow/stale epochs and preserve actual position/time
+   attribution. Do not inflate every stack-local averaging object.
+4. Use two fresh post-settle conversions for point decisions, while checking
+   every raw value, all attempts and conservative movement headroom separately.
+5. Execute one guarded coarse approach and one settled monotone unloading
+   curve. Add at most one observation inside an admitted loaded withdrawal
+   and one inside the existing clearance move. Corroborate the plateau and
+   calculate A's constant-plateau/loaded-line mark from the complete trace.
+6. Publish only after physical clearance has succeeded. Keep the fitted mark,
+   actual executed Z and previous physical release coordinate distinct.
+   Retire the superseded fine reapproach/release; rollback lives in Git.
+
+The exact constants, resource costs and acceptance outcomes belong to the
+implementation/evidence below; this initial checkpoint is not a pass claim.
+
+## Alternative disposition
+
+| Alternative | Disposition and reason |
+|---|---|
+| B with a free-branch slope | Keep mathematics/evidence in pinned history; not a shipping selector. Helps an affine spatial trend but needs more free spatial support and can fit unwanted slope. |
+| Predict end of a multi-minute exponential | Not selected. The physical mechanism/time constants are unmeasured; require a recent stable window instead. |
+| Full multi-minute raw ring | Not selected. Five minutes at 8 Hz would need roughly 2400 current samples; a rolling trend summary supplies the needed observation horizon with bounded SRAM. |
+| Globally enlarge every PressureMeasurement | Not selected. Ordinary stack-local averages must stay small; scan-only objects own optional state. |
+| Old coarse/fine/coarse decision alternatives together | Retire the replaced point path atomically after migrating behavioral tests; retain qualified predecessor and research archives. |
+| Faster ADC or dynamic gain/zoom | Not selected for first beta. Rate-dependent code scale, analog headroom, rail detection and shared consumers need their own contract; no free offset-window feature exists in the ADS1100. |
+| Temporal averaging without raw extrema protection | Rejected. Neither means nor fitted curves may hide relative overload or unsafe next-move headroom. |
+| Individually center every repeated mesh | Diagnostic only; additionally retain a single frozen correction and between-scan offset change, without removing tilt. |
+
+## Starting identities and work ownership
+
+- Qualified predecessor: update/zscan bc7f925f, target f4e2f556, exact qualification
+  retained in [the previous checkpoint](update-checkpoint.md).
+- Completed second opinion: f2c70a173cc5186cf20e2c9fce387f1e788d15aa,
+  [hinge report](hinge-fit-research.md), actual Research #36 at af0e514a.
+- Refreshed integration target: 7c4f5c6064f1130f30f4ba297d42db8ba93c0558.
+  Its 27 changes since f4 are nonoverlapping workflow/task/proof inputs with
+  no Repetier source change. History-preserving synchronization is 647b722f.
+- This scan worker prepares the beta on the existing research/candidate chain;
+  Task0032/0039 remains the sole writer to ai-firmware-review. No direct target
+  merge or flash is performed here.
+- Root owns caller/UI integration, motion policy, commits and qualification.
+  Delegated scopes are pressure arithmetic/history, ScanProbe/glue, and the
+  ADC/motion review. Shared source files have one writer at a time.
+
+Intermediate draft commits may defer CI while a coherent candidate is being
+assembled. The final candidate requires the existing exact-head canonical,
+native/CMake/pair and supplemental gates and actual artifact/resource review.
+No global CI optimization is part of this scan task. Historical benchmark
+generators dependent on retired source layouts must be archived or migrated;
+retain their safety assertions and negative evidence rather than dead runtime.
+
+## Current implementation state
+
+Planning and target synchronization are persisted. Pressure history/fit and
+the replacement point state machine are being implemented in separate scopes.
+No beta firmware build, accuracy result or hardware acceptance is claimed yet.
