@@ -33,6 +33,8 @@ class MotionPathCharge:
         assert len(self.costs)==len(rows)
         assert not irq["21"]["unresolvedOwnCpuCycles"] and not irq["21"]["interruptOpenSites"]
         self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
+        gate=irq["17"]["pendingAdvanceGate"].get("cmpServiceAdmissionGate")
+        self.cmp_gate=int(gate,16) if gate else None
 
     def classify(self, timeline, observed):
         tags=set()

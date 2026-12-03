@@ -15,8 +15,9 @@ from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
 
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
-    def __init__(self,c,defer_sreg):
+    def __init__(self,c,defer_sreg,cmp_gate=None):
         self.c=c;self.defer_sreg=defer_sreg
+        self.cmp_gate=cmp_gate;self.cmp_gate_visits=0
         self.entry=0;self.t1_elapsed=0;self.vector=None
         self.due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
         self.partial=set();self.before=0;self.base_stores=[]
@@ -176,6 +177,15 @@ class NestedE:
 
     def boundary(self,pc):
         c=self.c
+        if pc==self.cmp_gate:
+            # The new open window must follow a completed Z transaction,
+            # never an unfinished STEP, torn E publication or TOP write.
+            assert self.vector==17 and self.active is None and self.resume is None
+            assert not c.flag(7) and not c.mem[0x6f]&2 and c.get(0x88,2)==61000
+            assert not self.partial and self.arm is None and not self.base_stores
+            assert [v for pin,v,_ in c.edges if pin=='Z'] in ([],[1,0])
+            assert not any(pin in ('X','Y') for pin,_,_ in c.edges)
+            self.cmp_gate_visits+=1
         if self.resume is not None:
             resume,depth,sp,regs,sreg,far=self.resume
             if pc==resume and len(c.return_stack)==depth:
@@ -249,7 +259,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert initial_z+abs(cmp_target)<c.symget("Printer::zMotion",4,32,signed=True)
         c.symput("Printer::zMotion",1,1,42)
         c.symput("Printer::zMotion",cmp_target,4,12)
-    clock=NestedE(c,defer_sreg)
+    clock=NestedE(c,defer_sreg,charge.cmp_gate)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -452,6 +462,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         motion_own=motion_own,other_reasons=other_reasons)
     if cmp_target:
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
+        if charge.cmp_gate is not None:assert clock.cmp_gate_visits>0
     return dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
         segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         stableCmpTarget=cmp_target,cmpPhysicalRises=len(cmp_rises),cmpShortContinuations=other_reasons.count('cmpShort'),
@@ -463,6 +474,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now-initial_phase,signedEpochTrace=epoch,
+        cmpServiceGateVisits=clock.cmp_gate_visits,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
         observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
@@ -516,5 +528,6 @@ def replay_initial_timer_phase(mod,img,irq,stable_rows):
                     maximumAtomicPending=x["maximumAtomicPending"],
                     maximumDeliveredAgeCycles=x["maximumDeliveredAgeCycles"],
                     physicalRises=x["physicalRises"],completedSlots=x["completedSlots"],
-                    cmpPhysicalRises=x["cmpPhysicalRises"]) for x in rows],
+                    cmpPhysicalRises=x["cmpPhysicalRises"],
+                    cmpServiceGateVisits=x["cmpServiceGateVisits"]) for x in rows],
         releaseProof=False)

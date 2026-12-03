@@ -77,7 +77,11 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
-    assert timer.count("asm volatile(") == 1
+    assert timer.count("asm volatile(") == 2
+    cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
+    assert timer.count(cmp_gate_source)==1
+    assert timer.index("StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
+        cmp_gate_source) < timer.index("delay = remaining - 1U;")
     assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
         "if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
     assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
@@ -111,6 +115,18 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         matches.append((seq, after))
     assert len(matches) == 1, matches
     seq, after = matches[0]
+    cmp_sites=[pc for pc in reached if all(p in reached for p in (pc,pc+2,pc+4,pc+6))
+               and [ins[p][1] for p in (pc,pc+2,pc+4,pc+6)]==["sei","nop","nop","cli"]]
+    cmp_site,=cmp_sites
+    assert all(ins[p][0]==2 for p in (cmp_site,cmp_site+2,cmp_site+4,cmp_site+6))
+    cmp_states={s for s in graph if s[0]==cmp_site}
+    assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
+    for state in cmp_states:
+        for i in range(1,5):
+            succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
+            assert len(succ)==1
+            state=succ[0]
+            assert bool(state[-1])==(i<4)
     gates = {s for s in graph if s[0] == seq[0]}
     assert gates and all(not s[-1] and not s[1] for s in gates)
 
@@ -148,6 +164,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     prefix_cycles = max(distance[s] for s in gates)
     pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1, 3, 5, 6))
     return {"gateEntry":hex(seq[0]), "gateInstructions":[hex(q) for q in seq],
+            "cmpServiceAdmissionGate":hex(cmp_site),
             "normalDispatchSuccessor":hex(after),
             "entryBeforeGateUpperCycles":prefix_cycles,
             "pendingGateThroughNopUpperCycles":pending_gate_cycles,

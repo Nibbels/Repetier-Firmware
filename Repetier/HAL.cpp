@@ -914,6 +914,11 @@ ISR(TIMER1_COMPA_vect) {
     if (remaining) {
         // A CMP subevent must never consume the nominal slot.
         StepExecutor::serviceCorrectionBetweenSlots();
+        // CMP has finished its pulse and committed the position/clock.
+        // Timer1 is still self-masked and the temporary TOP is live.
+        // Two admission points: after one higher-priority nested RETI,
+        // a resumed NOP permits another pending vector before CLI.
+        asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
         delay = remaining - 1U;
     } else {
         bool cmpWait = false;
