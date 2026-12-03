@@ -1,0 +1,19 @@
+{
+  "scope": "Local diagnostic replay of unchanged canonical #1817; RX counterexample preserved, not release proof",
+  "firmwareSource": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+  "canonicalRun": 47082204813,
+  "canonicalArtifact": 15707294946,
+  "originalArtifactSha256": "82005ed97df0dcfd6c1691a40a1aaf434151b827b19ee888d9579bc563caa746",
+  "chronologyReplaySource": "8f3ee29a3e40457e2fc2a7b2cf38d9232f25703c",
+  "rxReplaySource": "29d50d230030e02d10fd259988ea42e614ad4665",
+  "rxReplayNote": "Main four-board RX diagnostics were run before additional write/enable/publication guards. Guards separately pass the RF1000 case and controls and do not alter timing. Both exact event orders checked. RF2000 has four diagnostic loss cases.",
+  "members": {
+    "baseline-corrected-8f3ee29.json": "255b98ea575a8d41f83557587f64986ba5b73ffce4195e25a6e15fbd66ce0ea3",
+    "rx-smoke-1817-RF1000.json": "910b069d1dccf342de88016098f9d07d003c0f47360031457090e017dcb72f63",
+    "rx-smoke-1817-RF2000-X44.json": "888170869f86374ec8d1e47c574501ee00a1da3e890558530b33e52873c98a69",
+    "rx-smoke-1817-RF2000.json": "2652fd570ca29d617c774732d0ec67188cd96dd8f5a49cce3a7a982bbe1bfaa3",
+    "rx-smoke-1817-RF2000v2.json": "351c0c3c8dc374088a1ea28998edccf16d8e667779fd1435e34b242db262c23d",
+    "rx-loss-trace-1817-RF2000-phase0.json": "935686dae0174b2945cff946c4e3b67d3594b3fa095c16218a8afa3cd0eb3fec",
+    "rx-loss-trace-1817-RF2000-phase32.json": "e2c06fe873e15a273a0162f007c60da27363facd06c75e5c913594b097db9f4a"
+  }
+}
