@@ -196,7 +196,29 @@ int main(int argc, char** argv) {
         trueZ = std::stod(argv[4]);
     }
     assert(run([] { return Calibration::scanProbe.preparePoint(10, 5, 250); }) == P::Done);
-    const auto result = run([] { return Calibration::scanProbe.measurePoint(); });
+    unsigned fitSlices = 0;
+    size_t interruptedMoves = 0;
+    long interruptedZ = 0;
+    const auto result = run([&] {
+        const auto result = Calibration::scanProbe.measurePoint();
+        // The sealed fit releases synchronized ADC triggering after physical
+        // clearance. Interrupt it after several yields, using public behavior
+        // rather than changing the production class's private phase layout.
+        if (scenario.rfind("fit-", 0) == 0 && result == P::Pending &&
+            Printer::zMotion.position >= trueZ + settings.fastRetreatSteps &&
+            Calibration::scanPressure.conversionMode(HAL::now) == StrainGauge::TriggerMode::Free &&
+            ++fitSlices == 3) {
+            assert(!injected && Calibration::scanProbe.measuredZ() == 0);
+            injected = true;
+            interruptedMoves = moves.size();
+            interruptedZ = Printer::zMotion.position;
+            if (scenario == "fit-cancel") Calibration::scanSession.requestAbort(ScanAbort::Canceled);
+            else if (scenario == "fit-sensor-fault") Printer::strainGauge.fault = true;
+            else if (scenario == "fit-overload") Printer::strainGauge.published.rawDigits = -10000;
+            else if (scenario == "fit-reset") Calibration::scanProbe.reset();
+        }
+        return result;
+    });
     const bool success = scenario == "normal" || scenario == "stiff" || scenario == "negative-idle" || scenario == "shallow-landing" ||
                          scenario == "discarded-headroom";
     if (success) {
@@ -215,7 +237,15 @@ int main(int argc, char** argv) {
         }
     } else {
         assert(result != P::Done);
-        if (scenario.rfind("relative-", 0) == 0 || scenario.rfind("absolute-", 0) == 0) {
+        if (scenario.rfind("fit-", 0) == 0) {
+            assert(injected && fitSlices >= 3);
+            assert(moves.size() == interruptedMoves && Printer::zMotion.position == interruptedZ);
+            assert(Calibration::scanProbe.measuredZ() == 0);
+            const auto reason = Calibration::scanSession.takeAbort();
+            assert(reason == (scenario == "fit-cancel" ? ScanAbort::Canceled :
+                scenario == "fit-sensor-fault" ? ScanAbort::DmsUnavailable :
+                scenario == "fit-overload" ? ScanAbort::DmsOverload : ScanAbort::IdlePressure));
+        } else if (scenario.rfind("relative-", 0) == 0 || scenario.rfind("absolute-", 0) == 0) {
             assert(injected && Calibration::scanSession.takeAbort() == ScanAbort::DmsOverload);
             assert(moves.size() == 1); // No decision mean can hide the raw fault.
         } else if (scenario == "clearance-fault") {

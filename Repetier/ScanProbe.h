@@ -42,7 +42,8 @@ public:
     void beginPoint(short baseline);
     void beginTrace();
     bool recordTrace(int32_t actualZ);
-    PressureMeasurement::ProbeTrace::FitStatus fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) const;
+    PressureMeasurement::ProbeTrace::FitStatus beginTraceFit();
+    PressureMeasurement::ProbeTrace::FitStatus fitTrace(PressureMeasurement::ProbeTrace::Fit& fit);
     int16_t minimum() const { return lastMinimum_; }
     int16_t maximum() const { return lastMaximum_; }
 
@@ -75,6 +76,7 @@ private:
     bool haveWindow_ = false;
     bool stabilityActive_ = false;
     bool driftWaiting_ = false;
+    bool fitting_ = false;
 };
 
 extern ScanPressure scanPressure;
@@ -105,7 +107,7 @@ public:
     }
 
 private:
-    enum class PointPhase : uint8_t { Baseline, FirstApproach, ApproachCoarse, ReleaseCoarse, ClearanceMiddle, ClearanceEnd };
+    enum class PointPhase : uint8_t { Baseline, FirstApproach, ApproachCoarse, ReleaseCoarse, ClearanceMiddle, ClearanceEnd, Fit };
     enum class RetreatPhase : uint8_t { Idle, BeforeMove, AfterMove };
 
     void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);
@@ -113,6 +115,7 @@ private:
     ProbeProgress release(short digits);
     ProbeProgress beginClearance(short digits);
     ProbeProgress finishClearance(short digits);
+    ProbeProgress finishFit();
     bool plateauAgrees(short digits);
     bool admitRelease(long step);
     bool moveRelease(long step);

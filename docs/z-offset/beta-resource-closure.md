@@ -1,0 +1,97 @@
+# Beta scan: resource diagnosis and cooperative fit correction
+
+## Inspected predecessor
+
+The e5a27ade candidate still failed the canonical #1843 and native #279 Flash gates.
+The retained native hole-free probes require at least these savings before the
+same two 256-byte recovery margins can fit:
+
+| Board | Raw probe Flash B | Minimum saving B |
+| --- | ---: | ---: |
+| RF1000 | 254234 | 794 |
+| RF2000 | 260604 | 7164 |
+| RF2000v2 | 260608 | 7168 |
+| RF2000-X44 | 256558 | 3118 |
+
+These failed probes are not deployable images. Linked recovery partition
+placement may need more than the optimistic minimum. Compiler flags, reserve
+sizes, physical acceptance and protection thresholds are unchanged.
+
+A preserved local diagnostic ELF of the same e5a27ade source was built with
+the pinned AVR 7.3 compiler and native LTO16 hole-free probe. The ordinary size
+guard still failed; the diagnostic retained the resulting ELF only for symbol
+and instruction analysis. Its RF2000v2 ELF SHA256 is
+`bf26b11d72600637ffcc0d1f1de541b7328eb63c8c21e20220980b58ac3a2e39`.
+It is not a successful canonical qualification.
+
+The actual new pressure-analysis symbols total 5884 bytes: fit 2100,
+regression 602, residual loss 316, candidate comparison 462, coordinate readers 188,
+drift record/evaluate 1732, trace append 484. The required 7168-byte saving exceeds
+all of those symbols together. The already-shared code contains no duplicated
+complete fitter or unretired previous probing executor; another noinline-only
+pressure patch cannot credibly close the whole deficit. A broader justified
+resource disposition remains necessary.
+
+## Selected correction for foreground service
+
+The previous complete fit is one uninterrupted foreground interval. Linked
+execution and the final exact-image service/stack evidence are owned by the
+companion linked-fit report. The mathematical search is now cooperative:
+
+1. `beginFit(epoch)` seals an eligible trace and returns Pending.
+2. The first `advanceFit(epoch, result)` performs normalization and affine/null
+   competitor setup.
+3. Each subsequent advance evaluates exactly one interior candidate, followed
+   by exactly one boundary candidate per advance. Candidate order is unchanged.
+4. A final advance performs ambiguity, strict support, range and publication
+   checks. Pending or failure leaves the caller's result untouched.
+
+There is one solver. No callback pumps services from inside its arithmetic,
+and no ISR executes fit arithmetic. The caller must return through the normal
+foreground dispatcher between advances and retain independent cancellation,
+freshness and overload checks. Physical clearance still precedes fitting.
+
+The trace is sealed once analysis starts. Appending after sealing invalidates
+it. Reset/new begin invalidate the old epoch and discard analysis. A repeated
+begin on the same pending epoch does not restart progress. A stale advance
+returns Invalid without changing the new epoch's state. A repeated advance
+after Ready deterministically republishes the same final fit; failed fits stay
+failed. Capture status Incomplete through OutOfRange keep their existing
+numeric values 0..7; the new internal Pending status is 8.
+
+Explicit work storage is 43 AVR bytes: one 16-byte best candidate, six 4-byte
+scalars and three control bytes. No union overlays capture state. The host
+ProbeTrace object grows 112→156 bytes due to host padding. Actual AVR globals,
+call frames, admitted IRQ nesting and complete-image reserve still require
+the resulting firmware qualification.
+
+At n=24, at most 43 advances are required: one setup, 20 interior candidates,
+21 boundaries and one final publication. At n=5 the corresponding count is 5.
+This bound is a source-work bound, not an asserted CPU deadline.
+
+## Executed numerical and invalidation checks
+
+The existing 376 independent-reference cases still identify 364 and reject 12.
+The complete textual fit rows are byte-identical to the preceding synchronous
+source, including every reported unrounded coordinate, baseline, slope and
+SSE. Row SHA256:
+`5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a`.
+Input payload SHA256:
+`8fa57e5719012682d67f6f910a9a56be93eaf377b1598744b0caacc4df70d745`.
+
+The source-bound header comparison is against predecessor SHA256
+`9acd35e9bb14aab1496eef1dc1b46fb811d9561140a8a820cd885bb8d1dd990b`.
+The cooperative header at this test point has SHA256
+`797aae09bb7dbd13b68dd250444934976cfc268743a04b8f296064a5d6dcb2f5`.
+
+The C++ test interrupts every one of 43 possible pending slice boundaries.
+It checks unchanged output, idempotent start, stale epoch, append invalidation,
+reset/new capture, and terminal republishing. Existing averaging extrema,
+drift/chronology/range/overflow and constant/affine/tensile rejection checks
+continue to pass. The test-only synchronous driver uses the same begin/advance
+API and has no separate numerical path.
+
+These are local diagnostics. Full caller/dynamic tests, exact four-image
+Flash/SRAM/recovery/native-pair qualification and final linked service/stack
+measurements remain separate gates; no hardware accuracy or acceptance is
+claimed here.

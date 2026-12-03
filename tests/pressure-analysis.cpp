@@ -13,7 +13,8 @@ using FS = Trace::FitStatus;
 static_assert(unsigned(FS::Incomplete) == 0 && unsigned(FS::Ready) == 1 &&
               unsigned(FS::Invalid) == 2 && unsigned(FS::Overflow) == 3 &&
               unsigned(FS::NoKink) == 4 && unsigned(FS::Unsupported) == 5 &&
-              unsigned(FS::Unstable) == 6 && unsigned(FS::OutOfRange) == 7,
+              unsigned(FS::Unstable) == 6 && unsigned(FS::OutOfRange) == 7 &&
+              unsigned(FS::Pending) == 8,
               "Internal fit diagnostic mapping changed");
 
 static const char* statusName(FS status) {
@@ -26,9 +27,22 @@ static const char* statusName(FS status) {
     case FS::Unsupported: return "Unsupported";
     case FS::Unstable: return "Unstable";
     case FS::OutOfRange: return "OutOfRange";
+    case FS::Pending: return "Pending";
     }
     assert(false);
     return "Unknown";
+}
+
+// Test driver only. The firmware returns to the normal dispatcher between
+// these same advances; there is no second numerical implementation.
+static FS completeFit(Trace& trace, uint16_t epoch, Trace::Fit& fit) {
+    auto status = trace.beginFit(epoch);
+    unsigned advances = 0;
+    while (status == FS::Pending) {
+        assert(++advances <= 2 * Trace::capacity - 5);
+        status = trace.advanceFit(epoch, fit);
+    }
+    return status;
 }
 
 static PressureMeasurement::Window window(uint32_t t, uint16_t sequence, int16_t digits) {
@@ -139,7 +153,7 @@ static void testTrace() {
                 assert(trace.append(epoch, z + offset, window(250U * i, ++seq, value)));
             }
             Trace::Fit fit{};
-            assert(trace.fit(epoch, fit) == FS::Ready);
+            assert(completeFit(trace, epoch, fit) == FS::Ready);
             assert(std::fabs(fit.zUnroundedSteps - (-123.25 + offset)) < 0.01f);
             assert(fit.zSteps == -123 + offset);
             assert(std::fabs(fit.slopeDigitsPerStep - 16) < 0.001f);
@@ -152,19 +166,19 @@ static void testTrace() {
     Trace::Fit fit{};
     for (int i = 0; i < 6; ++i)
         assert(trace.append(epoch, i, window(i * 250, i, int16_t(100 + i * 10))));
-    assert(trace.fit(epoch, fit) == FS::NoKink); // Fully loaded affine data.
+    assert(completeFit(trace, epoch, fit) == FS::NoKink); // Fully loaded affine data.
     epoch = trace.begin(0);
     for (int i = 0; i < 6; ++i)
         assert(trace.append(epoch, i, window(i * 250, i, 650)));
-    assert(trace.fit(epoch, fit) == FS::NoKink);
+    assert(completeFit(trace, epoch, fit) == FS::NoKink);
     epoch = trace.begin(0);
     for (int i = 0; i < 6; ++i)
         assert(trace.append(epoch, i, window(i * 250, i, int16_t(i < 3 ? 100 - i * 10 : 80))));
-    assert(trace.fit(epoch, fit) == FS::NoKink); // Tensile wrong orientation.
+    assert(completeFit(trace, epoch, fit) == FS::NoKink); // Tensile wrong orientation.
     const uint16_t oldEpoch = epoch;
     epoch = trace.begin(0);
-    assert(trace.fit(oldEpoch, fit) == FS::Invalid);
-    assert(trace.fit(epoch, fit) == FS::Incomplete);
+    assert(completeFit(trace, oldEpoch, fit) == FS::Invalid);
+    assert(completeFit(trace, epoch, fit) == FS::Incomplete);
     assert(!trace.append(oldEpoch, 0, window(0, 1, 0)));
     assert(trace.status() == FS::Invalid);
     epoch = trace.begin(0);
@@ -186,6 +200,67 @@ static void testTrace() {
     assert(trace.status() == FS::Overflow && trace.count() == Trace::capacity);
 }
 
+static Trace populatedTrace(uint16_t& epoch) {
+    Trace trace;
+    epoch = trace.begin(0);
+    for (unsigned i = 0; i < Trace::capacity; ++i) {
+        const int z = -1150 + 50 * i;
+        const int value = 650 - int(std::fmax(0, -123.25 - z) * 16);
+        assert(trace.append(epoch, z, window(i * 250, i, value)));
+    }
+    return trace;
+}
+
+static bool sameFit(const Trace::Fit& a, const Trace::Fit& b) {
+    return a.zSteps == b.zSteps && a.zUnroundedSteps == b.zUnroundedSteps &&
+        a.slopeDigitsPerStep == b.slopeDigitsPerStep && a.baselineDigits == b.baselineDigits &&
+        a.residualSse == b.residualSse && a.loadedCount == b.loadedCount && a.freeCount == b.freeCount;
+}
+
+static void testCooperativeFit() {
+    const Trace::Fit untouched = {12345, 987.5f, 76.5f, 65.5f, 54.5f, 21, 22};
+    // Interrupt every possible slice boundary, including the sealed trace
+    // before setup and the completed search before publication.
+    for (unsigned cut = 0; cut < 2 * Trace::capacity - 5; ++cut) {
+        uint16_t epoch;
+        Trace trace = populatedTrace(epoch);
+        Trace::Fit output = untouched;
+        assert(trace.beginFit(epoch) == FS::Pending);
+        for (unsigned i = 0; i < cut; ++i) {
+            assert(trace.advanceFit(epoch, output) == FS::Pending);
+            assert(sameFit(output, untouched));
+            // A repeated start request does not restart the search.
+            assert(trace.beginFit(epoch) == FS::Pending);
+        }
+        assert(trace.advanceFit(epoch + 1, output) == FS::Invalid);
+        assert(trace.status() == FS::Pending && sameFit(output, untouched));
+        Trace sealed = trace;
+        assert(!sealed.append(epoch, 1, window(7000, 100, 650)));
+        assert(sealed.status() == FS::Invalid);
+        assert(sealed.advanceFit(epoch, output) == FS::Invalid);
+        assert(sameFit(output, untouched));
+        trace.reset();
+        assert(trace.advanceFit(epoch, output) == FS::Invalid);
+        const uint16_t next = trace.begin(8000);
+        assert(next != epoch && trace.beginFit(next) == FS::Incomplete);
+        assert(trace.append(next, -200, window(8000, 101, 650)));
+        assert(trace.advanceFit(epoch, output) == FS::Invalid);
+        assert(sameFit(output, untouched));
+    }
+    uint16_t epoch;
+    Trace trace = populatedTrace(epoch);
+    Trace::Fit output = untouched;
+    assert(trace.advanceFit(epoch, output) == FS::Incomplete);
+    assert(completeFit(trace, epoch, output) == FS::Ready);
+    const Trace::Fit final = output;
+    assert(trace.beginFit(epoch) == FS::Ready);
+    output = untouched;
+    assert(trace.advanceFit(epoch, output) == FS::Ready);
+    assert(sameFit(output, final));
+    assert(!trace.append(epoch, 1, window(7000, 100, 650)));
+    assert(trace.status() == FS::Invalid);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "fit") {
         unsigned count;
@@ -197,15 +272,15 @@ int main(int argc, char** argv) {
                 assert(trace.append(epoch, z, window(i * 250, i, value)));
             }
             Trace::Fit fit{};
-            const auto status = trace.fit(epoch, fit);
+            const auto status = completeFit(trace, epoch, fit);
             std::cout << statusName(status) << ' ' << std::setprecision(10)
                 << fit.zUnroundedSteps << ' ' << fit.baselineDigits << ' '
                 << fit.slopeDigitsPerStep << ' ' << fit.residualSse << '\n';
         }
         return 0;
     }
-    testWindows(); testDrift(); testTrace();
-    std::cout << "pressure analysis: windows, drift, chronology, curve and finite capacity passed\n"
+    testWindows(); testDrift(); testTrace(); testCooperativeFit();
+    std::cout << "pressure analysis: windows, drift, chronology, curve, finite capacity and cooperative invalidation passed\n"
               << "host sizes: window=" << sizeof(PressureMeasurement) << " drift=" << sizeof(Drift)
               << " trace=" << sizeof(Trace) << '\n';
 }

@@ -285,7 +285,7 @@ public:
     // Internal diagnostics only. A never-started capture has an all-zero state.
     enum class FitStatus : uint8_t {
         Incomplete = 0, Ready = 1, Invalid = 2, Overflow = 3,
-        NoKink = 4, Unsupported = 5, Unstable = 6, OutOfRange = 7
+        NoKink = 4, Unsupported = 5, Unstable = 6, OutOfRange = 7, Pending = 8
     };
     struct Fit {
         int32_t zSteps;
@@ -311,8 +311,7 @@ public:
     FitStatus status() const { return status_; }
 
     __attribute__((noinline)) bool append(uint16_t epoch, int32_t z, const Window& window) {
-        if (!active_ || epoch != epoch_ || status_ == FitStatus::Invalid ||
-            status_ == FitStatus::Overflow || status_ == FitStatus::OutOfRange)
+        if (!active_ || epoch != epoch_ || status_ != FitStatus::Incomplete)
             return fail(FitStatus::Invalid);
         if (z < INT16_MIN || z > INT16_MAX)
             return fail(FitStatus::OutOfRange);
@@ -335,77 +334,112 @@ public:
         return true;
     }
 
-    __attribute__((noinline)) FitStatus fit(uint16_t epoch, Fit& output) const {
+    // Seal the completed physical trace. The normal foreground dispatcher
+    // must run between advanceFit calls; no callback/reentrant pump lives here.
+    __attribute__((noinline)) FitStatus beginFit(uint16_t epoch) {
         if (!active_ || epoch != epoch_)
             return FitStatus::Invalid;
-        if (status_ != FitStatus::Incomplete)
+        if (status_ != FitStatus::Incomplete || count_ < 5)
             return status_;
-        if (count_ < 5)
-            return FitStatus::Incomplete;
+        work_.phase = FitPhase::Setup;
+        status_ = FitStatus::Pending;
+        return status_;
+    }
 
-        // x grows into compression; y is signed idle-minus-digits. Use a
-        // free-end origin to avoid large coordinate/baseline cancellation.
-        float scale = 1;
-        for (uint8_t i = 0; i < count_; ++i) {
-            const float value = rawY(i);
-            if (absf(value) > scale) scale = absf(value);
-        }
-        // scale is in [1, 65535], so this reciprocal is positive and finite.
-        // Reuse it instead of repeating software division in each candidate.
-        const float inverseScale = 1.0f / scale;
-        const float span = x(count_ - 1);
+    // One bounded setup, candidate or publication per call. Preserve the full
+    // interior-then-boundary candidate order: tied-minimum comparison depends
+    // on that order. Pending/failure never writes the caller's result.
+    __attribute__((noinline)) FitStatus advanceFit(uint16_t epoch, Fit& output) {
+        if (!active_ || epoch != epoch_)
+            return FitStatus::Invalid;
+        if (status_ != FitStatus::Pending && status_ != FitStatus::Ready)
+            return status_;
         Line line;
-        if (!regression(0, 0, inverseScale, line)) return FitStatus::Unsupported;
-        const float affineLoss = loss(0, line, inverseScale);
-        const float nullLoss = loss(0, {0, line.meanY, 0}, inverseScale);
-        Candidate best = {0, 0, 0, FLT_MAX};
-        bool ambiguous = false;
-        const float coordinateTolerance = 16 * FLT_EPSILON * (span > 1 ? span : 1);
-
-        // Independent plateau/line intersections are interior minima.
-        // Refitted boundary models complete the constrained continuous-knot
-        // search; clamping an independent intersection would be incorrect.
-        // Raw differences and their full sum (24 * 65535) are exact in float.
-        // Normalize the prefix only after summing, once for each split.
-        float freeSum = rawY(0);
-        for (uint8_t split = 2; split <= count_ - 3; ++split) {
-            freeSum += rawY(split - 1);
-            const float b = (freeSum / split) * inverseScale;
-            if (regression(split, 0, inverseScale, line) && line.slope > 0) {
+        if (work_.phase == FitPhase::Setup) {
+            // x grows into compression; y is signed idle-minus-digits. Use a
+            // free-end origin to avoid large coordinate/baseline cancellation.
+            work_.scale = 1;
+            for (uint8_t i = 0; i < count_; ++i) {
+                const float value = rawY(i);
+                if (absf(value) > work_.scale) work_.scale = absf(value);
+            }
+            // scale is in [1, 65535], so its reciprocal is positive and finite.
+            work_.inverseScale = 1.0f / work_.scale;
+            const float span = x(count_ - 1);
+            if (!regression(0, 0, work_.inverseScale, line))
+                return status_ = FitStatus::Unsupported;
+            work_.affineLoss = loss(0, line, work_.inverseScale);
+            work_.nullLoss = loss(0, {0, line.meanY, 0}, work_.inverseScale);
+            work_.best = {0, 0, 0, FLT_MAX};
+            work_.ambiguous = false;
+            work_.coordinateTolerance = 16 * FLT_EPSILON * (span > 1 ? span : 1);
+            work_.freeSum = rawY(0);
+            work_.index = 2;
+            work_.phase = FitPhase::Interior;
+            return status_;
+        }
+        if (work_.phase == FitPhase::Interior) {
+            // Independent plateau/line intersections are interior minima.
+            // Raw differences and their full sum (24 * 65535) are exact in
+            // float. Normalize the prefix only after summing, once per split.
+            const uint8_t split = work_.index;
+            work_.freeSum += rawY(split - 1);
+            const float b = (work_.freeSum / split) * work_.inverseScale;
+            if (regression(split, 0, work_.inverseScale, line) && line.slope > 0) {
                 const float c = line.meanX + (b - line.meanY) / line.slope;
                 if (c >= x(split - 1) && c <= x(split))
-                    consider({c, b, line.slope, loss(c, {0, b, line.slope}, inverseScale)},
-                             best, ambiguous, coordinateTolerance);
+                    consider({c, b, line.slope, loss(c, {0, b, line.slope}, work_.inverseScale)},
+                             work_.best, work_.ambiguous, work_.coordinateTolerance);
             }
+            if (++work_.index > count_ - 3) {
+                work_.index = 1;
+                work_.phase = FitPhase::Boundary;
+            }
+            return status_;
         }
-        for (uint8_t boundary = 1; boundary <= count_ - 3; ++boundary) {
-            const float c = x(boundary);
-            if (regression(0, c, inverseScale, line) && line.slope > 0)
+        if (work_.phase == FitPhase::Boundary) {
+            // Refitted boundary models complete the constrained continuous-
+            // knot search; clamping an independent intersection is incorrect.
+            const float c = x(work_.index);
+            if (regression(0, c, work_.inverseScale, line) && line.slope > 0)
                 consider({c, line.meanY - line.slope * line.meanX, line.slope,
-                          loss(c, line, inverseScale)}, best, ambiguous, coordinateTolerance);
+                          loss(c, line, work_.inverseScale)}, work_.best,
+                          work_.ambiguous, work_.coordinateTolerance);
+            if (++work_.index > count_ - 3)
+                work_.phase = FitPhase::Publish;
+            return status_;
         }
-        if (!(best.slope > 0) || best.sse >= nullLoss - lossTolerance(nullLoss, best.sse) ||
-            best.sse >= affineLoss - lossTolerance(affineLoss, best.sse))
-            return FitStatus::NoKink;
-        if (ambiguous) return FitStatus::Unstable;
+        const Candidate& best = work_.best;
+        if (!(best.slope > 0) || best.sse >= work_.nullLoss - lossTolerance(work_.nullLoss, best.sse) ||
+            best.sse >= work_.affineLoss - lossTolerance(work_.affineLoss, best.sse))
+            return status_ = FitStatus::NoKink;
+        if (work_.ambiguous) return status_ = FitStatus::Unstable;
         uint8_t free = 0, loaded = 0;
         for (uint8_t i = 0; i < count_; ++i) {
-            if (x(i) < best.c - coordinateTolerance) ++free;
-            if (x(i) > best.c + coordinateTolerance) ++loaded;
+            if (x(i) < best.c - work_.coordinateTolerance) ++free;
+            if (x(i) > best.c + work_.coordinateTolerance) ++loaded;
         }
-        if (free < 2 || loaded < 3) return FitStatus::Unsupported;
+        if (free < 2 || loaded < 3) return status_ = FitStatus::Unsupported;
         const float z = points_[count_ - 1].z - best.c;
-        if (!(z >= INT16_MIN && z <= INT16_MAX)) return FitStatus::OutOfRange;
+        if (!(z >= INT16_MIN && z <= INT16_MAX)) return status_ = FitStatus::OutOfRange;
         output = {int32_t(z >= 0 ? z + 0.5f : z - 0.5f), z,
-                  best.slope * scale, points_[count_ - 1].digits - best.b * scale,
-                  best.sse * scale * scale, loaded, free};
-        return FitStatus::Ready;
+                  best.slope * work_.scale, points_[count_ - 1].digits - best.b * work_.scale,
+                  best.sse * work_.scale * work_.scale, loaded, free};
+        return status_ = FitStatus::Ready;
     }
 
 private:
     struct Point { int16_t z, digits; };
     struct Line { float meanX, meanY, slope; };
     struct Candidate { float c, b, slope, sse; };
+    enum class FitPhase : uint8_t { Setup, Interior, Boundary, Publish };
+    struct FitWork {
+        Candidate best;
+        float scale, inverseScale, affineLoss, nullLoss, coordinateTolerance, freeSum;
+        uint8_t index;
+        FitPhase phase;
+        bool ambiguous;
+    };
     bool fail(FitStatus status) { status_ = status; return false; }
     static float absf(float value) { return value < 0 ? -value : value; }
     static float hinge(float value) { return value > 0 ? value : 0; }
@@ -456,6 +490,7 @@ private:
     }
 
     Point points_[capacity]{};
+    FitWork work_{};
     uint32_t beganAt_ = 0, lastReadAt_ = 0;
     uint16_t epoch_ = 0, lastSequence_ = 0;
     uint8_t count_ = 0;

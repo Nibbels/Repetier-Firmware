@@ -307,7 +307,14 @@ int main(int argc, char** argv) {
     PressureMeasurement::ProbeTrace::Fit stoppedFit{};
     // Diagnostic recomputation only; this does not assert that the failed
     // production phase reached its fit or that this status caused a retry.
-    const auto stoppedFitStatus = Calibration::scanPressure.fitTrace(stoppedFit);
+    auto stoppedFitStatus = Calibration::scanPressure.beginTraceFit();
+    for (unsigned slice = 0;
+         stoppedFitStatus == PressureMeasurement::ProbeTrace::FitStatus::Pending && slice < 43;
+         ++slice)
+        stoppedFitStatus = Calibration::scanPressure.fitTrace(stoppedFit);
+    if (stoppedFitStatus == PressureMeasurement::ProbeTrace::FitStatus::Ready)
+        stoppedFitStatus = Calibration::scanPressure.fitTrace(stoppedFit);
+    assert(stoppedFitStatus != PressureMeasurement::ProbeTrace::FitStatus::Pending);
     const auto reason = Calibration::scanSession.takeAbort();
     const bool retry = Calibration::scanSession.takeRetryRequest();
     if (reason != ScanAbort::None) {

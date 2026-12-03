@@ -122,6 +122,7 @@ void ScanPressure::resetStability() {
 void ScanPressure::beginPoint(short baseline) {
     localReference_ = baseline;
     relativeGuard_ = true;
+    fitting_ = false;
     trace_.reset();
     haveWindow_ = false;
 }
@@ -138,8 +139,17 @@ bool ScanPressure::recordTrace(int32_t actualZ) {
     return trace_.append(traceEpoch_, actualZ, lastWindow_);
 }
 
-PressureMeasurement::ProbeTrace::FitStatus ScanPressure::fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) const {
-    return trace_.fit(traceEpoch_, fit);
+PressureMeasurement::ProbeTrace::FitStatus ScanPressure::beginTraceFit() {
+    const auto status = trace_.beginFit(traceEpoch_);
+    fitting_ = status == PressureMeasurement::ProbeTrace::FitStatus::Pending;
+    synchronize_ = false;
+    return status;
+}
+
+PressureMeasurement::ProbeTrace::FitStatus ScanPressure::fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) {
+    const auto status = trace_.advanceFit(traceEpoch_, fit);
+    fitting_ = status == PressureMeasurement::ProbeTrace::FitStatus::Pending;
+    return status;
 }
 
 bool ScanPressure::service(millis_t now) {
@@ -175,7 +185,9 @@ bool ScanPressure::service(millis_t now) {
         }
         return false;
     }
-    if (measurement_.result() != PressureResult::Pending)
+    // The sealed fit does not need another averaging window, but every new
+    // raw sample and availability fault still receives the same protection.
+    if (measurement_.result() != PressureResult::Pending && !fitting_)
         return false;
     const auto fault = servicePressureMeasurement(measurement_, now, true,
                                                   relativeGuard_ ? &localReference_ : nullptr);
@@ -186,10 +198,14 @@ bool ScanPressure::service(millis_t now) {
     }
     if (fault != ScanAbort::None)
         scanSession.requestAbort(fault);
-    return measurement_.result() != PressureResult::Pending;
+    // Each positive result admits one scan phase only after the caller has
+    // completed the ordinary foreground services. A fit need not wait for
+    // the next scan timer tick between its bounded slices.
+    return fitting_ || measurement_.result() != PressureResult::Pending;
 }
 
 void ScanPressure::reset() {
+    fitting_ = false;
     recoveringBaseline_ = false;
     unloadedBaseline_ = false;
     synchronize_ = false;
@@ -280,6 +296,8 @@ void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_
 ProbeProgress ScanProbe::measurePoint() {
     if (scanSession.aborting())
         return ProbeProgress::Failed;
+    if (pointPhase_ == PointPhase::Fit)
+        return finishFit();
     if (pointPhase_ == PointPhase::Baseline) {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
@@ -334,6 +352,7 @@ ProbeProgress ScanProbe::measurePoint() {
     switch (pointPhase_) {
     case PointPhase::Baseline:
     case PointPhase::FirstApproach:
+    case PointPhase::Fit:
         return ProbeProgress::Failed;
     case PointPhase::ApproachCoarse: {
         const auto progress = approach(digits, minimum, maximum);
@@ -504,8 +523,20 @@ ProbeProgress ScanProbe::finishClearance(short digits) {
     // is published. A model estimate never changes the motion coordinate.
     if (!plateauAgrees(digits) || !scanPressure.recordTrace(Printer::zMotion.scanSteps()))
         return travelLimit(ScanAbort::AveragePressure);
+    if (scanPressure.beginTraceFit() != PressureMeasurement::ProbeTrace::FitStatus::Pending)
+        return travelLimit(ScanAbort::AveragePressure);
+    pointPhase_ = PointPhase::Fit;
+    return ProbeProgress::Pending;
+}
+
+ProbeProgress ScanProbe::finishFit() {
+    // A distinct phase keeps the completed clearance/window immutable while
+    // ordinary foreground thermal, sensor, keepalive and cancel service runs.
     PressureMeasurement::ProbeTrace::Fit fit;
-    if (scanPressure.fitTrace(fit) != PressureMeasurement::ProbeTrace::FitStatus::Ready ||
+    const auto status = scanPressure.fitTrace(fit);
+    if (status == PressureMeasurement::ProbeTrace::FitStatus::Pending)
+        return ProbeProgress::Pending;
+    if (status != PressureMeasurement::ProbeTrace::FitStatus::Ready ||
         fit.zSteps < releaseStartZ_ || fit.zSteps > freeZ_)
         return travelLimit(ScanAbort::AveragePressure);
     measuredZ_ = fit.zSteps;
