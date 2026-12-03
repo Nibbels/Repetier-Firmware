@@ -352,3 +352,18 @@ or a shipping implementation.
 A passing research job establishes reproducibility and stated software
 invariants. It does not certify physical parameter bounds, actual scan timing
 or printer accuracy.
+
+## First-layer accuracy interpretation
+
+The subsequent [gap-budget analysis](first-layer-accuracy-budget.md) uses the
+owner's 100-um nominal smooth-bed gap and typical +/-50-um intentional
+adjustment to distinguish global height bias from local error. It recomputes
+the retained raw results without a new plant or firmware run. Even an ideal
+global correction leaves half the error PTV: the worst saved normal-corpus
+remainder is 6.25 um for Both and 2.734375 um for Repeat, while this separate
+late-release challenge remains +/-12.109375 um. Both candidates reach 21/63
+normal attempts within the provisional 5-um node allocation; the fractions
+are not physical reliability estimates. Interpolation, reference changes and
+subsequent physical printing are outside those node metrics. The proposed
+10-um total gap objective is an engineering target, not a new selected
+production threshold, and the negative height-qualification decision remains.
