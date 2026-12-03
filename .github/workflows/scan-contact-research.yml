@@ -27,6 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Exact candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Predicted-height grid replay
+        if: ${{ hashFiles('tools/scan-predicted-grid.py') != '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-predicted-grid.py | tee predicted-grid.csv
       - name: Same-XY local recovery replay
         if: ${{ hashFiles('tools/scan-local-retry.py') != '' }}
         shell: bash
@@ -68,4 +74,5 @@ jobs:
             fine-floor.csv
             caller-retry.txt
             local-retry.txt
+            predicted-grid.csv
           if-no-files-found: warn
