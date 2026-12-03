@@ -1,0 +1,533 @@
+{
+  "analysisModuleHashes": {
+    "avr_constant.py": "f62563528d0f320eb9148850551315219a27b4dabc66c68e532361f0f66f7b19",
+    "pwm_event_cost.py": "b7ca046f9a930a63edcf7bbe1e36fad210d1a120a58514337350f81828dbb445",
+    "system_register_sites.py": "a3c7a7696f2ca962a366f0849fa96efbf4b48f193bd21486aa1002e316ec502e",
+    "timer1_exclusion.py": "d6cd9f4257bbe8b70e9a74eb76cf8d92278fb2c472e0a52b42c28b22c0dda292"
+  },
+  "analysisScriptSha256": "cef5db80a238e979415ed52f9dca09d4f18de070fcf188e9ec24864f9676223f",
+  "analyzerSha256": "7a3c135c575f06f292bad91e9a0c99f7e4f68e17489307be9d2f37615dc4583a",
+  "archive": "/workspace/scratch/fed61ae03689/evidence/canonical-1821.zip",
+  "archiveSha256": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
+  "board": "RF2000",
+  "checks": {
+    "linkedSampleFragmentCases": 4096,
+    "linkedSampleFragmentMaxima": {
+      "continuousEdgeCycles": 20,
+      "continuousUpperCycles": 26,
+      "discontinuousEdgeCycles": 5,
+      "discontinuousUpperCycles": 5,
+      "twoContinuousCoherentEdgeCycles": 32,
+      "twoContinuousCoherentUpperCycles": 48
+    },
+    "sampleArithmeticChecks": 5120,
+    "syntheticBranchAndSkipCases": 23
+  },
+  "disassemblySha256": "c5d980f17fa55c65bc7ff4b088e1ab828a591612c455dd4a7e168da2772d4e2b",
+  "edgeAudit": {
+    "brcc:fallthrough:1-cycles": 92,
+    "brcc:taken:2-cycles": 92,
+    "brcs:fallthrough:1-cycles": 45,
+    "brcs:taken:2-cycles": 45,
+    "breq:fallthrough:1-cycles": 267,
+    "breq:taken:2-cycles": 262,
+    "brge:fallthrough:1-cycles": 5,
+    "brge:taken:2-cycles": 5,
+    "brlt:fallthrough:1-cycles": 10,
+    "brlt:taken:2-cycles": 10,
+    "brne:fallthrough:1-cycles": 47,
+    "brne:taken:2-cycles": 97,
+    "cpse:skip-2-byte:False:1-cycles": 127,
+    "cpse:skip-2-byte:True:2-cycles": 135,
+    "sbic:skip-2-byte:False:1-cycles": 118,
+    "sbic:skip-2-byte:True:2-cycles": 118,
+    "sbic:skip-4-byte:False:1-cycles": 17,
+    "sbic:skip-4-byte:True:3-cycles": 5,
+    "sbis:skip-2-byte:False:1-cycles": 17,
+    "sbis:skip-2-byte:True:2-cycles": 9,
+    "sbrc:skip-2-byte:False:1-cycles": 504,
+    "sbrc:skip-2-byte:True:2-cycles": 504,
+    "sbrs:skip-2-byte:False:1-cycles": 190,
+    "sbrs:skip-2-byte:True:2-cycles": 172
+  },
+  "elapsedSeconds": 10.021,
+  "elfSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+  "halSha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90",
+  "networkxVersion": "3.7",
+  "originalGraph": {
+    "edgeCostBodyCycles": 1253,
+    "edges": 14603,
+    "nodes": 13276,
+    "upperCostBodyCycles": 1391
+  },
+  "originalInventory": {
+    "acyclicAdmissionMaskedBodyCycles": 1391,
+    "acyclicMaskedBodyCycles": 1391,
+    "admissionBoundaries": {
+      "entryToFirstAdmissionCycles": null,
+      "entryToReturnWithoutAdmissionCycles": 1391,
+      "includesResumedInstructionAfterReti": false,
+      "includesVectorEntry": false,
+      "lastMaskedSuffixToReturnCycles": 1391
+    },
+    "admissionMaskedCycles": [],
+    "constantTracking": true,
+    "explicitSystemRegisterSites": [
+      [
+        "0x25f08",
+        "SREG",
+        "in"
+      ],
+      [
+        "0x25f0a",
+        "SREG.I",
+        "cli"
+      ],
+      [
+        "0x25f1c",
+        "SREG",
+        "out"
+      ],
+      [
+        "0x2e35a",
+        "TCNT3L",
+        "lds"
+      ],
+      [
+        "0x2e35e",
+        "TCNT3H",
+        "lds"
+      ],
+      [
+        "0x2e36a",
+        "TIMSK3",
+        "lds"
+      ],
+      [
+        "0x2e372",
+        "OCR3AL",
+        "lds"
+      ],
+      [
+        "0x2e376",
+        "OCR3AH",
+        "lds"
+      ],
+      [
+        "0x2e386",
+        "TIFR3",
+        "sbis"
+      ],
+      [
+        "0x2e392",
+        "TIMSK3",
+        "lds"
+      ],
+      [
+        "0x2e39a",
+        "OCR3BL",
+        "lds"
+      ],
+      [
+        "0x2e39e",
+        "OCR3BH",
+        "lds"
+      ],
+      [
+        "0x2e3ae",
+        "TIFR3",
+        "sbis"
+      ],
+      [
+        "0x2e3bc",
+        "TIMSK3",
+        "lds"
+      ],
+      [
+        "0x2e3c4",
+        "OCR3CL",
+        "lds"
+      ],
+      [
+        "0x2e3c8",
+        "OCR3CH",
+        "lds"
+      ],
+      [
+        "0x2e3da",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2e440",
+        "TIFR3",
+        "out"
+      ],
+      [
+        "0x2e4fa",
+        "OCR5AL",
+        "lds"
+      ],
+      [
+        "0x2e4fe",
+        "OCR5AH",
+        "lds"
+      ],
+      [
+        "0x2e502",
+        "TCNT5L",
+        "lds"
+      ],
+      [
+        "0x2e506",
+        "TCNT5H",
+        "lds"
+      ],
+      [
+        "0x2e516",
+        "TIFR5",
+        "in"
+      ],
+      [
+        "0x2e52c",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2e532",
+        "TCNT3L",
+        "lds"
+      ],
+      [
+        "0x2e536",
+        "TCNT3H",
+        "lds"
+      ],
+      [
+        "0x2e53e",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2e54a",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2e550",
+        "TCNT3L",
+        "lds"
+      ],
+      [
+        "0x2e554",
+        "TCNT3H",
+        "lds"
+      ],
+      [
+        "0x2e55c",
+        "TIFR3",
+        "sbis"
+      ],
+      [
+        "0x2efd8",
+        "TIMSK3",
+        "sts"
+      ],
+      [
+        "0x2f03e",
+        "TCNT3L",
+        "lds"
+      ],
+      [
+        "0x2f042",
+        "TCNT3H",
+        "lds"
+      ],
+      [
+        "0x2f04e",
+        "OCR3AL",
+        "lds"
+      ],
+      [
+        "0x2f052",
+        "OCR3AH",
+        "lds"
+      ],
+      [
+        "0x2f064",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2f070",
+        "OCR3BL",
+        "lds"
+      ],
+      [
+        "0x2f074",
+        "OCR3BH",
+        "lds"
+      ],
+      [
+        "0x2f086",
+        "TIFR3",
+        "sbic"
+      ],
+      [
+        "0x2f092",
+        "OCR3CL",
+        "lds"
+      ],
+      [
+        "0x2f096",
+        "OCR3CH",
+        "lds"
+      ],
+      [
+        "0x2f0a8",
+        "TIFR3",
+        "sbis"
+      ],
+      [
+        "0x2f58e",
+        "SREG",
+        "in"
+      ],
+      [
+        "0x2f5c6",
+        "TIFR3",
+        "in"
+      ],
+      [
+        "0x2f5c8",
+        "TIMSK3",
+        "lds"
+      ],
+      [
+        "0x2f5d6",
+        "OCR0B",
+        "in"
+      ],
+      [
+        "0x2f5da",
+        "OCR0B",
+        "out"
+      ],
+      [
+        "0x2f710",
+        "ADCSRA",
+        "lds"
+      ],
+      [
+        "0x2f832",
+        "ADCSRA",
+        "lds"
+      ],
+      [
+        "0x2f838",
+        "ADCSRA",
+        "sts"
+      ],
+      [
+        "0x2f844",
+        "SREG",
+        "in"
+      ],
+      [
+        "0x2f846",
+        "SREG.I",
+        "cli"
+      ],
+      [
+        "0x2f8b0",
+        "SREG",
+        "out"
+      ],
+      [
+        "0x2f8e2",
+        "SREG",
+        "out"
+      ],
+      [
+        "0x2f8e8",
+        "SREG.I",
+        "reti"
+      ]
+    ],
+    "interruptOpenSites": 0,
+    "maskedCycles": [],
+    "maskedDelayReturnChains": [],
+    "ownCpuBodyCycles": 1391,
+    "ownCpuCyclesComponents": [],
+    "pwmOwnedMemoryDiagnostic": true,
+    "stackBytesIncludingPc": 36,
+    "states": 13276,
+    "timer3WrapTracking": true,
+    "unresolvedAdmissionMaskedCycles": 0,
+    "unresolvedMaskedCycles": 0,
+    "unresolvedOwnCpuCycles": 0
+  },
+  "premises": [
+    "All original combined constant_pwm, timer3_wrap and pwm_owned_memory premises remain in force.",
+    "Valid C++ object accesses and valid ABI/stack storage: caller-local now and push/pop do not alias the private sample array.",
+    "No nested interrupt during this PWM graph (I remains zero at every reached node); no asynchronous SRAM writer.",
+    "Only the inspected sample-array LDS/STS modify or read its four tracked bits within the one heaterClockSnapshot call.",
+    "Every initial sample byte is admitted; only bits 0,3,5,6 are tracked and facts are forgotten when snapshot returns.",
+    "No ADC publication is between these nested synchronization calls; all later ADC states and paths remain unconstrained by this refinement.",
+    "Initially set TOV3 plus at most one new wrap remains allowed exactly as in the original graph; no prescaler-phase or ideal-ADC premise is added.",
+    "Edge costs use AVR conditional branch 1/2 cycles and skip 1/2/3 cycles by actual next-instruction width; merged equal-target branch edges retain 2.",
+    "Vector entry, interrupt acceptance and resumed-foreground costs are not part of these body-cycle figures."
+  ],
+  "prunedBranchCounts": {
+    "0x2e3e2": 512,
+    "0x2e3e8": 512,
+    "0x2e3f6": 256,
+    "0x2e3fc": 192,
+    "0x2e40a": 64,
+    "0x2e410": 48,
+    "0x2e41e": 16,
+    "0x2e424": 12,
+    "0x2e444": 256,
+    "0x2e44c": 256,
+    "0x2e454": 128,
+    "0x2e45c": 96,
+    "0x2e464": 32,
+    "0x2e46c": 24,
+    "0x2e474": 8,
+    "0x2e47c": 6
+  },
+  "releaseProof": false,
+  "remainingOverapproximation": [
+    "BatchPrevious/BatchValid are not propagated by this diagnostic.",
+    "Part-fan counter and fan-kickstart cross-branch coherence is not propagated.",
+    "Timer3 compare/TCNT/TOV temporal correlations and shared prescaler phase are not resolved.",
+    "Unknown data and hardware branches beyond the four sample bits remain conservative."
+  ],
+  "sampleCoherentFullGraph": {
+    "edgeCostBodyCycles": 1221,
+    "inconsistentEdgesPruned": 2418,
+    "maxShadowsAtBaseNode": 260,
+    "maxShadowsPc": "0x2e42a",
+    "productEdgeAdmissions": 96076,
+    "productEdgeAttempts": 98494,
+    "productStates": 84581,
+    "reachableBaseNodes": 13276,
+    "upperCostBodyCycles": 1375
+  },
+  "scope": {
+    "indirectStores": [
+      [
+        "0x2e53a",
+        "std",
+        [
+          "y+1",
+          "r25"
+        ]
+      ],
+      [
+        "0x2e53c",
+        "st",
+        [
+          "y",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e558",
+        "std",
+        [
+          "y+1",
+          "r25"
+        ]
+      ],
+      [
+        "0x2e55a",
+        "st",
+        [
+          "y",
+          "r24"
+        ]
+      ]
+    ],
+    "sampleAddresses": [
+      "0x6b0",
+      "0x6b1",
+      "0x6b2",
+      "0x6b3"
+    ],
+    "sampleStores": [
+      [
+        "0x2e3ee",
+        [
+          "0x06b0",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e402",
+        [
+          "0x06b1",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e416",
+        [
+          "0x06b2",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e42a",
+        [
+          "0x06b3",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e48a",
+        [
+          "0x06b0",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e494",
+        [
+          "0x06b1",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e49e",
+        [
+          "0x06b2",
+          "r24"
+        ]
+      ],
+      [
+        "0x2e4a8",
+        [
+          "0x06b3",
+          "r24"
+        ]
+      ]
+    ],
+    "snapshotCalls": [
+      "0x2f74e"
+    ],
+    "synchronizationCalls": [
+      "0x2e52e",
+      "0x2e54c"
+    ]
+  },
+  "sourceSha": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+  "timer3WrapPrerequisite": {
+    "interruptOpenSites": 0,
+    "noPrivateMemoryTracking": true,
+    "noTimer3WrapTracking": true,
+    "passed": true,
+    "requiredUpperExclusive": 65536,
+    "unrestrictedBodyCycles": 1799
+  }
+}

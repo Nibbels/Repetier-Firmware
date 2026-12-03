@@ -9,7 +9,25 @@
     "1821": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
     "1822": "0438ce9c83918b38fd096d985a66805619b4df2e26c412c8c0bb86906ac4edab"
   },
-  "scriptSha256": "875b5c8342ce735ea23e6383ead4215eeb8f32dee15c22fc6e940c5240360035",
+  "scriptSha256": "0e3fee7892d7339334f7abcf0ab5e85318b3daf208c3ddb6c10dd7b5ae69f813",
+  "inputVerification": {
+    "mode": "original",
+    "allSelectedMemberHashesVerified": false,
+    "originalArchiveSha256": {
+      "1821": "59e78f212215ac6f35e4c857135aada0a6ed32fadeb27763b961d194a491378f",
+      "1822": "0438ce9c83918b38fd096d985a66805619b4df2e26c412c8c0bb86906ac4edab"
+    },
+    "extractedCopiesCompared": true,
+    "independentReports": {
+      "container": "loose reports",
+      "sha256": {
+        "RF1000": "a71cca04aea797cdda4d4711713c4eadb23251c0fe5e857dbda491e21a33d72b",
+        "RF2000": "634fa3e2b76ebf2e4d710d2f74a76b07570ec3b194839c5aad7fb32031105264",
+        "RF2000v2": "27b3b6f1a9952ec7b41af90c1e1dc50f3d24358b2d6af7fc562a4e6b3d40a659",
+        "RF2000-X44": "f2aa3b64c583220d44744eaa3fdecc170632ddb92a8ddc852ebcf2e9249241fb"
+      }
+    }
+  },
   "comparison": "Complete canonical JSON equality, with no excluded fields or numeric tolerance",
   "releaseProof": false,
   "boards": {

@@ -1,0 +1,47 @@
+{
+  "result": "PASS",
+  "scriptSha256": "0e3fee7892d7339334f7abcf0ab5e85318b3daf208c3ddb6c10dd7b5ae69f813",
+  "originalAndSelectedResultsIdenticalApartFromInputProvenance": true,
+  "isolatedInputFiles": [
+    "rx-hosted-1822-vs-local-1821.py",
+    "task0032/2026-12-03/pr-evidence-1821-1822/candidate-1821-rx-diagnostics.zip",
+    "task0032/2026-12-03/pr-evidence-1821-1822/canonical-1821/selected.zip",
+    "task0032/2026-12-03/pr-evidence-1821-1822/canonical-1822/selected.zip",
+    "task0032/2026-12-03/pr-evidence-1821-1822/manifest.json"
+  ],
+  "originalArchivesOrExtractedTreesPresent": false,
+  "selectedCanonicalMembersChecked": 1638,
+  "diagnosticMembersChecked": 5,
+  "negativeRejectionChecks": [
+    {
+      "check": "changed-manifest",
+      "rejected": true,
+      "reason": "AssertionError: pinned selected manifest SHA256"
+    },
+    {
+      "check": "changed-retained-zip",
+      "rejected": true,
+      "reason": "AssertionError: archive SHA256: selected.zip"
+    },
+    {
+      "check": "changed-diagnostics-zip",
+      "rejected": true,
+      "reason": "AssertionError: archive SHA256: damaged-diagnostics.zip"
+    },
+    {
+      "check": "member-hash-mismatch",
+      "rejected": true,
+      "reason": "retained-member-test: member SHA256: RF1000/avr-g++-version.txt"
+    },
+    {
+      "check": "unexpected-member",
+      "rejected": true,
+      "reason": "retained-member-test: exact member set differs"
+    },
+    {
+      "check": "duplicate-member",
+      "rejected": true,
+      "reason": "retained-member-test: duplicate ZIP member"
+    }
+  ]
+}

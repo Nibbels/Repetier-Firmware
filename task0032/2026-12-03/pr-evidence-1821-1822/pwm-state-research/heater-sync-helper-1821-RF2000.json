@@ -1,0 +1,136 @@
+{
+  "ReservationPreviousSetterSites": [
+    "0x2e450",
+    "0x2e460",
+    "0x2e470",
+    "0x2e480"
+  ],
+  "SamplePreviousSetterSites": [
+    "0x2e448",
+    "0x2e458",
+    "0x2e468",
+    "0x2e478"
+  ],
+  "archivedHalEqualsCandidateAfterLeadingLineDirectiveRemoved": true,
+  "artifactFileSha256": {
+    "RF2000/build/Repetier.ino.elf": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+    "RF2000/build/Repetier.ino.hex": "8938d88a615301415fd88ac274656a5e058176f6fc14a19c0c7be8e5e0748ecc",
+    "RF2000/build/sketch/HAL.cpp": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90",
+    "RF2000/disassembly.txt": "c5d980f17fa55c65bc7ff4b088e1ab828a591612c455dd4a7e168da2772d4e2b",
+    "RF2000/symbols.txt": "4c2d6e2897cc0dce3857e2b9e97e5e1036ff43be8dbd3220748805ed07a8400c",
+    "summary.json": "5330a9ba528c5a3656878e7dff9782ba32428aced3c14407537273d81c0cd761"
+  },
+  "board": "RF2000",
+  "conclusion": "A SamplePrevious or ReservationPrevious setter cannot execute twice for the same byte in these two consecutive helper calls without an intervening sample writer. Both setters in both calls is therefore inconsistent with retained SRAM state.",
+  "costAccounting": {
+    "correction": "For later composition use body/prefix + ENTRY10. A +5 hardware-entry figure alone omits the vector/ledger allowance and is not the project's invocation charge.",
+    "derivesGlobalPwmWcet": false,
+    "derivesTimerOrHeaterSafetyQualification": false,
+    "derivesUartNoLossOrDORWitness": false,
+    "entrySource": "tools/task0032/finite-window-demand.py: ENTRY = 10",
+    "irqLedgerEntryAllowanceCycles": 10,
+    "isolatedHelperRunIncludesCallerCallOrVectorEntry": false,
+    "isolatedHelperRunIncludesRet": true
+  },
+  "driver": "/workspace/scratch/fed61ae03689/evidence/heater-sync-helper-1821-RF2000.py",
+  "driverSha256": "8d2de551069bc451f01f280e2ab79d276ceb7df328ccfadda6f6b7696b4d5469",
+  "elfTextMatchesLoadedHex": true,
+  "evidence": "/workspace/scratch/fed61ae03689/evidence/canonical-1821",
+  "examples": [
+    {
+      "afterFirst": "0x69",
+      "afterSecond": "0x0",
+      "continuity": [
+        true,
+        true
+      ],
+      "initial": "0x9"
+    },
+    {
+      "afterFirst": "0x6d",
+      "afterSecond": "0x4",
+      "continuity": [
+        true,
+        true
+      ],
+      "initial": "0xd"
+    }
+  ],
+  "firstCallSetterHits": {
+    "0x2e448": 128,
+    "0x2e450": 128,
+    "0x2e458": 128,
+    "0x2e460": 128,
+    "0x2e468": 128,
+    "0x2e470": 128,
+    "0x2e478": 128,
+    "0x2e480": 128
+  },
+  "helperAddress": "0x2e348",
+  "helperDisassemblyInstructionsMatchedToElf": 145,
+  "imageSourceSha": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+  "orderedTraceSha256": "758506cac21b4ccd08713dd66ff51ab17746fb27dfcd28e0299e17c545b54e98",
+  "premises": [
+    "All 256 initial byte values are admitted, including reserved or inconsistent bits; all four physical linked byte copies receive that value.",
+    "The matrix is 256 x 2 x 2 = 1024 cases, two calls and four byte transitions per call; it is not enumeration of 256^4 joint sample vectors.",
+    "The inspected helper transforms each sample byte independently. No sample-byte reset or publication is inserted between calls.",
+    "Both continuity booleans are independently granted by changing requestedDuty[0]; this deliberately allows more than a proven live hardware schedule.",
+    "Ready=1, failed=0, TIMSK3=2, fixed TCNT3=100, OCR3A=1000, other requested duties zero; TIFR3 is seeded with TOV3 before each call and obeys W1C.",
+    "No nested interrupt, DMA, corruption or other SRAM writer; valid ABI, zero r1 and nonaliasing stack. The actual PWM graph's closure is reviewed separately.",
+    "This directly calls the outlined helper after its caller's TOV3 test; it does not execute heaterClockSnapshot or establish the timing of an old TOV3 plus a new wrap.",
+    "Granting two synchronization calls preserves the counterexample question; the result never removes the second call in general.",
+    "The real helper's four sample transitions are compared with an independent byte transform, and executed ORI program counters are compared across both calls."
+  ],
+  "pythonVersion": "3.12.16",
+  "repo": "/workspace/scratch/fed61ae03689/Repetier-Firmware",
+  "reproductionArgv": [
+    "python3",
+    "-B",
+    "/workspace/scratch/fed61ae03689/evidence/heater-sync-helper-1821-RF2000.py",
+    "--repo",
+    "/workspace/scratch/fed61ae03689/Repetier-Firmware",
+    "--evidence",
+    "/workspace/scratch/fed61ae03689/evidence/canonical-1821",
+    "--output",
+    "/workspace/scratch/fed61ae03689/evidence/heater-sync-helper-1821-RF2000.json"
+  ],
+  "results": {
+    "byteTransitions": 8192,
+    "cases": 1024,
+    "casesWithBothSettersInFirstByteFirstCall": 32,
+    "helperInvocations": 2048,
+    "repeatedReservationPreviousSetterSites": 0,
+    "repeatedSamplePreviousSetterSites": 0
+  },
+  "sampleAddresses": [
+    "0x6b0",
+    "0x6b1",
+    "0x6b2",
+    "0x6b3"
+  ],
+  "scope": "Independent isolated two-call sample-state counterexample check; no PWM WCET or release proof",
+  "secondCallSetterHits": {
+    "0x2e448": 0,
+    "0x2e450": 0,
+    "0x2e458": 0,
+    "0x2e460": 0,
+    "0x2e468": 0,
+    "0x2e470": 0,
+    "0x2e478": 0,
+    "0x2e480": 0
+  },
+  "snapshotAddress": "0x2e526",
+  "snapshotSynchronizationCallSites": [
+    "0x2e52e",
+    "0x2e54c"
+  ],
+  "sourceFileSha256": {
+    "Repetier/HAL.cpp": "5b58cd2e8a6c0369bb2083dd63c2c284ebd6122179cddb5e12903589ac38d811",
+    "research/task0032-step-output/linked_timer1.py": "8ca974fd7bbcc05bacc3abd2889b6b726c5fe8d4c39c4d236b2e0e1c66fb2f2d",
+    "tools/avr-motion-diagnostics/linked_motion.py": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+    "tools/task0032/finite-window-demand.py": "fe242bfa39fe06266a9f67b6797429c98ede63d4634c7cad4b936df6701581a4"
+  },
+  "sourceSha": "9f70cb948a9325c1a8fd3a88b3b1ace3addc8a22",
+  "status": "PASS",
+  "workflowRunNumber": 1821
+}

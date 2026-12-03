@@ -1,0 +1,16 @@
+{
+  "modelSource": "9f70cb948a9325c1a8fd3a88b3b1ace3addc8a22",
+  "imageSource": "95e6c4f1a02da82ba81db09f2ee23fb4552f8d30",
+  "scope": "Read-only conditional PWM analysis; not integrated qualification, global WCET or release proof",
+  "files": {
+    "pwm-sample-coherence-1821.py": "cef5db80a238e979415ed52f9dca09d4f18de070fcf188e9ec24864f9676223f",
+    "pwm-sample-coherence-1821.md": "dd1f4ea3d153e57bd4f0737062e419445ec37e0758d02b53681f959ed5a6d929",
+    "pwm-sample-coherence-1821-RF1000.json": "af5d48491fe308ac5a93f1ae0f146beaac72c0d8660efd6b6256f6d2163c31ac",
+    "pwm-sample-coherence-1821-RF2000.json": "ac46e1b35b5b0cb0c7358d9633aa131b54456ad89de39fcb225f0446446832c1",
+    "pwm-sample-coherence-1821-RF2000v2.json": "d446a1561e9f2f484057a0b4e0ca9c5203e755f65898a29c51bbf4bf043d6904",
+    "pwm-sample-coherence-1821-RF2000-X44.json": "514825c815d2056bd04c969d066ba5dddfa9391a6011753e82e1c5de6797b34b",
+    "heater-sync-helper-1821-RF2000.py": "8d2de551069bc451f01f280e2ab79d276ceb7df328ccfadda6f6b7696b4d5469",
+    "heater-sync-helper-1821-RF2000.json": "bce2ae7760308dab421d2e84e10f2ee14fed96fb50bad3e1c785717c88feea53"
+  },
+  "releaseProof": false
+}
