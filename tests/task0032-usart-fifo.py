@@ -23,6 +23,8 @@ assert rx.shift is None and [r['value'] for r in rx.fifo]==[66,67]
 read(rx,1920,66);read(rx,1922,67);read(rx,2537,68)
 assert not rx.pending and not rx.unfinished
 assert rx.report()['lostByteIds']==[]
+assert not rx.report()['fifo2Certificate']['sufficient']
+assert rx.report()['fifo2Certificate']['allOfferedIdsRead']
 
 # Starting D while C is held loses C, retaining A and B. D carries DOR;
 # the prior FIFO entries must not retroactively receive D's error flag.
@@ -32,6 +34,8 @@ assert rx.dropped==[(1920,2)] and rx.shift is None
 read(rx,1921,65);read(rx,1923,66)
 read(rx,2537,68,8)
 assert rx.report()['lostByteIds']==[2]
+assert not rx.report()['fifo2Certificate']['sufficient']
+assert not rx.report()['fifo2Certificate']['allOfferedIdsRead']
 assert rx.report()['maximumCompletedShiftHoldCycles']==24
 
 # DOR waits for the next successful shift->FIFO transfer and can cover

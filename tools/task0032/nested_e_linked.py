@@ -366,6 +366,8 @@ def replay_rx_controls(mod,img,transport):
         out=receiver_result(c,clock,initial)
         assert out['lostByteIds']==([2] if name=='hardware-overrun' else [])
         assert out['firmwareLossFlags']==(1 if initial else 8 if name=='hardware-overrun' else 0)
+        assert out['fifo2Certificate']['sufficient']==bool(initial)
+        assert out['fifo2Certificate']['allOfferedIdsRead']==(name!='hardware-overrun')
         rows.append(dict(case=name,initialSelectionCycle=start,rx=out))
     return rows
 
@@ -698,6 +700,8 @@ def replay_nested_rx(mod,img,irq,transport):
             result=row['actualRx']
             assert result['udrReads']==96 and result['softwareRingNewBytes']==96
             assert not result['dorEvents'] and not result['firmwareLossFlags']
+            assert result['fifo2Certificate']['sufficient']
+            assert result['fifo2Certificate']['allOfferedIdsRead']
             assert result['nestedRxInvocations']>0
             rows.append(row)
     return rows

@@ -8,6 +8,7 @@ Receiver sampling, oscillator tolerance and exact bus/transfer pipeline
 timing remain explicit premises, not facts inferred from this model.
 """
 from collections import deque
+from uart_fifo2 import certify_fifo2
 
 
 class UsartRx:
@@ -107,4 +108,6 @@ class UsartRx:
             maximumCompletedShiftHoldCycles=self.max_shift_hold,
             maximumFrameCompleteToUdrCycles=max((r['readComplete']-r['complete'] for r in self.reads),default=0),
             peripheralBeforeReadAtEqualCycle=self.peripheral_first,
+            fifo2Certificate=certify_fifo2([],[(r['complete'],r['id']) for r in self.frames],
+                [(r['readComplete'],r['id']) for r in self.reads]),
             byteReads=self.reads,releaseProof=False)

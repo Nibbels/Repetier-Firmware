@@ -92,9 +92,9 @@ check semantic preservation; their observed maxima do not replace the complete
 graph bound.
 
 Local diagnostics used the available NetworkX 3.7. Canonical CI remains pinned
-to NetworkX 3.4.2 and is the authoritative qualification environment. The new
-source revision needs its exact push CI; the preceding successful baseline is
-not a claim that the new workflow has already run.
+to NetworkX 3.4.2 and is the authoritative qualification environment. The maintained revision `ab8eeb9e8eed3b7279deab52a5ff08c0d545579a` now passed
+exact push Canonical #1827, Native/CMake/Pair #263 and Supplemental #783. The
+[continuation record](Task0032-uart-fifo2.md) pins the inspected artifact digests.
 
 ## Required continuation
 
