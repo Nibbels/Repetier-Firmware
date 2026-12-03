@@ -10,7 +10,7 @@ Use small, short-lived `research/zscan-*` branches for one coherent experiment. 
 
 The exact software candidate on `update/zscan` is `bc7f925f306b07f089607f56139d8043d3101ff7`, synchronized with target `f4e2f5566666cbe6bb83874c8d60dc592aaea031`. Canonical [#1830](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726383), Native/CMake/Pair [#266](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726475) and Supplemental [#786](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726390) all passed on tested merge `c6989e52535cd021bd58a8f471a959b9b924f0d9`. Head and tested merge have identical complete file trees. Actual archives, image bytes, source bindings, all four CMake reports and the exact Canonical archive used by Pair were checked. [Complete integration audit](evidence/scan-integration-bc7f925f.json).
 
-At the subsequent live check, `ai-firmware-review` has advanced to `fe7f67404f78cfec890e10c6156ca2c4e0f094cd` (Task0032 joint peripheral, foreground and hardware-chronology work; three commits and 16 non-Repetier paths since f4). The target instructions and current task handover were inspected. That advance has not been imported or qualified with this scan candidate. The archived results above remain bound to the exact f4 combination; the subsequent observations, gap-budget analysis and sampling experiments do not change firmware.
+At the subsequent live check, `ai-firmware-review` has advanced to `932c8e20076d0e23095c01db708e154d7a0383e1` (Task0032 joint-DMS chronology and CI-budget work following the earlier peripheral/foreground evidence). The target instructions and current task handover were inspected. The two commits since fe7 change ten workflow/task/proof paths and no Repetier source. That advance has not been imported or qualified with this scan candidate. The archived results above remain bound to the exact f4 combination; the subsequent observations, gap-budget analysis, sampling and curve-fit experiments do not change firmware.
 
 This completion record follows that tested source on `research/zscan-contact-witness`. It retains documentation, recorded evidence, offline analysis and the later isolated Community comparison and pressure-window harnesses/workflow. No production firmware input changes. `update/zscan` remains at the exact qualified bc7 head; [draft #128](https://github.com/Nibbels/Repetier-Firmware/pull/128) links the immutable addendum. Do not relabel AVR CI as a run on a later research/documentation commit. The separate host experiments have their own exact-source Research #33/#34 runs. Preserve the addendum until incorporated or equivalently retained; there is no second executable firmware candidate.
 
@@ -62,6 +62,14 @@ Completed historical branches are candidates for removal after rechecking exact 
 Separate ownership review (NOT eligible for removal on this scan-only assessment): research/bedmesh-evidence-compare (a018a9f19387ea4c2a04ac67d622dae9b921e1ce), research/bedmesh-linker-handover (d624813217faf1085e98e9f5213ab9aed7954960), research/bedmesh-lto16-candidate (e3b541ce7be896e6ba7ca469c4c8e86e79db94b9), research/operator-output-cleanup (#124). These include linker/print-core or operator changes and evidence; the active production worker must confirm disposition before retirement. Preserve archive/ci-evidence, ai-firmware-review, community_development, RF1000-Dual-DGLASS-Mod.
 
 ## Next work
+
+The owner's [continuous-fit brainstorming](evidence/hinge-fit-owner-handover.md)
+now has a [bounded second-opinion investigation](hinge-fit-research.md).
+Assess a shared plateau/line fit first and an additional baseline slope only
+where it earns its cost. Distinguish a stable common offset, between-scan
+offset changes and spatial shape error. First verify the mathematics and
+the actual existing spatial observation support; N=2 conversions at one Z
+are not two spatial fit points. No production curve-fit path is selected.
 
 The [pressure-window follow-up](pressure-window-research.md) has completed
 N=1/2/3 comparison and actual CI audit. N=2 is the useful small sampling
