@@ -32,6 +32,26 @@ complete fitter or unretired previous probing executor; another noinline-only
 pressure patch cannot credibly close the whole deficit. A broader justified
 resource disposition remains necessary.
 
+## Shared caller bodies and complete cooperative diagnostic
+
+The ordinary/thermal HBS retry homing, baseline and two thermal-clearance
+steps now share their identical bodies with an explicit next phase. ZOS X/Y
+neighborhood selection shares one axis-aware body of the unchanged support
+algorithm. No phase, movement, parameter, limit or acquisition rule is removed.
+Existing HBS/ZOS caller and geometry tests pass on the combined source.
+
+On the same RF2000v2 probe link, neighborhood sharing saves 324 B and HBS
+sharing saves 252 B, for 576 B together. Broad phase outlining was measured
+and rejected: +796 B for all phases, +38 B for temperature checks, and only
+40 B saved for the two tick functions. These are not shipping alternatives.
+
+The complete cooperative source plus selected sharing uses 260220 B raw
+Flash and 6172 B globals in the local RF2000v2 probe. This is a net 388 B
+Flash saving and +44 B globals against e5. Cooperative continuation costs
+188 B Flash and 44 B globals in this comparison. The optimistic remaining
+Flash deficit including both recovery margins is still **6780 B**.
+This retained probe remains oversized and is not a successful firmware build.
+
 ## Selected correction for foreground service
 
 The previous complete fit is one uninterrupted foreground interval. Linked

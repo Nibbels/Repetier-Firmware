@@ -186,10 +186,10 @@ private:
     void initializeGrid();
     void advanceColumn();
     void startColumn();
-    void retryHomeY();
-    void retryHomeZ();
+    void retryHomeY(Phase next);
+    void retryHomeZ(Phase next);
     void retryReturnToPoint();
-    void retryMeasureBaseline();
+    void retryMeasureBaseline(Phase next);
     void armPointRetries();
     void checkProbePressure(Phase next);
     void measureMeshPoint();
@@ -203,15 +203,11 @@ private:
     void prepareMesh();
     void checkFinalPressure();
     void moveToThermalProbe();
-    void liftForThermalProbe();
-    void extendThermalClearance();
+    void liftForThermalProbe(Phase next);
     void heatNozzleForCalibration();
     void waitForCalibrationTemperature();
     void stabilizeCalibrationTemperature();
-    void thermalRetryHomeY();
-    void thermalRetryHomeZ();
     void thermalRetryReturnToPoint();
-    void thermalRetryMeasureBaseline();
     void measureThermalProbe();
     void applyThermalOffset();
     void homeAfterThermalProbe();
@@ -302,10 +298,10 @@ void HeatBedScan::tick() {
     case Phase::InitializeGrid: initializeGrid(); break;
     case Phase::AdvanceColumn: advanceColumn(); break;
     case Phase::StartColumn: startColumn(); break;
-    case Phase::RetryHomeY: retryHomeY(); break;
-    case Phase::RetryHomeZ: retryHomeZ(); break;
+    case Phase::RetryHomeY: retryHomeY(Phase::RetryHomeZ); break;
+    case Phase::RetryHomeZ: retryHomeZ(Phase::RetryReturnToPoint); break;
     case Phase::RetryReturnToPoint: retryReturnToPoint(); break;
-    case Phase::RetryMeasureBaseline: retryMeasureBaseline(); break;
+    case Phase::RetryMeasureBaseline: retryMeasureBaseline(Phase::MeasureMeshPoint); break;
     case Phase::ArmPointRetries: armPointRetries(); break;
     case Phase::CheckPointPressure: checkProbePressure(Phase::MeasureMeshPoint); break;
     case Phase::MeasureMeshPoint: measureMeshPoint(); break;
@@ -317,15 +313,15 @@ void HeatBedScan::tick() {
     case Phase::PrepareMesh: prepareMesh(); break;
     case Phase::CheckFinalPressure: checkFinalPressure(); break;
     case Phase::MoveToThermalProbe: moveToThermalProbe(); break;
-    case Phase::LiftForThermalProbe: liftForThermalProbe(); break;
-    case Phase::ExtendThermalClearance: extendThermalClearance(); break;
+    case Phase::LiftForThermalProbe: liftForThermalProbe(Phase::ExtendThermalClearance); break;
+    case Phase::ExtendThermalClearance: liftForThermalProbe(Phase::HeatNozzleForCalibration); break;
     case Phase::HeatNozzleForCalibration: heatNozzleForCalibration(); break;
     case Phase::WaitForCalibrationTemperature: waitForCalibrationTemperature(); break;
     case Phase::StabilizeCalibrationTemperature: stabilizeCalibrationTemperature(); break;
-    case Phase::ThermalRetryHomeY: thermalRetryHomeY(); break;
-    case Phase::ThermalRetryHomeZ: thermalRetryHomeZ(); break;
+    case Phase::ThermalRetryHomeY: retryHomeY(Phase::ThermalRetryHomeZ); break;
+    case Phase::ThermalRetryHomeZ: retryHomeZ(Phase::ThermalRetryReturnToPoint); break;
     case Phase::ThermalRetryReturnToPoint: thermalRetryReturnToPoint(); break;
-    case Phase::ThermalRetryMeasureBaseline: thermalRetryMeasureBaseline(); break;
+    case Phase::ThermalRetryMeasureBaseline: retryMeasureBaseline(Phase::MeasureThermalProbe); break;
     case Phase::CheckThermalProbePressure: checkProbePressure(Phase::MeasureThermalProbe); break;
     case Phase::MeasureThermalProbe: measureThermalProbe(); break;
     case Phase::ApplyThermalOffset: applyThermalOffset(); break;
@@ -605,7 +601,7 @@ void HeatBedScan::startColumn() {
     phase_ = Phase::HomeAfterMesh;
 }
 
-void HeatBedScan::retryHomeY() {
+__attribute__((noinline, noclone)) void HeatBedScan::retryHomeY(Phase next) {
     if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
         return;
     Printer::homeAxis(false, true, false);                             //Home Y
@@ -613,11 +609,11 @@ void HeatBedScan::retryHomeY() {
         return;
 
     Calibration::scanSession.consumeRetry();
-    phase_ = Phase::RetryHomeZ;
+    phase_ = next;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-void HeatBedScan::retryHomeZ() {
+__attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ(Phase next) {
     // home the z-axis in order to find the starting point again
     Printer::homeAxis(false, false, true);                             // Neben Bett: Home Z
     if (Calibration::scanSession.aborting())
@@ -626,7 +622,7 @@ void HeatBedScan::retryHomeZ() {
         return;
     Calibration::scanProbe.forgetPreviousPoint();
 
-    phase_ = Phase::RetryReturnToPoint;
+    phase_ = next;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
@@ -640,13 +636,13 @@ void HeatBedScan::retryReturnToPoint() {
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-void HeatBedScan::retryMeasureBaseline() {
+__attribute__((noinline, noclone)) void HeatBedScan::retryMeasureBaseline(Phase next) {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
     // The full recovery has already restored clearance and waited 1 s.
     // Use the same fresh, retryable zero as for every other point.
-    checkProbePressure(Phase::MeasureMeshPoint);
+    checkProbePressure(next);
 }
 
 void HeatBedScan::armPointRetries() {
@@ -862,21 +858,14 @@ void HeatBedScan::moveToThermalProbe() {
     phase_ = Phase::LiftForThermalProbe;
 }
 
-void HeatBedScan::liftForThermalProbe() {
+__attribute__((noinline, noclone)) void HeatBedScan::liftForThermalProbe(Phase next) {
     // move the heat bed 5mm down
     if (!Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5)))
         return;
     lastCheckMs_ = HAL::timeInMilliseconds();
-    phase_ = Phase::ExtendThermalClearance;
+    phase_ = next;
 }
 
-void HeatBedScan::extendThermalClearance() {
-    // move the heat bed 5mm down
-    if (!Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5)))
-        return;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-    phase_ = Phase::HeatNozzleForCalibration;
-}
 
 void HeatBedScan::heatNozzleForCalibration() {
     lastCheckMs_ = HAL::timeInMilliseconds();
@@ -928,30 +917,6 @@ void HeatBedScan::stabilizeCalibrationTemperature() {
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-void HeatBedScan::thermalRetryHomeY() {
-    if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
-        return;
-    Printer::homeAxis(false, true, false);                             //Home Y
-    if (Calibration::scanSession.aborting())
-        return;
-
-    Calibration::scanSession.consumeRetry();
-    phase_ = Phase::ThermalRetryHomeZ;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
-
-void HeatBedScan::thermalRetryHomeZ() {
-    // home the z-axis in order to find the starting point again
-    Printer::homeAxis(false, false, true);                             // Neben Bett: Home Z
-    if (Calibration::scanSession.aborting())
-        return;
-    if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
-        return;
-    Calibration::scanProbe.forgetPreviousPoint();
-
-    phase_ = Phase::ThermalRetryReturnToPoint;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
 
 void HeatBedScan::thermalRetryReturnToPoint() {
     if (!Calibration::moveXY(0, heatBedScanCalibrationPointMm, Printer::axisHomingFeedrate(Y_AXIS)))
@@ -963,12 +928,6 @@ void HeatBedScan::thermalRetryReturnToPoint() {
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-void HeatBedScan::thermalRetryMeasureBaseline() {
-    if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
-        return;
-
-    checkProbePressure(Phase::MeasureThermalProbe);
-}
 
 void HeatBedScan::measureThermalProbe() {
     if (Calibration::scanProbe.measurePoint() == ProbeProgress::Done)

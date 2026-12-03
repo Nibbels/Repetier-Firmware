@@ -210,20 +210,22 @@ void ZOffsetScan::loadMesh() {
     phase_ = Phase::PositionProbe;
 }
 
+static __attribute__((noinline, noclone)) ScanPointSpread::Neighborhood scanNeighborhood(uint8_t axis, uint8_t sample, uint8_t requested) {
+    const int16_t minimum = axis == X_AXIS ? RMath::max(1, heatBedScanXStartMm) : RMath::max(1, heatBedScanYStartMm);
+    const int16_t margin = axis == X_AXIS ? RMath::max(1, heatBedScanXEndMm) : RMath::max(1, heatBedScanYEndMm);
+    return ScanPointSpread::nearSupport(sample, requested, BedMesh::maxIndex(axis), minimum,
+        ScanPointSpread::safeUpperMm(Printer::axisLengthMm(axis), margin),
+        [axis](uint8_t i) { return axis == X_AXIS ? BedMesh::entry(i, 0) : BedMesh::entry(0, i); });
+}
+
 void ZOffsetScan::positionProbe() {
     auto& point = settings_.point;
     const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
     // A saved mesh has no real-vs-copied edge provenance bit. The
     // helper excludes both outer headers, even if the current travel
     // length differs from the saved one; respect current HBS margins.
-    const auto x = ScanPointSpread::nearSupport(spread.x, point.x,
-        BedMesh::maxIndex(X_AXIS), RMath::max(1, heatBedScanXStartMm),
-        ScanPointSpread::safeUpperMm(Printer::axisLengthMm(X_AXIS), RMath::max(1, heatBedScanXEndMm)),
-        [](uint8_t i) { return BedMesh::entry(i, 0); });
-    const auto y = ScanPointSpread::nearSupport(spread.y, point.y,
-        BedMesh::maxIndex(Y_AXIS), RMath::max(1, heatBedScanYStartMm),
-        ScanPointSpread::safeUpperMm(Printer::axisLengthMm(Y_AXIS), RMath::max(1, heatBedScanYEndMm)),
-        [](uint8_t i) { return BedMesh::entry(0, i); });
+    const auto x = scanNeighborhood(X_AXIS, spread.x, point.x);
+    const auto y = scanNeighborhood(Y_AXIS, spread.y, point.y);
     if (!x.valid || !y.valid) {
         Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         abort(false);

@@ -262,7 +262,7 @@ def main():
                           "freeSurface is diagnostic only; geometry truth remains the constant surface",
                           "SSE is reported; a low residual is not an accuracy certificate"],
                 "stop_diagnostic": {"recomputed_fit_status": ["Incomplete", "Ready", "Invalid", "Overflow",
-                                                                "NoKink", "Unsupported", "Unstable", "OutOfRange"],
+                                                                "NoKink", "Unsupported", "Unstable", "OutOfRange", "Pending"],
                                     "meaning": "enum ordinals use this manifest's mapping, not a prior run's; read-only fit recomputation at stop, not the recorded production failure cause; cached extrema may belong to a prior successful window"},
                 "parameter_provenance": {"dynamic_source": "tools/scan-dynamic-model.py at f2c70a17 (retired research)",
                                          "hinge_source_commit": "af0e514ab4d508bf8b4132f200ee141f32a54de6",

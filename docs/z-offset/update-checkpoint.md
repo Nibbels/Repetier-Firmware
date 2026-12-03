@@ -1,33 +1,54 @@
-# Z-scan update — current checkpoint (2026-12-03)
+# Z-scan update — current checkpoint (2026-12-04)
 
 ## Authority and current state
 
-The owner now authorizes an actual single beta scan, removal of superseded
-paths, small durable commits and complete software qualification. The scan
-worker owns `research/zscan-contact-witness` and the single integration
-candidate `update/zscan` / [draft #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
-Task0032/0039 remains the sole production writer to `ai-firmware-review`.
-No direct target merge or hardware flashing is performed here.
+The owner authorizes one beta scan, removal of superseded paths, small durable
+commits and complete software qualification. This worker continues
+`research/zscan-contact-witness` and `update/zscan` / [PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
+Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
+The inspected target remains `2b028d46959d7bb91225b1bfb8d568a9c2476af3`.
+No target merge, printer execution or flashing is performed here.
 
-The implementation and current gates are recorded in
-[beta-scan-implementation.md](beta-scan-implementation.md). It selects an
-unloaded drift gate, pressure-owned bounded histories, two fresh post-settle
-decision values, one compression/unloading trace and a continuous
-plateau/line fit after verified clearance. The old fine reapproach/release is
-removed. Scan XY positioning is limited to 40 mm/s and 500 mm/s² per axis.
-The ADS1100 stays at 8 SPS/PGA1.
+The selected scan has one shared point probe for HBS, its thermal correction,
+and ZOS: unloaded drift admission, fresh local zero, one compression/unloading
+trace, a continuous plateau/line fit, and physical clearance before publication.
+The old fine reapproach and seven-point/weighted correction are removed,
+including exclusive helpers and controls. ADS1100 stays at 8 SPS/PGA1;
+scan XY requests remain capped at 40 mm/s and 500 mm/s² per axis.
 
-Implementation is persisted through the pressure, motion, probe/caller,
-retirement, compatibility and capacity commits. The coherent source now uses
-24 curve positions, justified by the retained 21–22-position soft-relaxation
-case. All targeted local safety/mathematical/caller/compatibility gates pass.
-The [46-case dynamic record](beta-dynamic-results.md) keeps successful points
-and refusals visible. It includes a synthetic amplitude-one 100-point control
-matching only the rough quiet range reported by the owner; it is not raw
-printer data. The first full hosted candidate failed its Flash budgets and two test-environment checks; repair is active. See [the retained failure](beta-first-build-failure.md). No Beta firmware build is qualified yet.
+Latest hosted candidate `e5a27ade14a45f4289fc020970804571b5ea122e` fixes the
+C++ access issue and passes the host tests. Canonical #1843 and Native #279
+still fail all four Flash budgets; Supplemental #799 passes. RF2000v2 needs
+at least 7168 B saving including both recovery margins. Earlier 8808 B figures
+belong to the first failed beta, not this source.
 
-The latest synchronized target is `2b028d46959d7bb91225b1bfb8d568a9c2476af3`, carried by merge `7eadf81f`. Its nine additional Task0032 proof/checkpoint files contain no production source change. The earlier target 54202ab9 was preserved by merge a7fa58cc. Intermediate research commits deferred CI;
-candidate 446bfef8 was tested as merge 5c1f57cf. Supplemental 794 passed; Canonical 1838 and Native 274 failed. Exact original failure artifacts are retained at archive 4d62a4fa. The cadence fixture and test-local bytecode issue are fixed in 8723813c; the [resource-sharing repair](beta-resource-sharing.md) is now assembled for the next coherent candidate.
+The exact-source local diagnostic exposed a 2,532,050-cycle / 158.253 ms
+synchronous fit. [Cooperative checkpoint 66cfda51](https://github.com/Nibbels/Repetier-Firmware/commit/66cfda5129dd002c25e84d3708071ba62ce9fd0e)
+replaces it with at most 43 bounded advances through the normal foreground.
+Candidate order, arithmetic and all 376 numerical rows are unchanged. A
+separate Fit phase keeps raw protection and cancellation active. New actual
+caller tests interrupt cancellation, sensor fault, overload and reset after
+several fit yields without publication or another move.
+
+Ordinary/thermal recovery and X/Y neighborhood bodies are now shared. Together
+these save 576 B in the RF2000v2 diagnostic. The complete cooperative source
+uses 260220 B raw Flash and 6172 B globals: net -388 B Flash, +44 B globals
+versus e5. It still needs at least **6780 B** Flash saving to admit both margins.
+This local oversized probe is not a qualified firmware image.
+
+The actual-source HBS 33+11 and ZOS 28+2×100 reuse fixtures, cadence 144 pairs
+and 46 dynamic cases pass. The current dynamic record publishes 696/1436
+points, completes 15/46 selected runs and has no accepted force-free point;
+maximum accepted absolute geometric error remains 1.171875 µm. Changed
+foreground/aperture timing changes noisy sample sequences; the previous 697
+point count remains historical, not relabeled. The quiet-range case completes
+100/100. These selected synthetic cases establish no hardware accuracy or
+population reliability estimate.
+
+Current detailed evidence: [implementation](beta-scan-implementation.md),
+[resource diagnosis](beta-resource-closure.md), [linked fit service](beta-fit-service.md),
+[caller/dynamic comparison](beta-cooperative-callers.md),
+[retirement map](beta-retired-paths.md). Preserve their refusal cases and limits.
 
 ## Qualified predecessor and preserved history
 
@@ -57,19 +78,19 @@ and deleted source blobs. No branch deletion is implied.
 
 ## Remaining completion work
 
-1. Preserve the completed dynamic record and its refusal rates; do not
-   relabel a small fit residual as physical contact or hardware accuracy.
-2. Finish integration compatibility and service/stack review. Keep raw
-   extrema protection independent of averaging/fit, and actual Z independent
-   of the estimated mark.
-3. Repair the actual Flash deficit: RF2000v2 needs at least 8808 B saving in the hole-free probe including both 256 B recovery margins; preserve all safety/acceptance rules. Then guarded fast-forward one coherent candidate to `update/zscan` and repeat the existing canonical, native/CMake/pair and supplemental gates. Inspect exact four-image resources and linked fit timing/stack. Do not relabel host or predecessor results as Beta qualification.
-4. Update this checkpoint and draft #128 with the resulting evidence and
-   remaining physical limits. No global CI optimization is part of this task.
+1. Finish the exact resulting-image cooperative slice/caller/IRQ stack and
+   foreground service qualification. The inspected minimal link is only a
+   diagnostic; do not substitute it for the complete four-image result.
+2. Resolve the measured Flash deficit without changing force/contact criteria,
+   compiler flags or either recovery reserve. Scan-only sharing is already
+   measured; the new pressure analysis contains no second solver or old probe.
+3. Submit the coherent candidate to the existing canonical, native/CMake/pair
+   and supplemental checks; inspect exact resulting source/image identities,
+   resources and failures before marking the beta ready for integration.
+4. Keep PR #128 and this checkpoint authoritative. Integration belongs to the
+   sole Task0032/0039 production worker. No global CI redesign is part of zScan.
 
-The owner's warm load pairs calibrate a pull direction approximately; they
-do not establish upward compression stiffness, nozzle residue behavior,
+The owner's warm load pairs do not calibrate upward stiffness, nozzle residue,
 mechanical bandwidth or thermal geometry. The [first-layer budget](first-layer-accuracy-budget.md)
-remains a design objective. Stable common height bias may be corrected once;
-spatial shape error and scan-to-scan reference movement must remain visible.
-No firmware claim of real-printer micrometer accuracy or universal superiority
-over Community is made without corresponding measurements.
+remains an objective. Preserve spatial shape error and scan-to-scan movement
+as distinct from a stable correctable common offset. Hardware acceptance is open.
