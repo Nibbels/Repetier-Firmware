@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <string>
 using millis_t = uint32_t;
 #include "ScanProbe.h"
 #define PSTR(x) x
@@ -44,6 +45,11 @@ static bool moved = false;
 static int16_t input = 0;
 static uint32_t readyAt = 0;
 static bool checkedReady = false;
+// Optional diagnostic disturbances used only by the fractional-point runner.
+static std::string disturbance;
+static long deepestZ = 0;
+static bool withdrawing = false;
+static uint32_t firstWithdrawAt = 0;
 
 TwiTransfer* TwiTransfer::active_ = nullptr;
 bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t now) {
@@ -57,13 +63,28 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
     if (b[0] == 0x9c) {
         ++conversions;
         readyAt = now + duration;
+        if (disturbance == "jitter") readyAt += conversions % 3 * 12;
+        if (disturbance == "lost" && withdrawing) readyAt += 300;
+        long physicalZ = Printer::zMotion.position;
+        if (disturbance == "backlash" && withdrawing)
+            physicalZ = std::max(deepestZ, physicalZ - 3);
+        if (disturbance == "no-contact") physicalZ = target + 2;
         checkedReady = false;
-        const long load = (std::max(0L, 8 * (long(target) - Printer::zMotion.position) + phase8) * slope + 10239) / 10240;
+        const long load = (std::max(0L, 8 * (long(target) - physicalZ) + phase8) * slope + 10239) / 10240;
         assert(load <= 8000);
         noiseRng = noiseRng * 1664525u + 1013904223u;
-        const int boundedNoise = int((noiseRng >> 16) % unsigned(2 * noiseAmplitude + 1)) - noiseAmplitude;
+        int boundedNoise = int((noiseRng >> 16) % unsigned(2 * noiseAmplitude + 1)) - noiseAmplitude;
+        if (disturbance == "correlated")
+            boundedNoise = (conversions / 4) % 2 ? noiseAmplitude : -noiseAmplitude;
+        int offset = 0;
+        if (withdrawing) {
+            if (disturbance == "jump") offset = 40;
+            if (disturbance == "relax") offset = int(50 * std::exp(-double(uint32_t(now - firstWithdrawAt)) / 500));
+            if (disturbance == "adhesion" && physicalZ >= target + 1 && physicalZ <= target + 3)
+                offset = 60;
+        }
         const int noise = boundedNoise + (noisy && int32_t(noiseUntil - now) > 0 ? (conversions % 2 ? 100 : -100) : 0);
-        input = idle + polarity * load + noise + int32_t(now - driftStartedAt) * driftPerSecond / 1000;
+        input = idle + polarity * load + offset + noise + int32_t(now - driftStartedAt) * driftPerSecond / 1000;
         assert(std::abs(int(input)) < 10000);
     } else {
         assert(b[0] == 0x1c);
@@ -106,6 +127,11 @@ bool moveZ(int32_t n, bool) {
     }
     if (n > 0 && Printer::zMotion.position < target)
         assert(int32_t(acceptedAt - lastMoveAt) > settings.slowStepDelayMs);
+    if (!disturbance.empty() && n > 0 && !withdrawing) {
+        withdrawing = true;
+        deepestZ = Printer::zMotion.position;
+        firstWithdrawAt = HAL::now;
+    }
     Printer::zMotion.position += n;
     lastMoveAt = HAL::now;
     moved = true;
@@ -141,8 +167,8 @@ template<class F> P run(F f, unsigned limit = 60000) {
     return P::Failed;
 }
 int main(int argc, char** argv) {
-    assert(argc == 2 || argc == 7 || argc == 8 || argc == 10);
-    const bool driftExperiment = argc == 7 || argc == 10;
+    assert(argc == 2 || argc == 7 || argc == 8 || argc == 10 || argc == 11);
+    const bool driftExperiment = argc == 7 || argc >= 10;
     const bool profile = argc == 8;
     const int retreatSteps = profile ? std::atoi(argv[2]) : 256;
     const int slope1 = profile ? std::atoi(argv[3]) : 65536;
@@ -183,7 +209,8 @@ int main(int argc, char** argv) {
         idle = 500;
         settings.maxTravelSteps = 1664;
         Printer::zMotion.position = target + std::atoi(argv[6]);
-        if (argc == 10) {
+        if (argc == 11) disturbance = argv[10];
+        if (argc >= 10) {
             phase8 = std::atoi(argv[7]);
             noiseAmplitude = std::atoi(argv[8]);
             noiseRng = std::atoi(argv[9]);
