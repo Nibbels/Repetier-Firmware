@@ -24,8 +24,12 @@ jobs:
         with:
           # PR: GitHub's tested merge. Push: the actual pushed integration commit.
           ref: ${{ github.sha }}
-      - name: Verify exact event checkout
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify exact event checkout and pin reproducible compiler date
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # GCC __DATE__ in M115 must not depend on runner midnight or timezone.
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
       - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
