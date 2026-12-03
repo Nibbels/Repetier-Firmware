@@ -15,6 +15,17 @@ motion queue is still declared initial state. G21 is the existing no-op for
 the only supported unit, millimeters; it records inactivity progress but
 does not admit a new planned move or change a positioning/extrusion mode.
 
+**Qualified S3.126 checkpoint:** exact source
+`54202ab990b8ed54ae1b440774de795df60168f3` passed canonical#1837,
+native/CMake/pair#273 and supplemental#793, all attempt1. The
+[complete retained package](https://github.com/Nibbels/Repetier-Firmware/blob/51b1f6083e3861b4e36f6597b1268b11a3eb5295/task0032/2026-12-03/linked-commands-s3-126/README.md)
+contains954 hashed members,736 exact Git-tree-bound source files and eight
+complete retained-source reproductions. All40 image/recovery references
+were separately read and found byte-identical; every older full Advance board
+object remains unchanged. The independent raw-data audit passes8/8 cases
+and rejects ten deliberate mutations. These finite G21 cases remain separate
+from the later [real G1 planner/refill increment](Task0032-planner-refill.md).
+
 ## Two explicit finite input schedules per board
 
 Every case uses the same three prepared 144-slot dense X/E segments, Advance
@@ -137,7 +148,9 @@ bridge timing or cold-start reachability.
 
 ## Next obligations
 
-Continue actual planner admission/refill and representative host workloads,
+The next [real G1 increment](Task0032-planner-refill.md) adds one actual
+X-only planner publication per case and observes all eight physical steps.
+Continue sustained planner admission/refill and representative host workloads,
 including the supported Binary V2 motion fields. Then close independent
 arrival/service/backlog and no-retirement/ACK deadline arguments, including
 2000-ms policies, saturation, resend/quarantine, malformed input and terminal

@@ -21,7 +21,8 @@ def required_layout(board):
         'TemperatureController':(71,{'sensorType':1,'sensorPin':2,'currentTemperature':5,
             'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
             'tempIState':19,'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
-        'Extruder':(102,{'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
+        'Extruder':(102,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
+            'maxEJerk':21,'advanceL':25,'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
         'UIDisplay':(117 if board=='RF1000' else 121,
                      {'shift':27,'lastSwitch':30,'lastRefresh':34,'normalCharacters_':83})}
 
@@ -106,9 +107,10 @@ class InterruptReady(Exception):
 class Foreground:
     dms = None
     commands = None
+    planner = None
     scope_ms = 120
 
-    def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii'):
+    def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii',planner_initial=None):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
         self.prelude,self.head,self.crt_return=main_entry(c.img)
         self.started=False;self.finished=False;self.t1_due=0;self.may_finish=lambda:False
@@ -126,6 +128,9 @@ class Foreground:
         if commands:
             from command_foreground import CommandForeground
             tokens += CommandForeground.EXTRA_CALLS
+        if planner_initial is not None:
+            from planner_foreground import PlannerForeground
+            tokens += PlannerForeground.EXTRA_CALLS
         for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
                    if addr<0x40000 and c.img.sizes[name] and token in name and '::__c' not in name]
@@ -140,7 +145,9 @@ class Foreground:
         c.watchdog_reset=self.watchdog_reset
         clock.foreground=self
         if dms:self.dms=DmsForeground(self)
-        if commands:self.commands=CommandForeground(self,commands,command_mode)
+        if commands:self.commands=CommandForeground(self,commands,command_mode,
+            planner_initial['motionX'] if planner_initial is not None else None)
+        if planner_initial is not None:self.planner=PlannerForeground(self,planner_initial)
 
     def observe_mask(self,now,enabled):
         if not enabled and self.mask_start is None:self.mask_start=now
@@ -163,6 +170,7 @@ class Foreground:
             row=self.active.pop();row['end']=now
             if self.dms is not None:self.dms.returned(row)
             if self.commands is not None:self.commands.returned(row)
+            if self.planner is not None:self.planner.returned(row)
             self.calls[row.pop('function')]['completed'].append(row)
         if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
             assert c.sp==0x21fc and c.return_stack==[self.crt_return]
@@ -189,6 +197,7 @@ class Foreground:
                                     depth=len(c.return_stack)-1))
             if self.dms is not None:self.dms.enter(self.active[-1])
             if self.commands is not None:self.commands.enter(self.active[-1])
+            if self.planner is not None:self.planner.enter(self.active[-1])
         self.executed+=1
 
     def run_until_interrupt(self,now,t1_due,may_finish):
@@ -269,6 +278,7 @@ class Foreground:
                 rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
                 lossFlags=c.symget('UsbSerial::lossFlags_')),
             temperatureControllers=controllers,coolerPwm=coolers,
-            releaseProof=False,scope=('Actual persistent main with conditional warm state; finite checked G21 parser/ACK/dispatch and comment RX; no boot, planner admission/refill or global response proof'
+            releaseProof=False,scope=('Actual persistent main with conditional warm state; one checked G1 planner append followed by G21/ACK dispatch; no boot, sustained refill or global response proof'
+                if self.planner is not None else 'Actual persistent main with conditional warm state; finite checked G21 parser/ACK/dispatch and comment RX; no boot, planner admission/refill or global response proof'
                 if self.commands is not None else 'Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'
                 if self.clock.tx is not None else 'Actual persistent main with conditional warm state; finite comment RX, no commands/TX, boot or global response proof'))
