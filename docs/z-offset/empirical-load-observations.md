@@ -57,6 +57,31 @@ distinguish maintaining arm position from opening a new axial filament load
 path. This document records the suggestion, not an instruction or performed
 experiment.
 
+## Readout source comparison
+
+A read-only comparison pins the current community branch to
+`49a60a97eefb5dbd5b5eeea4344f090979c2d070` and the scan candidate to
+`ecfe8b340270037de1436e60378869a835fb8dc2`. This identifies the inspected source,
+not the owner's installed binary. The standard LCD DMS field and first host
+`F:` value in both sources are signed ADC counts after an optional additive
+zero offset, with no global scale factor or sign inversion. A constant offset
+cancels in a load-pair difference. No homing alone does not establish zero
+offset: the community has other zeroing paths, including its legacy filament
+macros. The separate digit-compensation filter is not this standard display
+value. The exact field used by the owner remains unreported.
+
+Both configure DR=11/PGA=00: 16-bit, nominal 8 samples/s, gain 1. The community's
+`0x8C` is continuous conversion despite its old comment describing single mode;
+the candidate uses `0x1C` and triggers with `0x9C`, true single conversions.
+The [ADS1100 configuration register](https://www.ti.com/lit/ds/symlink/ads1100.pdf)
+defines these bits. Matching digit scale does not establish matching sample
+timing or independent new conversions on repeated display reads.
+
+Sources: [community acquisition and correction](https://github.com/Nibbels/Repetier-Firmware/blob/49a60a97eefb5dbd5b5eeea4344f090979c2d070/Repetier/RF.cpp),
+[community display](https://github.com/Nibbels/Repetier-Firmware/blob/49a60a97eefb5dbd5b5eeea4344f090979c2d070/Repetier/ui.cpp),
+[candidate acquisition/correction](https://github.com/Nibbels/Repetier-Firmware/blob/ecfe8b340270037de1436e60378869a835fb8dc2/Repetier/StrainGauge.cpp)
+and [candidate display](https://github.com/Nibbels/Repetier-Firmware/blob/ecfe8b340270037de1436e60378869a835fb8dc2/Repetier/UiFormatting.cpp).
+
 ## Conditional force scale
 
 Use the conventional standard gravity 9.80665 m/s^2 for arithmetic, not an
@@ -95,6 +120,16 @@ The synthetic plant's force remains in digit equivalents. A conditional Newton
 annotation does not make its stiffness, actual peak force, load path or timing
 empirically qualified, and is not a new permitted-force limit.
 
+For the purely elastic 65.536-digits/um example, conditionally applying B's
+force scale gives 0.378720456 N/um, or 378.720456 N/mm. Its predicted effective
+penetration at 9.80665 N is 25.894165 um. This is a prediction of the complete
+assumed probe/contact compliance, not a measured hotend displacement. A hanging
+hotend alone does not load the bed/support contribution to nozzle-against-bed
+compliance. In the general SLS model, total overlap also contains the internal
+state: `c = F/K + alpha*q` in contact; division by instantaneous K gives the
+elastic contribution relative to the instantaneous zero-force surface. No
+static load point identifies either total compliance or the SLS state.
+
 ## What this adds to the model
 
 A useful separation is the electronic/readout offset, the transmitted mechanical
@@ -116,6 +151,14 @@ used in the synthetic witness envelope. This does **not** validate that envelope
 there are no timed samples or established extrema, and mechanical changes can
 produce additional steps or load-dependent effects. Do not fit the assumed
 noise/drift bound to these approximate descriptions.
+
+The already retained constant +4/-4-digits/s full-caller cases are useful fixed
+software challenges: all twelve stiffness/policy combinations store no cells
+and end with `StepDeltaOutOfRange` after five retry homes. They have already
+passed initial idle; these are not examples of an initial-idle rejection. This
+preserves an observed model limitation at rates near the owner's description,
+without asserting that constant drift reproduces the actual heating process
+or that model elapsed time predicts hardware time.
 
 A force/readout pair supplies no displacement. It cannot determine digits/um,
 N/um, backlash, relaxation time, temperature-dependent geometry, or the height

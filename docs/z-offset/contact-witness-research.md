@@ -109,8 +109,10 @@ These names intentionally differ from the earlier complete interval estimators.
 Under `q = baseline - averaged_contact_load + nuisance`, a difference larger
 than the nuisance envelope implies positive averaged contact load at the lower
 sample. No stiffness or common-root estimate is needed. It still proves neither
-the final zero-force height nor the physical peak load. An offset change,
-inconsistent sample metadata or an invalid time epoch cannot supply a witness.
+the final zero-force height nor the physical peak load. A change of the software
+correction/zero offset, inconsistent sample metadata or an invalid time epoch
+invalidates the witness epoch. Analog offset variation within the declared
+nuisance envelope remains allowed.
 
 ### Why the new wave is covered without changing the envelope
 
@@ -178,16 +180,19 @@ retreat-before-publication and finite-retry invariants remain independently acti
 
 **Passive and active 63-case implementations qualified in focused research CI.** The
 [`scan-contact-witness.py`](../../tools/scan-contact-witness.py) imports the existing
-dynamic caller unchanged and instruments only its extracted host source.
+dynamic caller with unchanged default behavior and instruments its extracted
+host source.
 Local diagnostics reproduce all 63 raw results byte for byte, including 46
 saved and 17 aborted outcomes. Separate observations contain 110907 accepted
 samples, 93757 phase uses and 4628 successful measurement/retreat/publication
 boundaries. No veto is active in the qualified 8c26 checkpoint.
 
 The active source checkpoint adds the two isolated host veto modes, C++ boundary
-checks under UBSan and an independent Python all-pairs oracle. The only change
-to the existing dynamic caller extracts its unchanged per-result validation
-into `validate_result`; its default behavior and golden output remain unchanged.
+checks under UBSan and an independent Python all-pairs oracle. The existing
+dynamic caller extracts its unchanged per-result validation into `validate_result`.
+The later single-case challenge adds an optional host `policy_ids` argument
+with the original three policies as its default. Default behavior and golden
+output remain unchanged.
 The active experiment retains candidate rejections rather than aborting the
 entire result collection at a failed positive case.
 

@@ -45,13 +45,19 @@
     "initial_readout_digits": -130,
     "approximate_hotend_temperature_start_c": 20,
     "approximate_hotend_temperature_reached_c": 180,
-    "reported_rising_rate_digits_per_s": [3, 5],
+    "reported_rising_rate_digits_per_s": [
+      3,
+      5
+    ],
     "rise_continued_after_reaching_temperature": true,
     "filament_during_heating": "inserted",
     "reported_filament_emerged_from_nozzle_approx_cm": 5,
     "extrusion_cause_identified": false,
     "later_plateau_readout_digits_approx": 490,
-    "later_plateau_fluctuation_digits_approx": [-1, 1],
+    "later_plateau_fluctuation_digits_approx": [
+      -1,
+      1
+    ],
     "fluctuation_timescale": "seconds_approximately",
     "rare_additional_drift": "approximately_one_digit",
     "owner_reported_filament_relaxation_before_removal": true,
@@ -94,5 +100,21 @@
   ],
   "research_parameter_changes": [],
   "firmware_parameter_changes": [],
-  "hardware_actions_performed_by_assistant": []
+  "hardware_actions_performed_by_assistant": [],
+  "source_comparison": {
+    "community_commit": "49a60a97eefb5dbd5b5eeea4344f090979c2d070",
+    "candidate_commit": "ecfe8b340270037de1436e60378869a835fb8dc2",
+    "identifies_installed_binary": false,
+    "conditional_standard_display_digit_scale_equal": true,
+    "pga_gain": 1,
+    "resolution_bits": 16,
+    "nominal_samples_per_second": 8,
+    "community_conversion_mode": "continuous_0x8c",
+    "candidate_conversion_mode": "single_0x1c_trigger_0x9c",
+    "standard_display": "latest_signed_ADC_count_after_optional_additive_zero_offset",
+    "compensation_filter_is_separate": true,
+    "constant_offset_cancels_within_load_pair": true,
+    "no_homing_does_not_exclude_other_software_zero_paths": true,
+    "owner_actual_readout_field_confirmed": false
+  }
 }
