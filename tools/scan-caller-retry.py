@@ -83,7 +83,7 @@ int16_t probeDigits() {
     }""")
         s = replace(s, "    assert(!timed || mode == HeatBedScanMode::Standard);",
                     "    assert(!timed || mode == HeatBedScanMode::Standard || researchMode);")
-        s = replace(s, "        heatBedScan.tick();",
+        s = replace(s, "        heatBedScan.tick();\n        if (finalNoise && meshPrepared",
             """        heatBedScan.tick();
         if (researchVetoes != researchChecked) {
             assert(researchVetoes == researchChecked + 1);
@@ -97,7 +97,8 @@ int16_t probeDigits() {
                 assert(!thermalOffsets);
             }
             assert(!meshSaved);
-        }""")
+        }
+        if (finalNoise && meshPrepared""")
         s = replace(s, "    if (traverse.failedLift) {",
             """    if (researchMode && !std::strcmp(researchMode,"persistent") && researchCap) {
         assert(researchPulses == Calibration::heatBedScanRetries + 1);
