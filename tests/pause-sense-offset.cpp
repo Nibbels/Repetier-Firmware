@@ -2370,6 +2370,62 @@ void queuedTransaction() {
     uint8_t tail=q.writeIndex();MoveQueue::previousIndex(tail);
     assert(q.slot(tail).isStepProfileReady() && !q.slot(tail).isBlocked() && q.slot(tail).isXMove());
     assert(interruptsEnabled);
+
+    // The real queue entry must forward the optional cap into the real shared
+    // planner projection. Unequal calibration makes X the constraining
+    // secondary axis: floor((500*80 - 1) * 960 / 800) == 47998.
+    q.clear();
+    const float savedXScale=Printer::stepsPerMm(X_AXIS), savedYScale=Printer::stepsPerMm(Y_AXIS);
+    const uint32_t savedXAccel=Printer::maxTravelAccelerationStepsPerSquareSecond[X_AXIS];
+    const uint32_t savedYAccel=Printer::maxTravelAccelerationStepsPerSquareSecond[Y_AXIS];
+    Printer::setStepsPerMm(X_AXIS,80);
+    Printer::setStepsPerMm(Y_AXIS,320);
+    Printer::maxTravelAccelerationStepsPerSquareSecond[X_AXIS]=240000;
+    Printer::maxTravelAccelerationStepsPerSquareSecond[Y_AXIS]=640000;
+    for(uint8_t axis=0;axis<4;++axis) {
+        target.setMachineMM(axis,0);
+        if(axis<3) Printer::cartesianPlanner.setAxisSteps(axis,0);
+    }
+    Printer::extrusionPlanner.setLogicalPosition({0,0});
+    Printer::extrusionPlanner.restoreStepRemainder(0);
+    draft=target;
+    draft.setMachineMM(X_AXIS,10);
+    draft.setMachineMM(Y_AXIS,3);
+    assert(PrintLine::prepareQueueMoveActual(draft,true,false,40,false,0,false,500)==QueueMoveResult::Published);
+    assert(q.count()==1);
+    tail=q.writeIndex();MoveQueue::previousIndex(tail);
+    const auto& capped=q.slot(tail);
+    assert(capped.primaryAxis==Y_AXIS && capped.delta[X_AXIS]==800 && capped.delta[Y_AXIS]==960);
+    assert(capped.lookahead.accelerationPrim==47998);
+    uint32_t scaledCap;
+    assert(MotionNumericDomain::scaledAcceleration(47998,scaledCap));
+    assert(capped.stepProfile.fAcceleration==scaledCap && capped.isStepProfileReady());
+
+    const auto capWrite=q.writeIndex();
+    for(uint8_t misuse=0;misuse<3;++misuse) {
+        draft=target;
+        draft.addMM(misuse==0?Z_AXIS:misuse==1?E_AXIS:X_AXIS,1);
+        assert(PrintLine::prepareQueueMoveActual(draft,true,false,40,false,0,misuse==2,500)==QueueMoveResult::Rejected);
+        assert(q.count()==1 && q.writeIndex()==capWrite);
+        assert(target.machineMM(X_AXIS)==10 && target.machineMM(Y_AXIS)==3 &&
+               target.machineMM(Z_AXIS)==0 && target.machineMM(E_AXIS)==0);
+        assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==800 &&
+               Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)==960);
+    }
+    draft=target;
+    draft.addMM(X_AXIS,10);
+    draft.addMM(Y_AXIS,3);
+    assert(PrintLine::prepareQueueMoveActual(draft,false,false,40)==QueueMoveResult::Published);
+    assert(q.count()==2);
+    tail=q.writeIndex();MoveQueue::previousIndex(tail);
+    assert(q.slot(tail).lookahead.accelerationPrim==288000);
+    assert(Printer::maxTravelAccelerationStepsPerSquareSecond[X_AXIS]==240000 &&
+           Printer::maxTravelAccelerationStepsPerSquareSecond[Y_AXIS]==640000);
+    Printer::setStepsPerMm(X_AXIS,savedXScale);
+    Printer::setStepsPerMm(Y_AXIS,savedYScale);
+    Printer::maxTravelAccelerationStepsPerSquareSecond[X_AXIS]=savedXAccel;
+    Printer::maxTravelAccelerationStepsPerSquareSecond[Y_AXIS]=savedYAccel;
+    std::puts("Actual queue cap: unequal XY calibration, three unpublished refusals and following default-zero move passed");
 }
 
 void wobbleTarget() {

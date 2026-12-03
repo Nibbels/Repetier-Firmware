@@ -27,10 +27,10 @@ class MotionPlanner {
 public:
     static bool prepareMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, const MoveQueue& queue);
     // Checked preparation is for unpublished slots only.
-    static bool prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost = false);
-    // Optional cap on each moving XY axis, applied only to an unpublished,
-    // already checked internal queued move. Zero leaves every field intact.
-    static bool limitXYAcceleration(PrintLine& move, uint16_t unitsPerSecond2);
+    // The optional per-axis XY cap is combined with calibrated limits before
+    // the single primary-step projection. Zero retains ordinary preparation.
+    static bool prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries,
+                                   bool ordinaryHost = false, uint16_t xyAccelerationLimit = 0);
     static void prepareStepProfile(PrintLine& move);
     static void updateLookahead(MoveQueue& queue);
 

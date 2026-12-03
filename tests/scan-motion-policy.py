@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Exercise the actual optional XY cap against exact rational physical bounds.
+"""Exercise shared acceleration preparation against exact rational bounds.
 
-No motion/ISR emulation: this verifies unpublished preparation and rejection.
-Default-zero and failed cap requests preserve both acceleration fields.
+Compare the combined projection with the former two-stage rule, including
+unequal persisted axis limits and calibration. This is not ISR emulation.
+Default-zero matches uncapped preparation; rejected inputs change no fields.
 """
 from fractions import Fraction
 import json
@@ -43,14 +44,23 @@ def scaled(value):
 
 
 def reference(case):
-    dx, dy, sx, sy, original, limit, flags, direct, primary_axis, primary = case
-    if limit == 0:
-        return original
-    if limit < 100 or direct or not flags & 3 or flags & 12:
+    dx, dy, sx, sy, original, limit, flags, direct, primary_axis, primary, ax, ay = case
+    if limit and (limit < 100 or direct or not flags & 3 or flags & 12):
         return None
-    if min(dx, dy) < 0 or primary <= 0 or primary_axis > 1 or (dx, dy)[primary_axis] != primary:
+    if limit and (min(dx, dy) < 0 or primary <= 0 or primary_axis > 1 or (dx, dy)[primary_axis] != primary):
         return None
-    result = original
+    # Independent old preparation first, then its former separate scan cap.
+    # All admitted calibration limits stay within the pre-existing domain.
+    result = (ax, ay)[primary_axis]
+    for steps, acceleration in ((dx, ax), (dy, ay)):
+        if steps:
+            if not acceleration:
+                return None
+            result = min(result, acceleration * primary // steps)
+    if scaled(result) is None:
+        return None
+    if not limit:
+        return result
     for steps, raw in ((dx, sx), (dy, sy)):
         if not steps:
             continue
@@ -78,7 +88,13 @@ def reference(case):
 
 def main():
     source = (ROOT/'Repetier/MotionPlanner.cpp').read_text()
-    helper = extract(source, 'bool MotionPlanner::limitXYAcceleration(')
+    helper = extract(source, 'static bool prepareAcceleration(')
+    prepare = extract(source, 'bool MotionPlanner::prepareCheckedMove(')
+    queue = (ROOT/'Repetier/Motion.cpp').read_text()
+    assert 'xyAccelerationLimit && ordinaryHost' in prepare
+    assert prepare.count('prepareAcceleration(move, xyAccelerationLimit)') == 1
+    assert 'prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit)' in queue
+    assert 'limitXYAcceleration' not in source + queue
     fixture = r'''
 #include <cstdint>
 #include <iostream>
@@ -95,18 +111,21 @@ struct PrintLine {
     bool isXOrYMove()const{return flags&3;}
     bool isZMove()const{return flags&4;}
     bool isEMove()const{return flags&8;}
+    bool isEPositiveMove()const{return false;}
 };
 PrintLine PrintLine::direct;
 struct Printer {
     static float scales[2];
+    static uint32_t acceleration[4];
     static float stepsPerMm(uint8_t axis){return scales[axis];}
+    static const uint32_t* accelerationSteps(bool){return acceleration;}
 };
 float Printer::scales[2];
-struct MotionPlanner {static bool limitXYAcceleration(PrintLine&,uint16_t);};
+uint32_t Printer::acceleration[4];
 ''' + helper + r'''
 int main(){
-    int32_t dx,dy,remaining; uint32_t sx,sy,old; unsigned limit,flags,direct,axis;
-    while(std::cin>>dx>>dy>>sx>>sy>>old>>limit>>flags>>direct>>axis>>remaining){
+    int32_t dx,dy,remaining; uint32_t sx,sy,old,ax,ay; unsigned limit,flags,direct,axis;
+    while(std::cin>>dx>>dy>>sx>>sy>>old>>limit>>flags>>direct>>axis>>remaining>>ax>>ay){
         PrintLine local;
         PrintLine& move=direct?PrintLine::direct:local;
         move=PrintLine{};
@@ -115,7 +134,9 @@ int main(){
         move.lookahead.accelerationPrim=old;move.stepProfile.fAcceleration=739;
         Printer::scales[0]=MotionNumericDomain::floatFromBits(sx);
         Printer::scales[1]=MotionNumericDomain::floatFromBits(sy);
-        bool ok=MotionPlanner::limitXYAcceleration(move,limit);
+        Printer::acceleration[0]=ax;Printer::acceleration[1]=ay;
+        Printer::acceleration[2]=Printer::acceleration[3]=old;
+        bool ok=prepareAcceleration(move,limit);
         std::cout<<ok<<' '<<move.lookahead.accelerationPrim<<' '<<move.stepProfile.fAcceleration<<'\n';
     }
 }
@@ -154,6 +175,19 @@ int main(){
         cases.append((10, 0, bits(160), bits(160), 64000, 500, 1, 0, 0, remaining))
     cases.extend([(10, 11, bits(160), bits(160), 64000, 500, 3, 0, 0, 10),
                   (11, 10, bits(160), bits(160), 64000, 500, 3, 0, 1, 10)])
+    cases = [(*case, case[4], case[4]) for case in cases]
+    # Combine differing persisted limits with the optional cap. The exact
+    # reference still performs the old two projections separately, so these
+    # catch an incorrect primary-axis-only cap or lost secondary constraint.
+    for dx, dy in ((1, 1), (2000, 111), (111, 2000), (2147483647, 1), (1, 2147483647)):
+        for ax, ay in ((80000, 40000), (1000, 600000), (600000, 1000), (62, 1023999936)):
+            for sx, sy in ((80, 320), (320, 80), (152.38, 152.38)):
+                for limit in (0, 500):
+                    cases.append((dx, dy, bits(sx), bits(sy), 739, limit, 3, 0,
+                                  int(dy > dx), max(dx, dy), ax, ay))
+    for ax, ay in ((0, 64000), (64000, 0), (0, 0)):
+        for limit in (0, 500):
+            cases.append((10, 10, bits(160), bits(160), 739, limit, 3, 0, 0, 10, ax, ay))
     with tempfile.TemporaryDirectory(prefix='scan-motion-policy-') as td:
         cpp, exe = Path(td)/'test.cpp', Path(td)/'test'
         cpp.write_text(fixture)
@@ -173,21 +207,20 @@ int main(){
             assert actual == case[4] and actual_scaled == 739
             continue
         accepted += 1
-        assert actual == expected and 62 <= actual <= case[4]
+        assert actual == expected and actual >= 62
+        assert actual_scaled == scaled(actual)
         if not case[5]:
             defaults += 1
-            assert actual_scaled == 739
             continue
-        assert actual_scaled == scaled(actual)
         primary = case[9]
         for steps, raw in ((case[0], case[2]), (case[1], case[3])):
             if steps:
                 # This is the independent physical inequality, with exact
                 # binary32 calibration interpreted as a rational number.
                 assert Fraction(actual * steps, primary) <= case[5] * Fraction(unbits(raw))
-    print(json.dumps({'cases': len(cases), 'accepted': accepted, 'zero_default_unchanged': defaults,
+    print(json.dumps({'cases': len(cases), 'accepted': accepted, 'zero_default_matches_uncapped': defaults,
                       'rejected_without_mutation': rejected,
-                      'assertions': 'exact rational per-axis acceleration bounds; geometry and calibrated scaling'}, indent=2))
+                      'assertions': 'exact old two-stage result and rational per-axis bounds; unequal calibration and persisted limits; one shared projection'}, indent=2))
 
 
 if __name__ == '__main__':

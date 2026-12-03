@@ -60,9 +60,70 @@ bool MotionPlanner::prepareMove(PrintLine& move, const float axisDistanceMM[4], 
     return prepareCheckedMove(move,axisDistanceMM,feedrate,queue.count());
 }
 
-__attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost) {
+// Select all axis limits before their shared primary-step projection. A scan
+// cap changes only unpublished preparation, never persistent calibration.
+static bool prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit) {
+    using namespace MotionNumericDomain;
+    if (xyAccelerationLimit &&
+        (xyAccelerationLimit < ACCELERATION_MIN_XY || &move == &PrintLine::direct ||
+         !move.isXOrYMove() || move.isZMove() || move.isEMove() ||
+         move.stepsRemaining <= 0 || move.primaryAxis > Y_AXIS ||
+         move.delta[move.primaryAxis] != move.stepsRemaining))
+        return false;
+
+    const uint32_t primarySteps = move.stepsRemaining;
+    const uint32_t* axisAcceleration = Printer::accelerationSteps(move.isEPositiveMove());
+    uint32_t primaryAcceleration = axisAcceleration[move.primaryAxis];
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        const uint32_t axisSteps = move.delta[axis];
+        if (!axisSteps)
+            continue;
+        uint32_t axisLimit = axisAcceleration[axis];
+        if (xyAccelerationLimit && axis <= Y_AXIS) {
+            if (move.delta[axis] < 0 || axisSteps > primarySteps)
+                return false;
+            if (!normalPositive(Printer::stepsPerMm(axis)))
+                return false;
+            const float product = float(xyAccelerationLimit) * Printer::stepsPerMm(axis);
+            if (!positive(product))
+                return false;
+            // Prepared axis limits are below 1024000000. A larger cap
+            // cannot constrain them, and must not reach an invalid cast.
+            if (product < 2147483648.0f) {
+                // Its predecessor is below the exact positive product,
+                // even when binary32 multiplication rounded upward.
+                const uint32_t cap = uint32_t(floatFromBits(bits(product) - 1));
+                if (!cap)
+                    return false;
+                if (cap < axisLimit)
+                    axisLimit = cap;
+            }
+        }
+        if (!axisLimit)
+            return false;
+        if (axisLimit >= primaryAcceleration)
+            continue;
+        // A secondary axis takes axisSteps / primarySteps of the primary
+        // acceleration. Project the combined limit once, rounding downward.
+        const uint64_t allowance = uint64_t(axisLimit) * primarySteps;
+        if (uint64_t(primaryAcceleration) * axisSteps > allowance)
+            primaryAcceleration = allowance <= UINT32_MAX
+                ? uint32_t(allowance) / axisSteps : allowance / axisSteps;
+    }
+    uint32_t scaled;
+    if (!scaledAcceleration(primaryAcceleration, scaled))
+        return false;
+    move.lookahead.accelerationPrim = primaryAcceleration;
+    move.stepProfile.fAcceleration = scaled;
+    return true;
+}
+
+__attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost,
+                                                               uint16_t xyAccelerationLimit) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
+    if (xyAccelerationLimit && ordinaryHost)
+        return false;
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))
         return false;
     for (uint8_t axis=0; axis<4; ++axis) {
@@ -159,29 +220,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         !finite(lookahead.speedZ) || !finite(lookahead.speedE) ||
         (move.isZMove() && !lookahead.speedZ) || (move.isEMove() && !lookahead.speedE))
         return false;
-    // A secondary axis takes axisSteps / primarySteps of the primary
-    // acceleration. Compare exact products and round the allowance down.
-    const uint32_t* axisAcceleration = Printer::accelerationSteps(move.isEPositiveMove());
-    uint32_t primaryAcceleration = axisAcceleration[drivingAxis];
-    for (uint8_t axis = 0; axis < 4; ++axis) {
-        const uint32_t axisSteps = move.delta[axis];
-        if (axisSteps && !axisAcceleration[axis]) return false;
-        if (!axisSteps || axisAcceleration[axis] >= primaryAcceleration)
-            continue;
-
-        const uint64_t allowance = uint64_t(axisAcceleration[axis]) * primarySteps;
-        if (uint64_t(primaryAcceleration) * axisSteps > allowance) {
-            primaryAcceleration = allowance <= UINT32_MAX
-                ? uint32_t(allowance) / axisSteps : allowance / axisSteps;
-        }
-    }
-
-    // Bresenham phase is now initialized by the executor when the move starts.
-
-    lookahead.accelerationPrim = primaryAcceleration;
-
-    // Scale the acceleration for the timer's fixed-point speed calculation.
-    if (!scaledAcceleration(lookahead.accelerationPrim, stepProfile.fAcceleration)) return false;
+    // Both calibrated and optional scan limits use this one checked projection
+    // and fixed-point scaling. Bresenham phase belongs to the executor.
+    if (!prepareAcceleration(move, xyAccelerationLimit)) return false;
     // Cache the exact binary32 reciprocal shared by both lookahead passes
     // and profile publication, in the former continuous-energy field.
     lookahead.invFullSpeed = 1.0f / move.fullSpeed;
@@ -210,54 +251,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     return true;
 }
 
-
-bool MotionPlanner::limitXYAcceleration(PrintLine& move, uint16_t unitsPerSecond2) {
-    using namespace MotionNumericDomain;
-    if (!unitsPerSecond2)
-        return true;
-    if (unitsPerSecond2 < ACCELERATION_MIN_XY || &move == &PrintLine::direct ||
-        !move.isXOrYMove() || move.isZMove() || move.isEMove() ||
-        move.stepsRemaining <= 0 || move.primaryAxis > Y_AXIS)
-        return false;
-
-    const uint32_t primarySteps = move.stepsRemaining;
-    if (move.delta[move.primaryAxis] != move.stepsRemaining)
-        return false;
-    uint32_t acceleration = move.lookahead.accelerationPrim;
-    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
-        if (move.delta[axis] < 0)
-            return false;
-        const uint32_t axisSteps = move.delta[axis];
-        if (!axisSteps)
-            continue;
-        if (axisSteps > primarySteps || !normalPositive(Printer::stepsPerMm(axis)))
-            return false;
-        const float product = float(unitsPerSecond2) * Printer::stepsPerMm(axis);
-        if (!positive(product))
-            return false;
-        // Checked primary acceleration is below 1024000000. A cap this
-        // large cannot constrain it; avoid an out-of-range integer cast.
-        if (product >= 2147483648.0f)
-            continue;
-        // Positive binary32 multiplication can round upward. Its immediate
-        // predecessor is below the exact product, including exact-integer
-        // cases; truncation therefore cannot exceed the requested axis cap.
-        const uint32_t axisCap = uint32_t(floatFromBits(bits(product) - 1));
-        if (!axisCap)
-            return false;
-        if (axisCap >= acceleration)
-            continue;
-        const uint64_t allowance = uint64_t(axisCap) * primarySteps;
-        if (uint64_t(acceleration) * axisSteps > allowance)
-            acceleration = allowance <= UINT32_MAX ? uint32_t(allowance) / axisSteps : allowance / axisSteps;
-    }
-    uint32_t scaled;
-    if (!scaledAcceleration(acceleration, scaled))
-        return false; // Never raise an unrepresentably small cap.
-    move.lookahead.accelerationPrim = acceleration;
-    move.stepProfile.fAcceleration = scaled;
-    return true;
-}
 
 // Convert planned entry and exit speeds to a step profile.
 void MotionPlanner::prepareStepProfile(PrintLine& move) {
