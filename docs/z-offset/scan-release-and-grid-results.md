@@ -111,6 +111,41 @@ lift produced no subsequent queued XY segment or save. Fault handling still
 uses its own retreat and homing rules. The original HBS host suite also
 passed with the opt-in geometry disabled.
 
+## What the approach already tells us without another move or ADC conversion
+
+[Approach observation replay](../../tools/scan-approach-witness.py) records
+the reading at the preceding coarse position, the contact-stop reading and
+the mandatory fresh slow-settled reading at the unchanged stop position.
+With compression-negative digits, require the decrease from the preceding
+position to **each** stop reading to exceed 22 + 0.005 × elapsed_ms.
+Each elapsed interval runs from the preceding sample start to the
+corresponding decision time. Under the assumed noise/drift bounds an
+entirely free signal cannot pass. This uses a common prior reading and
+does not treat the two comparisons as independent votes. The rule only
+supports that compressive force changed during approach. It supplies
+neither the precise bed height nor permission for more descent.
+
+On the matched ±10 matrix, requiring both stop readings to be more than
+10 digits below the frozen idle still supported 192 of 1,068 free stops.
+The displacement comparison supported **0/1,068 free and 852/852 loaded**
+stops. Crucially, none of those 852 loaded stops was within one step of
+first touch. We therefore varied initial gap across 290, 291, 292, 293
+steps to straddle four approximately 73-step coarse increments. With this
+independent geometry (125 ms conversion, same stiffnesses, four phases and
+seeds, drift −5/0/+5), the distinction is much less complete:
+
+| Noise | Loaded supported / loaded | Free supported / free | Supported among contacts ≤1 step deep |
+| --- | ---: | ---: | ---: |
+| 0 | 532/576 | 0/0 | 64/108 |
+| ±5 | 521/576 | 0/0 | 69/122 |
+| ±10 | 388/432 | 0/144 | 42/81 |
+
+Across both matrices this comparison had no supported free stop in its
+assumed model. Weakly loaded and entirely free remain indistinguishable
+in some observations. A failed comparison must preserve the touch stop.
+The result supports reusing already available readings before paying for
+additional samples. It does not fix a wide unloading height interval.
+
 ## Decision and restart point
 
 Keep the existing HBS sequence and clearance. The replay provides no
@@ -120,10 +155,10 @@ route including XY uncertainty, other fitted nozzle tips, thermal and Z
 tracking error. Revisit diagonals need their own route bound.
 
 For the next point experiment, retain every existing contact stop and force
-limit. Log signed approach evidence before the first stop and correlate it
-with the first withdrawal observations. Compare a stationary confirmation
-at that same Z and a bounded retry from established clearance on identical
-early triggers. Do not silently resume compression when confirmation fails.
+limit. Use the measured displacement witness above as the first classification.
+On ambiguous cases compare one additional stationary observation and a
+bounded retry from established clearance, including the shallow-contact
+matrix. Do not silently resume compression when confirmation fails.
 Score full retry cost, false contacts and position relative to the original
 approach datum. Before committing to AVR, challenge any successful design
 against relaxation and reversal play; a mechanically justified play bound
