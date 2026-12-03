@@ -1,0 +1,20 @@
+{
+  "archiveCommit": "1198ec953adf6b727069a74c35d11fe4f2767e85",
+  "memberSha256": {
+    "rx-timing-sensitivity-1817-1821.py": "06d15e73dd53fb0a57a9e9729956ca737910cd98abeb404008f85b80547a3b7b",
+    "rx-timing-sensitivity-1817-1821.md": "b56fc6547cd8c1b9c7ff7ea2ea4cfd5b14eb71e55a356ad4b56de8a1e0a912fe",
+    "rx-timing-sensitivity-1817-1821-summary.json": "f5fe1ec2275a40845374173714cb31fe1766b811f928bb892e14f0aea1a7f49e",
+    "rx-timing-sensitivity-1817-detector0.json": "57c57ee0a50489f0e2c34a85d623734d6e2606fed20644b1aec102470c5094da",
+    "rx-timing-sensitivity-1817-detector32.json": "95c4edbabe5529bcacd4fed9db228251067996dc169ae7254b928f3d010b5fdd",
+    "rx-timing-sensitivity-1817-detector36.json": "3934542c91fa8ebd03745aa75381898931d44ca1f628cd988d2e0fbfb7228656",
+    "rx-timing-sensitivity-1821-detector0.json": "885fa8a94669f1996edf2e5936e13c616d51d008bc24ced179ecadb6f18e4efb",
+    "rx-timing-sensitivity-1821-detector32.json": "9d9f617439a983190ee7053c17d899cee18fca7567826e27edfc6abc20d1d0fe",
+    "rx-timing-sensitivity-1821-detector36.json": "ee10c04d44578aa650713548399cf5e8affcf143f2b2a77da1bd54df9a3a0dec",
+    "rx-timing-sensitivity-1817-1821-manifest.json": "4bee2f0113a08b32ec0dc4428abd7d7a3d33e9ceda829ba538a0764a81ce1d2b",
+    "usart-dor-timing-primary-review.md": "464cd1c0fd0cda0788175697eab3cceb931afa06ed38f8524b6d54c3b1c56bbd",
+    "pwm-sample-coherence-independent-review-1821-RF2000.py": "83cc52bb7118cf3718aef2b5a9ff1f5661e06397782e512ef1aef70e1b81ff95",
+    "pwm-sample-coherence-independent-review-1821-RF2000.json": "d897741404627c1fbf15d927969b1862ee3f29dd4a0e3a52824011678c4fb048"
+  },
+  "rawMemberCount": 13,
+  "allMatchLocalPinnedBytes": true
+}
