@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "reported_date": "2026-12-03",
+  "source": "Owner's conditional clarification in the RFx000 project conversation",
+  "evidence_type": "conditional_owner_statement_not_new_load_unload_measurement",
+  "original_wording": "wenn ich an den DMS über 12000 digits oder mehr herumbeigen würde, dann würde sich der null-wert ebenfalls dauerhaft verändern.",
+  "statement": {
+    "action": "strong_bending_of_DMS_assembly",
+    "indicated_digit_magnitude_approx": 12000,
+    "qualifier": "over_12000_digits_or_more",
+    "residual_effect_reported": "persistent_change_of_unloaded_readout",
+    "new_measured_load_unload_trace_supplied": false,
+    "occurrence_between_A_B_C_established": false
+  },
+  "unspecified": {
+    "absolute_display_or_delta_from_current_zero": null,
+    "force_direction": null,
+    "force_n": null,
+    "deflection_um": null,
+    "residual_zero_change_digits": null,
+    "temperature": null,
+    "observation_duration": null,
+    "gain_after_event": null,
+    "geometric_reference_after_event": null
+  },
+  "interpretation": {
+    "physical_mechanism_identified": false,
+    "validated_yield_damage_or_safety_limit": false,
+    "lower_digit_values_proved_safe": false,
+    "existing_1000g_secant_extrapolated_to_damage_force": false,
+    "re_zeroing_restores_signal_reference_only": true,
+    "re_zeroing_proves_unchanged_geometry_gain_or_capacity": false,
+    "numerical_load_pairs_A_B_C_modified": false
+  },
+  "model_scope": {
+    "persistent_zero_readout_change_distinct_from_reversible_noise_or_relaxation": true,
+    "geometric_zero_and_signal_zero_are_separate": true,
+    "permanent_set_law_or_post_event_gain_identified": false,
+    "conditional_release_gap_model_premises_remain_required": true
+  },
+  "general_context_source": "https://www.interfaceforce.com/understanding-and-preventing-load-cell-overload/",
+  "research_parameter_changes": [],
+  "firmware_parameter_changes": [],
+  "hardware_actions_performed_by_assistant": []
+}

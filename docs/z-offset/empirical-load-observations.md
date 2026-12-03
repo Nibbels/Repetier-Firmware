@@ -73,6 +73,51 @@ manual tensioner actuation described for B with the clamped spacer, making this
 part of the setup better specified. This is owner-reported geometry, not an
 independent measurement of every parasitic force or of repeatability.
 
+## Load history and persistent zero changes
+
+The owner additionally states conditionally that bending the DMS assembly to
+readings "over 12000 digits or more" would permanently change its unloaded
+reading. The [structured load-history note](evidence/empirical-load-history-note.json)
+preserves this as an owner-described mechanism, not a new measured
+load/unload trial. The reference zero, bending direction, actual force,
+deflection, residual shift and observation duration were not specified.
+Nothing in this statement establishes that such an event occurred between
+A, B and C or explains their differences.
+
+The approximately 12000-digit figure is not a measured yield, damage or safe
+operating limit. Whether it denotes an absolute display value or a deviation
+from a contemporaneous unloaded value is unspecified. Do not extrapolate the
+1000-g secant into a validated damaging force or infer that lower readings
+are necessarily elastic or safe.
+
+The unloaded readout, force/readout sensitivity and geometric reference must
+remain distinct. Schematically, an effective readout can be written as
+`D = b(history, temperature, time) + G(history, temperature) * F_transmitted`.
+The physical zero-force surface or nozzle position is a separate quantity.
+A changed unloaded signal does not identify a purely electronic offset:
+mechanical seating, displacement or plastic deformation are possible
+contributors. Hysteresis describes load-history dependence and is not by
+itself proof of permanent plastic deformation; no mechanism is identified
+by the present conditional statement.
+
+Subtracting a newly acquired unloaded value changes the signal reference.
+It does not reverse mechanical changes or establish unchanged sensitivity,
+geometry or load capacity. The force factor measured in C therefore remains
+conditional on a comparable mechanical state. For general technical context,
+[Interface's overload explanation](https://www.interfaceforce.com/understanding-and-preventing-load-cell-overload/)
+describes permanent deformation under overload and explains that electrical
+re-zeroing does not restore affected performance. Those manufacturer statements
+supply no RFx000-specific digit limit.
+
+The existing unilateral SLS relaxation model does not identify a permanent-set
+law, yield threshold or post-event gain. Its reversible internal memory must
+not be presented as a calibrated representation of irreversible bending.
+An analog offset change that stays within a declared nuisance envelope can
+still be covered by that numerical assumption; a change in geometry or
+sensitivity is a separate issue. The conditional release-gap proof retains
+its fixed model/geometry premises. No new damage law, threshold, recovery
+authorization or firmware behavior is selected from this note.
+
 ## Readout source comparison
 
 A read-only comparison pins the current community branch to
