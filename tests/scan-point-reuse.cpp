@@ -69,7 +69,7 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         long physicalZ = Printer::zMotion.position;
         if (disturbance == "backlash" && withdrawing)
             physicalZ = std::max(deepestZ, physicalZ - 3);
-        if (disturbance == "no-contact") physicalZ = target + 2;
+        if (disturbance == "no-contact" || disturbance == "free-force-step") physicalZ = target + 2;
         checkedReady = false;
         const long load = (std::max(0L, 8 * (long(target) - physicalZ) + phase8) * slope + 10239) / 10240;
         peakPlantLoad = std::max(peakPlantLoad, load);
@@ -78,7 +78,9 @@ bool TwiTransfer::write(uint8_t addr, const uint8_t* b, uint8_t len, uint32_t no
         int boundedNoise = int((noiseRng >> 16) % unsigned(2 * noiseAmplitude + 1)) - noiseAmplitude;
         if (disturbance == "correlated")
             boundedNoise = (conversions / 4) % 2 ? noiseAmplitude : -noiseAmplitude;
-        int offset = 0;
+        // Deliberate out-of-envelope nuisance: a sustained electrical
+        // offset beginning on the first move in completely free space.
+        int offset = disturbance == "free-force-step" && moves ? -50 : 0;
         if (withdrawing) {
             if (disturbance == "jump") offset = 40;
             if (disturbance == "relax") offset = int(50 * std::exp(-double(uint32_t(now - firstWithdrawAt)) / 500));

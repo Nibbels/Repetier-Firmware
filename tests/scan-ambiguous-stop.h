@@ -14,6 +14,7 @@ static bool thirdReading(bool envelope) {
     using namespace Calibration;
     const auto now = HAL::now;
     const auto stoppedZ = Printer::zMotion.position;
+    if (disturbance == "confirmation-bus-fault") failNextTransfer = true;
     short digits = 0;
     const auto result = run([&]{
         const auto state = scanPressure.afterStep(digits, 0, true);
@@ -89,11 +90,24 @@ static int investigateStop(int contact, int release) {
     const auto last = Printer::zMotion.position;
     const auto decisionMs = HAL::now - start;
     const auto decisionReads = conversions - before;
-    const bool cleared = checkClearance(origin);
-    std::printf("%d,%ld,%d,%d,%ld,%u,%u,%u,%u,%d,%d,%d,%d,%ld,%ld\n",
+    bool cleared = false;
+    long height = 0;
+    if (supported && std::getenv("RFX_STOP_FINISH") && std::string(std::getenv("RFX_STOP_FINISH")) == "1") {
+        // Resume the branch firmware's existing coarse/fine release and
+        // retreat from a fresh conversion. No mid-contact baseline reset.
+        finishPoint = true;
+        limitRetry = false;
+        if (run([]{ return scanProbe.measurePoint(); }) == P::Done) {
+            height = scanProbe.measuredZ();
+            cleared = run([]{ return scanProbe.retreat(); }) == P::Done && !scanSession.aborting();
+        }
+    } else if (reached && !scanSession.aborting()) {
+        cleared = checkClearance(origin);
+    }
+    std::printf("%d,%ld,%d,%d,%ld,%u,%u,%u,%u,%d,%d,%d,%d,%ld,%ld,%ld\n",
                 reached, initialStop, initialVotes, supported, last, decisionMs,
                 decisionReads, HAL::now - driftStartedAt, conversions, int(scanSession.aborting()),
                 cleared, retried, observation.floorWithoutTrigger,
-                retried ? 2 * (origin - last) : 0L, peakPlantLoad);
+                retried ? 2 * (origin - last) : 0L, peakPlantLoad, height);
     return 0;
 }

@@ -13,7 +13,7 @@ plateau = comparison["plateau"]
 
 OBSERVER = r"""
 #define RFX_AMBIGUOUS_STOP_REPLAY
-static bool limitRetry = false;
+static bool limitRetry = false, finishPoint = false;
 static long retryFloor = 0, priorStop = 0;
 struct Anchor {
     uint32_t start = 0;
@@ -66,14 +66,12 @@ def build(path):
             }
         }""")
     source = source.replace(release, """
-        observation.vote(digits);
-        observation.settled = true;
-        return ProbeProgress::Pending;""")
-    # The observer terminates before the release move; remove the now
-    # unreachable remainder of this case, retaining later switch cases.
-    a = source.index("        return ProbeProgress::Pending;", source.index("observation.settled = true;"))
-    b = source.index("    case PointPhase::ApproachFine:", a)
-    source = source[:a] + "        return ProbeProgress::Pending;\n" + source[b:]
+        if (!finishPoint) {
+            observation.vote(digits);
+            observation.settled = true;
+            return ProbeProgress::Pending;
+        }
+""" + release)
     step = "    if (!moveZ(RMath::max(-static_cast<long>(step), limit - currentZ)))"
     assert source.count(step) == 1
     source = source.replace(step, """    long dz = RMath::max(-static_cast<long>(step), limit - currentZ);
@@ -117,11 +115,12 @@ class Result(NamedTuple):
     floor: int
     extra_travel: int
     peak_load: int
+    height: int
 
 
-def trial(exe, args, policy):
+def trial(exe, args, policy, finish=False):
     raw = subprocess.check_output([exe, *map(str, args)], text=True, timeout=10,
-                                  env={**os.environ, "RFX_STOP_ACTION": policy})
+                                  env={**os.environ, "RFX_STOP_ACTION": policy, "RFX_STOP_FINISH": str(int(finish))})
     return Result(*map(int, raw.strip().split(",")))
 
 
