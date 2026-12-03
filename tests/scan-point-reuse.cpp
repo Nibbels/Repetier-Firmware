@@ -32,7 +32,7 @@ float stepsPerMm(int) { return 1280; }
 }
 constexpr int Z_AXIS = 2;
 ScanSettings settings(1.0f);
-static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = 1;
+static int idle = 0, target = -1600, duration = 125, slope = 131072, polarity = -1;
 static int driftPerSecond = 0;
 static uint32_t driftStartedAt = 0;
 static int phase8 = 0, noiseAmplitude = 0;
@@ -43,6 +43,7 @@ static bool failNextTransfer = false;
 static unsigned conversions = 0, waiting = 0, moves = 0;
 static uint32_t acceptedAt = 0, lastMoveAt = 0, noiseUntil = 0;
 static bool moved = false;
+static int32_t lastMoveDelta = 0;
 static int16_t input = 0;
 static uint32_t readyAt = 0;
 static bool checkedReady = false;
@@ -139,6 +140,7 @@ bool moveZ(int32_t n, bool) {
         firstWithdrawAt = HAL::now;
     }
     Printer::zMotion.position += n;
+    lastMoveDelta = n;
     lastMoveAt = HAL::now;
     moved = true;
     ++moves;
@@ -183,13 +185,12 @@ int main(int argc, char** argv) {
     const int retreatSteps = profile ? std::atoi(argv[2]) : 256;
     const int slope1 = profile ? std::atoi(argv[3]) : 65536;
     const int slope2 = profile ? std::atoi(argv[4]) : 131072;
-    polarity = profile ? std::atoi(argv[5]) : 1;
+    polarity = profile ? std::atoi(argv[5]) : -1;
     const int offset = profile ? std::atoi(argv[6]) : 0;
     const int settle = profile ? std::atoi(argv[7]) : 100;
     const bool mesh = std::atoi(argv[driftExperiment ? 4 : 1]) == 1;
     const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
     settings.fastApproachSteps = -25;
-    settings.slowApproachSteps = -5;
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = retreatSteps;
     settings.maxTravelSteps = profile ? (retreatSteps == 256 ? 1024 : 1664) : 7680;
@@ -261,28 +262,24 @@ int main(int argc, char** argv) {
         assert(moves == before);
         if (Calibration::scanSession.retriesRemaining() < 5)
             ++retryPoints;
-        assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
+        const auto result = run([]{ return Calibration::scanProbe.measurePoint(); });
+        if (result != P::Done) {
+            std::fprintf(stderr, "point=%d result=%u idle=%d slope=%d target=%d actual=%ld retries=%u elapsed_ms=%u\n",
+                i, unsigned(result), idle, slope, target, Printer::zMotion.position,
+                unsigned(Calibration::scanSession.retriesRemaining()), HAL::now - start);
+        }
+        assert(result == P::Done);
         assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
         if (profile)
             std::printf("%ld,", Calibration::scanProbe.measuredZ());
-        if (i == 61) {
-            // Disturb only the post-retreat averaging window, after
-            // the measured value is already known. Do not repeat Z.
-            const auto priorMoves = moves;
-            const auto priorRetries = Calibration::scanSession.retriesRemaining();
-            assert(run([&]{
-                if (moves > priorMoves && !noisy) {
-                    noisy = true;
-                    noiseUntil = HAL::now + 4000;
-                }
-                return Calibration::scanProbe.retreat();
-            }) == P::Done);
-            assert(moves == priorMoves + 1);
-            assert(Calibration::scanSession.retriesRemaining() < priorRetries);
-            noisy = false;
-        } else {
-            assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
-        }
+        // A successful beta point is already cleared and fitted. Caller
+        // retreat is idempotent and may not turn the fitted mark into Z.
+        const auto clearedZ = Printer::zMotion.position;
+        const auto priorMoves = moves;
+        assert(clearedZ >= Calibration::scanProbe.measuredZ() + settings.fastRetreatSteps);
+        assert(clearedZ != Calibration::scanProbe.measuredZ());
+        assert(run([]{ return Calibration::scanProbe.retreat(); }) == P::Done);
+        assert(moves == priorMoves && Printer::zMotion.position == clearedZ);
     }
     assert(retryPoints == 3 && waiting > 0);
     if (profile)
@@ -292,6 +289,44 @@ int main(int argc, char** argv) {
 
     if (profile)
         return 0;
+
+    // Disturb only the final cleared endpoint. The beta must leave the
+    // previous accepted mark untouched, request finite recovery, and never
+    // repeat motion merely to finish the failed averaging window.
+    idle = 500;
+    target = -1600;
+    slope = 65536;
+    duration = 125;
+    noisy = false;
+    Calibration::scanProbe.reset();
+    Calibration::scanProbe.forgetPreviousPoint();
+    Calibration::scanSession.armRetries(5);
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+    const auto previousMark = Calibration::scanProbe.measuredZ();
+    const auto beforeClearanceNoise = moves;
+    unsigned movesWhenNoisy = 0;
+    const auto noisyResult = run([&]{
+        if (!movesWhenNoisy && moves > beforeClearanceNoise && lastMoveDelta > 0 &&
+            Printer::zMotion.position >= target + settings.fastRetreatSteps) {
+            movesWhenNoisy = moves;
+            noisy = true;
+            noiseUntil = HAL::now + 4000;
+        }
+        return Calibration::scanProbe.measurePoint();
+    });
+    assert(noisyResult == P::Failed && movesWhenNoisy && moves == movesWhenNoisy);
+    assert(Calibration::scanProbe.measuredZ() == previousMark);
+    assert(!Calibration::scanSession.aborting() && Calibration::scanSession.takeRetryRequest());
+    assert(Calibration::scanSession.consumeRetry());
+    noisy = false;
+    Calibration::scanProbe.reset();
+    assert(run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); }) == P::Done);
+    assert(run([]{ return Calibration::scanProbe.measurePoint(); }) == P::Done);
+    assert(std::abs(Calibration::scanProbe.measuredZ() - target) <= 1);
+    assert(Calibration::scanSession.retriesRemaining() == 4);
+    const auto clearedMoves = moves;
+    assert(Calibration::scanProbe.retreat() == P::Done && moves == clearedMoves);
+    std::puts("Noisy clearance: no early mark, no repeated lift, one bounded recovery passed");
 
     // No new movement occurred since the accepted baseline. Check the
     // inclusive handoff deadline at the real acquisition interface.

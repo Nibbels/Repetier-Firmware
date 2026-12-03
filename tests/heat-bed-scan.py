@@ -1,7 +1,6 @@
 """Replay the bed scan against a small simulated mesh and a test clock."""
 
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys
@@ -58,67 +57,15 @@ def main():
             "cancel", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "save-failed", "busy-admission",
             "bed-cutoff", "bed-target-rejected", "bed-target-changed", "countdown", "thermal-overflow",
+            "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
-        # Same actual HBS state machine and 10-ms mock service interval.
-        # Compare the first-pass policy only, not hardware elapsed time.
-        fragment = build / "scan-pressure-firmware.inc"
-        candidate = fragment.read_text(encoding="utf-8")
-        new_policy = "        // Each averaging call already retries five complete windows.\n        // Allow one further attempt on a fresh first-pass cell; defer\n        // persistent instability sooner without reducing recovery budgets.\n        if (deferUnstable && result == PressureResult::Unstable &&\n            scanSession.retriesRemaining() < heatBedScanRetries)\n            return ProbeProgress::Deferred;\n        if (scanSession.consumeRetry())\n            return ProbeProgress::Pending;"
-        old_policy = "        if (scanSession.consumeRetry())\n            return ProbeProgress::Pending;\n        if (deferUnstable && result == PressureResult::Unstable)\n            return ProbeProgress::Deferred;"
-        assert candidate.count(new_policy) == 1
-        fragment.write_text(candidate.replace(new_policy, old_policy), encoding="utf-8")
-        reference = build / "full-first-pass-retries"
-        subprocess.run([
-            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(reference),
-        ], check=True)
-        for scenario in ("standard", "retry", "defer-recovered", "defer-persistent", "defer-grid100"):
-            ticks = []
-            for implementation in (reference, executable):
-                result = subprocess.check_output([str(implementation), scenario, "timed"], text=True, timeout=10)
-                print(implementation.name, result.strip())
-                ticks.append(int(re.search(r"(\d+) ticks", result)[1]))
-            if scenario in ("standard", "retry"):
-                assert ticks[1] == ticks[0], (scenario, ticks)
-            else:
-                assert ticks[1] < ticks[0], (scenario, ticks)
-
-        # Isolate the first-approach handoff from the retry policy.
-        marker = "    pointPhase_ = PointPhase::FirstApproach;"
-        assert candidate.count(marker) == 1
-        fragment.write_text(candidate.replace(marker, "    pointPhase_ = PointPhase::ApproachCoarse;"), encoding="utf-8")
-        reference = build / "new-conversion-before-first-approach"
-        subprocess.run([
-            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(reference),
-        ], check=True)
-        for scenario in ("standard", "retry", "defer-recovered", "defer-grid100"):
-            ticks = []
-            for implementation in (reference, executable):
-                result = subprocess.check_output([str(implementation), scenario, "timed"], text=True, timeout=10)
-                print(implementation.name, result.strip())
-                ticks.append(int(re.search(r"(\d+) ticks", result)[1]))
-            assert ticks[1] < ticks[0], (scenario, ticks)
-
-
-        # Isolate ADC alignment of the unloaded local-zero window.
-        marker = "    synchronize_ = unloadedBaseline;"
-        assert candidate.count(marker) == 1
-        fragment.write_text(candidate.replace(marker, "    synchronize_ = false;"), encoding="utf-8")
-        reference = build / "free-baseline"
-        subprocess.run([
-            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(reference),
-        ], check=True)
-        for scenario in ("standard", "retry", "defer-recovered", "defer-grid100", "final-noise"):
-            ticks = []
-            for implementation in (reference, executable):
-                result = subprocess.check_output([str(implementation), scenario, "timed"], text=True, timeout=10)
-                print(implementation.name, result.strip())
-                ticks.append(int(re.search(r"(\d+) ticks", result)[1]))
-            assert ticks[1] < ticks[0], (scenario, ticks)
+        # Retired source-mutating timing experiments are archived at:
+        # https://github.com/Nibbels/Repetier-Firmware/blob/bc7f925f306b07f089607f56139d8043d3101ff7/tests/heat-bed-scan.py
+        # Those experiments compared old window/phase implementations. The
+        # beta has one withdrawal/fitting path; its active gate exercises
+        # behavior and safety without rebuilding removed runtime variants.
 
 
 if __name__ == "__main__":

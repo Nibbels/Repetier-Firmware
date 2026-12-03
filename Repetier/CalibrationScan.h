@@ -34,7 +34,8 @@ struct ZOffsetScanPoint {
     X(DmsOverload,         18, 27, "DMS overload",       "") \
     X(HeaterTargetRejected,19, 28, "Bed target",         "not admitted") \
     X(HeaterTargetChanged, 20, 29, "Bed target",         "changed") \
-    X(PositioningFailed,   21, 30, "XY move failed",     "")
+    X(PositioningFailed,   21, 30, "XY move failed",     "") \
+    X(Drift,               22, 31, "Relax or wait",      "DMS keeps moving")
 
 enum class ScanAbort : uint8_t {
     None = 0,

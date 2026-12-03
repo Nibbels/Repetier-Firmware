@@ -69,6 +69,7 @@ private:
         PositionProbe,
         ArmPressureRetries,
         RetreatForRetry,
+        WaitForStability,
         MeasureBaseline,
         MeasureSurface,
         ApplyMeshCorrection,
@@ -85,6 +86,7 @@ private:
     void armPressureRetries();
     void beginRetryWait();
     void retreatForRetry();
+    void waitForStability();
     void measureBaseline();
     void measureSurface();
     void applyMeshCorrection();
@@ -150,6 +152,7 @@ void ZOffsetScan::tick() {
     case Phase::PositionProbe: positionProbe(); break;
     case Phase::ArmPressureRetries: armPressureRetries(); break;
     case Phase::RetreatForRetry: retreatForRetry(); break;
+    case Phase::WaitForStability: waitForStability(); break;
     case Phase::MeasureBaseline: measureBaseline(); break;
     case Phase::MeasureSurface: measureSurface(); break;
     case Phase::ApplyMeshCorrection: applyMeshCorrection(); break;
@@ -166,6 +169,8 @@ void ZOffsetScan::initialize() {
         return;
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
+    Calibration::scanProbe.reset();
+    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
     phase_ = Phase::HomeForProbe;
     probeZSteps_ = long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm); // Nur nutzen wenn kleiner.
 }
@@ -236,7 +241,8 @@ void ZOffsetScan::positionProbe() {
 
 void ZOffsetScan::armPressureRetries() {
     Calibration::scanSession.armRetries(20);
-    phase_ = Phase::MeasureBaseline;
+    Calibration::scanPressure.resetStability();
+    phase_ = Phase::WaitForStability;
 }
 
 void ZOffsetScan::beginRetryWait() {
@@ -248,8 +254,29 @@ void ZOffsetScan::beginRetryWait() {
 void ZOffsetScan::retreatForRetry() {
     if (HAL::timeInMilliseconds() - retryWaitStartedMs_ < zOffsetScanRetryDelayMs)
         return;
-    if (Calibration::scanProbe.retreat() == ProbeProgress::Done)
-        phase_ = Phase::MeasureBaseline;
+    if (Calibration::scanProbe.retreat() == ProbeProgress::Done) {
+        Calibration::scanPressure.resetStability();
+        phase_ = Phase::WaitForStability;
+    }
+}
+
+void ZOffsetScan::waitForStability() {
+    short digits;
+    const auto result = Calibration::scanPressure.waitForStability(digits);
+    if (result == PressureResult::Pending) {
+        if (Calibration::scanPressure.driftWaiting()) {
+            UI_STATUS("Relax or wait");
+        } else {
+            UI_STATUS("Checking DMS");
+        }
+        return;
+    }
+    if (result != PressureResult::Stable) {
+        Calibration::scanSession.requestAbort(ScanAbort::AveragePressure);
+        return;
+    }
+    UI_STATUS(UI_TEXT_ZCALIB);
+    phase_ = Phase::MeasureBaseline;
 }
 
 void ZOffsetScan::measureBaseline() {

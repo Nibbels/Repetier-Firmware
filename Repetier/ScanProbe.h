@@ -28,11 +28,23 @@ void discardZOffsetScan();
 
 class ScanPressure {
 public:
-    PressureResult average(short& digits, uint16_t settleMs = 0, bool unloadedBaseline = false);
+    PressureResult average(short& digits, uint16_t settleMs = 0, bool unloadedBaseline = false,
+                           bool synchronize = false);
 
     PressureResult afterStep(short& digits, uint16_t settleMs, bool synchronize = false);
 
-    PressureResult idle(short& digits);
+    // Called only at established mechanical clearance. Normal drift waits
+    // without spending the point retry budget; sensor/protection faults do not.
+    PressureResult waitForStability(short& digits);
+    bool driftWaiting() const { return driftWaiting_; }
+    void resetStability();
+
+    void beginPoint(short baseline);
+    void beginTrace();
+    bool recordTrace(int32_t actualZ);
+    PressureMeasurement::ProbeTrace::FitStatus fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) const;
+    int16_t minimum() const { return lastMinimum_; }
+    int16_t maximum() const { return lastMaximum_; }
 
     bool service(millis_t now);
     StrainGauge::TriggerMode conversionMode(millis_t now) const {
@@ -47,12 +59,22 @@ private:
     PressureResult measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings);
 
     PressureMeasurement measurement_;
+    PressureMeasurement::Drift drift_;
+    PressureMeasurement::ProbeTrace trace_;
+    PressureMeasurement::Window lastWindow_{};
     millis_t recoveryStartedAt_ = 0;
+    millis_t stabilityStartedAt_ = 0;
+    uint16_t traceEpoch_ = 0;
+    int16_t localReference_ = 0;
+    int16_t lastMinimum_ = 0;
+    int16_t lastMaximum_ = 0;
     bool recoveringBaseline_ = false;
     bool unloadedBaseline_ = false;
     bool synchronize_ = false;
-    uint8_t idleComparisons_ = 0;
-    short previousIdle_ = 0;
+    bool relativeGuard_ = false;
+    bool haveWindow_ = false;
+    bool stabilityActive_ = false;
+    bool driftWaiting_ = false;
 };
 
 extern ScanPressure scanPressure;
@@ -75,17 +97,25 @@ public:
     void reset() {
         scanPressure.reset();
         releaseStarted_ = false;
+        clearanceComplete_ = false;
+        splitRelease_ = false;
+        releaseRemainder_ = 0;
         pointPhase_ = PointPhase::Baseline;
         retreatPhase_ = RetreatPhase::Idle;
     }
 
 private:
-    enum class PointPhase : uint8_t { Baseline, FirstApproach, ApproachCoarse, ReleaseCoarse, ApproachFine, ReleaseFine };
+    enum class PointPhase : uint8_t { Baseline, FirstApproach, ApproachCoarse, ReleaseCoarse, ClearanceMiddle, ClearanceEnd };
     enum class RetreatPhase : uint8_t { Idle, BeforeMove, AfterMove };
 
     void setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta);
-    ProbeProgress approach(bool fine, short digits);
-    ProbeProgress release(uint8_t divisor, short digits);
+    ProbeProgress approach(short digits, short minimum, short maximum);
+    ProbeProgress release(short digits);
+    ProbeProgress beginClearance(short digits);
+    ProbeProgress finishClearance(short digits);
+    bool plateauAgrees(short digits);
+    bool admitRelease(long step);
+    bool moveRelease(long step);
     ProbeProgress approachLimit(long currentZ) const;
     ProbeProgress travelLimit(ScanAbort reason) const {
         scanSession.requestRetryOrAbort(reason);
@@ -95,15 +125,22 @@ private:
     long lastProbeZ_ = 0;
     long releaseStartZ_ = 0;
     long measuredZ_ = 0;
+    long freeZ_ = 0;
+    long releaseRemainder_ = 0;
+    long clearanceRemainder_ = 0;
     int16_t idleDigits_ = 0;
     short contactMin_ = 0;
     short contactMax_ = 0;
     short releaseMin_ = 0;
     short releaseMax_ = 0;
+    short plateauMin_ = 0;
+    short plateauMax_ = 0;
     PointPhase pointPhase_ = PointPhase::Baseline;
     // Point probing and inter-point retreat are mutually exclusive.
     millis_t phaseStartedAt_ = 0;
     bool releaseStarted_ = false;
+    bool splitRelease_ = false;
+    bool clearanceComplete_ = false;
     RetreatPhase retreatPhase_ = RetreatPhase::Idle;
 };
 

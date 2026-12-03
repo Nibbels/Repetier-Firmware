@@ -26,7 +26,9 @@ constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, heatBedScanXEn
 constexpr uint8_t defaultZOffsetScanIndex = 5;
 constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
 #define PSTR(text) text
-#define UI_STATUS_UPD(text) ((void)(text))
+ScanDriftPlant drift;
+#define UI_STATUS(text) drift.status(text)
+#define UI_STATUS_UPD(text) drift.status(text)
 constexpr char UI_TEXT_ZCALIB[] = "z calibrate", UI_TEXT_DO_MHIER_BED_SCAN[] = "scan";
 constexpr char ui_text_heat_bed_zoffset_search_status[] = "status", ui_text_heat_bed_zoffset_fix_z1[] = "z1",
                ui_text_heat_bed_zoffset_fix_z2[] = "z2", ui_text_statusmsg[] = "message";
@@ -34,7 +36,6 @@ constexpr char ui_text_heat_bed_zoffset_search_status[] = "status", ui_text_heat
 ScanSettings scanSettings = [] {
     ScanSettings settings(1.0f);
     settings.fastApproachSteps = -4;
-    settings.slowApproachSteps = -2;
     settings.slowRetreatSteps = 2;
     settings.fastRetreatSteps = 20;
     settings.maxTravelSteps = 600;
@@ -55,10 +56,12 @@ struct {
 
 unsigned homedZ = 0, homedXY = 0, reported = 0, positiveRetryRetreats = 0, loaded = 0, shutdowns = 0, serviced = 0;
 unsigned corrected = 0, pressureSamples = 0, tickCount = 0, negativeMoves = 0;
+bool clearanceOverload = false, withdrewFromContact = false;
+unsigned xyAtClearanceFault = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false;
 bool budgetPhysical=false, budgetCeiling=false;
 int16_t budgetIdle=500;
-int budgetPolarity=1;
+int budgetPolarity=-1;
 long budgetSlope=131072;
 unsigned loadedReleaseMoves=0;
 uint32_t lastUnstableAt = 0;
@@ -108,6 +111,8 @@ void homeAxis(bool x, bool y, bool z) {
     assert(y);
     if (onHome)
         onHome();
+    if (x) cartesianPlanner.steps[X_AXIS] = xyMotor[X_AXIS] = 0;
+    if (y) cartesianPlanner.steps[Y_AXIS] = xyMotor[Y_AXIS] = 0;
     if (z) {
         assert(x);
         ++homedZ;
@@ -117,7 +122,8 @@ void homeAxis(bool x, bool y, bool z) {
         returningToZero = true;
     }
 }
-bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, bool endstop) {
+bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
+    assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
     assert(wait && endstop && !e && !z);
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
@@ -164,10 +170,13 @@ void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; 
 void showMyPage(void*, void*, void*, void*) {}
 static bool eMotorPowered = true, oldOutputsDrained = false;
 bool moveZ(long steps) {
+    if (clearanceOverload && steps > 0 && Printer::zMotion.scanSteps() < -122.5)
+        withdrewFromContact = true;
     if (steps < 0 && !returningToZero) {
         assert(!eMotorPowered);
         assert(!Printer::strainGauge.disconnected && (!injectOverload || !negativeMoves));
         assert(!moved || static_cast<int32_t>(acceptedAt - lastMoveAt) > 0);
+        drift.approach(HAL::now);
         ++negativeMoves;
         if (injectDisconnection)
             Printer::strainGauge.disconnected = true;
@@ -191,6 +200,11 @@ void updateDigitCompensation(int16_t) {
         lastUnstableAt = HAL::now;
 }
 int16_t probeDigits() {
+    if (clearanceOverload && withdrewFromContact &&
+        Printer::zMotion.scanSteps() >= -122.5 + scanSettings.fastRetreatSteps) {
+        if (!xyAtClearanceFault) xyAtClearanceFault = xyMoveCount;
+        return -10000;
+    }
     if (budgetCeiling) return negativeMoves ? int16_t(budgetIdle + budgetPolarity * 8000) : budgetIdle;
     if (budgetPhysical) {
         const long displacement=std::max(0L,-1600L-Printer::zMotion.scanSteps());
@@ -201,9 +215,12 @@ int16_t probeDigits() {
     }
     if (injectOverload && negativeMoves)
         return -10000;
-    if (injectNoise && pressureSamples < 10)
+    if (injectNoise && pressureSamples > 0 && pressureSamples < 10)
         return Printer::strainGauge.conversionsStarted() % 2 ? 700 : 500;
-    return Printer::zMotion.scanSteps() <= -124 ? 600 : 500;
+    if (drift.mode == ScanDriftPlant::Mode::RawSpike && drift.baseline(HAL::now) == 10000)
+        return 10000;
+    return int16_t(drift.baseline(HAL::now) -
+        std::lround(std::max(0.0, -122.5 - Printer::zMotion.scanSteps()) * 1000));
 }
 namespace ZScrewAdjustment {
 void calculate() {
@@ -252,7 +269,15 @@ char WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     }
     return 0;
 }
-void WorkingBedMesh::updateExtents() { ++corrected; }
+void WorkingBedMesh::updateExtents() {
+    // Applying a fitted correction is allowed only after the actual full
+    // clearance and its fresh endpoint window. The fitted root is not Z.
+    const long fitted = budgetPhysical ? -1600 : -123;
+    assert(Printer::zMotion.scanSteps() >= fitted + scanSettings.fastRetreatSteps);
+    assert(Printer::zMotion.scanSteps() != fitted);
+    assert(static_cast<int32_t>(acceptedAt - lastMoveAt) > scanSettings.slowStepDelayMs);
+    ++corrected;
+}
 void WorkingBedMesh::report(char mode) const { assert(mode == 1); }
 
 #include "bed-mesh-scan-firmware.inc"
@@ -375,62 +400,9 @@ int main(int argc, char** argv) {
         assert(Calibration::coarseReleaseStep(1280,-4500,-500)==37);
         assert(!Calibration::coarseReleaseStep(NAN,4500,500));
         std::puts("Approach budget: full signed DMS domain, seven idle references and scales, both limits and fine cap passed");
-        // Preserve the actual idle acceptance policy before optimizing
-        // its scheduling. Each fixture starts close to millis rollover.
-        struct IdleCase {
-            int16_t initial;
-            int16_t driftPerBatch;
-            unsigned movingBatches;
-            unsigned expectedBatches;
-            Calibration::PressureResult expected;
-        };
-        using Result = Calibration::PressureResult;
-        for (unsigned readings : {2u, 3u}) {
-            scanSettings.pressureReadCount = readings;
-            for (const IdleCase test : {
-                    IdleCase{0, 0, 0, 1, Result::Stable},
-                    IdleCase{5, 0, 0, 1, Result::Stable},
-                    IdleCase{-5, 0, 0, 1, Result::Stable},
-                    IdleCase{6, 0, 0, 2, Result::Stable},
-                    IdleCase{-7500, 0, 0, 2, Result::Stable},
-                    IdleCase{7500, 0, 0, 2, Result::Stable},
-                    IdleCase{7501, 0, 0, 2, Result::Unstable},
-                    IdleCase{500, 10, 1, 3, Result::Stable},
-                    IdleCase{500, 10, 5, 5, Result::Unstable}}) {
-                Printer::strainGauge = ScanStrainGauge{};
-                Calibration::scanPressure.reset();
-                Calibration::scanSession.reset();
-                pressureSamples = 0;
-                HAL::now = UINT32_MAX - 200;
-                uint32_t previousBatchEnd = 0;
-                unsigned ticks = 0;
-                short digits = 0;
-                Result result;
-                do {
-                    const unsigned batches = pressureSamples / readings;
-                    const int16_t input = test.initial + test.driftPerBatch * int32_t(std::min(batches, test.movingBatches));
-                    Printer::strainGauge.service(HAL::now, input);
-                    const unsigned before = pressureSamples;
-                    Calibration::scanPressure.service(HAL::now);
-                    if (pressureSamples != before) {
-                        assert(pressureSamples == before + 1);
-                        if (before && !(before % readings))
-                            assert(uint32_t(acceptedAt - previousBatchEnd) >= 500);
-                        if (!(pressureSamples % readings))
-                            previousBatchEnd = HAL::now;
-                    }
-                    result = Calibration::scanPressure.idle(digits);
-                    HAL::now += 10;
-                    assert(++ticks < 1000);
-                } while (result == Result::Pending);
-                assert(result == test.expected && pressureSamples == readings * test.expectedBatches);
-                assert(!Calibration::scanSession.aborting());
-                if (result == Result::Stable)
-                    assert(digits == test.initial + test.driftPerBatch * int32_t(std::min(test.expectedBatches - 1, test.movingBatches)));
-                std::printf("Idle policy: initial=%d readings=%u batches=%u ticks=%u accepted=%u\n",
-                            test.initial, readings, test.expectedBatches, ticks, unsigned(result == Result::Stable));
-            }
-        }
+        // The old batch-to-batch idle loop was replaced by the time-based
+        // preflight. Its historical expectations remain in bc7f925f tests;
+        // complete-caller drift profiles below exercise the shipping gate.
         return 0;
     }
     if (!std::strcmp(argv[1], "busy-admission")) {
@@ -481,7 +453,6 @@ int main(int argc, char** argv) {
         Printer::axisStepsPerMM[Z_AXIS]=1280;
         Printer::axisMMPerSteps[Z_AXIS]=1.0f/1280;
         scanSettings.fastApproachSteps=!std::strcmp(argv[1],"budget-physical-reference") ? -8 : -25;
-        scanSettings.slowApproachSteps=-5;
         scanSettings.slowRetreatSteps=5;
         scanSettings.fastRetreatSteps=256;
         scanSettings.maxTravelSteps=7680;
@@ -516,17 +487,41 @@ int main(int argc, char** argv) {
     }
     meshAvailable = !missing;
     injectNoise = retry;
+    clearanceOverload = !std::strcmp(argv[1], "clearance-overload");
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = !std::strcmp(argv[1], "overload");
     HAL::now = retry ? UINT32_MAX - 900 : 0;
+    drift.configure(argv[1], HAL::now);
     zOffsetScan.restorePoint({3, 4});
     zOffsetScan.startOrCancel();
     while (zOffsetScan.active()) {
-        assert(++tickCount <= 15000);
+        assert(++tickCount <= 100000);
         Printer::strainGauge.service(HAL::now, probeDigits(), synchronized ? Calibration::scanPressure.conversionMode(HAL::now) : StrainGauge::TriggerMode::Free);
         handleScanWorkTasks(true);
+        drift.waitingObserved |= Calibration::scanPressure.driftWaiting();
+        if (drift.cancelDue(HAL::now) && !Calibration::scanSession.aborting())
+            zOffsetScan.startOrCancel();
         assert(serviced == tickCount);
         HAL::now += 10;
+    }
+    if (clearanceOverload) {
+        assert(abortedWith == ScanAbort::DmsOverload && xyAtClearanceFault == xyMoveCount);
+        assert(!corrected && !reported && !EEPROM::pointWrites && shutdowns == 1);
+        assert(negativeMoves > 1);
+        std::puts("Cleared endpoint raw overload: no mesh correction or subsequent XY");
+        return 0;
+    }
+    if (drift.enabled() && drift.mode != ScanDriftPlant::Mode::Relaxes) {
+        const ScanAbort expected = drift.mode == ScanDriftPlant::Mode::RawSpike ? ScanAbort::DmsOverload
+            : drift.mode == ScanDriftPlant::Mode::Cancel ? ScanAbort::Canceled : ScanAbort::Drift;
+        assert(abortedWith == expected && !negativeMoves && !corrected && !reported && shutdowns == 1);
+        assert(!EEPROM::pointWrites);
+        if (drift.mode == ScanDriftPlant::Mode::Sustained)
+            assert(drift.elapsed(HAL::now) >= 600000 && drift.elapsed(HAL::now) < 615000);
+        if (drift.mode != ScanDriftPlant::Mode::RawSpike)
+            assert(drift.waitingObserved && drift.relaxMessages);
+        std::printf("Z-offset scan drift guard passed (%s, elapsed_ms=%u)\n", argv[1], drift.elapsed(HAL::now));
+        return 0;
     }
     if (budgetCeiling) {
         assert(abortedWith==ScanAbort::DmsOverload);
@@ -553,6 +548,7 @@ int main(int argc, char** argv) {
         assert(abortedWith == ScanAbort::None && reported == 1 && uid.messageReturnAt != 0 && workingMesh.hasUnsavedChanges());
         assert(homedZ == 1u && corrected == homedZ && homedXY == homedZ);
         assert(loaded == 1 && negativeMoves > 0);
+        assert(drift.preflightEpochs == 1);
         const int checkX = tinyMesh ? 2 : 4;
         const int checkY = tinyMesh ? 2 : 4;
         assert(workingMesh.entry(checkX, checkY) == (budgetPhysical ? -1600 : -123));
@@ -586,6 +582,10 @@ int main(int argc, char** argv) {
                 assert(anchor.x == 3 && anchor.y == 4);
             }
         }
+    }
+    if (drift.mode == ScanDriftPlant::Mode::Relaxes) {
+        assert(drift.approached && drift.waitingObserved && drift.relaxMessages && corrected);
+        std::printf("Relaxation preflight: first approach after %u ms\n", drift.firstApproachAt);
     }
     std::printf("Z-offset scan replay passed (%s) ticks=%u conversions=%u loadedReleaseMoves=%u\n",
                 argv[1], tickCount, Printer::strainGauge.conversionsStarted(), loadedReleaseMoves);

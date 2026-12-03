@@ -100,7 +100,6 @@ int main(int argc, char** argv) {
     settings.slowStepDelayMs = std::atoi(argv[3]);
     const int slope = std::atoi(argv[1]);
     const int idle = std::atoi(argv[2]);
-    const int polarity = idle < 0 ? -1 : 1;
     Printer::strainGauge.duration = std::atoi(argv[4]);
     const unsigned quantum = std::atoi(argv[5]);
     HAL::now = UINT32_MAX - 200;
@@ -128,7 +127,7 @@ int main(int argc, char** argv) {
     do {
         const long load = (std::max(0L, -1600L - Printer::zMotion.position) * slope + 1279) / 1280;
         assert(load <= 8000);
-        Printer::strainGauge.service(HAL::now, idle + polarity * load, Calibration::scanPressure.conversionMode(HAL::now));
+        Printer::strainGauge.service(HAL::now, idle - load, Calibration::scanPressure.conversionMode(HAL::now));
         Calibration::scanPressure.service(HAL::now);
         result = Calibration::scanProbe.measurePoint();
         HAL::now += quantum;
@@ -143,6 +142,12 @@ int main(int argc, char** argv) {
         return 1;
     }
     assert(Calibration::scanProbe.measuredZ() == -1600);
+    // Done now includes the full physical clearance; the fitted mark never
+    // replaces the executed coordinate. The caller's retreat is idempotent.
+    assert(Printer::zMotion.position >= -1600 + settings.fastRetreatSteps);
+    const unsigned beforeRetreat = moves;
+    assert(Calibration::scanProbe.retreat() == P::Done);
+    assert(moves == beforeRetreat);
     std::printf("ticks=%u ms=%u conversions=%u release=%u moves=%u\n", ticks, ticks * quantum,
                 Printer::strainGauge.conversions, loadedRelease, moves);
 }

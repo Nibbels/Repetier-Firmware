@@ -29,7 +29,8 @@ static PressureMeasurement::Settings pressureMeasurementSettings() {
             static_cast<uint16_t>(probeSettings().pressureTolerance)};
 }
 
-static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, millis_t now, bool scanning = false) {
+static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, millis_t now, bool scanning = false,
+                                           const int16_t* localReference = nullptr) {
     const auto& gauge = Printer::strainGauge;
     StrainGauge::Sample sample;
     const auto availability = scanning ? gauge.latestForScan(now, sample) : gauge.latest(now, sample);
@@ -40,11 +41,12 @@ static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, mi
         return ScanAbort::DmsUnavailable;
     }
     const int16_t digits = gauge.correctedDigits(sample);
-    if (scanning && abs(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
+    if (scanning && (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits ||
+        (localReference && contactOverload(digits, *localReference)))) {
         measurement.readFailed();
         return ScanAbort::DmsOverload;
     }
-    if (measurement.record(sample.startedAtMs, sample.readAtMs, digits))
+    if (measurement.record(sample.startedAtMs, sample.readAtMs, digits, sample.sequence))
         updateDigitCompensation(digits);
     return ScanAbort::None;
 }
@@ -59,11 +61,13 @@ static void reportPressureReadFailure(const PressureMeasurement& measurement) {
     }
 }
 
-PressureResult ScanPressure::average(short& digits, uint16_t settleMs, bool unloadedBaseline) {
+PressureResult ScanPressure::average(short& digits, uint16_t settleMs, bool unloadedBaseline, bool synchronize) {
     // Align the fresh local-zero window with the bounded ADC trigger hold.
     // Other averages keep their established acquisition cadence.
-    synchronize_ = unloadedBaseline;
+    synchronize_ = unloadedBaseline || synchronize;
     unloadedBaseline_ = unloadedBaseline;
+    if (unloadedBaseline)
+        relativeGuard_ = false;
     if (recoveringBaseline_)
         return PressureResult::Pending;
     return measure(digits, settleMs, pressureMeasurementSettings());
@@ -72,32 +76,88 @@ PressureResult ScanPressure::average(short& digits, uint16_t settleMs, bool unlo
 PressureResult ScanPressure::afterStep(short& digits, uint16_t settleMs, bool synchronize) {
     unloadedBaseline_ = false;
     synchronize_ = synchronize;
-    return measure(digits, settleMs, {1, 0, 1});
+    return measure(digits, settleMs, {2, 0, static_cast<uint16_t>(probeSettings().pressureTolerance)});
 }
 
-PressureResult ScanPressure::idle(short& digits) {
-    const auto result = average(digits, idleComparisons_ ? 500 : 0);
-    if (result != PressureResult::Stable) {
-        if (result != PressureResult::Pending)
-            reset();
-        return result;
+PressureResult ScanPressure::waitForStability(short& digits) {
+    if (scanSession.aborting())
+        return PressureResult::ReadError;
+    const millis_t now = HAL::timeInMilliseconds();
+    if (!stabilityActive_) {
+        measurement_.reset();
+        recoveringBaseline_ = false;
+        relativeGuard_ = false;
+        synchronize_ = false;
+        drift_.begin(now);
+        stabilityStartedAt_ = now;
+        stabilityActive_ = true;
+        driftWaiting_ = false;
     }
-
-    if (abs(static_cast<int32_t>(digits) - previousIdle_) <= 5) {
-        reset();
-        if (digits >= probeSettings().idlePressureMin && digits <= probeSettings().idlePressureMax)
-            return PressureResult::Stable;
+    if (now - stabilityStartedAt_ >= 600000UL) {
+        resetStability();
+        scanSession.requestAbort(ScanAbort::Drift);
         return PressureResult::Unstable;
     }
-    if (++idleComparisons_ >= 5) {
-        reset();
-        return PressureResult::Unstable;
+    const auto state = drift_.state(now);
+    driftWaiting_ = state == PressureMeasurement::Drift::DriftState::Drifting;
+    if (state == PressureMeasurement::Drift::DriftState::Invalid) {
+        resetStability();
+        scanSession.requestAbort(ScanAbort::DmsUnavailable);
+        return PressureResult::ReadError;
     }
-    previousIdle_ = digits;
+    if (state == PressureMeasurement::Drift::DriftState::Stable) {
+        digits = drift_.mean();
+        resetStability();
+        return digits >= probeSettings().idlePressureMin && digits <= probeSettings().idlePressureMax
+            ? PressureResult::Stable : PressureResult::Unstable;
+    }
     return PressureResult::Pending;
 }
 
+void ScanPressure::resetStability() {
+    stabilityActive_ = false;
+    driftWaiting_ = false;
+}
+
+void ScanPressure::beginPoint(short baseline) {
+    localReference_ = baseline;
+    relativeGuard_ = true;
+    trace_.reset();
+    haveWindow_ = false;
+}
+
+void ScanPressure::beginTrace() {
+    traceEpoch_ = trace_.begin(HAL::timeInMilliseconds());
+    haveWindow_ = false;
+}
+
+bool ScanPressure::recordTrace(int32_t actualZ) {
+    if (!haveWindow_)
+        return false;
+    haveWindow_ = false;
+    return trace_.append(traceEpoch_, actualZ, lastWindow_);
+}
+
+PressureMeasurement::ProbeTrace::FitStatus ScanPressure::fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) const {
+    return trace_.fit(traceEpoch_, fit);
+}
+
 bool ScanPressure::service(millis_t now) {
+    if (stabilityActive_) {
+        StrainGauge::Sample sample;
+        const auto& gauge = Printer::strainGauge;
+        const auto status = gauge.latestForScan(now, sample);
+        if (status == StrainGauge::Availability::Fault) {
+            scanSession.requestAbort(ScanAbort::DmsUnavailable);
+        } else if (status == StrainGauge::Availability::Ready) {
+            const int16_t digits = gauge.correctedDigits(sample);
+            if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits)
+                scanSession.requestAbort(ScanAbort::DmsOverload);
+            else
+                drift_.record(sample.startedAtMs, sample.readAtMs, sample.sequence, digits);
+        }
+        return false;
+    }
     if (recoveringBaseline_) {
         // Only at caller-established clearance, never during contact.
         // Do not keep any part of the interrupted averaging window.
@@ -117,7 +177,8 @@ bool ScanPressure::service(millis_t now) {
     }
     if (measurement_.result() != PressureResult::Pending)
         return false;
-    const auto fault = servicePressureMeasurement(measurement_, now, true);
+    const auto fault = servicePressureMeasurement(measurement_, now, true,
+                                                  relativeGuard_ ? &localReference_ : nullptr);
     if (fault == ScanAbort::DmsUnavailable && unloadedBaseline_ && scanSession.consumeRetry()) {
         recoveringBaseline_ = true;
         recoveryStartedAt_ = now;
@@ -132,14 +193,18 @@ void ScanPressure::reset() {
     recoveringBaseline_ = false;
     unloadedBaseline_ = false;
     synchronize_ = false;
+    relativeGuard_ = false;
+    haveWindow_ = false;
     measurement_.reset();
-    idleComparisons_ = 0;
-    previousIdle_ = 0;
+    trace_.reset();
+    resetStability();
 }
 
 PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings) {
-    if (measurement_.result() == PressureResult::Idle)
+    if (measurement_.result() == PressureResult::Idle) {
+        haveWindow_ = false;
         measurement_.begin(settings, HAL::timeInMilliseconds(), settleMs);
+    }
 
     const auto result = measurement_.result();
     if (result == PressureResult::Pending)
@@ -147,6 +212,10 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
 
     if (result == PressureResult::Stable) {
         digits = measurement_.average();
+        lastWindow_ = measurement_.window();
+        lastMinimum_ = measurement_.allMinimum();
+        lastMaximum_ = measurement_.allMaximum();
+        haveWindow_ = true;
     } else {
         reportPressureReadFailure(measurement_);
         if (result == PressureResult::ReadError)
@@ -187,13 +256,19 @@ ProbeProgress ScanProbe::preparePoint(uint16_t contactDelta, uint16_t retryDelta
         return ProbeProgress::Failed;
     }
     setPressureLimits(baseline, contactDelta, retryDelta);
+    scanPressure.beginPoint(baseline);
+    clearanceComplete_ = false;
     pointPhase_ = PointPhase::FirstApproach;
     return ProbeProgress::Done;
 }
 
 void ScanProbe::setPressureLimits(short baseline, uint16_t contactDelta, uint16_t retryDelta) {
     idleDigits_ = baseline;
-    contactMin_ = baseline - contactDelta;
+    // One approach must leave enough loaded spatial support for the return
+    // curve. A 10-digit first crossing can be less than one motor step deep.
+    // This beta acquisition target does not change either raw force ceiling.
+    constexpr uint16_t minimumCurveLoad = 1024;
+    contactMin_ = baseline - RMath::max(contactDelta, minimumCurveLoad);
     contactMax_ = baseline + contactDelta;
     releaseMin_ = baseline - retryDelta;
     releaseMax_ = baseline + retryDelta;
@@ -213,86 +288,83 @@ ProbeProgress ScanProbe::measurePoint() {
     if (firstApproach)
         pointPhase_ = PointPhase::ApproachCoarse;
     const bool coarseApproach = pointPhase_ == PointPhase::ApproachCoarse;
-    if (coarseApproach || pointPhase_ == PointPhase::ApproachFine) {
-        const auto limit = approachLimit(Printer::zMotion.scanSteps());
-        if (limit == ProbeProgress::Failed)
-            return limit;
-    }
+    if (coarseApproach && approachLimit(Printer::zMotion.scanSteps()) == ProbeProgress::Failed)
+        return ProbeProgress::Failed;
 
     short digits;
+    short minimum;
+    short maximum;
     const auto& gauge = Printer::strainGauge;
     StrainGauge::Sample sample;
-    // No motion between the completed baseline and the first approach.
-    // Use the latest actual reading, not the averaged zero. A delayed
-    // dispatch, stale publication or unavailable sample must take the
-    // normal fresh-read path. The deadline is not renewed by consuming
-    // a baseline result that was already waiting in the foreground.
+    // The completed baseline and this first read have no intervening motion.
+    // Every later movement/reversal needs its own post-settle conversion.
     const millis_t now = HAL::timeInMilliseconds();
     if (firstApproach && now - phaseStartedAt_ <= 20 &&
         gauge.latest(now, sample) == StrainGauge::Availability::Ready &&
         now - sample.readAtMs <= 20) {
         digits = gauge.correctedDigits(sample);
+        minimum = maximum = digits;
         if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
             scanSession.requestAbort(ScanAbort::DmsOverload);
             return ProbeProgress::Failed;
         }
     } else {
-        const auto result = scanPressure.afterStep(digits,
-            coarseApproach ? probeSettings().fastStepDelayMs : probeSettings().slowStepDelayMs,
-            coarseApproach);
+        const auto result = pointPhase_ == PointPhase::ClearanceEnd
+            ? scanPressure.average(digits, probeSettings().slowStepDelayMs, false, true)
+            : scanPressure.afterStep(digits,
+                coarseApproach ? probeSettings().fastStepDelayMs : probeSettings().slowStepDelayMs, true);
         if (result == PressureResult::Pending)
             return ProbeProgress::Pending;
         if (result != PressureResult::Stable) {
+            if (result == PressureResult::Unstable)
+                return travelLimit(ScanAbort::AveragePressure);
             scanSession.requestAbort(ScanAbort::AveragePressure);
             return ProbeProgress::Failed;
         }
+        minimum = scanPressure.minimum();
+        maximum = scanPressure.maximum();
     }
-    if (contactOverload(digits, idleDigits_)) {
+    // Raw samples are protected in service(), including discarded windows.
+    // Retain this check for the motion-free first-reading shortcut as well.
+    if (contactOverload(minimum, idleDigits_) || contactOverload(maximum, idleDigits_)) {
         scanSession.requestAbort(ScanAbort::DmsOverload);
         return ProbeProgress::Failed;
     }
 
-    ProbeProgress progress;
     switch (pointPhase_) {
     case PointPhase::Baseline:
     case PointPhase::FirstApproach:
         return ProbeProgress::Failed;
-    case PointPhase::ApproachCoarse:
-        progress = approach(false, digits);
+    case PointPhase::ApproachCoarse: {
+        const auto progress = approach(digits, minimum, maximum);
         if (progress != ProbeProgress::Done)
             return progress;
         pointPhase_ = PointPhase::ReleaseCoarse;
-        // A new conversion is still mandatory, but credit elapsed
-        // mechanical settling since the last completed point movement.
-        // Arm before yielding so the bounded ADC hold can align its start.
-        {
-            const millis_t elapsed = HAL::timeInMilliseconds() - phaseStartedAt_;
-            const uint16_t slow = probeSettings().slowStepDelayMs;
-            const uint16_t remaining = elapsed < slow ? slow - elapsed : 0;
-            scanPressure.afterStep(digits, remaining, true);
-        }
+        releaseStarted_ = false;
+        splitRelease_ = false;
+        releaseRemainder_ = 0;
+        scanPressure.beginTrace();
+        // Begin on the settled return window, not the preceding fast sample.
+        const millis_t elapsed = HAL::timeInMilliseconds() - phaseStartedAt_;
+        const uint16_t slow = probeSettings().slowStepDelayMs;
+        const uint16_t remaining = elapsed < slow ? slow - elapsed : 0;
+        scanPressure.afterStep(digits, remaining, true);
         return ProbeProgress::Pending;
+    }
     case PointPhase::ReleaseCoarse:
-        progress = release(1, digits);
-        if (progress != ProbeProgress::Done)
-            return progress;
-        pointPhase_ = PointPhase::ApproachFine;
-        // No move on Done; the same slow-settled sample is sufficient.
-        // fall through
-    case PointPhase::ApproachFine:
-        progress = approach(true, digits);
-        if (progress != ProbeProgress::Done)
-            return progress;
-        pointPhase_ = PointPhase::ReleaseFine;
-        // No move on Done; again use the same slow-settled sample.
-        // fall through
-    case PointPhase::ReleaseFine:
-        progress = release(8, digits);
-        if (progress == ProbeProgress::Done) {
-            measuredZ_ = Printer::zMotion.scanSteps();
-            pointPhase_ = PointPhase::Baseline;
-        }
-        return progress;
+        if (!scanPressure.recordTrace(Printer::zMotion.scanSteps()))
+            return travelLimit(ScanAbort::AveragePressure);
+        return release(digits);
+    case PointPhase::ClearanceMiddle:
+        if (!plateauAgrees(digits) || !scanPressure.recordTrace(Printer::zMotion.scanSteps()))
+            return travelLimit(ScanAbort::AveragePressure);
+        if (!moveZ(clearanceRemainder_))
+            return ProbeProgress::Failed;
+        pointPhase_ = PointPhase::ClearanceEnd;
+        scanPressure.average(digits, probeSettings().slowStepDelayMs, false, true);
+        return ProbeProgress::Pending;
+    case PointPhase::ClearanceEnd:
+        return finishClearance(digits);
     }
     return ProbeProgress::Failed;
 }
@@ -305,75 +377,147 @@ ProbeProgress ScanProbe::approachLimit(long currentZ) const {
     return ProbeProgress::Done;
 }
 
-ProbeProgress ScanProbe::approach(bool fine, short digits) {
+ProbeProgress ScanProbe::approach(short digits, short minimum, short maximum) {
     const long currentZ = Printer::zMotion.scanSteps();
     if (approachLimit(currentZ) == ProbeProgress::Failed)
         return ProbeProgress::Failed;
     const long limit = RMath::max(-static_cast<long>(probeSettings().maxTravelSteps), -32768L);
-    if (digits > contactMax_ || digits < contactMin_)
+    // Compression lowers the DMS code. Tension cannot qualify as bed contact.
+    if (digits > contactMax_)
+        return travelLimit(ScanAbort::AveragePressure);
+    if (digits < contactMin_)
         return ProbeProgress::Done;
 
-    // Keep fine resolution and the old 20 um mesh-height margin. Coarse
-    // approach may use up to three old increments, bounded by the most
-    // recent valid settled DMS value and the remaining travel.
-    const int32_t requested = fine ? -int32_t(probeSettings().slowApproachSteps)
-                                   : -3L * probeSettings().fastApproachSteps;
-    const int32_t step = approachStepBudget(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_, requested);
+    const int32_t requested = -3L * probeSettings().fastApproachSteps;
+    const int32_t step = RMath::min(
+        approachStepBudget(Printer::stepsPerMm(Z_AXIS), minimum, idleDigits_, requested),
+        approachStepBudget(Printer::stepsPerMm(Z_AXIS), maximum, idleDigits_, requested));
     if (step <= 0) {
         scanSession.requestAbort(ScanAbort::IdlePressure);
         return ProbeProgress::Failed;
     }
     if (!moveZ(RMath::max(-static_cast<long>(step), limit - currentZ)))
         return ProbeProgress::Failed;
-    if (!fine) {
-        phaseStartedAt_ = HAL::timeInMilliseconds();
-        // The guarded move has completed. Arm the next fresh conversion
-        // now instead of waiting for the next 10-ms scan dispatch.
-        scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);
-    }
+    phaseStartedAt_ = HAL::timeInMilliseconds();
+    // Arm immediately after the guarded move has completed.
+    scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);
     return ProbeProgress::Pending;
 }
 
-ProbeProgress ScanProbe::release(uint8_t divisor, short digits) {
+bool ScanProbe::admitRelease(long step) {
+    const long currentZ = Printer::zMotion.scanSteps();
+    const long nextZ = currentZ + step;
+    const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
+    if (step <= 0 || nextZ > startHeight || nextZ > 32767) {
+        travelLimit(ScanAbort::AboveStart);
+        return false;
+    }
+    const int retryAllowance = constrain(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
+    const long fastRetreatSteps = probeSettings().fastRetreatSteps;
+    if (lastProbeZ_ && abs(nextZ - lastProbeZ_) > fastRetreatSteps * (2 + retryAllowance)) {
+        travelLimit(ScanAbort::UnevenBed);
+        return false;
+    }
+    if (nextZ - releaseStartZ_ > fastRetreatSteps * 2) {
+        travelLimit(ScanAbort::StepDeltaOutOfRange);
+        return false;
+    }
+    return true;
+}
+
+bool ScanProbe::moveRelease(long step) {
+    if (!admitRelease(step) || !moveZ(step))
+        return false;
+    phaseStartedAt_ = HAL::timeInMilliseconds();
+    short unused;
+    scanPressure.afterStep(unused, probeSettings().slowStepDelayMs, true);
+    return true;
+}
+
+ProbeProgress ScanProbe::release(short digits) {
     if (!releaseStarted_) {
         releaseStartZ_ = Printer::zMotion.scanSteps();
         releaseStarted_ = true;
     }
+    if (digits > contactMax_)
+        return travelLimit(ScanAbort::AveragePressure);
+    if (digits < releaseMax_ && digits > releaseMin_)
+        return beginClearance(digits);
 
-    if (digits < releaseMax_ && digits > releaseMin_) {
-        releaseStarted_ = false;
-        return ProbeProgress::Done;
-    }
-
-    long step = RMath::max(1, probeSettings().slowRetreatSteps / divisor);
-    const long currentZ = Printer::zMotion.scanSteps();
-    const long nextZ = currentZ + step;
-    const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
-    if (nextZ > startHeight || nextZ > 32767)
-        return travelLimit(ScanAbort::AboveStart);
-
-    const int retryAllowance = constrain(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
-    const long fastRetreatSteps = probeSettings().fastRetreatSteps;
-    if (lastProbeZ_ && abs(nextZ - lastProbeZ_) > fastRetreatSteps * (2 + retryAllowance))
-        return travelLimit(ScanAbort::UnevenBed);
-    const long releaseTravelLimit = fastRetreatSteps * 2 / divisor;
-    if (abs(nextZ - releaseStartZ_) > releaseTravelLimit)
-        return travelLimit(ScanAbort::StepDeltaOutOfRange);
-
-    // Check the historical minimum step first, then extend only the
-    // coarse release within exactly the same Z bounds. The final fine
-    // release, which defines measuredZ_, retains its original increment.
-    if (divisor == 1) {
-        long upper = RMath::min(RMath::min(startHeight, 32767L), releaseStartZ_ + releaseTravelLimit);
+    long step = releaseRemainder_;
+    releaseRemainder_ = 0;
+    if (!step) {
+        step = RMath::max(1L, long(probeSettings().slowRetreatSteps));
+        const long currentZ = Printer::zMotion.scanSteps();
+        const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
+        const int retryAllowance = constrain(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
+        const long fastRetreatSteps = probeSettings().fastRetreatSteps;
+        long upper = RMath::min(RMath::min(startHeight, 32767L), releaseStartZ_ + fastRetreatSteps * 2);
         if (lastProbeZ_)
             upper = RMath::min(upper, lastProbeZ_ + fastRetreatSteps * (2 + retryAllowance));
-        const long room = upper - currentZ;
-        step = RMath::max(step, RMath::min(room, long(coarseReleaseStep(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_))));
+        step = RMath::max(step, RMath::min(upper - currentZ,
+            long(coarseReleaseStep(Printer::stepsPerMm(Z_AXIS), digits, idleDigits_))));
+        // One observation inside an otherwise admitted positive segment.
+        // The remainder is rechecked after its own fresh observation.
+        if (!splitRelease_ && step >= 2) {
+            if (!admitRelease(step))
+                return ProbeProgress::Failed;
+            releaseRemainder_ = step - step / 2;
+            step /= 2;
+            splitRelease_ = true;
+        }
     }
-    return moveZ(step) ? ProbeProgress::Pending : ProbeProgress::Failed;
+    return moveRelease(step) ? ProbeProgress::Pending : ProbeProgress::Failed;
+}
+
+bool ScanProbe::plateauAgrees(short digits) {
+    if (!(digits > releaseMin_ && digits < releaseMax_))
+        return false;
+    plateauMin_ = RMath::min(plateauMin_, scanPressure.minimum());
+    plateauMax_ = RMath::max(plateauMax_, scanPressure.maximum());
+    return int32_t(plateauMax_) - plateauMin_ < probeSettings().pressureTolerance;
+}
+
+ProbeProgress ScanProbe::beginClearance(short digits) {
+    freeZ_ = Printer::zMotion.scanSteps();
+    plateauMin_ = scanPressure.minimum();
+    plateauMax_ = scanPressure.maximum();
+    if (!plateauAgrees(digits))
+        return travelLimit(ScanAbort::AveragePressure);
+    const long distance = probeSettings().fastRetreatSteps;
+    if (distance < 2)
+        return travelLimit(ScanAbort::StepDeltaOutOfRange);
+    const long first = distance / 2;
+    clearanceRemainder_ = distance - first;
+    if (!moveZ(first))
+        return ProbeProgress::Failed;
+    pointPhase_ = PointPhase::ClearanceMiddle;
+    scanPressure.afterStep(digits, probeSettings().slowStepDelayMs, true);
+    return ProbeProgress::Pending;
+}
+
+ProbeProgress ScanProbe::finishClearance(short digits) {
+    // The complete configured clearance has actually executed before a mark
+    // is published. A model estimate never changes the motion coordinate.
+    if (!plateauAgrees(digits) || !scanPressure.recordTrace(Printer::zMotion.scanSteps()))
+        return travelLimit(ScanAbort::AveragePressure);
+    PressureMeasurement::ProbeTrace::Fit fit;
+    if (scanPressure.fitTrace(fit) != PressureMeasurement::ProbeTrace::FitStatus::Ready ||
+        fit.zSteps < releaseStartZ_ || fit.zSteps > freeZ_)
+        return travelLimit(ScanAbort::AveragePressure);
+    measuredZ_ = fit.zSteps;
+    clearanceComplete_ = true;
+    // Previous-point travel bounds use an observed/executed free position,
+    // never the extrapolated fitted mark or the raised clearance endpoint.
+    lastProbeZ_ = freeZ_;
+    releaseStarted_ = false;
+    pointPhase_ = PointPhase::Baseline;
+    return ProbeProgress::Done;
 }
 
 ProbeProgress ScanProbe::retreat() {
+    if (clearanceComplete_)
+        return scanSession.aborting() ? ProbeProgress::Failed : ProbeProgress::Done;
     const millis_t now = HAL::timeInMilliseconds();
     switch (retreatPhase_) {
     case RetreatPhase::Idle:
@@ -422,7 +566,10 @@ bool moveXY(float dx, float dy, float feedrate) {
     const int32_t planY = Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS);
     // Compare executed displacement to the actual published plan, including
     // rounding and any tool-reference displacement from homing.
-    const bool settled = Printer::queueRelativeMMCoordinates(dx, dy, 0, 0, feedrate, true, true);
+    // Scan traversal uses a moderate XY profile without changing the saved
+    // axis configuration or the guarded Z contact moves.
+    const bool settled = Printer::queueRelativeMMCoordinates(dx, dy, 0, 0,
+        RMath::min(feedrate, 40.0f), true, true, 500);
     if (!settled || !Printer::areAxisHomed() ||
         uint32_t(PrintLine::guardedAxisPosition(X_AXIS)) - uint32_t(startX) !=
             uint32_t(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)) - uint32_t(planX) ||
@@ -455,7 +602,7 @@ void showAbortScanReason(const void* scanName, ScanAbort reason) {
     };
     constexpr uint8_t firstReason=uint8_t(ScanAbort::StartPressure);
     constexpr uint8_t count=sizeof(descriptions)/sizeof(descriptions[0]);
-    static_assert(count==uint8_t(ScanAbort::PositioningFailed)-firstReason+1,
+    static_assert(count==uint8_t(ScanAbort::Drift)-firstReason+1,
                   "scan reason catalogue must cover contiguous enum values");
     const void* first = PSTR(UI_TEXT_FAIL);
     const void* second = nullptr;

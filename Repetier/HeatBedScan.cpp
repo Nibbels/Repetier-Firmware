@@ -232,6 +232,7 @@ private:
     int8_t yIndexDirection_ = 0;
     short baselineDigits_ = 0;
     bool revisiting_ = false;
+    bool stabilityRequired_ = false;
 };
 
 HeatBedScan heatBedScan;
@@ -335,6 +336,14 @@ void HeatBedScan::tick() {
 }
 
 void HeatBedScan::showStatus() {
+    if (phase_ == Phase::MeasureInitialPressure || stabilityRequired_) {
+        if (Calibration::scanPressure.driftWaiting()) {
+            UI_STATUS("Relax or wait");
+        } else {
+            UI_STATUS("Checking DMS");
+        }
+        return;
+    }
     switch (phase_) {
     case Phase::WaitForBedTemperature:
     case Phase::WaitForProbeTemperature:
@@ -384,6 +393,7 @@ void HeatBedScan::finish() {
     Calibration::scanProbe.forgetPreviousPoint();
     Calibration::scanSession.reset();
     retryPhase_ = Phase::Idle;
+    stabilityRequired_ = false;
 }
 
 void HeatBedScan::initialize() {
@@ -394,6 +404,9 @@ void HeatBedScan::initialize() {
         return;
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
+    Calibration::scanProbe.reset();
+    stabilityRequired_ = false;
+    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
 
 
     // Suspend compensation before replacing its working mesh.
@@ -503,6 +516,7 @@ void HeatBedScan::moveToMeshStart() {
         return;
 
     phase_ = Phase::MeasureInitialPressure;
+    Calibration::scanPressure.resetStability();
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
@@ -510,7 +524,7 @@ void HeatBedScan::measureInitialPressure() {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
-    const auto result = Calibration::scanPressure.idle(baselineDigits_);
+    const auto result = Calibration::scanPressure.waitForStability(baselineDigits_);
     if (result == PressureResult::Pending)
         return;
     if (result != PressureResult::Stable) {
@@ -621,6 +635,8 @@ void HeatBedScan::retryReturnToPoint() {
         return;
 
     phase_ = Phase::RetryMeasureBaseline;
+    Calibration::scanPressure.resetStability();
+    stabilityRequired_ = true;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
@@ -640,6 +656,18 @@ void HeatBedScan::armPointRetries() {
 }
 
 void HeatBedScan::checkProbePressure(Phase next) {
+    // Re-establish unloaded stability after thermal changes or recovery,
+    // while keeping the ordinary per-node zero window short.
+    if (stabilityRequired_) {
+        const auto result = Calibration::scanPressure.waitForStability(baselineDigits_);
+        if (result == PressureResult::Pending)
+            return;
+        if (result != PressureResult::Stable) {
+            Calibration::scanSession.requestAbort(ScanAbort::AveragePressure);
+            return;
+        }
+        stabilityRequired_ = false;
+    }
     const auto& settings = Calibration::probeSettings();
     const millis_t elapsed = HAL::timeInMilliseconds() - lastCheckMs_;
     const uint16_t remaining = elapsed < settings.idleDelayMs ? settings.idleDelayMs - elapsed : 0;
@@ -894,6 +922,8 @@ void HeatBedScan::stabilizeCalibrationTemperature() {
 
     Calibration::scanSession.armRetries(Calibration::heatBedScanRetries);
     retryPhase_ = Phase::ThermalRetryHomeY;
+    Calibration::scanPressure.resetStability();
+    stabilityRequired_ = true;
     phase_ = Phase::CheckThermalProbePressure;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
@@ -928,6 +958,8 @@ void HeatBedScan::thermalRetryReturnToPoint() {
         return;
 
     phase_ = Phase::ThermalRetryMeasureBaseline;
+    Calibration::scanPressure.resetStability();
+    stabilityRequired_ = true;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 

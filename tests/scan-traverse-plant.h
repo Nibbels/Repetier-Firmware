@@ -26,7 +26,7 @@ struct TraversePlant {
 
     static double lattice(int32_t motor) { return (motor - 100) / 100.; }
 
-    void evaluate(int32_t x0, int32_t y0, int32_t dx, int32_t dy, long z) {
+    void evaluate(int32_t x0, int32_t y0, int32_t dx, int32_t dy, double z) {
         if (!dx && !dy) return;
         ++segments;
         if (dx && dy) ++diagonals;

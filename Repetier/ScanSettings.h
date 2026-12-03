@@ -16,7 +16,6 @@ struct ScanSettings {
     Axis y;
     float startLiftMm;
     short fastApproachSteps = 0;
-    short slowApproachSteps = 0;
     short fastRetreatSteps = 0;
     short slowRetreatSteps = 0;
     short maxTravelSteps = 0;
@@ -25,7 +24,6 @@ struct ScanSettings {
     unsigned short idleDelayMs = 0;
     unsigned short contactPressureDelta = 0;
     unsigned short retryPressureDelta = 0;
-    unsigned short idlePressureDelta = 0;
     short idlePressureMin = 0;
     short idlePressureMax = 0;
     char pressureReadCount = 0;

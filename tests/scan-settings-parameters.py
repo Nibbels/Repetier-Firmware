@@ -58,11 +58,11 @@ int main() {
     assert(s.y.maxPositionSteps == long(xy * (Y_LENGTH - 5)));
     assert(s.x.strideMm == 20 && s.y.strideMm == 20);
     assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
-    assert(s.fastApproachSteps == -25 && s.slowApproachSteps == -5);
+    assert(s.fastApproachSteps == -25);
     assert(s.fastRetreatSteps == short(z * HEAT_BED_SCAN_DOWN_FAST_MM));
     assert(s.slowRetreatSteps == 5 && s.maxTravelSteps == short(z * Z_ENDSTOP_DRIVE_OVER));
     assert(s.fastStepDelayMs == 1 && s.slowStepDelayMs == 100 && s.idleDelayMs == 250);
-    assert(s.contactPressureDelta == 10 && s.retryPressureDelta == 5 && s.idlePressureDelta == 0);
+    assert(s.contactPressureDelta == 10 && s.retryPressureDelta == 5);
     assert(s.idlePressureMin == -7500 && s.idlePressureMax == 7500);
     assert(s.pressureReadCount == 3 && s.pressureReadDelayMs == 15 && s.pressureTolerance == 15);
 

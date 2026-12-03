@@ -18,7 +18,7 @@ def main():
     firmware = tests.parent / "Repetier"
     source = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     fragment = source[source.index("namespace Calibration {"):source.index("// Scan phases own")] + "\n}\n"
-    marker = "        scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);"
+    marker = "    scanPressure.afterStep(digits, probeSettings().fastStepDelayMs, true);"
     assert fragment.count(marker) == 1
     with TemporaryDirectory(prefix="rfx-probe-cadence-") as directory:
         build = Path(directory)

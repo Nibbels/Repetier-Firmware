@@ -37,7 +37,7 @@ inline int32_t approachStepBudget(float stepsPerMm, int16_t digits, int16_t idle
 }
 
 // Retreat is away from contact. Estimate only the loaded part of the
-// displacement, leaving 128 digits before fine probing. The approach reserve remains 512.
+// displacement, leaving 128 digits for the small withdrawal steps. The approach reserve remains 512.
 // A softer bed may need further iterations; no claim of measured stiffness.
 constexpr int32_t coarseReleaseDigitReserve = 128;
 

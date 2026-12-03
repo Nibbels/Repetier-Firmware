@@ -93,10 +93,21 @@ retain their safety assertions and negative evidence rather than dead runtime.
 
 ## Current implementation state
 
-Planning and target synchronization are persisted. The central pressure
-history/fit and its independent host tests are implemented; see
-[service design](beta-pressure-service.md). The replacement point state
-machine and full callers are under test. An actual shallow-landing control
-exposed insufficient support with the old 10-digit reversal; the bounded
-1024-digit acquisition target above resolves that nominal-model failure.
-No beta AVR build or hardware acceptance is claimed yet.
+The pressure-owned history and continuous-knot fit are implemented, together
+with one coarse approach/withdrawal and full pre-publication clearance in both
+callers. The old fine reapproach/release and their unused settings are removed.
+Two independent host implementations agree on 140 mathematical controls.
+Focused point tests cover 17 scenarios and 96 landing/preload/stiffness cases;
+full caller tests cover 33 HBS and 28 ZOS scenarios, two 100-point actual ADC
+reuse runs and 11 traverse geometry cases. These are local diagnostic results,
+not four-image or physical qualification. See [caller evidence](beta-caller-tests.md).
+
+The queued XY request now applies a scan-local 40 mm/s ceiling and 500 mm/s²
+per-axis acceleration cap; ordinary callers retain the default-zero path.
+4519 rational-bound cases cover the cap's conservative arithmetic. Direct Z
+execution is unchanged. See [motion policy](beta-motion-policy.md).
+
+Remaining integration gates are the retained dynamic counterexamples,
+exact-source canonical/native/CMake/pair/supplemental CI, actual linked
+resources and the fit's service/stack cost. No beta AVR or hardware acceptance
+is claimed by this implementation checkpoint.
