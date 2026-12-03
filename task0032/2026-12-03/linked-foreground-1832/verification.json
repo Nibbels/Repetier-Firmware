@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "sourceCommit": "30a9a38a402eeb67c8ef6a609b6e3a14420a01b2",
+  "hashedMembers": 160,
+  "recordedSuccessfulCiFamilies": 3,
+  "scopedForegroundCases": 32,
+  "rawFinalTransportVerifiedCases": 32,
+  "exactRetainedSourceReproductionCases": 32,
+  "predecessorOldBoardObjectsVerified": true,
+  "completeCandidateDRawReportsByteExactlyReconstructed": 4,
+  "finalImagesVerifiedByRetainedComparison": 40,
+  "releaseProof": false,
+  "scope": "Offline integrity and recorded evidence checks; no new firmware execution or hardware/release qualification",
+  "packageSha256": "01d60fd7d479cb345c247d23170f11a5d7cdf636860d0a254c93f3961bdd1bb7",
+  "packageBytes": 7151751,
+  "packageFile": "linked-foreground-1832.zip"
+}
