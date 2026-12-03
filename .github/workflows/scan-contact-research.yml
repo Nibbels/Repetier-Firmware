@@ -4,7 +4,8 @@ name: Scan contact interval research
 on:
   push:
     branches:
-      - research/scan-approach-budget
+      - update/zscan
+      - 'research/zscan-*'
     paths:
       - 'tools/scan-*.py'
       - 'tests/scan-point-reuse.cpp'
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: scan-contact-research
+  group: scan-contact-research-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,9 +32,12 @@ jobs:
         run: |
           set -o pipefail
           python3 -u tools/scan-joint-contact.py | tee joint-contact.csv
+          python3 -u tools/scan-joint-root-shift.py | tee joint-root-shift.csv
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: joint-contact-research
-          path: joint-contact.csv
+          path: |
+            joint-contact.csv
+            joint-root-shift.csv
           if-no-files-found: warn
