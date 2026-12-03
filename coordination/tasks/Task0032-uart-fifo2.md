@@ -75,7 +75,7 @@ The maintained host test compares tagged deadlines with an independent
 unlimited-queue observer in 22,327 distinct-time and 12,634 tied/invalid-ID
 histories, plus 16 directed cases and six malformed-contract guards. Existing
 USART buffer tests and 20 event/read-boundary checks pass locally. Independent
-review found no blocker. Exact push CI for this new report revision is required.
+review found no blocker. The exact pushed checker/report revision `f4e2f5566666cbe6bb83874c8d60dc592aaea031` subsequently passed canonical **#1829**, native/CMake/pair **#265** and supplemental **#785**. The [retained exact audit](https://github.com/Nibbels/Repetier-Firmware/tree/9037a0d84d09d1f50d4818d46643f002e729dbdf/task0032/2026-12-03/fifo2-checkpoint-1829) independently reproduces all 36 certificates and proves unchanged images and previous fields.
 
 The preceding complete proof, 92 archived trace evaluations, independent reviews
 and PWM/OVF/ADC/Timer3/5 adapter research are preserved unchanged at
@@ -84,8 +84,9 @@ ZIP SHA256: `c9ab81a494e40ef128c60c2fb022726665827125590d2f90f5abdc79a7aa0bbd`.
 Its manifest preserves every member digest. The peripheral contract and
 fixed-input interface probe are preparation, not implemented joint chronology.
 
-Next extend the same-image nested replay with actual PWM/OVF/ADC, sticky flags,
-OCR rearm, correlated Timer0/3/5 clocks, correct GPIO directions and actual
-software timebase updates. Real foreground, general arrival/service bounds,
+The [joint peripheral follow-up](Task0032-joint-peripherals.md) now implements a
+bounded same-image warm PWM/OVF/ADC experiment with sticky flags, OCR rearm,
+correlated Timer0/3/5 clocks, explicit GPIO and actual software timebase updates.
+Real foreground, general arrival/service bounds,
 E/ECMP lag, final P0 and all other Task0032 C-H obligations remain open.
 FLASH FORBIDDEN.

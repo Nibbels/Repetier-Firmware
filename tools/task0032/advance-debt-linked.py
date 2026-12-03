@@ -14,7 +14,7 @@ from pathlib import Path
 import tempfile
 from advance_chain_linked import replay_chains
 from nested_e_linked import (replay_nested, replay_initial_timer_phase,
-                             replay_nested_rx, replay_rx_controls)
+                             replay_nested_rx, replay_rx_controls, replay_joint_peripherals)
 from ecmp_float_linked import replay_ecmp_math
 from timer0_compare import compare_times
 
@@ -619,6 +619,7 @@ def main():
                 stableCmpChainCases=stable_rows,
                 initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
                 nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
+                jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
                 rxControlCases=replay_rx_controls(mod,img,rx_transport),
                 ecmpFloatHelperCases=replay_ecmp_math(mod,img))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
