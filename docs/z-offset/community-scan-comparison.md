@@ -313,7 +313,17 @@ such layer, so its peak comparison establishes neither that benefit nor
 its opposite. Peak, dwell, temperature and material flow require distinct
 interpretation. The [pressure-window follow-up](pressure-window-research.md)
 records this hypothesis and separates continuous acquisition from temporal
-averaging in the noise investigation.
+averaging in the noise investigation. It is now complete in
+[Research #34](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47177462617):
+two fresh values per afterStep decision, with unchanged single-shot
+acquisition, remove this fixed noise counterexample and improve all three
+full-caller noise cases. In the 100-point noise kernel, maximum error falls
+from 116.796875 to 1.953125 um; time rises from 423.8378 to 588.4922 seconds,
+still below Community's 1057.1204 seconds. All previously good caller cases
+and modeled peak loads are retained. The wave failures remain, including
+one already-bad saved grid whose error PTV worsens. The original results
+below remain unchanged; this is a host prototype, not a production patch
+or proof that hardware continuous mode caused the original advantage.
 
 The noise control uses amplitude 8 digits, 73-ms time bins and seed 7 at
 K=65.536, retaining the same 125-ms acquisition aperture and all shared
