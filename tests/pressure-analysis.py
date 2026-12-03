@@ -64,6 +64,28 @@ def fixtures():
         z = [25*(i-count+1) for i in range(count)]
         cases.append({'kind': 'capacity_min_free', 'tuples': [
             (x, round(650-4*max(0, -37.5-x))) for x in z]})
+    # Three loaded locations can cluster near one signed-16 limit while the
+    # free endpoint is far away. A raw-second-moment subtraction would lose
+    # the tiny suffix variance; the shared centered kernel must retain it.
+    for z, c in (([-32768, -32767, -32766, -20000, 0, 32767], -32765.75),
+                 ([-32768, -32767, -32766, -32764, 32766, 32767], -32765.75),
+                 ([32760, 32761, 32762, 32764, 32765, 32767], 32762.25)):
+        for baseline in (-30000, 650, 30000):
+            for slope in (4, 16, 32):
+                cases.append({'kind': 'int16_cluster', 'tuples': [
+                    (x, round(baseline-slope*max(0, c-x))) for x in z]})
+    for count in range(20, 25):
+        z = [round(-32768 + i*65535/(count-1)) for i in range(count)]
+        c = (z[-4]+z[-3])/2 + 0.25
+        for slope in (0.125, 0.5, 1):
+            cases.append({'kind': 'full_domain', 'tuples': [
+                (x, round(28000-slope*max(0, c-x))) for x in z]})
+    for count in (5, 20, 24):
+        z = [round(-32767 + i*65534/(count-1)) for i in range(count)]
+        for slope in (-1, 0, 1):
+            cases.append({'kind': 'full_domain_null', 'tuples': [(x, slope*x) for x in z]})
+    assert all(-32768 <= z <= 32767 and -32768 <= p <= 32767
+               for case in cases for z, p in case['tuples'])
     return cases
 
 
@@ -86,11 +108,13 @@ def main():
     maximum_z_difference = 0.0
     maximum_sse_difference = 0.0
     for index, (case, line) in enumerate(zip(cases, rows)):
-        status, z, baseline, slope, sse = map(float, line.split())
+        fields = line.split()
+        status = fields[0]
+        z, baseline, slope, sse = map(float, fields[1:])
         fit = reference.fit_hinge([(-x, -p) for x, p in case['tuples']],
                                   model='A', min_left_distinct=2)
         expected = fit['status'] == 'fitted' and fit['support']['distinct_strictly_below_c'] >= 2 and fit['support']['distinct_strictly_above_c'] >= 3
-        assert (status == 0) == expected, (index, case['kind'], status, fit)
+        assert (status == 'Ready') == expected, (index, case['kind'], status, fit)
         if not expected:
             continue
         accepted += 1

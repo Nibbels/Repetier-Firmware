@@ -10,6 +10,26 @@ using Drift = PressureMeasurement::Drift;
 using DS = Drift::DriftState;
 using Trace = PressureMeasurement::ProbeTrace;
 using FS = Trace::FitStatus;
+static_assert(unsigned(FS::Incomplete) == 0 && unsigned(FS::Ready) == 1 &&
+              unsigned(FS::Invalid) == 2 && unsigned(FS::Overflow) == 3 &&
+              unsigned(FS::NoKink) == 4 && unsigned(FS::Unsupported) == 5 &&
+              unsigned(FS::Unstable) == 6 && unsigned(FS::OutOfRange) == 7,
+              "Internal fit diagnostic mapping changed");
+
+static const char* statusName(FS status) {
+    switch (status) {
+    case FS::Incomplete: return "Incomplete";
+    case FS::Ready: return "Ready";
+    case FS::Invalid: return "Invalid";
+    case FS::Overflow: return "Overflow";
+    case FS::NoKink: return "NoKink";
+    case FS::Unsupported: return "Unsupported";
+    case FS::Unstable: return "Unstable";
+    case FS::OutOfRange: return "OutOfRange";
+    }
+    assert(false);
+    return "Unknown";
+}
 
 static PressureMeasurement::Window window(uint32_t t, uint16_t sequence, int16_t digits) {
     return {t, t + 125, sequence, digits, digits, digits};
@@ -178,7 +198,7 @@ int main(int argc, char** argv) {
             }
             Trace::Fit fit{};
             const auto status = trace.fit(epoch, fit);
-            std::cout << unsigned(status) << ' ' << std::setprecision(10)
+            std::cout << statusName(status) << ' ' << std::setprecision(10)
                 << fit.zUnroundedSteps << ' ' << fit.baselineDigits << ' '
                 << fit.slopeDigitsPerStep << ' ' << fit.residualSse << '\n';
         }

@@ -89,3 +89,7 @@ Local compiler: `c++ (Debian 14.2.0-19) 14.2.0`.
 | `summary.json` | `b847495cfdd5f536ff82401653ed50b05308763871a837b3a3bf4abe3269a128` |
 
 Complete local host data: [scan-beta-dynamics-results.zip](../../research/scan-beta-dynamics-results.zip), 27822 bytes, SHA256 `221bc9bc6dfb8792e1074f4e8e37c0377e95d18d99e6a0382278ecb68595c88c`. This is the preserved local diagnostic, not a GitHub Actions artifact. Canonical CI repeats these exact versioned fixtures and records tagged raw rows in its own host log.
+
+## Resource-sharing replay
+
+The later shared-regression source preserves all accepted step marks, decisions, model times and peaks in this 46-case record. Its internal status mapping and tiny diagnostic floating-point changes are retained separately in [the resource-sharing report](beta-resource-sharing.md); the original archive above keeps its original source identity. The current 376-case numerical test and new raw record are bound to the selected shared source.

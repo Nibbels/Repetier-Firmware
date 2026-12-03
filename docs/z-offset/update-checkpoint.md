@@ -26,10 +26,8 @@ and refusals visible. It includes a synthetic amplitude-one 100-point control
 matching only the rough quiet range reported by the owner; it is not raw
 printer data. The first full hosted candidate failed its Flash budgets and two test-environment checks; repair is active. See [the retained failure](beta-first-build-failure.md). No Beta firmware build is qualified yet.
 
-The latest synchronized target is `54202ab990b8ed54ae1b440774de795df60168f3`,
-carried by merge `a7fa58cc`. Its seven additional task/host-proof files contain
-no production source change. Intermediate research commits deferred CI;
-candidate 446bfef8 was tested as merge 5c1f57cf. Supplemental 794 passed; Canonical 1838 and Native 274 failed. Exact original failure artifacts are retained at archive 4d62a4fa. The cadence fixture and test-local bytecode issue are fixed in 8723813c; resource sharing work continues on the research branch before the next coherent candidate.
+The latest synchronized target is `2b028d46959d7bb91225b1bfb8d568a9c2476af3`, carried by merge `7eadf81f`. Its nine additional Task0032 proof/checkpoint files contain no production source change. The earlier target 54202ab9 was preserved by merge a7fa58cc. Intermediate research commits deferred CI;
+candidate 446bfef8 was tested as merge 5c1f57cf. Supplemental 794 passed; Canonical 1838 and Native 274 failed. Exact original failure artifacts are retained at archive 4d62a4fa. The cadence fixture and test-local bytecode issue are fixed in 8723813c; the [resource-sharing repair](beta-resource-sharing.md) is now assembled for the next coherent candidate.
 
 ## Qualified predecessor and preserved history
 

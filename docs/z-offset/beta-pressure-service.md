@@ -18,6 +18,19 @@ Only the next fresh `begin()` starts a new extrema scope. The successful
 `Window` contains its own min/max/mean, first conversion start, final read time
 and final sequence; callers copy it after `Stable` and before reset/begin.
 
+Idle extrema have no measurement meaning and start at zero; `begin()` sets the
+required empty-window sentinels before any sample is accepted. The only
+production reads of the all-attempt extrema are in the Stable branch of
+`ScanPressure::measure`. The capture status is also zero-initializable:
+Incomplete=0, Ready=1, Invalid=2, Overflow=3, NoKink=4, Unsupported=5,
+Unstable=6, OutOfRange=7. These are internal diagnostics, not a wire protocol.
+The [first beta source](https://github.com/Nibbels/Repetier-Firmware/blob/446bfef860de902b18edaa2c6b241c5e273eb63f/Repetier/PressureMeasurement.h)
+used Ready=0 and Incomplete=1; do not reinterpret its recorded status numbers
+with the new mapping. Numerical tests exchange named statuses and separately
+assert this explicit internal mapping. Zero initialization is intended to move
+the static scan object from `.data` to `.bss`, saving initializer Flash rather
+than SRAM; the complete AVR link must confirm the actual saving.
+
 ## Stationary unloaded drift eligibility
 
 `Drift::begin(now)` starts a new evidence interval. `record(start, read, sequence,
@@ -91,6 +104,17 @@ minima. Thus it does not clamp an invalid intersection or return a fit merely
 because a residual is finite. B and the old complete probing executor are not
 retained as runtime alternatives.
 
+One shared two-pass centered regression now serves the affine competitor,
+loaded suffixes and fixed-knot hinges. One shared direct-residual loop serves
+the constant, affine and candidate losses. The free-side raw sum is maintained
+once as a prefix; each difference and every partial sum have magnitude at most
+24 * 65535, so these integer-valued float sums are exact before normalization.
+The implementation never obtains a small variance by subtracting large raw
+second moments. Trace admission, regressions, residuals, candidate comparison,
+coordinate conversion and drift processing have explicit shared call boundaries
+to prevent the large caller bodies from accumulating copied implementations.
+The old separate regression bodies are removed, not retained as selectable paths.
+
 Coordinates are relative to the final free position. Signal values are
 centered there and scaled; SSE uses actual residuals rather than subtracting
 large moment products. The signal scale is in [1, 65535], so its once-computed
@@ -118,15 +142,22 @@ estimator (whose own test uses dense fixed-knot QR).
   wrap and uint16 sequence wrap.
 - Signed compression, affine/flat/tensile rejection, stale epoch, repeated Z,
   duration/range errors and finite trace overflow.
-- 325 numeric cases, including large coordinate/signal offsets, quantization,
-  irregular spacing, noise and exact boundary knots: 322 identified and three
-  affine cases rejected, matching the independent reference decisions. Largest
-  coordinate difference: 0.0009635565729695372 step; largest SSE difference:
-  0.0011928422100693226 digit squared after reciprocal reuse. Before that
-  arithmetic change the original 140-case replay had the same decisions and
-  largest coordinate difference, and largest SSE difference 0.0008309232100698338.
-  The original 140-case comparison was extended by 185 cases with 20 through
-  24 observations, including long loaded segments and minimum free support.
+- 376 numeric cases, including large coordinate/signal offsets, quantization,
+  irregular spacing, noise and exact boundary knots: 364 identified and twelve
+  constant/affine cases rejected, matching the independent reference decisions.
+  The set includes 185 cases with 20 through 24 observations and 51 further
+  cases with tightly clustered loaded coordinates near the signed-16 limits,
+  the full coordinate range, and null competitors. Largest coordinate
+  difference: 0.006211511532455916 step; largest SSE difference:
+  0.002007421741902604 digit squared. Replaying the previous separate regression
+  bodies on the identical 376 cases gave the same decisions and maximum
+  deviations. The earlier, narrower 325-case set had maximum coordinate
+  difference 0.0009635565729695372 step; this is a change in tested domain,
+  not evidence that the shared kernel worsened that earlier result.
+
+The Python test suppresses bytecode writing locally. A clean copied minimal
+source layout remains unchanged after execution, including no `__pycache__`;
+the numerical oracle import must not dirty a canonical captured checkout.
 
 Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 112 bytes.
 These are not AVR layout/stack measurements. This file records local diagnostics
@@ -169,24 +200,35 @@ already-qualified interval. For n accepted points (5 through 24):
 | --- | ---: | ---: |
 | Interior candidate models | n - 4 | 20 |
 | Refitted boundary models | n - 3 | 21 |
-| Point-loop visits including loss and support | 5n + (n-4)(5n+1)/2 + 3n(n-3) | 2842 |
-| Normalization multiplications | 3n + (n-4)(5n+1)/2 + 2n(n-3) | 2290 |
-| Float division evaluations, including the reciprocal | 4 + 5(n-4) + 2(n-3) | 146 |
+| Point-loop visits and free-prefix reads, including loss/support | 6n + (n-4)(2n+2) + 1 + 3n(n-3) | 2657 |
+| Normalization multiplications | 3n+1 + (n-4)(3n+5)/2 + (n-3)(2n+1) | 1872 |
+| Float division evaluations, including the reciprocal | 1 + 3(2n-6) + 2(n-4) | 167 |
 
 These are conservative source-expression counts assuming every eligible
 candidate reaches its loss calculation, not processor-cycle measurements.
-Reciprocal reuse replaces up to 2290 normalization divisions with one division
-and 2290 multiplications, lowering the total division bound from 2435 to 146.
-There are no variable-sized arrays, recursion or allocation in this fit.
+The common regression kernel recalculates both means for fixed-boundary models,
+so its 167-division bound is slightly higher than the preceding specialized
+bodies' 146, while their 2842 point visits and 2290 normalization multiplications
+are reduced. The actual call/softfloat cost must be measured; source sharing
+does not itself establish a speed gain. No normalization divides inside a point
+loop. There are no variable-sized arrays, recursion or allocation in this fit.
 
 Compiling `tests/pressure-analysis.cpp` locally with g++ 14.2.0, `-O2` and
-`-fstack-usage` reported a 56-byte static frame for `ProbeTrace::fit`. This is a
-host diagnostic only. The AVR may spill more float temporaries, inline or clone
-functions differently, and its software float helpers add nested frames. Add
+`-fstack-usage` reported static frames of 224 bytes for `ProbeTrace::fit`,
+96 for `regression` and 64 for `loss` after sharing the kernels. The preceding
+fully inlined host fit had a 56-byte frame; outlining introduces native-host
+call spills. These are host diagnostics only, not an AVR saving or regression
+claim. The AVR already calls software float helpers and may spill, inline or
+clone differently. Its nested helper frames must also be counted. Add
 the actual scan caller chain and admitted interrupt nesting when assessing SRAM
 reserve. Neither this host frame nor host elapsed time proves an AVR service
 gap or stack bound. Heater lease/progress deadlines and their qualification are
-owned by [heater safety](../heater-safety.md).
+owned by [heater safety](../heater-safety.md). The nominal lease/progress windows
+are 200 ms; a fit must leave room for the surrounding foreground work and
+interrupt demand, so merely being shorter than 200 ms is not sufficient. If the
+actual complete interval cannot be admitted, split fit work cooperatively with
+explicit analysis state. Do not insert reentrant periodic callbacks into the
+middle of a fit or move the arithmetic into an ISR.
 
 ### Follow-up on the exact CI image
 

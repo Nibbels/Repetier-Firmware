@@ -107,8 +107,9 @@ private:
     int32_t sum_ = 0;
     int16_t minimum_ = 0;
     int16_t maximum_ = 0;
-    int16_t allMinimum_ = INT16_MAX;
-    int16_t allMaximum_ = INT16_MIN;
+    // Extrema become meaningful at begin(); keep the idle object zero-filled.
+    int16_t allMinimum_ = 0;
+    int16_t allMaximum_ = 0;
     uint16_t lastSequence_ = 0;
     uint8_t count_ = 0;
     uint8_t attempts_ = 0;
@@ -138,7 +139,7 @@ public:
         mean_ = 0;
     }
 
-    DriftState record(uint32_t startedAtMs, uint32_t readAtMs, uint16_t sequence, int16_t digits) {
+    __attribute__((noinline)) DriftState record(uint32_t startedAtMs, uint32_t readAtMs, uint16_t sequence, int16_t digits) {
         if (state_ == DriftState::Invalid)
             return state_;
         // An in-flight conversion from before begin is simply not eligible.
@@ -217,7 +218,7 @@ private:
     struct Bin { uint16_t time; int16_t mean, minimum, maximum; };
     DriftState invalidate() { return state_ = DriftState::Invalid; }
 
-    void evaluate() {
+    __attribute__((noinline)) void evaluate() {
         if (size_ < capacity) {
             state_ = DriftState::Collecting;
             return;
@@ -281,7 +282,11 @@ private:
 // invalidates every earlier point. Full capacity rejects, never wraps.
 class PressureMeasurement::ProbeTrace {
 public:
-    enum class FitStatus : uint8_t { Ready, Incomplete, Invalid, Overflow, NoKink, Unsupported, Unstable, OutOfRange };
+    // Internal diagnostics only. A never-started capture has an all-zero state.
+    enum class FitStatus : uint8_t {
+        Incomplete = 0, Ready = 1, Invalid = 2, Overflow = 3,
+        NoKink = 4, Unsupported = 5, Unstable = 6, OutOfRange = 7
+    };
     struct Fit {
         int32_t zSteps;
         float zUnroundedSteps, slopeDigitsPerStep, baselineDigits, residualSse;
@@ -305,7 +310,7 @@ public:
     uint8_t count() const { return count_; }
     FitStatus status() const { return status_; }
 
-    bool append(uint16_t epoch, int32_t z, const Window& window) {
+    __attribute__((noinline)) bool append(uint16_t epoch, int32_t z, const Window& window) {
         if (!active_ || epoch != epoch_ || status_ == FitStatus::Invalid ||
             status_ == FitStatus::Overflow || status_ == FitStatus::OutOfRange)
             return fail(FitStatus::Invalid);
@@ -330,7 +335,7 @@ public:
         return true;
     }
 
-    FitStatus fit(uint16_t epoch, Fit& output) const {
+    __attribute__((noinline)) FitStatus fit(uint16_t epoch, Fit& output) const {
         if (!active_ || epoch != epoch_)
             return FitStatus::Invalid;
         if (status_ != FitStatus::Incomplete)
@@ -349,21 +354,10 @@ public:
         // Reuse it instead of repeating software division in each candidate.
         const float inverseScale = 1.0f / scale;
         const float span = x(count_ - 1);
-        float xm = 0, ym = 0;
-        for (uint8_t i = 0; i < count_; ++i) { xm += x(i); ym += rawY(i) * inverseScale; }
-        xm /= count_; ym /= count_;
-        float xx = 0, xy = 0, nullLoss = 0;
-        for (uint8_t i = 0; i < count_; ++i) {
-            const float dx = x(i) - xm, dy = rawY(i) * inverseScale - ym;
-            xx += dx * dx; xy += dx * dy; nullLoss += dy * dy;
-        }
-        if (!(xx > 0)) return FitStatus::Unsupported;
-        const float affineSlope = xy / xx;
-        float affineLoss = 0;
-        for (uint8_t i = 0; i < count_; ++i) {
-            const float r = rawY(i) * inverseScale - ym - affineSlope * (x(i) - xm);
-            affineLoss += r * r;
-        }
+        Line line;
+        if (!regression(0, 0, inverseScale, line)) return FitStatus::Unsupported;
+        const float affineLoss = loss(0, line, inverseScale);
+        const float nullLoss = loss(0, {0, line.meanY, 0}, inverseScale);
         Candidate best = {0, 0, 0, FLT_MAX};
         bool ambiguous = false;
         const float coordinateTolerance = 16 * FLT_EPSILON * (span > 1 ? span : 1);
@@ -371,40 +365,24 @@ public:
         // Independent plateau/line intersections are interior minima.
         // Refitted boundary models complete the constrained continuous-knot
         // search; clamping an independent intersection would be incorrect.
+        // Raw differences and their full sum (24 * 65535) are exact in float.
+        // Normalize the prefix only after summing, once for each split.
+        float freeSum = rawY(0);
         for (uint8_t split = 2; split <= count_ - 3; ++split) {
-            float b = 0, rx = 0, ry = 0;
-            for (uint8_t i = 0; i < split; ++i) b += rawY(i) * inverseScale;
-            b /= split;
-            const uint8_t loaded = count_ - split;
-            for (uint8_t i = split; i < count_; ++i) { rx += x(i); ry += rawY(i) * inverseScale; }
-            rx /= loaded; ry /= loaded;
-            float rxx = 0, rxy = 0;
-            for (uint8_t i = split; i < count_; ++i) {
-                const float dx = x(i) - rx;
-                rxx += dx * dx;
-                rxy += dx * (rawY(i) * inverseScale - ry);
-            }
-            if (rxx > 0 && rxy > 0) {
-                const float slope = rxy / rxx;
-                const float c = rx + (b - ry) / slope;
+            freeSum += rawY(split - 1);
+            const float b = (freeSum / split) * inverseScale;
+            if (regression(split, 0, inverseScale, line) && line.slope > 0) {
+                const float c = line.meanX + (b - line.meanY) / line.slope;
                 if (c >= x(split - 1) && c <= x(split))
-                    consider({c, b, slope, loss(c, b, slope, inverseScale)}, best, ambiguous, coordinateTolerance);
+                    consider({c, b, line.slope, loss(c, {0, b, line.slope}, inverseScale)},
+                             best, ambiguous, coordinateTolerance);
             }
         }
         for (uint8_t boundary = 1; boundary <= count_ - 3; ++boundary) {
             const float c = x(boundary);
-            float hm = 0;
-            for (uint8_t i = 0; i < count_; ++i) hm += hinge(x(i) - c);
-            hm /= count_;
-            float hh = 0, hy = 0;
-            for (uint8_t i = 0; i < count_; ++i) {
-                const float h = hinge(x(i) - c) - hm;
-                hh += h * h; hy += h * (rawY(i) * inverseScale - ym);
-            }
-            if (hh > 0 && hy > 0) {
-                const float slope = hy / hh, b = ym - slope * hm;
-                consider({c, b, slope, loss(c, b, slope, inverseScale)}, best, ambiguous, coordinateTolerance);
-            }
+            if (regression(0, c, inverseScale, line) && line.slope > 0)
+                consider({c, line.meanY - line.slope * line.meanX, line.slope,
+                          loss(c, line, inverseScale)}, best, ambiguous, coordinateTolerance);
         }
         if (!(best.slope > 0) || best.sse >= nullLoss - lossTolerance(nullLoss, best.sse) ||
             best.sse >= affineLoss - lossTolerance(affineLoss, best.sse))
@@ -426,16 +404,39 @@ public:
 
 private:
     struct Point { int16_t z, digits; };
+    struct Line { float meanX, meanY, slope; };
     struct Candidate { float c, b, slope, sse; };
     bool fail(FitStatus status) { status_ = status; return false; }
     static float absf(float value) { return value < 0 ? -value : value; }
     static float hinge(float value) { return value > 0 ? value : 0; }
-    float x(uint8_t i) const { return int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z; }
-    float rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
-    float loss(float c, float b, float slope, float inverseScale) const {
+    __attribute__((noinline)) float x(uint8_t i) const { return int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z; }
+    __attribute__((noinline)) float rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
+    // One centered two-pass regression serves the affine competitor, loaded
+    // suffix and fixed-knot hinge. Never subtract large raw second moments.
+    __attribute__((noinline)) bool regression(uint8_t first, float c, float inverseScale, Line& line) const {
+        line = {0, 0, 0};
+        const uint8_t count = count_ - first;
+        for (uint8_t i = first; i < count_; ++i) {
+            line.meanX += hinge(x(i) - c);
+            line.meanY += rawY(i);
+        }
+        line.meanX /= count;
+        line.meanY = (line.meanY / count) * inverseScale;
+        float xx = 0, xy = 0;
+        for (uint8_t i = first; i < count_; ++i) {
+            const float dx = hinge(x(i) - c) - line.meanX;
+            xx += dx * dx;
+            xy += dx * (rawY(i) * inverseScale - line.meanY);
+        }
+        if (!(xx > 0)) return false;
+        line.slope = xy / xx;
+        return true;
+    }
+    __attribute__((noinline)) float loss(float c, const Line& line, float inverseScale) const {
         float result = 0;
         for (uint8_t i = 0; i < count_; ++i) {
-            const float residual = rawY(i) * inverseScale - b - slope * hinge(x(i) - c);
+            const float residual = rawY(i) * inverseScale - line.meanY
+                                 - line.slope * (hinge(x(i) - c) - line.meanX);
             result += residual * residual;
         }
         return result;
@@ -444,7 +445,7 @@ private:
         const float magnitude = a > b ? a : b;
         return 64 * FLT_EPSILON * FLT_EPSILON * count_ + 16 * FLT_EPSILON * magnitude;
     }
-    void consider(Candidate candidate, Candidate& best, bool& ambiguous, float coordinateTolerance) const {
+    __attribute__((noinline)) void consider(const Candidate& candidate, Candidate& best, bool& ambiguous, float coordinateTolerance) const {
         if (best.sse == FLT_MAX || candidate.sse < best.sse - lossTolerance(candidate.sse, best.sse)) {
             best = candidate;
             ambiguous = false;

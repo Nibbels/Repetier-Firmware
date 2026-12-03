@@ -96,7 +96,7 @@ retain their safety assertions and negative evidence rather than dead runtime.
 The pressure-owned history and continuous-knot fit are implemented, together
 with one coarse approach/withdrawal and full pre-publication clearance in both
 callers. The old fine reapproach/release and their unused settings are removed.
-Two independent host implementations agree on 325 mathematical controls,
+Two independent host implementations agree on 376 mathematical controls,
 including the selected 24-position capacity.
 Focused point tests cover 17 scenarios and 96 landing/preload/stiffness cases;
 full caller tests cover 33 HBS and 28 ZOS scenarios, two 100-point actual ADC
@@ -105,7 +105,7 @@ not four-image or physical qualification. See [caller evidence](beta-caller-test
 
 The queued XY request now applies a scan-local 40 mm/s ceiling and 500 mm/s²
 per-axis acceleration cap; ordinary callers retain the default-zero path.
-4531 rational-bound cases cover the cap's conservative arithmetic. Direct Z
+4657 rational-bound cases cover the cap's conservative arithmetic. Direct Z
 execution is unchanged. See [motion policy](beta-motion-policy.md).
 
 The selected 24-position source has been replayed on the unchanged independent
@@ -117,7 +117,7 @@ noise/wave/late relaxation cases remain partly or completely refused. These
 counts are a selected sensitivity set, not a reliability distribution. See
 [all dynamic outcomes and raw data](beta-dynamic-results.md).
 
-The first coherent candidate 446bfef8 failed the actual four-board Flash budget; its canonical cadence fixture and checkout-cleanliness problems are separately repaired. Supplemental checks and the hosted 46-case dynamic record passed, but do not qualify that firmware. See [the exact failure and retained artifacts](beta-first-build-failure.md). Sharing repeated arithmetic and acceleration projection is in progress before a new candidate. Actual linked fit service/stack cost remains open. No Beta AVR or hardware acceptance is claimed.
+The first coherent candidate 446bfef8 failed the actual four-board Flash budget; its canonical cadence fixture and checkout-cleanliness problems are separately repaired. Supplemental checks and the hosted 46-case dynamic record passed, but do not qualify that firmware. See [the exact failure and retained artifacts](beta-first-build-failure.md). The [shared regression and acceleration-projection repair](beta-resource-sharing.md) is assembled for the next exact candidate. Actual linked fit service/stack cost remains open. No Beta AVR or hardware acceptance is claimed.
 
 The [controlled capacity diagnosis](beta-capacity-decision.md) increased the
 trace from 16 to 24 positions, adding 32 bytes. The softer SLS endpoint needs
