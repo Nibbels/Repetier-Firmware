@@ -281,7 +281,9 @@ def eligible_epoch_window(window, irq, foreground, admission, interval, *, timer
         timer1=min(timer1,timer1_blocked_upper)
     fg=episodes*charges["oneForegroundBlackout"]
     resume=episodes*charges["twoResumedInstructions"]
-    # Hardware flag visibility allowance, not a measured wait.
+    # Additional conservative selection/visibility allowance, not a
+    # measured wait. The service curve now separately pays the complete
+    # equality-to-OCF timer tick on every chunk; retain this old allowance.
     visibility=64*episodes
     e_own=lower["21"]
     cover=min(window,timer1+lower_carry+fg+resume+visibility)

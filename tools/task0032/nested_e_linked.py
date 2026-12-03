@@ -11,6 +11,7 @@ from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   MotionPathCharge, signed_epoch_trace, other_queue_reason,
                                   primary_edge_timing)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
+from timer0_compare import compare_times
 
 
 class NestedE:
@@ -66,14 +67,15 @@ class NestedE:
             stamp,counter=self.sample
             ticks=(value-counter)&255
             assert 2<=ticks<=255
-            self.arm=(stamp,(stamp//64+ticks)*64)
+            equality,flag=compare_times(stamp,ticks)
+            self.arm=(stamp,equality,flag)
             self.sample=None
         if addr==0x35:
             if value&1:self.overflow_cleared=self.now()//16384
             if value&2:
                 assert self.arm is not None
-                stamp,self.due=self.arm
-                assert self.now()-stamp<65 and self.now()<self.due
+                stamp,equality,self.due=self.arm
+                assert self.now()-stamp<65 and self.now()<equality
                 self.arm=None
         if addr==0x6e and not value&2:self.due=None
         if self.debt<=addr<self.debt+2:
@@ -275,6 +277,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     last_rise=last_fall=None
     while c.get(q+4) or clock.due is not None:
         assert t1_calls+e_calls<20000
+        # AVR executes one foreground instruction after top-level RETI,
+        # even with another IRQ pending. This fixture has a NOP stream,
+        # not actual foreground work or a worst-case resume instruction.
+        if t1_calls+e_calls:now+=1
         now=max(now,min(t1_due,clock.due if clock.due is not None else t1_due))
         number=17 if t1_due<=now else 21
         entry=now

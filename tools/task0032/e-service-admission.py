@@ -17,7 +17,7 @@ from advance_arrival import chain_envelope_self_test
 CLOCK=16000000
 PRESCALE=64
 CHUNK=254
-ALIGNMENT_TICKS=41
+ALIGNMENT_TICKS=42 # 40 cooldown + phase guard + equality-to-OCF timer tick
 ECMP_UNIT=1<<23
 
 def ceildiv(n,d):
@@ -43,7 +43,7 @@ def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
     assert type(alignment_possible) is bool
     assert type(initial_direction_wait_possible) is bool
     k=ceildiv(interval,CHUNK)
-    normal=k*(own+latency)+PRESCALE*(interval+k)
+    normal=k*(own+latency)+PRESCALE*(interval+2*k)
     align=own+latency+PRESCALE*ALIGNMENT_TICKS
     return pulses*normal+align*(alignment_possible+initial_direction_wait_possible)
 
@@ -202,7 +202,7 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
         assert unavailable_rate>=0
         unavailable_burst+=int(unavailable_rate>0) # ceil allowance
     k=ceildiv(interval,CHUNK)
-    block=k*own_with_response+PRESCALE*(interval+k)
+    block=k*own_with_response+PRESCALE*(interval+2*k)
     align=own_with_response+PRESCALE*ALIGNMENT_TICKS
     # One initial direction wait and two partial pulse blocks are covered.
     fixed=unavailable_burst+align*(direction_burst+1+int(d>0))+2*block
@@ -278,7 +278,7 @@ def dense_service_targets(minimum_period, ratio_units, interval, own):
     assert 1<=interval<=0xffffffff and own>0
     _,a=dense_fixed_sign_affine(minimum_period,ratio_units)
     k=ceildiv(interval,CHUNK)
-    block=k*own+PRESCALE*(interval+k)
+    block=k*own+PRESCALE*(interval+2*k)
     latency=(1/a-block)/k
     rho=1-a*block
     # Pure physical minimum rise spacing supplies a separate necessary
