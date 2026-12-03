@@ -1,0 +1,837 @@
+{
+  "source_sha": "446bfef860de902b18edaa2c6b241c5e273eb63f",
+  "tested_merge_sha": "5c1f57cff68865950303fcf25c400b493ea4fb40",
+  "source_tree_sha": "9098a4644fac1870a8ffb58aa1070c586f71a2d2",
+  "source_tree_equals_tested_merge_tree": true,
+  "outcome": "failed; not a qualified firmware candidate",
+  "failures": [
+    "all four Arduino-compatible and Native recovery images exceed Flash budget",
+    "canonical cadence fixture still assigned removed ScanSettings::slowApproachSteps",
+    "canonical checkout dirtied: pressure-analysis.py imports oracle without suppressing Python bytecode; diagnosed separately"
+  ],
+  "scope": "Original failure artifacts. Successful individual host tests do not qualify the failed candidate. No hardware evidence.",
+  "artifacts": [
+    {
+      "file": "native-failed.zip",
+      "run_id": 47221689680,
+      "artifact_id": 15782003729,
+      "retention": "original artifact ZIP, byte for byte",
+      "bytes": 317977,
+      "sha256": "211ee1f2de6ae03dd1f4011e3ea54e53a59ae0b4c3e3f481515a5a9290c8d11a",
+      "git_blob_sha1": "c71cb2bcd58c39ab77f1fbc2b5b64327a3b0a23a",
+      "members": [
+        {
+          "path": "layout-evidence/native/RF1000-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/native/RF1000-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1280876,
+          "sha256": "2a691728e991a5963bbaae3f107500a492a7ce8de537d67c939ac2967fdb4adb"
+        },
+        {
+          "path": "layout-evidence/native/RF1000-layout-probe-lto16-failed/compile.txt",
+          "bytes": 46,
+          "sha256": "91591cde1a524fe34b83015d2c84c472fa42e58dfd5c82a0d2b92ab770e9c946"
+        },
+        {
+          "path": "layout-evidence/native/RF1000-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 134,
+          "sha256": "d8b640d875c017e4173b3d079a3c5c60dd80df05c7eca54f36964d668e5e00e8"
+        },
+        {
+          "path": "layout-evidence/native/RF1000-layout-probe-lto16-failed/sections.txt",
+          "bytes": 789,
+          "sha256": "78a103532aed65f977cd1d9a0def9224505d9a79b2d9c704a53385a5578e8494"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-X44-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-X44-layout-probe-lto16-failed/compile.txt",
+          "bytes": 46,
+          "sha256": "91591cde1a524fe34b83015d2c84c472fa42e58dfd5c82a0d2b92ab770e9c946"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-X44-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1320792,
+          "sha256": "87a38a97735f109c885994415b84781ae22ed4121bc142774d5470e6f315ce88"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-X44-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 134,
+          "sha256": "d8b640d875c017e4173b3d079a3c5c60dd80df05c7eca54f36964d668e5e00e8"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-X44-layout-probe-lto16-failed/sections.txt",
+          "bytes": 793,
+          "sha256": "d275c24d8108217038c13914267dd4e1af01e0ba381bb3d0d7ccaee9599a66e3"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-layout-probe-lto16-failed/compile.txt",
+          "bytes": 46,
+          "sha256": "91591cde1a524fe34b83015d2c84c472fa42e58dfd5c82a0d2b92ab770e9c946"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 134,
+          "sha256": "d8b640d875c017e4173b3d079a3c5c60dd80df05c7eca54f36964d668e5e00e8"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-layout-probe-lto16-failed/sections.txt",
+          "bytes": 789,
+          "sha256": "5ed94c85a2d1707814dec96e291b13b0671d933ab4e37c241c8a9ceb39d3c5c2"
+        },
+        {
+          "path": "layout-evidence/native/RF2000-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1302982,
+          "sha256": "f42a09672fe908ccd104636cc55693135b92641ff299baebfab43ded9c64caea"
+        },
+        {
+          "path": "layout-evidence/native/RF2000v2-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/native/RF2000v2-layout-probe-lto16-failed/compile.txt",
+          "bytes": 46,
+          "sha256": "91591cde1a524fe34b83015d2c84c472fa42e58dfd5c82a0d2b92ab770e9c946"
+        },
+        {
+          "path": "layout-evidence/native/RF2000v2-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1317292,
+          "sha256": "93be2ff3f7afde4bfcb44a619848c1d2a2eeda4a041a871343df677eee6783fa"
+        },
+        {
+          "path": "layout-evidence/native/RF2000v2-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 134,
+          "sha256": "d8b640d875c017e4173b3d079a3c5c60dd80df05c7eca54f36964d668e5e00e8"
+        },
+        {
+          "path": "layout-evidence/native/RF2000v2-layout-probe-lto16-failed/sections.txt",
+          "bytes": 791,
+          "sha256": "7849df835e4c1b9ce0f0b356913498211bc845c3b0fa97ba4fffac3f71e3c57f"
+        },
+        {
+          "path": "replay-fixture/bootloaders/stk500v2/stk500boot_v2_mega2560.hex",
+          "bytes": 21017,
+          "sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+        },
+        {
+          "path": "summary.json",
+          "bytes": 3188,
+          "sha256": "2e59c561bbf6e51bf084f79527a481a70d57ad2cc7c49ceae4a6432f4c575b0b"
+        }
+      ]
+    },
+    {
+      "file": "canonical-failed.zip",
+      "run_id": 47221689576,
+      "artifact_id": 15782596477,
+      "retention": "original artifact ZIP, byte for byte",
+      "bytes": 485486,
+      "sha256": "d54d4002c0f22e39205d48aed20a37a4efe9546fcc75ec85f4791a9cdda71850",
+      "git_blob_sha1": "ad458e92d943814b1cf4f76285efaa1b8476df55",
+      "members": [
+        {
+          "path": "arduino-cli-version.txt",
+          "bytes": 72,
+          "sha256": "eafcc48831d9a882768848f92d361286b37108c9f2de99ec63cde9baaee10f1d"
+        },
+        {
+          "path": "arduino-libraries.txt",
+          "bytes": 24,
+          "sha256": "6a77f8fd049d000e5f2e9c66a2e0a34d07f09f440532bb87583bd93856d8eac4"
+        },
+        {
+          "path": "arduino-cores.txt",
+          "bytes": 83,
+          "sha256": "d947b46f1b3f983416d2dafb2a4d2d69726907fe22f6400d66a019db1afca43d"
+        },
+        {
+          "path": "commands.txt",
+          "bytes": 63,
+          "sha256": "ff10d1bdd1c8a99bf3569837514e5d34d9148ccd9398a3df6ea3062d7ee87474"
+        },
+        {
+          "path": "host/bed-mesh.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/boot-eye.txt",
+          "bytes": 50,
+          "sha256": "7e935e9f4be956f37036b3ab7661829d1211aedd42ce657d4aadf0c51c05c0b8"
+        },
+        {
+          "path": "host/case-fan.txt",
+          "bytes": 44,
+          "sha256": "3c5f88a5bc417673780f2b6d066966195a1ae718deb28fff015675eb625a4311"
+        },
+        {
+          "path": "host/commands.txt",
+          "bytes": 11177,
+          "sha256": "c822f456ab834beec886d8d194b1e3c87faccc2dfb1ae174d8141ecc8cc43802"
+        },
+        {
+          "path": "host/communication-format.txt",
+          "bytes": 35,
+          "sha256": "aa70e03ee85b3f611885b90372b8bdaf1c365f3b1eb9e2a93d861c38dad93bea"
+        },
+        {
+          "path": "host/compiler-version.txt",
+          "bytes": 246,
+          "sha256": "88b7c4b67564a146863224148116065fee418539f0a408f3636a68f3bde51805"
+        },
+        {
+          "path": "host/drv8711-trace.txt",
+          "bytes": 74,
+          "sha256": "964039271e69195e8da98ccb5d26e82e87ec0424ec4ba98b09a31cfec64b28ba"
+        },
+        {
+          "path": "host/e-clock-owner.txt",
+          "bytes": 153,
+          "sha256": "0feffa79c9f10dd2244213e1c5a0a9cd8c017eb04e53af6db6f798943c876793"
+        },
+        {
+          "path": "host/eeprom-protocol.txt",
+          "bytes": 596,
+          "sha256": "aecab58c73774c1eb71150762838878fc9472b5a03b99f08d4d72787c25d03e0"
+        },
+        {
+          "path": "host/eeprom-storage.txt",
+          "bytes": 2714,
+          "sha256": "4ebccdd7f7ec297256ba0cce712e9f9ae79dcbb1eff1f2f70322a11398e03b38"
+        },
+        {
+          "path": "host/extruder-step-interval.txt",
+          "bytes": 102,
+          "sha256": "1555caf0512a42a4b26445c63eadfdcbe2af1132c9f14cade4cf1ec365697629"
+        },
+        {
+          "path": "host/heat-bed-scan.txt",
+          "bytes": 4253,
+          "sha256": "1c8957f883512ed82b34a4f1e8a73e338e07618dfe642f021fd3e48a48a20a5d"
+        },
+        {
+          "path": "host/heater-compare-clear-avr-probe.txt",
+          "bytes": 15329,
+          "sha256": "2ddd2794a6b9ab76c0075d15def5a594bd585f6bc97b31799144ed36c6fdabeb"
+        },
+        {
+          "path": "host/heater-compare-clear-prototype.txt",
+          "bytes": 173,
+          "sha256": "210581d6a19351e69816224d731d46f2a47f3dcaf278859bcbce2b4bf8208c5e"
+        },
+        {
+          "path": "host/heater-event-pwm-avr-probe.txt",
+          "bytes": 48975,
+          "sha256": "cfbf467263984ef63c8051c9c474a9117d13f981c3a84003699fac0182aaa1d2"
+        },
+        {
+          "path": "host/heater-event-pwm-prototype.txt",
+          "bytes": 68,
+          "sha256": "869a827872ec22c46857f41f986e0c4fbfa4fee2e2a981cbe5f43f25bdc6d4a4"
+        },
+        {
+          "path": "host/heater-lease-avr-probe.txt",
+          "bytes": 27805,
+          "sha256": "27e0634766103837bc39834ff5e9edb06d221cafe373090bbf7e2323946b225f"
+        },
+        {
+          "path": "host/heater-lease-integrated.txt",
+          "bytes": 1173,
+          "sha256": "67b78804de9d614d7780ebdd18793b2addb897cbf3a9cf8d78248facd7934df1"
+        },
+        {
+          "path": "host/heater-lease-prototype.txt",
+          "bytes": 66,
+          "sha256": "bf70ed41265a3e6479a50ce932553b30bf31f66ca74a60b4818f9783d7ac8fb8"
+        },
+        {
+          "path": "host/heater-sample-gate-prototype.txt",
+          "bytes": 125,
+          "sha256": "d9a520ea70dfaff05021d87a8412d6d779205398b74f68eb31a4c7c32a7d7d52"
+        },
+        {
+          "path": "host/lcd-gpio.txt",
+          "bytes": 504,
+          "sha256": "956af98f2d516bddcba32e120d601527ce318e27844b01ef89f8a9d1e58ed5bb"
+        },
+        {
+          "path": "host/machine-inactivity-compile.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/machine-inactivity.exe",
+          "bytes": 15976,
+          "sha256": "4ef34db7c1f14f3ad6543e8850e250d52ed2ed17627b88b34854997cea1b123b"
+        },
+        {
+          "path": "host/machine-inactivity.txt",
+          "bytes": 33,
+          "sha256": "1b87310e369ed3cdb9169a355ef7b09d01621339165adf1e691e19ae6c33a4a9"
+        },
+        {
+          "path": "host/pause-sense-offset.txt",
+          "bytes": 5797,
+          "sha256": "69b802067e79815f25a3fb7dae1cfc83d8c2a7733fd6c2d4aa2bc3c80c1cb200"
+        },
+        {
+          "path": "host/physical-e-clock.txt",
+          "bytes": 151,
+          "sha256": "835a0abbc941da5b2f74cd3a572495fc57574074e7f5656471827a9816db78c6"
+        },
+        {
+          "path": "host/preheat-profiles.txt",
+          "bytes": 88,
+          "sha256": "79560b7108724070324a4212f51f191736d2088630bde09d15c987d4b4edfd12"
+        },
+        {
+          "path": "host/rgb-lighting.txt",
+          "bytes": 864,
+          "sha256": "9f6acb12f3c4912c2aa115a7bbfc60235c20898c3386dffa8b71cc45b2194254"
+        },
+        {
+          "path": "host/pressure-analysis.txt",
+          "bytes": 356,
+          "sha256": "8a455fcf0cde7e6b96014d554bd626c19e9437654674a1807c7e0a196d723a13"
+        },
+        {
+          "path": "host/scan-beta-dynamics.txt",
+          "bytes": 326799,
+          "sha256": "91c31f5a389e6e3c002369cd1a4411bcb075107a1cde58b8951d2393128efa2e"
+        },
+        {
+          "path": "host/scan-beta-probe.txt",
+          "bytes": 1216,
+          "sha256": "40ed12822aaf5e98beb1af3c07fd63b1088d15a0e3accafa1bd5b22a4cf3bae9"
+        },
+        {
+          "path": "host/scan-hinge-fit.txt",
+          "bytes": 539,
+          "sha256": "e52b7f4701d0a66079e31ed82d7ef58d1db44fbdb1ba2dc71545a4bf5bf693fd"
+        },
+        {
+          "path": "host/scan-motion-policy.txt",
+          "bytes": 205,
+          "sha256": "edd0a8a65ea5177707134520a44071f6be56fd7c9eecf98889dd540944a41cd0"
+        },
+        {
+          "path": "host/scan-probe-cadence.txt",
+          "bytes": 1290,
+          "sha256": "8df24f4af769fecc2058666753ff33098108bdd92eef95d67ce56a712f4fc5b4"
+        },
+        {
+          "path": "host/scan-settings-parameters.txt",
+          "bytes": 270,
+          "sha256": "bf58b49f19b90f3446db5f3ea336fc792ca74ea309dcb2aa57c74ebe65260f7f"
+        },
+        {
+          "path": "host/serial-protocol.txt",
+          "bytes": 3563,
+          "sha256": "41bd8db6ae4f6549f3cf55e108b2cc13b216a542b983962679fe5d77705480c7"
+        },
+        {
+          "path": "host/sram-event-reason.txt",
+          "bytes": 69,
+          "sha256": "e897e8bdce50ade573b1aa38e5a03d3e65fcfd86aae5ea337395c00bc0009073"
+        },
+        {
+          "path": "host/sram-preheat-width.txt",
+          "bytes": 108,
+          "sha256": "bfd73f8e46b6c41b4d73a19db07f2b9fd2e58ee57c4c971617e3a359ad77420d"
+        },
+        {
+          "path": "host/task0013-adc.txt",
+          "bytes": 219,
+          "sha256": "d9a7e5de0362e80ecb2ec1ad2e359b02d1a45f9b2c0dab52c1c65c57fda5b9f6"
+        },
+        {
+          "path": "host/task0014-accessory-output.txt",
+          "bytes": 154,
+          "sha256": "913c0549c9e931359d0356b251dbb4508a8087e3fb00c15a4ca67f5ca9d36a2c"
+        },
+        {
+          "path": "host/task0014-board-type.txt",
+          "bytes": 143,
+          "sha256": "7fce34508ae14deb5d6f1e639afe397c7f61f44e09ad60dcaa337a35a04e2820"
+        },
+        {
+          "path": "host/task0024-step-errors.txt",
+          "bytes": 27,
+          "sha256": "09e7b7c91ab60ed51fb593ad007b42b48391605c61b3b4447ed30e09e7aaf2ab"
+        },
+        {
+          "path": "host/task0014-foreground-settings.txt",
+          "bytes": 56,
+          "sha256": "f352ca5606a3470d2bcf9bc432d2a999bcafe859aa1830fc6f0fd34267cea2cb"
+        },
+        {
+          "path": "host/task0025-period-table.txt",
+          "bytes": 59,
+          "sha256": "b7e8443047306eb826bf4690aa37b21ca88d95eb0325824e887d56991e45dc4a"
+        },
+        {
+          "path": "host/task0027-packing.txt",
+          "bytes": 71,
+          "sha256": "e7fd8e941d1f0078718fa48e0b6e625a45b566c9c88337507a6940ec534c1d27"
+        },
+        {
+          "path": "host/task0027-timer-wait.txt",
+          "bytes": 345,
+          "sha256": "ca34c6a790a388ab60f6dca34a9d3edd27e350a707ba92affe26a197aa80899e"
+        },
+        {
+          "path": "host/task0029-ram-gap.txt",
+          "bytes": 66,
+          "sha256": "5efd38ce2351007773a09cbd048fd98797ab44919f9c387ff42c8cb2d95a3345"
+        },
+        {
+          "path": "host/task0032-avr-peripherals.txt",
+          "bytes": 155,
+          "sha256": "8b7b12c1522e9329b45f039185da5fab514f41db0ac208ddb601f6c05eed2330"
+        },
+        {
+          "path": "host/task0032-drv8711-model.txt",
+          "bytes": 394,
+          "sha256": "31f74ace00ab0916bbfecf8afcaedfe67aa65320f4e5949fad319c26b22b9399"
+        },
+        {
+          "path": "host/task0032-drv8711-pause.txt",
+          "bytes": 92,
+          "sha256": "2436358703ba04b333a20b1ef96bbc6b8dbb186170279c257aa37dbf0d465e31"
+        },
+        {
+          "path": "host/task0032-foreground.txt",
+          "bytes": 786,
+          "sha256": "6f3ffb89b9245b7c5efca528db45b8c1060e08e232159c53daa2af193c2d2638"
+        },
+        {
+          "path": "host/task0032-long-wait.txt",
+          "bytes": 208,
+          "sha256": "d19a4f552428f30478256e2f4ac4843c45fdec6db8504ba3b91b948a0c10eefa"
+        },
+        {
+          "path": "host/task0032-mesh-calibration.txt",
+          "bytes": 94,
+          "sha256": "df15cfcffc3e595bda0c64e0189c59677c4758dec8708547ea580e3c61103656"
+        },
+        {
+          "path": "host/task0032-queue-junction.txt",
+          "bytes": 122,
+          "sha256": "a79a9e855294b15cb37c9c61ad03f62254509f83c8a5a85e4a29fda3a801578f"
+        },
+        {
+          "path": "host/task0032-timer0-compare.txt",
+          "bytes": 104,
+          "sha256": "88f72281c74346dec1b05b4e4874b8306ac53d3b29d02ddd3f9cefecbd494d1e"
+        },
+        {
+          "path": "host/task0032-twi-peripheral.txt",
+          "bytes": 159,
+          "sha256": "35210f295e6eb578c24f3314025aab0f65ec90b54b5b6d91c8e2969c4350ceb4"
+        },
+        {
+          "path": "host/task0032-uart-fifo2.txt",
+          "bytes": 106,
+          "sha256": "53371ffcb0f5c34dae451b3d1dfaa2c6e9de0c3d9eef68883e5488c1151da0ca"
+        },
+        {
+          "path": "host/task0032-usart-fifo.txt",
+          "bytes": 83,
+          "sha256": "54ee672ea82e1503c7da3a7faa2783d8bc48aad0ed91831e08507380ea2d6b6f"
+        },
+        {
+          "path": "host/task0032-usart-tx.txt",
+          "bytes": 140,
+          "sha256": "144b33a987c0cd54a6b1430121210feaa11cac690a7acc7e42a6d8265c07268b"
+        },
+        {
+          "path": "host/task0034-dispatch-reentry.txt",
+          "bytes": 90,
+          "sha256": "74e92b81b1cabe90584ffa2d4c332f3a5d8e1809625def301814e678cdc4c159"
+        },
+        {
+          "path": "host/task0034-direct-enable.txt",
+          "bytes": 97,
+          "sha256": "a4be0056d3348faf7ad735d0dfd6649aaf1a184675c7467731e34dfe6d7e6e2c"
+        },
+        {
+          "path": "host/task0034-ecmp-integer-grid.txt",
+          "bytes": 57,
+          "sha256": "38a5d90895033c82a6849d1f470f2aa8f8f4921a1971dc8aed730fa56269869e"
+        },
+        {
+          "path": "host/task0034-error-consolidation.txt",
+          "bytes": 81,
+          "sha256": "f9ca0d33dff33c93c3a86a67eb2a700e8c7ca8e4e7c2ce2421a157150d6f7b91"
+        },
+        {
+          "path": "host/task0034-event-log-avr.txt",
+          "bytes": 1781,
+          "sha256": "3f8468d7e80cf424085c4cc85156db48fd55c4b432bbb3735d6bd8e0e175ebb3"
+        },
+        {
+          "path": "host/task0034-event-log-integrated.txt",
+          "bytes": 318,
+          "sha256": "6162ff5266de2dbd46560bcd3e01f653ac28b7456aff1c85ba72b4a490c0fce7"
+        },
+        {
+          "path": "host/task0034-event-log.txt",
+          "bytes": 180,
+          "sha256": "a2f54f6327cf08cac3d329f20aff7373a87c3a3932d3fc0bcdd19a9286d17b59"
+        },
+        {
+          "path": "host/task0034-fast-key-ownership.txt",
+          "bytes": 80,
+          "sha256": "a80eee41c835753e9a95e87c986797687b43a5fe8f80d9fda99616bd76191350"
+        },
+        {
+          "path": "host/task0034-filament-admission.txt",
+          "bytes": 92,
+          "sha256": "c0ce163bc1b43fb992e373fa821cb1a1f090c83dd20a05f0106d5bfd0325f977"
+        },
+        {
+          "path": "host/task0034-flash-scripts.txt",
+          "bytes": 83,
+          "sha256": "a9552999601544a2d08668dfc9aa96d39235b727a1bd5986ef131592bdc943db"
+        },
+        {
+          "path": "host/task0034-g28.txt",
+          "bytes": 140,
+          "sha256": "0612cf3d6dd829e8cbe16d52b2e9030385ff4d5c39838f29a4d60864ec03e373"
+        },
+        {
+          "path": "host/task0034-guarded-drive.txt",
+          "bytes": 107,
+          "sha256": "25f968f2970df8f7ab9b8e2d7b81dfe9622cdb00251dca0537c2b5d900721f85"
+        },
+        {
+          "path": "host/task0034-homing-admission.txt",
+          "bytes": 65,
+          "sha256": "1b65327271bfc51bb5689228837f56542c50f86f2b27a0171171926b8da7a1c7"
+        },
+        {
+          "path": "host/task0034-lcd-confirmation.txt",
+          "bytes": 218,
+          "sha256": "de66fb60d983585281dff9f8edc0f29b8be034052581da61e86cb74fac1ea303"
+        },
+        {
+          "path": "host/task0034-lcd-reset-tail.txt",
+          "bytes": 48,
+          "sha256": "e2eb15bebf00eafa731d32103a8514faf4c2c7226da60cffbca583a9d3cfd552"
+        },
+        {
+          "path": "host/task0034-lcd-status-width.txt",
+          "bytes": 228,
+          "sha256": "747c79c9cdd573779b534b70403c7b1419fa472a324d2a9127fb2218a2d95c70"
+        },
+        {
+          "path": "host/task0034-m3029-retirement.txt",
+          "bytes": 85,
+          "sha256": "c16486faed86e19ae8d377b3159a40b2ac612f6f618c65ab00c4e212ae29a5d5"
+        },
+        {
+          "path": "host/task0034-mechanical-emergency.txt",
+          "bytes": 84,
+          "sha256": "8b761651bd19618095b1dadb7d67ebc1dd8edf84ccaa4d60d7878e481ad8d2f2"
+        },
+        {
+          "path": "host/task0034-panel-dispatch.txt",
+          "bytes": 93,
+          "sha256": "1b16e0e8c3c86a2c12dd1f75a2fc9f4bd8190d123ea015f7f199dfda9e97eb91"
+        },
+        {
+          "path": "host/task0034-pause-transition.txt",
+          "bytes": 88,
+          "sha256": "0df018064848b960ca690029b09e9584bf8f0c4ba0cf26a45bd16456aaa26dc0"
+        },
+        {
+          "path": "host/task0034-phase-diagnostic.txt",
+          "bytes": 152,
+          "sha256": "4f7a5ea0857127896f19d5039fe0f9f48871bbfef84ce218a2e05c2f8833ef36"
+        },
+        {
+          "path": "host/task0034-settings-fault-recursion.txt",
+          "bytes": 86,
+          "sha256": "3d683edd11b72741868c14eb9c60975a9c5c6d2de60ba0336d410c393629bfdf"
+        },
+        {
+          "path": "host/task0034-stop-tail.txt",
+          "bytes": 86,
+          "sha256": "edcb5632b167d5d563f3754b4b80c73301b74864b0cf8fc6871d68f784fb9a04"
+        },
+        {
+          "path": "host/task0034-terminal-stop.txt",
+          "bytes": 104,
+          "sha256": "daf3a1dbf70a3cbee1de6b8caa96ec9e636b56354b20ad121ffe5884a5c792ab"
+        },
+        {
+          "path": "host/task0034-typed-axis-move.txt",
+          "bytes": 50,
+          "sha256": "dc57c20e4fd1c09c9ab76f3a16e7e20b62462bc70ff85839445fc4a096e605d2"
+        },
+        {
+          "path": "host/task0034-weak-serial-guard.txt",
+          "bytes": 76,
+          "sha256": "a2c03bb98e20499fe8e81c30945f75db5c4811ddd6ba20027225a4b3ce9801c1"
+        },
+        {
+          "path": "host/task0039-arduino-inventory.txt",
+          "bytes": 183762,
+          "sha256": "0f6b3de6a80cfb8f5080505d72b1be55fd566856e113f5b15a1ecc21e66f331a"
+        },
+        {
+          "path": "host/task0039-input-gate.txt",
+          "bytes": 47,
+          "sha256": "53d89537928ee48d61f1409e709400306daab7cfd08225b0b9b9d2c02c539835"
+        },
+        {
+          "path": "host/task0039-native-primitives.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/task0039-scan-random.txt",
+          "bytes": 79,
+          "sha256": "e18b251d9bfe61c267543e1cff3bfe78daacf4910c9a065b1f0da16b01ec035b"
+        },
+        {
+          "path": "host/task0039-startup.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/temperature-control-replay.txt",
+          "bytes": 16944,
+          "sha256": "641b260dd5b61507702ff264e26d2cbc1f41d9a7cbd049fd8a06713c1335a630"
+        },
+        {
+          "path": "host/temperature-sensors-replay.txt",
+          "bytes": 266,
+          "sha256": "6cc91dfabc37cd28e49795ca03a0149794126a869a35b76ef075732c301793e3"
+        },
+        {
+          "path": "host/thermal-adc-publication.txt",
+          "bytes": 75,
+          "sha256": "7aec8531c923a80284a3544d8315e5795cb1d342aba01962cae2fd10c697ffe3"
+        },
+        {
+          "path": "host/thermal-emergency-avr-probe.txt",
+          "bytes": 179584,
+          "sha256": "64c286ce6a65fed36d4477fef2c7129debde43059e307ee24e6527a99f046d83"
+        },
+        {
+          "path": "host/thermal-emergency-cutoff.txt",
+          "bytes": 64,
+          "sha256": "ac4d6034209aaee0cba826d678c36d59006d492297c43d38ae099801b6844085"
+        },
+        {
+          "path": "host/thermal-emergency-eeprom.txt",
+          "bytes": 97,
+          "sha256": "2e4e0031878ce6d957cc6f228c6ef4522625d4f2613b5d96f14edb2e538c2c93"
+        },
+        {
+          "path": "host/thermal-emergency-home.txt",
+          "bytes": 102,
+          "sha256": "c6a052eacf2f605ee96cc6971b5d964449ed93081d9359f7d1501ad493220430"
+        },
+        {
+          "path": "host/thermal-emergency-job.txt",
+          "bytes": 106,
+          "sha256": "88405096808e425c71ca29116ff72cab1164bdcf6d74c5122c95b25f58dfee6d"
+        },
+        {
+          "path": "host/thermal-emergency-ledger.txt",
+          "bytes": 85,
+          "sha256": "c73a95fb693ad789ec648b575fbadaccd9facaa95d806a1505dd897779ad65ad"
+        },
+        {
+          "path": "host/thermal-emergency-panel.txt",
+          "bytes": 95,
+          "sha256": "c048af9a9778f41588b76cb9192bbc42072cad4382f826049278ba7607b580fa"
+        },
+        {
+          "path": "host/thermal-emergency-report.txt",
+          "bytes": 128,
+          "sha256": "908b8702027457caef33a50470159e94ae392e592c183e88ec46ddd9e5a8a11f"
+        },
+        {
+          "path": "host/thermal-emergency-unwind.txt",
+          "bytes": 133,
+          "sha256": "88dd4b8a0ff5c5c8e63c519f9e501152f37d5b0962a258272afb464c78afe1ff"
+        },
+        {
+          "path": "host/thermal-profile-decouple.txt",
+          "bytes": 1774,
+          "sha256": "5e8660715487a9ad230ed1002da635d6a5209c2e8b8c32245cf356fcbf3a9d3f"
+        },
+        {
+          "path": "host/thermal-relay-profile.txt",
+          "bytes": 73,
+          "sha256": "3a7ceb2cb1b02a69cf6f8b259daf25de361046b7f8fd6d312cae117602258929"
+        },
+        {
+          "path": "host/twi-transfer.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/ui-numbers.txt",
+          "bytes": 76,
+          "sha256": "92697f11c24a345f4619db404bd46e2cd185a5e1e2d6fc4190fb1e6421e01af4"
+        },
+        {
+          "path": "host/ui-workflows.txt",
+          "bytes": 223,
+          "sha256": "49a9859a42d34c6b43e7976162e3eda58e0177340e66f76f90ecb0697fef29a1"
+        },
+        {
+          "path": "host/z-motion.txt",
+          "bytes": 92,
+          "sha256": "1ac661e4d67a5f3c2a18d26cb8a2346d30910b68e018869d2e491dd4089fec73"
+        },
+        {
+          "path": "host/z-offset-compile.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "host/z-offset-scan.txt",
+          "bytes": 2946,
+          "sha256": "98d66f55cc458382c2ba6db237cdcf661efe3600520da921c5ddd4cd82420ce0"
+        },
+        {
+          "path": "host/z-offset-uniform.txt",
+          "bytes": 51,
+          "sha256": "1c153514789690233bee74bc8b48c1d2a5eb4fab29d0fd17177d0f874b36de27"
+        },
+        {
+          "path": "host/z-offset.exe",
+          "bytes": 16088,
+          "sha256": "8f079fd4f8b6b36475f3db7a1dec36c7ecf6accc891190ee9989258066567a4c"
+        },
+        {
+          "path": "host/z-offset.txt",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "layout-evidence/combined/RF1000-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/combined/RF1000-layout-probe-lto16-failed/compile.txt",
+          "bytes": 96581,
+          "sha256": "8a24bd594978d7a61c4299a34ec82accaa7441a7c5ee42f742343a292273e199"
+        },
+        {
+          "path": "layout-evidence/combined/RF1000-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1181470,
+          "sha256": "5dd2546ba3430496bd2e7896fdeee250a0766034b1636f1b7b3f89553113356f"
+        },
+        {
+          "path": "layout-evidence/combined/RF1000-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 13537,
+          "sha256": "87a8862ae45d421bc0cd5f1d4372034b154ef3b2b15112cba37af72810c65766"
+        },
+        {
+          "path": "layout-evidence/combined/RF1000-layout-probe-lto16-failed/properties.txt",
+          "bytes": 13359,
+          "sha256": "e38e523d6badb439b68fcf9bc3a4ff52a194a87fc2c6b6c20131b518aa959db0"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-X44-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-X44-layout-probe-lto16-failed/compile.txt",
+          "bytes": 104236,
+          "sha256": "1f9cee7afc476022b8cfa5a7ae06540ba3de758406614d8a7a8a1ab26845c806"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-X44-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1208121,
+          "sha256": "73ec125b13cef0844a7dff904f99f744aacd6fa3316bc77e23b125c720ca4492"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-X44-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 13821,
+          "sha256": "1757d270605cafbb2a556957a9a14f42b548399d88218f9c460fd9f96a3aea15"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-X44-layout-probe-lto16-failed/properties.txt",
+          "bytes": 13635,
+          "sha256": "9ebd8772caf0f815a36bf18f83f3bc479b5a7cc96ed2c5faf7f14fc35042fa1e"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-layout-probe-lto16-failed/compile.txt",
+          "bytes": 96814,
+          "sha256": "a1b4a84830a0d04b2032f11a17f698f5bfc5b88b2afcc438fcb877f4838a7128"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1198685,
+          "sha256": "d0da4fb302f556dc794021b65f2a5dd6f34f28f9a326f961a0aa6ef74ecc31fc"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 13537,
+          "sha256": "df17d311130afeab7bdd934f2751b8aaa6aa69b3ec5171de7e7cd0a779ec39ba"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000-layout-probe-lto16-failed/properties.txt",
+          "bytes": 13359,
+          "sha256": "2a9510db22666e07b277e056a8af0e520f35591fe64cb6750b5a6e6d8acdb434"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000v2-layout-probe-lto16-failed/avr6-recovery.x",
+          "bytes": 9124,
+          "sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000v2-layout-probe-lto16-failed/compile.txt",
+          "bytes": 97646,
+          "sha256": "336a8302f760d61a979f75d8a42275146a45f8a73e84966923e73452aaa48dd0"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000v2-layout-probe-lto16-failed/firmware.map",
+          "bytes": 1207421,
+          "sha256": "fc4bed6170954dd0bd61e9df6a53e74ac019b6d98578a979a335e9aec67dddbc"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000v2-layout-probe-lto16-failed/properties-with-linker.txt",
+          "bytes": 13583,
+          "sha256": "394fc67006c676582bc8e31a0ae631b29236eec3994f5f92ff8b6a005e596bf0"
+        },
+        {
+          "path": "layout-evidence/combined/RF2000v2-layout-probe-lto16-failed/properties.txt",
+          "bytes": 13401,
+          "sha256": "69ead8cfedb9606c3531a189c7e7e8a610566d038695b3258c9d2888adb3a751"
+        },
+        {
+          "path": "summary.json",
+          "bytes": 3393,
+          "sha256": "cc8ecb040479daf8d80b53925d5130d90fbc1c561deb23614ee65d6af996480c"
+        }
+      ]
+    }
+  ]
+}
