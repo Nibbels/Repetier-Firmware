@@ -67,6 +67,12 @@ extrapolated. A perfect fit may still locate a shifted unloading root.
    ADC conversions at one position do not increase spatial support. Report
    unsupported branches and coverage rather than relax support until a fit
    is produced. Do not mix loading and unloading across a reversal.
+   In addition, explicitly assess A with one left-side coordinate and three
+   right-side coordinates as a separate sensitivity: estimating a constant
+   plateau level does not require estimating a free-branch slope. Preserve
+   the original 3+3 comparison and do not call reduced support a physical
+   robustness guarantee. Samples exactly at the knot are reported separately
+   from strictly loaded samples.
 5. Use a small analytical same-tuple mesh experiment to isolate sensitivity
    to shifted roots, rounded transitions, spatially varying stiffness and
    time drift. Retain every individual error and one correction determined
