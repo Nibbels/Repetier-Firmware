@@ -1,50 +1,50 @@
 [
-  {
-    "number": 1805,
-    "run": 47007096382,
-    "artifact": 15672759720,
-    "kind": "canonical",
-    "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "digest": "e4d947cc7f24ed5fd51f30f5a36aef0a1c62a316b3cad480110dbc246263565e",
-    "original": false,
-    "name": "firmware-evidence-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "verifiedRunStatus": "success",
-    "verifiedRunEvent": "push"
-  },
-  {
-    "number": 241,
-    "run": 47007096406,
-    "artifact": 15673789669,
-    "kind": "native",
-    "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "digest": "3b19b3bdb261cc7c9a68679fe743131052b1893e49315723b23aa0f9c0b1c96e",
-    "original": false,
-    "name": "native-evidence-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "verifiedRunStatus": "success",
-    "verifiedRunEvent": "push"
-  },
-  {
-    "number": 761,
-    "run": 47007096780,
-    "artifact": 15672666762,
-    "kind": "phase",
-    "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "digest": "06bc2cf57a7673c6fbdc3769953f92540ef023c00b9ed30eafb475ac1811ef68",
-    "original": true,
-    "name": "task0032-compare-phase-clock-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "verifiedRunStatus": "success",
-    "verifiedRunEvent": "push"
-  },
-  {
-    "number": 761,
-    "run": 47007096780,
-    "artifact": 15672436975,
-    "kind": "cost",
-    "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "digest": "92fa0ce17fa85a9afb84bfc75820d2105732d24022b673c8b026b84f0712a8b0",
-    "original": true,
-    "name": "task0032-linked-costs-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
-    "verifiedRunStatus": "success",
-    "verifiedRunEvent": "push"
-  }
+    {
+        "number": 1805,
+        "run": 47007096382,
+        "artifact": 15672759720,
+        "kind": "canonical",
+        "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "digest": "e4d947cc7f24ed5fd51f30f5a36aef0a1c62a316b3cad480110dbc246263565e",
+        "original": false,
+        "name": "firmware-evidence-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "verifiedRunStatus": "success",
+        "verifiedRunEvent": "push"
+    },
+    {
+        "number": 241,
+        "run": 47007096406,
+        "artifact": 15673789669,
+        "kind": "native",
+        "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "digest": "3b19b3bdb261cc7c9a68679fe743131052b1893e49315723b23aa0f9c0b1c96e",
+        "original": false,
+        "name": "native-evidence-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "verifiedRunStatus": "success",
+        "verifiedRunEvent": "push"
+    },
+    {
+        "number": 761,
+        "run": 47007096780,
+        "artifact": 15672666762,
+        "kind": "phase",
+        "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "digest": "06bc2cf57a7673c6fbdc3769953f92540ef023c00b9ed30eafb475ac1811ef68",
+        "original": true,
+        "name": "task0032-compare-phase-clock-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "verifiedRunStatus": "success",
+        "verifiedRunEvent": "push"
+    },
+    {
+        "number": 761,
+        "run": 47007096780,
+        "artifact": 15672436975,
+        "kind": "cost",
+        "sha": "da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "digest": "92fa0ce17fa85a9afb84bfc75820d2105732d24022b673c8b026b84f0712a8b0",
+        "original": true,
+        "name": "task0032-linked-costs-da0e29e638a9ce7083bc99d806a31870acbc1fb2",
+        "verifiedRunStatus": "success",
+        "verifiedRunEvent": "push"
+    }
 ]
