@@ -128,3 +128,8 @@ The next empirical records, if supplied by the owner, should retain their actual
 setup and chronology. No new firmware is flashed and no additional hardware
 action is prescribed by this record. Software stability and independently
 bounded publication remain the immediate development work.
+
+## Metrology references
+
+- [BIPM, 3rd CGPM Declaration 2](https://www.bipm.org/en/committees/cg/cgpm/3-1901/resolution-2): conventional gravity used in the arithmetic above.
+- [NIST, Calibration of Force Transducers](https://www.nist.gov/programs-projects/calibration-force-transducers): force-to-readout calibration belongs to a specified measurement chain and tension/compression loading. This is general context; the owner's observations are not a NIST calibration or a complete directional calibration.

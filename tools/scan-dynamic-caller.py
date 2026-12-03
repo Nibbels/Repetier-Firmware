@@ -441,7 +441,7 @@ def validate_result(row, parameters):
         assert row["saved"] and row["false_saved_cells"] == 0 and row["max_error_um"] <= 1, row
 
 
-def main():
+def main(policy_ids=(0, 1, 2)):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick",action="store_true")
     parser.add_argument("--output-dir",type=Path,required=True)
@@ -469,7 +469,7 @@ def main():
         binary=base.build(path)
         with (args.output_dir/"caller-results.jsonl").open("w") as output:
             for case_id,parameters in enumerate(cases(args.quick)):
-                for policy in range(3):
+                for policy in policy_ids:
                     p=parameters
                     values=[p["scenario"],p["stiffness"],policy,p["wave_onset_ms"],p["seed"],p["home_wait_ms"],p["home_shift_um"],p["timed_xy"]]
                     run=subprocess.run([str(binary),*map(str,values)],text=True,capture_output=True,timeout=60)

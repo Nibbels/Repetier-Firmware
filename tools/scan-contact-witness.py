@@ -51,7 +51,7 @@ EVENT_FIELDS = {
 }
 
 
-def install_observer():
+def install_observer(challenge=None):
     base = dynamic.base
     original_probe, original_hbs, original_fixture = base.instrument_probe, base.instrument_hbs, base.fixture
     base.STATE += '\n#include "scan-contact-witness-observer.h"\n'
@@ -109,6 +109,26 @@ def install_observer():
 
     def fixture(source):
         source = original_fixture(source)
+        if challenge == "late-release-offset":
+            source = replace(source, "TwiTransfer* TwiTransfer::active_=nullptr;",
+                "TwiTransfer* TwiTransfer::active_=nullptr;\n"
+                "// One fixed absolute-time nuisance, identical under every policy.\n"
+                "static double witnessLateOffsetMean(double start, double duration) {\n"
+                "    const double overlap = std::max(0., std::min(start+duration, 20000.) - std::max(start, 11200.));\n"
+                "    return 8. - 16. * overlap / duration;\n}\n")
+            source = replace(source,
+                "        const double raw=callerAdc.unquantized()+callerWaveMean(callerAdcStartedMs,callerAdcDurationMs);",
+                "        const double raw=callerAdc.unquantized()+callerWaveMean(callerAdcStartedMs,callerAdcDurationMs)\n"
+                "            +witnessLateOffsetMean(callerAdcStartedMs,callerAdcDurationMs);")
+            source = replace(source, "    assert(argc==9);",
+                "    assert(argc==9);\n"
+                "    assert(witnessLateOffsetMean(0,125)==8 && witnessLateOffsetMean(11200,125)==-8);\n"
+                "    assert(witnessLateOffsetMean(20000,125)==8);\n"
+                "    assert(std::abs(witnessLateOffsetMean(11150,125)+1.6)<1e-12);\n"
+                "    assert(std::abs(witnessLateOffsetMean(19950,125)-1.6)<1e-12);\n"
+                "    const double whole=witnessLateOffsetMean(11150,9000)*9000;\n"
+                "    const double split=witnessLateOffsetMean(11150,50)*50+witnessLateOffsetMean(11200,8800)*8800+witnessLateOffsetMean(20000,150)*150;\n"
+                "    assert(std::abs(whole-split)<1e-8);")
         source = replace(source, "bool moveZ(long distance) {\n    assertCellNotPublishedBeforeRetreat(distance);",
             "bool moveZ(long distance) {\n    const long witnessFromZ = Printer::zMotion.scanSteps();\n"
             "    assertCellNotPublishedBeforeRetreat(distance);")
@@ -203,6 +223,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--mode", choices=MODES, default="observe")
+    parser.add_argument("--challenge", choices=("late-release-offset",),
+        help="one fixed first-point height counterexample; separate from the retained63 and seven controls")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -212,22 +234,27 @@ def main():
     assert hashlib.sha256(golden).hexdigest() == GOLDEN_SHA256
     original_install = dynamic.install_adaptation
     mode = MODES.index(args.mode)
-    if mode:
+    if mode or args.challenge:
         def validate_candidate(row, parameters):
             # Candidate rejection of a positive case is a retained result,
             # not a reason to stop the cohort or hide availability loss.
             assert row["status"] != "harness-timeout", row
         dynamic.validate_result = validate_candidate
+    if args.challenge:
+        assert not args.quick, "The fixed challenge has exactly one full-caller case"
+        parameters = dynamic.cases(False)[0]
+        dynamic.cases = lambda quick=False: [parameters]
     # Keep the original module's defaults, scenarios, result formatting and
     # assertions. Only its extracted code and subprocess result observation
     # are adapted. The imported production source files remain untouched.
     def install():
         original_install()
-        install_observer()
+        install_observer(args.challenge)
         original_build = dynamic.base.build
         def build(path):
             binary = original_build(path)
-            run_controls(binary, mode, args.output_dir)
+            if not args.challenge:
+                run_controls(binary, mode, args.output_dir)
             return binary
         dynamic.base.build = build
     dynamic.install_adaptation = install
@@ -265,7 +292,7 @@ def main():
         sys.argv = [str(ROOT / "tools/scan-dynamic-caller.py"), "--output-dir", str(args.output_dir)] + (["--quick"] if args.quick else [])
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                dynamic.main()
+                dynamic.main(policy_ids=(0,) if args.challenge else (0, 1, 2))
         finally:
             sys.argv = previous_argv
     result_path = args.output_dir / "caller-results.jsonl"
@@ -279,7 +306,7 @@ def main():
         expected = dict(matched[0], case_id=row["case_id"])
         same_heights = ([(c["x"], c["y"], c["z_steps"]) for c in row["commits"]] ==
                         [(c["x"], c["y"], c["z_steps"]) for c in expected["commits"]])
-        if not mode:
+        if not mode and not args.challenge:
             assert row == expected, row
         outcomes.append(dict(case_id=row["case_id"], mode=args.mode, **{k: row[k] for k in fields},
             status=row["status"], abort_name=row["abort_name"], saved=row["saved"],
@@ -291,12 +318,25 @@ def main():
             retry_homes=row["retry_homes"], retry_homes_delta=row["retry_homes"]-expected["retry_homes"],
             baseline_saved=expected["saved"], baseline_false_saved_cells=expected["false_saved_cells"],
             same_heights_as_baseline=same_heights, **trial_events[i]))
-    if not mode and not args.quick:
+    if not mode and not args.quick and not args.challenge:
         assert actual == golden, "Passive observer changed the retained full-caller result"
+    if args.challenge:
+        # Freeze the observed counterexample in the evaluator only. A later
+        # rule fix must deliberately review this expectation, not hide it.
+        assert trial_count == len(outcomes) == 1
+        challenge_row = json.loads(actual)
+        assert challenge_row["saved"] == 1 and challenge_row["raw_cells"] == len(challenge_row["commits"]) == 100
+        assert challenge_row["false_raw_cells"] == challenge_row["false_saved_cells"] == 1
+        assert challenge_row["retry_homes"] == outcomes[0]["vetoes"] == 0
+        first = challenge_row["commits"][0]
+        assert first["z_steps"] == -608 and first["force_digits"] == 0 and first["gap_um"] == 24.609375
+        assert hashlib.sha256(actual).hexdigest() == "5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8", \
+            "Fixed negative challenge changed; review its frozen expectation"
     outcomes_path = args.output_dir / "witness-outcomes.jsonl"
     outcomes_path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in outcomes))
     oracle_result = oracle.verify_observations(observation_path, args.mode)
-    oracle_controls = oracle.verify_observations(args.output_dir / "witness-control-observations.jsonl", args.mode)
+    oracle_controls = (oracle.verify_observations(args.output_dir / "witness-control-observations.jsonl", args.mode)
+                       if not args.challenge else None)
     baseline_summary = json.loads((args.output_dir / "caller-summary.json").read_text())
     inputs = dict(baseline_summary["input_sha256"])
     for path in ("tools/scan-contact-witness.py", "tests/scan-contact-witness-observer.h",
@@ -304,15 +344,23 @@ def main():
                  "tests/scan-contact-witness-oracle.py",
                  "research/scan-dynamic-caller-results.jsonl.gz"):
         inputs[path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-    quiet = [row for row in outcomes if row["scenario"] == "elastic"]
+    quiet = [row for row in outcomes if row["scenario"] == "elastic" and not args.challenge]
     quiet_preserved = all(row["saved"] and row["same_heights_as_baseline"] for row in quiet)
     summary = dict(schema_version=2, mode=args.mode, source_commit=os.environ.get("GITHUB_SHA", "local-diagnostic"),
-        trials=trial_count, quick=args.quick, baseline_unchanged=not mode, golden_results_sha256=GOLDEN_SHA256,
-        rule_ubsan_checks_passed=True, integration_controls=7, integration_controls_passed=True,
+        trials=trial_count, quick=args.quick, baseline_unchanged=not (mode or args.challenge), golden_results_sha256=GOLDEN_SHA256,
+        challenge=args.challenge,
+        challenge_expected_counterexample_reproduced=True if args.challenge else None,
+        challenge_definition=(dict(additive_digits_before=8, additive_digits_during=-8, additive_digits_after=8,
+            interval_ms=[11200,20000], aperture_mean="8 - 16 * overlap([start,start+duration],[11200,20000]) / duration",
+            feedback_independent=True, amplitude_bound_digits=8, difference_with_quantization_allowance_digits=18,
+            stiffness=65.536, stiffness_unit="digits/um",
+            fixed_case="Original elastic case0, old landing, instantaneous XY") if args.challenge else None),
+        rule_ubsan_checks_passed=True, integration_controls=0 if args.challenge else 7,
+        integration_controls_passed=None if args.challenge else True,
         independent_oracle=oracle_result, independent_control_oracle=oracle_controls,
         independent_oracle_self_test=oracle_self_test,
-        controls_sha256=hashlib.sha256((args.output_dir / "witness-controls.json").read_bytes()).hexdigest(),
-        control_observations_sha256=hashlib.sha256((args.output_dir / "witness-control-observations.jsonl").read_bytes()).hexdigest(),
+        controls_sha256=hashlib.sha256((args.output_dir / "witness-controls.json").read_bytes()).hexdigest() if not args.challenge else None,
+        control_observations_sha256=hashlib.sha256((args.output_dir / "witness-control-observations.jsonl").read_bytes()).hexdigest() if not args.challenge else None,
         results_sha256=hashlib.sha256(actual).hexdigest(),
         observations_sha256=hashlib.sha256(observation_path.read_bytes()).hexdigest(),
         event_fields=EVENT_FIELDS, event_counts=event_counts, input_sha256=inputs,
@@ -320,7 +368,7 @@ def main():
         saved=sum(row["saved"] for row in outcomes), aborted=sum(not row["saved"] for row in outcomes),
         false_raw_cells=sum(row["false_raw_cells"] for row in outcomes),
         false_saved_cells=sum(row["false_saved_cells"] for row in outcomes),
-        quiet_controls=len(quiet), quiet_controls_preserved=quiet_preserved,
+        quiet_controls=len(quiet), quiet_controls_preserved=None if args.challenge else quiet_preserved,
         vetoes=sum(row["vetoes"] for row in outcomes), invalid_epochs=sum(row["invalid_epochs"] for row in outcomes),
         candidate_passes_frozen_controls=(quiet_preserved and not any(row["false_raw_cells"] for row in outcomes)) if mode else None,
         compiler_version=baseline_summary["compiler_version"],

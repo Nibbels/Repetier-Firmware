@@ -176,7 +176,7 @@ all incomplete outcomes, elapsed model time, retries, Z travel, physical model
 peak load and the actual commit/save outcome. Existing force/travel, fresh-ADC,
 retreat-before-publication and finite-retry invariants remain independently active.
 
-**Passive implementation qualified; active hosted qualification pending.** The new
+**Passive and active 63-case implementations qualified in focused research CI.** The
 [`scan-contact-witness.py`](../../tools/scan-contact-witness.py) imports the existing
 dynamic caller unchanged and instruments only its extracted host source.
 Local diagnostics reproduce all 63 raw results byte for byte, including 46
@@ -184,7 +184,7 @@ saved and 17 aborted outcomes. Separate observations contain 110907 accepted
 samples, 93757 phase uses and 4628 successful measurement/retreat/publication
 boundaries. No veto is active in the qualified 8c26 checkpoint.
 
-The next source checkpoint adds the two isolated host veto modes, C++ boundary
+The active source checkpoint adds the two isolated host veto modes, C++ boundary
 checks under UBSan and an independent Python all-pairs oracle. The only change
 to the existing dynamic caller extracts its unchanged per-result validation
 into `validate_result`; its default behavior and golden output remain unchanged.
@@ -198,7 +198,23 @@ negative Z motion. One injected veto must recover through one existing retry;
 persistent veto must exhaust budgets 5 through 0, with five retries and no cell.
 Control injections remain distinct from the actual directional rule decision.
 
-Local diagnostics for all three 63-case runs and all 21 controls pass. Observe
+[Research #30](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47111802711)
+passed all four focused jobs at exact source
+`38e9c5f451241bfc299b4502ce58f38c7a56f2e6`. The downloaded witness artifact
+[15722101776](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47111802711/artifacts/15722101776)
+has ZIP SHA256 `464d0da23737fa6fe5ec64bdd721820ccc87edcf25cd7414ce95b56fc93043e0`.
+All 31 actual source inputs match both SHA256 and Git blob identities; all
+result files and independent-oracle decisions were rechecked on downloaded
+artifacts. The [retained active CI audit](../../research/scan-contact-witness-active-ci.json)
+records all four archives, original-corpus equality, controls and source proofs.
+The [retained active result bundle](../../research/scan-contact-witness-active-results.tar.gz)
+contains the two complete candidate raw-result files, outcomes, controls and
+source/input summaries from that downloaded archive. Observe's complete raw
+file is already retained as the original dynamic-caller golden result. Full
+event traces remain reproducible from the pinned source and their audited
+hashes; they are also present in the hosted archive while retained by Actions.
+
+Hosted and local diagnostics for all three 63-case runs and all 21 controls pass. Observe
 retains both original raw and observation hashes. The candidate results are:
 
 | Mode | Saved | Aborted | False raw/saved cells | Vetoes |
@@ -212,11 +228,78 @@ loses the previously completed combined case 14 with 12.5-um landing; in timed
 noise case 20 with 25-um landing it adds 428.316 seconds of model time and 36
 vetoes. Both repairs the three previously false saved noise grids with one
 veto/retry each. The 24 wave grids terminate within the existing retry budget.
-These are local diagnostics pending exact hosted artifacts, and do not select
-a production rule or establish a final-height accuracy guarantee.
+These are reproducible results for the fixed 63-case corpus. The largest saved
+raw height errors are still 12.890625 um for `directional_both` and 5.859375 um
+for `directional_repeat_both`; absence of the diagnostic >20-um false-contact
+flag is not exact height agreement. The following bounded case disproves using
+either contact rule alone to qualify the final height.
 
 The focused workflow now executes all three modes with exact source/input
 provenance, the independent oracle and the fault/retry controls.
+
+## A valid contact witness can precede a wrong released height
+
+This separate challenge keeps exactly the original elastic case 0, old landing,
+65.536 digits/um stiffness, 1280 steps/mm, surface -499.609375 um, instantaneous
+XY and 125-ms aperture. It adds one fixed absolute-time process before the
+single ADC quantizer: +8 digits before 11200 ms, -8 from 11200 through 20000 ms
+exclusive, then +8 again. Every mode sees the same process, with no phase,
+position, force, policy or truth feedback. Its exact aperture contribution is
+
+    8 - 16 * overlap([start, start + duration], [11200, 20000]) / duration.
+
+All aperture averages remain in [-8,+8]. Their differences are at most 16;
+even adding the conservative two-digit quantization allowance gives at most
+18, strictly below `22 + 0.005*h` for every nonnegative h. This counterexample
+therefore satisfies the declared difference envelope. It is not the earlier
+free-offset imitation outside that envelope, and no threshold is adjusted.
+
+| Complete caller result | Observe | directional_both | directional_repeat_both |
+|---|---:|---:|---:|
+| Saved cells | 100 | 100 | 100 |
+| Cells with free error >20 um | 1 | 1 | 1 |
+| First published height error | +24.609375 um | +24.609375 um | +24.609375 um |
+| Vetoes / retry homes | 0 / 0 | 0 / 0 | 0 / 0 |
+| Complete contact masks (15) | 100 | 100 | 100 |
+
+All three full raw results have SHA256
+`5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8`.
+The first point is measured at -608 steps = -475 um at 20344.8 ms, with zero
+model contact force and 24.609375 um free gap. It is published after successful
+retreat at 20860 ms, and the complete mesh reaches save admission at 426022 ms.
+The other 99 raw points each have a +0.390625-um error. Save transport/reload
+remains mocked as in the original caller; save admission and mesh validity
+use the actual extracted logic.
+
+The initial baseline is 508, and fine release requires strictly `503 < q < 513`.
+The fine loading witness already sees a 230-digit directed difference; fine
+unloading sees 37 digits. Both conservative spans are 388 ms, giving an
+unchanged 23.94-digit envelope. All four contact legs are positive by 11314 ms.
+These witnesses indicate actual contact in this example.
+
+After physical separation, however, the temporary -8 offset gives a free
+reading of 492. Release keeps stepping upward because this lies below 503.
+The returning offset produces 503 at -609 steps; the strict comparison still
+rejects it. The next sample at -608 gives 508 and ends release. From the start
+of fine withdrawal at -644 this is 36 steps = 28.125 um, inside the existing
+64-step/50-um travel limit. Existing retreat and publication guards operate
+normally, but none relates final free height to the older contact witnesses.
+
+The independent Python oracle confirms all 200 active C++ decisions, all masks,
+sample identities and epochs. Observations across modes are identical after
+removing the extra W decision records. The challenge is exposed separately as
+`late-release-offset`; the normal 63 trials and seven controls per mode remain
+byte-identical in all five retained output files after its addition. Local
+reproduction is complete; exact hosted challenge qualification is recorded
+separately when its new source run finishes.
+
+**Decision:** neither directional rule is selected as a standalone height
+publication qualifier. Evidence of earlier loading/unloading supplies a contact
+statement, not a bound on the height stored later. A subsequent proposal must
+tie the publication coordinate to a justified, sufficiently recent spatial
+contact or surface interval and account for position error and surface motion.
+It must retain this negative case and all existing quiet/fault/retry controls;
+a repeated successful scan or a tighter uncalibrated threshold is not a proof.
 
 A passing research job establishes reproducibility and stated software
 invariants. It does not certify physical parameter bounds, actual scan timing

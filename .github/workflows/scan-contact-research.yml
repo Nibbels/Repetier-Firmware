@@ -54,6 +54,13 @@ jobs:
           for mode in observe directional_both directional_repeat_both; do
             python3 -u tools/scan-contact-witness.py --mode "$mode" --output-dir "scan-witness-evidence/$mode" | tee "contact-witness-$mode.log"
           done
+      - name: Retain the bounded late-release height counterexample
+        shell: bash
+        run: |
+          set -o pipefail
+          for mode in observe directional_both directional_repeat_both; do
+            python3 -u tools/scan-contact-witness.py --challenge late-release-offset --mode "$mode" --output-dir "scan-witness-evidence/late-release-offset/$mode" | tee "contact-witness-late-release-$mode.log"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
