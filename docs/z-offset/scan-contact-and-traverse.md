@@ -214,3 +214,5 @@ of vetoed attempts. Do not select this conservative veto as production HBS.
    bounds for stiffness, noise, drift and traverse geometry remain open.
    The next deliverable is the host comparison in steps 1–3. Production
    replacement and shortening the traverse are separate decisions.
+
+[Next research round: matched release policies, falsification and 10×10 swept gaps](scan-release-and-grid-results.md).
