@@ -21,7 +21,8 @@ from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_t
                              transition_window_self_test, zero_correction_other_self_test,
                              stable_cmp_other_self_test, exclusive_plan_idle_charge,
                              exclusive_plan_idle_self_test, fixed_profile_self_test,
-                             signed_excursion_self_test, queue_work_class)
+                             signed_excursion_self_test, fixed_phase_self_test,
+                             fixed_transition_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -365,15 +366,23 @@ def independent_queue_class_charge(timer1, envelope, window):
     refined=refined_queue_cost(timer1,envelope)
     complete={metric:refined[metric]['planAndTransitionUpperCycles']+
         sum(other_cost[k][metric]*count for k,count in other['counts'].items()) for metric in metrics}
-    phase_complete={}
+    phase_complete={};fixed_phase_complete={}
+    fixed=envelope['fixedProfileWindowCounts']
     for metric in metrics:
         plan=refined[metric]['regularClassCosts']['planOnly']
         idle=other_cost['idleTail'][metric]
         old=plan*counts['planOnly']+idle*other['counts']['idleTail']
         shared=exclusive_plan_idle_charge(window,envelope['minimumArmedSlotPeriodCycles'],plan,idle)
         phase_complete[metric]=complete[metric]-old+min(old,shared)
+        if fixed is not None:
+            ramp=refined[metric]['recomputeExtra']
+            correlated=max(plan*p+ramp*r+idle*i for p,r,i in fixed['planRampIdleCover'])
+            alternative=complete[metric]-old-ramp*envelope['queuePlanOnlyRecomputeUpper']+correlated
+            fixed_phase_complete[metric]=alternative
+            phase_complete[metric]=min(phase_complete[metric],alternative)
     return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
                 phaseExclusiveTimer1ClassCharge=phase_complete,
+                fixedProfilePlanRampIdleCharge=fixed_phase_complete if fixed is not None else None,
                 planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
                 planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
                 refinedConditionalCharge=refined,
@@ -526,6 +535,8 @@ def main():
                 phaseExclusiveArithmeticCases=exclusive_plan_idle_self_test(),
                 fixedProfileWindowArithmeticCases=fixed_profile_self_test(),
                 signedExcursionArithmeticCases=signed_excursion_self_test(),
+                fixedPhaseArithmeticCases=fixed_phase_self_test(),
+                fixedTransitionArithmeticCases=fixed_transition_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

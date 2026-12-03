@@ -480,26 +480,124 @@ def signed_excursion_self_test():
     return tested
 
 
-def weighted_slot_window(periods, weights, window):
-    """All internal anchors lie in the window; first/last may lie outside.
-
-    Timer1 vectors do not overlap. Any intersecting slot vectors form a
-    contiguous range. Drop both boundary anchors, whose phases need not
-    be inside the window. Interior anchors are separated by at least the
-    independently computed destination armed periods. Positive weights
-    permit taking the largest eligible right endpoint for each left.
-    """
+def lower_slot_windows(periods,window):
+    """Contiguous intersecting slots after dropping both boundary anchors."""
     from bisect import bisect_right
-    assert len(periods)==len(weights) and periods and window>0
-    times=[0];prefix=[0]
-    for i,p in enumerate(periods):
-        if i:times.append(times[-1]+p)
-        prefix.append(prefix[-1]+weights[i])
-    n=len(periods);best=0
-    for left in range(n):
-        right=n-1 if left+1>=n else min(n-1,bisect_right(times,times[left+1]+window-1))
-        best=max(best,prefix[right+1]-prefix[left])
-    return best
+    assert periods and window>0
+    times=[0]
+    for p in periods[1:]:times.append(times[-1]+p)
+    n=len(periods)
+    def ranges():
+        for left in range(n):
+            right=n if left+1>=n else min(n,bisect_right(times,times[left+1]+window-1)+1)
+            yield left,right
+    return times,ranges()
+
+
+def weighted_slot_window(periods, weights, window):
+    """All internal anchors lie in the window; first/last may lie outside."""
+    assert len(periods)==len(weights)
+    _,ranges=lower_slot_windows(periods,window)
+    prefix=[0]
+    for w in weights:prefix.append(prefix[-1]+w)
+    return max(prefix[right]-prefix[left] for left,right in ranges)
+
+
+def fixed_transition_upper(periods,terminal,window):
+    """Ready Advance chain: one activation, one vector per terminal slot.
+
+    Each nonfinal terminal slot retires and initializes its ready
+    successor in the same vector (positive attained exit root, no brake,
+    overtravel or reservation failure). Advance has no nominal E suffix.
+    Append an artificial first slot for initial activation, which has no
+    nominal anchor. Its artificial anchor is NEVER interior: any range
+    containing it starts there. The lower span calculation consequently
+    uses only genuine nominal anchors when it drops both boundary slots.
+    """
+    assert len(periods)==len(terminal) and terminal[-1]==1
+    assert all(v in (0,1) for v in terminal)
+    return weighted_slot_window([0]+list(periods),[1]+list(terminal),window)
+
+
+def fixed_transition_self_test():
+    import random
+    rng=random.Random(3201760);count=0
+    for _ in range(1000):
+        n=rng.randrange(1,65)
+        periods=[rng.randrange(1,1000) for _ in range(n)]
+        terminal=[int(rng.randrange(4)==0) for _ in range(n)]
+        terminal[-1]=1
+        end=anchor=rng.randrange(1,50)
+        transitions=[(0,end)]
+        for p,last in zip(periods,terminal):
+            start=max(end,anchor+p)+rng.randrange(20)
+            anchor=start+rng.randrange(1,10)
+            end=anchor+rng.randrange(1,10)
+            if last:transitions.append((start,end))
+        for w in (1,64,640,4096,160000):
+            upper=fixed_transition_upper(periods,terminal,w)
+            starts={v+d for bounds in transitions for v in bounds for d in (0,1,-w,1-w)}
+            for start in starts:
+                assert sum(a<start+w and b>start for a,b in transitions)<=upper
+                count+=1
+    return count
+
+
+def fixed_profile_phase_counts(periods,plan,recompute,window):
+    """Component-wise cover of joint plan/recompute/terminal idle counts.
+
+    Nonnegative weights permit the largest contiguous active range.
+    If idle also intersects, the active range must be a suffix: all
+    anchors after its first slot are inside the active part (including
+    the final slot, which precedes terminal idle). Subtract their lower
+    span from W before charging idle, allowing one intersecting carry.
+    No assumption about actual execution latency or idle cut location.
+    """
+    assert len(periods)==len(plan)==len(recompute)
+    times,ranges=lower_slot_windows(periods,window)
+    p=[0];r=[0];cover={};n=len(times)
+    for a,b in zip(plan,recompute):
+        assert 0<=b<=a<=1
+        p.append(p[-1]+a);r.append(r[-1]+b)
+    def add(a,b,idle):
+        cover[a,b]=max(cover.get((a,b),0),idle)
+    def idle_count(length):return (length+3000)//3001+1 if length>0 else 0
+    add(0,0,idle_count(window))
+    for left,right in ranges:
+        add(p[right]-p[left],r[right]-r[left],0)
+        span=times[-1]-times[min(n-1,left+1)]
+        if span<window:
+            add(p[-1]-p[left],r[-1]-r[left],idle_count(window-span))
+    return [[a,b,idle] for (a,b),idle in sorted(cover.items())]
+
+
+def fixed_phase_self_test():
+    import random
+    rng=random.Random(3201754);tested=0
+    for _ in range(500):
+        n=rng.randrange(1,33);periods=[rng.randrange(1,5000) for _ in range(n)]
+        plan=[rng.randrange(2) for _ in periods];plan[-1]=0
+        recompute=[rng.randrange(2)*p for p in plan]
+        anchor=end=0;slots=[];idle=[]
+        for period in periods:
+            start=max(end,anchor+period)+rng.randrange(20)
+            anchor=start+rng.randrange(1,10);end=anchor+rng.randrange(1,10)
+            slots.append((start,end))
+        start=end+rng.randrange(20)
+        for k in range(4):
+            idle.append((start,start+rng.randrange(1,20)))
+            start+=3001+rng.randrange(100)
+        for w in (1,64,640,4096,160000):
+            cover=fixed_profile_phase_counts(periods,plan,recompute,w)
+            starts={0}|{v+d for bounds in slots+idle for v in bounds for d in (0,1,-w,1-w)}
+            observed=set()
+            for start in starts:
+                end=start+w
+                active=[k for k,(a,b) in enumerate(slots) if a<end and b>start]
+                observed.add((sum(plan[k] for k in active),sum(recompute[k] for k in active),sum(a<end and b>start for a,b in idle)))
+            assert all(any(a>=p and b>=r and c>=i for a,b,c in cover) for p,r,i in observed)
+            tested+=len(starts)
+    return tested
 
 
 def fixed_profile_self_test():
@@ -892,7 +990,8 @@ class PreparedQueueEnvelope:
         if self.fixed_profile is not None:
             periods,plan,ramp,_=self.fixed_profile
             fixed_counts=dict(planOnly=weighted_slot_window(periods,plan,window),
-                              recompute=weighted_slot_window(periods,ramp,window))
+                              recompute=weighted_slot_window(periods,ramp,window),
+                              planRampIdleCover=fixed_profile_phase_counts(periods,plan,ramp,window))
             plan_only=min(plan_only,fixed_counts['planOnly'])
             recompute=min(recompute,fixed_counts['recompute'])
             if self.fixed_leads is not None:
@@ -906,6 +1005,17 @@ class PreparedQueueEnvelope:
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
                 self.negative_base,self.maximum_lead,self.stable_cmp_target) if self.stable_cmp_target else None)
+        scoped_other=other or stable
+        if fixed_counts is not None and self.advance and scoped_other and scoped_other['advanceReservationNeverRejects']:
+            periods,plan,_,roots=self.fixed_profile
+            # Nonfinal segment exit energy is positive in the admitted
+            # fixed profile. Verify the oracle's attained exit roots.
+            offset=0
+            for n in self.segment_slots[:-1]:
+                offset+=n
+                assert roots[offset-1]>0
+            fixed_counts['transition']=fixed_transition_upper(periods,[1-p for p in plan],window)
+            transitions=min(transitions,fixed_counts['transition'])
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     advanceEnabled=self.advance,
