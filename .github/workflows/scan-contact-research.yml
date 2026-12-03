@@ -11,7 +11,10 @@ on:
     paths:
       - 'tools/scan-dynamic-*.py'
       - 'tools/scan-scaled-caller.py'
+      - 'tools/scan-contact-witness.py'
       - 'tests/scan-dynamic-*'
+      - 'tests/scan-contact-witness-*'
+      - 'research/scan-dynamic-caller-results.jsonl.gz'
       - 'tests/heat-bed-scan.*'
       - 'tests/scan-traverse-plant.h'
       - 'Repetier/ScanProbe.*'
@@ -37,6 +40,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  contact-witness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Observe consumed samples without changing the full caller
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-contact-witness.py --output-dir scan-witness-evidence | tee contact-witness.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-contact-witness-${{ github.sha }}
+          path: |
+            scan-witness-evidence/
+            contact-witness.log
+          if-no-files-found: error
+          retention-days: 30
+
   dynamic-model:
     runs-on: ubuntu-latest
     timeout-minutes: 15

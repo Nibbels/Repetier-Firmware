@@ -19,7 +19,7 @@ comparisons against the target and the previous scan head.
 
 Task0032/0039 remains the sole production integrator. Work here uses a short-lived
 `research/zscan-contact-witness` branch and is consolidated into `update/zscan`.
-No production scan edit, landing choice, additional descent, height estimator,
+No production scan edit, landing choice, new probing movement, height estimator,
 clearance reduction, hardware experiment or release is selected by this protocol.
 
 ## Question and decision boundary
@@ -39,6 +39,9 @@ byte-identical to the retained 63-case raw file, SHA256
 `d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3`.
 Observation records go to a separate file. Only after this check may a host veto
 alter publication through the caller's existing finite retry/abort path.
+The witness adds no movement of its own. Existing recovery can still cause
+additional complete probe attempts; their total travel, time and load must be
+reported rather than described as zero added descent.
 
 ## Observable information
 
@@ -87,6 +90,15 @@ all incomplete outcomes, elapsed model time, retries, Z travel, physical model
 peak load and the actual commit/save outcome. Existing force/travel, fresh-ADC,
 retreat-before-publication and finite-retry invariants remain independently active.
 
-**Protocol recorded; implementation and outcomes pending.** A passing research
-job establishes reproducibility and stated software invariants. It does not
-certify physical parameter bounds, actual scan timing or printer accuracy.
+**Passive implementation recorded; hosted qualification pending.** The new
+[`scan-contact-witness.py`](../../tools/scan-contact-witness.py) imports the existing
+dynamic caller unchanged and instruments only its extracted host source.
+Local diagnostics reproduce all 63 raw results byte for byte, including 46
+saved and 17 aborted outcomes. Separate observations contain 110907 accepted
+samples, 93757 phase uses and 4628 successful measurement/retreat/publication
+boundaries. No veto is active in this checkpoint. The focused research workflow
+now includes this passive comparison with exact source and input provenance.
+
+A passing research job establishes reproducibility and stated software
+invariants. It does not certify physical parameter bounds, actual scan timing
+or printer accuracy.
