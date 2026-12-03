@@ -44,6 +44,37 @@ class MotionPathCharge:
         assert observed<=cost,(key,observed,cost)
         return key,cost,blocked
 
+def primary_edge_timing(periods,rises,maximum):
+    """Observed physical X cadence, independent of final E settlement.
+
+    A destination slot's armed period is a lower edge gap in this ready
+    single-primary scope: the previous compare anchor is sampled after
+    the previous X rise, and the next compare never repays that prefix.
+    Any IRQ latency, extra compare subevents or E wait can only delay
+    the next rise. The first interval has no previous physical edge;
+    do not mix initial activation or final E cooldown into the rate.
+    No measured timing statistic is a workload arrival certificate.
+    """
+    assert len(periods)==len(rises) and periods
+    assert maximum>0 and all(p>0 for p in periods)
+    gaps=[b-a for a,b in zip(rises,rises[1:])]
+    pairs=list(zip(periods[1:],gaps))
+    assert all(actual>=planned for planned,actual in pairs)
+    def stats(rows):
+        if not rows:return None
+        requested=sum(p for p,a in rows);actual=sum(a for p,a in rows)
+        return dict(gaps=len(rows),requestedCycles=requested,actualCycles=actual,
+                    minimumGapCycles=min(a for p,a in rows),
+                    maximumGapExcessCycles=max(a-p for p,a in rows),
+                    minimumGapExcessCycles=min(a-p for p,a in rows),
+                    meanPhysicalStepsPerSecond=16000000*len(rows)/actual,
+                    meanRateShortfallPercent=100*(actual-requested)/actual)
+    plateau=(16000000+maximum-1)//maximum
+    return dict(allEdgeGaps=stats(pairs),
+                nominalMaximumPeriodEdgeGaps=stats([(p,a) for p,a in pairs if p==plateau]),
+                nominalMaximumPeriodCycles=plateau,releaseProof=False)
+
+
 def signed_epoch_trace(publications, alignments):
     """Check the serial linked owner's same-sign |pending|>=2 epochs.
 
@@ -398,7 +429,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             partial.clear()
     c.read=read;c.write=write
     slots=[0]*len(segments);nominal=[0]*len(segments)
-    requests=deque();periods=[];base_times=[];joins=[]
+    requests=deque();periods=[];base_times=[];joins=[];primary_rises=[]
     observed_slot_leads=[];extra_lead_updates=0
     minimum_periods=[None]*len(segments)
     net_base=net_e=0;max_pending=max_age=cancelled=0
@@ -507,6 +538,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             assert sum(name=="X" and value for name,value,_ in c.edges)==count
             base_add=0
             if count:
+                rise,=[entry+t for name,value,t in c.edges if name=='X' and value]
+                primary_rises.append(rise)
                 n,e,sign,_=segments[idx]
                 slots[idx]+=1;assert slots[idx]<=n
                 expected=(slots[idx]*e+n-1)//n
@@ -650,6 +683,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 maximumObservedOutstandingAgeCycles=max(max_outstanding_age,max_age),
                 oldestUndeliveredAgeAtEnd=now-requests[0][1] if requests else 0,
                 signedEpochTrace=epoch,minimumObservedArmedPeriodBySegment=minimum_periods,
+                observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
                 observedWindows=observed_windows(publications,services,motion,rises,changes,now,interval,
                     ratio_publications,motion_classes,path_charge.e_own,base_times,
                     ratio_upper,epoch["maximumObservedLead"],response_waits,alignments,nominal_envelope,independent,other_reasons=other_reasons),

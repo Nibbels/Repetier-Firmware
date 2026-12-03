@@ -8,7 +8,8 @@ without injecting lower IRQs or asserting an upper response bound.
 """
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
-                                  MotionPathCharge, signed_epoch_trace, other_queue_reason)
+                                  MotionPathCharge, signed_epoch_trace, other_queue_reason,
+                                  primary_edge_timing)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
 
 
@@ -241,7 +242,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     c.symput("Printer::extrusionCompensation",0,4,4)
     assert c.symget("Printer::extrusionCompensation",4,signed=True)==ratio_units
     slots=[0]*len(segments);nominal=[0]*len(segments)
-    periods=[];base_times=[];minimum_periods=[None]*len(segments)
+    periods=[];base_times=[];minimum_periods=[None]*len(segments);primary_rises=[]
     observed_slot_leads=[];extra_lead_updates=0
     publications=[];alignments=[];motion=[];motion_own=[];classes=[]
     services=[];rises=[];waits=[];other_reasons=[]
@@ -309,6 +310,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             assert sum(name=="X" and value for name,value,_ in c.edges)==count
             base_add=0
             if count:
+                rise,=[entry+t for name,value,t in c.edges if name=='X' and value]
+                primary_rises.append(rise)
                 n,e,sign,_=segments[idx]
                 slots[idx]+=1;assert slots[idx]<=n
                 expected=(slots[idx]*e+n-1)//n
@@ -435,6 +438,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
+        observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
 
 
