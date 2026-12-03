@@ -39,9 +39,15 @@ that the shared frame and loaded contact cannot transmit Y/Z disturbances.
 4. Use two fresh post-settle conversions for point decisions, while checking
    every raw value, all attempts and conservative movement headroom separately.
 5. Execute one guarded coarse approach and one settled monotone unloading
-   curve. Add at most one observation inside an admitted loaded withdrawal
-   and one inside the existing clearance move. Corroborate the plateau and
-   calculate A's constant-plateau/loaded-line mark from the complete trace.
+   curve. The beta approaches a minimum compression of 1024 digits (or a
+   larger caller contact delta), within the unchanged 8000-relative /
+   10000-absolute guards, headroom and travel. The old 10-digit trigger can
+   stop less than one microstep into contact and cannot supply three loaded
+   coordinates. This deliberate acquisition target supersedes the earlier
+   passive study's no-additional-descent proposal; it is not a calibrated
+   force or a guarantee at arbitrary stiffness/step calibration. Add at most
+   one observation inside an admitted loaded withdrawal and one inside the
+   existing clearance move. Corroborate the plateau and calculate A's mark.
 6. Publish only after physical clearance has succeeded. Keep the fitted mark,
    actual executed Z and previous physical release coordinate distinct.
    Retire the superseded fine reapproach/release; rollback lives in Git.
@@ -87,6 +93,10 @@ retain their safety assertions and negative evidence rather than dead runtime.
 
 ## Current implementation state
 
-Planning and target synchronization are persisted. Pressure history/fit and
-the replacement point state machine are being implemented in separate scopes.
-No beta firmware build, accuracy result or hardware acceptance is claimed yet.
+Planning and target synchronization are persisted. The central pressure
+history/fit and its independent host tests are implemented; see
+[service design](beta-pressure-service.md). The replacement point state
+machine and full callers are under test. An actual shallow-landing control
+exposed insufficient support with the old 10-digit reversal; the bounded
+1024-digit acquisition target above resolves that nominal-model failure.
+No beta AVR build or hardware acceptance is claimed yet.
