@@ -1,0 +1,20 @@
+{
+  "subjectSha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+  "maintainedPwmAnalysisSha": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+  "scope": "Independent finite FIFO2 proof/oracles and conditional PWM/peripheral research; not release, silicon or global-service proof",
+  "releaseProof": false,
+  "members": {
+    "uart-fifo2-proof.py": "10c73ad5e4501d9413bbd5fb531d8ea4421d131c0e7ec9e28e1809a767f12257",
+    "uart-fifo2-proof.md": "12f5d414c1cb504ac0936310a7d86c75e0dc147ae66e919daaff8e19a1775338",
+    "uart-fifo2-proof.json": "a86daa2414d0c4837b1c9fe9e46a7c7cd2cf820e821195d7385a661794548cfa",
+    "uart-fifo2-proof.selected.json": "caef82806651fce666b2e00d797b2d8f60b2e8bfe6dcbf62ded8f9fb8ab43fc2",
+    "uart-fifo2-independent-review.md": "cbdc044acb12f423387deb0bcf9cb76f267812355a1b01673762b7c62f524fb8",
+    "uart-fifo2-independent-review-cases.json": "de8f62508f4ca947852661e7102ee3476f2666961b957043fb916419ea341c7a",
+    "pwm-ovf-next-adapter-contract-1825.md": "6cf3e755d123ef3fccc6b0b1c903c64d2d2b397de7a0e1084ec9c06a40d4f181",
+    "pwm-ovf-mmio-inventory-1825.py": "066ff843f7b2cfc874d32808b16636bde8ab94cba7191c1a7c832232a62cad77",
+    "pwm-ovf-mmio-inventory-1825.json": "c8c2164a13fdfd5c652f748fa0340293c9d94742f5c1cfbec80896336cdac733",
+    "pwm-state-integration-1825.json": "019096922ab3fb8cabbcb325d5a6b0cc0795ba78fa90d2b72ea284da9b30e880",
+    "pwm-state-y-origin-review-1825.json": "385bcd923338cea61a11c555f48e4660df2685e43677cef4fbf7b75d4040360e"
+  },
+  "zipSha256": "c9ab81a494e40ef128c60c2fb022726665827125590d2f90f5abdc79a7aa0bbd"
+}
