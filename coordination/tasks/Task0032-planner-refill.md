@@ -14,8 +14,13 @@ image/recovery references. Its ZIP SHA256 is
 This increment changes host qualification and documentation. Production
 firmware and the selected instruction interpreter remain unchanged. Eight
 new local cases pass; all eight complete older G21/ACK objects remain exact.
-The increment still requires its own exact-push CI, full previous-object
-comparison and retained-source reproduction before qualification.
+Exact source `2b028d46959d7bb91225b1bfb8d568a9c2476af3` is now qualified
+by Canonical #1841, Native/CMake/pair #277 and Supplemental #797, all attempt 1.
+The [retained S3.127 package](https://github.com/Nibbels/Repetier-Firmware/blob/3f8ed5f2b254af0b768c2310cd1516a88f08fa7a/task0032/2026-12-04/linked-planner-s3-127/README.md)
+checks all 40 image/recovery bytes, all previous complete board objects,
+739 Git-bound source files, eight exact full-case reproductions and an
+independent raw audit with 15 rejected mutations. ZIP SHA256:
+`374e574186a4b1996a18c093adfdc60b3028bc935e5d020c0081cf4a80bdf874`.
 
 ## Explicit input and warm planning state
 
