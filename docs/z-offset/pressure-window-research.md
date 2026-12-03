@@ -1,5 +1,11 @@
 # Fresh pressure windows after probe movement
 
+The subsequent [continuous-fit second opinion](hinge-fit-research.md) reuses
+these exact N1/N2 trajectories without changing any original result. It
+separates additional ADC values from missing spatial support and selects A
+on settled coarse withdrawal as the next acquisition experiment. Its passive
+fit results do not replace the complete-caller results retained here.
+
 ## Owner question and bounded experiment
 
 The owner asks whether the Community noise advantage comes from continuous
