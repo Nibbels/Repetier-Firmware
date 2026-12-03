@@ -1,15 +1,31 @@
-name: Scan contact interval research
+name: Scan model research
 
-# Branch-private diagnostic, never a substitute for the firmware PR gates.
+# Supplemental host research, never a substitute for firmware PR gates.
+# Completed interval/retry/grid sweeps remain in pinned history and their
+# scripts; current model edits no longer rerun all unrelated old experiments.
 on:
   push:
     branches:
       - update/zscan
       - 'research/zscan-*'
     paths:
-      - 'tools/scan-*.py'
-      - 'tests/scan-point-reuse.cpp'
-      - 'tests/scan-ambiguous-stop.h'
+      - 'tools/scan-dynamic-*.py'
+      - 'tools/scan-scaled-caller.py'
+      - 'tests/scan-dynamic-*'
+      - 'tests/heat-bed-scan.*'
+      - 'tests/scan-traverse-plant.h'
+      - 'Repetier/ScanProbe.*'
+      - 'Repetier/ScanApproachBudget.h'
+      - 'Repetier/ScanSettings.*'
+      - 'Repetier/CalibrationScan.h'
+      - 'Repetier/PressureMeasurement.h'
+      - 'Repetier/StrainGauge.*'
+      - 'Repetier/TwiTransfer.h'
+      - 'Repetier/HeatBedScan.cpp'
+      - 'Repetier/BedMesh*'
+      - 'Repetier/RF1000.h'
+      - 'Repetier/RF2000.h'
+      - 'Repetier/RF.cpp'
       - '.github/workflows/scan-contact-research.yml'
 
 permissions:
@@ -20,59 +36,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  joint-contact:
+  dynamic-model:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Exact candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Predicted-height grid replay
-        if: ${{ hashFiles('tools/scan-predicted-grid.py') != '' }}
+      - name: Analytic plant checks and dynamic probe sweep
         shell: bash
         run: |
           set -o pipefail
-          python3 -u tools/scan-predicted-grid.py | tee predicted-grid.csv
-      - name: Same-XY local recovery replay
-        if: ${{ hashFiles('tools/scan-local-retry.py') != '' }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-local-retry.py | tee local-retry.txt
-      - name: Full caller retry replay
-        if: ${{ hashFiles('tools/scan-caller-retry.py') != '' }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-caller-retry.py | tee caller-retry.txt
-      - name: Shadow height interval sweep
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-joint-contact.py | tee joint-contact.csv
-          python3 -u tools/scan-joint-root-shift.py | tee joint-root-shift.csv
-      - name: Bounded recovery sweep
-        if: ${{ hashFiles('tools/scan-bounded-recovery.py') != '' }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-bounded-recovery.py | tee bounded-recovery.csv
-      - name: Fine reapproach floor sweep
-        if: ${{ hashFiles('tools/scan-fine-floor.py') != '' }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-fine-floor.py | tee fine-floor.csv
+          python3 -u tools/scan-dynamic-model.py --output-dir scan-model-evidence | tee dynamic-model.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: joint-contact-research
+          name: scan-dynamic-model-${{ github.sha }}
           path: |
-            joint-contact.csv
-            joint-root-shift.csv
-            bounded-recovery.csv
-            fine-floor.csv
-            caller-retry.txt
-            local-retry.txt
-            predicted-grid.csv
-          if-no-files-found: warn
+            scan-model-evidence/
+            dynamic-model.log
+          if-no-files-found: error
+          retention-days: 30
+
+  scaled-caller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Fractional geometry and actual HBS caller
+        shell: bash
+        run: |
+          mkdir -p scan-model-evidence
+          git rev-parse HEAD > scan-model-evidence/source-sha.txt
+          git ls-files 'Repetier/*' 'tests/heat-bed-scan.*' 'tests/scan-traverse-plant.h' 'tools/scan-scaled-caller.py' | xargs sha256sum > scan-model-evidence/inputs.sha256
+          python3 -u tools/scan-scaled-caller.py > scan-model-evidence/scaled-caller.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-scaled-caller-${{ github.sha }}
+          path: scan-model-evidence/
+          if-no-files-found: error
+          retention-days: 30

@@ -24,6 +24,7 @@ SOURCE_INPUTS = (
     "Repetier/StrainGauge.cpp", "Repetier/StrainGauge.h",
     "Repetier/TwiTransfer.h", "Repetier/PressureMeasurement.h",
     "Repetier/ScanApproachBudget.h", "Repetier/ScanSettings.h",
+    "Repetier/ScanSettings.cpp",
     "Repetier/CalibrationScan.h", "tests/scan-dynamic-plant.h",
     "tests/scan-dynamic-plant.cpp", "tests/scan-dynamic-model.cpp",
     "tools/scan-dynamic-model.py",
@@ -44,6 +45,9 @@ def build(directory):
     (directory / "probe.inc").write_text(probe.replace(anchor, replacement))
     gauge = (ROOT / "Repetier/StrainGauge.cpp").read_text()
     (directory / "gauge.inc").write_text(gauge[gauge.index("namespace {"):])
+    settings = (ROOT / "Repetier/ScanSettings.cpp").read_text()
+    (directory / "settings.inc").write_text("\n".join(
+        line for line in settings.splitlines() if line.startswith("constexpr ")) + "\n")
     common = ["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
               "-I", str(directory), "-I", str(ROOT / "tests"), "-I", str(ROOT / "Repetier")]
     units = directory / "plant-tests"

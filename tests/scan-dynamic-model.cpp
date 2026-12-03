@@ -36,6 +36,7 @@ struct {
 float stepsPerMm(int) { return calibration; }
 }
 
+#include "settings.inc"
 ScanSettings settings(1.0f);
 static ScanDynamic::Config config;
 static ScanDynamic::Plant plant(config, 0, 0);
@@ -104,10 +105,13 @@ void updateDigitCompensation(int16_t) {
     acceptedAt = sample.startedAtMs;
 }
 
-static bool serviceAcquisition() {
+static bool serviceAcquisition(bool consumePressure = true) {
     if (scenario == "lost-contact" && plant.force() > 0) disconnected = true;
     Printer::strainGauge.service(HAL::now, Calibration::scanPressure.conversionMode(HAL::now));
-    return Calibration::scanPressure.service(HAL::now);
+    // The real scan dispatcher excludes nested scan-pressure consumption
+    // while a guarded move runs inside an active scan dispatch. The ADC can
+    // still progress through ordinary periodic work.
+    return consumePressure && Calibration::scanPressure.service(HAL::now);
 }
 
 namespace Calibration {
@@ -131,7 +135,7 @@ bool moveZ(int32_t n, bool) {
         Printer::zMotion.position += sign;
         plant.moveTo(toUm(Printer::zMotion.position));
         if (HAL::now != beforeMs) {
-            serviceAcquisition();
+            serviceAcquisition(false);
             if (scanSession.aborting()) return false;
         }
     }
@@ -231,18 +235,19 @@ int main(int argc, char** argv) {
 
     // Source ScanSettings conversion convention: truncate configured mm to
     // steps, retaining the actual pressure thresholds and settling windows.
-    settings.fastApproachSteps = short(calibration * -.02f);
-    settings.slowApproachSteps = short(calibration * -.004f);
-    settings.slowRetreatSteps = short(calibration * .004f);
+    settings.fastApproachSteps = short(calibration * heatBedScanUpFastMm);
+    settings.slowApproachSteps = short(calibration * heatBedScanUpSlowMm);
+    settings.slowRetreatSteps = short(calibration * heatBedScanDownSlowMm);
     settings.fastRetreatSteps = short(calibration * retreatUm / 1000);
     settings.maxTravelSteps = short(calibration * 1.3f);
-    settings.fastStepDelayMs = 1;
+    settings.fastStepDelayMs = heatBedScanFastStepDelayMs;
     settings.slowStepDelayMs = settle;
-    settings.idleDelayMs = 250;
-    settings.pressureReadCount = 3;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500; settings.idlePressureMax = 7500;
+    settings.idleDelayMs = heatBedScanIdleDelayMs;
+    settings.pressureReadCount = heatBedScanPressureReads;
+    settings.pressureReadDelayMs = heatBedScanPressureReadDelayMs;
+    settings.pressureTolerance = heatBedScanPressureTolerance;
+    settings.idlePressureMin = heatBedScanIdlePressureMin;
+    settings.idlePressureMax = heatBedScanIdlePressureMax;
     assert(settings.slowApproachSteps < 0 && settings.fastRetreatSteps > 0);
     Printer::zMotion.position = std::lround(calibration);
     plant = ScanDynamic::Plant(config, toUm(Printer::zMotion.position), -500 + phaseUm);
@@ -262,7 +267,8 @@ int main(int argc, char** argv) {
         minClearance = std::min(minClearance, plant.actualZ() - std::max(plant.surface(), truth));
         plant.setSurface(truth);
         Calibration::scanSession.armRetries(5);
-        if (run([]{ return Calibration::scanProbe.preparePoint(10, 5, 250); }) != P::Done) {
+        if (run([]{ return Calibration::scanProbe.preparePoint(
+                heatBedScanContactPressureDelta, heatBedScanRetryPressureDelta, settings.idleDelayMs); }) != P::Done) {
             status = "prepare-failed"; break;
         }
         if (run([]{ return Calibration::scanProbe.measurePoint(); }) != P::Done) {
