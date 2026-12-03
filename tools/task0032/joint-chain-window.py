@@ -24,6 +24,53 @@ from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_t
                              signed_excursion_self_test, fixed_phase_self_test,
                              fixed_transition_self_test, queue_work_class)
 
+def review_ack_only_source(root):
+    """Bind the ACK/span/frame assumptions to the reviewed sources.
+
+    This does NOT establish that an arbitrary command/periodic path is
+    silent: that remains an explicit workload premise, including carry.
+    """
+    spans=(
+        ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
+         "32724b9dad605c618e8eacb7682eeb112b50c9795ac385e09c9b895c2d597c3a"),
+        ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
+         "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
+        ("GCodeInput.cpp","uint8_t GCodeInput::computeBinarySize","void GCodeInput::keepAlive",
+         "f718c2d423f18c9dd7132b4960875a115b47f7002b2c089fadde1f9db47da055"),
+        ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
+         "c5598df5e36d9b41487bc7a80e530ae794416b74f4a13bb2efb2325709a4f67f"),
+        ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
+         "d107c7234ac8d736272a08b9a4c5894403d62a3fc4a19f319c5271e88204a250"),
+        ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
+         "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
+        ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
+         "8791ac87fdb6273a741f1525049930327398487fb5c2929e04f7280fde2bd61e"),
+    )
+    for filename,start,end,expected in spans:
+        source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
+        i=source.index(start);j=source.index(end,i+len(start))
+        actual=hashlib.sha256(source[i:j].encode()).hexdigest()
+        assert actual==expected,(filename,start,actual)
+    return len(spans)
+
+
+def ack_only_uart_windows(q):
+    """Conditional healthy motion-only stream sensitivity, not admission."""
+    rows=[]
+    for n in (640,4096,16384,160000,1600000):
+        wire=demand.uart_wire_envelope(n)
+        full=demand.ledger(q,n,**wire,lease_expiries=1)["knownConditionalSumCycles"]
+        for minimum in (14,22,26):
+            ack=demand.ack_only_uart_envelope(n,minimum)
+            counts={k:ack[k] for k in ("rx","tx","empty")}
+            cost=demand.ledger(q,n,**counts,lease_expiries=1)["knownConditionalSumCycles"]
+            rows.append(dict(windowCycles=n,minimumFrameBytes=minimum,
+                maximumAckBytes=15,conditionalCounts=ack,
+                fullWireOtherOwnUpperCycles=full,ackOnlyOtherOwnUpperCycles=cost,
+                conditionalReductionCycles=full-cost,releaseProof=False))
+    return rows
+
+
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
     """Sufficient pending-to-ack inequality, under complete envelopes.
@@ -514,12 +561,14 @@ def main():
     a73=read("a73-linked.json")
     advance=read("task0032/advance-service.json")
     transport=read("task0032/linked-transport.json")
+    uart=read("task0032/uart-wire-bound.json")
     chain=read("task0032/linked-advance-debt.json")
     energy=read("task0032/linked-energy.json")
     tail=read("task0032/compare-tail.json")
     merge=summary["sha"]
     assert merge==irq["testedMerge"]==a73["merge"]==advance["testedMerge"]==transport["candidate_sha"]==chain["candidate_sha"]
-    assert irq["sha256"]==a73["archiveSha256"]==advance["sha256"]
+    assert irq["sha256"]==a73["archiveSha256"]==advance["sha256"]==uart["archiveSha256"]
+    assert uart["testedMerge"]==merge
     assert energy["candidate_sha"]==tail["candidate_sha"]==merge
     assert not a73["archiveFailures"]
     assert transport["uart_baud"]==250000 and transport["character_cycles"]==640
@@ -537,6 +586,7 @@ def main():
                 signedExcursionArithmeticCases=signed_excursion_self_test(),
                 fixedPhaseArithmeticCases=fixed_phase_self_test(),
                 fixedTransitionArithmeticCases=fixed_transition_self_test(),
+                ackSpanArithmeticCases=demand.ack_span_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
@@ -549,6 +599,8 @@ def main():
         assert 0<tail["boards"][board]["max_cycles"]<128
         source_review=review_prepared_queue_source(root/board/"build/sketch")
         q=irq["boards"][board];fg=a73["boards"][board]["foregroundMask"]
+        assert uart["boards"][board]["elfSha256"]==elf
+        ack_review=review_ack_only_source(root/board/"build/sketch")
         motion_upper=demand.motion_charge(q["17"],[dict(count=1,maxGroup=1)])[0]["chargedCycles"]
         e_own=advance["boards"][board]["ownInvocationUpperCycles"]
         latency=advance["boards"][board]["pendingAdmission"]["pendingToSelectionUpperCycles"]
@@ -604,6 +656,8 @@ def main():
         result["boards"][board]=dict(elfSha256=elf,timer1FullPathUpperIncludingEntry=motion_upper,
             conditionalFixedSignEligibleEpochWindows=epochs,
             preparedQueueSourceReview=source_review,
+            ackOnlySourceReviewedSpans=ack_review,
+            conditionalAckOnlyUartWindows=ack_only_uart_windows(q),
             timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
             cases=rows,nestedCases=nested_rows,stableCmpCases=stable_cmp_rows)
     a.out.write_text(json.dumps(result,indent=2)+"\n")
