@@ -33,6 +33,12 @@ jobs:
           set -o pipefail
           python3 -u tools/scan-joint-contact.py | tee joint-contact.csv
           python3 -u tools/scan-joint-root-shift.py | tee joint-root-shift.csv
+      - name: Bounded recovery sweep
+        if: ${{ hashFiles('tools/scan-bounded-recovery.py') != '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-bounded-recovery.py | tee bounded-recovery.csv
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,4 +46,5 @@ jobs:
           path: |
             joint-contact.csv
             joint-root-shift.csv
+            bounded-recovery.csv
           if-no-files-found: warn
