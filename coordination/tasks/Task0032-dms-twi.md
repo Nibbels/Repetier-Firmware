@@ -18,13 +18,18 @@ Its [immutable retained comparison](https://github.com/Nibbels/Repetier-Firmware
 proves all 40 final image/recovery files and the complete older Advance/IRQ
 board objects unchanged, without case-field normalization.
 
-**S3.124 adds the same-clock linked integration.** Existing foreground cases
+**S3.124 is qualified at `932c8e20076d0e23095c01db708e154d7a0383e1`:**
+[canonical #1835](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47189605376),
+[native/CMake/pair #271](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47189605383)
+and [supplemental #791](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47189604949)
+all passed. Existing foreground cases
 retain their original 120-ms fence. Only the new `jointDmsCases` continue to
 less than 200 ms. Firmware sources and the selected instruction interpreter
-remain unchanged. This increment requires its own exact push qualification;
-its final CI, original reports and independent reproduction are retained at
-the [S3.124 archive destination](https://github.com/Nibbels/Repetier-Firmware/tree/archive/ci-evidence/task0032/2026-12-03/linked-dms-s3-124)
-after that qualification, not inferred from the local results below.
+remain unchanged. The [complete immutable archive](https://github.com/Nibbels/Repetier-Firmware/blob/1701ca2e7034e21a749a28bf5e7242c908a631e6/task0032/2026-12-03/linked-dms-s3-124/README.md)
+retains final CI, original reports, all 20 full reproductions and the failed
+first attempt. Verification reads all 40 reference images and checks 1398
+member hashes. Four ordered binary parts reconstruct the exact original
+32,290,061-byte ZIP; per-part and whole-file hashes are recorded and checked.
 
 ## Hardware component contract
 
@@ -133,7 +138,8 @@ The initial complete local set passes 20/20 cases, ending at approximately
 the exact signed balance, all 96 RX bytes, one regular
 zero-demand thermal pass/WDR, 626–629 actual PWM/ADC samples and 156–157
 overflow services per case. Complete older 32 foreground objects also compare
-exactly to #1832. These are local diagnostics pending this exact push's CI.
+exactly to #1832. Final exact-push CI and the independent full reproduction
+now confirm these results; the archive above retains their separate origins.
 The first linked push `224399a8efcd2eaf10c33fa5f481d35e057ec535` did not
 qualify: canonical #1834 was cancelled after 35 minutes with a configured
 30-minute job budget and no uploaded artifact. Its final log was unavailable
@@ -143,10 +149,10 @@ completed its builds/CMake checks, then explicitly failed waiting for that
 exact canonical artifact. Supplemental #790 passed. Their raw run/job state,
 available log and partial native evidence are retained with S3.124.
 
-The repair changes only CI budgets and this checkpoint documentation:
+The successful `932c8e20` repair changed only CI budgets and checkpoint documentation:
 canonical 45 minutes, native job 60 minutes and exact-artifact wait 50 minutes.
-The entire test set and its strict assertions remain unchanged; the next
-exact push must pass all gates. The qualified predecessor took about 21
+The entire test set and its strict assertions remained unchanged and the
+exact push passed all gates. The qualified predecessor took about 21
 minutes and the 20 added local replays take about three minutes, but those
 observations did not predict this hosted run reliably. No duplicate workflow
 or weakened firmware gate is introduced.
@@ -165,6 +171,7 @@ general UI/TX/command admission, pressure protection over full windows,
 E/ECMP arrival/service/lag, global P0 and every Task0032 C–H gate remain open.
 **`releaseProof=false`; FLASH FORBIDDEN.**
 
-After this linked increment is qualified, extend the same USART owner with
-actual TX/UDRE progress before real command/ACK workloads and host admission.
-Do not rebuild the completed main/RX/thermal/DMS continuation.
+The next [TX/UDRE increment](Task0032-usart-tx.md) extends the same USART owner
+before real command/ACK workloads and host admission. Its own exact-push
+qualification is separate. Do not rebuild the completed main/RX/thermal/DMS
+continuation or interpret its finite cases as a global response proof.

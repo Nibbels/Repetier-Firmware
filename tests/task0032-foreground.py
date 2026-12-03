@@ -177,6 +177,44 @@ def main():
                     boundaryDidNotConsumeInstruction=True)
     record('initial_interrupt_stop_pushes_one_crt_frame_and_executes_nothing', before_first_instruction)
 
+    def usart_priority_and_masks():
+        from foreground_fixture import InterruptReady
+        class TxPredicate:
+            udre=True
+        rows=[]
+        for high in (17,21,22,23,None):
+            for rx in (False,True):
+                for ready in (False,True):
+                    for enabled in (False,True):
+                        for interrupts in (False,True):
+                            c,clock,fg=foreground({0x100:(2,'nop',(),'')},pending=None if high==17 else high)
+                            fg.t1_due=0 if high==17 else 10000
+                            clock.tx=TxPredicate();clock.tx.udre=ready;clock.rx.pending=rx
+                            c.mem[0xc1]=0x98|int(enabled)*0x20
+                            c.setflag(7,interrupts);clock.previous=False
+                            selected=None
+                            try:fg.boundary(c.pc)
+                            except InterruptReady as event:selected=event.vector
+                            expected=(high if high is not None else 25 if rx else 26 if ready and enabled else None) if interrupts else None
+                            assert selected==expected,(high,rx,ready,enabled,interrupts,selected)
+                            rows.append(selected)
+        return dict(cases=len(rows),priority=[17,21,22,23,25,26],maskAndReadinessRequired=True)
+    record('actual_foreground_selection_preserves_usart_priority_and_masks', usart_priority_and_masks)
+
+    def tx_reti_then_call():
+        from usart_tx import UsartTx
+        code={0x44:(2,'reti',(),''),0x100:(4,'call',('0x200',),''),0x200:(2,'nop',(),'')}
+        c,clock,fg=foreground(code,pending=None)
+        clock.tx=UsartTx();c.mem[0xc1]=0xb8
+        saved=context(c)
+        end=clock.run(17,100,interrupted=True)
+        assert context(c)==saved and end==110
+        vector,end=fg.run_until_interrupt(end,10000,lambda:False)
+        assert (vector,end,c.pc,fg.executed)==(26,115,0x200,1)
+        assert c.return_stack==[0x400,0x104] and c.sp==0x21f9
+        return dict(vector=vector,absoluteEnd=end,actualCallBeforeUdrei=True)
+    record('pending_udre_executes_real_call_once_after_top_level_reti', tx_reti_then_call)
+
     def reti_then_call():
         code={0x44:(2,'reti',(),''),0x100:(4,'call',('0x200',),''),0x200:(2,'nop',(),'')}
         c,clock,fg=foreground(code)

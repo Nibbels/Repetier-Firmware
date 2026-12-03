@@ -15,8 +15,9 @@ import tempfile
 from advance_chain_linked import replay_chains
 from nested_e_linked import (replay_nested, replay_initial_timer_phase,
                              replay_nested_rx, replay_rx_controls, replay_joint_peripherals,
-                             replay_joint_foreground, replay_joint_dms)
+                             replay_joint_foreground, replay_joint_dms, replay_joint_tx)
 from ecmp_float_linked import replay_ecmp_math
+from ecmp_rounding_proof import review_ecmp_rounding
 from timer0_compare import compare_times
 
 OUTPUT = "Printer::extrusionOutput"
@@ -626,8 +627,10 @@ def main():
                 jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
                 jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport),
                 jointDmsCases=replay_joint_dms(mod,img,board_irq,rx_transport),
+                jointTxCases=replay_joint_tx(mod,img,board_irq,rx_transport),
                 rxControlCases=replay_rx_controls(mod,img,rx_transport),
-                ecmpFloatHelperCases=replay_ecmp_math(mod,img))
+                ecmpFloatHelperCases=replay_ecmp_math(mod,img),
+                ecmpRoundingProof=review_ecmp_rounding(img,(a.evidence/board/'disassembly.txt').read_text()))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
 

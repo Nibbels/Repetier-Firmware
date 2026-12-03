@@ -167,6 +167,7 @@ class Foreground:
         if c.flag(7) and not clock.previous:
             vector=(17 if self.t1_due<=now else self.peripherals.select())
             if vector is None and clock.rx.pending and c.mem[0xc1]&0x80:vector=25
+            if vector is None and clock.tx_pending:vector=26
             if vector is not None:
                 self.interruptions.append(dict(cycle=now,pc=hex(pc),vector=vector,
                     stackBytes=0x21ff-c.sp,sreg=c.sreg))
@@ -218,7 +219,9 @@ class Foreground:
         cookie=ram_symbol(c.img,'heaterResetCookie')
         assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==0
         tx=c.img.addr('UsbSerial::tx_')
-        assert c.mem[tx+64]==c.mem[tx+65]==0 and c.mem[0xc1]==0x98
+        assert c.mem[tx+64]==c.mem[tx+65] and c.mem[0xc1]==0x98
+        if self.clock.tx is None:assert c.mem[tx+64]==0
+        else:assert not self.clock.tx.unfinished
         q=ram_symbol(c.img,'commandQueue')
         assert c.symget(q,1,c.img.sizes[q]-1)==0
         assert self.mask_start is None
@@ -259,4 +262,5 @@ class Foreground:
                 rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
                 lossFlags=c.symget('UsbSerial::lossFlags_')),
             temperatureControllers=controllers,coolerPwm=coolers,
-            releaseProof=False,scope='Actual persistent main with conditional warm state; finite comment RX, no commands/TX, boot or global response proof')
+            releaseProof=False,scope=('Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'
+                if self.clock.tx is not None else 'Actual persistent main with conditional warm state; finite comment RX, no commands/TX, boot or global response proof'))
