@@ -3,10 +3,12 @@
 ## Scope and stable baseline
 
 Host-only follow-up to [the dynamic model research](dynamic-model-research.md).
-The owner confirms that this firmware has never been flashed and that no real
-acquisition/motion traces exist. The immediate objective is a stable software
-baseline. Missing physical data does not block the software experiment below;
-it does prevent treating synthetic parameter choices as measured printer bounds.
+The owner confirms that the current candidate has never been flashed. The
+immediate objective is a stable software baseline. The first
+[physical load and thermal observations](empirical-load-observations.md) now
+provide conditional force/readout scales from an installed community firmware;
+time-stamped acquisition/motion traces still do not exist. Those observations
+do not establish stiffness or nuisance bounds for the synthetic experiments.
 
 The starting scan head is `f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2`, synchronized
 with target `75b8538e3a94385f75a7a55375e0eec4e54f1fd5`. Its exact PR test merge

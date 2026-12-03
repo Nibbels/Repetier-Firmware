@@ -42,6 +42,17 @@ The [independent analytic tests](../../tests/scan-dynamic-plant.cpp) cover const
 
 ## Interpretation and empirical closure
 
+The first [owner-reported physical load and thermal observations](empirical-load-observations.md)
+are now available from installed `community_development`, without homing. Added
+1000-g loads produced increments of 1439 digits with clamped filament and 1697
+digits after heating and filament removal, with the bearing arm held away from
+the custom hotend. These provide conditional configuration-specific force
+scales, approximately 147 and 173 digits/N. Temperature and mechanical state
+changed together, so their difference is not an isolated filament effect or a
+universal calibration interval. No displacement was measured. The synthetic
+stiffness, relaxation, backlash and nuisance parameters remain unchanged; its
+forces remain in digit equivalents and are not newly qualified physical peaks.
+
 The software can now challenge assumptions that the old fixture made invisible. It cannot determine the actual stiffness, relaxation time, dead travel, sensor noise spectrum or permissible load of an installed printer without observations. The previously attached root-shift CSVs and reference screenshot are simulation results, not measured force or displacement traces.
 
 Any later empirical comparison must retain trigger-write, busy/ready polling and result-read times separately from commanded and independently observed motion, raw digits before filtering, local zero windows, temperature and coordinate-frame changes. If physical conversion completion is not directly observable, retain its last-busy/first-ready interval rather than inventing an exact timestamp. Fit parameters on complete time histories and reserve separate traces, surface positions and direction reversals for validation. Final released heights alone cannot identify multiple mechanical models with similar output heights but different internal loads.
