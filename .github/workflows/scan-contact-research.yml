@@ -27,6 +27,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Exact candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Full caller retry replay
+        if: ${{ hashFiles('tools/scan-caller-retry.py') != '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-caller-retry.py | tee caller-retry.txt
       - name: Shadow height interval sweep
         shell: bash
         run: |
@@ -45,12 +51,6 @@ jobs:
         run: |
           set -o pipefail
           python3 -u tools/scan-fine-floor.py | tee fine-floor.csv
-      - name: Full caller retry replay
-        if: ${{ hashFiles('tools/scan-caller-retry.py') != '' }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python3 -u tools/scan-caller-retry.py | tee caller-retry.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
