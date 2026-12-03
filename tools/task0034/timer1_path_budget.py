@@ -221,6 +221,25 @@ def landmarks(graph, ins, labels, name, dump):
             nominal_z.add(pc+2)
     assert len(nominal_z)==1,nominal_z
     add("queueNominalZ",nominal_z)
+    # Distinguish the optional Y-axis body from the X-only prepared
+    # workload. Require the exact linked bit test and skip topology;
+    # all general CFG branches are retained, including Y.
+    nominal_y=set()
+    for pc in annotated(r"if \(move->isYMove\(\)\) \{"):
+        if pc not in reached or not name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>"):
+            continue
+        if not all(p in reached for p in (pc+2,pc+4,pc+6)):
+            continue
+        if ins[pc][1]!="ldd" or ins[pc][2].split(";")[0].strip()!="r24, Y+3":
+            continue
+        if ins[pc+2][1]!="sbrs" or ins[pc+2][2].split(";")[0].strip()!="r24, 5":
+            continue
+        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="lds" or "<StepExecutor::queuedPrimarySteps>" not in ins[pc+6][2]:
+            continue
+        assert {y[0] for x in graph if x[0]==pc+2 for y in graph.successors(x)}=={pc+4,pc+6}
+        nominal_y.add(pc+6)
+    assert len(nominal_y)==1,nominal_y
+    add("queueNominalY",nominal_y)
     # Only guarded direct moves retain the old elapsed-time ramp.
     # Require its actual reached direct context and a real linked gain call.
     ramp=entries("StepExecutor::nextStepSpeed(")

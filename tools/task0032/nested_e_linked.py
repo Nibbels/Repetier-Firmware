@@ -3,7 +3,8 @@
 The only asynchronous peripheral admitted here is the physical E compare.
 T1 retains the current single-slot queue and self-mask. Lower IRQs, real
 foreground work, lease expiry and independent response envelopes are NOT
-modeled; the existing serial replay remains a separate stress reference.
+modeled. The RX-gap observer identifies candidate hardware-overrun witnesses
+without injecting lower IRQs or asserting an upper response bound.
 """
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
@@ -20,6 +21,8 @@ class NestedE:
         self.partial=set();self.before=0;self.base_stores=[]
         self.active=None;self.resume=None;self.records=[]
         self.nested_count=0;self.previous=False
+        self.rx_gap_start=None;self.rx_longest=None;self.rx_long_gaps=0
+        self.rx_admission_opportunities=0
         self.debt=c.img.addr(OUTPUT)
         self.original_read=c.read;self.original_write=c.write
         self.original_boundary=c.boundary
@@ -29,6 +32,9 @@ class NestedE:
         return self.entry+self.c.cy
 
     def read(self,addr):
+        # A hypothetical incoming byte may not change this recorded path.
+        # No executed T1/E instruction may inspect or consume USART0 state.
+        assert addr not in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6),hex(addr)
         c=self.c
         if addr==0x46:
             assert self.sample is None and self.arm is None
@@ -50,6 +56,7 @@ class NestedE:
         return self.original_read(addr)
 
     def write(self,addr,value):
+        assert addr not in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6),hex(addr)
         c=self.c
         if addr==0x47:
             assert self.sample is not None and self.arm is None
@@ -129,6 +136,35 @@ class NestedE:
         del c.timeline[v["timeline"]:]
         self.active=None
 
+    def close_rx_gap(self, end):
+        # Deliberately use only gaps contained within a single T1 vector,
+        # ending at the earliest *possible* RX selection or T1 return.
+        # Entry after selection is not an RX opportunity; nested T0A
+        # consumes the sole gate if it is due. No cross-vector accumulation.
+        assert self.rx_gap_start is not None and end>=self.rx_gap_start
+        length=end-self.rx_gap_start
+        row=dict(start=self.rx_gap_start,end=end,cycles=length,
+                 vectorEntry=self.entry)
+        if self.rx_longest is None or length>self.rx_longest["cycles"]:
+            self.rx_longest=row
+        # Three complete contiguous 8N1 frames, then a new start, from
+        # empty hardware at the beginning of the gap. Two whole bit
+        # times extra for start detection/phase and strict boundaries.
+        # This is deliberately sufficient only, not a necessary DOR limit.
+        self.rx_long_gaps+=int(length>2048)
+        self.rx_gap_start=end
+
+    def rx_gap_report(self):
+        assert self.rx_longest is not None
+        return dict(longestNoSelectionOpportunity=self.rx_longest,
+            interiorPossibleRxAdmissions=self.rx_admission_opportunities,
+            gapsLongerThan2048=self.rx_long_gaps,
+            wireFrameCycles=640,emptyFifoWitnessThresholdCycles=2048,
+            hardwareOverrunCandidate=self.rx_long_gaps>0,
+            deferSregRestore=self.defer_sreg,
+            scope="Observed single T1 inclusive paths; no lower IRQ or UART model; not a response upper bound",
+            releaseProof=False)
+
     def boundary(self,pc):
         c=self.c
         if self.resume is not None:
@@ -140,10 +176,16 @@ class NestedE:
                 # Mandatory one instruction after RETI.
                 self.previous=True
         if (self.active is None and self.vector==17 and pc!=0x3fffe
-                and c.flag(7) and not self.previous and c.mem[0x6e]&2
-                and self.due is not None and self.now()>=self.due):
-            self.begin_e(pc)
-            pc=c.pc
+                and c.flag(7) and not self.previous):
+            assert not c.mem[0x6f]&2
+            if c.mem[0x6e]&2 and self.due is not None and self.now()>=self.due:
+                self.begin_e(pc)
+                pc=c.pc
+            else:
+                # Any possible RX opportunity invalidates a continuous
+                # no-service witness, even if a real higher vector wins.
+                self.close_rx_gap(self.now())
+                self.rx_admission_opportunities+=1
         if self.active is not None and pc!=0x3fffe:
             assert not c.flag(7),"T0A is nonnested"
         self.original_boundary(pc)
@@ -162,12 +204,15 @@ class NestedE:
         self.base_stores=[];self.records=[];self.previous=False
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.cy=0;c.sreg=0
+        self.rx_gap_start=entry if vector==17 else None
         c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
         c.timer0_flag_cleared_at_wrap=0
         if vector==21:self.begin_e()
         c.cy=5
         c.run(vector*4)
         if vector==21:self.finish_e()
+        else:self.close_rx_gap(self.now())
+        self.rx_gap_start=None
         assert self.active is None and self.resume is None and not self.partial
         assert self.sample is None and self.arm is None
         assert c.sp==0x21ff and not c.return_stack
@@ -389,6 +434,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
+        observedRxNoSelectionGaps=clock.rx_gap_report(),
         observedWindows=windows,releaseProof=False)
 
 

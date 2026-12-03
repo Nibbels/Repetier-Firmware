@@ -146,7 +146,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
         terminal_idle_seen |= reason=='idleTail'
         if terminal_idle_seen:assert category=='other' and reason in ('idleTail','longChunk','cmpShort')
         flags={category}
-        assert not set(key)&{'directExecutor','directEnergyPlan'}
+        assert not set(key)&{'directExecutor','directEnergyPlan','queueNominalY'}
         if category=='other':
             assert reason in ('longChunk','idleTail','eWait','cmpShort')
             flags.add(reason)
@@ -332,6 +332,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
             c.mem[addr:addr+93]=d.mem[a:a+93]
         assert c.get(addr+88,4)==n
         assert c.get(addr+80,2)==maximum
+        assert c.get(addr+3)&0x70==0x10  # X-only XYZ geometry
         assert bool(c.get(addr+3)&128)==bool(e)
         if sign<0:c.put(addr+3,c.get(addr+3)&~8)
         c.put(addr+64,accel,4)
