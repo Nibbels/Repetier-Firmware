@@ -319,7 +319,8 @@ def run(module, grid_points):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--module',type=Path,default=Path(__file__).resolve().parents[1]/'tools/scan-hinge-fit.py')
-    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--output',type=Path,
+                        help='Optional detailed research output; canonical discovery needs no arguments')
     parser.add_argument('--grid-points',type=int,default=4001)
     args=parser.parse_args()
     if args.grid_points < 2001:
@@ -332,8 +333,9 @@ def main():
         'module_sha256':hashlib.sha256(args.module.read_bytes()).hexdigest(),
         'test_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'python':sys.version,'standard_library_only':True}
-    args.output.parent.mkdir(parents=True,exist_ok=True)
-    args.output.write_text(json.dumps(result,indent=2,allow_nan=False)+'\n')
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True,exist_ok=True)
+        args.output.write_text(json.dumps(result,indent=2,allow_nan=False)+'\n')
     print(json.dumps({k:v for k,v in result.items() if k not in
         ('results','invariances','unsupported','provenance','A_left_support_sensitivity')},indent=2))
 

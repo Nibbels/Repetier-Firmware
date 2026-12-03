@@ -1,97 +1,75 @@
 # Z-scan update — current checkpoint (2026-12-03)
 
-Single integration candidate: `update/zscan` (HBS, ZOS, shared scan probe and associated host research). It supersedes the development role of [#127](https://github.com/Nibbels/Repetier-Firmware/pull/127); all its commits through `2df23282cb187f66c70b699a827de23a7bcf3142` are ancestors. No direct writes or merge to ai-firmware-review by this worker: Task0032/0039 owns production integration. The worker performs no hardware runs or flashing and preserves force/clearance/settling protection. Owner-supplied physical observations are recorded separately from candidate qualification.
+## Authority and current state
 
-Use small, short-lived `research/zscan-*` branches for one coherent experiment. Integrate selected changes and reproducible negative evidence into update/zscan, preferably by guarded fast-forward. Retain one selected production implementation; no shipping experimental selectors. Retire experimental branches only after their exact head is contained or uniquely preserved and the disposition is recorded. Keep the final PR draft until authorized production handoff and all relevant exact-image gates pass.
+The owner now authorizes an actual single beta scan, removal of superseded
+paths, small durable commits and complete software qualification. The scan
+worker owns `research/zscan-contact-witness` and the single integration
+candidate `update/zscan` / [draft #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
+Task0032/0039 remains the sole production writer to `ai-firmware-review`.
+No direct target merge or hardware flashing is performed here.
 
-**Current decision:** the owner now authorizes an actual single beta scan. Implement A on settled coarse withdrawal with bounded pressure-owned trace capture, two fresh decision samples and independent raw protection; replace the superseded fine reapproach/release. Add an asynchronous unloaded drift gate with actionable wait status, retain XY point variation, and keep ADC 8 SPS/PGA1 for the first beta. The [live beta checkpoint](beta-scan-implementation.md) owns implementation status and excluded alternatives. Stable common offset remains acceptable; shape error and scan-to-scan offset change remain errors. No beta build or hardware result is claimed at this starting checkpoint.
+The implementation and current gates are recorded in
+[beta-scan-implementation.md](beta-scan-implementation.md). It selects an
+unloaded drift gate, pressure-owned bounded histories, two fresh post-settle
+decision values, one compression/unloading trace and a continuous
+plateau/line fit after verified clearance. The old fine reapproach/release is
+removed. Scan XY positioning is limited to 40 mm/s and 500 mm/s² per axis.
+The ADS1100 stays at 8 SPS/PGA1.
 
-## Qualified source and completion record
+Implementation checkpoints are persisted through `d2b7a81f`: pressure analysis
+`a18cd239`, scan-local queued acceleration `23150b91`, and complete probe/caller
+replacement `d2b7a81f`. These intermediate commits deliberately defer CI.
+Local mathematical, point, caller, real-ADC reuse and traverse diagnostics
+pass; they are not linked-image or hardware qualification. The integration
+candidate remains on its previously qualified source until the coherent beta
+is assembled and its own exact-source CI runs.
 
-The exact software candidate on `update/zscan` is `bc7f925f306b07f089607f56139d8043d3101ff7`, synchronized with target `f4e2f5566666cbe6bb83874c8d60dc592aaea031`. Canonical [#1830](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726383), Native/CMake/Pair [#266](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726475) and Supplemental [#786](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726390) all passed on tested merge `c6989e52535cd021bd58a8f471a959b9b924f0d9`. Head and tested merge have identical complete file trees. Actual archives, image bytes, source bindings, all four CMake reports and the exact Canonical archive used by Pair were checked. [Complete integration audit](evidence/scan-integration-bc7f925f.json).
+## Qualified predecessor and preserved history
 
-For beta implementation the live target was refreshed to `7c4f5c6064f1130f30f4ba297d42db8ba93c0558`. Its 27 workflow/task/proof changes since f4 are nonoverlapping and contain no Repetier source change. History-preserving synchronization `647b722f48911777aa3c8e83927be7e5b239cdcc` carries exact target blobs on the research chain. This is not a new scan-image qualification. The archived green image results remain bound to bc7/f4 until the beta's own exact-source gates complete.
+The previous qualified candidate is
+`bc7f925f306b07f089607f56139d8043d3101ff7`, target
+`f4e2f5566666cbe6bb83874c8d60dc592aaea031`.
+Canonical [#1830](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726383),
+Native/CMake/Pair [#266](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726475)
+and Supplemental [#786](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47122726390)
+passed on tested merge `c6989e52535cd021bd58a8f471a959b9b924f0d9`.
+Head and tested merge had identical complete trees; actual image/artifact
+bindings are in [the integration audit](evidence/scan-integration-bc7f925f.json).
 
-This completion record follows that tested source on `research/zscan-contact-witness`. It retains documentation, recorded evidence, offline analysis and the later isolated Community, pressure-window and continuous-fit harnesses/workflow. No production firmware input changes. `update/zscan` remains at the exact qualified bc7 head; [draft #128](https://github.com/Nibbels/Repetier-Firmware/pull/128) links the immutable addendum. Do not relabel AVR CI as a run on a later research/documentation commit. The separate host experiments have their own exact-source Research #33/#34/#35/#36 runs. Preserve the addendum until incorporated or equivalently retained; there is no second executable firmware candidate.
+Target synchronization `647b722f` carries exact nonoverlapping target
+`7c4f5c6064f1130f30f4ba297d42db8ba93c0558` workflow/task/proof blobs.
+It added no production source change. Refresh the live target before final
+qualification and preserve the sole production owner's newer work.
 
-The current images equal the qualified f086 images within their Canonical and Native families. This research adds no firmware Flash or global SRAM. The existing complete scan candidate still costs +1586/+1578/+1578/+1572 Flash bytes and +6 global SRAM bytes versus target f4 for RF1000/RF2000/RF2000v2/X44. Remaining SRAM is before stack, not a proved stack reserve.
+The complete pre-beta checkpoint, branch dispositions, old resource table
+and experiment index remain at
+[f2c70a17/update-checkpoint.md](https://github.com/Nibbels/Repetier-Firmware/blob/f2c70a173cc5186cf20e2c9fce387f1e788d15aa/docs/z-offset/update-checkpoint.md).
+The [hinge second opinion](hinge-fit-research.md), [Community comparison](community-scan-comparison.md),
+[pressure-window evidence](pressure-window-research.md) and actual retained
+archives are historical evidence, not tests of the new beta.
+[Retirement decisions and coverage transfer](beta-retired-paths.md) pin rollback
+and deleted source blobs. No branch deletion is implied.
 
-| Board | Flash bytes | Global SRAM bytes | Remaining before stack bytes |
-|---|---:|---:|---:|
-| RF1000 | 245616 | 5781 | 2411 |
-| RF2000 | 251986 | 5745 | 2447 |
-| RF2000v2 | 251990 | 5863 | 2329 |
-| RF2000-X44 | 247920 | 5760 | 2432 |
+## Remaining completion work
 
-## Current evidence
+1. Replay the selected beta on retained dynamic noise, wave, relaxation and
+   late-release counterexamples. Report accepted wrong heights as errors,
+   even when the fit residual is small.
+2. Finish integration compatibility and service/stack review. Keep raw
+   extrema protection independent of averaging/fit, and actual Z independent
+   of the estimated mark.
+3. Guarded fast-forward the coherent candidate to `update/zscan`; run the
+   existing canonical, native/CMake/pair and supplemental gates on its exact
+   source. Inspect actual artifacts, four images, resources and relevant
+   linked timing/stack. Do not relabel predecessor CI as beta qualification.
+4. Update this checkpoint and draft #128 with the resulting evidence and
+   remaining physical limits. No global CI optimization is part of this task.
 
-- [Continuous-fit second opinion](hinge-fit-research.md): actual [Research #36](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47202476619), source `af0e514ab4d508bf8b4132f200ee141f32a54de6`, passes all seven jobs. Its unchanged [7296402-byte actual archive](../../research/scan-hinge-fit-results.zip) and [independent audit](../../research/scan-hinge-fit-ci.json) retain the complete knot-search checks, unchanged original N1/N2 trajectories, 42546 passive results, 840 summaries and 1944 fits on identical synthetic mesh inputs. All 30390 earlier passive rows remain byte-identical after filtering only the added strict-release controls. A1+3 on settled coarse withdrawal yields 100/100 N2 noise marks with max absolute model error 0.102255 um and PTV 0.171888 um, but **0/100** marks on the steeper elastic case because loaded coordinates are missing. These are unrounded offline estimates, not active or stored meshes. Removing the earlier approach sample reduces N1/relax65 max error from 5.705618 to 1.140121 um; it does not improve every metric. A force-free positive fitted mark wrong by +1397.770182 um remains a counterexample on another retained phase. Repeated-mesh fixtures distinguish stable common bias from about 20 um of between-scan root movement; a single frozen reference and unchanged tilt prevent recentering from hiding it. A is the preferred next bounded acquisition candidate; B earns its extra slope in the affine-trend case. The [next acquisition plan](hinge-fit-acquisition-plan.md) permits at most two added observations inside existing admitted upward segments, without increased load or descent. Active caller, timing, stored/applied mesh and actual AVR costs remain unimplemented/unqualified.
-
-- [Fresh pressure-window follow-up](pressure-window-research.md): actual [Research #34](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47177462617), source `09c83cae18d88c2f76158b80ff4dc236799bed20`, passes all six jobs. The actual [479590-byte artifact](../../research/scan-pressure-window-results.zip), 60 point-kernel records and 63 complete current-caller records are retained and [independently audited](../../research/scan-pressure-window-ci.json). N=2 uses two fresh values with existing range validation and unchanged single-shot acquisition. The original noise kernel improves from 116.796875 to 1.953125 um maximum error; time is 588.4922 versus current N=1's 423.8378 and Community's 1057.1204 seconds. N=2 improves all three caller noise cases, retains all previously good cases and leaves per-case model peaks unchanged. The same 15/21 caller cases save and six abort; within the provisional 5-um ideal-remainder budget, the passing set grows from 6 to 7, without losing a case. All eight saved wave cases remain wrong, and already-bad case 16's error PTV worsens from 104.6875 to 203.125 um. N=3 adds cost without a compelling gain here. An observation-only trace preserves all original 100 outputs and explains the N=1 false point: baseline 496 and two fresh 507 codes trigger contact with zero physical load. These are not stale reads. Before a production selection, per-sample relative overload and conservative headroom must remain independent of the mean. Higher peak could displace residue, but the current plant has no polymer layer; no such benefit is claimed or new load selected. No firmware image changed.
-
-- [Community versus current scan](community-scan-comparison.md): actual historical point helpers from `community_development` 49a60a97 are compared with the current probe/gauge inputs in [Research #33](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47146136978), exact source ac199669. All five host jobs pass; the actual comparison ZIP, source bindings and 20 records are independently audited and [permanently retained](../../research/scan-community-comparison-results.zip). Four quiet 100-point pairs have essentially equal final height, 50-70% lower current kernel time and about 2.7-2.8 times the series peak model load. **The noise control is worse in the current kernel:** both complete 100 points, but maximum error is 116.796875 versus 4.296875 um, with a contactless accepted point; ideal global correction still leaves +/-58.203125 versus +/-1.953125 um. Wave cases stop at retry requests, not final HBS aborts. These are temporal point-kernel series, not complete spatial HBS/print runs or real reliability rates. The new archive does not qualify AVR images or the later target. [CI audit](../../research/scan-community-comparison-ci.json).
-- [First-layer gap accuracy budget](first-layer-accuracy-budget.md): the owner's 100-um nominal smooth-bed gap and typical +/-50-um process adjustment motivate a provisional +/-10-um total remaining-gap objective, with +/-5 um allocated to original measured-node shape error. These are engineering choices, not achieved bounds or firmware thresholds. An [offline reanalysis](../../research/scan-first-layer-gap-budget-analysis.py) of the pinned raw data separates removable common height bias from error PTV; the best global correction leaves PTV/2. Normal-corpus saved grids reach worst remainders of 746.484375 / 6.25 / 2.734375 um for Observe / Both / Repeat; within the provisional 5-um node budget, counts are 18/63, 21/63 and 21/63 attempts. The separate late-release challenge remains +/-12.109375 um even ideally corrected. Interpolation, reference/time/motion and actual printed gap remain separate obligations. [Full per-grid results and provenance](../../research/scan-first-layer-gap-budget-results.json.gz). No new plant, CI, firmware or hardware run is claimed.
-- [Contact-witness research](contact-witness-research.md): passive [#29](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275) at `8c26a11394834a4bef0294beb933ec942a0553dc` and active [#30](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47111802711) at `38e9c5f451241bfc299b4502ce58f38c7a56f2e6` passed all four focused jobs. All actual source inputs, downloaded archives, raw results and independent-oracle decisions were checked. Full 63-case counts are observe 46 saved / 17 aborted, directional_both 22 / 41 with 147 vetoes, directional_repeat_both 21 / 42 with 235 vetoes. All 21 fault/retry controls pass. [Passive audit](../../research/scan-contact-witness-passive-ci.json), [active audit](../../research/scan-contact-witness-active-ci.json), [complete candidate raw results](../../research/scan-contact-witness-active-results.tar.gz).
-- The separate bounded late-release challenge at source `a95e5bf58e491e8079d920a0e906201b4e61596c` has [Research #31](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563) green; exact downloaded evidence is recorded in the [challenge audit](../../research/scan-contact-witness-late-release-ci.json). Its fixed +/-8-digit absolute-time process stays within the unchanged difference envelope. All three modes pass 100 original points to the save path, including one with 24.609375 um free gap, no veto/retry. The other 99 raw points have 0.390625 um error. Actual mesh preparation copies the first value into three additional edge support positions but causes no global frame shift. The counter counts erroneous original publications in a saved run, not all padded or reloaded entries; EEPROM transport/reload remain outside the proof. All earlier raw files remain unchanged. Green here means the known negative result is explicitly reproduced, not that these rules qualify height.
-- [Physical load and thermal observations](empirical-load-observations.md): installed `community_development`, no homing; 1000-g increments A=1439, B=1697 and C=1689 digits. C explicitly reports 180 deg C and a reweighed mass; the owner has now clarified that its filament was a short spacer only between gear and bearing, with no hotend/DMS contact. The spacer held the bearing arm clear. B and C differ by 0.4714%, supporting a rough warm hanging-force scale near 173 digits/N without establishing an uncertainty bound. B and C both lacked the described direct filament-to-hotend path; their agreement does not establish the effect of filament clamped into the hotend. The owner confirms hanging load downward and nozzle probing force upward; directional symmetry remains open. No displacement or time-stamped ADC/motion trace was supplied. No synthetic stiffness, nuisance bound or protection parameter is changed. [Original A/B record](../../research/scan-empirical-load-observations.json), [C supplement](evidence/empirical-load-observation-c.json).
-- [Load-history clarification](empirical-load-observations.md#load-history-and-persistent-zero-changes): the owner describes a possible lasting unloaded-signal change after strong bending at readings around/above 12000 digits. This is a conditional statement without a new load/unload trace; its signal reference, direction, force and residual shift are unspecified. It is not a validated yield/damage/safety threshold and is not attributed to A/B/C. Re-zeroing does not establish restored geometry, sensitivity or capacity. [Structured note](evidence/empirical-load-history-note.json). No parameter or hardware action follows.
-- [Released-height bound research](release-height-bound-research.md) formulates a conditional one-sided gap bound from an actual load witness in the same monotone fine withdrawal. It assumes the existing unilateral SLS/play model and valid aperture/position attribution. No tolerance, production guard or new movement is selected. Frame shifts, remaining compression, geometry outside the model and real disturbance bounds remain separate obligations.
-- Target synchronization carries `f4e2f5566666cbe6bb83874c8d60dc592aaea031`: eight nonoverlapping target task/proof paths copied at exact Git blob identities with a history-preserving merge, after the earlier six-path ab8 synchronization. No `Repetier/` change occurred since the target75/scan-f086 combination. Target [Canonical #1829](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47120218599), [Native/CMake/Pair #265](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47120218472) and [Supplemental #785](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47120218475) all passed; [separate target audit](evidence/target-f4e2f556.json) verifies actual archives and unchanged target images/resources versus ab8. The new additive finite UART two-slot certificate preserves all offered IDs and strict arrival-before-release ties. All 24 positive certificates and 12 controls were recomputed from archived endpoints and pinned schedules; previous semantic fields remain intact. Neither this nor conditional PWM evidence claims global service or hardware guarantees; `releaseProof=false` and unrestricted IRQ/P0 reports remain.
-- The ecfe/ab8 combination is explicitly superseded, not a fully green checkpoint. Head `ecfe8b340270037de1436e60378869a835fb8dc2`, test merge `f8581898cb9703a3318e5bae6f4dcf2e01208eab`: consolidated Research #32, Native/CMake/Pair #264 and Supplemental #784 passed, but Canonical #1828 ended **cancelled**, despite every reported individual step and its artifact upload succeeding. The [retained integration audit](../../research/scan-contact-witness-integration-ecfe8b34.json) preserves that open gate, all actual archives, complete source binding and unchanged resources/images versus f086. Its cancellation cause is not established by the available log. No old result is relabelled as qualification of f4 or the new consolidated head.
-- The qualified scan predecessor is `f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2` / target `75b8538e3a94385f75a7a55375e0eec4e54f1fd5` / tested merge `30fff6f1e119bd212657d7a56e0449221d63c084`: [Canonical #1826](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605441), [Native/CMake/Pair #262](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605451), [Supplemental #782](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605499). [Retained actual artifact and resource evidence](../../research/scan-model-integration-f086c4c6.json). Its images are compared with the current exact-source qualification above; its CI is not relabelled.
-- Consolidated [Research #32](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47116559629) remains bound to `ecfe8b340270037de1436e60378869a835fb8dc2`. All 34 direct input SHA256/Git blobs and all 181 scaled-caller Git blobs are identical on bc7/c698; the current integration audit preserves that proof. Unchanged filters start no new research sweep for unrelated proof/docs paths. All four actual research archives were audited, with original raw outputs unchanged; no run on a later source is claimed.
-- [Dynamic model and full-caller research](dynamic-model-research.md) retains the original 1070 dynamic point trials, 375 fractional full-caller trials and 63 temporal full-caller trials, their failed cases and raw data. The four original focused research jobs cover `dynamic-model`, `scaled-caller`, `dynamic-caller` and `contact-witness`; the later `community-comparison`, `pressure-windows` and `hinge-fits` jobs bring the workflow to seven. Completed older sweeps remain in pinned evidence. Models idealize physical pulse timing and do not qualify real ISR scheduling, hardware accuracy or physical peak load. Canonical AVR, native/CMake/pair and supplemental tests remain separate gates.
-- [Joint intervals](joint-contact-interval-research.md), [contact/traverse](scan-contact-and-traverse.md), [release/grid](scan-release-and-grid-results.md), [ambiguous contact](ambiguous-contact-stops.md) and [retired tilt](retired-mesh-tilt.md) retain independent mechanisms and counterexamples. No restored P/R, reduced clearance, additional retry budget or shipping experimental selector. The [preceding checkpoint](https://github.com/Nibbels/Repetier-Firmware/blob/f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2/docs/z-offset/update-checkpoint.md) preserves the detailed historical experiment/integration index; reports retain unique evidence.
-
-## Branch disposition / deletion list
-
-Completed historical branches are candidates for removal after rechecking exact refs and reachability; the active experiment remains excluded. No deletion command is authorized by this list. #125/#126/#127 were closed as superseded without production merge; #128 is the single draft.
-
-| Branch | Pinned head / research source | Disposition |
-|---|---|---|
-| research/scan-approach-budget | 2df23282cb187f66c70b699a827de23a7bcf3142 | All history carried into update/zscan; #127 replaced by new draft. |
-| research/scan-conversion-sync | 46ebd52ccaaebc88e2b3b47c8c97473b2c77f16b | Ancestor of #127; #126 superseded, already incorporated. |
-| research/bed-tilt-plane | a8b26c8476d0a2466933456d41ee66981ad871ac | History explicitly preserved, implementation superseded by owner's tilt retirement; #125 obsolete. |
-| research/scan-ci-diagnostics | 8673a3e98dea1940d8f0daf5c66de0da339935bd | History explicitly preserved; unique compliance files recovered, one-shot diagnostic workflow retired. |
-| research/zscan-contact-recovery | 5e9ce4972bc5a6508c9670638dfd28d5016ccac3 | Host experiment and results fast-forwarded; candidate retired, evidence retained. |
-| research/zscan-fine-floor | fde005c7f500d9966698590792b6fe601a592f9f | Host experiment and results fast-forwarded; candidate retired, evidence retained. |
-| research/zscan-caller-retry | 3d21db5f4d2c4f90b28aa0d1b6d3cab1ccf5e2f3 | Full caller experiment and evidence fast-forwarded. |
-| research/zscan-local-retry | 82495d11b84e30f1f54abaa7596a08fd2ed48f90 | Same-XY recovery experiment and tradeoffs fast-forwarded. |
-| research/zscan-predicted-grid | 2f6357e30533565b99381c41f61008fa62275cda | Complete predicted-grid experiment and raw CSV fast-forwarded. |
-| research/zscan-dynamic-model | 7612ca456e7c5b1527e39029822461ee776fae82 | Source #27 green; the containing evidence checkpoint preserves the full report and raw data for guarded consolidation. Exact consolidated head/checks are recorded in draft #128; recheck the live branch head and reachability before retirement. No separate production candidate. |
-| research/zscan-contact-witness | Research #36 source af0e514a; executable consolidation bc7f925f | Passive, active and fixed negative challenge integrated through qualified update/zscan bc7. Later owner observations, gap budget, Community comparison, pressure windows, exact noise trace and completed continuous-fit second opinion with its actual positive/negative evidence remain uniquely retained on the research branch and linked from #128; preserve them until incorporated or equivalently retained. No separate executable firmware candidate. Recheck exact head/reachability before retirement. |
-
-Separate ownership review (NOT eligible for removal on this scan-only assessment): research/bedmesh-evidence-compare (a018a9f19387ea4c2a04ac67d622dae9b921e1ce), research/bedmesh-linker-handover (d624813217faf1085e98e9f5213ab9aed7954960), research/bedmesh-lto16-candidate (e3b541ce7be896e6ba7ca469c4c8e86e79db94b9), research/operator-output-cleanup (#124). These include linker/print-core or operator changes and evidence; the active production worker must confirm disposition before retirement. Preserve archive/ci-evidence, ai-firmware-review, community_development, RF1000-Dual-DGLASS-Mod.
-
-## Next work
-
-Execute the [authorized beta implementation](beta-scan-implementation.md):
-central pressure-owned drift/trace arithmetic, a single coarse approach and
-supported monotone release, verified clearance before publication, complete
-caller/storage regression and exact four-image qualification. Retire the
-replaced path and obsolete implementation-specific benchmark alternatives;
-retain all fault assertions, uniquely useful negative data and pinned history.
-The [completed second opinion](hinge-fit-research.md) remains its evidence
-basis. The ADC and gentle-motion choices are recorded in the
-[hardware/motion review](beta-adc-and-motion-review.md).
-
-The [pressure-window follow-up](pressure-window-research.md) has completed
-N=1/2/3 comparison and actual CI audit. N=2 is the useful small sampling
-candidate; a production implementation must preserve raw overload/extrema
-and conservative movement headroom independently of its decision average.
-Use the existing PressureMeasurement service and retain finite retries,
-freshness, retreat and service requirements. The periodic-wave and
-late-release counterexamples still require a stronger final-height argument.
-No production selection, continuous-ADC replacement or force increase is
-implied. The possible residue-displacement benefit remains an uncalibrated
-physical hypothesis, preserved separately from software noise qualification.
-
-Retain the direct Community noise counterexample as a positive requirement on final-height qualification: a faster successful probe that never contacts the bed is not a valid point. Separate improvements in fault handling from physical noise response. Do not trade away fresh acquisition, force/travel protection or verified retreat to recover the historical timing or averaging behavior. Assess total point time, peak load and failed/false-accepted points together.
-
-Use the [first-layer accuracy budget](first-layer-accuracy-budget.md) to distinguish correctable global bias, remaining spatial error and scan-to-print changes. The provisional 5-um node / 10-um total objectives express the owner's fine-gap use case; they must not be inserted as uncalibrated firmware thresholds or treated as established real-printer capability. Ideal global correction is an optimistic bound, and finer computed interpolation cannot recover unmeasured surface structure.
-
-Tie the final published height to observable spatial evidence. The bounded late-release counterexample demonstrates that earlier loading/unloading witnesses alone are insufficient even when the assumed nuisance envelope holds. Resolve acquisition/position attribution and the premises of the [one-sided release bound](release-height-bound-research.md), then assess a concrete proposal against the retained full caller, positive controls and independent fault/retry paths. Do not infer a production tolerance from the diagnostic 20-um flag or fit thresholds to the counterexample.
-
-Keep the owner-reported force scales, thermal/preload observations and unknown displacement dynamics separate. Time-stamped acquisition/motion histories, compression response, local compliance, surface motion, relaxation and nuisance bounds remain empirically open; approximate readout pairs do not close them. No additional arbitrary sweep can manufacture those facts.
-
-Preserve independent force/travel/motion admission, settling and XY clearance; reuse lastProbeZ_ only in the same validated frame. No universal same-XY return or production selector is selected. Any eventual production change requires the designated ownership and exact-image qualification. The current authorized work is software research, consolidation and review; no flashing or new hardware action is performed by this worker.
+The owner's warm load pairs calibrate a pull direction approximately; they
+do not establish upward compression stiffness, nozzle residue behavior,
+mechanical bandwidth or thermal geometry. The [first-layer budget](first-layer-accuracy-budget.md)
+remains a design objective. Stable common height bias may be corrected once;
+spatial shape error and scan-to-scan reference movement must remain visible.
+No firmware claim of real-printer micrometer accuracy or universal superiority
+over Community is made without corresponding measurements.

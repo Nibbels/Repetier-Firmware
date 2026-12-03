@@ -1,0 +1,205 @@
+{
+  "schema": "scan-beta-retirement-v1",
+  "date": "2026-12-03",
+  "preserved_source": "f2c70a173cc5186cf20e2c9fce387f1e788d15aa",
+  "previous_qualified_firmware": "bc7f925f306b07f089607f56139d8043d3101ff7",
+  "point_replacement_commit": "d2b7a81f71cf44fb712005d7d3a83fa607d8b403",
+  "reason": "Completed source-mutating scan research variants are retired after selecting one beta point path. Preserve unique archives and negative controls; no global firmware CI changes.",
+  "paths": [
+    {
+      "path": ".github/workflows/scan-contact-research.yml",
+      "previous_blob_sha": "9aa5c0311fe2575bc099446982fbdceb9793908e",
+      "bytes": 9943
+    },
+    {
+      "path": "tests/scan-community-comparison.cpp",
+      "previous_blob_sha": "56b5b0417c0a0e96d551ab7d0114aa27a22c78c8",
+      "bytes": 20692
+    },
+    {
+      "path": "tests/scan-contact-witness-observer.h",
+      "previous_blob_sha": "252400225f50a791fc9282dabf60ddc67d7964e5",
+      "bytes": 5424
+    },
+    {
+      "path": "tests/scan-contact-witness-oracle.py",
+      "previous_blob_sha": "81988049a0d72136d5f743546ca9c8c663d8ee87",
+      "bytes": 13739
+    },
+    {
+      "path": "tests/scan-contact-witness-rule.cpp",
+      "previous_blob_sha": "ca6f3fd7d303c17905bb2ad85be49bde4b06589f",
+      "bytes": 5711
+    },
+    {
+      "path": "tests/scan-contact-witness-rule.h",
+      "previous_blob_sha": "71c684f8a7e5c587505f7a4f9580b4d2f8cf2037",
+      "bytes": 4496
+    },
+    {
+      "path": "tests/scan-dynamic-model.cpp",
+      "previous_blob_sha": "7724343726b731b84a5b2c2782356d1941e669e9",
+      "bytes": 14335
+    },
+    {
+      "path": "tools/scan-ambiguous-outcomes.py",
+      "previous_blob_sha": "b230f36fe021f653cbb174f849d6a8760fa38ab3",
+      "bytes": 3037
+    },
+    {
+      "path": "tools/scan-ambiguous-stop.py",
+      "previous_blob_sha": "d8d1529b40767956625626ea79148216d2884d80",
+      "bytes": 7278
+    },
+    {
+      "path": "tools/scan-approach-witness.py",
+      "previous_blob_sha": "5ad4db0fd02e8d015f5d373785c198962b85cad4",
+      "bytes": 3558
+    },
+    {
+      "path": "tools/scan-bidirectional-curve.py",
+      "previous_blob_sha": "53865b011016f8d0daf5c2cf118f93f01e10d778",
+      "bytes": 7550
+    },
+    {
+      "path": "tools/scan-bounded-recovery.py",
+      "previous_blob_sha": "3c12fd216a1e81d95bf9391771956e71a9f1ec56",
+      "bytes": 9141
+    },
+    {
+      "path": "tools/scan-caller-retry.py",
+      "previous_blob_sha": "519ccae61efa85a29fd95e817a44a26659c9c09e",
+      "bytes": 10031
+    },
+    {
+      "path": "tools/scan-community-comparison.py",
+      "previous_blob_sha": "f2aa06224bb0d281f8585080355985dc31376dfe",
+      "bytes": 13375
+    },
+    {
+      "path": "tools/scan-contact-interval.py",
+      "previous_blob_sha": "87341adb656014e86589130425ca0f66b901daba",
+      "bytes": 4176
+    },
+    {
+      "path": "tools/scan-contact-witness.py",
+      "previous_blob_sha": "0a1adb3b09ea6bd88697ffcd27bff9920fe5bf47",
+      "bytes": 26211
+    },
+    {
+      "path": "tools/scan-drift-endpoints.py",
+      "previous_blob_sha": "a29baa4654ad8ee2bcb5283f9a3fccb74bda4cdb",
+      "bytes": 4817
+    },
+    {
+      "path": "tools/scan-drift-replay.py",
+      "previous_blob_sha": "a4f049a6de10b5eff2ccf6190bac0d10000e9f8d",
+      "bytes": 2375
+    },
+    {
+      "path": "tools/scan-dynamic-caller.py",
+      "previous_blob_sha": "e4dac0a0ac5e7d4f6a6738c44b1fe57020fe8364",
+      "bytes": 30657
+    },
+    {
+      "path": "tools/scan-dynamic-model.py",
+      "previous_blob_sha": "957014387b44b4e1f81b7caa5850605df057b9e1",
+      "bytes": 13327
+    },
+    {
+      "path": "tools/scan-early-window.py",
+      "previous_blob_sha": "98c876a1bc8296e0193ff853009c2912dff6f9e0",
+      "bytes": 2175
+    },
+    {
+      "path": "tools/scan-elastoplastic-curve.py",
+      "previous_blob_sha": "aab9eaf6cce81dc8669ba44ef80b1a3d9078521f",
+      "bytes": 7000
+    },
+    {
+      "path": "tools/scan-fine-floor.py",
+      "previous_blob_sha": "b19b54670a100be605996d2e671b6eaf3871cc06",
+      "bytes": 7270
+    },
+    {
+      "path": "tools/scan-hinge-mesh.py",
+      "previous_blob_sha": "2f73daf93e945c85e99a61bd05ab987f6442d6f9",
+      "bytes": 19890
+    },
+    {
+      "path": "tools/scan-hinge-observations.py",
+      "previous_blob_sha": "b9c586b13098a29a4712f21832be3eb513c69923",
+      "bytes": 20984
+    },
+    {
+      "path": "tools/scan-hinge-passive.py",
+      "previous_blob_sha": "a913dd2ee6ba71a794f6abe91b3e9cf39f5ca192",
+      "bytes": 12291
+    },
+    {
+      "path": "tools/scan-interval-release.h",
+      "previous_blob_sha": "065de67f3e2f80f4ba8b477ee100a922d576e4ea",
+      "bytes": 1867
+    },
+    {
+      "path": "tools/scan-joint-contact.py",
+      "previous_blob_sha": "be21a3e2633cd0cd4c21d2b2c8068962c5ba0493",
+      "bytes": 13120
+    },
+    {
+      "path": "tools/scan-joint-root-shift.py",
+      "previous_blob_sha": "5c85099b046e4d7aa610015f27fd52058cf7cbc2",
+      "bytes": 2610
+    },
+    {
+      "path": "tools/scan-local-retry.py",
+      "previous_blob_sha": "a9b9b15fc8d604c2bbe563600b61018e9f4ce038",
+      "bytes": 10668
+    },
+    {
+      "path": "tools/scan-plateau-replay.py",
+      "previous_blob_sha": "7e0365e8cb0eb46d84ae433ddea18e03ff2e4cc3",
+      "bytes": 6133
+    },
+    {
+      "path": "tools/scan-predicted-grid.py",
+      "previous_blob_sha": "fc0fd8972ab3fa87de863f0f44b7dc4474b84c6f",
+      "bytes": 10476
+    },
+    {
+      "path": "tools/scan-pressure-noise-trace.py",
+      "previous_blob_sha": "0aa14c4254ac2f77d09eda8ae22bbe3458c0c1b4",
+      "bytes": 16152
+    },
+    {
+      "path": "tools/scan-pressure-window-research.py",
+      "previous_blob_sha": "940c6588c968c6172035d3e09112cb87dcff7cb1",
+      "bytes": 16562
+    },
+    {
+      "path": "tools/scan-release-comparison.py",
+      "previous_blob_sha": "181ba3f4de87e44bc057a37b1ce5d3dba4178dfa",
+      "bytes": 4644
+    },
+    {
+      "path": "tools/scan-release-stress.py",
+      "previous_blob_sha": "3ef5c0ec2fc3f9357a52abc00594bd289339eb9c",
+      "bytes": 1867
+    },
+    {
+      "path": "tools/scan-scaled-caller.py",
+      "previous_blob_sha": "038c44df663afae9d8fdbf2661ec23c8e2796fe3",
+      "bytes": 25720
+    },
+    {
+      "path": "tools/scan-stop-unload-witness.py",
+      "previous_blob_sha": "a861c2f0ac5e1ad2e4a3684e9e0d1132aee41708",
+      "bytes": 1713
+    },
+    {
+      "path": "tools/scan-unloading-curve.py",
+      "previous_blob_sha": "ef07b3f8b91ab7f57b5438d2f8a59fe5f856584b",
+      "bytes": 5061
+    }
+  ]
+}

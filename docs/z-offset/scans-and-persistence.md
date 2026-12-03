@@ -2,20 +2,97 @@
 
 ## One point probe for both scan jobs
 
-`ScanProbe` returns a measured machine Z position. The shared sequence starts at verified mechanical clearance: `ScanProbe::preparePoint` obtains a fresh stable window at every new XY point and after any full retry, checks the idle range, and freezes that local reference. A failed unloaded window consumes the finite point retry budget and repeats in place without homing or disturbing completed cells. At caller-established clearance only, a DMS read fault may consume one retry and wait up to 500 ms for the acquisition service to recover. Discard the interrupted window, require a new full post-settle window, and never permit approach while recovering. Persistent unavailability, overload, cancellation and faults during contact retain their abort paths. The 500 ms is a bounded candidate recovery budget, not a modified ADC timeout. Only successful preparation admits a coarse approach. If the first approach follows within 20 ms of baseline consumption without intervening movement, reuse the latest actual DMS reading (not the averaged zero), provided the normal acquisition age check still accepts it and its actual publication (`readAtMs`) is no more than 20 ms old. A delayed baseline consumer must not renew an old sample's shortcut. Check the independent absolute and relative overload thresholds and the travel budget before motion. After a delayed handoff or unavailable reading, require the ordinary fresh post-settle conversion instead. Subsequent movements always require a new conversion. The 20 ms handoff limit is a conservative candidate policy, not an extension of the ADC age limit. It then approaches in coarse increments until it sees contact, backs off into the idle-force band, then measures and releases contact with the configured fine increments. Do not re-zero in contact or assume that the release band alone proves zero physical force. The next point requires new preparation. Both HBS (including the heated nozzle measurement) and ZOS drain previously admitted motion and Advance output on initialization, then disable every fitted E motor through `Extruder::disableAllExtruders()`, before heating/positioning or local zero acquisition. Manual relative extrusion and direct E displacement are rejected while either scan owns the machine, including after a nested motion wait. The heaters and XYZ motor enables are independent. Motor-off removes holding torque, not passive filament tension or Bowden friction. Record the owner's expected DMS polarity: compression decreases corrected digits from the local baseline, tension increases them; the existing sign-symmetric overload protections are retained. The next force-curve candidate must use the signed difference (idle minus observed) and reject tensile traces instead of interpreting them as compression. If the stable-window check following a successful retreat is noisy, retry that window at the same Z without another movement. The mesh-wide final stability check also has a finite retry budget; do not discard a complete matrix merely because its first final window is noisy. Neither path retries a sensor or overload fault. Both mesh and Z-offset callers use the same local reference procedure (existing configured contact deltas retained). The initial mesh-wide stability check remains separate. Slow filament/cable relaxation between points is not a reason to compare against the original point's idle zero. The result is the position after fine release. HBS keeps this candidate in ScanProbe until the same-point retreat and its settled pressure check succeed, then records the raw cell before advancing XY. A missing marker remains in place until the complete revisit succeeds. This removes a separate record-only dispatch and provides the commit boundary for later drift evaluation; it does not yet assert that the post-retreat mean is mechanically unloaded. After each actual point movement, the probe requires a fresh conversion that started after the applicable settling delay. Slow-settled samples are reused across motion-free phase transitions; coarse contact requires a new slow-settled conversion. The elapsed time since the last completed coarse movement counts toward the slow settling interval. Coarse moves arm the next conversion immediately on completion. Local-zero averaging uses the same bounded ADC trigger alignment; all configured readings, settling deadlines, stability thresholds and retry budgets remain unchanged. Other pressure averages keep their established cadence. The ADC's bounded trigger deferral, timeout and sample-age limit remain unchanged. The scan keeps the travel limit, retry budget and cancel state active.
+The beta implements one shared probe for HBS mesh cells, the hot-nozzle
+calibration and ZOS. Its result is a fitted machine-Z contact mark, rounded to
+the nearest motor step. The actual motor position remains separate throughout.
+The [beta checkpoint](beta-scan-implementation.md) owns current qualification;
+the [previous implementation](https://github.com/Nibbels/Repetier-Firmware/blob/bc7f925f306b07f089607f56139d8043d3101ff7/Repetier/ScanProbe.cpp)
+is retained in Git, with no second shipping executor.
+
+Both callers first drain admitted motion and Advance output, then disable
+every fitted E motor through `Extruder::disableAllExtruders()`. Manual relative
+extrusion and direct E displacement are rejected while a scan owns the machine,
+including after nested motion waits. Heaters and XYZ enables remain independent.
+Motor-off removes holding torque; it cannot remove passive filament tension or
+modification-dependent feeder contact. Prepare a mechanically free hotend.
+
+Before the initial approach, after a thermal change and after full recovery,
+`ScanPressure::waitForStability()` observes unloaded force at established
+clearance. Eight approximately one-second bins retain their means and raw
+extrema. A span of at least 6.5 s, range at most 8 digits and slope magnitude at
+most 0.5 digit/s must pass three consecutive full rolling evaluations.
+Typical quiet admission takes about ten seconds. These are beta observation
+limits, not proven geometric tolerances. The wait remains asynchronous,
+displays "Checking DMS" or "Relax or wait", preserves the point retry budget,
+and aborts with the specific drift reason after ten minutes. Raw overload,
+sensor failure and cancellation remain immediate independent reasons to stop.
+A stable force trace does not establish thermal equilibrium or mechanical
+freedom.
+
+At each XY point, `preparePoint()` takes its own fresh stable three-conversion
+local-zero window and freezes that baseline. Ordinary mesh cells do not repeat
+the ten-second trend gate. Unstable unloaded windows use the existing finite
+point/deferred-cell recovery. At caller-established clearance only, a DMS
+availability failure may consume one retry and wait up to 500 ms for the
+acquisition service; the interrupted window is discarded. No approach is
+admitted during recovery, and a contact force is never zeroed away.
+
+The point sequence is:
+
+1. One guarded coarse approach to a minimum compressive signal of 1024 digits
+   relative to the local zero, or a larger configured contact delta.
+   Compression means decreasing digits; tensile crossings do not qualify.
+   This acquisition target supplies spatial support that the old 10/33-digit
+   first crossing frequently lacked. It is not a calibrated physical force.
+2. A newly slow-settled observation at the reversal, followed by one monotone
+   upward withdrawal. Two fresh post-settle conversions supply each decision.
+   At most one existing loaded upward segment is split to add a coordinate;
+   no fine reapproach remains.
+3. Observe the idle band at release and at the middle and end of the complete
+   configured positive clearance. All three observed plateaus must agree.
+   The final endpoint uses the ordinary three-conversion average. Every
+   position/window is checked by a finite, sixteen-coordinate trace.
+4. Fit `digits = baseline - k * max(0, contactZ - actualZ)` with positive k,
+   at least three strictly loaded and two strictly free positions, and no
+   equally good no-kink/affine competitor or ambiguous knot. Only then return
+   Done. A subsequent caller `retreat()` adds no duplicate lift.
+
+Every available raw reading is checked before averaging or freshness-window
+admission. Absolute corrected magnitude at or above 10000 and local change
+magnitude at or above 8000 abort. Rejected averaging attempts retain their
+raw extrema for the next conservative movement budget. The approach uses
+the smaller absolute/relative remaining headroom, less 512 digits, converted
+with the historical 131072 digits/mm design bound and rounded down; existing
+travel/start-height/previous-point limits remain. Coarse release keeps a
+separate 128-digit reserve before small upward increments. Neither assumed
+stiffness nor these digit limits establishes a measured bed-force guarantee.
+
+All movements require a new conversion whose start is after the applicable
+settling delay. Only the motion-free handoff immediately after preparation may
+reuse the latest actual reading: both baseline consumption and publication
+must be within 20 ms, and the normal age check still applies. Coarse moves arm
+their measurement immediately; the elapsed coarse-settle time counts toward
+the subsequent slow-settle interval. The ADC's trigger deferral, timeout and
+age protections are unchanged.
+
+HBS publishes a raw cell only after successful full clearance and the fitted
+mark; incomplete cells remain missing until a complete revisit succeeds. ZOS
+applies a uniform mesh correction only after the same point completion.
+The previous-point travel reference is an actually observed free position,
+never the fitted mark or the raised endpoint. Final mesh-wide pressure checks
+retain finite retries at the same position; they may not wait away a drift
+error already accumulated in the mesh.
 
 | Caller | Use of the measured point |
 | --- | --- |
-| Heat-bed scan, HBS panel actions (standard/PLA/ABS; `M3010` retired) | Fill a mesh cell. The hot-nozzle calibration uses the same probe to measure the change in nozzle length. |
-| Z-offset scan, `M3900` | Adjust an existing mesh using the measured Z and the interpolated Z at the chosen XY. The correction is a uniform vertical shift; it does not change the mesh shape. |
+| HBS standard/PLA/ABS panel actions; M3010 remains retired | Fill a mesh cell; the hot-nozzle measurement determines the thermal length correction. |
+| ZOS, M3900 | Shift an existing mesh uniformly relative to the selected, slightly varied XY anchor. |
 
-The current contact deltas are 10 digits by default for the mesh and 33 for Z-offset, relative to the measured idle value. The probe uses the same configured fine increment for both. A lost DMS read or a sample at or beyond ±10,000 corrected digits aborts the scan, permits retreat and prevents automatic homing in the abort path. The independent 10,000 corrected-digit backstop remains in place. A point-local idle reference defines the additional ±8,000-digit contact overload threshold. For approach increments, use the smaller relative and corrected-digit headroom, less 512 digits of provisional uncertainty reserve; convert to displacement using the historical 131,072 digits/mm model, round down to whole steps, and retain the configured fine step cap and all travel guards. The coarse release estimates loaded displacement using the same model but a separate 128-digit reserve, because this move withdraws from contact. It retains the original travel guards, absolute and relative overload thresholds, settling and fine release resolution. The 512-digit approach reserve is unchanged. The smaller release reserve is selected from a 96 × 100-point source-based comparison with different simulated stiffnesses, polarities, retreat distances and settling intervals; it is not a measured physical stiffness guarantee. These are software design assumptions, not a measured stiffness or permissible bed-force guarantee. Bed contact uses the much smaller deltas above. Establish the bed's permissible contact force for each mounted surface.
-
-During a full mesh's first traversal, an unstable unloaded baseline may defer that cell after at most two complete averaging attempts (five windows each; fewer if another retry already consumed budget) (not a sensor fault, overload, invalid stable idle range or a failed motion). Store INT16_MAX as a raw-grid-only missing marker in the existing matrix; restore scan start clearance before moving on. After the first traversal, revisit only missing cells at their original step coordinates, with a new point budget and fresh local zero. Restore clearance before each revisit. A persistent failure on the revisit aborts and reloads the stored mesh; the raw grid is never published with missing markers. Preparation checks for markers before padding. No extra matrix or EEPROM format is introduced. This is bounded within the same scan, not persistence across resets or user cancellation.
-
-The active scan uses one `ScanSession` for aborts and retries. A detected DMS fault takes precedence over another cancel request. `ScanProbe` owns the pressure bands and the preceding Z position. A stop during a nested homing or move wait defers cleanup until the scan phase returns. Discarding an unfinished mesh invalidates its working copy, so compensation can reload the saved sector. `ZOffsetScan` owns its selected point and uniform learning rate. EEPROM restores the saved point through the scan interface.
-
-Repeatability depends on nozzle cleanliness, surface compliance, filament, cable load and thermal state. See [filament coupling, drift and cold/hot scan design direction](filament-coupling-and-drift.md) for owner hypotheses, experimental policy and open acceptance obligations. Compare repeated measurements at the same XY across both callers on the intended bed and hotend. [Probe implementation](../../Repetier/ScanProbe.cpp) · [Mesh replay](../../tests/heat-bed-scan.py) · [Point scan replay](../../tests/z-offset-scan.py)
+Repeatability still depends on nozzle residue, surface compliance, filament,
+cable load, relaxation and temperature. A valid mathematical curve is not
+proof that a polymer layer has been removed. See [filament coupling and drift](filament-coupling-and-drift.md),
+[physical observations](empirical-load-observations.md) and
+[active caller tests](beta-caller-tests.md).
 
 ## Shared DMS acquisition
 
@@ -27,11 +104,13 @@ Each new conversion adds its raw digits, sequence number, earliest possible conv
 
 The consumer applies the current Digit Homing offset to the raw sample. Printing controls reuse the latest valid sample between conversions to preserve their service cadence. Reading the cache leaves the print controls untouched. The periodic pressure checks and accepted pressure measurements hand readings to Digit Compensation; automatic filament programs M3913/M3914 and their exclusive state have been removed. The panel and serial `F:` field display the last known value. On bus or converter failure the live result becomes unavailable and the service retries. The last valid value stays in the history. A live result also expires when its age from conversion start exceeds the configured interval plus 200 ms. A stationary scan awaiting a fresh reading may wait instead of aborting if a subsequent conversion is confirmed in flight and has not reached its existing 200 ms timeout. It may not use the expired value or move on that status. The general printing read API, the conversion deadline, actual TWI faults and overload checks retain their original semantics.
 
-Idle references, stability checks and Digit Homing average three fresh conversions by default. The former M3053/M3054/M3055 adjustment commands are retired; see current [dispatch](../../Repetier/GCodeCommands.cpp). The old default of fifteen reads 15 ms apart could reread the same conversion several times. One fresh conversion per settled probe increment keeps the measurement count separate from the stability windows. The new per-step decision and the effect of force noise on contact and release need repeatability measurements on the printer. [Pressure windows](../../Repetier/PressureMeasurement.h)
+Idle references, stability checks and Digit Homing average three fresh conversions by default. The former M3053/M3054/M3055 adjustment commands are retired; see current [dispatch](../../Repetier/GCodeCommands.cpp). The old default of fifteen reads 15 ms apart could reread the same conversion several times. The beta uses two fresh conversions per settled point increment, plus independent raw extrema protection; final clearance and local-zero windows still use three. Noise and physical contact/release repeatability still require printer measurements. [Pressure windows](../../Repetier/PressureMeasurement.h)
 
 ## Guarded moves on the common motion path
 
 Current implementation: `ScanProbe` calls `PrintLine::runScanMove()` for a bounded machine-space increment, using the common Timer1 `StepExecutor`; no separate pulse generator. The guarded executor checks endstops, direction, cancellation and limits, and returns executed displacement/status. Foreground scan state owns retries, retreat and the fresh settled DMS sample; the probe does not run the DMS bus in an ISR. Its raw corrected-digit backstop is not a smoothed pressure-brake target. G28 uses bounded queue homing moves; M3028 uses `checkHome()` / guarded motion, not independent foreground STEP (a stale comment remains in GCodeMotion.cpp). See [common executor ownership](../motion-timing.md), [scan call](../../Repetier/ScanProbe.cpp#L275-L304), [guarded admission](../../Repetier/Motion.cpp#L213-L365), [homing](../../Repetier/Homing.cpp).
+
+Queued scan X/Y positioning uses a 40 mm/s feed ceiling and a 500 mm/s² cap per moving axis, applied to the unpublished request. Normal motion settings and the constant-rate direct Z executor remain unchanged. See [gentle-motion policy and exact bound tests](beta-motion-policy.md).
 
 **Open design/qualification, not the current stepped probe:**
 
@@ -49,7 +128,7 @@ At the ADS1100 datasheet minimum of 6.5 conversions/s, one 16-bit conversion tak
 
 The Z-min switch establishes physical motor Z zero during homing. Adjust the trigger position to keep clearance at the closest point of the bed under the expected warm conditions and allow the nozzle to touch the deepest point anywhere in the scanned XY area. When all contact points lie past the trigger, the deepest point needs travel equal to the gap at the closest point plus the bed's peak-to-valley variation. Both HBS and ZOS need room to detect DMS contact before the approach limit. HBS measures the grid, and ordinary ZOS updates its reference from one location. [Homing reference](../../Repetier/Homing.cpp) · [Scan approach limits](../../Repetier/ScanProbe.cpp)
 
-The screw adjustment minimizes unnecessary approach distance. An early trigger puts the bed farther from the nozzle at home. Extra travel on approaches from that reference costs additional moves, settling delays and DMS reads. Both scans use the same coarse and fine approach. The scan uses `Z_ENDSTOP_DRIVE_OVER` to derive the mechanical approach limit. The time spent probing depends on the distance and the sampling delays at each increment. [Scan probe and limits](../../Repetier/ScanProbe.cpp)
+The screw adjustment minimizes unnecessary approach distance. An early trigger puts the bed farther from the nozzle at home. Extra travel on approaches from that reference costs additional moves, settling delays and DMS reads. Both scans use the same coarse approach and monotone unloading estimator. The scan uses `Z_ENDSTOP_DRIVE_OVER` to derive the mechanical approach limit. The time spent probing depends on the distance and the sampling delays at each increment. [Scan probe and limits](../../Repetier/ScanProbe.cpp)
 
 After ZOS updates the mesh, `ZScrewAdjustment::calculate()` uses its largest signed contact value, `bedMeshHighestZSteps()`, which represents the closest point to the nozzle at Z zero. It estimates further thermal expansion and aims for about 50 µm of clearance there under the projected warm conditions. It converts the suggested shift to screw turns assuming 0.5 mm per turn. Full-bed reach still depends on the most negative contact value and the switch assembly's configured overtravel. Both extrema matter when evaluating the adjustment. [Mesh extrema](../../Repetier/BedMesh.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
 
@@ -66,11 +145,11 @@ For repeatability, record bed and nozzle temperature, heating duration, material
 The firmware:
 1. Disables bed Z compensation for calibration and loads the active mesh from external EEPROM if the current mesh is not valid **or the learning rate is 1.0** (default).
 2. Uses the selected mesh point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
-3. Acquires a stable DMS idle reference and uses the shared point probe. Force must return to the idle band during release.
+3. Waits for the unloaded trend gate, acquires a fresh local DMS reference and uses the shared beta point probe. The return curve and full clearance must qualify before applying a correction.
 4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. The optional learning rate changes only the uniform shift magnitude. R and P parameters are no longer supported and are rejected before any scan or settings change.
 5. Recalculates mesh extrema, marks the working mesh as unsaved, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the mesh to external EEPROM**.
 
-The measurement requires a bounded spread within each sample window. Slow baseline drift remains possible even when each window is stable.
+The long initial gate and short point windows reject different disturbances. Force can become stable before thermal geometry does, and a new disturbance can begin after admission; neither observation window predicts future stability.
 
 [Z-offset scan implementation](../../Repetier/ZOffsetScan.cpp) · [Offset scan replay](../../tests/z-offset-scan.py)
 

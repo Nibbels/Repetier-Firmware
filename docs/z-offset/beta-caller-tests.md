@@ -103,7 +103,7 @@ Run from `/workspace/scratch/d2a8ead8d188/zscan`:
 
 | Command | Result |
 | --- | --- |
-| `python3 tests/heat-bed-scan.py` | PASS, 33 complete caller scenarios |
+| `python3 tests/heat-bed-scan.py` | PASS, 33 complete caller scenarios plus the 11 traverse controls in normal canonical discovery |
 | `python3 tests/heat-bed-scan.py --traverse` | PASS, 11 geometry/partial-lift scenarios |
 | `python3 tests/z-offset-scan.py` | PASS, 28 caller scenarios plus two 100-point actual ADC/probe runs and focused recovery/freshness checks |
 
@@ -132,10 +132,10 @@ flat 100-µm lift minimum modeled clearance 100.31 µm; flat 200-µm lift 201.09
 saddle 200-µm lift reaches 100.00 µm. A partial failed lift admits neither a
 subsequent XY command nor a mesh save.
 
-## Final file hashes
+## File hashes at caller integration
 
 ```text
-b41585ff5a9ba3b99dc5825ab190cb6ba459773ca9da139f365f09ba871ec271    3952  tests/heat-bed-scan.py
+5ce8d4d51fa0978c396e987a9a839f5103991e106a994a2204ae61fe5b2885c2    4190  tests/heat-bed-scan.py
 cc0118cccb04b7a2f9eca4d322579f76f3296d00169c4746c0918dba482ae279   34414  tests/heat-bed-scan.cpp
 7f6ab831704b2c8a893b508e4a3eeec7879582329b4be14aef3296ce3484d9cd    5141  tests/z-offset-scan.py
 898726c99e5b21ae9a43aeb31f4b6751916688f5fd12c421f1668fd70a666aa5   26539  tests/z-offset-scan.cpp

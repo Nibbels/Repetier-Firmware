@@ -46,11 +46,14 @@ def main():
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
             "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(executable),
         ], check=True)
-        if sys.argv[1:] == ["--traverse"]:
+        def replay_traverse():
             for shape in ("flat", "rising", "falling", "saddle", "ridge"):
                 for lift in ("100um", "200um"):
                     subprocess.run([executable, f"traverse-{shape}-{lift}", "timed"], check=True)
             subprocess.run([executable, "traverse-partial", "timed"], check=True)
+
+        if sys.argv[1:] == ["--traverse"]:
+            replay_traverse()
             return
         for scenario in (
             "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
@@ -60,6 +63,10 @@ def main():
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+
+        # Canonical host discovery invokes this file without arguments.
+        # Retain geometry/partial-clearance gates in that normal invocation.
+        replay_traverse()
 
         # Retired source-mutating timing experiments are archived at:
         # https://github.com/Nibbels/Repetier-Firmware/blob/bc7f925f306b07f089607f56139d8043d3101ff7/tests/heat-bed-scan.py
