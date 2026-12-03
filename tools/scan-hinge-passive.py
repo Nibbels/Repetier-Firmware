@@ -156,13 +156,17 @@ def main():
                     recovered_truth = original["measured_steps"]*1000/steps_per_mm-original["geometry_error_um"]
                     assert abs(recovered_truth-truth) < 1e-8
             bindings.append({"path": case["observation_file"], "sha256": digest(raw)})
-            for phase in PHASES+("ReleaseFinePlusRetreat",):
+            for phase in PHASES+("ReleaseCoarseStrict", "ReleaseFineStrict", "ReleaseFinePlusRetreat"):
                 for selection in ("stable_only", "all_fresh"):
                     for label, model, left in CONFIGURATIONS:
                         rows = []
                         for point in points:
-                            ids = (point["release_plus_retreat_diagnostic"] if phase == "ReleaseFinePlusRetreat"
-                                   else point["boundary_seeded_branches"][phase])
+                            if phase == "ReleaseFinePlusRetreat":
+                                ids = point["release_plus_retreat_diagnostic"]
+                            elif phase.endswith("Strict"):
+                                ids = point["strict_branches"][phase.removesuffix("Strict")]
+                            else:
+                                ids = point["boundary_seeded_branches"][phase]
                             row = fit_point(fitter, point, ids, selection, model, left, truth)
                             row.update(readings=n, case_index=case["case_index"],
                                        phase=phase, selection=selection, estimator=label)
@@ -203,6 +207,7 @@ def main():
         "limitations": [
             "These are repeated temporal probes of one flat modeled surface, not a spatial mesh.",
             "Each branch and observation-selection policy is scored separately; no best-of-phases oracle is chosen.",
+            "ReleaseCoarseStrict/ReleaseFineStrict omit the preceding approach window; the same coordinate can carry a different relaxation state before release settling.",
             "A_1_3 is a declared weaker-support diagnostic; numerical identifiability is not physical validation.",
             "At a knot coinciding with a sample, strict left/right support may be smaller than the split labels.",
             "A free zero-force window can itself contain a mathematically identifiable nuisance kink.",
