@@ -48,6 +48,70 @@ Any later empirical comparison must retain conversion start/completion/read time
 
 Report failed and biased trials along with completed ones; distinguish local measurement error from consistency after rehoming; compare per-case maximum load and worst timing regression. Neither an average speed gain nor a lower global maximum establishes a robust improvement. No additional hardware work is authorized by this document.
 
+For a fixed penetration held after a step, the excess SLS force contributes only the fraction `exp(-s/tau) * (tau/T) * (1-exp(-T/tau))` to a conversion beginning s ms later and lasting T ms. At s=100 ms and T=125 ms that fraction is 0.00000363 for tau=10 ms, but 0.12164 for tau=73 ms. This follows from the model's integral; it is not a measured printer coefficient. Post-settle values alone can therefore leave a fast transient stiffness poorly identified even when the final height fits well. Fit and validation must keep the distinction between the sensed interval and the unobserved peak.
+
+## First hosted research milestone
+
+[Research #26](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47090042320) passed both jobs at exact push `c647ee78210f937de803911f38f0357366af6b5f`. This is supplemental host research, separate from AVR qualification.
+
+| Evidence | Contents | Independently verified identity |
+|---|---|---|
+| [Dynamic raw trials, gzip](../../research/scan-dynamic-model-results.jsonl.gz) and [summary/input manifest](../../research/scan-dynamic-model-summary.json) | 1070 trials, all outcomes and per-point observations retained; analytic plant checks pass | Uncompressed SHA256 `41085682cfa9ee9d657010d13e26a84e5fc7c218e0abf723d4d9e6edb8034942` |
+| [Scaled full-caller CSV](../../research/scan-scaled-caller-results.csv) | 360 quiet 100-point meshes and 15 retry/defer/thermal controls, all complete | SHA256 `0073365cf2425d82d1436fa246765774d23c0e4f38d9fc2090ff6ba7946ecf8b` |
+
+Downloaded artifacts [15711000095](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47090042320/artifacts/15711000095) / [15708939084](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47090042320/artifacts/15708939084) match GitHub-reported ZIP SHA256 `c2bdcb88390d75e270f920b8ab0080f5436ece92e1555998013f7e954d6c439c` / `ab6a683364c53fcce13ecfc5b07e26947758b419ae386157eb57903b86b08ef7`. Raw results match the local diagnostics byte for byte. The full caller's 720961 accepted-aperture witnesses reject every aperture containing a Z/XY/home change; 447842 accepted samples are consumed while another conversion is already active. The witness identifies the consumed sample by its start time, not by the current conversion buffer.
+
+### Fractional geometry changes the landing decision
+
+[The full-caller experiment](../../tools/scan-scaled-caller.py) holds geometry and stiffness in physical units while varying Z calibration through 640/1280/2560 steps/mm. It compares literal 12.5/25 um landing to three/six configured fine increments. These are different policies: at 1280 steps/mm the latter are 15/30 steps, not 16/32. All candidates only reduce a request before the unchanged independent admission budget.
+
+Z/XY/homing are instantaneous in this experiment. Milliseconds describe modeled acquisition and caller scheduling, not printer scan duration. Mesh preparation and the actual thermal matrix correction remain mocked in this first experiment. The separate dynamic full-caller follow-up closes selected boundaries explicitly; do not combine the two experiments into a claim of complete physical qualification.
+
+Each row below represents 72 quiet grid cases. Positive gain means less simulated time, with equal weighting chosen for sensitivity coverage rather than a printer population.
+
+| Candidate | Faster/equal/slower | Mean gain, s | Worst gain, s | Same raw height sequences |
+|---|---:|---:|---:|---:|
+| 12.5 um | 44/16/12 | 45.536 | -26.560 | 72/72 |
+| 25 um | 24/41/7 | 7.005 | -152.550 | 72/72 |
+| Three fine increments | 36/17/19 | 33.964 | -40.960 | 72/72 |
+| Six fine increments | 35/28/9 | 17.503 | -25.740 | 72/72 |
+
+**Phase counterexample:** on a flat surface at 2560 steps/mm and 32768 digits/mm, moving the independent surface by only 0.1953125 um reverses the 25-um candidate's outcome:
+
+| Physical surface shift | Reference, s | 25-um landing, s | Gain, s | Reference/candidate fine approach moves | Reference/candidate fine release moves |
+|---|---:|---:|---:|---:|---:|
+| 0 um | 556.121 | 428.411 | 127.710 | 100/100 | 603/108 |
+| 0.1953125 um | 556.381 | 708.931 | -152.550 | 100/199 | 604/1099 |
+
+The fractional case lands six digits from its baseline: inside the ten-digit contact threshold but outside the five-digit release band. It consequently requires another ten-step fine approach and more single-step release conversions. The old integer-node experiment missed this interaction.
+
+**Peak counterexample:** on the saddle at 640 steps/mm, 131072 digits/mm and 0.5859375-um phase, three fine increments increase modeled peak load from 4459.520 to 7375.872 digits (+65.4%) while saving 3.980 s and returning the same heights. Clipping a request changes where later ordinary requests begin; it does not order the maximum force of the complete trajectories.
+
+Quiet signed height errors range from -0.1328125 to +1.5 um. The small negative errors mean the release band can accept residual compression. An injected 20-um home-reference shift leaves local error at 0.390625 um but creates 20.390625 um maximum error when all cells are interpreted in the final frame. Correct predictor invalidation is not correction of a mixed-reference mesh. This shift is a sensitivity input, not a measured printer defect.
+
+### Temporal model outcomes and observability
+
+[The dynamic point experiment](../../tools/scan-dynamic-model.py) runs actual probe and acquisition code. Its 200-us pulse interval follows the configured 100-us high/100-us low nominal scan rate at the tested calibrations, with independent idealized motion events. It excludes nested scan-pressure consumption during a guarded move, while allowing acquisition progress. It does not execute HBS recovery, actual XY paths, homing, ISR jitter or mechanical inertia.
+
+The 1070 trials contain 785 complete three-point sequences, 275 measurement failures and ten preparation failures. Measurements are recorded before the later retreat outcome; `measured` and `completed` are separate. A point retry request is not a terminal HBS failure.
+
+| Per-policy cohort | Attempts | All three points/retreats complete | Complete without broad false-contact flag | Also within diagnostic 2 um |
+|---|---:|---:|---:|---:|
+| Quiet elastic | 72 | 72 | 72 | 72 |
+| Time-dependent sensitivity | 104 | 64 | 56 | 52 |
+
+The 2-um error band and 20-um free-gap flag are diagnostics, not newly qualified acceptance limits. All 40 incomplete time-dependent trials request recovery on their first point, before any landing cap is active. The raw complete-pair timing means include false successes; the summary also reports the separate, explicitly labelled diagnostic subset instead of silently discarding failures.
+
+**No-contact counterexample:** cases 120-127 use a 12-digit, 1700-ms sinusoidal baseline disturbance. Every policy completes three points despite zero physical contact force. Case 122 returns a maximum height error of 1471.015625 um. This demonstrates that the point state machine can interpret a time-dependent nuisance as contact; it does not yet establish what the full HBS initialization, recovery and persistence do with the same waveform.
+
+**ADC ranking reversal:** for tau=73 ms, relaxed fraction 0.5, K=65.536 digits/um, 125-ms conversion and 0.390625-um phase (cases 178/179), 25-um landing changes from 650.6 ms slower with trigger snapshots to 123.4 ms faster with the aperture. Three fine increments change from 775.4 ms faster to 256.6 ms slower. Both models return all points within 0.390625 um in these cases. A model correction can therefore change the optimization decision without changing the displayed accuracy.
+
+Noise cases 182/183 are more severe: the aperture control completes three points within 0.390625 um; the snapshot control first completes a false point with 449.609375-um error and then requests recovery. Conversely, combined case 186 with the aperture requests recovery before any measurement, while snapshot case 187 completes three. Averaging is not simply an optimistic noise-reduction adjustment.
+
+**Force-bound counterexample:** doubling instantaneous stiffness to 262.144 digits/um (cases 207/208) gives 10547.2 digits-equivalent peak contact load before the actual software reports overload. These are deliberately outside the provisional stiffness assumption. They establish neither that the printer has this stiffness nor that a sampled software threshold bounds continuous force.
+
+**Current decision:** no landing candidate is selected. Preserve the existing force/travel/clearance protections. First establish contact validity through the complete caller and qualify the empirical mechanics/noise/frame assumptions; average acquisition-time gains do not compensate for unresolved false contact or increased peak load.
+
 ## Current software baseline
 
 Before this experiment, PR head `e070b17bd653f1c827a76c30ed4c1a538e8a026a` / tested merge `04efc52833fced5bc1ce11d9b4c478a679ea780b` passed canonical [#1816](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47082073388), native/CMake [#252](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47082073417) and supplemental [#772](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47082073462). Downloaded canonical/native archives match SHA256 `9113927125c89e1e4aad150166cd4346e7fdfbb4be5b3d0918e6780304efe8bc` / `6626de7047805056f30ba593b9cb5dbb67f79f889a9748217cbbee21f797f7ab`; both summaries have no failures and identify that exact merge. The native pair report resolves all differences; it does not assert byte-identical images.
