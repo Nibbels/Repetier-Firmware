@@ -104,17 +104,25 @@ class InterruptReady(Exception):
 
 
 class Foreground:
-    def __init__(self,c,clock):
+    dms = None
+    scope_ms = 120
+
+    def __init__(self,c,clock,*,dms=False):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
         self.prelude,self.head,self.crt_return=main_entry(c.img)
         self.started=False;self.finished=False;self.t1_due=0;self.may_finish=lambda:False
         self.rounds=0;self.slices=[];self.interruptions=[];self.executed=0
         self.mask_start=None;self.masked_intervals=[]
         self.calls={};self.active=[]
-        for token in ('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
+        tokens=('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
                       'Commands::checkForPeriodicalActions(', 'StrainGauge::service(',
                       'UIDisplay::slowAction(', 'DiagnosticHistory::service(',
-                      'tryThermalWatchdogFeed('):
+                      'tryThermalWatchdogFeed(')
+        if dms:
+            from dms_foreground import DmsForeground
+            tokens += DmsForeground.EXTRA_CALLS
+            self.scope_ms=200
+        for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
                    if addr<0x40000 and c.img.sizes[name] and token in name]
             if not found:continue # LTO may inline a small foreground service.
@@ -127,6 +135,7 @@ class Foreground:
         c.sreg=128;c.pc=self.prelude;c.mem[0x6f]=2
         c.watchdog_reset=self.watchdog_reset
         clock.foreground=self
+        if dms:self.dms=DmsForeground(self)
 
     def observe_mask(self,now,enabled):
         if not enabled and self.mask_start is None:self.mask_start=now
@@ -143,10 +152,11 @@ class Foreground:
 
     def boundary(self,pc):
         c=self.c;clock=self.clock;now=clock.now()
-        assert now<1920000,'main fixture exceeds its declared 120ms scope'
-        assert self.peripherals.get('elapsedMs',4)<120,'DMS first-status deadline reached'
+        assert now<self.scope_ms*16000,'main fixture exceeds its declared wall-time scope'
+        assert self.peripherals.get('elapsedMs',4)<self.scope_ms,'main fixture exceeds its declared firmware-time scope'
         while self.active and pc==self.active[-1]['returnPc'] and len(c.return_stack)==self.active[-1]['depth']:
             row=self.active.pop();row['end']=now
+            if self.dms is not None:self.dms.returned(row)
             self.calls[row.pop('function')]['completed'].append(row)
         if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
             assert c.sp==0x21fc and c.return_stack==[self.crt_return]
@@ -170,6 +180,7 @@ class Foreground:
                 assert (c.r[24],c.r[22])==(0,1), 'expected a completed regular zero-demand thermal decision'
             self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
                                     depth=len(c.return_stack)-1))
+            if self.dms is not None:self.dms.enter(self.active[-1])
         self.executed+=1
 
     def run_until_interrupt(self,now,t1_due,may_finish):
@@ -229,7 +240,7 @@ class Foreground:
                 tunedSensor=c.mem[ptr+69],tunedPower=c.mem[ptr+70])
             assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
             assert row['pidHistoryValid']==1 and row['flags']==0
-            assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<120
+            assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert row['tunedSensor']==row['tunedPower']==0
             controllers.append(row)
         coolers=[c.mem[c.img.addr('extruder')+102*i+101]

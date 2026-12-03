@@ -10,12 +10,21 @@ all succeeded. Its [immutable retention and reproduction](https://github.com/Nib
 preserves the complete 32 cases, independent reviews and original image
 identities. The predecessor documents' pending-CI wording is historical.
 
-This first increment adds the restricted hardware component and independent
-directed checks. **It does not yet extend a linked case past 120 ms.** The
-new source requires its own exact push CI. Existing firmware, dispatcher,
-foreground and peripheral case inputs remain unchanged. After qualification,
-attach this owner to their same clock and execute real status/result/trigger
-transactions, publication and pressure consumption.
+The hardware component `fe7f67404f78cfec890e10c6156ca2c4e0f094cd` passed exact
+push [canonical #1833](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47173744553),
+[native/CMake/pair #269](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47173744470),
+and [supplemental #789](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47173744622).
+Its [immutable retained comparison](https://github.com/Nibbels/Repetier-Firmware/blob/74aa6336a47a2335021082b59702ca059be17008/task0032/2026-12-03/dms-component-1833/README.md)
+proves all 40 final image/recovery files and the complete older Advance/IRQ
+board objects unchanged, without case-field normalization.
+
+**S3.124 adds the same-clock linked integration.** Existing foreground cases
+retain their original 120-ms fence. Only the new `jointDmsCases` continue to
+less than 200 ms. Firmware sources and the selected instruction interpreter
+remain unchanged. This increment requires its own exact push qualification;
+its final CI, original reports and independent reproduction are retained at
+the [S3.124 archive destination](https://github.com/Nibbels/Repetier-Firmware/tree/archive/ci-evidence/task0032/2026-12-03/linked-dms-s3-124)
+after that qualification, not inferred from the local results below.
 
 ## Hardware component contract
 
@@ -59,7 +68,7 @@ sections 24.5.2, 24.5.5, 24.6 and 24.9.2–24.9.4;
 These establish the register/protocol semantics, not the selected finite
 event delays or an undocumented cross-byte sensor latch.
 
-## Directed checks and next linked assertions
+## Directed component checks
 
 `tests/task0032-twi-peripheral.py` is discovered by the existing canonical
 host suite. Prescribed histories check busy/idle/result reads and trigger,
@@ -68,20 +77,82 @@ sensor progress, cancellation without stale events, NACK/stalls, strict
 access boundaries and time-partition invariance. A separate old-data plus
 idle-config frame differs from the later full result in both data bytes.
 These checks do not replace the existing actual-source `twi-transfer` and
-`strain-gauge` replays or execute the linked firmware.
+`strain-gauge` replays or the separate linked cases.
 
-The next linked cases must retain actual main PC/stack, include movement
-and RX during DMS bus work, and observe publication only through firmware
-stores. Source facts to assert: first status due at software 120 ms; busy
-repoll at the actual completion argument plus 5 ms; strict conversion
-deadline 200 ms; real three-ms bus timeout; hardware progress/completed STOP
-takes priority over timeout. Publication stores the enclosing service's
-time argument, which may precede the current software clock after IRQs.
-The next real trigger may begin within that same call. Continue through a
-real pressure-feature consumer and a main-loop boundary, preserving all
-motion/RX/ADC/thermal/GPIO/stack checks and the old case objects.
+## Actual linked cases and passive witnesses
+
+`WarmPeripherals` advances TWI/ADS beside the existing timers and thermal ADC
+at every actual instruction boundary, including ISR execution. Only actual
+foreground TWI instructions may read/write its registers; unknown IRQ owners,
+line sampling and unsupported MMIO still reject. No hardware callback writes
+a C++ object, advances software time, calls a service or publishes history.
+
+The five cases per board use three prepared 144-slot dense X/E segments,
+Advance gain 1310, nominal maximum 5000 and no ECMP/active Z compensation.
+They offer 96 comment bytes at 250 kbaud beginning at wall time 121 ms. A
+preliminary 120-ms burst was consumed before the first bus transaction and
+therefore failed the intended overlap assertion; that diagnostic is retained.
+Actual START-to-STOP/cancellation windows now contain real RX consumption and
+motion. Queue ownership and surrounding physical X/E edges also witness the
+short pressure-consumer interval; a short function need not contain a STEP
+edge itself. No arrival or sustained-rate claim follows from this workload.
+
+| Case | Fixed external input | Required actual firmware outcome |
+| --- | --- | --- |
+| nominal | warm conversion completes at 130 ms | busy status, later idle status, separate full result, one publication and next completed trigger |
+| old-data-idle-status | completion strictly between the first status frame's LOW and CONFIG bytes | discard old data despite idle status; publish only the separate new result |
+| start-stuck | first START never completes | actual polled timeout, TWCR 0/4, Error/Fault and retry scheduled |
+| address-nack | first read address receives status 0x48 | actual error STOP, STOP completion, Error/Fault without timeout reset |
+| stop-stuck | first STOP never completes | three received bytes remain unpublished; actual timeout and TWCR 0/4 |
+
+The race timestamp is the integer midpoint of the completed nominal trace's
+LOW-complete/CONFIG-start gap. It is frozen before a fresh full replay; that
+replay must independently satisfy the same strict gap. The status has old
+bytes `[0x7f,0xff]` and idle configuration with conversion IDs `[0,0,1]`;
+the result has `[0xfb,0x2e]` and IDs `[1,1,1]`. Both data bytes differ. This is
+an adversarial diagnostic input, not a sensor-clock or latch guarantee.
+
+`dms_foreground.py` uses the existing real call tracker and observes completed
+stores. Entry arguments are captured only after IRQ admission; completed
+returns are captured before the following IRQ admission. Full caller lists
+and SP must restore. The actual Ready store requires I=0, complete first
+history slot, sequence/index/size 1, real ReadResult phase, completed STOP
+and released transfer ownership. Publication retains the enclosing service
+argument even when interrupt execution has advanced the clock. The next
+trigger's actual wire acceptance has distinct sensor provenance.
+
+The real later pressure feature calls `latest` and `updateDigitCompensation`
+and writes the stop-window sum/count. Successful cases consume -1234 once;
+failed cases consume Fault and retain empty history/windows even after the
+sensor completes at 130 ms. Disabled compensation leaves the digit filter,
+interval scale and SenseOffset state neutral. This does not close an entire
+pressure-protection window or qualify active DigitFlow/SenseOffset control.
+
+The initial complete local set passes 20/20 cases, ending at approximately
+160.45–161.21 ms, with 432 primary slots and 640 physical E rises preserving
+the exact signed balance, all 96 RX bytes, one regular
+zero-demand thermal pass/WDR, 626–629 actual PWM/ADC samples and 156–157
+overflow services per case. Complete older 32 foreground objects also compare
+exactly to #1832. These are local diagnostics pending this exact push's CI.
+The canonical job budget becomes 30 minutes and the native exact-artifact wait
+35 minutes: the qualified predecessor already took about 21 minutes and the
+20 added local replays take about three minutes. No duplicate workflow or
+weakened firmware gate is introduced.
+
+Selected traces observe bus timeout at supplied service age 3 or 4 ms;
+they do not establish a wall-time response bound. Natural witnesses that
+already-signalled progress wins after at least 3 ms occur here on RF1000 and
+RF2000, not all boards. Failure retries are scheduled at 224–229 ms and are
+outside this less-than-200-ms fixture; recovery is not claimed. New cases use
+one explicit ADC-start order and the early TCNT endpoint hypothesis. The old
+full sensitivity pairs and strict X44 rejection remain unchanged. General
+silicon/event ordering and phase coverage remain open.
 
 Active compensation, arbitrary conversion/electrical timing, cold boot,
 general UI/TX/command admission, pressure protection over full windows,
 E/ECMP arrival/service/lag, global P0 and every Task0032 C–H gate remain open.
 **`releaseProof=false`; FLASH FORBIDDEN.**
+
+After this linked increment is qualified, extend the same USART owner with
+actual TX/UDRE progress before real command/ACK workloads and host admission.
+Do not rebuild the completed main/RX/thermal/DMS continuation.

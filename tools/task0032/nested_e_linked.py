@@ -145,6 +145,9 @@ class NestedE:
                 self.active["directionWrite"]=self.now()
         if self.peripherals is None or not self.peripherals.write(addr,value,self.now()):
             self.original_write(addr,value)
+        if self.vector is None and self.foreground is not None and self.foreground.dms is not None:
+            assert self.peripherals.foreground_active
+            self.foreground.dms.store(addr,value)
         if len(self.partial)==2:
             delta=c.get(self.debt,2,signed=True)-self.before
             if delta:
@@ -490,7 +493,8 @@ def replay_rx_controls(mod,img,transport):
 
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
-          initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False):
+          initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False):
+    assert not dms or foreground
     assert 0<=initial_phase<64
     assert not initial_phase or phase_probe
     assert not phase_probe or (advance and cmp_target and maximum==5000 and not defer_sreg)
@@ -519,7 +523,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert rx is not None and not initial_phase
         peripherals=WarmPeripherals(c,**peripheral_options)
     clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals)
-    fg=Foreground(c,clock) if foreground else None
+    fg=Foreground(c,clock,dms=dms) if foreground else None
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -540,7 +544,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     or peripherals.select() is not None or t1_due<=now)))
     while unfinished():
         assert t1_calls+e_calls+clock.rx_invocations<20000
-        if peripherals is not None:assert now<1920000, 'warm fixture exceeds 120ms scope'
+        if peripherals is not None:assert now<(3200000 if dms else 1920000), 'warm fixture exceeds its declared scope'
         # AVR executes one foreground instruction after top-level RETI,
         # even with another IRQ pending. This fixture has a NOP stream,
         # not actual foreground work or a worst-case resume instruction.
@@ -548,7 +552,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             def may_finish():
                 return (not c.get(q+4) and clock.due is None and not rx.unfinished
                     and len(peripherals.services[22])>=400 and peripherals.select() is None
-                    and t1_due>clock.now())
+                    and t1_due>clock.now() and (not dms or fg.dms.can_finish()))
             number,now=fg.run_until_interrupt(now,t1_due,may_finish)
             if number is None:break
         else:
@@ -769,6 +773,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
     if fg is not None:result['actualForeground']=fg.report()
+    if dms:result['actualDms']=fg.dms.report(primary_rises,rises)
     return result
 
 
@@ -935,4 +940,52 @@ def replay_joint_foreground(mod,img,irq,transport):
             adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
             for event in adc['starts']+adc['completions']:event.pop('cycle')
         assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported main execution'
+    return rows
+
+
+def replay_joint_dms(mod,img,irq,transport):
+    """Five frozen finite DMS schedules on persistent actual main/IRQ state.
+
+    The adversarial completion time is selected from a completed nominal
+    trace, then used as a fixed input to a fresh whole replay. No sensor
+    callback observes or changes the live firmware's state.
+    """
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=='RF2000v2' else 36
+    payload=b';xxxxxx\n'*12
+    rows=[]
+    def run(fault=None,ready=2080000):
+        frames=[(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(payload)]
+        row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
+            rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
+            peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                timer_read_order='early-before-clock',twi_options=dict(fault=fault,sensor=dict(ready_cycle=ready))),
+            foreground=True,dms=True)
+        row['receiveSchedule']=dict(firstDetectedStart=1936000,framePeriod=640,
+            completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),analogSamplingValidated=False)
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        assert row['actualRx']['fifo2Certificate']['sufficient']
+        assert row['actualRx']['fifo2Certificate']['allOfferedIdsRead']
+        row['dmsCase']=fault or 'nominal'
+        return row
+    rows.append(run())
+    first=rows[0]['actualPeripherals']['actualTwi']['transactions'][0]
+    low,config=first['received'][1:]
+    ready=(low['byteComplete']+config['byteStart'])//2
+    assert low['byteComplete']<ready<config['byteStart']
+    race=run(ready=ready)
+    race['dmsCase']='old-data-idle-status'
+    race['conversionSelection']=dict(sourceCase='nominal',sourceFrameId=first['id'],
+        lowerExclusive=low['byteComplete'],upperExclusive=config['byteStart'],selectedCycle=ready,
+        method='integer midpoint of the completed nominal LOW-to-CONFIG gap; frozen before fresh replay')
+    hardware=race['actualPeripherals']['actualTwi']['transactions']
+    status=hardware[0]['received'];result=hardware[1]['received']
+    assert status[1]['byteComplete']<ready<status[2]['byteStart']
+    assert [b['resultId'] for b in status]==[0,0,1]
+    assert [b['value'] for b in status]==[0x7f,0xff,0x1c]
+    assert [b['resultId'] for b in result]==[1,1,1]
+    assert all(status[i]['value']!=result[i]['value'] for i in (0,1))
+    assert race['actualDms']['frames'][1]['phase']==5
+    rows.append(race)
+    rows.extend(run(fault) for fault in ('start-stuck','address-nack','stop-stuck'))
     return rows

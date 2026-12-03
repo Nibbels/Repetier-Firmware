@@ -46,6 +46,7 @@ def dwarf_layout(elf,layout=None):
     blocks=list(die.finditer(raw))
     seen=collections.defaultdict(list)
     stack=[]
+    enclosing=[]
     def attr(body,key):
         match=re.search(r"DW_AT_"+key+r"\s*:\s*([^\n]+)",body)
         return match[1].strip() if match else None
@@ -55,13 +56,17 @@ def dwarf_layout(elf,layout=None):
     for i,b in enumerate(blocks):
         depth=int(b[1]);tag=b[2]
         stack=stack[:depth]
+        enclosing=enclosing[:depth]
         body=raw[b.end():blocks[i+1].start() if i+1<len(blocks) else len(raw)]
         obj=None
+        label=None
         if tag in ("DW_TAG_class_type","DW_TAG_structure_type"):
             label=name(body);size=attr(body,"byte_size")
-            if label in layout and size:
+            qualified='::'.join(x for x in enclosing+[label] if x)
+            key=qualified if qualified in layout else label
+            if key in layout and size:
                 obj={"size":int(size,0),"members":{}}
-                seen[label].append(obj)
+                seen[key].append(obj)
         if tag=="DW_TAG_member" and stack and stack[-1] is not None:
             location=attr(body,"data_member_location")
             label=name(body)
@@ -70,6 +75,7 @@ def dwarf_layout(elf,layout=None):
                 assert m or location.isdecimal(),(label,location)
                 stack[-1]["members"][label]=int(m[1] if m else location)
         stack.append(obj)
+        enclosing.append(label if tag in ("DW_TAG_class_type","DW_TAG_structure_type") else None)
     for name,(size,members) in layout.items():
         assert seen[name],("no linked DWARF type",name)
         # Some translation units contain incomplete declarations; exclude

@@ -45,14 +45,23 @@ def e_arm_reads(img):
 
 
 class WarmPeripherals:
+    twi = None
+
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
-                 foreground=False, timer_read_order='reject'):
+                 foreground=False, timer_read_order='reject', twi_options=None):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         assert foreground or timer_read_order=='reject'
         self.c = c
         self.foreground = foreground
         self.foreground_active = False
+        self.twi = None
+        if twi_options is not None:
+            from twi_peripheral import WarmTwi, SingleShotAds
+            assert foreground
+            options = dict(twi_options)
+            sensor = SingleShotAds(**options.pop('sensor', {}))
+            self.twi = WarmTwi(sensor=sensor, **options)
         self.timer_read_order = timer_read_order
         self.timer_read_ties = []
         self.watchdog_resets = []
@@ -83,8 +92,8 @@ class WarmPeripherals:
         for addr, value in config.items():
             c.mem[addr] = value
         if foreground:
-            # Declared completed DMS trigger prehistory. TWI transactions
-            # remain unsupported: this does not add a bus/event model.
+            # Declared completed DMS trigger prehistory. Only the optional
+            # TWI owner admits actual later transactions; old cases reject.
             c.mem[0xb8]=72;c.mem[0xb9]&=~3;c.mem[0xbb]=0x9c;c.mem[0xbc]=4
             c.mem[0x29]|=3;c.mem[0x2a]&=~3;c.mem[0x2b]|=3
         c.put(0x94, timer3_counter, 2)
@@ -144,6 +153,8 @@ class WarmPeripherals:
     def advance(self, now):
         for device in (self.t0, self.t3, self.t5, self.adc):
             device.advance(now)
+        if self.twi is not None:
+            self.twi.advance(now)
 
     @property
     def e_due(self):
@@ -192,7 +203,11 @@ class WarmPeripherals:
         if addr >= 0x200 or addr < 32:
             return None
         self.advance(now)
+        if self.twi is not None and addr in (0xb8, 0xb9, 0xbb, 0xbc):
+            assert self.foreground_active and self.current is None, 'TWI read outside actual foreground'
+            return self.twi.read(addr, now, end)
         if addr in PIN:
+            assert not (self.twi is not None and addr == 0x29), 'TWI line sampling outside byte model'
             direction = self.c.mem[addr + 1]
             return (self.c.mem[addr] & ~direction) | (self.c.mem[addr + 2] & direction)
         if addr in (0x35, 0x38, 0x3a):
@@ -239,6 +254,10 @@ class WarmPeripherals:
         if addr >= 0x200 or addr < 32:
             return False
         self.advance(now)
+        if self.twi is not None and addr in (0xb8, 0xb9, 0xbb, 0xbc):
+            assert self.foreground_active and self.current is None, 'TWI write outside actual foreground'
+            self.twi.write(addr, value, now)
+            return True
         if self.foreground_active:
             allowed={0x38,0x71,0x128,0x129,0x5b,0x5c,0x5d,0x5e,0x5f}|{p+2 for p in PIN}
             assert addr in allowed, ('foreground changed another MMIO owner',hex(addr))
@@ -360,4 +379,6 @@ class WarmPeripherals:
                 watchdogResetInstructions=self.watchdog_resets,timer5DeadlineWrites=self.deadline_writes,
                 scope='Finite conditional warm heater-off main fixture; actual services; no boot, powered lease, WDT reset or global response proof')
             result.pop('foregroundCompletions')
+        if self.twi is not None:
+            result['actualTwi'] = self.twi.report(now)
         return result

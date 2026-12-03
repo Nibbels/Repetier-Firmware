@@ -82,9 +82,9 @@ jobs:
           # The event SHA in its name and both summaries is mandatory.
           id=""
           # Canonical includes linked replays and can be queued independently.
-          # Allow its 25-minute execution budget plus queue skew; still fail
-          # closed if no exact-SHA artifact arrives within 30 minutes.
-          for attempt in $(seq 1 180); do
+          # Allow its 30-minute execution budget plus queue skew; still fail
+          # closed if no exact-SHA artifact arrives within 35 minutes.
+          for attempt in $(seq 1 210); do
             rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
               --jq '[.artifacts[] | select(.expired == false)]')
