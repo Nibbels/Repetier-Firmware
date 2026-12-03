@@ -307,6 +307,14 @@ because a series maximum alone hides the first-point difference.
 
 ### Noise counterexample: successful completion with a false point
 
+The owner subsequently identifies a possible useful effect of the higher
+peak: displacement of soft residual filament. The current plant has no
+such layer, so its peak comparison establishes neither that benefit nor
+its opposite. Peak, dwell, temperature and material flow require distinct
+interpretation. The [pressure-window follow-up](pressure-window-research.md)
+records this hypothesis and separates continuous acquisition from temporal
+averaging in the noise investigation.
+
 The noise control uses amplitude 8 digits, 73-ms time bins and seed 7 at
 K=65.536, retaining the same 125-ms acquisition aperture and all shared
 conditions. It is an uncalibrated sensitivity case, not a measured RFx000

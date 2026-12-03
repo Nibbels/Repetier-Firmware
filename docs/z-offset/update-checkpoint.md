@@ -61,6 +61,13 @@ Separate ownership review (NOT eligible for removal on this scan-only assessment
 
 ## Next work
 
+The owner asks whether the Community noise advantage can be inherited by a
+small sampling patch and notes a possible residue-displacement benefit from
+higher load. The [pressure-window follow-up](pressure-window-research.md)
+compares N=1/2/3 fresh post-move values using the same single-shot acquisition
+and fixed models. Keep raw overload/extrema semantics independent of any
+average. No production selection or continuous-ADC replacement is implied.
+
 Retain the direct Community noise counterexample as a positive requirement on final-height qualification: a faster successful probe that never contacts the bed is not a valid point. Separate improvements in fault handling from physical noise response. Do not trade away fresh acquisition, force/travel protection or verified retreat to recover the historical timing or averaging behavior. Assess total point time, peak load and failed/false-accepted points together.
 
 Use the [first-layer accuracy budget](first-layer-accuracy-budget.md) to distinguish correctable global bias, remaining spatial error and scan-to-print changes. The provisional 5-um node / 10-um total objectives express the owner's fine-gap use case; they must not be inserted as uncalibrated firmware thresholds or treated as established real-printer capability. Ideal global correction is an optimistic bound, and finer computed interpolation cannot recover unmeasured surface structure.
