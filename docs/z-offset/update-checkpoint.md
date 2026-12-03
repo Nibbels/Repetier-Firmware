@@ -17,6 +17,8 @@ Use small, short-lived `research/zscan-*` branches for one coherent experiment. 
 
 - [Full caller retry](caller-retry-research.md): research #17 green at a5a118a7, integrated through 3d21db5. One-shot HBS and thermal +630 simulated ms before physical homing; ZOS physical profile -5360 ms. Persistent HBS/ZOS terminate after 6/21 vetoes with no mesh/offset publication. Previous update head af16f5b / merge cea86b75 Canonical #1808, Native #244, Supplemental #764 fully green; latest draft requires requalification. No firmware change.
 
+- [Same-XY HBS recovery](local-retry-research.md): research #20 green at bba8883, integrated through 82495d1. Same exact quiet/100-cell mesh; one-shot local +650 ms compared to fine veto+homing, eliminates one homing pair; thermal local +25850 ms due high starting clearance. Persistent faults bounded; shifted reference falls back, real partial lift/ADC/relative overload abort with no extra XY. No selected firmware change.
+
 ## Branch disposition / deletion list
 
 These are candidates for removal after rechecking exact refs and reachability; no deletion command is authorized by this list. #125/#126/#127 were closed as superseded without production merge; #128 is the single draft.
@@ -32,8 +34,10 @@ These are candidates for removal after rechecking exact refs and reachability; n
 
 | research/zscan-caller-retry | 3d21db5f4d2c4f90b28aa0d1b6d3cab1ccf5e2f3 | Full caller experiment and evidence fast-forwarded. |
 
+| research/zscan-local-retry | 82495d11b84e30f1f54abaa7596a08fd2ed48f90 | Same-XY recovery experiment and tradeoffs fast-forwarded. |
+
 Separate ownership review (NOT eligible for removal on this scan-only assessment): research/bedmesh-evidence-compare (a018a9f19387ea4c2a04ac67d622dae9b921e1ce), research/bedmesh-linker-handover (d624813217faf1085e98e9f5213ab9aed7954960), research/bedmesh-lto16-candidate (e3b541ce7be896e6ba7ca469c4c8e86e79db94b9), research/operator-output-cleanup (#124). These include linker/print-core or operator changes and evidence; the active production worker must confirm disposition before retirement. Preserve archive/ci-evidence, ai-firmware-review, community_development, RF1000-Dual-DGLASS-Mod.
 
 ## Next experiment
 
-Investigate same-XY HBS recovery for the narrow early fine lost-contact veto; preserve ordinary homing recovery for all other cases. Return to the admitted pre-approach clearance before a fresh settled local zero, verify unload against the old local reference, retain finite retry budget and no raw-cell write on failed attempts. Do not recover genuine DMS/overload/motion faults by re-zeroing. Measure complete caller costs, then compare predicted-surface request caps based on previously validated points. Predictions can only reduce independently admitted approach requests, not authorize reduced XY clearance. Full physical compliance, thermal/backlash and swept-path qualification remain open.
+Compare a predicted-surface request cap based on the previous validated mesh point (not the prematurely stopped point) on actual-source 100-point repeated probe/ADC replays with serpentine geometry, independent shape/stiffness/polarity/settle inputs, and a reference. Measure total simulated time including faults/retries, exact height sequences, compression peak, and full path gap under the explicit plant assumptions. Predictions can only reduce independently admitted approach requests, not authorize reduced XY clearance. Hidden inter-node ridge is a required negative case; no real-world clearance guarantee from node interpolation. Same-XY recovery remains evidence only; avoid universal thermal return to high initial clearance. Physical compliance, thermal/backlash and swept-path qualification remain open.
