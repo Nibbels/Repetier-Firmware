@@ -92,7 +92,6 @@ bool moveZ(int32_t n, bool) {
 int main(int argc, char** argv) {
     assert(argc == 6);
     settings.fastApproachSteps = -25;
-    settings.slowApproachSteps = -5;
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = 256;
     settings.maxTravelSteps = 7680;

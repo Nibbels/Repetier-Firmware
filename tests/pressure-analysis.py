@@ -11,9 +11,11 @@ import math
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
 
 
 def load_reference():
