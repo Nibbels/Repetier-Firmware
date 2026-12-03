@@ -12,6 +12,7 @@ IRQ response bound or discard non-returning paths.
 """
 import bisect
 import collections
+import hashlib
 import re
 import networkx as nx
 from terminal_reset_proof import classify_graph, verify as verify_terminal_reset
@@ -202,7 +203,101 @@ def blocked(state):
     return not state[1] or state[2]
 
 
-def analyze(ins, labels, contexts, cost, terminal=None):
+def snapshot_wrap_cover(ins, labels, contexts, closed, cost, hal):
+    """Refine only the fully masked Timer3 snapshot, not global P0.
+
+    Sticky TOV3 initially arbitrary, plus at most one new wrap in a
+    path shorter than a full 16-bit timer period even at /1. All
+    compare-flag/data branches remain unrestricted. Reuse the closed
+    synchronization callee's full cost. The single W1C dominates
+    its returns; an unused wrap can occur on either side of W1C.
+    """
+    start=hal.index("void synchronizeHeaterSamples()")
+    end=hal.index("bool heaterAgeLive",start)
+    digest=hashlib.sha256(hal[start:end].encode()).hexdigest()
+    assert digest=="b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683"
+    snapshot,=[k for k in closed if labels.get(k[0])=="(anonymous namespace)::heaterClockSnapshot(unsigned int&)"]
+    info=contexts[snapshot]
+    sync,=set(info["calls"].values())
+    assert len(info["calls"])==3 and sync in closed
+    assert labels[sync[0]].startswith("(anonymous namespace)::synchronizeHeaterSamples()")
+    child=contexts[sync]
+    assert not child["calls"]
+    assert 0<closed[snapshot]<65536
+    def args(pc):
+        return tuple(v.strip().lower() for v in ins[pc][2].split(";")[0].split(","))
+    def pc(state):
+        return state[0][0]
+    def flag_test(p):
+        return ins[p][1] in ("sbic","sbis") and args(p)==("0x18","0")
+    def writes_clock_or_flags(p):
+        op=ins[p][1]
+        a=args(p)
+        if op in ("out","sbi","cbi"):
+            # TIFR3, or data-addressed Timer3 clock/counter registers.
+            return int(a[0],0)==0x18
+        if op=="sts":
+            return int(a[0],0) in (0x38,0x90,0x91,0x92,0x94,0x95)
+        return False
+    parent_pcs={pc(x) for x in info["graph"]}
+    child_pcs={pc(x) for x in child["graph"]}
+    assert len([p for p in parent_pcs if flag_test(p)])==5
+    assert not any(flag_test(p) for p in child_pcs)
+    assert not any(writes_clock_or_flags(p) for p in parent_pcs)
+    clear,=[p for p in child_pcs if writes_clock_or_flags(p)]
+    assert ins[clear][1]=="out" and args(clear)==("0x18","r24")
+    assert ins[clear-2][1]=="ldi" and args(clear-2)==("r24","0x01")
+    g=child["graph"]
+    for state in g:
+        if pc(state)==clear:
+            assert {pc(x) for x in g.predecessors(state)}=={clear-2}
+    without_clear=g.subgraph(x for x in g if pc(x)!=clear)
+    assert child["entry"] in without_clear
+    assert not any(ins[pc(x)][1]=="ret" for x in nx.descendants(without_clear,child["entry"]))
+    assert all(x[1]==0 for x in g)
+    assert all(x[1]==0 for x in info["graph"])
+
+    # State is (sticky flag, whether the one possible new wrap was
+    # consumed). In-flight wrap during any skip is covered by allowing
+    # the wrap before its flag sample. Other flag bits stay abstract.
+    graph=info["graph"]
+    dp={info["entry"]:{(0,0):0,(1,0):0}}
+    exits=[]
+    for state in nx.topological_sort(graph):
+        p=pc(state);op=ins[p][1]
+        pending=dp.pop(state,{})
+        for (flag,used),n in list(pending.items()):
+            if not used:
+                pending[1,1]=max(pending.get((1,1),0),n)
+        for (flag,used),n in pending.items():
+            n+=cost(op)
+            children=list(graph.successors(state))
+            if flag_test(p):
+                after=p+ins[p][0]
+                skipped=after+ins[after][0]
+                assert {pc(x) for x in children}=={after,skipped}
+                skip=(flag==int(op=="sbis"))
+                children=[x for x in children if pc(x)==(skipped if skip else after)]
+            out=((flag,used),)
+            if state in info["calls"]:
+                assert info["calls"][state]==sync
+                n+=closed[sync]
+                out=((0,1),) if used else ((0,0),(0,1),(1,1))
+            if not children:
+                assert op=="ret"
+                exits.append(n)
+            for x in children:
+                d=dp.setdefault(x,{})
+                for k in out:d[k]=max(d.get(k,0),n)
+    assert exits
+    upper=max(exits)
+    assert 0<upper<=closed[snapshot]
+    return snapshot,upper,dict(sourceSpanSha256=digest,unrestrictedSnapshotCycles=closed[snapshot],
+        wrapCorrelatedSnapshotCycles=upper,clearPc=hex(clear),
+        initialStickyArbitrary=True,maxNewWraps=1,releaseProof=False)
+
+
+def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
     addresses=sorted(labels)
     def name(pc):
         a=addresses[bisect.bisect_right(addresses,pc)-1]
@@ -230,10 +325,11 @@ def analyze(ins, labels, contexts, cost, terminal=None):
     candidates={k for k,v in contexts.items()
                 if k[1]==0 and all(s[1]==0 for s in v["graph"]) and
                 not v["unknown"] and nx.is_directed_acyclic_graph(v["graph"])}
-    def longest(g, calls):
+    def longest(g, calls, callee_bounds=None):
+        if callee_bounds is None:callee_bounds=closed
         depth={}
         for s in nx.topological_sort(g):
-            child = closed[calls[s]] if s in calls and calls[s][1]==0 else 0
+            child = callee_bounds[calls[s]] if s in calls and calls[s][1]==0 else 0
             depth[s]=cost(ins[s[0][0]][1])+child+max((depth[p] for p in g.predecessors(s)),default=0)
         return max(depth.values(),default=0)
     while candidates:
@@ -284,7 +380,27 @@ def analyze(ins, labels, contexts, cost, terminal=None):
         # Include the in-flight instruction immediately preceding the
         # first blocked boundary (e.g. CLI or a saved-SREG write).
         continuous=local_max+max_instruction
+    refinement=None
+    if heater_source is not None and continuous is not None:
+        snapshot,upper,refinement=snapshot_wrap_cover(ins,labels,contexts,closed,cost,heater_source)
+        refined={}
+        # Original closure insertion order is child before parent.
+        for k in closed:
+            v=contexts[k]
+            refined[k]=upper if k==snapshot else longest(v["graph"],v["calls"],refined)
+            assert refined[k]<=closed[k]
+        local=[]
+        for k,v in contexts.items():
+            mask=v["graph"].subgraph(x for x in v["graph"] if blocked(x))
+            if not mask:continue
+            local.append(refined[k] if k in refined else longest(mask,v["calls"],refined))
+        value=max(local)+max_instruction
+        assert value<=continuous
+        refinement.update(unrestrictedContinuousForegroundCycles=continuous,
+            conditionalContinuousForegroundCycles=value,
+            premises="same valid object and nonterminal running Timer3 scope; original P0 fields unchanged")
     return {"contexts":len(contexts),"states":sum(len(v["graph"]) for v in contexts.values()),
+            "conditionalTimer3SnapshotRefinement":refinement,
             "closedMaskedCallees":len(closed),"maskedContexts":len(rows),
             "unresolvedContexts":len(unresolved),"changedReturnIContexts":len(changed),
             "largestClosedLocalCycles":local_max,
@@ -308,7 +424,8 @@ def inventory(z,board,fg,irq):
     ins,_,labels=fg.decode_linked(z.read(board+"/disassembly.txt").decode(),board)
     contexts=discover(ins,trace,int(frame["main"],16),irq["WRITES"],irq["NO_WRITE"])
     terminal=verify_terminal_reset(board,ins,labels,z.read(board+"/symbols.txt").decode(),fg.target,irq["cost"])
-    result=analyze(ins,labels,contexts,irq["cost"],terminal)
+    result=analyze(ins,labels,contexts,irq["cost"],terminal,
+        z.read(board+"/build/sketch/HAL.cpp").decode())
     result["explicitSystemRegisterSites"]=frame["explicitSystemRegisterSites"]
     return result
 
