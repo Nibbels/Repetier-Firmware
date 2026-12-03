@@ -39,12 +39,11 @@ static bool returnToStart(long origin) {
            (!distance || Calibration::moveZ(distance)) && Printer::zMotion.position == origin;
 }
 
-static bool checkClearance(long origin) {
+static bool checkClearance(long origin, short& digits) {
     using namespace Calibration;
     if (!returnToStart(origin)) return false;
     scanPressure.reset();
-    return run([]{
-        short digits = 0;
+    return run([&]{
         const auto result = scanPressure.average(digits, 250);
         if (result == PressureResult::Pending) return P::Pending;
         if (result == PressureResult::Unstable && scanSession.consumeRetry()) return P::Pending;
@@ -102,7 +101,10 @@ static int investigateStop(int contact, int release) {
             cleared = run([]{ return scanProbe.retreat(); }) == P::Done && !scanSession.aborting();
         }
     } else if (reached && !scanSession.aborting()) {
-        cleared = checkClearance(origin);
+        short unloaded = 0;
+        cleared = checkClearance(origin, unloaded);
+        if (policy == "reversible")
+            supported = cleared && observation.reversible(unloaded, HAL::now);
     }
     std::printf("%d,%ld,%d,%d,%ld,%u,%u,%u,%u,%d,%d,%d,%d,%ld,%ld,%ld\n",
                 reached, initialStop, initialVotes, supported, last, decisionMs,

@@ -38,7 +38,20 @@ struct StopObservation {
             int64_t(5) * uint32_t(sampleStart - strongest.start) >= 0)
             strongest = previous;
     }
-    void vote(int current) {
+    struct StoppedSample { int q; uint32_t start; bool approachEvidence; };
+    StoppedSample stop[2]{};
+    unsigned samples = 0;
+    bool reversible(int unloaded, uint32_t end) const {
+        for (unsigned i = 0; i < samples; ++i) {
+            if (stop[i].approachEvidence && int64_t(unloaded - stop[i].q) * 1000 >
+                22000 + int64_t(5) * uint32_t(end - stop[i].start))
+                return true;
+        }
+        return false;
+    }
+    void vote(int current, uint32_t sampleStart) {
+        assert(samples < 2);
+        stop[samples++] = {current, sampleStart, strongest.supports(current)};
         votes += previous.supports(current);
         envelopeVotes += strongest.supports(current);
     }
@@ -60,14 +73,14 @@ def build(path):
             progress = approach(false, digits);
             if (progress == ProbeProgress::Done) {
                 observation.idle = idleDigits_;
-                observation.vote(digits);
+                observation.vote(digits, reading.startedAtMs);
             } else if (Printer::zMotion.position < z) {
                 observation.recordMove(z, digits, reading.startedAtMs);
             }
         }""")
     source = source.replace(release, """
         if (!finishPoint) {
-            observation.vote(digits);
+            observation.vote(digits, acceptedAt);
             observation.settled = true;
             return ProbeProgress::Pending;
         }
