@@ -19,6 +19,9 @@ Use small, short-lived `research/zscan-*` branches for one coherent experiment. 
 
 - [Same-XY HBS recovery](local-retry-research.md): research #20 green at bba8883, integrated through 82495d1. Same exact quiet/100-cell mesh; one-shot local +650 ms compared to fine veto+homing, eliminates one homing pair; thermal local +25850 ms due high starting clearance. Persistent faults bounded; shifted reference falls back, real partial lift/ADC/relative overload abort with no extra XY. No selected firmware change.
 
+- [Predicted landing grid](predicted-grid-research.md): research #23 at f859f6f fully green, 960 nominal 100-point grids, all height sequences identical; landing16 mean -20.316 s, maximum sampled compression 6554 vs 7168 digits; landing32 mean -7.909 s, peak 5735, 68 faster/32 equal/20 slower, all regressions on checkerboard. Hidden ridge counterexample unchanged. Full CSV retained in Git. Integrated through 2f6357e. No selected production code.
+- Synchronized integration target 15881e46e751ba50418fb6ab8f011dffbcec97a4 in e5174aa: five nonoverlapping print-core proof paths copied at exact target blobs; no scan production edit. New exact PR checks required.
+
 ## Branch disposition / deletion list
 
 These are candidates for removal after rechecking exact refs and reachability; no deletion command is authorized by this list. #125/#126/#127 were closed as superseded without production merge; #128 is the single draft.
@@ -36,8 +39,10 @@ These are candidates for removal after rechecking exact refs and reachability; n
 
 | research/zscan-local-retry | 82495d11b84e30f1f54abaa7596a08fd2ed48f90 | Same-XY recovery experiment and tradeoffs fast-forwarded. |
 
+| research/zscan-predicted-grid | 2f6357e30533565b99381c41f61008fa62275cda | Complete predicted-grid experiment and raw CSV fast-forwarded. |
+
 Separate ownership review (NOT eligible for removal on this scan-only assessment): research/bedmesh-evidence-compare (a018a9f19387ea4c2a04ac67d622dae9b921e1ce), research/bedmesh-linker-handover (d624813217faf1085e98e9f5213ab9aed7954960), research/bedmesh-lto16-candidate (e3b541ce7be896e6ba7ca469c4c8e86e79db94b9), research/operator-output-cleanup (#124). These include linker/print-core or operator changes and evidence; the active production worker must confirm disposition before retirement. Preserve archive/ci-evidence, ai-firmware-review, community_development, RF1000-Dual-DGLASS-Mod.
 
 ## Next experiment
 
-Compare a predicted-surface request cap based on the previous validated mesh point (not the prematurely stopped point) on actual-source 100-point repeated probe/ADC replays with serpentine geometry, independent shape/stiffness/polarity/settle inputs, and a reference. Measure total simulated time including faults/retries, exact height sequences, compression peak, and full path gap under the explicit plant assumptions. Predictions can only reduce independently admitted approach requests, not authorize reduced XY clearance. Hidden inter-node ridge is a required negative case; no real-world clearance guarantee from node interpolation. Same-XY recovery remains evidence only; avoid universal thermal return to high initial clearance. Physical compliance, thermal/backlash and swept-path qualification remain open.
+Challenge the single predicted landing candidate (32 steps at 1280 steps/mm, physically scaled through existing scan step settings; compare 16-step alternative) with actual full HBS callers, within-point bounded noise/drift, false stops, reversal/relaxation and lost sensor. Reuse lastProbeZ_ only when the previous validated point is in the same frame; no new state or stiffness selector without measured need. Quantify worst-case timing and peak load, not only mean. All requests remain capped by the existing independent load/travel/motion admission; no reduced XY clearance. Do not select fixed narrow windows or universal same-XY thermal return. If the single candidate survives, qualify smallest production diff on a separate short-lived branch, then integrate only after full required host/AVR checks. Retire/restrict branch-private research CI as experiments close to avoid rerunning unrelated sweeps. Physical compliance, thermal/backlash and swept-path qualification remain open.
