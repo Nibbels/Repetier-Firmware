@@ -45,6 +45,12 @@ jobs:
         run: |
           set -o pipefail
           python3 -u tools/scan-fine-floor.py | tee fine-floor.csv
+      - name: Full caller retry replay
+        if: ${{ hashFiles('tools/scan-caller-retry.py') != '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-caller-retry.py | tee caller-retry.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -54,4 +60,5 @@ jobs:
             joint-root-shift.csv
             bounded-recovery.csv
             fine-floor.csv
+            caller-retry.txt
           if-no-files-found: warn
