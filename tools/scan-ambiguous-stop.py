@@ -14,15 +14,33 @@ plateau = comparison["plateau"]
 OBSERVER = r"""
 #define RFX_AMBIGUOUS_STOP_REPLAY
 static bool limitRetry = false;
-static long retryFloor = 0;
+static long retryFloor = 0, priorStop = 0;
+struct Anchor {
+    uint32_t start = 0;
+    long z = 0;
+    int digits = 0;
+    bool valid = false;
+    bool supports(int current) const {
+        return valid && z > Printer::zMotion.position &&
+            int64_t(digits - current) * 1000 > 22000 + int64_t(5) * uint32_t(HAL::now - start);
+    }
+};
 struct StopObservation {
-    uint32_t previousStart = 0;
-    long previousZ = 0;
-    int previousDigits = 0, idle = 0, votes = 0;
-    bool previous = false, settled = false, floorWithoutTrigger = false;
-    bool support(int digits) const {
-        return previous && previousZ > Printer::zMotion.position &&
-            int64_t(previousDigits - digits) * 1000 > 22000 + int64_t(5) * uint32_t(HAL::now - previousStart);
+    Anchor previous, strongest;
+    int idle = 0, votes = 0, envelopeVotes = 0;
+    bool settled = false, floorWithoutTrigger = false;
+    void recordMove(long z, int q, uint32_t sampleStart) {
+        previous.valid = true;
+        previous.z = z;
+        previous.digits = q;
+        previous.start = sampleStart;
+        if (!strongest.valid || int64_t(q - strongest.digits) * 1000 +
+            int64_t(5) * uint32_t(sampleStart - strongest.start) >= 0)
+            strongest = previous;
+    }
+    void vote(int current) {
+        votes += previous.supports(current);
+        envelopeVotes += strongest.supports(current);
     }
 } observation;
 """
@@ -42,16 +60,13 @@ def build(path):
             progress = approach(false, digits);
             if (progress == ProbeProgress::Done) {
                 observation.idle = idleDigits_;
-                observation.votes = observation.support(digits);
+                observation.vote(digits);
             } else if (Printer::zMotion.position < z) {
-                observation.previous = true;
-                observation.previousZ = z;
-                observation.previousDigits = digits;
-                observation.previousStart = reading.startedAtMs;
+                observation.recordMove(z, digits, reading.startedAtMs);
             }
         }""")
     source = source.replace(release, """
-        observation.votes += observation.support(digits);
+        observation.vote(digits);
         observation.settled = true;
         return ProbeProgress::Pending;""")
     # The observer terminates before the release move; remove the now
@@ -68,7 +83,10 @@ def build(path):
             observation.floorWithoutTrigger = true;
             return ProbeProgress::Done; // settle here before the diagnostic retreat
         }
-        dz = RMath::max(dz, retryFloor - currentZ);
+        // Land at the first ambiguous stop before considering any
+        // independently admitted fine step on this fresh attempt.
+        const long bound = currentZ > priorStop ? priorStop : retryFloor;
+        dz = RMath::max(dz, bound - currentZ);
     }
     if (!moveZ(dz))""")
     return plateau["build_fixture"](path, OBSERVER + source)
@@ -108,7 +126,7 @@ def trial(exe, args, policy):
 
 
 def summarize(exe, matrix, noise):
-    groups = {policy: [] for policy in ("stop", "hold", "retry", "capped", "hold-retry")}
+    groups = {policy: [] for policy in ("stop", "hold", "retry", "capped", "hold-retry", "envelope", "envelope-hold", "fine", "envelope-fine")}
     for args in cases(matrix, noise):
         ref = trial(exe, args, "stop")
         assert ref.reached
@@ -120,6 +138,7 @@ def summarize(exe, matrix, noise):
             assert (r.reached, r.first, r.votes) == (ref.reached, ref.first, ref.votes)
             assert not r.supported or r.last < truth
             assert policy != "capped" or r.last >= r.first
+            assert policy not in ("fine", "envelope-fine") or r.last >= r.first - 5
             group.append((r, truth))
     for policy, group in groups.items():
         n = len(group)

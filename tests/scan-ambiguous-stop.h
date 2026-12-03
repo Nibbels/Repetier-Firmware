@@ -10,7 +10,7 @@ static bool reachStop(int contact, int release) {
     }) == P::Done;
 }
 
-static bool thirdReading() {
+static bool thirdReading(bool envelope) {
     using namespace Calibration;
     const auto now = HAL::now;
     const auto stoppedZ = Printer::zMotion.position;
@@ -28,7 +28,7 @@ static bool thirdReading() {
     assert(Printer::zMotion.position == stoppedZ);
     if (result != P::Done) return false;
     assert(int32_t(acceptedAt - now) > 0);
-    return observation.support(digits);
+    return (envelope ? observation.strongest : observation.previous).supports(digits);
 }
 
 static bool returnToStart(long origin) {
@@ -61,12 +61,16 @@ static int investigateStop(int contact, int release) {
     const auto start = HAL::now;
     const unsigned before = conversions;
     const int initialVotes = observation.votes;
-    bool supported = reached && initialVotes == 2;
-    if (reached && !supported && (policy == "hold" || policy == "hold-retry"))
-        supported = thirdReading() && initialVotes >= 1;
+    const bool envelope = policy.find("envelope") == 0;
+    const int availableVotes = envelope ? observation.envelopeVotes : initialVotes;
+    bool supported = reached && availableVotes == 2;
+    if (reached && !supported && (policy == "hold" || policy == "hold-retry" ||
+                                   (policy == "envelope-hold" && availableVotes == 1)))
+        supported = thirdReading(envelope) && availableVotes >= 1;
 
     bool retried = false;
-    if (reached && !supported && (policy == "retry" || policy == "hold-retry" || policy == "capped") &&
+    if (reached && !supported && (policy == "retry" || policy == "hold-retry" || policy == "capped" ||
+                                  policy == "fine" || policy == "envelope-fine") &&
         scanSession.consumeRetry() && returnToStart(origin)) {
         // The second attempt starts at the same known free Z as the first.
         // TWI sequence, noise, drift, elapsed time and retry budget continue.
@@ -74,9 +78,13 @@ static int investigateStop(int contact, int release) {
         scanProbe.reset();
         scanProbe.forgetPreviousPoint();
         limitRetry = policy == "capped";
-        retryFloor = initialStop;
+        priorStop = retryFloor = initialStop;
+        if (policy == "fine" || policy == "envelope-fine") {
+            limitRetry = true;
+            retryFloor += settings.slowApproachSteps;
+        }
         supported = reachStop(contact, release) && !observation.floorWithoutTrigger &&
-                    observation.votes == 2;
+                    (envelope ? observation.envelopeVotes : observation.votes) == 2;
     }
     const auto last = Printer::zMotion.position;
     const auto decisionMs = HAL::now - start;
