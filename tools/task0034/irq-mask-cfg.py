@@ -178,7 +178,9 @@ def pending_advance_gate(z, prefix, graph, root, ins):
             "releaseProof":False}
 
 
-def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False, timer1_budget=False):
+def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=False, timer1_budget=False,
+              pwm_sample_state=False):
+    assert not pwm_sample_state or (constant_pwm and timer3_wrap and pwm_owned_memory)
     p = board + "/"
     assert json.loads(z.read(p + "verification.json"))["status"] == "verified"
     if timer3_wrap:
@@ -546,6 +548,11 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                 results[v]["pendingAdvanceGate"] = pending_advance_gate(z,p,g,root,ins)
         if v == 22 and constant_pwm and not timer3_wrap:
             results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
+        if v == 22 and pwm_sample_state:
+            from pwm_sample_state import diagnostic
+            sample = diagnostic(z, p, g, root, ins, labels, cost, target)
+            assert sample["originalGraph"]["upperCostBodyCycles"] == acyclic_cycles == own_bound
+            results[v]["sampleStateDiagnostic"] = sample
     return results
 
 
@@ -560,9 +567,13 @@ if __name__ == "__main__":
     parser.add_argument("--pwm-owned-memory", action="store_true", help="diagnostic private-scalar correlations; requires reviewed source ownership")
     parser.add_argument("--timer1-own-budget", action="store_true",
                         help="require closed conditional Timer1 feedback-edge diagnostic; not release proof")
+    parser.add_argument("--pwm-sample-state", action="store_true",
+                        help="append conditional coherent-sample PWM costs; preserve unrestricted bounds")
     args = parser.parse_args()
     assert not args.timer3_wrap or args.constant_pwm
     assert not args.pwm_owned_memory or args.timer3_wrap
+    assert not args.pwm_sample_state or args.constant_pwm
+    assert not args.pwm_sample_state or not (args.timer3_wrap or args.pwm_owned_memory)
     with open(args.archive,"rb") as f:
         assert hashlib.sha256(f.read()).hexdigest() == args.sha256
     with zipfile.ZipFile(args.archive) as z:
@@ -581,6 +592,13 @@ if __name__ == "__main__":
                     owned["unrestrictedBodyCycles"]=upper
                     owned["withoutOwnedMemoryBodyCycles"]=refined[22]["acyclicMaskedBodyCycles"]
                     result[board][22]=owned
+        if args.pwm_sample_state:
+            from pwm_sample_state import timer3_prerequisite
+            for board in BOARDS:
+                prerequisite = timer3_prerequisite(result[board][22])
+                sample = inventory(z, board, True, True, True, pwm_sample_state=True)[22]["sampleStateDiagnostic"]
+                sample["timer3WrapPrerequisite"] = prerequisite
+                result[board][22]["sampleStateDiagnostic"] = sample
     print(json.dumps({"testedMerge":summary["sha"],"sha256":args.sha256,"boards":result},indent=2))
     if args.timer1_own_budget and not all(
             b[17]["conditionalOwnCpuBudget"]["closedConditionalGraph"] for b in result.values()):

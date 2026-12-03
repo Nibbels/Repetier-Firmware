@@ -48,6 +48,7 @@ jobs:
         run: |
           export PYTHONDONTWRITEBYTECODE=1
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/test-timer1-exclusion.py
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/test-pwm-sample-state.py
           python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" --linked > "$RUNNER_TEMP/firmware-evidence/a73-linked.json"
@@ -59,7 +60,7 @@ jobs:
           out="$RUNNER_TEMP/firmware-evidence/task0032"
           mkdir -p "$out"
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
-          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget > "$out/irq-cpu.json"
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/irq-cpu.json"
           python3 tools/task0032/uart_wire_bound.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --tested-merge "${{ github.sha }}" > "$out/uart-wire-bound.json"
           python3 tools/task0032/planner_window.py > "$out/planner-window.json"
           python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --wire-envelope > "$out/finite-window-demand.json"
