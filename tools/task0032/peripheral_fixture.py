@@ -1,8 +1,9 @@
 """Declared heater-off warm state for finite linked T1/E/PWM/OVF/RX traces.
 
-No boot reachability, thermal/foreground completion or global service claim.
-Only the existing firmware instructions may publish samples, post ticks or
-advance firmware time. Hardware events never stand in for executed services.
+Only the existing firmware instructions may publish samples, post ticks,
+advance firmware time or complete an optional real-foreground thermal pass.
+No boot reachability or global service claim. Hardware events never stand
+in for executed services.
 """
 from avr_peripherals import NormalTimer, WarmAdc
 import hashlib
@@ -44,9 +45,18 @@ def e_arm_reads(img):
 
 
 class WarmPeripherals:
-    def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject'):
+    def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
+                 foreground=False, timer_read_order='reject'):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
+        assert timer_read_order in ('reject','early-before-clock','late-after-clock')
+        assert foreground or timer_read_order=='reject'
         self.c = c
+        self.foreground = foreground
+        self.foreground_active = False
+        self.timer_read_order = timer_read_order
+        self.timer_read_ties = []
+        self.watchdog_resets = []
+        self.deadline_writes = []
         self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 64))
         self.t3 = NormalTimer(16, 256, timer_phase, timer3_counter, (0, 0, 0))
         self.t5 = NormalTimer(16, 256, timer_phase, 0, (12500, 0, 0))
@@ -72,6 +82,11 @@ class WarmPeripherals:
                   0x35: 0, 0x38: 0, 0x3a: 0, 0x7a: 0xc7, 0x7b: 8, 0x7c: 0x45}
         for addr, value in config.items():
             c.mem[addr] = value
+        if foreground:
+            # Declared completed DMS trigger prehistory. TWI transactions
+            # remain unsupported: this does not add a bus/event model.
+            c.mem[0xb8]=72;c.mem[0xb9]&=~3;c.mem[0xbb]=0x9c;c.mem[0xbc]=4
+            c.mem[0x29]|=3;c.mem[0x2a]&=~3;c.mem[0x2b]|=3
         c.put(0x94, timer3_counter, 2)
         c.put(0x124, 0, 2)
         c.put(0x128, 12500, 2)
@@ -94,6 +109,10 @@ class WarmPeripherals:
             self.outputs.append((0x100, 6))
         if c.img.board == 'RF2000-X44':
             self.outputs.append((0x26, 5))
+        # Only the fitted X44 hotend cooler may be raised after a thermal
+        # pass. No part-fan command is present; PA5 must remain low too.
+        self.off_outputs=[item for item in self.outputs if not
+                          (foreground and c.img.board=='RF2000-X44' and item==(0x26,5))]
         for pin, bit in self.outputs + [self.wdi]:
             c.mem[pin + 1] |= 1 << bit
             c.mem[pin + 2] &= ~(1 << bit)
@@ -115,6 +134,9 @@ class WarmPeripherals:
                             channelInput10bit=512, adcState='first useful conversion requested; dummy discarded',
                             gpio={hex(p): dict(input=c.mem[p], direction=c.mem[p+1], output=c.mem[p+2])
                                   for p in PIN}, watchdogPermissionTicks=12500)
+        if foreground:
+            self.initial.update(timer16ReadOrder=timer_read_order,
+                                powerScope='heaters off; actual cooler control allowed')
 
     def get(self, name, size=1):
         return self.c.symget(self.names[name], size)
@@ -165,7 +187,7 @@ class WarmPeripherals:
         self.services[vector].append(row)
         self.current = None
 
-    def read(self, addr, now, end):
+    def read(self, addr, now, end, operation=None):
         """Return None for non-owned registers; never delegate owned timers."""
         if addr >= 0x200 or addr < 32:
             return None
@@ -185,10 +207,23 @@ class WarmPeripherals:
             return self.adc.read(addr, now, end)
         for number, low, timer in ((3, 0x94, self.t3), (5, 0x124, self.t5)):
             if addr == low:
-                assert timer.counter_at(max(0,now-1)) == timer.counter_at(end), (
-                    'TCNT transition inside read interval', number, now, end)
-                self.temp[number] = timer.counter >> 8
-                return timer.counter & 255
+                early=timer.counter_at(max(0,now-1));late=timer.counter_at(end)
+                sample=timer.counter
+                if early != late:
+                    assert self.timer_read_order != 'reject', (
+                        'TCNT transition inside read interval', number, now, end)
+                    assert operation=='lds' and end==now+1, 'timer read sensitivity requires one two-cycle LDS'
+                    assert (late-early)&65535 == 1, 'more than one timer edge inside read'
+                    sample=early if self.timer_read_order=='early-before-clock' else late
+                    self.timer_read_ties.append(dict(timer=number,firstCycle=now,lastCycle=end,
+                        beforeClock=early,afterClock=late,selected=sample,
+                        logicalAccessBoundary=now if self.timer_read_order=='early-before-clock' else end,
+                        clockOrder='before' if self.timer_read_order=='early-before-clock' else 'after'))
+                # This pure counter preview never advances the hardware clock
+                # or its flags past now. CPU execution reaches end before the
+                # next boundary. Both bytes come from the same declared latch.
+                self.temp[number] = sample >> 8
+                return sample & 255
             if addr == low + 1:
                 return self.temp[number]
             if low + 4 <= addr < low + 10:
@@ -204,6 +239,10 @@ class WarmPeripherals:
         if addr >= 0x200 or addr < 32:
             return False
         self.advance(now)
+        if self.foreground_active:
+            allowed={0x38,0x71,0x128,0x129,0x5b,0x5c,0x5d,0x5e,0x5f}|{p+2 for p in PIN}
+            assert addr in allowed, ('foreground changed another MMIO owner',hex(addr))
+        assert addr!=0x3a, 'runtime Timer5 flag clear outside warm model'
         if self.current is not None and addr < 0x200:
             allowed={0x5b,0x5c,0x5d,0x5e,0x5f}
             if self.current['vector']==22:
@@ -227,6 +266,14 @@ class WarmPeripherals:
         elif addr in (0x71, 0x73):
             assert value == 0
             self.c.mem[addr] = value
+        elif addr in (0x128,0x129):
+            assert self.foreground and self.foreground_active and not self.c.flag(7)
+            if addr==0x129:
+                self.temp[5]=value
+            else:
+                deadline=self.temp[5]*256+value
+                self.t5.write_ocr(0,deadline,now)
+                self.deadline_writes.append(dict(cycle=now,value=deadline))
         elif addr in (0x7a, 0x7b, 0x7c):
             self.adc.write(addr, value, now)
         else:
@@ -244,12 +291,25 @@ class WarmPeripherals:
                     allowed_bits=sum(1<<b for p,b in self.outputs+[self.wdi] if p+2==addr)
                     assert self.current['vector']==22 and not changed & ~allowed_bits, (
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
-                assert all(not value & (1<<b) for p,b in self.outputs if p+2==addr), 'heater/fan-off fixture drove power'
+                if self.foreground_active:
+                    allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
+                    assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',hex(addr),changed)
+                assert all(not value & (1<<b) for p,b in self.off_outputs if p+2==addr), 'heater/part-fan-off fixture drove power'
                 self.gpio_writes.append((now, addr, self.c.mem[addr], value))
             return False
         if addr in (0x35, 0x47, 0x48, 0x6e):
             self.c.timer_writes.append((self.c.cy, addr, value))
         return True
+
+    def watchdog_reset(self,now,pc):
+        assert self.foreground and self.foreground_active and self.current is None
+        self.advance(now)
+        assert self.deadline_writes and self.deadline_writes[-1]['cycle']<now
+        assert not self.t5.flags&2, 'WDR after sticky progress expiry'
+        assert 4<((self.t5.ocr[0]-self.t5.counter)&65535)<=12500, 'WDR without live guarded permission'
+        assert self.get('watchdogActive') and self.get('watchdogStarted')
+        self.watchdog_resets.append(dict(cycle=now,pc=hex(pc),counter=self.t5.counter,
+            deadline=self.t5.ocr[0],flags=self.t5.flags))
 
     def report(self, now):
         self.advance(now)
@@ -259,7 +319,7 @@ class WarmPeripherals:
         assert not self.get('heaterLeaseFailed') and self.c.mem[0x71] == self.c.mem[0x73] == 0
         duty = self.names['requestedDuty']
         assert not self.c.symget(duty, self.c.img.sizes[duty])
-        assert all(not self.c.mem[p+2] & (1 << b) for p, b in self.outputs)
+        assert all(not self.c.mem[p+2] & (1 << b) for p, b in self.off_outputs)
         count = len(self.adc.reads)
         assert count >= 64 * len(self.channels)
         assert [x['channel'] for x in self.adc.reads] == [self.channels[(i // 32) % len(self.channels)] for i in range(count)]
@@ -272,14 +332,16 @@ class WarmPeripherals:
         completed = len(self.services[23])
         assert (1000*self.get('elapsedMs', 4) + 8*self.get('remainder')) & 0xffffffff == (1024*completed) & 0xffffffff
         pwm = len(self.services[22])
-        assert pwm >= 400 and all(self.get(n) for n in ('scanTick', 'compensationTick', 'featureTick', 'temperatureTick'))
+        assert pwm >= 400
+        if not self.foreground:
+            assert all(self.get(n) for n in ('scanTick', 'compensationTick', 'featureTick', 'temperatureTick'))
         assert self.c.symget('__vector_22::counter100Periodical', 2) == pwm % 391
         assert self.c.symget('__vector_22::counter10Periodical') == pwm % 39
         port, bit = self.wdi[0] + 2, self.wdi[1]
         wdi = [(t, (new >> bit) & 1) for t, p, old, new in self.gpio_writes if p == port and (old ^ new) & (1 << bit)]
         assert len(wdi) == (pwm // 125)*2 + int(pwm % 125 >= 62)
         assert [v for _, v in wdi] == [i % 2 for i in range(len(wdi))]
-        return dict(initialState=self.initial, timer0=self.t0.report(), timer3=self.t3.report(),
+        result=dict(initialState=self.initial, timer0=self.t0.report(), timer3=self.t3.report(),
                     timer5=self.t5.report(), adc=self.adc.report(),
                     actualPwmServices=self.services[22], actualOverflowServices=self.services[23],
                     maximumObservedPwmRearmCycles=max(self.rearms), watchdogOutputEdges=wdi,
@@ -293,3 +355,9 @@ class WarmPeripherals:
                     finalCpuAndSramSha256=hashlib.sha256(bytes(self.c.mem[0x200:])+bytes(self.c.r)
                         +bytes([self.c.sreg])+self.c.sp.to_bytes(2,'little')).hexdigest(),
                     scope='Finite warm heater/fan-off fixture; actual ISR time/sample/tick state, no boot, foreground, thermal or global response proof')
+        if self.foreground:
+            result.update(timer16ReadCoincidences=self.timer_read_ties,
+                watchdogResetInstructions=self.watchdog_resets,timer5DeadlineWrites=self.deadline_writes,
+                scope='Finite conditional warm heater-off main fixture; actual services; no boot, powered lease, WDT reset or global response proof')
+            result.pop('foregroundCompletions')
+        return result

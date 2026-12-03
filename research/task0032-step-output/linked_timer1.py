@@ -34,6 +34,21 @@ def load_interpreter():
     # The boundary hook may select a nested vector by changing self.pc.
     # Existing observers never change it; the pinned base instruction
     # interpreter and its cycle/stack semantics remain unchanged.
+    # A finite foreground slice may suspend at an instruction boundary.
+    # Resume the same CPU without inventing another call frame. A real ISR
+    # returns to the interrupted PC on the existing stack; old component
+    # callers retain their sentinel and the identical opcode execution.
+    change("def run(self,pc,limit=100000):\n        self.pc=pc;self.pushreturn(0x3fffe)",
+           "def run(self,pc,limit=100000,*,resume=False,return_pc=0x3fffe):\n"
+           "        start_sp=self.sp;start_returns=self.return_stack[:]\n"
+           "        self.pc=pc\n"
+           "        if not resume:self.pushreturn(return_pc)")
+    change("if pc==0x3fffe:break",
+           "if pc==return_pc and self.return_stack==start_returns:break")
+    change("assert self.sp==0x21ff and not self.return_stack\n        return",
+           "assert not resume, 'resumed foreground unexpectedly returned'\n"
+           "        assert self.sp==start_sp and self.return_stack==start_returns\n        return")
+    change("elif op=='nop':pass", "elif op=='wdr':self.watchdog_reset()\n            elif op=='nop':pass")
     # RCALL .+0 frame allocation is now handled by the pinned base
     # interpreter itself (7ca5f215). Do not apply a second logical-pop
     # transformation: it would discard the caller's genuine return.
@@ -99,6 +114,8 @@ def load_interpreter():
                                   0x21ff-self.sp,len(self.return_stack)))
             if self.stop_at_micros and self.img.labels.get(pc)=="micros":
                 raise ColdWaitEntry()
+        def watchdog_reset(self):
+            raise AssertionError('WDR requires an explicit watchdog observer')
         def read(self,addr):
             # Arduino micros() observes TCNT0 and TOV0. Advance time by actual
             # executed cycles, not a stubbed delay. Permit only one pending wrap;

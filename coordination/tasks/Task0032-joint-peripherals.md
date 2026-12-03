@@ -19,8 +19,19 @@ Qualified predecessor: `f4e2f5566666cbe6bb83874c8d60dc592aaea031`, exact push
 [native/CMake/pair #265](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47120218472)
 and [supplemental #785](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47120218475)
 all successful. Its [retained FIFO2 checkpoint](https://github.com/Nibbels/Repetier-Firmware/tree/9037a0d84d09d1f50d4818d46643f002e729dbdf/task0032/2026-12-03/fifo2-checkpoint-1829)
-contains the exact audit and replay inputs. The present peripheral revision
-requires its own exact push qualification; local results below are not that CI.
+contains the exact audit and replay inputs. This peripheral revision is
+qualified as `3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d`: exact push
+[firmware #1831](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47128780477),
+[native/CMake/pair #267](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47128779635)
+and [supplemental #787](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47128780088)
+all passed. The [retained exact comparison](https://github.com/Nibbels/Repetier-Firmware/tree/dddccbb7f84765ae046a759d3cfa3a07e4a4d8eb/task0032/2026-12-03/joint-peripherals-1831)
+preserves the source, raw reports and reproducers; all 40 image/recovery files
+are unchanged from #1829 within their build families. Existing diagnostic
+objects remain equal after removing only the newly added fields.
+
+The subsequent [real foreground extension](Task0032-foreground.md) adds
+separate cases. The NOP-foreground contract and observations below remain
+unchanged reference evidence.
 
 ## Explicit finite fixture
 
@@ -125,7 +136,7 @@ including final CPU/SRAM digest and GPIO state. These are two globally uniform
 orders, **not all mixed decisions per event**, an exhaustive phase proof or
 an independently validated silicon bus model.
 
-## Local observations before exact push CI
+## Observations confirmed by exact push CI
 
 All 16 declared joint cases completed: each has 192 motion slots, 32 CMP rises,
 96 UDR reads, 400 PWM services, 100 OVF services, 400 ADC samples and twelve
@@ -153,19 +164,17 @@ result-lock/channel, start-order and MMIO-latch/interval guards. Independent
 review also exercised actual linked OVF arithmetic across all 125 fractional
 states and millisecond rollover. A separate local comparison found all
 **100 existing RX/control/nested/stable-CMP cases unchanged** against #1829;
-exact CI remains the authoritative source-linked check.
+the retained exact push comparison confirms the previous linked report fields.
 
 ## Next work and unchanged obligations
 
-Extend the **existing** interpreter path with a continuing real foreground
-PC/stack and observed WDR, then execute actual RX-ring draining and a completed
-thermal/watchdog pass. `commandLoop` is inlined into `main` on these images;
-an externally scheduled list of function calls would only be a component
-experiment. Preserve the real loop order and small UI, strain-gauge/TWI,
-feature and diagnostic paths or state precisely why a fixture excludes them.
-Add TX/UDRE before using command/ACK workloads. Keep fresh sample tickets,
-Timer3 grants and non-resurrection of expired Timer5 permission for later
-powered-heater cases.
+The [next checkpoint](Task0032-foreground.md) continues the **existing**
+interpreter with the actual main PC/stack, RX-ring draining and completed
+thermal/watchdog work. Its separate warm-state premises and finite scope do
+not expand the claims of these older NOP cases. Continue actual strain-gauge
+TWI transactions and add TX/UDRE before command/ACK workloads. Keep fresh
+sample tickets, Timer3 grants and non-resurrection of expired Timer5 permission
+for later powered-heater cases.
 
 General workload arrivals, completion response, E/ECMP lag, sustained serial
 printing, foreground throughput, cold startup, powered heater expiry, global
