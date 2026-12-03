@@ -1,0 +1,235 @@
+{
+  "commonReference": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "transferredTo": "54202ab990b8ed54ae1b440774de795df60168f3",
+  "qualifiedCanonical": 1837,
+  "qualifiedNativeCmakePair": 273,
+  "qualifiedSupplemental": 793,
+  "attempts": [
+    1,
+    1,
+    1
+  ],
+  "archiveCommit": "51b1f6083e3861b4e36f6597b1268b11a3eb5295",
+  "comparisonSha256": "ecb217bd5849221efb1c1b5616ab9a211ba28a06be2cf75a049b13b732b609b4",
+  "referenceImagesSeparatelyReadAndEqual": 40,
+  "boundSourcesUnchanged": {
+    "Repetier/ExtrusionCompensation.h": "6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c",
+    "Repetier/ExtrusionOutput.h": "e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
+    "Repetier/StepExecutor.cpp": "3742948fe91d4632a05c29ae46a822b391cb1e282d4ef19eb766a3e55efbfc53",
+    "Repetier/PreparedQueuedProfile.h": "99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b",
+    "Repetier/DigitCompensation.h": "7d9c42c969b714c0c5184377d83c3fc53a080569a9c33de1355f81e423c9244c",
+    "Repetier/MotionPlanner.cpp": "786e4601ea2b9e8fb964818c1469bb8bc011fb29fc7bf6e211f501b2f614326c",
+    "Repetier/Motion.cpp": "bc312f44675557b0c33ef21669798e2bf6f608904ca428ee6bd51ac30249fd07",
+    "Repetier/MotionNumericDomain.h": "c4b177521432b7c18d841f35c57829ee1ec6169cebd619a9db5faa5b829c4c21",
+    "Repetier/EepromZoneValidation.h": "a3044481a772aec31a9b0677ce2f7b3fd337c29f2977f7a5da7b5c150ec4d22b",
+    "Repetier/ExtrusionPlanner.h": "abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43",
+    "Repetier/PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1",
+    "Repetier/BedMesh.cpp": "30e8f2ecb53b6a5ec5a0aab8dae3dcd336497433eaa8c48d7cec3327f610a3dd",
+    "Repetier/HAL.cpp": "5b58cd2e8a6c0369bb2083dd63c2c284ebd6122179cddb5e12903589ac38d811",
+    "Repetier/Extruder.cpp": "690d784f1aec10528c050ee971be22ec9ffea4ab0b1812794332cd0647826c81",
+    "Repetier/Printer.cpp": "397a34b9b3930e97a4af6db89c5d4e8172a4d8dab88a791c855e741a9546bed6",
+    "Repetier/Printer.h": "0c843d2b45ad0a7a7e97a5c2af988407821071b835d3a59641d1d96a2a9be6b1",
+    "Repetier/StartLine.cpp": "6a5f3a6a0c6769c16ce7920c0337b8f3a1beccb8ce45b894f886d554504d2d08",
+    "Repetier/Homing.cpp": "6907c211becb288148601c24fd6c0947b4112dcc5738656be70d11f62a4f2c92",
+    "Repetier/PressureFeatures.cpp": "96ffaa92c7709379c0e0a8ec8f5d860ce28780c09544a8b7aae5b44fb09656e0",
+    "Repetier/Commands.cpp": "131dad7a569ea645757ad09321a9085a331f5182ca891830700bb98b0124628d",
+    "Repetier/EepromZoneAvr.cpp": "dce01f2b9c50c6417b6fa1b43e8ac04754392d0c940fd0a01b8e5428ee7eba27",
+    "Repetier/RF.cpp": "e59539bafd6810cbba6db1638451f9876fc900c3e883606aef733448670349a4",
+    "tools/task0032/advance_arrival.py": "a554159a87ee75b64b266a3ee58c8314b4695c350d14a6a9d9f77b10d45b4eae",
+    "tools/task0032/e-demand-window.py": "843e6989a1163246facbe629978499be5591b803e27ea13f6f559a8ebb3d92ab",
+    "tools/task0032/advance_service.py": "fb0e87a028defd00a70f486cd6f5a3c9bb72bdbaa260cb9ff3a4aa236401b814",
+    "tools/task0032/joint-chain-window.py": "4d2c9f38a515dcfa6392cd419b026818df30634da3e292224c3dc13c5937b6dd",
+    "tools/task0032/e-service-admission.py": "a699e544adaf491436e06fc455e315c126cc8c1792455ff589a9afb409becc2e",
+    "tools/task0032/finite-window-demand.py": "fe242bfa39fe06266a9f67b6797429c98ede63d4634c7cad4b936df6701581a4",
+    "tools/task0032/timer0_compare.py": "4cca7d9e864c51c747dec6d2ad54b62fcdfd1cfa9d629e4f98d36174e255bb88",
+    "tools/task0034/foreground-irq-masks.py": "2910fdf4a9bdb44f8c351607b74aab2ba40d93d4583c88ea28274b77666697fc",
+    "Repetier/HAL.h": "b91b6c5e451decab394095423ef54444741c76f1024cda9c10cb05e20d37dcc4",
+    "Repetier/Extruder.h": "88399c21fc43f4e2285f34658ea58fad81c1aded0c3e334780edeb29902b8891",
+    "Repetier/UsbSerial.cpp": "a7b67bbd7eba89f4ac8c373cd59f06d6eaecfc3f324e1dee023e049baa6aff91",
+    "Repetier/UsbSerial.h": "a3752f1946cbb2a4bb1cc73c8339d2f42c6b59c95aaaf590f7cb7a41086a007a",
+    "Repetier/GCodeInput.cpp": "0388800eeadac3ec35cfb2c871b78d5322f7e4ced3f1ab8128553ce69f335ed5",
+    "Repetier/FirmwareMain.cpp": "44221993ad38fbf13c03209ea0e6ea9f6fed47135d8fcbcfb075d39f449cc00f",
+    "Repetier/ResendPolicy.h": "5252f60b0eeeb1f84565f0ee8176dcecca038f63a145a74ac36584a6db47632e",
+    "Repetier/StrainGauge.cpp": "9ea001d5e4bd25ca0124f52c078725c8e6962517511690184702a8226eaa655a",
+    "Repetier/StrainGauge.h": "b6a2d8c3fc17c69e70899bf814b35c2d8da3e0a12ac058be0747edcd693eba0d",
+    "Repetier/TwiTransfer.cpp": "b935d68cf31f68b8b9992afe01b7853e6ed06cfe3a58b58d5442da98d4846268",
+    "Repetier/TwiTransfer.h": "6f0e6e4fe4fe67d04d02c3e72223fa54b1823ad557734be43cd4901a8a658550",
+    "Repetier/UiSettings.cpp": "a6eaefdeccfaffd5845d13fd1de54ab5709e46d49a251f28188e011401befaf6",
+    "Repetier/EepromZoneRuntime.cpp": "63428617d04c78b08fc4810b53e41a791dd9b0c0033fd578536af753ad7a31af",
+    "Repetier/EepromZoneSession.h": "d922b8d01c034ff4c1bc41dcba7355f40f671d02d7cf1b9ea8fa4beb91fcd47b"
+  },
+  "firmwareSubtree": "7ad867d111edc4036dca66b8d255ade747fb7864",
+  "reports": {
+    "a73-linked.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [
+        {
+          "board": "RF1000",
+          "field": "hashes/build/firmware.map",
+          "old": "5239d396865330ad9fd308fd7caee31535201f8b9afa06e0e3315cfdccbe8eea",
+          "new": "22f0213871aff6b70975363490a1075f53109f075cbfc360fa520da557467359"
+        },
+        {
+          "board": "RF1000",
+          "field": "hashes/disassembly.txt",
+          "old": "888ac766ad2dcb0e5cc93645f1e6135bf1e38617c9a21a70583b1d9c00764fc7",
+          "new": "f20971cdb3b51f3a83005ec175f0b6ae83d3358d0cdd47096dfd8d1a6037ab08"
+        },
+        {
+          "board": "RF2000",
+          "field": "hashes/build/firmware.map",
+          "old": "861e284033f72d89c23ce3c9a31e1ecfa43a6dd48c433c5694937dfa5b51d344",
+          "new": "838dfa433c6a97639600399705b0354c38ff1d3499384f8bd244d85d30804498"
+        },
+        {
+          "board": "RF2000",
+          "field": "hashes/disassembly.txt",
+          "old": "29bfc3f58c96b6ded6acdc03e00eaf1b4f4d4f27ecf63ef65d9c9d2cf40c4407",
+          "new": "fd0ab970f60e58977391e92a9c1959cca6def532d3f9f3ad96753b54cafdcd70"
+        },
+        {
+          "board": "RF2000v2",
+          "field": "hashes/build/firmware.map",
+          "old": "f099259bbf6aca7ed1b5e2014a66333e7f6487d7fec7cf28bef4404079a82a3d",
+          "new": "00b0f404a19405bec43d886765746c3c130aa71fd1beaf6cfda3e9fe50cdacff"
+        },
+        {
+          "board": "RF2000v2",
+          "field": "hashes/disassembly.txt",
+          "old": "ddd0f3259a962d4bdd749b48955de1d62488a6eb483c0d6271ed01346f74a647",
+          "new": "f9d0a9110aa87bf7db66d03a63bc9670f7f73b217fd38a05e267bf3c305419e4"
+        },
+        {
+          "board": "RF2000-X44",
+          "field": "hashes/build/firmware.map",
+          "old": "ddf206af7718d968a73836084f015e9e32c175896683b816b1637b6ce1b35f95",
+          "new": "457ee1ac6070328572f7ac5a30b7a6192f4d5030d86614308b6783389f148267"
+        },
+        {
+          "board": "RF2000-X44",
+          "field": "hashes/disassembly.txt",
+          "old": "bb4fff18cd4476cc869abd9a51551fd18653d49436a7784c908bc23862084c5a",
+          "new": "f2d0d1a02e265d3b7913dea8a9ae5cb348ea1959e6043a3a7443f584b855e652"
+        }
+      ],
+      "oldReportSha256": "889324268dae2c106e802e4416bd8235be8552f0132c4896338349695a7aaf69",
+      "newReportSha256": "b3142769cb955cdcae2743ac0270541df444bdaea21ea20cb545e5fc81973c43"
+    },
+    "task0032/irq-cpu.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "30db34f0a1a6c3d1abccdd1e95dbff69c9d8fb2d7f621d92962ef05e3b2e1abd",
+      "newReportSha256": "9485cac981db93e54017e321217afecfbac4824587ae156ea9488c112cc2cfdc"
+    },
+    "task0032/linked-transport.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [
+        {
+          "board": "RF1000",
+          "field": "disassembly_sha256",
+          "old": "888ac766ad2dcb0e5cc93645f1e6135bf1e38617c9a21a70583b1d9c00764fc7",
+          "new": "f20971cdb3b51f3a83005ec175f0b6ae83d3358d0cdd47096dfd8d1a6037ab08"
+        },
+        {
+          "board": "RF2000",
+          "field": "disassembly_sha256",
+          "old": "29bfc3f58c96b6ded6acdc03e00eaf1b4f4d4f27ecf63ef65d9c9d2cf40c4407",
+          "new": "fd0ab970f60e58977391e92a9c1959cca6def532d3f9f3ad96753b54cafdcd70"
+        },
+        {
+          "board": "RF2000v2",
+          "field": "disassembly_sha256",
+          "old": "ddd0f3259a962d4bdd749b48955de1d62488a6eb483c0d6271ed01346f74a647",
+          "new": "f9d0a9110aa87bf7db66d03a63bc9670f7f73b217fd38a05e267bf3c305419e4"
+        },
+        {
+          "board": "RF2000-X44",
+          "field": "disassembly_sha256",
+          "old": "bb4fff18cd4476cc869abd9a51551fd18653d49436a7784c908bc23862084c5a",
+          "new": "f2d0d1a02e265d3b7913dea8a9ae5cb348ea1959e6043a3a7443f584b855e652"
+        }
+      ],
+      "oldReportSha256": "797414e60e3b53be8a55904115931e895066117a9f0f9a24fff02e52a27894a3",
+      "newReportSha256": "3d1bd0893a11d31679540c1e428d23981f082fa6634ae99e83cf7a2fe3801111"
+    },
+    "task0032/e-demand-window.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "e3b9c2649fb58cef91afc08f63bf996a520a007a971c4d3e083ac3f9efada74c",
+      "newReportSha256": "a23a6b5d4f6c5cbeda16c44f6920c5f7fc9846f6dbd9cad4066ddf6139f792cf"
+    },
+    "task0032/advance-service.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "a7aba10a3280966c0cb750d6f6ce3e7b65b7ad6a7c40a0843b3c2917a533a748",
+      "newReportSha256": "47829ce1e20df31cd4e34c59c582ba4279e2aad3a73b42441b15e112845da9a1"
+    },
+    "task0032/joint-chain-window.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "dd6eca818d9bb18179253332023803b3286f0be962992c679aa10693b67fa865",
+      "newReportSha256": "ffa43bd2792ec9f42116ca037f6e90af891f76e57e5134a8992a6d4333ce89c7"
+    },
+    "task0032/e-service-admission.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "7ca6dda0440c5f794a080e7e3e682d0fbf71e92c07149e3e8a713410550bbf2e",
+      "newReportSha256": "bf396023e92f335f33e28428024585958e0034790a9b2feaa2345171203f6b20"
+    },
+    "task0032/finite-window-demand.json": {
+      "allResultFieldsExactlyEqual": true,
+      "onlyArtifactProvenanceFieldsExcluded": [],
+      "oldReportSha256": "55afa9bd1c7b9edea7519932a9768cf2311f0d2c307d2da84856e12052a7500f",
+      "newReportSha256": "d3e71df986f154f8351aa10f04715c3dea7951154a8cb170a389fcbeb2df9ab6"
+    }
+  },
+  "modelTransfer": {
+    "tools/task0032/nested_e_linked.py": {
+      "oldSha256": "7d0ba77d8cda6e66f7f2e0d85fd0dbbfa6f84271955da5eead833e2924a10e62",
+      "newSha256": "33f96024585270db9d65946cfd6a6c97b306a20daa043713f9c69dcf82f7846e",
+      "identical": false
+    },
+    "tools/task0032/foreground_fixture.py": {
+      "oldSha256": "a1f774279871ecb6568e8152dd9a4c82878219d765cdc30b07302c4613d17a1c",
+      "newSha256": "143ea7c1bb6b4a49e5f3fab3194a8a532e509b4c5a3b7ad4a098eb5816d69492",
+      "identical": false
+    },
+    "tools/task0032/peripheral_fixture.py": {
+      "oldSha256": "44d3c7af1863d6e104f8c5f784b2c1413b8ee48dc0cf62448a49ae3677705021",
+      "newSha256": "44d3c7af1863d6e104f8c5f784b2c1413b8ee48dc0cf62448a49ae3677705021",
+      "identical": true
+    },
+    "tools/task0032/usart_tx.py": {
+      "oldSha256": "1888b14d28dc6815844d627fea162fe2d57269fe0d8d7f1403aac1496c0fefa2",
+      "newSha256": "1888b14d28dc6815844d627fea162fe2d57269fe0d8d7f1403aac1496c0fefa2",
+      "identical": true
+    },
+    "tools/task0032/timer0_compare.py": {
+      "oldSha256": "4cca7d9e864c51c747dec6d2ad54b62fcdfd1cfa9d629e4f98d36174e255bb88",
+      "newSha256": "4cca7d9e864c51c747dec6d2ad54b62fcdfd1cfa9d629e4f98d36174e255bb88",
+      "identical": true
+    },
+    "tools/task0032/current-direct-energy-linked.py": {
+      "oldSha256": "41ac503bb1a080738d108dfe9aa62dc55c86a650751807b4ed7e84922cb434c0",
+      "newSha256": "41ac503bb1a080738d108dfe9aa62dc55c86a650751807b4ed7e84922cb434c0",
+      "identical": true
+    }
+  },
+  "allChangedPaths": [
+    "coordination/tasks/Task0032-command-ack.md",
+    "coordination/tasks/Task0032-usart-tx.md",
+    "coordination/tasks/Task0032.md",
+    "tools/task0032/advance-debt-linked.py",
+    "tools/task0032/command_foreground.py",
+    "tools/task0032/foreground_fixture.py",
+    "tools/task0032/nested_e_linked.py"
+  ],
+  "transferJudgment": {
+    "A": "All bound source/model bytes and exact image premises unchanged: algebra and conditional arrival/capacity inputs transfer with original premises. No new mechanical or age acceptance.",
+    "B": "All bound derivation sources and eight relevant report result objects unchanged; conditional response/service refinement transfers, including P0 and foreground unknowns. Original/new artifact metadata retained separately.",
+    "C1": "All exact source bindings unchanged: domain and terminal source witness remains applicable; host floating-point diagnostic is not promoted to AVR timing.",
+    "C2-C4": "Exact linked PCs/images unchanged; original witnesses remain labeled7c. Changed foreground/nested host adapters require explicit requalification before attributing these precise private phase/control traces to542. Counterexamples to universal inference/exclusivity remain constraints, not new542 phase maxima.",
+    "newG1": "Private candidate changes/new initializer/observer and real planner workload require own exact CI/full old-object comparison/retained-source reproduction; not covered by this transfer."
+  },
+  "releaseProof": false
+}

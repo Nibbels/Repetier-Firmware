@@ -1,0 +1,289 @@
+{
+  "commonQualifiedSource": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "qualifiedTransferTo": "54202ab990b8ed54ae1b440774de795df60168f3",
+  "requiredS3_125PackageSha256": "19aef3e5d864e02ea0aa91eb06c33082e52f27d017d213278e152660a657f893",
+  "requiredCanonicalReferenceSha256": "220a47715571555ef60a739347d3573fd8a1635eff36f68c0180f777b52172c0",
+  "files": {
+    "proof-interface.md": {
+      "bytes": 6864,
+      "sha256": "10e33bf115c991292e411d05a28b25789cd1185d46472d5c01b89444047a9c13"
+    },
+    "root-transfer-7c-to-542.json": {
+      "bytes": 13872,
+      "sha256": "60b82902c01741c815d77035396266c216400111a423ba8bb6be8b13ec2c4adc"
+    },
+    "arrival-a/report.md": {
+      "bytes": 24025,
+      "sha256": "56f441b4308ded387c4f7d1ecdf3bac543147576bcaf1e2674c393a698f8f800"
+    },
+    "arrival-a/arrival_review.py": {
+      "bytes": 27410,
+      "sha256": "4d78a60739069cc2940d1fe8e4c8b57a4852b8a02e6093e81b428ec97d79aeca"
+    },
+    "arrival-a/results.json": {
+      "bytes": 106225,
+      "sha256": "391be12a07edace74bed3398af37a3951c1d1aa952642175458fe8e968e11414"
+    },
+    "arrival-a/retained-results.json": {
+      "bytes": 96330,
+      "sha256": "07e4bf95e8fd05f9d66345efadbb522b8c68b368192cf51e891a0b0089d5db43"
+    },
+    "arrival-a/reproduction-equivalence.json": {
+      "bytes": 1383,
+      "sha256": "10587eb9a0b506a1dafd1edd979b7a4a21229ead40c28ffc23fec0b27b5fca08"
+    },
+    "service-b/candidate-source-precheck.json": {
+      "bytes": 1542,
+      "sha256": "10dce023004e32ae13c3f0718ef60773731eacf13e70142204d0649d8ac51b9b"
+    },
+    "service-b/compose_service.py": {
+      "bytes": 15965,
+      "sha256": "af7f8efe35c95153b4989057055e1d40085831a35d488d0a346124bde2a37a1b"
+    },
+    "service-b/portable-parity.json": {
+      "bytes": 480,
+      "sha256": "03a5606296db6332a9db7fb0e6a571c904fc18e590fef225b3ed57092f8cbd0b"
+    },
+    "service-b/report.md": {
+      "bytes": 21165,
+      "sha256": "4c08db43f3b3dcc4e4444d6b86b47a492eadb446a34627a2d8742c9f3b86ccca"
+    },
+    "service-b/service-composition-retained.json": {
+      "bytes": 203743,
+      "sha256": "3a3c8889639ee65c213cc22971bde9e8a0de7cabc2f1d7e21fdc150fb48efa9e"
+    },
+    "service-b/service-composition.json": {
+      "bytes": 203725,
+      "sha256": "e2f484ad25680c2ee5935d9ce73b8265e844afcef6b45343a059a2ec3c61656f"
+    },
+    "service-b/review-manifest.json": {
+      "bytes": 1034,
+      "sha256": "9e999f7c019c8020ef00395b99e6c2328a991777ed62c21230d980e19e0197dd"
+    },
+    "service-b/a-crosscheck.md": {
+      "bytes": 10699,
+      "sha256": "99b25752cf8aa10984573a373daaeb416b8a193cf172420917dde7d1e8f4d740"
+    },
+    "counter-c/README.md": {
+      "bytes": 6139,
+      "sha256": "dc779271afc39b7ee5fa5ef02dd052122f83caa6799e11fc3f5c37e0f74b764f"
+    },
+    "counter-c/compare_portable.py": {
+      "bytes": 5868,
+      "sha256": "a4e3561c2ff367520b360b4902d395eb264852e0e99b2bab242109e713c080a8"
+    },
+    "counter-c/original-drivers/probe_phase.py": {
+      "bytes": 5186,
+      "sha256": "382c9a20cacbafdb32190fa666d58c7eccf10401eaf02d1a550eaf97e2705609"
+    },
+    "counter-c/original-drivers/probe_runtime_domain.py": {
+      "bytes": 9596,
+      "sha256": "a0e4def3531be6318d286d3bc78f84122a0800589c60e9bae7a5649011457a89"
+    },
+    "counter-c/original-drivers/probe_suffix_cli.py": {
+      "bytes": 4812,
+      "sha256": "90647fb391ff372e360afde7ccb18be4c42d518e3a1318a65456194feafa28fa"
+    },
+    "counter-c/original-report-pins.json": {
+      "bytes": 792,
+      "sha256": "23194c009c88a66e765cb7fdf7b222f9bc06a8eb6851f01fb85d8d357fb0be0c"
+    },
+    "counter-c/phase-results.json": {
+      "bytes": 7995,
+      "sha256": "3a3c366cc73b486102a1716546b1aec27e534561d7b0349264283bf94364e87f"
+    },
+    "counter-c/portability-change-audit.json": {
+      "bytes": 1562,
+      "sha256": "520c50c6597327f6ef9b6e386acf818c25e21a240695e5f7b6fb42b19b84c642"
+    },
+    "counter-c/portable-reproduction/parity.json": {
+      "bytes": 3751,
+      "sha256": "39a3fc19220eb83dfa2dd7b98ef5ef79c746931f7e60643245f946aa18834ca2"
+    },
+    "counter-c/portable-reproduction/phase-results.json": {
+      "bytes": 8201,
+      "sha256": "ffb3bbb79a093ac0096a517f7f944048cae43cc9790b4dcf28ff5ac68942aeac"
+    },
+    "counter-c/portable-reproduction/probe_phase-inputs.json": {
+      "bytes": 7590,
+      "sha256": "cf4cb2fcec9d69355fce5f3e378c66888702502384c4b3d3c487b74acde01917"
+    },
+    "counter-c/portable-reproduction/probe_runtime_domain-inputs.json": {
+      "bytes": 7599,
+      "sha256": "d2211516208f4e96215df093cc58e987b6024e3271eb802febc703050957232f"
+    },
+    "counter-c/portable-reproduction/probe_suffix_cli-inputs.json": {
+      "bytes": 7595,
+      "sha256": "45516bcb8f31c11cb82465112644cd1356c88a5608627718a91f886af959f7a4"
+    },
+    "counter-c/portable-reproduction/rf2000-adc-phase1.json": {
+      "bytes": 1160089,
+      "sha256": "463810690e9afb4aeaad06e6bc163c6d904755153b4a8c8b41afd1b979f6f97a"
+    },
+    "counter-c/portable-reproduction/rf2000-tcnt-late-uniform.json": {
+      "bytes": 1159946,
+      "sha256": "dc18560385f40828017fcfb357d78a13d7f9886ab3b42be0eb062ae2ba8c8cef"
+    },
+    "counter-c/portable-reproduction/rf2000-timer-phase1.json": {
+      "bytes": 1160375,
+      "sha256": "d35c38449cfa2d397f9540be0b92a86695b5784fd26278c76c55fff7689212fd"
+    },
+    "counter-c/portable-reproduction/rf2000-txc-phase43-unshifted.json": {
+      "bytes": 1159953,
+      "sha256": "e893da33530f0006579ceb8f097be674a45630c58a646df75694b420e2aced99"
+    },
+    "counter-c/portable-reproduction/runtime-domain/RF1000": {
+      "bytes": 47360,
+      "sha256": "ee2bef80ffcdd56d8ac35d60e8e235010a879e4ab93fc84638ea70ef0ac7fa3d"
+    },
+    "counter-c/portable-reproduction/runtime-domain/RF2000": {
+      "bytes": 47432,
+      "sha256": "cf6397b43849c2f50f896233febeab737ea8d4e2f500a9c3e782d57b39aa5105"
+    },
+    "counter-c/portable-reproduction/runtime-domain/RF2000-X44": {
+      "bytes": 47360,
+      "sha256": "0a0a0a777d121247d700a2580c0a21ea0876dc90e4dd861fd0d37b51031908ce"
+    },
+    "counter-c/portable-reproduction/runtime-domain/RF2000v2": {
+      "bytes": 47432,
+      "sha256": "a41ca527bea6bc9f5362accc783788fede8a80fbea62128e4c172816b4635e13"
+    },
+    "counter-c/portable-reproduction/runtime-domain/apply-current.inc": {
+      "bytes": 1480,
+      "sha256": "bec79a67feda163bec9e2183ab9943e67dc01adbaa62f5638aa4885c2320d500"
+    },
+    "counter-c/portable-reproduction/runtime-domain/apply-tool.inc": {
+      "bytes": 615,
+      "sha256": "fa3ec215071031c6855f5f06587362ae7e738b3de4fe374d9697f8aa846a54ac"
+    },
+    "counter-c/portable-reproduction/runtime-domain/clamps.inc": {
+      "bytes": 178,
+      "sha256": "7806e07f560fb6e8cc8983516be364904b3089002ebbfe3a1d24e6e4a29cef61"
+    },
+    "counter-c/portable-reproduction/runtime-domain/persist-owner.inc": {
+      "bytes": 1200,
+      "sha256": "67012fa61c64d42c545ca4fc5a9cf2e8e9a104b1b0d3e166627c9996ff83774e"
+    },
+    "counter-c/portable-reproduction/runtime-domain/runtime_domain.cpp": {
+      "bytes": 6535,
+      "sha256": "c42ff01d17c091e05e104471e3e3541c9f43d08b89358d69cb02b7dca148e52e"
+    },
+    "counter-c/portable-reproduction/runtime-domain/store-tool.inc": {
+      "bytes": 582,
+      "sha256": "b202300e346654446172e1df76128b4411fc78a940e728ec7bbec9e2ec5bdeb5"
+    },
+    "counter-c/portable-reproduction/runtime-domain/ui-feed.inc": {
+      "bytes": 533,
+      "sha256": "f7d87c332ae6edc9b78925b61063790fa12b114c5168a8a7a06c86bf37c82aea"
+    },
+    "counter-c/portable-reproduction/runtime-domain-results.json": {
+      "bytes": 6282,
+      "sha256": "164e8cd6f6fcbb18456ec773f809866411492387975ba7a017de877c4e8dac93"
+    },
+    "counter-c/portable-reproduction/suffix-cli-results.json": {
+      "bytes": 279811,
+      "sha256": "1fce6cc3cd30f2b09634fddf45689e469f719c58aa7414d54af60f92b6d6f1fb"
+    },
+    "counter-c/portable-reproduction/x44-timer-phase1.json": {
+      "bytes": 1161227,
+      "sha256": "2a9f27549389820d3c4c3462751ed8b147bdd0be056eaece0f476c9b075ba86b"
+    },
+    "counter-c/portable_paths.py": {
+      "bytes": 7494,
+      "sha256": "aa8bcf3a12df101626d26171ab8e1bc6353c936de4e5ed166d90ba757020d9e3"
+    },
+    "counter-c/probe_phase.py": {
+      "bytes": 4943,
+      "sha256": "8a912daa0873544fa3b22af3543a07f261ecaa7739b36792d6583dde49b53d4d"
+    },
+    "counter-c/probe_runtime_domain.py": {
+      "bytes": 9581,
+      "sha256": "1e62f3a10c7446d2e4178a0a7a6ee3dab6d10470419ff894cd6025cbc8ebc488"
+    },
+    "counter-c/probe_suffix_cli.py": {
+      "bytes": 4706,
+      "sha256": "fb9ddd7dfc9c60f7ea20376dedf5c84753f7d2c10a23402bf6aa4a48a4c58f96"
+    },
+    "counter-c/review.md": {
+      "bytes": 16467,
+      "sha256": "1712144c2eff2dff958ca3881e89b94c256c4e9c430b0dbb75abfb8f39c1b715"
+    },
+    "counter-c/rf2000-adc-phase1.json": {
+      "bytes": 1160089,
+      "sha256": "463810690e9afb4aeaad06e6bc163c6d904755153b4a8c8b41afd1b979f6f97a"
+    },
+    "counter-c/rf2000-tcnt-late-uniform.json": {
+      "bytes": 1159946,
+      "sha256": "dc18560385f40828017fcfb357d78a13d7f9886ab3b42be0eb062ae2ba8c8cef"
+    },
+    "counter-c/rf2000-timer-phase1.json": {
+      "bytes": 1160375,
+      "sha256": "d35c38449cfa2d397f9540be0b92a86695b5784fd26278c76c55fff7689212fd"
+    },
+    "counter-c/rf2000-txc-phase43-unshifted.json": {
+      "bytes": 1159953,
+      "sha256": "e893da33530f0006579ceb8f097be674a45630c58a646df75694b420e2aced99"
+    },
+    "counter-c/runtime-domain/RF1000": {
+      "bytes": 47360,
+      "sha256": "2f8bcc3fdfae21bc3e361265d0f06f634a3b7083bd746197c5c5344bbb41b93a"
+    },
+    "counter-c/runtime-domain/RF2000": {
+      "bytes": 47432,
+      "sha256": "8a6524d05f645af1a5f7aef811c3b3722635e8f06608ccd909271299172595b1"
+    },
+    "counter-c/runtime-domain/RF2000-X44": {
+      "bytes": 47360,
+      "sha256": "0d51f5d82a943ae743647325b4e969b38862a842bb6e85e9f083214b52d54016"
+    },
+    "counter-c/runtime-domain/RF2000v2": {
+      "bytes": 47432,
+      "sha256": "fb64247c3c1e456b1cccd72d8322bd9e26dfd26daccc43f080a69e06cd27af3b"
+    },
+    "counter-c/runtime-domain/apply-current.inc": {
+      "bytes": 1480,
+      "sha256": "bec79a67feda163bec9e2183ab9943e67dc01adbaa62f5638aa4885c2320d500"
+    },
+    "counter-c/runtime-domain/apply-tool.inc": {
+      "bytes": 615,
+      "sha256": "fa3ec215071031c6855f5f06587362ae7e738b3de4fe374d9697f8aa846a54ac"
+    },
+    "counter-c/runtime-domain/clamps.inc": {
+      "bytes": 178,
+      "sha256": "7806e07f560fb6e8cc8983516be364904b3089002ebbfe3a1d24e6e4a29cef61"
+    },
+    "counter-c/runtime-domain/persist-owner.inc": {
+      "bytes": 1200,
+      "sha256": "67012fa61c64d42c545ca4fc5a9cf2e8e9a104b1b0d3e166627c9996ff83774e"
+    },
+    "counter-c/runtime-domain/runtime_domain.cpp": {
+      "bytes": 6535,
+      "sha256": "c42ff01d17c091e05e104471e3e3541c9f43d08b89358d69cb02b7dca148e52e"
+    },
+    "counter-c/runtime-domain/store-tool.inc": {
+      "bytes": 582,
+      "sha256": "b202300e346654446172e1df76128b4411fc78a940e728ec7bbec9e2ec5bdeb5"
+    },
+    "counter-c/runtime-domain/ui-feed.inc": {
+      "bytes": 533,
+      "sha256": "f7d87c332ae6edc9b78925b61063790fa12b114c5168a8a7a06c86bf37c82aea"
+    },
+    "counter-c/runtime-domain-results.json": {
+      "bytes": 5962,
+      "sha256": "ecbe324700728c74175ce28d750f93b62c72a9eefd2d2d45c1dc4ff7aed87fd7"
+    },
+    "counter-c/suffix-cli-results.json": {
+      "bytes": 279811,
+      "sha256": "cf1920009ac89f1dec41f0b233bba5dace6c1be9f98160bfb884e286beec5db3"
+    },
+    "counter-c/x44-timer-phase1.json": {
+      "bytes": 1161227,
+      "sha256": "2a9f27549389820d3c4c3462751ed8b147bdd0be056eaece0f476c9b075ba86b"
+    },
+    "counter-c/manifest.json": {
+      "bytes": 7696,
+      "sha256": "168e954af1bf32198befeeac73de560615b31f466f0378a1224e657fc94ed659"
+    }
+  },
+  "releaseProof": false
+}
