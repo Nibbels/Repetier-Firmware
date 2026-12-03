@@ -1,0 +1,266 @@
+"""Finite real main-loop continuation on the existing linked AVR interpreter.
+
+The explicit warm state is conditional, not an executed EEPROM/boot path.
+Only real instruction execution consumes RX bytes or completes services.
+"""
+import copy
+import hashlib
+import struct
+from peripheral_fixture import ram_symbol
+
+
+def required_layout(board):
+    return {
+        'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
+            'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
+            'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
+            'phase_':141,'awaitingTransfer_':142,'triggered_':143}),
+        'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
+        'IdleStatus':(5,{'startAt_':0,'pending_':4}),
+        'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
+        'TemperatureController':(71,{'sensorType':1,'sensorPin':2,'currentTemperature':5,
+            'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
+            'tempIState':19,'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+        'Extruder':(102,{'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
+        'UIDisplay':(117 if board=='RF1000' else 121,
+                     {'shift':27,'lastSwitch':30,'lastRefresh':34,'normalCharacters_':83})}
+
+
+def main_entry(img):
+    main=img.symbols['main'];end=main+img.sizes['main']
+    code={pc:ins for pc,ins in img.code.items() if main<=pc<end}
+    head=min(pc for pc,ins in code.items()
+             if ins[1]=='call' and '<serviceTransportFailure()' in ins[3])
+    assert code[head-2][:3]==(2,'ldi',('r17','0x56'))
+    assert not any(ins[1] in ('push','pop') for ins in code.values())
+    assert not any(ins[1]=='out' and ins[2][0] in ('0x3d','0x3e') for ins in code.values())
+    assert not any(ins[1]=='sts' and int(ins[2][0],0) in (0x5d,0x5e) for ins in code.values())
+    caller,=[pc for pc,ins in img.code.items() if ins[1]=='call' and int(ins[2][0],0)==main]
+    return head-2,head,caller+img.code[caller][0]
+
+
+def prepare_image(mod,img):
+    """Run actual global/PID initialization before any queue is prepared."""
+    seeded=copy.copy(img)
+    c=mod.CPU(img)
+    start,end=img.symbols['__ctors_start'],img.symbols['__ctors_end']
+    assert end-start==2
+    constructor=int.from_bytes(img.flash[start:end],'little')*2
+    c.run(constructor)
+    assert c.r[1]==0
+    constructor_cycles=c.cy
+    controllers=[c.get(img.addr('tempController')+2*i,2)
+                 for i in range(img.sizes['tempController']//2)]
+    assert img.sizes['heatedBedController']==71
+    init=img.find('TemperatureController::updateTempControlVars()')
+    init_cycles=[]
+    for controller in controllers:
+        c.setpair(24,controller);c.cy=0;c.run(init)
+        init_cycles.append(c.cy)
+    # Compiled profiles admitted by assumption. No EEPROM validation is
+    # invented, and zero targets do not require a fabricated PID tune stamp.
+    for name in ('outputsAdmitted','loaded','lastOk'):
+        c.symput(ram_symbol(img,name),1)
+    c.symput(ram_symbol(img,'settingsFaultLatched'),0)
+    pending=[name for name,addr in img.symbols.items()
+             if addr>=0x800200 and '17pendingE' in name and img.sizes[name]==4]
+    assert len(pending)==1
+    c.symput(pending[0],0,4);c.symput('Printer::blockAll',0)
+    c.symput(ram_symbol(img,'runtimeServicesReady'),1)
+    c.symput('Printer::idleStatus',0,4);c.symput('Printer::idleStatus',1,1,4)
+    c.symput('Printer::printJob',1);c.symput('Printer::printJob',0,4,1)
+    c.symput('Printer::printJob',0,1,5)
+    c.symput(ram_symbol(img,'movementUnlocked'),1)
+    # A real trigger transfer has just completed, but its first ADC status
+    # poll is due at 120ms. This is active Waiting, never a fabricated sample
+    # or the Off state. Its wire transaction is declared prehistory.
+    assert img.sizes['Printer::strainGauge']==144
+    gauge=img.addr('Printer::strainGauge')
+    c.mem[gauge:gauge+11]=bytes([0,0,0,0,0x9c,0,0,0x92,1,1,4])
+    c.put(gauge+119,120,4);c.put(gauge+123,0,4);c.put(gauge+127,200,4)
+    c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
+    c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
+    c.symput('TwiTransfer::active_',0,2)
+    assert img.sizes['uid']==(117 if img.board=='RF1000' else 121)
+    c.symput('uid',254,1,27);c.symput('uid',0,4,30);c.symput('uid',0,4,34)
+    c.symput('uid',1,1,83)
+    seeded.initial=img.initial[:]
+    last=img.addr('__bss_end')
+    seeded.initial[0x200:last]=c.mem[0x200:last]
+    seeded.foreground_initial=dict(constructorEntry=hex(constructor),
+        constructorCycles=constructor_cycles,controllerInitializationCycles=init_cycles,
+        settings='conditional admitted compiled-profile snapshot; no executed EEPROM load or boot',
+        motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
+        dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
+        dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
+        ui='released keys; normal character set and last display refresh at time zero',
+        initializedDataSha256=hashlib.sha256(bytes(seeded.initial[0x200:last])).hexdigest())
+    return seeded
+
+
+class InterruptReady(Exception):
+    def __init__(self,vector):
+        self.vector=vector
+
+
+class Foreground:
+    dms = None
+    scope_ms = 120
+
+    def __init__(self,c,clock,*,dms=False):
+        self.c=c;self.clock=clock;self.peripherals=clock.peripherals
+        self.prelude,self.head,self.crt_return=main_entry(c.img)
+        self.started=False;self.finished=False;self.t1_due=0;self.may_finish=lambda:False
+        self.rounds=0;self.slices=[];self.interruptions=[];self.executed=0
+        self.mask_start=None;self.masked_intervals=[]
+        self.calls={};self.active=[]
+        tokens=('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
+                      'Commands::checkForPeriodicalActions(', 'StrainGauge::service(',
+                      'UIDisplay::slowAction(', 'DiagnosticHistory::service(',
+                      'tryThermalWatchdogFeed(')
+        if dms:
+            from dms_foreground import DmsForeground
+            tokens += DmsForeground.EXTRA_CALLS
+            self.scope_ms=200
+        for token in tokens:
+            found=[name for name,addr in c.img.symbols.items()
+                   if addr<0x40000 and c.img.sizes[name] and token in name]
+            if not found:continue # LTO may inline a small foreground service.
+            assert len(found)==1,(token,found)
+            name=found[0];self.calls[c.img.symbols[name]]=dict(name=name,completed=[])
+        self.thermal=c.img.find('Extruder::manageTemperatures()')
+        self.feed=c.img.find('tryThermalWatchdogFeed(')
+        self.rx_base=c.img.addr('UsbSerial::rx_')
+        self.rx_reads=[];self.rx_tails=[]
+        c.sreg=128;c.pc=self.prelude;c.mem[0x6f]=2
+        c.watchdog_reset=self.watchdog_reset
+        clock.foreground=self
+        if dms:self.dms=DmsForeground(self)
+
+    def observe_mask(self,now,enabled):
+        if not enabled and self.mask_start is None:self.mask_start=now
+        elif enabled and self.mask_start is not None:
+            assert now>=self.mask_start
+            self.masked_intervals.append((self.mask_start,now));self.mask_start=None
+
+    def watchdog_reset(self):
+        clock=self.clock;c=self.c
+        assert self.active and self.active[-1]['function']==self.feed
+        assert any(row['function']==self.thermal for row in self.active)
+        assert c.img.code[clock.instruction_pc][1]=='wdr'
+        self.peripherals.watchdog_reset(clock.now(),clock.instruction_pc)
+
+    def boundary(self,pc):
+        c=self.c;clock=self.clock;now=clock.now()
+        assert now<self.scope_ms*16000,'main fixture exceeds its declared wall-time scope'
+        assert self.peripherals.get('elapsedMs',4)<self.scope_ms,'main fixture exceeds its declared firmware-time scope'
+        while self.active and pc==self.active[-1]['returnPc'] and len(c.return_stack)==self.active[-1]['depth']:
+            row=self.active.pop();row['end']=now
+            if self.dms is not None:self.dms.returned(row)
+            self.calls[row.pop('function')]['completed'].append(row)
+        if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
+            assert c.sp==0x21fc and c.return_stack==[self.crt_return]
+            assert self.peripherals.select() is None and self.t1_due>now and not clock.rx.pending
+            assert c.mem[self.rx_base+128]==c.mem[self.rx_base+129]
+            self.finished=True
+            raise InterruptReady(None)
+        if c.flag(7) and not clock.previous:
+            vector=(17 if self.t1_due<=now else self.peripherals.select())
+            if vector is None and clock.rx.pending and c.mem[0xc1]&0x80:vector=25
+            if vector is None and clock.tx_pending:vector=26
+            if vector is not None:
+                self.interruptions.append(dict(cycle=now,pc=hex(pc),vector=vector,
+                    stackBytes=0x21ff-c.sp,sreg=c.sreg))
+                raise InterruptReady(vector)
+        # These observations belong to the instruction that will really run.
+        # A boundary suspended by a pending IRQ is not counted twice.
+        if pc==self.head:self.rounds+=1
+        if pc in self.calls:
+            assert c.return_stack
+            if pc==self.feed:
+                assert (c.r[24],c.r[22])==(0,1), 'expected a completed regular zero-demand thermal decision'
+            self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
+                                    depth=len(c.return_stack)-1))
+            if self.dms is not None:self.dms.enter(self.active[-1])
+        self.executed+=1
+
+    def run_until_interrupt(self,now,t1_due,may_finish):
+        c=self.c;clock=self.clock
+        assert self.peripherals.current is None and clock.resume is None
+        self.t1_due=t1_due;self.may_finish=may_finish
+        clock.entry=now;clock.vector=None;clock.stop_pc=self.crt_return;clock.stop_returns=[]
+        clock.previous=self.started
+        c.cy=0;c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
+        self.peripherals.foreground_active=True
+        try:
+            c.run(c.pc,limit=200000,resume=self.started,return_pc=self.crt_return)
+            raise AssertionError('main unexpectedly returned')
+        except InterruptReady as ready:
+            end=clock.now()
+            assert not c.edges,'foreground changed a STEP output'
+            assert not clock.partial and clock.sample is None and clock.arm is None
+            assert not any(a in (0x88,0x89,0x6f) for _,a,_ in c.timer_writes), 'foreground changed Timer1'
+            self.slices.append((now,end))
+            self.started=True
+            return ready.vector,end
+        finally:
+            self.peripherals.foreground_active=False
+
+    def report(self):
+        assert self.finished and not self.active
+        c=self.c
+        assert c.r[1]==0 and c.mem[0x5c]==0 and c.sp==0x21fc
+        assert c.symget('UsbSerial::lossFlags_')==0
+        assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
+        assert not c.symget('Printer::flag0')&4, 'temperature sensor defect'
+        assert c.symget('Printer::flag2')&32, 'thermal pass did not publish available temperatures'
+        assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
+        assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
+        cookie=ram_symbol(c.img,'heaterResetCookie')
+        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==0
+        tx=c.img.addr('UsbSerial::tx_')
+        assert c.mem[tx+64]==c.mem[tx+65] and c.mem[0xc1]==0x98
+        if self.clock.tx is None:assert c.mem[tx+64]==0
+        else:assert not self.clock.tx.unfinished
+        q=ram_symbol(c.img,'commandQueue')
+        assert c.symget(q,1,c.img.sizes[q]-1)==0
+        assert self.mask_start is None
+        thermal=len(self.calls[self.thermal]['completed'])
+        assert thermal==len(self.calls[self.feed]['completed'])==len(self.peripherals.watchdog_resets)
+        assert thermal==len(self.peripherals.deadline_writes)==1
+        thermal_call,=self.calls[self.thermal]['completed']
+        feed_call,=self.calls[self.feed]['completed']
+        deadline,=self.peripherals.deadline_writes
+        reset,=self.peripherals.watchdog_resets
+        assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        controllers=[]
+        for i in range(c.img.sizes['tempController']//2):
+            ptr=c.get(c.img.addr('tempController')+2*i,2)
+            value=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
+            row=dict(index=i,raw=c.get(ptr+5,2),currentC=value(7),targetC=value(11),
+                integral=value(19),
+                lastUpdateMs=c.get(ptr+15,4),pidHistoryValid=c.mem[ptr+46],flags=c.mem[ptr+55],
+                tunedSensor=c.mem[ptr+69],tunedPower=c.mem[ptr+70])
+            assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
+            assert row['pidHistoryValid']==1 and row['flags']==0
+            assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
+            assert row['tunedSensor']==row['tunedPower']==0
+            controllers.append(row)
+        coolers=[c.mem[c.img.addr('extruder')+102*i+101]
+                 for i in range(c.img.sizes['extruder']//102)]
+        assert all(v==255 for v in coolers)
+        return dict(initialState=c.img.foreground_initial,mainEntry=hex(self.prelude),
+            loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),completedMainRounds=self.rounds,
+            executedInstructions=self.executed,ownCycles=sum(b-a for a,b in self.slices),
+            completedCalls={v['name']:v['completed'] for v in self.calls.values()},
+            interruptAdmissions=self.interruptions,foregroundSlices=self.slices,
+            thermalCompletions=thermal,observedIclearIntervals=self.masked_intervals,
+            maximumObservedIclearCycles=max(b-a for a,b in self.masked_intervals),
+            rxDataReads=self.rx_reads,rxTailWrites=self.rx_tails,
+            finalTransport=dict(txHead=c.mem[tx+64],txTail=c.mem[tx+65],
+                commandQueueCount=c.symget(q,1,c.img.sizes[q]-1),ucsr0b=c.mem[0xc1],
+                rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
+                lossFlags=c.symget('UsbSerial::lossFlags_')),
+            temperatureControllers=controllers,coolerPwm=coolers,
+            releaseProof=False,scope=('Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'
+                if self.clock.tx is not None else 'Actual persistent main with conditional warm state; finite comment RX, no commands/TX, boot or global response proof'))

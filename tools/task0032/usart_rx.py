@@ -82,9 +82,10 @@ class UsartRx:
                 self.event(*self.events.popleft())
         self.last_cycle=cycle
 
-    def status(self, cycle):
+    def status(self, cycle, *, tx_status=0x20):
         self.advance(cycle)
-        value=0x20 # idle transmitter; TX interrupts not modeled
+        assert tx_status in (0,0x20,0x40,0x60)
+        value=tx_status # RX-only fixtures retain their declared idle TX state.
         if self.fifo:value|=0x80|self.fifo[0]['status']
         self.status_reads.append((cycle,self.fifo[0]['id'] if self.fifo else None,value))
         return value

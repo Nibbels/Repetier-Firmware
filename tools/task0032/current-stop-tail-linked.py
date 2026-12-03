@@ -39,12 +39,14 @@ LAYOUT={
         "queueWaitSteps_":38,"scanInProgress_":40,"homed_":41}),
 }
 
-def dwarf_layout(elf):
+def dwarf_layout(elf,layout=None):
+    if layout is None:layout=LAYOUT
     raw=subprocess.check_output(["readelf","--debug-dump=info",str(elf)],text=True)
     die=re.compile(r"^\s*<(\d+)><[0-9a-f]+>: Abbrev Number: \d+(?: \((DW_TAG_\w+)\))?",re.M)
     blocks=list(die.finditer(raw))
     seen=collections.defaultdict(list)
     stack=[]
+    enclosing=[]
     def attr(body,key):
         match=re.search(r"DW_AT_"+key+r"\s*:\s*([^\n]+)",body)
         return match[1].strip() if match else None
@@ -54,13 +56,17 @@ def dwarf_layout(elf):
     for i,b in enumerate(blocks):
         depth=int(b[1]);tag=b[2]
         stack=stack[:depth]
+        enclosing=enclosing[:depth]
         body=raw[b.end():blocks[i+1].start() if i+1<len(blocks) else len(raw)]
         obj=None
+        label=None
         if tag in ("DW_TAG_class_type","DW_TAG_structure_type"):
             label=name(body);size=attr(body,"byte_size")
-            if label in LAYOUT and size:
+            qualified='::'.join(x for x in enclosing+[label] if x)
+            key=qualified if qualified in layout else label
+            if key in layout and size:
                 obj={"size":int(size,0),"members":{}}
-                seen[label].append(obj)
+                seen[key].append(obj)
         if tag=="DW_TAG_member" and stack and stack[-1] is not None:
             location=attr(body,"data_member_location")
             label=name(body)
@@ -69,7 +75,8 @@ def dwarf_layout(elf):
                 assert m or location.isdecimal(),(label,location)
                 stack[-1]["members"][label]=int(m[1] if m else location)
         stack.append(obj)
-    for name,(size,members) in LAYOUT.items():
+        enclosing.append(label if tag in ("DW_TAG_class_type","DW_TAG_structure_type") else None)
+    for name,(size,members) in layout.items():
         assert seen[name],("no linked DWARF type",name)
         # Some translation units contain incomplete declarations; exclude
         # only those without a body. Every complete body must agree.
@@ -78,7 +85,7 @@ def dwarf_layout(elf):
         for record in full:
             assert record["size"]==size,(name,record)
             assert all(record["members"].get(k)==v for k,v in members.items()),(name,record)
-    return {k:{"size":v[0],"members":v[1]} for k,v in LAYOUT.items()}
+    return {k:{"size":v[0],"members":v[1]} for k,v in layout.items()}
 
 def evidence(path,archive):
     summary=json.loads((path/"summary.json").read_text())
