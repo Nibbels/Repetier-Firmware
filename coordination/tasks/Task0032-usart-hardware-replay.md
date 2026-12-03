@@ -79,8 +79,13 @@ earlier. Phase 32 misses that start by 34 cycles. Neither result depends
 on the chosen equal-cycle ordering. This is a counterexample within the
 declared event model, not a physical hardware experiment.
 
-The new CMP admission candidate must pass the same six joint cases
-and all three negative/positive controls on all four newly linked images.
+The new CMP admission candidate passes the same six joint cases and
+all three negative/positive controls on all four newly linked images:
+24 loss-free movement cases and 12 expected controls in #1822.
+Every movement case retains all 96 byte IDs/payloads, 576 primary slots,
+812 physical E rises, 32 CMP rises and zero final E debt. Hosted results
+equal the independent #1821/9f70 replay as complete JSON objects.
+[Exact evidence and nonuniform E-age/throughput tradeoffs](Task0032-evidence-1821-1822.md).
 The existing canonical workflow runs them in `linked-advance-debt.json`.
 No assertion is waived to accept the old-image counterexample.
 

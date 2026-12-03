@@ -43,7 +43,7 @@ canonical pair; Supplemental #774 passed. `77925eba` translates both
 exact asm fragments to host admission hooks and checks the new hook's
 closed-I, self-mask, temporary TOP and completed-CMP boundary. Both
 host wait tests pass locally (320000 nominal events, 61670 long-wait
-vectors); hosted qualification must be rerun. No assertion waived.
+vectors). Later #1821/#1822 also pass both hosted fixtures. No assertion waived.
 
 On `8f3ee29a`, #1820 passed all host cases and built all four images,
 then correctly rejected checkout changes caused by the new Python test's
@@ -59,6 +59,10 @@ removes that duplicate origin offset only for PWM, preserves the larger
 4096-cycle count envelope and tests the equivalence. First-enable stale
 flags remain an explicit separate startup premise.
 
-All changes remain under exact four-image CI qualification. They do
-not establish full foreground completion, physical mechanical tracking,
-actual UART loss-freedom or a production rate/group. FLASH FORBIDDEN.
+The [exact four-image candidate qualification](Task0032-evidence-1821-1822.md)
+passed #1821/#257/#777 and #1822/#258/#778. The independent Timer0
+edge oracle covers 4,161,536 counter/offset/phase cases. Actual linked
+T1/E/RX execution additionally establishes the specified finite byte
+sequences; general UART loss-freedom, full foreground completion,
+physical mechanical tracking and a production rate/group remain open.
+FLASH FORBIDDEN.

@@ -35,6 +35,10 @@ E latency, pulse count and speed, compare wrap/clamp and heater
 response. A higher pending PWM or other vector can still win the
 gate; no claim that UART is necessarily selected or FIFO guaranteed.
 
-Not integrated/qualified. Require exact hosted result and compare
-all 4 boards to pinned previous images; reject if safety/behavior
-or resource conditions fail. FLASH FORBIDDEN.
+Exact four-board candidate qualification passed #1821/#257/#777 and
+#1822/#258/#778. The paired actual-RX replay fixes the RF2000 loss
+counterexample; all movement and safety assertions remain. Resource,
+throughput and E-age tradeoffs are explicit in the
+[qualified checkpoint](Task0032-evidence-1821-1822.md). Development
+integration still requires the exact pushed-SHA checks. No global
+workload or release proof. FLASH FORBIDDEN.

@@ -24,5 +24,7 @@ and own-vector containment. An observed inclusive gap can concatenate
 multiple intrinsic fragments when E consumes a gate; do not compare
 it directly to one static fragment. Localize the concrete CMP path
 before choosing an ownership-safe earlier gate or shorter masked
-calculation. No production changes or release proof. Hosted exact
-qualification pending. FLASH FORBIDDEN.
+calculation. This diagnostic changes no production code and supplies
+no release proof. Exact hosted execution passed #1821/#1822; see the
+[paired CMP improvement and limits](Task0032-evidence-1821-1822.md).
+FLASH FORBIDDEN.

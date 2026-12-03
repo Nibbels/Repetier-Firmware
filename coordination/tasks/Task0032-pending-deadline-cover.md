@@ -46,5 +46,7 @@ margins or host backpressure. No assumption of uniform 20k arrival.
 
 Keep the old full-own overflow diagnostic as an independent comparison.
 Add the 1280-cycle window to exact linked checks, not inferred
-observed counts. Full hosted qualification pending. No firmware
-changes; no production rate/group choice or release proof. FLASH FORBIDDEN.
+observed counts. Exact hosted execution passed #1821/#1822;
+[checkpoint and remaining proof obligations](Task0032-evidence-1821-1822.md).
+This diagnostic changes no firmware and chooses no production rate/group.
+No release proof. FLASH FORBIDDEN.

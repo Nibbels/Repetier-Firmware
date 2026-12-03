@@ -23,4 +23,7 @@ a sensitivity probe, not exhaustive 64-phase coverage, arbitrary
 carry-in, real oscillator/host timing, nor a joint workload proof.
 If needed, target additional phases or reachable preemption states
 after comparing results. No firmware changes or variant-specific
-selection. Exact hosted execution pending. FLASH FORBIDDEN.
+selection. Exact hosted execution passed #1821/#1822. Compare only
+after applying the [corrected Timer0/RETI chronology](Task0032-timer0-hardware-chronology.md);
+[current paired results](Task0032-evidence-1821-1822.md) retain the
+nonuniform throughput and E-age changes. FLASH FORBIDDEN.
