@@ -21,7 +21,8 @@ from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_t
                              transition_window_self_test, zero_correction_other_self_test,
                              stable_cmp_other_self_test, exclusive_plan_idle_charge,
                              exclusive_plan_idle_self_test, fixed_profile_self_test,
-                             signed_excursion_self_test, fixed_phase_self_test, queue_work_class)
+                             signed_excursion_self_test, fixed_phase_self_test,
+                             fixed_transition_self_test, queue_work_class)
 
 def response_cover(irq,foreground,window,timer1_count,timer0a_count,
                    timer1_cycles,timer0a_cycles,target):
@@ -535,6 +536,7 @@ def main():
                 fixedProfileWindowArithmeticCases=fixed_profile_self_test(),
                 signedExcursionArithmeticCases=signed_excursion_self_test(),
                 fixedPhaseArithmeticCases=fixed_phase_self_test(),
+                fixedTransitionArithmeticCases=fixed_transition_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

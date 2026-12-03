@@ -503,6 +503,46 @@ def weighted_slot_window(periods, weights, window):
     return max(prefix[right]-prefix[left] for left,right in ranges)
 
 
+def fixed_transition_upper(periods,terminal,window):
+    """Ready Advance chain: one activation, one vector per terminal slot.
+
+    Each nonfinal terminal slot retires and initializes its ready
+    successor in the same vector (positive attained exit root, no brake,
+    overtravel or reservation failure). Advance has no nominal E suffix.
+    Append an artificial first slot for initial activation, which has no
+    nominal anchor. Its artificial anchor is NEVER interior: any range
+    containing it starts there. The lower span calculation consequently
+    uses only genuine nominal anchors when it drops both boundary slots.
+    """
+    assert len(periods)==len(terminal) and terminal[-1]==1
+    assert all(v in (0,1) for v in terminal)
+    return weighted_slot_window([0]+list(periods),[1]+list(terminal),window)
+
+
+def fixed_transition_self_test():
+    import random
+    rng=random.Random(3201760);count=0
+    for _ in range(1000):
+        n=rng.randrange(1,65)
+        periods=[rng.randrange(1,1000) for _ in range(n)]
+        terminal=[int(rng.randrange(4)==0) for _ in range(n)]
+        terminal[-1]=1
+        end=anchor=rng.randrange(1,50)
+        transitions=[(0,end)]
+        for p,last in zip(periods,terminal):
+            start=max(end,anchor+p)+rng.randrange(20)
+            anchor=start+rng.randrange(1,10)
+            end=anchor+rng.randrange(1,10)
+            if last:transitions.append((start,end))
+        for w in (1,64,640,4096,160000):
+            upper=fixed_transition_upper(periods,terminal,w)
+            starts={v+d for bounds in transitions for v in bounds for d in (0,1,-w,1-w)}
+            for start in starts:
+                assert sum(a<start+w and b>start for a,b in transitions)<=upper
+                count+=1
+    return count
+
+
 def fixed_profile_phase_counts(periods,plan,recompute,window):
     """Component-wise cover of joint plan/recompute/terminal idle counts.
 
@@ -965,6 +1005,17 @@ class PreparedQueueEnvelope:
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
                 self.negative_base,self.maximum_lead,self.stable_cmp_target) if self.stable_cmp_target else None)
+        scoped_other=other or stable
+        if fixed_counts is not None and self.advance and scoped_other and scoped_other['advanceReservationNeverRejects']:
+            periods,plan,_,roots=self.fixed_profile
+            # Nonfinal segment exit energy is positive in the admitted
+            # fixed profile. Verify the oracle's attained exit roots.
+            offset=0
+            for n in self.segment_slots[:-1]:
+                offset+=n
+                assert roots[offset-1]>0
+            fixed_counts['transition']=fixed_transition_upper(periods,[1-p for p in plan],window)
+            transitions=min(transitions,fixed_counts['transition'])
         return dict(base,minimumArmedSlotPeriodCycles=self.period,
                     maximumPreparedRate=self.maximum,accelerationPrim=self.acceleration,
                     advanceEnabled=self.advance,
