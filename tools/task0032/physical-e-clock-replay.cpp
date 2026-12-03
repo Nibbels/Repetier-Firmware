@@ -79,8 +79,10 @@ int main() {
             const uint8_t offset=takeOffset(remaining);
             const uint64_t sample=counter*64+phase;
             const uint64_t match=(uint64_t(counter)+offset)*64;
+            const uint64_t flag=match+64; // DS40002211A figure 16-10
             assert(!remaining && offset>=2 && match-sample>=interval*64);
             assert(uint8_t(match/64)==uint8_t(counter+offset));
+            assert(flag-sample>=(interval+1)*64+1 && flag-sample<=(interval+2)*64);
             ++phases;
         }
 
@@ -99,7 +101,7 @@ int main() {
             assert(offset>=2 && before-remaining==uint32_t(offset-1));
             const uint64_t match=(now/64+offset)*64;
             assert(match-now>=uint64_t(before-remaining)*64);
-            now=match+(rng()%3==0?rng()%100000:rng()%128);
+            now=match+64+(rng()%3==0?rng()%100000:rng()%128);
             ++chunks;
         }
         assert(now-pulse>=uint64_t(interval)*64);

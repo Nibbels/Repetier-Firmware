@@ -10,6 +10,7 @@ from functools import partial
 from advance_arrival import (window_service_budget, NominalChainEnvelope,
                              PreparedQueueEnvelope, queue_work_class)
 from advance_service import ENTRY
+from timer0_compare import compare_times
 
 OUTPUT="Printer::extrusionOutput"
 PREPARED_ACCELERATION=228570
@@ -33,6 +34,8 @@ class MotionPathCharge:
         assert len(self.costs)==len(rows)
         assert not irq["21"]["unresolvedOwnCpuCycles"] and not irq["21"]["interruptOpenSites"]
         self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
+        gate=irq["17"]["pendingAdvanceGate"].get("cmpServiceAdmissionGate")
+        self.cmp_gate=int(gate,16) if gate else None
 
     def classify(self, timeline, observed):
         tags=set()
@@ -192,7 +195,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
     assert list(ratio_publications)==sorted(ratio_publications)
     boundaries=set(stamps+es+ee+ts+te+rises+changes+list(ratio_publications)+ws+we)
     rows=[]
-    for w in (640,4096,16384,160000):
+    for w in (640,1280,4096,16384,160000):
         starts={0,elapsed}
         for t in boundaries:
             # Count breakpoints plus the clipped response-overlap slope
@@ -457,6 +460,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     t1_calls=e_calls=0;last_rise=last_fall=None
     while c.get(q+4) or c.mem[0x6e]&2:
         assert t1_calls+e_calls<20000,(img.board,segments,late,slots)
+        # One resumed NOP after RETI; no foreground work is simulated.
+        if t1_calls+e_calls:now+=1
         available=e_due+late if e_due is not None else t1_due
         now=max(now,min(t1_due,available))
         number=17 if t1_due<=now else 21
@@ -516,8 +521,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             assert sample<=writes[0][0]<=clear and clear-sample<65
             ticks=(writes[0][1]-counter)&255
             assert 2<=ticks<=255
-            e_due=((entry+sample)//64+ticks)*64
-            assert entry+clear<e_due
+            equality,e_due=compare_times(entry+sample,ticks)
+            assert entry+clear<equality
         elif not c.mem[0x6e]&2:e_due=None
         else:assert number==17 and e_due is not None
         if number==17:
