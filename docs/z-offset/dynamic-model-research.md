@@ -100,9 +100,9 @@ The 1070 trials contain 785 complete three-point sequences, 275 measurement fail
 | Quiet elastic | 72 | 72 | 72 | 72 |
 | Time-dependent sensitivity | 104 | 64 | 56 | 52 |
 
-The 2-um error band and 20-um free-gap flag are diagnostics, not newly qualified acceptance limits. All 40 incomplete time-dependent trials request recovery on their first point, before any landing cap is active. The raw complete-pair timing means include false successes; the summary also reports the separate, explicitly labelled diagnostic subset instead of silently discarding failures.
+The 2-um error band and 20-um free-gap flag are diagnostics, not newly qualified acceptance limits. All 40 incomplete time-dependent trials per policy request recovery on their first point, before any landing cap is active. The raw complete-pair timing means include false successes; the summary also reports the separate, explicitly labelled diagnostic subset instead of silently discarding failures.
 
-**No-contact counterexample:** cases 120-127 use a 12-digit, 1700-ms sinusoidal baseline disturbance. Every policy completes three points despite zero physical contact force. Case 122 returns a maximum height error of 1471.015625 um. This demonstrates that the point state machine can interpret a time-dependent nuisance as contact; it does not yet establish what the full HBS initialization, recovery and persistence do with the same waveform.
+**No-contact counterexample:** cases 120-127 use a 12-digit, 1700-ms sinusoidal baseline disturbance. Every policy completes three points despite zero physical contact force. Case 122 returns a maximum height error of 1471.015625 um. This point experiment alone does not establish what the full HBS initialization, recovery and persistence do with the same waveform. The separate full-caller experiment below closes those software boundaries for its stated fixture.
 
 **ADC ranking reversal:** for tau=73 ms, relaxed fraction 0.5, K=65.536 digits/um, 125-ms conversion and 0.390625-um phase (cases 178/179), 25-um landing changes from 650.6 ms slower with trigger snapshots to 123.4 ms faster with the aperture. Three fine increments change from 775.4 ms faster to 256.6 ms slower. Both models return all points within 0.390625 um in these cases. A model correction can therefore change the optimization decision without changing the displayed accuracy.
 
@@ -110,7 +110,86 @@ Noise cases 182/183 are more severe: the aperture control completes three points
 
 **Force-bound counterexample:** doubling instantaneous stiffness to 262.144 digits/um (cases 207/208) gives 10547.2 digits-equivalent peak contact load before the actual software reports overload. These are deliberately outside the provisional stiffness assumption. They establish neither that the printer has this stiffness nor that a sampled software threshold bounds continuous force.
 
-**Current decision:** no landing candidate is selected. Preserve the existing force/travel/clearance protections. First establish contact validity through the complete caller and qualify the empirical mechanics/noise/frame assumptions; average acquisition-time gains do not compensate for unresolved false contact or increased peak load.
+**Decision after the point experiment:** no landing candidate is selected. Preserve the existing force/travel/clearance protections. Establish contact validity through the complete caller and qualify the empirical mechanics/noise/frame assumptions; average acquisition-time gains do not compensate for unresolved false contact or increased peak load.
+
+## Timed full HBS, mesh validation and save admission
+
+[Research #27](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47092762227) passed all three jobs at exact push `7612ca456e7c5b1527e39029822461ee776fae82`. The 1070 dynamic-point rows and 375 scaled-caller rows reproduce the earlier raw hashes exactly. The new [dynamic full-caller experiment](../../tools/scan-dynamic-caller.py) retains all 63 outcomes in [compressed raw JSONL](../../research/scan-dynamic-caller-results.jsonl.gz), with [input hashes, compiler, parameters and limitations](../../research/scan-dynamic-caller-summary.json). The uncompressed SHA256 is `d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3`; deterministic gzip SHA256 is `a25a42341261b3e079f5b11ad8b9136929e2b2f1f33a690055f4793ecd2ab683`.
+
+All three downloaded archives passed independent integrity and source/input checks:
+
+| Job | Artifact | ZIP SHA256 |
+|---|---|---|
+| Dynamic point model | [15712475975](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47092762227/artifacts/15712475975) | `9b4d259b93a30f03cab6bfd50951e0ab35bb3fd608a21cfc69def5666f555415` |
+| Scaled HBS caller | [15711771660](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47092762227/artifacts/15711771660) | `2e32e38357f830ca5e64f469af72544baeb05420a2cb0838de41a6304618c74e` |
+| Dynamic HBS caller | [15711402289](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47092762227/artifacts/15711402289) | `edf992c7113a73587663c2298cf5c23a28f35b063d92237aa1fdf86b4ba76aa9` |
+
+### Which boundaries are real and which remain simulated
+
+The experiment executes actual `HeatBedScan`, `ScanProbe`, `ScanApproachBudget`, `ScanPressure`, `StrainGauge`, and the scan dispatcher extracted from `RF.cpp`. Initial idle, repeated recovery/homing requests, final pressure, deferred-point decisions and point publication therefore belong to the production state machines. The actual dispatcher permits acquisition during a blocking move while preventing reentrant pressure consumption and HBS execution.
+
+It also executes actual `WorkingBedMesh::prepareGrid`, extent/coordinate preparation, coordinate validation and the `saveSector` admission predicates used by `saveScannedGrid`. The host matrix is expanded from the older fixture's 12 to 13 solely to permit the real padding of raw coordinates 20..200 mm to the extracted RF1000 single-extruder extent of 245 mm. No firmware matrix size changes. Every saved case has 100 distinct raw point commits; stored raw cells match the matrix passed through those real save predicates, and every commit occurs after measurement and retreat. These independent oracles can see plant truth; the tested policy cannot.
+
+Sector writes copy the accepted raw cells into host memory; EEPROM transport, power-loss behavior and reload I/O are mocked. The flat physical surface is -499.609375 um, independent of the 1280-steps/mm grid. The model uses a fixed 125-ms aperture, a 1-mm initial lift and ideal 200-us Z pulse intervals. The lift and 60-mm/s XY feedrate are inherited fixture choices, not asserted machine defaults. XY is either instantaneous or timed by actual requested distance/feedrate without acceleration. A separate control adds 1000 ms after each homing invocation; coordinate jumps and endstop trajectories remain idealized. Temperature, inertia, ISR jitter and actual home repeatability are not qualified.
+
+### All outcomes, including aborts
+
+The 63 rows compare the reference, 12.5-um landing and 25-um landing. There are **46 saved meshes and 17 aborted scans**. A green research job means the harness ran reproducibly and its invariants held; it is not acceptance of these synthetic measurements.
+
+| Scenario | Trials | Saved | Result in this cohort |
+|---|---:|---:|---|
+| Elastic, two stiffnesses | 6 | 6 | Maximum absolute error 0.390625 um |
+| Relaxation, tau=73 ms, relaxed fraction 0.5 | 6 | 6 | Maximum absolute error 0.390625 um |
+| Linear drift, +4/-4 digits/s | 12 | 0 | All abort with `StepDeltaOutOfRange`, five retry homes, zero committed cells |
+| Sinusoidal baseline, amplitude 12 digits, period 1700 ms | 24 | 24 | 96..100 falsely accepted cells per saved mesh; maximum errors 1482.421875..1493.359375 um |
+| Time-binned noise, amplitude 8 digits, 73-ms bins, seed 41 | 9 | 9 | Three saved grids have false-contact cells; maximum error reaches 87.890625 um |
+| Combined relaxation/play/drift/noise | 6 | 1 | The saved 12.5-um case reaches 4.296875-um error; other five abort |
+
+The combined model uses tau=137 ms, relaxed fraction 0.65, total play 1.5 um, drift 1 digit/s and noise amplitude 4 digits in 37-ms bins. All 17 aborts are preserved. No row in this cohort uses a deferred/revisited missing cell; false contact is accepted as a measured cell and therefore does not enter missing-cell recovery. The broad false-contact diagnostic remains a physical gap greater than 20 um above the independent instantaneous zero-force surface, not a proposed firmware tolerance. Errors below that flag remain in the data.
+
+### False contact survives initialization, recovery and saving
+
+Case 2/reference, K=65.536 digits/um, has the sinusoid active from time zero. Initial idle completes at 7871 ms. The caller subsequently performs 51 retry homes and ultimately passes the real save admission at 565489.4 ms with **100/100 false cells and zero physical contact load throughout**. For cell (0,6), it records Z=1272 steps, equivalent to +993.75 um, against the independent surface at -499.609375 um. The resulting 1493.359375-um gap is measured at 44516.2 ms and committed at 45032.4 ms after retreat. This is a complete-caller counterexample, not merely a premature point callback.
+
+The result is not dependent on removing XY travel from time. With distance/feedrate timing enabled:
+
+| Case / disturbance onset | Policy | False cells in saved mesh | Maximum error, um |
+|---|---|---:|---:|
+| 18 / 0 ms | Reference | 100 | 1489.453125 |
+| 18 / 0 ms | 12.5 um | 100 | 1484.765625 |
+| 18 / 0 ms | 25 um | 100 | 1484.765625 |
+| 19 / 20000 ms | Reference | 97 | 1482.421875 |
+| 19 / 20000 ms | 12.5 um | 97 | 1482.421875 |
+| 19 / 20000 ms | 25 um | 97 | 1484.765625 |
+
+Case 19 completes initial idle at 5420.666 ms, before the disturbance begins at 20000 ms. A quiet initialization alone therefore does not exclude this later counterexample. Adding a one-second wait after every homing call also preserves false saved grids in the tested controls. The exact counts/times remain conditional on the specified wave and motion models; they are not printer failure rates or runtime predictions.
+
+The source explains how this can happen. [`ScanPressure::afterStep`](../../Repetier/ScanProbe.cpp) requests one fresh settled conversion; [`PressureMeasurement::record`](../../Repetier/PressureMeasurement.h) labels that one-value batch `Stable` because its range is zero. That state does not establish stability across multiple conversions or the mechanical cause of the value. `ScanProbe::approach` accepts either sign outside the local ten-digit contact band; `release` accepts a return inside the five-digit release band. A nuisance that changes with time can generate that sequence without contact. Actual acquisition freshness and motion/overload admission remain meaningful protections, but none independently identifies the cause of the signal. Later matrix coordinate/format checks likewise cannot establish physical contact from stored Z values alone.
+
+### A smaller landing can worsen both sensing and load
+
+The same absolute-time noise process is used for each policy. Changing the movement sequence shifts when conversions observe that process, so neither point errors nor maximum load are ordered by the size of one clipped request.
+
+| Noise case | Policy | False cells | Maximum error, um | Peak modeled force, digits-equivalent |
+|---|---|---:|---:|---:|
+| 12, instantaneous XY | Reference | 0 | 3.515625 | 2636.8 |
+| 12, instantaneous XY | 12.5 um | 2 | 71.484375 | 3609.6 |
+| 12, instantaneous XY | 25 um | 1 | 44.140625 | 2636.8 |
+| 20, timed XY | Reference | 0 | 5.078125 | 2636.8 |
+| 20, timed XY | 12.5 um | 1 | 87.890625 | 2636.8 |
+| 20, timed XY | 25 um | 0 | 2.734375 | 2636.8 |
+
+Case 20/12.5 um falsely records cell (8,4) at -527 steps (-411.71875 um), 87.890625 um above the true and unloaded surface, with zero instantaneous contact force. Measurement is at 430675.438 ms, commit at 431191.638 ms, and save admission at 510429.633 ms. This single paired case is sufficient to reject a general claim that the landing preserves accuracy. It does not show how often this waveform or phase occurs on hardware.
+
+## Current decision and next evidence
+
+**No landing optimization is selected.** The previous 32-step preference is superseded by fractional geometry, aperture and full-caller counterexamples. Retain the single existing production implementation, unchanged independent load/travel admission, release behavior and XY clearance. All added models and policy alternatives are host research; this milestone adds no firmware execution or SRAM cost.
+
+The next software question is whether a small contact-validity witness distinguishes physical contact from these complete-caller nuisance cases without excessive false rejection or additional physical load. A repeat with a similar result is not sufficient by itself: repeatable time disturbances and reference shifts already challenge that assumption. Any new witness must run through the same actual caller/commit/save path, keep reference and candidate on the same physical time process, retain aborted cases and respect the independent motion budget. Do not select thresholds from these few synthetic disturbances or introduce a production stiffness selector.
+
+In parallel, empirical closure requires existing time-stamped raw acquisition/motion traces, including quiet windows and load/unload direction changes, to constrain conversion timing, local stiffness, relaxation, play and nuisance spectra. Those parameters remain unknown here. This model is more explicit and harder to satisfy accidentally; it is not yet a calibrated digital representation of an RFx000. Additional arbitrary synthetic sweeps cannot supply the missing observations. Hardware experimentation remains subject to separate owner authorization.
+
+The focused research workflow now runs the analytic/dynamic point, scaled-caller and dynamic-caller jobs when their relevant inputs change. Earlier completed interval/grid/retry scripts and unique evidence remain in Git, without rerunning all historical sweeps for every new model edit. Canonical AVR, native/CMake/pair and active supplemental qualification remain separate obligations on the consolidated draft.
 
 ## Current software baseline
 
