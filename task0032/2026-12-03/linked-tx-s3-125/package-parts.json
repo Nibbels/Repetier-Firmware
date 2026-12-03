@@ -1,0 +1,26 @@
+{
+  "format": "sha256-ordered-binary-parts-v1",
+  "filename": "linked-tx-s3-125.zip",
+  "bytes": 19223365,
+  "sha256": "19aef3e5d864e02ea0aa91eb06c33082e52f27d017d213278e152660a657f893",
+  "parts": [
+    {
+      "name": "linked-tx-s3-125.zip.part01",
+      "bytes": 8388576,
+      "sha256": "c509dab67a1ae230c235a3d08583eb2258d4c9cc89898d694c2679c53713ca4b",
+      "gitBlobSha": "415dacf9a08957b1a5e2db0a084c12fe363922f2"
+    },
+    {
+      "name": "linked-tx-s3-125.zip.part02",
+      "bytes": 8388576,
+      "sha256": "4a6f585cfbc17456484faf48b9161df3b8be8c1958321e2a1915b9129466289c",
+      "gitBlobSha": "3565f0984f583c57b8861ae2c93bc18190bb6643"
+    },
+    {
+      "name": "linked-tx-s3-125.zip.part03",
+      "bytes": 2446213,
+      "sha256": "57b729bedbe5ca1f405f0a3abe9830285cd9ed97cc201572d22f902c07328da8",
+      "gitBlobSha": "2042306af57e7c570482d9d8bcbba0fcf2b9d5b3"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "status": "PASS",
+  "sourceCommit": "7c4f5c6064f1130f30f4ba297d42db8ba93c0558",
+  "hashedMembers": 979,
+  "capturedSourceFiles": 734,
+  "recordedSuccessfulCiFamilies": 3,
+  "rawTxCasesIndependentlyChecked": 8,
+  "rawEcmpGatesCompared": 4,
+  "independentArithmeticClasses": {
+    "completeUint64GuardStickyEquivalenceClasses": 261120,
+    "completeDivisionByteEncodings": 256
+  },
+  "fullTxCaseReproductionVerified": 8,
+  "fullRoundingReproductionVerified": 4,
+  "oldFullBoardObjectsCompared": true,
+  "retainedNativeReportsRechecked": true,
+  "originalImageIdentitiesVerifiedByComparison": 40,
+  "referenceImagesByteChecked": 40,
+  "ecmpReferenceElfAndDisassemblyGatesRechecked": 4,
+  "releaseProof": false,
+  "scope": "Offline retained member/blob/commit/tree identity and report checks; optional reference bytes are counted separately. No fresh CPU execution, global deadline proof or hardware qualification."
+}
