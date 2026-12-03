@@ -289,9 +289,24 @@ The independent Python oracle confirms all 200 active C++ decisions, all masks,
 sample identities and epochs. Observations across modes are identical after
 removing the extra W decision records. The challenge is exposed separately as
 `late-release-offset`; the normal 63 trials and seven controls per mode remain
-byte-identical in all five retained output files after its addition. Local
-reproduction is complete; exact hosted challenge qualification is recorded
-separately when its new source run finishes.
+byte-identical in all five retained output files after its addition.
+
+[Research #31](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563)
+passed all four jobs at source `a95e5bf58e491e8079d920a0e906201b4e61596c`.
+All six witness folders have their 31 inputs verified against both content
+hashes and source Git blobs. The downloaded
+[witness archive](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563/artifacts/15724840498)
+has ZIP SHA256 `037666c51f40436ce967625a5623c17fd07391b6cf1f244b6fd6d5ea76e18f79`.
+The [challenge audit](../../research/scan-contact-witness-late-release-ci.json)
+records all four actual archives and independent rechecks. The
+[permanent result bundle](../../research/scan-contact-witness-late-release-results.tar.gz)
+retains the complete identical 100-cell raw result, each mode's source/input
+summary, and exact observation prefixes through the first publication/decision.
+Its prefixes contain only software observations; force/geometry remain separate
+in the evaluator's raw results. All 5243 active decisions match the independent
+oracle: 4829 normal-corpus decisions, 214 controls and 200 challenge decisions.
+The challenge explicitly asserts reproduction of the negative result; its
+active candidate-passes flag remains false.
 
 **Decision:** neither directional rule is selected as a standalone height
 publication qualifier. Evidence of earlier loading/unloading supplies a contact
@@ -300,6 +315,9 @@ tie the publication coordinate to a justified, sufficiently recent spatial
 contact or surface interval and account for position error and surface motion.
 It must retain this negative case and all existing quiet/fault/retry controls;
 a repeated successful scan or a tighter uncalibrated threshold is not a proof.
+The [one-sided release-bound note](release-height-bound-research.md) states that
+next question and its conditional model proof; it does not select a tolerance
+or a shipping implementation.
 
 A passing research job establishes reproducibility and stated software
 invariants. It does not certify physical parameter bounds, actual scan timing
