@@ -12,8 +12,10 @@ on:
       - 'tools/scan-dynamic-*.py'
       - 'tools/scan-scaled-caller.py'
       - 'tools/scan-contact-witness.py'
+      - 'tools/scan-community-comparison.py'
       - 'tests/scan-dynamic-*'
       - 'tests/scan-contact-witness-*'
+      - 'tests/scan-community-comparison*'
       - 'research/scan-dynamic-caller-results.jsonl.gz'
       - 'tests/heat-bed-scan.*'
       - 'tests/scan-traverse-plant.h'
@@ -40,6 +42,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  community-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Read-only pinned Community source
+        uses: actions/checkout@v4
+        with:
+          repository: Nibbels/Repetier-Firmware
+          ref: 49a60a97eefb5dbd5b5eeea4344f090979c2d070
+          path: community-reference
+          persist-credentials: false
+      - name: Verify the historical comparison source
+        run: test "$(git -C community-reference rev-parse HEAD)" = "49a60a97eefb5dbd5b5eeea4344f090979c2d070"
+      - name: Compare actual probe cores on the same timed plant
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tools/scan-community-comparison.py --legacy-root community-reference --output-dir scan-community-evidence --suite controls | tee community-comparison.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-community-comparison-${{ github.sha }}
+          path: |
+            scan-community-evidence/
+            community-comparison.log
+          if-no-files-found: error
+          retention-days: 30
+
   contact-witness:
     runs-on: ubuntu-latest
     timeout-minutes: 15
