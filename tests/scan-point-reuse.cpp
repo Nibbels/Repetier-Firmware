@@ -166,6 +166,10 @@ template<class F> P run(F f, unsigned limit = 60000) {
     assert(false);
     return P::Failed;
 }
+#ifdef RFX_AMBIGUOUS_STOP_REPLAY
+#include "scan-ambiguous-stop.h"
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 2 || argc == 7 || argc == 8 || argc == 10 || argc == 11);
     const bool driftExperiment = argc == 7 || argc >= 10;
@@ -217,6 +221,9 @@ int main(int argc, char** argv) {
         }
         driftStartedAt = HAL::now;
         Calibration::scanSession.armRetries(5);
+#ifdef RFX_AMBIGUOUS_STOP_REPLAY
+        return investigateStop(contact, release);
+#endif
         const auto prepared = run([&]{ return Calibration::scanProbe.preparePoint(contact, release, 250); });
         const auto result = prepared == P::Done ? run([]{ return Calibration::scanProbe.measurePoint(); }) : P::Failed;
         const auto error = result == P::Done ? Calibration::scanProbe.measuredZ() - target : 0L;
