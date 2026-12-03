@@ -33,13 +33,26 @@ def surface_interval(samples):
 
 def estimate(samples):
     interval = surface_interval(samples)
-    if interval is None or not all(map(math.isfinite, interval)):
-        return None
+    _, value = classify_interval(interval, samples)
+    return value
+
+
+def classify_interval(interval, samples):
+    if not samples:
+        return "before-release", None
+    if interval is None:
+        return "inconsistent", None
     lower, upper = interval
+    if not math.isfinite(lower):
+        return "no-loaded-witness", None
+    if not math.isfinite(upper):
+        return "no-upper-bound", None
+    if samples[-1][0] <= upper:
+        return "still-loaded-or-ambiguous", None
     result = math.floor((lower + upper) / 2 + 0.5)
-    if samples[-1][0] <= upper or max(result - lower, upper - result) > 1:
-        return None
-    return result
+    if max(result - lower, upper - result) > 1:
+        return "height-too-wide", None
+    return "accepted", result
 
 
 def build(path):
