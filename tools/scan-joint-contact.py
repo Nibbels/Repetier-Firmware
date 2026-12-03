@@ -15,6 +15,7 @@ SCALE = 102400
 STEPS_MM = 1280
 UNBOUNDED = (None, None)
 TOLERANCES = ("step", 1, 2, 5)
+METHODS = ("coarse", "approach", "release", "joint", "both", "hull", "repeat", "repeat_both", "play1", "play3")
 
 
 def intersect(a, b):
@@ -54,14 +55,32 @@ def bounds(samples):
     return result
 
 
+def loaded(interval):
+    return interval is not None and interval[0] is not None
+
+
+def widen(interval, steps):
+    if interval is None:
+        return None
+    lo, hi = interval
+    pad = steps * SCALE
+    return (lo - pad if lo is not None else None, hi + pad if hi is not None else None)
+
+
 def intervals(legs):
     c_in, c_out, f_in, f_out = map(bounds, legs)
     loading = intersect(c_in, f_in)
     unloading = intersect(c_out, f_out)
     joint = intersect(loading, unloading)
-    both = joint if all(x is not None and x[0] is not None for x in (loading, unloading)) else None
+    two_directions = loaded(loading) and loaded(unloading)
+    both = joint if two_directions else None
+    coarse_witness = loaded(c_in) or loaded(c_out)
+    repeat = both if coarse_witness and (loaded(f_in) or loaded(f_out)) else None
+    repeat_both = both if coarse_witness and loaded(f_in) and loaded(f_out) else None
     return dict(coarse=c_in, approach=loading, release=unloading, joint=joint,
-                both=both, hull=hull(loading, unloading))
+                both=both, hull=hull(loading, unloading), repeat=repeat, repeat_both=repeat_both,
+                play1=intersect(loading, widen(unloading, 1)) if two_directions else None,
+                play3=intersect(loading, widen(unloading, 3)) if two_directions else None)
 
 
 def estimate(interval, clear_z, tolerance):
@@ -92,7 +111,11 @@ def self_test():
             h = -640 + phase/8
             a = leg(range(-635, -648, -1), h, k1)
             b = leg(range(-647, -634), h, k2)
-            for i in intervals([a, b, [], []]).values():
+            values = intervals([a, b, [], []])
+            assert values["repeat"] is None and values["repeat_both"] is None
+            for name, i in values.items():
+                if name in ("repeat", "repeat_both"):
+                    continue
                 assert contains(i, -5120+phase)
                 for tol in TOLERANCES:
                     v = estimate(i, -630, tol)
@@ -105,6 +128,7 @@ def self_test():
     b = leg(range(-647, -630), -637, 102.4)
     i = intervals([a, b, [], []])
     assert i["joint"] is None and finite(i["hull"])
+    assert contains(i["play3"], -5120)
     assert estimate(i["hull"], -630, 1) is None
     assert bounds([(0, 0, 0, 125), (0, 50, 150, 275)]) is None
     assert estimate((0, SCALE), 1, 1) is None  # not strictly above U
@@ -226,7 +250,7 @@ def score(sim, exe, cases, label, policies, ambiguous_only):
         print("summary", label, policy, c["attempts"], c["supported"], c["completed"], c["disjoint"],
               round(c["ms"]/max(1,c["attempts"])), round(c["adc"]/max(1,c["attempts"]), 2), c["peak"], sep=",", flush=True)
         d = detail[policy]
-        for tol, method in itertools.product(TOLERANCES, ("old", "coarse", "approach", "release", "joint", "both", "hull")):
+        for tol, method in itertools.product(TOLERANCES, ("old", *METHODS)):
             n = d[method,tol,"accepted"]
             print("height", label, policy, tol, method, n, d[method,tol,"bad"],
                   round(d[method,tol,"max8"]*1000/(8*STEPS_MM), 5) if n and label not in ("no-contact", "free-force-step", "free-force-pulse") else "-", sep=",", flush=True)
