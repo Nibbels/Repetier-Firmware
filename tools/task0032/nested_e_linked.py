@@ -181,6 +181,8 @@ class NestedE:
         if self.vector is None and self.foreground is not None and self.foreground.dms is not None:
             assert self.peripherals.foreground_active
             self.foreground.dms.store(addr,value)
+        if self.vector is None and self.foreground is not None and self.foreground.commands is not None:
+            self.foreground.commands.store(addr,value)
         if len(self.partial)==2:
             delta=c.get(self.debt,2,signed=True)-self.before
             if delta:
@@ -530,6 +532,8 @@ def receiver_result(c,clock,initial_bytes=()):
         assert clock.rx_invocations==len(rx.reads)
         if clock.tx is not None:
             out['scope']='Actual linked RX, UDRE and main comment consumption with warm IRQ/ADC/DMS interference; finite schedule, no command publication or silicon sampling proof'
+        if fg.commands is not None:
+            out['scope']='Actual linked RX, UDRE and main checked G21/comment consumption with warm IRQ/ADC/DMS interference; finite schedule, no silicon sampling or global throughput proof'
         return out
     expected=list(initial_bytes);loss=0
     for row in rx.reads:
@@ -568,7 +572,7 @@ def transmitter_bounds(transport):
     return result
 
 
-def initialize_tx(c,payload,tail=57):
+def initialize_tx(c,payload,tail=57,enabled=True):
     assert len(payload)<64 and 0<=tail<64
     ring=c.img.addr('UsbSerial::tx_')
     assert c.img.sizes['UsbSerial::tx_']==66 and c.mem[0xc1]==0x98
@@ -578,7 +582,8 @@ def initialize_tx(c,payload,tail=57):
     c.mem[ring+64]=head;c.mem[ring+65]=tail
     c.symput('UsbSerial::txPublished_',tail+len(payload),2)
     c.symput('UsbSerial::blockingTxFailed_',0)
-    c.mem[0xc1]=0xb8
+    assert enabled or not payload
+    c.mem[0xc1]=0xb8 if enabled else 0x98
     return dict(payloadHex=bytes(payload).hex(),head=head,tail=tail,published=tail+len(payload),
                 scope='explicit completed software publication prehistory; hardware initially empty')
 
@@ -615,8 +620,9 @@ def replay_rx_controls(mod,img,transport):
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
-          tx=None,tx_bounds=None,tx_payload=()):
+          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii'):
     assert not dms or foreground
+    assert not commands or (foreground and dms and tx is not None and rx is not None)
     assert 0<=initial_phase<64
     assert not initial_phase or phase_probe
     assert not phase_probe or (advance and cmp_target and maximum==5000 and not defer_sreg)
@@ -644,10 +650,11 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         from peripheral_fixture import WarmPeripherals
         assert rx is not None and not initial_phase
         peripherals=WarmPeripherals(c,**peripheral_options)
-    tx_initial=initialize_tx(c,tx_payload) if tx is not None else None
+    tx_initial=(initialize_tx(c,(),tail=0,enabled=False) if commands else initialize_tx(c,tx_payload)) if tx is not None else None
+    if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
     clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
-    fg=Foreground(c,clock,dms=dms) if foreground else None
+    fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode) if foreground else None
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -678,6 +685,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 return (not c.get(q+4) and clock.due is None and not rx.unfinished
                     and (tx is None or (not tx.unfinished and not c.mem[0xc1]&0x20))
                     and len(peripherals.services[22])>=400 and peripherals.select() is None
+                    and (not commands or fg.commands.can_finish())
                     and t1_due>clock.now() and (not dms or fg.dms.can_finish()))
             number,now=fg.run_until_interrupt(now,t1_due,may_finish)
             if number is None:break
@@ -905,24 +913,87 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if dms:result['actualDms']=fg.dms.report(primary_rises,rises)
     if tx is not None:
         out=tx.report();ring=c.img.addr('UsbSerial::tx_')
-        assert out['wireBytes']==list(tx_payload)
-        assert c.mem[ring+64]==c.mem[ring+65]==tx_initial['head']
-        assert c.symget('UsbSerial::txPublished_',2)==tx_initial['published']
+        if commands:
+            from command_foreground import acknowledgements
+            expected=acknowledgements(commands)
+            assert out['wireBytes']==list(expected)
+            assert c.mem[ring+64]==c.mem[ring+65]==len(expected)%64
+            assert c.symget('UsbSerial::txPublished_',2)==len(expected)
+        else:
+            assert out['wireBytes']==list(tx_payload)
+            assert c.mem[ring+64]==c.mem[ring+65]==tx_initial['head']
+            assert c.symget('UsbSerial::txPublished_',2)==tx_initial['published']
         assert c.mem[0xc1]==0x98 and not c.symget('UsbSerial::blockingTxFailed_')
         out.update(initialSoftwareRing=tx_initial,actualInterrupts=clock.tx_history,
             maskStores=clock.tx_masks,nestedInvocations=clock.nested_tx_count,
             nonemptyInvocations=sum(r['writes'] for r in clock.tx_history),
             emptyInvocations=sum(not r['writes'] for r in clock.tx_history))
-        assert out['nonemptyInvocations']==len(tx_payload) and out['emptyInvocations']==1
+        if commands:
+            assert out['nonemptyInvocations']==len(expected)
+            assert 1<=out['emptyInvocations']<=len(commands)
+            assert len(clock.tx_masks)==2*out['emptyInvocations']
+            assert [(r['old'],r['value']) for r in clock.tx_masks]==[(0x98,0xb8),(0xb8,0x98)]*out['emptyInvocations']
+        else:
+            assert out['nonemptyInvocations']==len(tx_payload) and out['emptyInvocations']==1
         out['motionDuringWire']=None
-        if tx_payload:
+        if out['wireBytes']:
             first,last=out['startedFrames'][0]['start'],out['completedFrames'][-1]['complete']
             primary=[t for t in primary_rises if first<t<last]
             extrusion=[t for t in rises if first<t<last]
             out['motionDuringWire']=dict(start=first,end=last,primaryRises=primary,eRises=extrusion,
                 firstPrimaryRise=primary_rises[0],firstERise=rises[0])
+            if commands:
+                transmitting=lambda t:any(f['start']<t<f['complete'] for f in out['completedFrames'])
+                overlap=out['motionDuringWire']
+                overlap['primaryRisesInFrames']=[t for t in primary if transmitting(t)]
+                overlap['eRisesInFrames']=[t for t in extrusion if transmitting(t)]
+                overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
+                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames'] and overlap['rxReadCompletionsInFrames']
+                assert max(overlap['firstPrimaryRise'],overlap['firstERise'])<first
         result['actualTx']=out
+        if commands:
+            result['actualCommands']=fg.commands.report(out)
+            overlaps=[]
+            for transaction in result['actualPeripherals']['actualTwi']['transactions']:
+                start,end=transaction['startWrite'],transaction['stopComplete']
+                frames=[f for f in out['completedFrames'] if max(start,f['start'])<min(end,f['complete'])]
+                invocations=[i for i in clock.tx_history if max(start,i['start'])<min(end,i['end'])]
+                byte_intersections=[]
+                for byte in transaction['received']:
+                    for frame in frames:
+                        begin,finish=max(byte['byteStart'],frame['start']),min(byte['byteComplete'],frame['complete'])
+                        if begin<finish:byte_intersections.append(dict(byteIndex=byte['index'],frameId=frame['id'],start=begin,end=finish))
+                overlaps.append(dict(transactionId=transaction['id'],start=start,end=end,
+                    txFrameIds=[f['id'] for f in frames],udreStarts=[i['start'] for i in invocations],
+                    receivedByteIntersections=byte_intersections))
+            assert any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
+            result['actualCommands']['twiOverlap']=dict(transactions=overlaps,
+                scope='TWI transaction lifetime includes firmware-held waits; actual received-byte/USART-frame intersections are separately listed, not inferred')
     return result
+
+
+def replay_joint_commands(mod,img,irq,transport):
+    """Actual numbered checked G21 parser, dispatcher and ACK producer."""
+    from usart_tx import UsartTx
+    from command_foreground import g21_frames
+    lines=tuple(range(1,13));comments=b';xxxxxx\n'*10;rows=[]
+    for mode in ('ascii','binary-v2'):
+        commands=b''.join(g21_frames(lines,mode))
+        frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
+        frames += [(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(commands)]
+        row=trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
+            40 if img.board=='RF2000v2' else 36,False,
+            rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
+            peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000))),
+            foreground=True,dms=True,tx=UsartTx(),tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode)
+        row['commandCase']=mode+'-checked-numbered-g21-ack-wrap'
+        row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=1936000,frames=len(commands))],
+            framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)
+        assert row['actualRx']['fifo2Certificate']['sufficient']
+        rows.append(row)
+    return rows
 
 
 def replay_joint_tx(mod,img,irq,transport):

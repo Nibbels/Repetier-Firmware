@@ -105,9 +105,10 @@ class InterruptReady(Exception):
 
 class Foreground:
     dms = None
+    commands = None
     scope_ms = 120
 
-    def __init__(self,c,clock,*,dms=False):
+    def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii'):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
         self.prelude,self.head,self.crt_return=main_entry(c.img)
         self.started=False;self.finished=False;self.t1_due=0;self.may_finish=lambda:False
@@ -122,9 +123,12 @@ class Foreground:
             from dms_foreground import DmsForeground
             tokens += DmsForeground.EXTRA_CALLS
             self.scope_ms=200
+        if commands:
+            from command_foreground import CommandForeground
+            tokens += CommandForeground.EXTRA_CALLS
         for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
-                   if addr<0x40000 and c.img.sizes[name] and token in name]
+                   if addr<0x40000 and c.img.sizes[name] and token in name and '::__c' not in name]
             if not found:continue # LTO may inline a small foreground service.
             assert len(found)==1,(token,found)
             name=found[0];self.calls[c.img.symbols[name]]=dict(name=name,completed=[])
@@ -136,6 +140,7 @@ class Foreground:
         c.watchdog_reset=self.watchdog_reset
         clock.foreground=self
         if dms:self.dms=DmsForeground(self)
+        if commands:self.commands=CommandForeground(self,commands,command_mode)
 
     def observe_mask(self,now,enabled):
         if not enabled and self.mask_start is None:self.mask_start=now
@@ -157,6 +162,7 @@ class Foreground:
         while self.active and pc==self.active[-1]['returnPc'] and len(c.return_stack)==self.active[-1]['depth']:
             row=self.active.pop();row['end']=now
             if self.dms is not None:self.dms.returned(row)
+            if self.commands is not None:self.commands.returned(row)
             self.calls[row.pop('function')]['completed'].append(row)
         if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
             assert c.sp==0x21fc and c.return_stack==[self.crt_return]
@@ -182,6 +188,7 @@ class Foreground:
             self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
                                     depth=len(c.return_stack)-1))
             if self.dms is not None:self.dms.enter(self.active[-1])
+            if self.commands is not None:self.commands.enter(self.active[-1])
         self.executed+=1
 
     def run_until_interrupt(self,now,t1_due,may_finish):
@@ -262,5 +269,6 @@ class Foreground:
                 rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
                 lossFlags=c.symget('UsbSerial::lossFlags_')),
             temperatureControllers=controllers,coolerPwm=coolers,
-            releaseProof=False,scope=('Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'
+            releaseProof=False,scope=('Actual persistent main with conditional warm state; finite checked G21 parser/ACK/dispatch and comment RX; no boot, planner admission/refill or global response proof'
+                if self.commands is not None else 'Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'
                 if self.clock.tx is not None else 'Actual persistent main with conditional warm state; finite comment RX, no commands/TX, boot or global response proof'))

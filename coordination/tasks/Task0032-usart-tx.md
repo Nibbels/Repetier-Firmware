@@ -17,8 +17,13 @@ S3.125 extends only host qualification. Firmware and the selected instruction
 interpreter are unchanged. Existing RX-only objects retain their original
 idle-transmitter premise and output. New cases compose the TX hardware state
 with the same actual main PC, stack, timer/ADC/DMS events and interrupt engine.
-This increment needs its own exact pushed-SHA CI; local results are not a
-substitute for canonical/native/pair/supplemental qualification.
+Source `7c4f5c6064f1130f30f4ba297d42db8ba93c0558` passed exact push
+[canonical #1836](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47207576588),
+[native/CMake/pair #272, attempt 2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47207576583)
+and [supplemental #792](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47207576624).
+The [retained S3.125 package](https://github.com/Nibbels/Repetier-Firmware/blob/10ba11b04485bff6089f9d6142f5b575414e5687/task0032/2026-12-03/linked-tx-s3-125/README.md)
+contains both native attempts, full original-report comparison, eight complete
+TX and four arithmetic-proof reproductions, and all 40 unchanged image mappings.
 
 ## Transmitter contract
 
@@ -107,8 +112,8 @@ does not prove simultaneous physical pulse and TX service.
 Every case retains all 96 RX bytes, the strict finite FIFO2 certificate,
 432 completed primary slots, exact signed E balance with 640 rises,
 one completed zero-demand thermal pass and the actual later DMS consumer.
-The previous 20 complete DMS objects reproduce exactly in local diagnosis;
-CI and final archive must compare the complete older objects again.
+The exact-push CI and retained comparison preserve all previous complete
+board objects, including 20 DMS, 32 foreground and 16 peripheral cases.
 
 The final state requires head=tail, UDRIE disabled, both hardware slots
 empty, and one complete frame for each actual UDR acceptance. Ring
@@ -117,9 +122,9 @@ completion. None proves host receipt.
 
 ## Remaining work
 
-Add actual supported command parsing, dispatch and ACK publication on this
-same chronology, beginning with a finite numbered/checksummed G21 stream.
-Then qualify Binary V2, actual planner admission/refill, backpressure,
+The [S3.126 follow-up](Task0032-command-ack.md) adds actual checked ASCII and
+Binary V2 G21 parsing, dispatch and ACK publication on this same chronology,
+with its own qualification. Continue actual motion planner admission/refill, backpressure,
 resend/quarantine and independent no-retirement/ACK deadlines. Neither
 comment bursts nor this <200-ms trace proves the 20000 RX B/s representative
 printing target, 2000-ms deadlines, general peripheral timing or global
