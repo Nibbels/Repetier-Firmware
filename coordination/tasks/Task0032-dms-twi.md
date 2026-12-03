@@ -134,10 +134,22 @@ the exact signed balance, all 96 RX bytes, one regular
 zero-demand thermal pass/WDR, 626–629 actual PWM/ADC samples and 156–157
 overflow services per case. Complete older 32 foreground objects also compare
 exactly to #1832. These are local diagnostics pending this exact push's CI.
-The canonical job budget becomes 30 minutes and the native exact-artifact wait
-35 minutes: the qualified predecessor already took about 21 minutes and the
-20 added local replays take about three minutes. No duplicate workflow or
-weakened firmware gate is introduced.
+The first linked push `224399a8efcd2eaf10c33fa5f481d35e057ec535` did not
+qualify: canonical #1834 was cancelled after 35 minutes with a configured
+30-minute job budget and no uploaded artifact. Its final log was unavailable
+(BlobNotFound); elapsed time suggests budget exhaustion, but no assertion or
+specific model failure can be inferred from the missing log. Native #270
+completed its builds/CMake checks, then explicitly failed waiting for that
+exact canonical artifact. Supplemental #790 passed. Their raw run/job state,
+available log and partial native evidence are retained with S3.124.
+
+The repair changes only CI budgets and this checkpoint documentation:
+canonical 45 minutes, native job 60 minutes and exact-artifact wait 50 minutes.
+The entire test set and its strict assertions remain unchanged; the next
+exact push must pass all gates. The qualified predecessor took about 21
+minutes and the 20 added local replays take about three minutes, but those
+observations did not predict this hosted run reliably. No duplicate workflow
+or weakened firmware gate is introduced.
 
 Selected traces observe bus timeout at supplied service age 3 or 4 ms;
 they do not establish a wall-time response bound. Natural witnesses that
