@@ -141,7 +141,7 @@ def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
     Charge its entire service even if it is already the carry-in.
     A bound on the next RX invocation alone is not a tagged-byte bound.
     """
-    assert (target,window) in ((22,4095),(23,16383),(25,1279))
+    assert (target,window) in ((22,4031),(23,16383),(25,1279))
     assert min(motion_count,e_count,motion_blocked,e_cycles)>=0 and endpoint_cycles>0
     assert set(irq)=={"17","21","22","23","25","26","32"}
     assert irq["17"]["selfMask"]["statePairs"]>0
@@ -164,14 +164,20 @@ def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
     # for every possible return to foreground, even nested returns.
     resumed=(competing+2)*max(5,foreground["maxInFlightInstructionCycles"])
     fg=(competing+2)*foreground["continuousForegroundHeaterResponseCycles"]
-    fixed=64+endpoint_cycles+carry+motion_blocked+e_cycles+pwm+ovf+older_rx_cost+resumed
+    # PWM's next equality is 4032 cycles after the current flag becomes
+    # visible. Previously 64+work<=4095 used the prior equality origin;
+    # work<=4031 is exactly equivalent, not a new execution-time saving.
+    # Retain the unrelated conservative visibility reserve for OVF/RX.
+    visibility=0 if target==22 else 64
+    fixed=visibility+endpoint_cycles+carry+motion_blocked+e_cycles+pwm+ovf+older_rx_cost+resumed
     cover=fixed+fg
     return dict(targetVector=target,windowCycles=window,
         timer1AdmissionBlockedUpperCycles=motion_blocked,
         higherNonTimer1OwnUpperCycles=e_cycles+pwm+ovf,
         conditionalOlderRxOwnUpperCycles=older_rx_cost,
         initialEqualOrLowerCarryUpperCycles=carry,
-        flagVisibilityAllowanceCycles=64,endpointOwnIncludingEntryCycles=endpoint_cycles,
+        flagVisibilityAllowanceCycles=visibility,endpointOwnIncludingEntryCycles=endpoint_cycles,
+        responseOrigin="visible pending target flag",
         resumedAndInitialInstructionUpperCycles=resumed,
         conditionalForegroundBlockedUpperCycles=fg,
         remainingCyclesForAggregateForegroundBlock=window-fixed,
@@ -544,13 +550,17 @@ def fixed_profile_joint_cover(q,fg,interval,e_own,row,rx_read_prefix):
                 foregroundDemandUpperCycles=None,
                 conditionalFixedSignEligibleEpoch=epoch,
                 productionAdmission=None,releaseProof=False)
-    endpoints={1280:(25,rx_read_prefix),
-               4096:(22,q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]["bodyThroughOcr0bWriteUpperCycles"]+demand.ENTRY),
-               16384:(23,demand.ENTRY)}
+    rearm=q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]
+    assert rearm['rearmMustPrecedeNextEquality']
+    assert rearm['compareSpacingCycles']-rearm['compareFlagDelayCycles']==rearm['visibleFlagToNextEqualityCycles']==4032
+    endpoints={1280:(25,rx_read_prefix,1279),
+               4096:(22,rearm['bodyThroughOcr0bWriteUpperCycles']+demand.ENTRY,4031),
+               16384:(23,demand.ENTRY,16383)}
     if n in endpoints:
-        target,prefix=endpoints[n]
-        result["conditionalPendingDeadlineCover"]=pending_deadline_cover(q,fg,n-1,
+        target,prefix,deadline=endpoints[n]
+        result["conditionalPendingDeadlineCover"]=pending_deadline_cover(q,fg,deadline,
             t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix)
+        result["conditionalPendingDeadlineCover"]['arrivalCountWindowCycles']=n
     if n==16384:
         # Preserve the old full-own response diagnostic independently.
         result['conditionalOverflowCover']=response_cover(q,fg,n-1,

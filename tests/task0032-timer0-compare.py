@@ -47,6 +47,21 @@ for epoch in (16384,1<<32,1<<48):
         for offset in (2,37,41,254,255):
             assert compare_times(epoch+sample,offset)==tuple(epoch+t for t in compare_times(sample,offset))
 
+# PWM increments the old OCR by 64. Starting at the current equality,
+# independently advance the register: current OCF appears after one
+# edge, whereas the next target is reached after 64 edges. A write
+# after flag visibility must therefore finish strictly before 4032.
+for old_ocr in range(256):
+    counter=old_ocr;visible=None;next_equality=None
+    for edge in range(1,65):
+        old=counter;counter=(counter+1)&255
+        if old==old_ocr:visible=edge*64
+        if counter==(old_ocr+64)&255:next_equality=edge*64
+    assert visible==64 and next_equality==4096
+    assert next_equality-visible==4032
+    for pending_work in (0,3930,4030,4031,4032,4095,4096,100000):
+        assert (64+pending_work<=4095)==(pending_work<=4031)
+
 # Standalone service/supply bounds must include the hardware delay even
 # without the optional joint-window visibility allowance. Phase zero is
 # a realizable upper-wait witness; composition also covers long chunks.

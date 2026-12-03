@@ -51,6 +51,14 @@ import cache. `39ca0549` disables bytecode writes in that test; the clean
 checkout gate is unchanged. The native pair failure inherits the failed
 canonical summary; it does not identify a binary mismatch.
 
+The PWM diagnostic now names its time origin explicitly: OCR0B+=64
+requires the next write within strictly 4032 cycles after the current
+flag becomes visible. Its previous 64+work<=4095 inequality already
+paid this delay and is equivalent to work<=4031. The updated report
+removes that duplicate origin offset only for PWM, preserves the larger
+4096-cycle count envelope and tests the equivalence. First-enable stale
+flags remain an explicit separate startup premise.
+
 All changes remain under exact four-image CI qualification. They do
 not establish full foreground completion, physical mechanical tracking,
 actual UART loss-freedom or a production rate/group. FLASH FORBIDDEN.
