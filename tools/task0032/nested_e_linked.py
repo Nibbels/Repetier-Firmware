@@ -230,7 +230,11 @@ class NestedE:
         return self.now()
 
 
-def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0):
+def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
+          initial_phase=0,phase_probe=False):
+    assert 0<=initial_phase<64
+    assert not initial_phase or phase_probe
+    assert not phase_probe or (advance and cmp_target and maximum==5000 and not defer_sreg)
     c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
     cmp_rises=[];cmp_falls=[]
     cmp_sign=1 if cmp_target>0 else -1
@@ -257,7 +261,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     services=[];rises=[];waits=[];other_reasons=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
     max_delivered_age=0;direction_setup_min=None;last_alignment=None
-    now=t1_due=0;t1_calls=e_calls=0
+    now=t1_due=initial_phase;t1_calls=e_calls=0
     last_rise=last_fall=None
     while c.get(q+4) or clock.due is not None:
         assert t1_calls+e_calls<20000
@@ -440,12 +444,16 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert extra_lead_updates==0
         assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
-    windows=observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
+    # Additional phase probes retain all electrical, profile, debt,
+    # exact slot and CMP assertions. They do not duplicate the expensive
+    # finite-window scan; the original phase-zero cases still run it.
+    windows=None if phase_probe else observed_windows(publications,services,motion,rises,[],now,interval,[],classes,
         charge.e_own,base_times,ratio_units,epoch["maximumObservedLead"],waits,alignments,envelope,independent,
         motion_own=motion_own,other_reasons=other_reasons)
     if cmp_target:
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
-    return dict(segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
+    return dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
+        segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         stableCmpTarget=cmp_target,cmpPhysicalRises=len(cmp_rises),cmpShortContinuations=other_reasons.count('cmpShort'),
         cmpMinimumRiseGap=min((b-a for a,b in zip(cmp_rises,cmp_rises[1:])),default=None),
         intervalTicks=interval,deferSregRestore=defer_sreg,completedSlots=sum(slots),
@@ -454,7 +462,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         maximumCompareResponseCycles=max_wait,minimumObservedDirectionSetupCycles=direction_setup_min,
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
-        peakStackBytes=0x21ff-c.minsp,elapsedCycles=now,signedEpochTrace=epoch,
+        peakStackBytes=0x21ff-c.minsp,elapsedCycles=now-initial_phase,signedEpochTrace=epoch,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
         observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
@@ -482,3 +490,31 @@ def replay_nested(mod,img,irq,stable_cmp=False):
             if chain==held:assert row["finalPending"]==-1
             rows.append(row)
     return rows
+
+
+def replay_initial_timer_phase(mod,img,irq,stable_rows):
+    """Same workload and clock, change only initial /64 prescaler phase.
+
+    Uniform 8-cycle sampling is deliberately NOT exhaustive phase
+    coverage, nor arbitrary in-flight E or foreground arrival coverage.
+    Preserve both stock E intervals; compare across boards only after
+    checking each board's own phase sensitivity.
+    """
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=="RF2000v2" else 36
+    lead=((192,192,1,1310),)*3
+    r=419430/(1<<23)
+    baseline,=[x for x in stable_rows if x["maximum"]==5000
+               and x["stableCmpTarget"]==-32 and not x["deferSregRestore"]]
+    rows=[baseline]+[trial(mod,img,charge,lead,5000,r,True,interval,False,-32,
+                          initial_phase=p,phase_probe=True) for p in range(8,64,8)]
+    assert [x["initialTimer0PrescalerPhase"] for x in rows]==list(range(0,64,8))
+    return dict(sampledPhases=list(range(0,64,8)),exhaustive=False,
+        cases=[dict(initialPhase=x["initialTimer0PrescalerPhase"],
+                    gap=x["observedRxNoSelectionGaps"]["longestNoSelectionOpportunity"],
+                    maximumCompareResponseCycles=x["maximumCompareResponseCycles"],
+                    maximumAtomicPending=x["maximumAtomicPending"],
+                    maximumDeliveredAgeCycles=x["maximumDeliveredAgeCycles"],
+                    physicalRises=x["physicalRises"],completedSlots=x["completedSlots"],
+                    cmpPhysicalRises=x["cmpPhysicalRises"]) for x in rows],
+        releaseProof=False)

@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 import tempfile
 from advance_chain_linked import replay_chains
-from nested_e_linked import replay_nested
+from nested_e_linked import replay_nested, replay_initial_timer_phase
 from ecmp_float_linked import replay_ecmp_math
 
 OUTPUT = "Printer::extrusionOutput"
@@ -600,11 +600,13 @@ def main():
                     (5000,1,0,23,301),
                     (5000,1,17000,23,301),
                     (5000,1,0,100,16384))]
+            stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
             result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
                 jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
                 continuousChainCases=replay_chains(mod,img,board_irq),
                 nestedChainCases=replay_nested(mod,img,board_irq),
-                stableCmpChainCases=replay_nested(mod,img,board_irq,stable_cmp=True),
+                stableCmpChainCases=stable_rows,
+                initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
                 ecmpFloatHelperCases=replay_ecmp_math(mod,img))
             print(board,len(rows),"linked debt boundary/retry cases",flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
