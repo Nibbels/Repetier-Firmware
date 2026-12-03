@@ -1,0 +1,109 @@
+{
+  "canonical-1822": {
+    "archiveSha256": "0438ce9c83918b38fd096d985a66805619b4df2e26c412c8c0bb86906ac4edab",
+    "testedMerge": "b2f132b9dd67a43e4a5eea089b828410cdb2ef30",
+    "membersChecked": 24,
+    "memberSha256": {
+      "RF1000/build/Repetier.ino.elf": "205e7340d29d1e7bfdff86b42e318eab5ca6925ab73784243c0f8cd98b5f53c4",
+      "RF1000/build/firmware.map": "7877940701caf3aa122d5ab1a86fd05deb0a9672458dfc6a104051d87bbc2429",
+      "RF1000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF1000/build/Repetier.ino.hex": "64e4d794d43c7c9c5984549032e6afce2e741141c4d537122397796d17b76f2f",
+      "RF1000/build/Repetier.ino.with_bootloader.bin": "97f134ec2f4f1eafb1553353e896b2d57b0fa68f89cbfc620ae32bce90eac4f9",
+      "RF1000/build/Repetier.ino.with_bootloader.hex": "051f4b2def7b4b7b79de8522ffd893871340a081d8b919b8b21cf134bab4485c",
+      "RF2000/build/Repetier.ino.elf": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+      "RF2000/build/firmware.map": "cd1fa6b0265f670e4085e4e8d8b0166c5077cd18d9732a9983add7c1294126eb",
+      "RF2000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000/build/Repetier.ino.hex": "8938d88a615301415fd88ac274656a5e058176f6fc14a19c0c7be8e5e0748ecc",
+      "RF2000/build/Repetier.ino.with_bootloader.bin": "4387f8ab5edf987edc310a30592135b6c76609b423d604646747026a33f93455",
+      "RF2000/build/Repetier.ino.with_bootloader.hex": "8c7bcdfedfff8c5eb024d1fcfc2e1746cc2ec03abf5e9ab90ef80c6760061929",
+      "RF2000v2/build/Repetier.ino.elf": "ef8fc1559732db4a4660d448ffd672b9003bcc0204bb62f23d29790824829374",
+      "RF2000v2/build/firmware.map": "7444e49ed1c725cf0d29a12756294f0db351df60bea151e0addf97c70a4d4ff7",
+      "RF2000v2/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000v2/build/Repetier.ino.hex": "5849cad2363ece70f6139aab92cb9e236f747e7de35fe1ffab4d21828fbb2c2f",
+      "RF2000v2/build/Repetier.ino.with_bootloader.bin": "596f358989c7663aec5e7e6f702aa56044a0e7c3ec1d0c0f084365b44acbb33c",
+      "RF2000v2/build/Repetier.ino.with_bootloader.hex": "2d394c7fd0ea1805050f4ad6eb06f7265977eccbb26a1e4be5a832a4685c6df9",
+      "RF2000-X44/build/Repetier.ino.elf": "95347be10a5d13b78c11004f5015ce9c9372a304bb8fdc0ab8b361fa1dbbb4e1",
+      "RF2000-X44/build/firmware.map": "5110ade4643b0525e0ba35f36e4d793cad1c0b26b60870b34d430827d0c1d8c3",
+      "RF2000-X44/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000-X44/build/Repetier.ino.hex": "6a603ae8165cd455d1dcc3421dcd1d6afda016c2ea1bf670d72ad8c60586d2d0",
+      "RF2000-X44/build/Repetier.ino.with_bootloader.bin": "1f5469aca3a24bff44e381d09b17f2a8730a3b569203a280889bbf0a3ab63bab",
+      "RF2000-X44/build/Repetier.ino.with_bootloader.hex": "6e251fb1d86bd33946d54b3293f46ac71d534540261db9a558d915dd95733db1"
+    },
+    "boards": {
+      "RF1000": {
+        "flash": 244030,
+        "sram": 5775,
+        "elfSha256": "205e7340d29d1e7bfdff86b42e318eab5ca6925ab73784243c0f8cd98b5f53c4",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000": {
+        "flash": 250408,
+        "sram": 5739,
+        "elfSha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000v2": {
+        "flash": 250412,
+        "sram": 5857,
+        "elfSha256": "ef8fc1559732db4a4660d448ffd672b9003bcc0204bb62f23d29790824829374",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000-X44": {
+        "flash": 246348,
+        "sram": 5754,
+        "elfSha256": "95347be10a5d13b78c11004f5015ce9c9372a304bb8fdc0ab8b361fa1dbbb4e1",
+        "elfAndImagesIdenticalToPrevious": true
+      }
+    }
+  },
+  "native-258": {
+    "archiveSha256": "399599335f317116375436e3412e2843c5aae4955330816ddda7fce9c4452277",
+    "testedMerge": "b2f132b9dd67a43e4a5eea089b828410cdb2ef30",
+    "membersChecked": 16,
+    "memberSha256": {
+      "RF1000/build/Repetier.ino.elf": "e9051c22089656778cf68319498ad55102346f62d1c09183cbdc252c479cc0b3",
+      "RF1000/build/firmware.map": "f032ac0ffe59243dbb8029ebf34c85ca33961eedc6a074c0ccd3b6462e5bde20",
+      "RF1000/build/Repetier.ino.hex": "2a462ed457ea7f8696b78c00778a6f9aa56176f96c24a851c276eb1adb730055",
+      "RF1000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000/build/Repetier.ino.elf": "53c79159b1d3beecfac3d5da7d29e53f05324c9c8f9c928bcf55f0c53472e192",
+      "RF2000/build/firmware.map": "4923cb13c0150a9d51c49af9952b179d06a777a060e230a8a9849d4c4f03548f",
+      "RF2000/build/Repetier.ino.hex": "8812231718cc1f588ec1358fbc164744a62ee64d7957d00d4a580d685d4eeb43",
+      "RF2000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000v2/build/Repetier.ino.elf": "a8589f5812903b95e1f3b2cf027fa0c38de2c8ae624f21018a30d97b402bbf98",
+      "RF2000v2/build/firmware.map": "a933b1e7d48a430cad4fcd475038ceec173c563e30d5a0c124e57fa99ad558ca",
+      "RF2000v2/build/Repetier.ino.hex": "757104780aec444b6e45e5fdb6e6fdf94174ed05cff2803f9d331cec3993a3f5",
+      "RF2000v2/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "RF2000-X44/build/Repetier.ino.elf": "a69557090aba8481daa308a7e8fab05e09e3a8ee27995328f11b3d155e92d9c6",
+      "RF2000-X44/build/firmware.map": "9c6ba0265f781e379b8c55c7d3aea35227bc5ab0c7bd21dfa8bc58207bf8f2ff",
+      "RF2000-X44/build/Repetier.ino.hex": "03953733d0f454528f157c6c9c5995606a60a82cee97a7d39d5d2fef584fdaf8",
+      "RF2000-X44/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "boards": {
+      "RF1000": {
+        "flash": 244030,
+        "sram": 5775,
+        "elfSha256": "e9051c22089656778cf68319498ad55102346f62d1c09183cbdc252c479cc0b3",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000": {
+        "flash": 250408,
+        "sram": 5739,
+        "elfSha256": "53c79159b1d3beecfac3d5da7d29e53f05324c9c8f9c928bcf55f0c53472e192",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000v2": {
+        "flash": 250412,
+        "sram": 5857,
+        "elfSha256": "a8589f5812903b95e1f3b2cf027fa0c38de2c8ae624f21018a30d97b402bbf98",
+        "elfAndImagesIdenticalToPrevious": true
+      },
+      "RF2000-X44": {
+        "flash": 246348,
+        "sram": 5754,
+        "elfSha256": "a69557090aba8481daa308a7e8fab05e09e3a8ee27995328f11b3d155e92d9c6",
+        "elfAndImagesIdenticalToPrevious": true
+      }
+    },
+    "pairVerified": true
+  }
+}
