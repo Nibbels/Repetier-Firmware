@@ -1,0 +1,32 @@
+{
+  "format": "sha256-ordered-binary-parts-v1",
+  "filename": "linked-dms-s3-124.zip",
+  "bytes": 32290061,
+  "sha256": "e1aedf9ae0a84d8ab64061a37024eca6626a96882f546b81a688f8c9c7b7fe38",
+  "parts": [
+    {
+      "name": "linked-dms-s3-124.zip.part01",
+      "bytes": 8388606,
+      "sha256": "5b576bdf85c896eac9d9518c4165c6e3cbca4cbba11139af6b6266a555aed42a",
+      "gitBlobSha": "adf9a80f233ce768cbc52438facf2ff3c0c75296"
+    },
+    {
+      "name": "linked-dms-s3-124.zip.part02",
+      "bytes": 8388606,
+      "sha256": "a883782ec3ee6253739085f768f656ff66a085590fbd3f2ba7346b667537f7ed",
+      "gitBlobSha": "aed3e605983c322f2ba917de94ea0f4e78624641"
+    },
+    {
+      "name": "linked-dms-s3-124.zip.part03",
+      "bytes": 8388606,
+      "sha256": "51fdf09865c88e19ed3e7ef31315648392aa275dbd5e8abd149973bf8e79d68f",
+      "gitBlobSha": "3b66e1e9dbfd858112b9d5b8fff748f121c7f203"
+    },
+    {
+      "name": "linked-dms-s3-124.zip.part04",
+      "bytes": 7124243,
+      "sha256": "4f5d68c398c14eccc876ea6db7510875eadda55ab64beaddc626e21eba185c3b",
+      "gitBlobSha": "0b719fc8553d1a9378fc48f7bfda75de03553cbe"
+    }
+  ]
+}

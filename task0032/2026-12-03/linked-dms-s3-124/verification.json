@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "sourceCommit": "932c8e20076d0e23095c01db708e154d7a0383e1",
+  "hashedMembers": 1398,
+  "recordedSuccessfulCiFamilies": 3,
+  "rawDmsCasesIndependentlyChecked": 20,
+  "fullCaseReproductionVerified": 20,
+  "oldFullBoardObjectsCompared": true,
+  "originalImageIdentitiesVerifiedByComparison": 40,
+  "referenceImagesByteChecked": 40,
+  "releaseProof": false,
+  "scope": "Offline retained integrity/provenance/observation checks; no fresh CPU execution or hardware qualification"
+}
