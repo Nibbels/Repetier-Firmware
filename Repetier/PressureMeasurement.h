@@ -287,7 +287,7 @@ public:
         float zUnroundedSteps, slopeDigitsPerStep, baselineDigits, residualSse;
         uint8_t loadedCount, freeCount;
     };
-    static constexpr uint8_t capacity = 16;
+    static constexpr uint8_t capacity = 24;
     static constexpr uint16_t maximumDurationMs = 60000;
 
     uint16_t begin(uint32_t now) {

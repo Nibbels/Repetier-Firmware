@@ -54,7 +54,7 @@ the caller. Per-point local zeroing remains separate.
 ## One bounded release trace
 
 `ProbeTrace::begin(now)` returns an epoch. `append(epoch, actualZ, Window)`
-records at most sixteen distinct monotonically increasing machine Z positions
+records at most twenty-four distinct monotonically increasing machine Z positions
 and their mean DMS codes. It validates signed-16 position range, nonoverlapping
 chronological windows, advancing sequences, consistency of window extrema and
 mean, a start after epoch creation, and at most 60000 ms total capture duration.
@@ -65,6 +65,13 @@ Each stored point is only two signed-16 values (Z and digits). Per-window time
 and sequence are checked on admission, then the trace keeps the current
 chronology boundary rather than duplicating timestamps at every spatial point.
 The purpose is the bounded static curve fit, not a full telemetry recorder.
+
+The twenty-four-point capacity replaces the initial sixteen-point allocation
+with 32 additional bytes. The paired acquisition/dynamics replay found that a
+slowly relaxing case needed 21 or 22 positions before completion; sixteen
+overflowed while still loaded. This dimensioning changes neither force limits
+nor the model or retry policy. Linked SRAM/stack margins remain required gates;
+the synthetic case is not hardware force or stiffness calibration.
 
 The selected model is
 
@@ -91,7 +98,7 @@ reciprocal is positive and finite. Inner point loops multiply by this reciprocal
 instead of repeating software division; final coefficients and SSE still use
 the original scale. Arithmetic uses float explicitly, including on the
 host, to match the AVR's float-sized double. The function has no heap allocation
-or local point arrays. The finite full search is O(16²), synchronous and outside
+or local point arrays. The finite full search is O(24²), synchronous and outside
 interrupt masking; actual AVR stack/runtime/service-gap costs still require
 the final-image qualification. A small stepped search is the targeted remedy
 if that measurement finds an unacceptable foreground interval.
@@ -111,15 +118,17 @@ estimator (whose own test uses dense fixed-knot QR).
   wrap and uint16 sequence wrap.
 - Signed compression, affine/flat/tensile rejection, stale epoch, repeated Z,
   duration/range errors and finite trace overflow.
-- 140 numeric cases, including large coordinate/signal offsets, quantization,
-  irregular spacing, noise and exact boundary knots: 137 identified and three
+- 325 numeric cases, including large coordinate/signal offsets, quantization,
+  irregular spacing, noise and exact boundary knots: 322 identified and three
   affine cases rejected, matching the independent reference decisions. Largest
   coordinate difference: 0.0009635565729695372 step; largest SSE difference:
   0.0011928422100693226 digit squared after reciprocal reuse. Before that
-  arithmetic change the same replay had the same decisions and largest
-  coordinate difference, and largest SSE difference 0.0008309232100698338.
+  arithmetic change the original 140-case replay had the same decisions and
+  largest coordinate difference, and largest SSE difference 0.0008309232100698338.
+  The original 140-case comparison was extended by 185 cases with 20 through
+  24 observations, including long loaded segments and minimum free support.
 
-Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 80 bytes.
+Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 112 bytes.
 These are not AVR layout/stack measurements. This file records local diagnostics
 only; the root worker owns hosted CI, integration and final evidence.
 
@@ -154,20 +163,20 @@ the independent absolute guard and shared consumer services remain active.
 
 The fitter runs synchronously with interrupts enabled and no explicit periodic
 pump inside it. That is a bounded foreground interval, not a zero-cost or
-already-qualified interval. For n accepted points (5 through 16):
+already-qualified interval. For n accepted points (5 through 24):
 
-| Source work | Upper bound | At n = 16 |
+| Source work | Upper bound | At n = 24 |
 | --- | ---: | ---: |
-| Interior candidate models | n - 4 | 12 |
-| Refitted boundary models | n - 3 | 13 |
-| Point-loop visits including loss and support | 5n + (n-4)(5n+1)/2 + 3n(n-3) | 1190 |
-| Normalization multiplications | 3n + (n-4)(5n+1)/2 + 2n(n-3) | 950 |
-| Float division evaluations, including the reciprocal | 4 + 5(n-4) + 2(n-3) | 90 |
+| Interior candidate models | n - 4 | 20 |
+| Refitted boundary models | n - 3 | 21 |
+| Point-loop visits including loss and support | 5n + (n-4)(5n+1)/2 + 3n(n-3) | 2842 |
+| Normalization multiplications | 3n + (n-4)(5n+1)/2 + 2n(n-3) | 2290 |
+| Float division evaluations, including the reciprocal | 4 + 5(n-4) + 2(n-3) | 146 |
 
 These are conservative source-expression counts assuming every eligible
 candidate reaches its loss calculation, not processor-cycle measurements.
-Reciprocal reuse replaces up to 950 normalization divisions with one division
-and 950 multiplications, lowering the total division bound from 1039 to 90.
+Reciprocal reuse replaces up to 2290 normalization divisions with one division
+and 2290 multiplications, lowering the total division bound from 2435 to 146.
 There are no variable-sized arrays, recursion or allocation in this fit.
 
 Compiling `tests/pressure-analysis.cpp` locally with g++ 14.2.0, `-O2` and
@@ -192,7 +201,7 @@ instruction-limit breach fail explicitly.
 
 For each exact hashed four-board CI artifact, first locate and review the linked
 fit entry, clones/callers and argument/object layout. Then replay valid traces
-of lengths 5 through 16, exact and near-boundary knots, and rejected/tied curves,
+of lengths 5 through 24, exact and near-boundary knots, and rejected/tied curves,
 recording fit return/output, cycles, nested float-helper calls, and stack low
 water. Reuse the independent A oracle for output checks. Do not silently guess
 an entry ABI or replace missing/inlined code with a host implementation.

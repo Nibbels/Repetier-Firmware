@@ -49,6 +49,19 @@ def fixtures():
     for c in (-175, -150, -125, -100, -75):
         z = list(range(-250, 1, 25))
         cases.append({'kind': 'boundary', 'tuples': [(x, 650-16*max(0, c-x)) for x in z]})
+    # The larger trace is for slowly relaxing physical cases. Exercise its
+    # actual numerical capacity with long loaded support and large origins.
+    for count in range(20, 25):
+        for offset in (-30000, 0, 30000):
+            for baseline in (-4000, 0, 650, 4000):
+                for slope in (1, 16, 32):
+                    z = [offset + 25*(i-count+1) for i in range(count)]
+                    c = offset - 100.25
+                    cases.append({'kind': 'capacity_edge', 'tuples': [
+                        (x, round(baseline-slope*max(0, c-x))) for x in z]})
+        z = [25*(i-count+1) for i in range(count)]
+        cases.append({'kind': 'capacity_min_free', 'tuples': [
+            (x, round(650-4*max(0, -37.5-x))) for x in z]})
     return cases
 
 

@@ -96,7 +96,8 @@ retain their safety assertions and negative evidence rather than dead runtime.
 The pressure-owned history and continuous-knot fit are implemented, together
 with one coarse approach/withdrawal and full pre-publication clearance in both
 callers. The old fine reapproach/release and their unused settings are removed.
-Two independent host implementations agree on 140 mathematical controls.
+Two independent host implementations agree on 325 mathematical controls,
+including the selected 24-position capacity.
 Focused point tests cover 17 scenarios and 96 landing/preload/stiffness cases;
 full caller tests cover 33 HBS and 28 ZOS scenarios, two 100-point actual ADC
 reuse runs and 11 traverse geometry cases. These are local diagnostic results,
@@ -104,10 +105,16 @@ not four-image or physical qualification. See [caller evidence](beta-caller-test
 
 The queued XY request now applies a scan-local 40 mm/s ceiling and 500 mm/s²
 per-axis acceleration cap; ordinary callers retain the default-zero path.
-4519 rational-bound cases cover the cap's conservative arithmetic. Direct Z
+4531 rational-bound cases cover the cap's conservative arithmetic. Direct Z
 execution is unchanged. See [motion policy](beta-motion-policy.md).
 
 Remaining integration gates are the retained dynamic counterexamples,
 exact-source canonical/native/CMake/pair/supplemental CI, actual linked
 resources and the fit's service/stack cost. No beta AVR or hardware acceptance
 is claimed by this implementation checkpoint.
+
+The [controlled capacity diagnosis](beta-capacity-decision.md) increased the
+trace from 16 to 24 positions, adding 32 bytes. The softer SLS endpoint needs
+21–22 positions; all 43 unaffected complete rows remained identical. No force,
+travel, noise or fit threshold changed. The [compatibility review](beta-compatibility-review.md)
+retains existing motion/extrusion admission and durable drift diagnostics.

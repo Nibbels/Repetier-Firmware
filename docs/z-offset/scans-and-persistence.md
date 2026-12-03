@@ -51,7 +51,7 @@ The point sequence is:
 3. Observe the idle band at release and at the middle and end of the complete
    configured positive clearance. All three observed plateaus must agree.
    The final endpoint uses the ordinary three-conversion average. Every
-   position/window is checked by a finite, sixteen-coordinate trace.
+   position/window is checked by a finite, twenty-four-coordinate trace.
 4. Fit `digits = baseline - k * max(0, contactZ - actualZ)` with positive k,
    at least three strictly loaded and two strictly free positions, and no
    equally good no-kink/affine competitor or ambiguous knot. Only then return
