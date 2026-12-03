@@ -22,7 +22,8 @@ class NestedE:
         self.partial=set();self.before=0;self.base_stores=[]
         self.active=None;self.resume=None;self.records=[]
         self.nested_count=0;self.previous=False
-        self.rx_gap_start=None;self.rx_longest=None;self.rx_long_gaps=0
+        self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
+        self.rx_longest=None;self.rx_long_gaps=0
         self.rx_admission_opportunities=0
         self.debt=c.img.addr(OUTPUT)
         self.original_read=c.read;self.original_write=c.write
@@ -137,15 +138,21 @@ class NestedE:
         del c.timeline[v["timeline"]:]
         self.active=None
 
-    def close_rx_gap(self, end):
+    def close_rx_gap(self, end, pc):
         # Deliberately use only gaps contained within a single T1 vector,
         # ending at the earliest *possible* RX selection or T1 return.
         # Entry after selection is not an RX opportunity; nested T0A
         # consumes the sole gate if it is due. No cross-vector accumulation.
         assert self.rx_gap_start is not None and end>=self.rx_gap_start
         length=end-self.rx_gap_start
+        nested=self.records[self.rx_gap_record_start:]
+        assert all(self.rx_gap_start<=x['start']<x['end']<=end for x in nested)
+        nested_cycles=sum(x['end']-x['start'] for x in nested)
         row=dict(start=self.rx_gap_start,end=end,cycles=length,
-                 vectorEntry=self.entry)
+                 vectorEntry=self.entry,startPc=hex(self.rx_gap_pc),endPc=hex(pc),
+                 nestedEInvocations=len(nested),nestedEOwnCycles=nested_cycles,
+                 timer1OwnCycles=length-nested_cycles)
+        assert row['timer1OwnCycles']>=0
         if self.rx_longest is None or length>self.rx_longest["cycles"]:
             self.rx_longest=row
         # Three complete contiguous 8N1 frames, then a new start, from
@@ -153,7 +160,8 @@ class NestedE:
         # times extra for start detection/phase and strict boundaries.
         # This is deliberately sufficient only, not a necessary DOR limit.
         self.rx_long_gaps+=int(length>2048)
-        self.rx_gap_start=end
+        self.rx_gap_start=end;self.rx_gap_pc=pc
+        self.rx_gap_record_start=len(self.records)
 
     def rx_gap_report(self):
         assert self.rx_longest is not None
@@ -185,7 +193,7 @@ class NestedE:
             else:
                 # Any possible RX opportunity invalidates a continuous
                 # no-service witness, even if a real higher vector wins.
-                self.close_rx_gap(self.now())
+                self.close_rx_gap(self.now(),pc)
                 self.rx_admission_opportunities+=1
         if self.active is not None and pc!=0x3fffe:
             assert not c.flag(7),"T0A is nonnested"
@@ -206,13 +214,14 @@ class NestedE:
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.cy=0;c.sreg=0
         self.rx_gap_start=entry if vector==17 else None
+        self.rx_gap_pc=vector*4;self.rx_gap_record_start=0
         c.timer0_phase=(entry//64)&255;c.timer0_prescaler_phase=entry%64
         c.timer0_flag_cleared_at_wrap=0
         if vector==21:self.begin_e()
         c.cy=5
         c.run(vector*4)
         if vector==21:self.finish_e()
-        else:self.close_rx_gap(self.now())
+        else:self.close_rx_gap(self.now(),0x3fffe)
         self.rx_gap_start=None
         assert self.active is None and self.resume is None and not self.partial
         assert self.sample is None and self.arm is None
@@ -290,6 +299,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             motion.append((entry,now));motion_own.append(own)
             classes.append(charge.classify(c.timeline,own))
             other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top,cmp_target))
+            if clock.rx_longest['vectorEntry']==entry:
+                clock.rx_longest.update(linkedWork=list(classes[-1][0]),
+                    otherReason=other_reasons[-1],oldTop=old_top,remainingWait=wait,
+                    vectorOwnCycles=own)
+                # A nested RETI can consume the otherwise eligible
+                # point, so one observed wall gap may concatenate
+                # several intrinsic own fragments. Do not compare it
+                # against a single-fragment bound without that charge.
+                assert clock.rx_longest['timer1OwnCycles']<=own
             z=[(v,entry+stamp) for pin,v,stamp in c.edges if pin=="Z"]
             assert [v for v,_ in z] in ([],[1,0])
             if z:

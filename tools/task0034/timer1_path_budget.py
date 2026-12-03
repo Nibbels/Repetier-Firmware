@@ -63,9 +63,16 @@ class Plan:
                 self.exhaustions[w["from"]] = mapping
             self.parts.append((members,Plan(reduced,cuts),edges,w,outside))
 
-    def run(self, seeds, charges, tags, group):
+    def run(self, seeds, charges, tags, group, reset_at=frozenset()):
         # Seeds are costs before executing a state; result costs include
         # that state's instruction. No entry/exit cost is charged twice.
+        # A reset is an eligible instruction boundary, before the next
+        # instruction executes. With no reset the original full-path
+        # charge is identical. Max and reset commute at path merges.
+        def execute(dst, before, state):
+            if state in reset_at:
+                before={mask:0 for mask in before}
+            merge(dst,before,charges[state],tags.get(state[0],0))
         pending = defaultdict(dict)
         for x,v in seeds.items():
             merge(pending[x],v)
@@ -76,7 +83,7 @@ class Plan:
                 if x not in pending:
                     continue
                 after = {}
-                merge(after,pending.pop(x),charges[x],tags.get(x[0],0))
+                execute(after,pending.pop(x),x)
                 local = {x:after}
             else:
                 start = {x:pending.pop(x) for x in members if x in pending}
@@ -94,11 +101,11 @@ class Plan:
                         for x,v in start.items():
                             assert x in mapping
                             compared = {}
-                            merge(compared,v,charges[x],tags.get(x[0],0))
+                            execute(compared,v,x)
                             for t in mapping[x]:
-                                merge(end[t],compared,charges[t],tags.get(t[0],0))
+                                execute(end[t],compared,t)
                     else:
-                        end = inner.run(start,charges,tags,group)
+                        end = inner.run(start,charges,tags,group,reset_at)
                     for x,v in end.items():
                         merge(local[x],v)
                     if i == count:
@@ -132,6 +139,8 @@ def self_test():
     assert result[node(7)] == {0:2,3:1+100+3*(2+2*(3+4)+5)+200+1}
     zero = plan.run({node(0):{0:0}},charges,{1:1,6:2},0)
     assert zero[node(7)][3] == 1+100+2+2*(3+4)+5+200+1
+    gaps=plan.run({node(0):{0:0}},charges,{},2,{node(4),node(6)})
+    assert max(max(v.values()) for v in gaps.values())==201
     # Concrete exhausted CP/BRGE contract: after the last completed
     # slot the expensive rejected-slot path is no longer reachable.
     h = nx.DiGraph()
@@ -142,6 +151,8 @@ def self_test():
     costs = {node(k):v for k,v in enumerate((1,1,1,1,1,100,1))}
     result = Plan(h,bounded).run({node(0):{0:0}},costs,{},2)
     assert result[node(6)][0] == 1+4+1+1+1+100+1
+    reset=Plan(h,bounded).run({node(0):{0:0}},costs,{},2,{node(2)})
+    assert reset[node(6)][0]==1+1+100+1
     # A two-slot normal completion still reaches the final exit.
     result = Plan(h,bounded).run({node(0):{0:0}},costs,{5:1},2)
     assert result[node(6)][0] == 1+2*4+2+1
@@ -323,7 +334,19 @@ def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocke
             events = [key for i,key in enumerate(sites) if mask & (1<<i)]
             classes.append({"visitedLinkedWork":events,"bodyUpperCycles":cycles,
                             "admissionBlockedBodyUpperCycles":blocked_ends[mask]})
-        out[str(group)]={"bodyUpperCycles":max(ends.values()),
+        # Do not charge unblocked arithmetic between opportunities to
+        # one blackout. Reuse the same bounded connected plan, without
+        # work tags. Include the instruction starting at the previous
+        # eligible boundary, all following blocked instructions, and
+        # the initial prefix from vector entry. Ignore actual nested
+        # selection and return delay: they remain composition terms.
+        eligible=set(graph)-set(admission_blocked)
+        gaps=plan.run({root:{0:0}},charges,{},group,eligible)
+        gap_state,gap=max(((x,v[0]) for x,v in gaps.items()),key=lambda row:row[1])
+        assert 0<gap<=max(blocked_ends.values())+max(charges.values())
+        out[str(group)]={"intrinsicAdmissionGapOwnUpperCycles":gap,
+                         "intrinsicAdmissionGapLastInstructionPc":hex(gap_state[0]),
+                         "bodyUpperCycles":max(ends.values()),
                          "admissionBlockedBodyUpperCycles":max(blocked_ends.values()),
                          "classes":classes}
     return {"closedConditionalPaths":True,
@@ -333,4 +356,5 @@ def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocke
                         "unconstrained ordinary data branches retained; linked-work tags not proof of semantic feasibility",
                         "own CPU only; no nested IRQ, arrival or foreground capacity certificate",
                         "admission-blocked charge includes I=0 and SEI/SREG enabling delay states; caller adds vector entry, in-flight instructions and resumed instructions after nested RETI",
-                        "blocked own work excludes unblocked math and all other IRQs; not a wall-wait bound without complete arrivals and priority/foreground proof"]}
+                        "blocked own work excludes unblocked math and all other IRQs; not a wall-wait bound without complete arrivals and priority/foreground proof",
+                        "intrinsic gap resets at each abstract eligible boundary, includes its following instruction, excludes hardware entry/nested IRQ and resumed admission delay; no guarantee that a given pending vector wins"]}
