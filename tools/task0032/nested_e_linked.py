@@ -183,6 +183,8 @@ class NestedE:
             self.foreground.dms.store(addr,value)
         if self.vector is None and self.foreground is not None and self.foreground.commands is not None:
             self.foreground.commands.store(addr,value)
+        if self.foreground is not None and self.foreground.planner is not None:
+            self.foreground.planner.store(addr,value)
         if len(self.partial)==2:
             delta=c.get(self.debt,2,signed=True)-self.before
             if delta:
@@ -620,7 +622,7 @@ def replay_rx_controls(mod,img,transport):
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
-          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii'):
+          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False):
     assert not dms or foreground
     assert not commands or (foreground and dms and tx is not None and rx is not None)
     assert 0<=initial_phase<64
@@ -631,6 +633,13 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert peripheral_options is not None and not cmp_target and ratio==0
         img=prepare_image(mod,img)
     c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
+    planner_initial=None
+    if planner_move:
+        from planner_foreground import initialize_planner
+        assert commands and segments==((144,144,1,1310),)*3
+        assert maximum==5000 and ratio==0 and advance and not cmp_target
+        planner_initial=initialize_planner(c,mod)
+        segments=(*segments,(8,0,1,0))
     cmp_rises=[];cmp_falls=[]
     cmp_sign=1 if cmp_target>0 else -1
     initial_z=c.symget("Printer::zMotion",4,0,signed=True)
@@ -654,7 +663,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
     clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
-    fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode) if foreground else None
+    fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -771,6 +780,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             if count:
                 rise,=[entry+t for name,value,t in c.edges if name=='X' and value]
                 primary_rises.append(rise)
+                if fg is not None and fg.planner is not None:fg.planner.record_step(idx,rise,period)
                 n,e,sign,_=segments[idx]
                 slots[idx]+=1;assert slots[idx]<=n
                 expected=(slots[idx]*e+n-1)//n
@@ -787,8 +797,14 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             if new_count<old_count:
                 assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
                 if idx+1<len(segments):
-                    assert new_active==old_active+93
-                    assert c.symget("StepExecutor::queuedRate",2)==1000
+                    if not planner_move:
+                        assert new_active==old_active+93
+                        assert c.symget("StepExecutor::queuedRate",2)==1000
+                    elif new_active:
+                        assert new_active==old_active+93
+                        assert c.symget("StepExecutor::queuedRate",2)==c.get(new_active+82,2)
+                    else:
+                        assert c.get(old_active+84,2)==0, 'unreserved nonzero join'
                 else:assert not new_active
             expected_lead=(segments[(new_active-base)//93][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
             assert lead==expected_lead
@@ -875,9 +891,20 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
     independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,not cmp_target,cmp_target,
                                       fixed_join_rate=1000)
-    if independent.fixed_profile is not None:
+    if planner_move:
+        # The real planner publishes its own low-occupancy paced profile.
+        # Keep the independent scalar integer oracle for both the unchanged
+        # prepared prefix and the new published zero-join X-only move.
+        from advance_arrival import fixed_profile_slots,fixed_lead_sequence
+        prefix=fixed_profile_slots(tuple(s[0] for s in segments[:-1]),maximum,PREPARED_ACCELERATION,1000)
+        published,=fg.planner.publications
+        appended=fixed_profile_slots((8,),published['maximumRate'],published['acceleration'],0)
+        assert periods==prefix[0]+appended[0],(img.board,'real planner profile arm periods')
+        assert not extra_lead_updates
+        assert observed_slot_leads==fixed_lead_sequence(segments[:-1],prefix[3],1000)+[0]*8
+    if not planner_move and independent.fixed_profile is not None:
         assert periods==independent.fixed_profile[0],(img.board,'fixed nested arm periods',segments,maximum,cmp_target)
-    if independent.fixed_leads is not None:
+    if not planner_move and independent.fixed_leads is not None:
         assert extra_lead_updates==0
         assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
@@ -910,6 +937,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
     if fg is not None:result['actualForeground']=fg.report()
+    if planner_move:result['actualPlanner']=fg.planner.report(result['actualForeground'])
+    if planner_move:
+        result['actualPlanner']['independentArmPeriods']=appended[0]
+        result['actualPlanner']['independentPreparedPrefixSlots']=len(prefix[0])
     if dms:result['actualDms']=fg.dms.report(primary_rises,rises)
     if tx is not None:
         out=tx.report();ring=c.img.addr('UsbSerial::tx_')
@@ -974,11 +1005,26 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
 
 def replay_joint_commands(mod,img,irq,transport):
     """Actual numbered checked G21 parser, dispatcher and ACK producer."""
+    return replay_checked_commands(mod,img,irq,transport,False)
+
+
+def replay_joint_planner(mod,img,irq,transport):
+    """Actual checked G1 appends eight X slots, then Timer1 emits every step."""
+    return replay_checked_commands(mod,img,irq,transport,True)
+
+
+def replay_checked_commands(mod,img,irq,transport,planner_move):
     from usart_tx import UsartTx
-    from command_foreground import g21_frames
+    from command_foreground import checked_frames
+    motion_x=None
+    if planner_move:
+        import struct
+        from planner_foreground import fget
+        scale=fget(mod.CPU(img),'Printer::axisStepsPerMM_')
+        motion_x=struct.unpack('<f',struct.pack('<f',1440/scale))[0]
     lines=tuple(range(1,13));comments=b';xxxxxx\n'*10;rows=[]
     for mode in ('ascii','binary-v2'):
-        commands=b''.join(g21_frames(lines,mode))
+        commands=b''.join(checked_frames(lines,mode,motion_x))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
         frames += [(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(commands)]
         row=trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
@@ -986,8 +1032,9 @@ def replay_joint_commands(mod,img,irq,transport):
             rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
             peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
                 timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000))),
-            foreground=True,dms=True,tx=UsartTx(),tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode)
-        row['commandCase']=mode+'-checked-numbered-g21-ack-wrap'
+            foreground=True,dms=True,tx=UsartTx(),tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
+            planner_move=planner_move)
+        row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
         row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=1936000,frames=len(commands))],
             framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
         assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)

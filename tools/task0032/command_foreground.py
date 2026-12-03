@@ -1,4 +1,4 @@
-"""Passive actual parser, queue, ACK-publication and G21-dispatch witnesses.
+"""Passive actual parser, queue, ACK-publication and dispatch witnesses.
 
 Only the existing CPU executes firmware and changes its state. This observer
 reads completed stores and real entry/return contexts; it never publishes
@@ -10,7 +10,7 @@ from peripheral_fixture import ram_symbol
 
 def required_layout():
     return {
-        'GCode':(86,{'params':0,'params2':2,'N':4,'G':8,'internalCommand':85}),
+        'GCode':(86,{'params':0,'params2':2,'N':4,'G':8,'X':10,'internalCommand':85}),
         'CommandQueue':(175,{'slots_':0,'read_':172,'write_':173,'count_':174}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
         'ReceiveSession':(19,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
@@ -20,16 +20,18 @@ def required_layout():
         'MachineInactivity':(12,{'stepperTimeout_':0,'shutdownTimeout_':4,'lastActivity_':8})}
 
 
-def g21_frames(lines,mode):
+def checked_frames(lines,mode,motion_x=None):
     assert mode in ('ascii','binary-v2')
     frames=[]
     for line in lines:
+        move=motion_x is not None and line==1
         if mode=='ascii':
-            payload=f'N{line} G21'.encode('ascii');checksum=0
+            payload=(f'N{line} G1 X{motion_x:.9g}' if move else f'N{line} G21').encode('ascii');checksum=0
             for byte in payload:checksum^=byte
             frames.append(payload+b'*'+str(checksum).encode('ascii')+b'\n')
         else:
-            payload=struct.pack('<HHHH',0x1085,0,line,21)
+            payload=struct.pack('<HHHH',0x108d if move else 0x1085,0,line,1 if move else 21)
+            if move:payload+=struct.pack('<f',motion_x)
             first=second=0
             for byte in payload:
                 first=(first+byte)%255;second=(second+first)%255
@@ -45,10 +47,11 @@ class CommandForeground:
     EXTRA_CALLS=('GCodeInput::processFrame(', 'GCodeInput::parseAscii(',
                  'UsbSerial::tryWriteSpan(', 'Commands::executeGCode(')
 
-    def __init__(self,foreground,lines,mode):
+    def __init__(self,foreground,lines,mode,motion_x=None):
         self.fg=foreground;self.c=foreground.c;self.clock=foreground.clock
         self.lines=tuple(lines)
-        self.mode=mode;self.input_frames=g21_frames(self.lines,mode)
+        self.motion_x=motion_x
+        self.mode=mode;self.input_frames=checked_frames(self.lines,mode,motion_x)
         assert self.lines==tuple(range(1,len(self.lines)+1))
         c=self.c;img=c.img
         self.queue=img.addr(ram_symbol(img,'commandQueue'))
@@ -84,7 +87,12 @@ class CommandForeground:
         row=dict(address=hex(ptr),params=c.get(ptr,2),params2=c.get(ptr+2,2),
                  line=c.get(ptr+4,2),g=c.get(ptr+8,2),internal=bool(c.get(ptr+85)))
         params=5 if self.mode=='ascii' else 0x1085
-        assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,21,False),row
+        move=self.motion_x is not None and row['line']==1
+        if move:
+            params|=8
+            row['x']=struct.unpack('<f',bytes(c.mem[ptr+10:ptr+14]))[0]
+            assert row['x']==self.motion_x,(row,self.motion_x)
+        assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,1 if move else 21,False),row
         return row
 
     def enter(self,row):
@@ -219,4 +227,5 @@ class CommandForeground:
             ackClears=self.cleared,frameCalls=self.frames,asciiParserCalls=self.parsed,spanCalls=self.spans,
             executions=self.executed,retirements=self.retired,ackTimeline=acks,
             finalCheckedStream='ASCII' if self.mode=='ascii' else 'Binary',modalState=self.initial_modal,releaseProof=False,
-            scope='Actual finite checked G21 parse/queue/ACK/dispatch on shared CPU; ACK publication is not execution, wire completion or host receipt; no planner refill or global deadlines')
+            scope=('Actual finite checked G1 and G21 parse/queue/ACK/dispatch on shared CPU; ACK publication is not execution, wire completion or host receipt; actual planner append is reported separately; no global deadlines'
+                if self.motion_x is not None else 'Actual finite checked G21 parse/queue/ACK/dispatch on shared CPU; ACK publication is not execution, wire completion or host receipt; no planner refill or global deadlines'))
