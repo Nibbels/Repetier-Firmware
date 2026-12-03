@@ -650,7 +650,8 @@ public:
     static bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
     static void queueFloatCoordinates(float x, float y, float z, float e, float feedrate);
     static bool queueRelativeStepsCoordinates(long x, long y, long z, long e, float feedrate, bool waitEnd, bool abortAtEndstops = false);
-    static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd, bool abortAtEndstops = false);
+    static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd,
+                                           bool abortAtEndstops = false, uint16_t xyAccelerationLimit = 0);
     static void offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration = DirectMoveMode::Configured);
     static void homeDigits();
     static void homeAxis(bool xaxis, bool yaxis, bool zaxis); /// Home axis

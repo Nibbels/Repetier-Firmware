@@ -395,8 +395,10 @@ bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, 
 } // queueRelativeStepsCoordinates
 
 /** \brief Move printer the given number of mm. Puts the move into the queue. */
-bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de, float feedrate, bool waitEnd, bool abortAtEndstops) {
-    if (de != 0 && isAnyScanRunning())
+bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de, float feedrate, bool waitEnd,
+                                         bool abortAtEndstops, uint16_t xyAccelerationLimit) {
+    // A scan-specific XY cap never changes Z/E or persistent calibration.
+    if (xyAccelerationLimit && (dz != 0 || de != 0))
         return false;
     if (de != 0 && !Extruder::current->tempControl.pidCalibrationValid()) {
         Com::printFLN(PSTR("Error: PID tune required before extrusion"));
@@ -406,14 +408,12 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
         return false;
 
     if (!PrintLine::waitForXFreeLines(1)) return false;
-    if (de != 0 && isAnyScanRunning())
-        return false; // The wait may have admitted calibration.
     MoveTarget draft=moveTarget;
     draft.addMM(X_AXIS,dx);
     draft.addMM(Y_AXIS,dy);
     draft.addMM(Z_AXIS,dz);
     draft.addMM(E_AXIS,de);
-    if (PrintLine::prepareQueueMove(draft,abortAtEndstops,!waitEnd,feedrate)
+    if (PrintLine::prepareQueueMove(draft,abortAtEndstops,!waitEnd,feedrate,false,0,false,xyAccelerationLimit)
         == QueueMoveResult::Rejected) return false;
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
@@ -432,8 +432,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
-    if ((de != 0 && isAnyScanRunning()) ||
-        (configuration != DirectMoveMode::Configured && !pause.allowsManualMove()))
+    if (configuration != DirectMoveMode::Configured && !pause.allowsManualMove())
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -441,7 +440,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll || (de != 0 && isAnyScanRunning()))
+    if (Printer::blockAll)
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
@@ -478,35 +477,35 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
 }
 
 void Printer::setOrigin(float xOff, float yOff, float zOff) {
-    Com::printF(PSTR("Work offset [mm]: "));
+    Com::printF(PSTR("setOrigin():"));
     bool someFailed = false;
 
     if (isAxisHomed(X_AXIS) || xOff == 0.0f) {
         moveTarget.setWorkOffsetMM(X_AXIS, xOff);
-        Com::printF(PSTR("X="), xOff);
+        Com::printF(PSTR("x="), xOff);
     } else {
-        Com::printF(PSTR("X unchanged"));
+        Com::printF(PSTR("x-fail"));
         someFailed = true;
     }
     if (isAxisHomed(Y_AXIS) || yOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Y_AXIS, yOff);
-        Com::printF(PSTR(" Y="), yOff);
+        Com::printF(PSTR(" y="), yOff);
     } else {
-        Com::printF(PSTR(" Y unchanged"));
+        Com::printF(PSTR(" y-fail"));
         someFailed = true;
     }
     if (isAxisHomed(Z_AXIS) || zOff == 0.0f) {
         moveTarget.setWorkOffsetMM(Z_AXIS, zOff);
-        Com::printF(PSTR(" Z="), zOff);
+        Com::printF(PSTR(" z="), zOff);
     } else {
-        Com::printF(PSTR(" Z unchanged"));
+        Com::printF(PSTR(" z-fail"));
         someFailed = true;
     }
     Com::println();
 
     if (someFailed) {
         // we can not set the origin when we do not know the home position
-        Com::printFLN(PSTR("Warning: home axes before setting nonzero offsets"));
+        Com::printFLN(PSTR("WARNING: Home positions were unknown/Value not 0 -> ignored!"));
         showError((void*)ui_text_set_origin, (void*)ui_text_home_unknown);
     }
 } // setOrigin

@@ -353,7 +353,8 @@ public:
     // until the prepared transaction has either committed or rejected.
     static QueueMoveResult prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
                                             uint8_t pathOptimize, float feedrate,
-                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0, bool ordinaryHost = false);
+                                            bool updateWobble = false, uint8_t clearWobbleAxes = 0, bool ordinaryHost = false,
+                                            uint16_t xyAccelerationLimit = 0);
     // Reserve the slot while the caller publishes the offset targets under its timer lock.
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;
