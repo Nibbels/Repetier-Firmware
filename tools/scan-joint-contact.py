@@ -153,9 +153,12 @@ def build(sim, path):
 
 
 def trial(sim, exe, args, policy, finish):
-    run = subprocess.run([str(exe), *map(str, args)], text=True, timeout=10, check=True,
+    run = subprocess.run([str(exe), *map(str, args)], text=True, timeout=10, check=False,
                          capture_output=True, env={**os.environ, "RFX_STOP_ACTION": policy,
                                                   "RFX_STOP_FINISH": str(int(finish))})
+    if run.returncode:
+        raise RuntimeError(f"fixture failed: {args}, {policy}, finish={finish}, rc={run.returncode}\n"
+                           f"{run.stderr[-4000:]}\n{run.stdout[-1000:]}")
     r = sim["Result"](*map(int, run.stdout.strip().split(",")))
     legs, clear = [[], [], [], []], None
     for row in run.stderr.splitlines():
