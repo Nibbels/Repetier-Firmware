@@ -177,6 +177,7 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                     cfgMotionAdmissionBlockedUpperCycles=0)
         class_max={name:0 for name in class_vectors}
         work_max={k:0 for k in work_counts}
+        observed_phase=set()
         slack=None
         tested=0
         for start in sorted(t for t in starts if 0<=t<=elapsed):
@@ -201,6 +202,8 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 class_max[name]=max(class_max[name],n)
             for k,counts in work_counts.items():
                 work_max[k]=max(work_max[k],counts[thi]-counts[tlo])
+            observed_phase.add(tuple(work_counts[k][thi]-work_counts[k][tlo]
+                                     for k in ('planOnly','planOnlyRecompute','idleTail')))
             sc=bisect_left(changes,end)-bisect_left(changes,start)
             rp=bisect_left(ratio_publications,end)-bisect_left(ratio_publications,start)
             # Ratio publication changes future base additions, not the E clock.
@@ -232,6 +235,11 @@ def observed_windows(publications, services, motion, rises, changes, elapsed, in
                 ("leadVariation","leadVariationUpperSteps"),("absoluteNetLead","absoluteNetLeadUpperSteps"),
                 ("absoluteAdditions","absoluteAdditionsUpper"),("atomicAdditions","atomicAdditionsUpper")):
             assert maxima[observed]<=independent[upper],(w,observed,maxima[observed],independent[upper])
+        fixed=independent['fixedProfileWindowCounts']
+        if fixed is not None:
+            cover=fixed['planRampIdleCover']
+            assert all(any(a>=p and b>=r and c>=i for a,b,c in cover)
+                       for p,r,i in observed_phase),(w,'fixed phase joint count')
         assert work_max["transition"]<=independent["queueTransitionIntersectingUpper"]
         assert work_max["planOnly"]<=independent["queuePlanOnlyIntersectingUpper"]
         for name,upper in (("planOnlyRecompute","queuePlanOnlyRecomputeUpper"),
