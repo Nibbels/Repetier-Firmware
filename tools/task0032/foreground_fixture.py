@@ -390,10 +390,14 @@ class Foreground:
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)
-        coolers=[]
+        cooler_names=[name for name,addr in c.img.symbols.items() if addr >= 0x800200
+                      and ('hotend0CoolerDuty' in name or 'hotend1CoolerDuty' in name)]
         if c.img.board == 'RF2000-X44':
-            coolers.append(c.symget(ram_symbol(c.img,'hotend0CoolerDuty')))
-            assert coolers == [255]
+            assert cooler_names == [ram_symbol(c.img,'hotend0CoolerDuty')]
+        else:
+            assert not cooler_names, cooler_names
+        coolers=[c.symget(name) for name in cooler_names]
+        assert all(duty == 255 for duty in coolers)
         return dict(initialState=c.img.foreground_initial,mainEntry=hex(self.prelude),
             loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),mainStackBytes=0x21ff-self.main_sp,
             queueStrideRegister=self.stride_reg,queueStrideUses=[hex(pc) for pc in self.stride_uses],completedMainRounds=self.rounds,
