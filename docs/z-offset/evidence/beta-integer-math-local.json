@@ -440,5 +440,9 @@
       "elf_sha256": "1a2302be9cc36ce4a4469a0daa0190d18f01ee69b025f8e21a5d590fa6630cb6",
       "map_sha256": "8231d51d1521a87a11847d2dc736891abd07de37e1ded4c5d59053a03b87fe1a"
     }
+  },
+  "linked_replay_reproduction_archive": {
+    "path": "research/scan-integer-linked-replay.zip",
+    "sha256": "b4eb442a8bf6f97030bf8ee01dcfb1b0a91d71a6cb266a1e723d0107a187df3e"
   }
 }

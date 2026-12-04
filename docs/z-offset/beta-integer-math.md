@@ -158,6 +158,11 @@ and stable measurement from 584 to 550 (-34). The latter now contains exactly
 one signed division call. ProbeTrace/Drift object sizes and persistent fields
 are unchanged. The retained linked result/ABI/comparison are in
 [the detailed evidence record](evidence/beta-integer-math-local.json).
+The [linked replay reproduction archive](../../research/scan-integer-linked-replay.zip)
+contains the reviewed DWARF/callsite inventory and portable replay/comparison
+drivers; their path-selection adaptation was made after the successful run
+and does not change the execution algorithm. Its SHA256 is
+`b4eb442a8bf6f97030bf8ee01dcfb1b0a91d71a6cb266a1e723d0107a187df3e`.
 
 ## Qualification still required
 
