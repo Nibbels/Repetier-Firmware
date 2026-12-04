@@ -5,7 +5,17 @@ which can only return false. Keep that failure path in the general blackout
 bound, but reject it here only after proving the linked return-value branch.
 No timing assumption about the number of hardware counter wraps is needed.
 """
+import re
 import networkx as nx
+
+
+def helper_address(labels, name):
+    # Only the observed LTO private-name suffix preserves this reviewed
+    # helper identity; ambiguity or any other specialization needs review.
+    pattern=re.escape(name)+r"(?: \[clone \.lto_priv\.[0-9]+\])?"
+    matches=[pc for pc,label in labels.items() if re.fullmatch(pattern,label)]
+    assert len(matches)==1, ("unique reviewed helper",name,matches)
+    return matches[0]
 
 
 def verify(ins, labels, target, cost, mask):
@@ -14,8 +24,8 @@ def verify(ins, labels, target, cost, mask):
     closed = {r["function"]:r["fullyMaskedAcyclicCalleeCycles"] for r in mask["rows"]
               if r["entryI"] == 0 and r["fullyMaskedAcyclicCalleeCycles"] is not None}
     setter = names["HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)"]
-    snapshot = names["(anonymous namespace)::heaterClockSnapshot(unsigned int&)"]
-    progress = names["(anonymous namespace)::watchdogProgressLive()"]
+    snapshot = helper_address(labels,"(anonymous namespace)::heaterClockSnapshot(unsigned int&)")
+    progress = helper_address(labels,"(anonymous namespace)::watchdogProgressLive()")
     ping, = (pc for pc,name in labels.items() if name.startswith("(anonymous namespace)::pingWatchdog()"))
 
     def op(pc):

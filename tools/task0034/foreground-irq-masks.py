@@ -203,6 +203,16 @@ def blocked(state):
     return not state[1] or state[2]
 
 
+def heater_snapshot_context(labels, closed):
+    # LTO may promote this same helper to a private symbol. Accept only the
+    # witnessed numeric lto_priv suffix, not arbitrary clones or name prefixes.
+    pattern=(r"\(anonymous namespace\)::heaterClockSnapshot\(unsigned int&\)"
+             r"(?: \[clone \.lto_priv\.[0-9]+\])?")
+    matches=[k for k in closed if re.fullmatch(pattern,labels.get(k[0],""))]
+    assert len(matches)==1 and matches[0][1]==0, ("unique closed heater snapshot",matches)
+    return matches[0]
+
+
 def snapshot_wrap_cover(ins, labels, contexts, closed, cost, hal):
     """Refine only the fully masked Timer3 snapshot, not global P0.
 
@@ -216,7 +226,7 @@ def snapshot_wrap_cover(ins, labels, contexts, closed, cost, hal):
     end=hal.index("bool heaterAgeLive",start)
     digest=hashlib.sha256(hal[start:end].encode()).hexdigest()
     assert digest=="b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683"
-    snapshot,=[k for k in closed if labels.get(k[0])=="(anonymous namespace)::heaterClockSnapshot(unsigned int&)"]
+    snapshot=heater_snapshot_context(labels,closed)
     info=contexts[snapshot]
     sync,=set(info["calls"].values())
     assert len(info["calls"])==3 and sync in closed
@@ -433,6 +443,42 @@ def inventory(z,board,fg,irq):
 def self_test(irq):
     from terminal_reset_proof import self_test as terminal_test
     terminal_test()
+    from pathlib import Path
+    import runpy
+    progress_lookup=runpy.run_path(str(Path(__file__).with_name("progress-grant-bound.py")))["helper_address"]
+    snapshot_name="(anonymous namespace)::heaterClockSnapshot(unsigned int&)"
+    for name in (snapshot_name,"(anonymous namespace)::watchdogProgressLive()"):
+        for suffix in ("", " [clone .lto_priv.624]", " [clone .lto_priv.635]"):
+            assert progress_lookup({0x100:name+suffix},name)==0x100
+        invalid=[{}, {0x100:name,0x200:name+" [clone .lto_priv.624]"}]
+        invalid.extend({0x100:name+suffix} for suffix in
+            (" [clone .constprop.0]", " [clone .isra.0]", " [clone .lto_priv.x]",
+             " [clone .lto_priv.624] extra", "unexpected"))
+        for labels in invalid:
+            try:
+                progress_lookup(labels,name)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError(("unreviewed or ambiguous progress helper accepted",name,labels))
+    for suffix in ("", " [clone .lto_priv.626]", " [clone .lto_priv.635]"):
+        assert heater_snapshot_context({0x100:snapshot_name+suffix},{(0x100,0):100})==(0x100,0)
+    rejected=[
+        ({0x100:snapshot_name},{}),  # A label alone is not a closed context.
+        ({0x100:snapshot_name},{(0x100,1):100}),
+        ({0x100:snapshot_name,0x200:snapshot_name+" [clone .lto_priv.626]"},
+         {(0x100,0):100,(0x200,0):100}),
+    ]
+    for suffix in (" [clone .constprop.0]", " [clone .isra.0]", " [clone .lto_priv.x]",
+                   " [clone .lto_priv.626] extra", "unexpected"):
+        rejected.append(({0x100:snapshot_name+suffix},{(0x100,0):100}))
+    for labels,closed in rejected:
+        try:
+            heater_snapshot_context(labels,closed)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(("unreviewed or ambiguous heater snapshot accepted",labels,closed))
     # Synthetic linked CFGs use the same local graph contract as the
     # foreground walker. All calls are actual callsite boundaries, not
     # arbitrary function-name reachability.
@@ -510,3 +556,4 @@ def self_test(irq):
     assert r["rows"][0]["maskedLocalCycles"]
     import sys
     print("Foreground mask CFG: saved SREG, nested call, frame spill, delayed enable and unresolved loop fixtures PASS", file=sys.stderr)
+
