@@ -1,6 +1,13 @@
 # G-code retirement assessment after the scan math change
 
-## Decision and scope
+## Owner decision after the assessment
+
+The zScan branch now drops the M3902 R/E modes and M3941. M3902 Z/S, M105's
+X35 field, M360 and M3013 remain available. The [current checkpoint](update-checkpoint.md)
+records the measured four-board results after integrating the UI changes.
+The experiments below describe the earlier `f8487a0b` source.
+
+## Original assessment and scope
 
 The owner's request is to identify commands that could be sacrificed. This
 assessment does **not** select a production retirement. All removal patches

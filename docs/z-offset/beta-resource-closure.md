@@ -4,11 +4,11 @@ The later [exact integer arithmetic change](beta-integer-math.md) saves another
 216 B on each of four controlled native probes, without changing global SRAM.
 That source comparison and its linked timing evidence are retained separately;
 the [current checkpoint](update-checkpoint.md) owns the latest hosted status.
-The exact integer candidate is now tested as merge `9c5f23cd`: Canonical
-#1848 and Native #284 agree on the current raw sizes and fail all four
-recovery-image budgets. Requested canonical host checks, source cleanliness,
-and Supplemental #804 pass. The [current CI record](evidence/beta-f8487a0-ci.json)
-supersedes the older sizes below for the synchronized candidate.
+The original integer candidate (`9c5f23cd`) exceeded all four recovery-image
+budgets in [Canonical #1848 and Native #284](evidence/beta-f8487a0-ci.json).
+The latest composition with the UI changes and the approved command retirements
+fits RF1000 and X44. See the [four-stage comparison](evidence/beta-ui-retirements-comparison.json)
+for the RF2000 and RF2000v2 deficits and the individual savings on all boards.
 
 ## Hosted result of the preceding round
 

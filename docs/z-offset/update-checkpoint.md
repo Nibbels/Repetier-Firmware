@@ -9,46 +9,56 @@ optimization. Continue `research/zscan-contact-witness` and `update/zscan` /
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
-The selected scan-local optimization is complete in code checkpoint
-`3c859c2f66955235e5b74f04a79b46bbc6eba63b`. The current tested candidate
-`f8487a0b397c6981b037661c7bde835914862282` preserves target
-`46db48fa8dfacd26385158a315ecdb6a93f34361` and its tool-motion/settings work.
-Production and test inputs are identical to `7fdea0ae` / `b749a018`;
-the production tree is `4d56d8d65a72a1adbca0da427ad006708711103b`.
+The combined candidate is `21d331423a92ba1138f5a78c5c8dad93dafda684`.
+It incorporates target `58d3cee774b2fbb86f8279124ae70f1d27a68e18` and
+[UI PR #131](https://github.com/Nibbels/Repetier-Firmware/pull/131) through
+merge `baeb9fdd`. The [UI report](../ui-flash-cleanup-20261204.md) lists
+the changed labels, physical row buffers and operator controls.
 
-**Resource qualification remains blocked.** Canonical #1848 and Native #284
-agree with the clean synchronized-source local probes:
+The owner approved retirement of M3902's R/E edit modes (`ddd2242d`) and
+M3941 (`21d33142`). R or E rejects the complete M3902 request before any
+Z shift, manual offset transfer or S save. The two exclusive mesh editing
+functions and the dedicated temperature reporter were removed. M105 reports
+the optional X35 temperature at one decimal place on the RF2000 family.
+M360 and M3013 remain available. This owner decision supersedes the earlier
+Task0040 R/E retention guidance for this candidate.
 
-| Board | Raw Flash B | Globals B | Minimum further saving B |
-| --- | ---: | ---: | ---: |
-| RF1000 | 253918 | 6094 | 478 |
-| RF2000 | 260314 | 6058 | 6874 |
-| RF2000v2 | 260318 | 6176 | 6878 |
-| RF2000-X44 | 256242 | 6073 | 2802 |
+**RF1000 and X44 fit the recovery layout. RF2000 and RF2000v2 still exceed
+the Flash budget.** The following staged native measurements use identical
+compiler inputs and target revision. Savings are raw linked bytes against
+the preceding column's build. The starting build is zScan on target `58d3cee7`.
 
-The [hosted CI record](evidence/beta-f8487a0-ci.json) binds these failed raw
-probes to tested merge `9c5f23cd603193350962782979e24016fbfb18f2`.
-Both 256-byte recovery margins and the 253952-byte
-boot boundary remain mandatory. The table gives optimistic minimum savings;
-partition placement can require more. RF1000 passes only the raw boundary
-guard; all four lack the two margins and the other three already exceed the
-raw boundary.
+| Board | Starting Flash B | UI saved B | M3902 R/E saved B | M3941 saved B | Final Flash B | Final globals B | Recovery layout |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| RF1000 | 254278 | 3428 | 706 | 0 | 250144 | 6056 | 256 B internal, 3552 B to boot |
+| RF2000 | 260734 | 3316 | 730 | 116 | 256572 | 6024 | needs at least 3132 B |
+| RF2000v2 | 260738 | 3318 | 730 | 116 | 256574 | 6142 | needs at least 3134 B |
+| RF2000-X44 | 256602 | 3406 | 728 | 102 | 252366 | 6039 | 256 B internal, 1330 B to boot |
 
-All requested canonical host scripts and the unchanged-source guard pass.
-Supplemental #804 succeeds: two jobs passed, with 46 skipped by their existing
-conditions. Canonical and native builds fail only the four Flash/recovery
-layout budgets; subsequent linked/CMake/pair gates were skipped, not passed.
-The [original hosted artifacts and job log](https://github.com/Nibbels/Repetier-Firmware/tree/5e657af1831fd8fd5363eb756c23f9d899b98967/zscan/2026-12-04/beta-integer-7fdea0ae/hosted-f8487a0)
-are preserved with exact hashes. All 46 complete hosted dynamic observation
-rows match the retained cooperative reference byte for byte.
+Both internal and boot reserves require at least 256 B. The lower bounds
+for the two oversized boards precede placement of whole linker partitions.
+The UI change saves 38 B of global SRAM on RF1000 and 34 B on each other
+board. The [controlled resource comparison](evidence/beta-ui-retirements-comparison.json)
+pins the build inputs, production trees, raw sizes and resulting margins.
+The earlier [scan-only CI record](evidence/beta-f8487a0-ci.json) used target
+`46db48fa` and gives the historical four-board baseline.
 
-Initial missing-run discovery was a historical observation: these runs were
-created at 2026-12-04 01:15:26 UTC. No current GitHub-wide outage cause was
-established. PR #130's parallel replay changes are already present; all five
-affected files match the newer target `651183640c70504711ed20f7461d340f3c19f332`.
-Its linked parallel step was not reached after the resource failure.
-The newer target's EEPROM persistence change is not part of this tested
-merge and requires later synchronization and qualification before integration.
+## Hosted checks on the combined firmware
+
+Both hosted compilers match the sizes in the table on PR merge
+`08b196fc5eada4ebaf6272c591fcb26ae8c8a075` (source `21d33142`).
+[Canonical #1859](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139274)
+passes the UI, mesh, probe, HBS and ZOS host tests. Its delayed-refill
+source check rejects four changed motion-file fingerprints before its
+numerical controls start. Two board layout checks fail.
+[Native #295](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139195)
+has the same two board failures.
+[Supplemental #815](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139228)
+succeeds under its existing job conditions. Later canonical linked audits
+and native CMake/pair checks were skipped. The 46 dynamic observation rows
+retain their previous hash. The [CI record](evidence/beta-ui-retirements-ci.json)
+and [archived outputs, maps and original artifact hashes](https://github.com/Nibbels/Repetier-Firmware/tree/869d3b560aaf1b132232ea069443b1c047cd822b/zscan/2026-12-04/beta-ui-21d33142)
+bind these results to this merge.
 
 ## Completed scan work and exact arithmetic evidence
 
@@ -114,19 +124,13 @@ and [retirement map](beta-retired-paths.md) preserve previous source and coverag
 
 ## Remaining integration obligations
 
-1. Preserve the completed exact scan optimization while the separately
-   assigned Flash worker resolves the measured current deficit. No UI
-   implementation is assigned to this worker.
-2. The [requested G-code assessment](gcode-retirement-candidates.md) is
-   complete: private RF2000v2 removal of M360 plus M3902 R/E saves 2308 B,
-   leaving at least 4570 B of its current deficit. M3013 alone saves 984 B
-   but is recommended for retention during beta diagnosis. M3028 remains
-   explicitly protected. No assessed feature removal is selected or
-   committed to production; the command set and UI remain unchanged.
-3. Once a candidate fits, finish canonical/native/CMake/pair and exact
+1. Resolve the remaining RF2000 and RF2000v2 Flash deficits. The prior
+   [G-code assessment](gcode-retirement-candidates.md) records historical
+   single-board experiments. M3028 remains explicitly protected.
+2. Once all four images fit, finish canonical/native/CMake/pair and exact
    four-image cooperative slice/caller/IRQ stack and foreground-service
-   qualification. Current oversized local links cannot replace those gates.
-4. Keep PR #128 draft; production integration belongs to Task0032/0039.
+   qualification.
+3. Keep PR #128 draft pending qualification and integration by Task0032/0039.
    Hardware acceptance remains separately authorized and open.
 
 Current mechanism/evidence links:

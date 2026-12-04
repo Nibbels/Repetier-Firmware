@@ -201,7 +201,7 @@ linked/CMake/pair gates were not run after the resource failure.
 
 PR #130's parallel replay changes are already in this candidate and match
 the corresponding files on newer target `6511836`; this is not a missing
-workflow integration. Before a later production integration, synchronize
-that target's new EEPROM persistence work and requalify the coherent image.
+workflow integration. The [current combined candidate](update-checkpoint.md) incorporates this
+EEPROM change and the qualified UI cleanup on target `58d3cee7`.
 The Flash deficit and final-image service/IRQ/stack qualification remain open.
 No target merge or printer execution is authorized by this diagnostic.

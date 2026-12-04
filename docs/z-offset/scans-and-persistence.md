@@ -141,11 +141,53 @@ For repeatability, record bed and nozzle temperature, heating duration, material
 
 [Scan heating stages and temperature checks](../../Repetier/HeatBedScan.cpp) · [Mesh shift](../../Repetier/BedMesh.cpp).
 
-## ZOS (M3900) details
+## Z-offset scan commands M3900 and M3901
+
+Both commands share [one handler](../../Repetier/ZOffsetScan.cpp#L432-L524).
+M3901 reports the current settings and applies any supplied changes before
+reporting. It makes no probe move. M3900 processes the same settings and
+then starts the single-point scan. With no parameters, M3900 uses the current
+settings. M3901 with no parameters reads them back. Both require a usable
+mesh, which the handler first tries to load if needed.
+
+| Parameter | Meaning and lifetime |
+| --- | --- |
+| X | One-based mesh column. Factory default 5. Supplying zero selects a clock-derived column for this request. The resolved index is saved in the internal scan settings. |
+| Y | One-based mesh row. Factory default 5. Zero selects a clock-derived row independently of X. Only the supplied axes are written to the scan settings. |
+| S | Whole percent of the measured height difference to apply, from 0 to 100. Defaults to 100 at startup and persists in RAM between scans. Readback displays the fraction, e.g. 0.50 for 50 percent. |
+| R or P | R formerly selected a seven-point scan. P formerly controlled distance weighting. Either parameter rejects the entire request before settings or motion, even when its value is zero. |
+
+The highest accepted index on each axis is its last mesh index minus one.
+The minimum requested X index is 1 with two configured extruders and 2
+with one. The minimum Y index is 2. Use whole indices. The handler narrows
+X and Y to a byte before clamping. In-range positive fractions truncate,
+so a value between zero and one invokes the zero-index selection.
+Other parsed fields such as Z, E and F have no scan option. An out-of-range
+S keeps the previous rate and suppresses M3900's start, but any valid
+accompanying X/Y settings can still be stored.
+
+The [historical RF2000 right-extruder start code](../../GCode%20Samples/StartCode%20for%20RF2000%20ExtruderRightOnlyT1.txt#L38)
+requests the retired R1 mode. That line is rejected on this branch.
+
+The actual measurement uses a bounded neighborhood of the chosen anchor
+as described below. With S at 100, the scan reloads the active stored mesh
+even when RAM has unsaved edits. Lower rates use the working mesh when
+available. Zero still performs the contact measurement and on success marks
+the working mesh dirty with a zero applied shift. The reported correction
+is the applied shift. The resulting mesh is saved separately.
+
+The host M3900 call waits while periodic firmware services advance the scan.
+Calling the start action when a Z-offset scan is already running requests
+cancellation. An ordinary later command in the same host queue has to wait
+for the current foreground command to return. A running bed scan rejects
+both commands. Starting also requires an idle print job and admission by
+the pause and script states.
+
+### Measurement and uniform shift
 
 The firmware:
 1. Disables bed Z compensation for calibration and loads the active mesh from external EEPROM if the current mesh is not valid **or the learning rate is 1.0** (default).
-2. Uses the selected mesh point as anchor. In the spread path, `ScanPointSpread::fromMillis()` deterministically mixes clock bits, selecting nearby real interior supports with ±2 mm jitter, clipping to the measured hull and current travel margins; neighbor selection does not persist as a new anchor. The envelope is at most 40 mm per axis, not the historical ±3 mm jitter. Invalid support aborts; repeated timing may repeat locations. This is wear spreading, not a PRNG or a security source. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L285-L315).
+2. Uses the selected mesh point as anchor. Clock bits select a location within ±2 mm of the anchor support or a permitted adjacent support on each axis. Selection respects the measured hull and current travel margins. The neighbor does not become the next anchor. The full envelope spans at most 40 mm per axis. Invalid support aborts. Repeated timing may repeat locations. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L212-L240).
 3. Waits for the unloaded trend gate, acquires a fresh local DMS reference and uses the shared beta point probe. The return curve and full clearance must qualify before applying a correction.
 4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. The optional learning rate changes only the uniform shift magnitude. R and P parameters are no longer supported and are rejected before any scan or settings change.
 5. Recalculates mesh extrema, marks the working mesh as unsaved, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the mesh to external EEPROM**.
