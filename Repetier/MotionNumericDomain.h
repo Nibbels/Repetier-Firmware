@@ -29,7 +29,7 @@ inline uint16_t profileRate(float rate, uint16_t maximum) {
 }
 // The same binary32 operations are used by lookahead and profile
 // publication. Keep the intermediate factor rounded before multiplying.
-inline uint16_t quantizedProfileRate(float speed,float inverseFullSpeed,uint16_t maximum) {
+__attribute__((noinline)) inline uint16_t quantizedProfileRate(float speed,float inverseFullSpeed,uint16_t maximum) {
     const float factor=speed*inverseFullSpeed;
     return profileRate(maximum*factor,maximum);
 }
@@ -70,15 +70,27 @@ inline __attribute__((noinline)) float limitProfileSpeed(float anchor,float requ
     // the exact last admissible float, including quantization plateaus.
     uint32_t lo=bits(anchor),hi=bits(requested);
     const uint16_t root=floorEnergyRoot(energy);
-    const uint32_t guess=bits((float(root)+1.0f)/(maximum*inverse));
-    // Usually bracket the transition within eight ULPs. If the estimate
-    // is inaccurate the same exact search falls back to the wider range.
+    const float firstRejectedRate=float(root)+1.0f;
+    const uint32_t guess=bits(firstRejectedRate/(maximum*inverse));
     const auto admitted=[&](uint32_t raw) {
-        const uint16_t rate=quantizedProfileRate(floatFromBits(raw),inverse,maximum);
-        return uint32_t(rate)*rate<=energy;
+        // Here root < target <= maximum. The truncated rate is <= root
+        // exactly when the rounded binary32 product is below root+1.
+        // Preserve the two roundings shared with profile publication.
+        const float factor=floatFromBits(raw)*inverse;
+        return maximum*factor<firstRejectedRate;
     };
-    if(guess>=4 && guess-4>lo && guess-4<hi && admitted(guess-4))lo=guess-4;
-    if(guess+4>lo && guess+4<hi && !admitted(guess+4))hi=guess+4;
+    // The rounded estimate is usually adjacent to the first rejection.
+    // Probe nearby floats, then bisect any interval still unclassified.
+    uint32_t probe=guess;
+    for (uint8_t i=0; i<4 && lo<probe && probe<hi; ++i) {
+        if (admitted(probe)) {
+            lo=probe;
+            ++probe;
+        } else {
+            hi=probe;
+            --probe;
+        }
+    }
     while(hi-lo>1) {
         const uint32_t mid=lo+(hi-lo)/2;
         if(admitted(mid))lo=mid;

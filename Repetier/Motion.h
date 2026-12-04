@@ -132,8 +132,8 @@ private:
 
     // Timer1 consumes this profile in motor steps and timer ticks.
     struct StepProfile {
-        uint32_t accelSteps;
-        uint32_t decelSteps;
+        uint32_t accelSteps; ///< Time-domain direct acceleration length.
+        uint32_t decelSteps; ///< Time-domain direct braking ramp.
         uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
         speed_t vMax;
         speed_t vStart;
