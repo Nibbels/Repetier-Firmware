@@ -12,20 +12,15 @@
 #define DEFAULT_MANUAL_MM_Y 0.1f
 #define DEFAULT_MANUAL_MM_E 0.25f
 #define SCRIPT_RETRACT_MM 1.0f
-#define Z_ENDSTOP_DRIVE_OVER 1.3f
 #define ACCELERATION_MIN_XY 100
 #define ACCELERATION_MAX_XY 6000
-#define ACCELERATION_MIN_Z 5
-#define ACCELERATION_MAX_Z 100
-#define NUM_ACCEPTABLE_STEP_SIZE_TABLE 7
-#define ACCEPTABLE_STEP_SIZE_TABLE {5,13,26,51,64,128,256}
 using PGM_P = const char*;
 struct GCode;
 #include "Eeprom.h"
 #define EEPROM_OFFSET 0
 #define DRV8711_NUM_CHANNELS 5
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
-enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_Z, UI_ACTION_MICROSTEPS_E,
+enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E,
        UI_ACTION_HOMING_FEEDRATE_X, UI_ACTION_HOMING_FEEDRATE_Y, UI_ACTION_HOMING_FEEDRATE_Z,
        UI_ACTION_MAX_FEEDRATE_X, UI_ACTION_MAX_FEEDRATE_Y, UI_ACTION_MAX_FEEDRATE_Z };
 #define MAX_FEEDRATE_X 150
@@ -72,7 +67,7 @@ struct InterruptProtectedBlock {
 namespace Drv8711 {
     uint8_t modes[5];
     uint8_t microstepMode(uint8_t i) { assert(i<5); return modes[i]; }
-    void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5); modes[i]=v; }
+    void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5 && i!=Z_AXIS); modes[i]=v; }
 }
 static unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
 struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
@@ -95,7 +90,6 @@ namespace Printer {
     } layers;
     struct Manual {
         uint16_t z=100,xy[2]={10,10};
-        void rescaleSteps(int axis,float f){assert(!masked && driveDisabled && axis==Z_AXIS);z=uint16_t(z*f);}
         uint16_t steps(int axis){assert(axis==Z_AXIS);return z;}
         void setSteps(int axis,uint16_t value){assert(!masked && driveDisabled && axis<Z_AXIS);xy[axis]=value;}
     } manualMotion;
@@ -118,7 +112,6 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
 bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++drains; return drainOk;}
 }
-static void invalidateBedMeshForReload(){assert(!masked && driveDisabled);}
 #define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<int>(hi,std::max<int>(lo,(a + increment * steps)))
 #include "EepromZonePatch.h"
 using namespace EepromZones;
@@ -185,6 +178,7 @@ static void edit(int action, int8_t increment){display.edit(action,increment);}
 static void setup() {
     image.fill(0xff); writes=reads=saves=meshInvalidations=0; savedMask=0;
     for (auto& m:Drv8711::modes) m=5;
+    Drv8711::modes[Z_AXIS]=4;
     for (auto& s:Printer::steps) s=100;
     for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
@@ -217,19 +211,18 @@ int main() {
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
-    // Z coupled steps, jog increment, mesh invalidation and IRQ-enabled save.
-    edit(UI_ACTION_MICROSTEPS_Z,-1);
-    assert(Printer::steps[2]==50 && Printer::manualMotion.z==50);
-    assert(Printer::layers.start==50 && Printer::layers.resets==1);
-    assert(saves==3 && meshInvalidations==3 && savedMask==blockBit(Geometry));
+    // Z16, Z steps/mm and the manual jog survive adjacent XY edits.
+    assert(Drv8711::modes[2]==4 && Printer::steps[2]==100 && Printer::manualMotion.z==100);
+    assert(Printer::layers.start==100 && !Printer::layers.resets);
+    assert(saves==2 && meshInvalidations==2 && savedMask==blockBit(Geometry));
     // E1 is a physical driver on one-tool configurations, not an Extruder object.
     edit(UI_ACTION_MICROSTEPS_E,2);
-    assert(Drv8711::modes[3]==7 && Drv8711::modes[4]==7);
+    assert(Drv8711::modes[3]==6 && Drv8711::modes[4]==6);
     for(uint8_t i=0;i<NUM_EXTRUDER;++i) {
-        assert(extruder.at(i).stepsPerMM==400);
+        assert(extruder.at(i).stepsPerMM==200);
     }
     // Even an absent E1 tool has a physical DRV channel and persistent mode.
-    assert(saves==4 && meshInvalidations==3 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
+    assert(saves==3 && meshInvalidations==2 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
     unsigned before=saves; writes=0;
     Printer::printJob.busy=true; edit(UI_ACTION_MICROSTEPS_E,-1);
     assert(writes==0 && saves==before);
@@ -250,9 +243,6 @@ int main() {
     setup();Printer::pause.parked[1]=INT32_MAX;
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(!driveDisabled && !reports && !saves && Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
-    setup();Printer::manualMotion.z=1;
-    edit(UI_ACTION_MICROSTEPS_Z,-1);
-    assert(!driveDisabled && !reports && !saves && Drv8711::modes[2]==5 && Printer::manualMotion.z==1);
     setup();extruder.at(NUM_EXTRUDER-1).stepsPerMM=200000;
     edit(UI_ACTION_MICROSTEPS_E,2);
     assert(!driveDisabled && !reports && !saves && Drv8711::modes[3]==5 && Drv8711::modes[4]==5);

@@ -114,19 +114,13 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 
 /**
  * \brief Define the to-be-used micro steps.
- * Note that high MICRO_STEPS limit your speed because of the limit in 8bit-CPU calculation power.
- * See "configuration of the speed vs. cpu usage" within RF1000.h / RF2000.h
- * 
- * Physical microsteps are retained. The executor temporarily groups high-rate steps with a fixed internal threshold.
- * High microstepping make your speed low. Dont use 256, avoid 128.
- * 256 Microsteps sound very bad and is slower 30mm/s in X and Y. Avoid it! 128 is not much better. 64 might be ok for XY.
- * Better dont rise Z because it is already slow with 2560steps/mm @32 Microsteps.
- * Change your EEPROMs Steps/mm accordingly if you change RF_MICRO_STEPS_ in this configuration. The Stepper menu adjusts steps/mm when you change the microstep setting there.
+ * Higher resolutions require more physical step pulses at the same speed.
+ * The panel edits XY and E in pairs (16, 32 or 64), rescaling calibrated
+ * steps/mm on a change. Z always uses 16 microsteps.
  */
 
-#define RF_MICRO_STEPS_Z                    16                                                   // standard/best 32 or 16
-#define RF_MICRO_STEPS_XY                   32                                                   // standard/best 32 or 64
-#define RF_MICRO_STEPS_E                    32                                                   // standard/best 32 or 64 (or 128?? --> untested!)
+#define RF_MICRO_STEPS_XY                   32
+#define RF_MICRO_STEPS_E                    32
 
 // ##########################################################################################
 // ##   Feedrate and Movement settings
@@ -394,14 +388,13 @@ Sector 0 holds the EEPROM format at byte 0 and the active heat-bed sector at byt
 Bytes 2 and 3 and sectors starting at sector 10 are reserved for legacy data.
 
 Sectors 1 through 9 hold heat-bed meshes. Each starts with the format at byte 0,
-the X and Y dimensions at bytes 2 and 4, and the microstep setting at byte 6.
-Bytes 8 through 27 are reserved. The mesh starts at byte 28.
+followed by X and Y dimensions at bytes 2 and 4. Bytes 6 through 27 are reserved.
+The mesh starts at byte 28. Format 9 stores depths in fixed-resolution Z steps.
 */
 
 #define EEPROM_OFFSET_SECTOR_FORMAT                 0
 #define EEPROM_OFFSET_DIMENSION_X                   2
 #define EEPROM_OFFSET_DIMENSION_Y                   4
-#define EEPROM_OFFSET_MICRO_STEPS                   6
 #define EEPROM_OFFSET_MESH_START                  28
 
 #define EEPROM_SECTOR_SIZE                          1536                                        // [bytes]
@@ -410,7 +403,7 @@ Bytes 8 through 27 are reserved. The mesh starts at byte 28.
 #define EEPROM_OFFSET_HEADER_FORMAT                 0                                           // [bytes]
 #define EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH      4                                           // [bytes]
 
-#define EEPROM_FORMAT                               8
+#define EEPROM_FORMAT                               9
 
 
 // ##########################################################################################

@@ -19,15 +19,13 @@ bool WorkingBedMesh::writeSector(unsigned int address, bool clear) {
     const unsigned short format = clear ? 0 : EEPROM_FORMAT;
     const uint8_t lastX = clear ? COMPENSATION_MESH_MAX_X - 1 : lastIndex_[X_AXIS];
     const uint8_t lastY = clear ? COMPENSATION_MESH_MAX_Y - 1 : lastIndex_[Y_AXIS];
-    const unsigned short microsteps = clear ? 0 : drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS));
 
     // Invalidate the sector before replacing any payload. A reset mid-save
     // must leave this sector unavailable to the loader.
     if (!writeVerifiedMeshWord(formatAddress, 0)
         || !ExternalEeprom::writeWord(eeprom, EEPROM_OFFSET_HEADER_FORMAT, EEPROM_FORMAT)
         || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_DIMENSION_X, clear ? 0 : lastX)
-        || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_DIMENSION_Y, clear ? 0 : lastY)
-        || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_MICRO_STEPS, microsteps)) {
+        || !ExternalEeprom::writeWord(eeprom, address + EEPROM_OFFSET_DIMENSION_Y, clear ? 0 : lastY)) {
         return false;
     }
 
@@ -148,7 +146,6 @@ char WorkingBedMesh::loadSector(unsigned int uAddress, void (*progress)()) {
     unsigned short uTemp;
     unsigned short uDimensionX;
     unsigned short uDimensionY;
-    unsigned short uMicroSteps;
 
     Printer::disableCMPnow(true); // vorher, nicht nachher ausschalten, sonst arbeitet unter Umständen die alte mesh.
     discardMeshOffsetTransfer();
@@ -167,26 +164,6 @@ char WorkingBedMesh::loadSector(unsigned int uAddress, void (*progress)()) {
         return -1;
     }
 
-    // check the stored microsteps
-    if (!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, uAddress + EEPROM_OFFSET_MICRO_STEPS, uMicroSteps))
-        return -1;
-    if (!uMicroSteps || uMicroSteps > 256 || (uMicroSteps & (uMicroSteps - 1))) {
-        Com::printF(bedMeshPrefix());
-        Com::printFLN(PSTR("has invalid Z microsteps "), uint32_t(uMicroSteps));
-        return -1;
-    }
-
-    const unsigned short currentMicrosteps = drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS));
-    float fMicroStepCorrection = 1.0f;
-    if (uMicroSteps != currentMicrosteps) {
-        fMicroStepCorrection = float(currentMicrosteps) / uMicroSteps;
-        Com::printF(bedMeshPrefix());
-        Com::printF(PSTR("Z microstep scale "), fMicroStepCorrection);
-        Com::printF(PSTR(" (stored="), (int)uMicroSteps);
-        Com::printF(PSTR(", current="), int(currentMicrosteps));
-        Com::printFLN(PSTR(")"));
-    }
-
     // read out the actual compensation values
     unsigned int uOffset = uAddress + EEPROM_OFFSET_MESH_START;
     for (uint8_t x = 0; x <= uDimensionX; ++x) {
@@ -201,17 +178,8 @@ char WorkingBedMesh::loadSector(unsigned int uAddress, void (*progress)()) {
                     reportBedMeshField(PSTR("data format "), value, EEPROM_FORMAT, EEPROM_FORMAT);
                     return -1;
                 }
-            } else if (x == 0 || y == 0) {
-                // we must not modify our header row/column
-                cells_[x][y] = value;
             } else {
-                // we may have to update all z-compensation values
-                long transformedMeshElement = long((float)value * fMicroStepCorrection);
-                if (transformedMeshElement > 32767 || transformedMeshElement < -32768) {
-                    printBedMeshMessage(PSTR("depth overflows after microstep scaling"));
-                    return -1;
-                }
-                cells_[x][y] = short(transformedMeshElement);
+                cells_[x][y] = value;
             }
             uOffset += 2;
             if (progress)

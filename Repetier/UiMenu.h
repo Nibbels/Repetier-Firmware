@@ -166,7 +166,6 @@ List of placeholder:
 %XF : Extruder 1 Acceleration
 %XE : Extruder Stepper Microsteps
 %Xx : XY Stepper Microsteps
-%Xz : Z Stepper Microsteps
 
 // RF specific:
 %s1 : current value of the strain gauge
@@ -656,10 +655,9 @@ UI_MENU_CHANGEACTION(ui_menu_motorsteps_e0,UI_TEXT_EXTR_STEPS0,       UI_ACTION_
 #endif //NUM_EXTRUDER>1
 
 UI_MENU_CHANGEACTION_FILTER(ui_menu_microsteps_xy, UI_TEXT_MICRO_STEPS_XY, UI_ACTION_MICROSTEPS_XY, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_CHANGEACTION_FILTER(ui_menu_microsteps_z,  UI_TEXT_MICRO_STEPS_Z , UI_ACTION_MICROSTEPS_Z, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_CHANGEACTION_FILTER(ui_menu_microsteps_e,  UI_TEXT_MICRO_STEPS_E , UI_ACTION_MICROSTEPS_E, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-#define UI_MENU_MOTOR_COND   {UI_MENU_MOTOR_X_COND UI_MENU_MOTOR_Y_COND UI_MENU_MOTOR_Z_COND UI_MENU_MOTOR_E0_COND UI_MENU_MOTOR_E1_COND, &ui_menu_microsteps_xy, &ui_menu_microsteps_z, &ui_menu_microsteps_e}
+#define UI_MENU_MOTOR_COND   {UI_MENU_MOTOR_X_COND UI_MENU_MOTOR_Y_COND UI_MENU_MOTOR_Z_COND UI_MENU_MOTOR_E0_COND UI_MENU_MOTOR_E1_COND, &ui_menu_microsteps_xy, &ui_menu_microsteps_e}
 UI_MENU(ui_menu_motor,UI_MENU_MOTOR_COND)
 //############################################################### MOTOR MENU
 

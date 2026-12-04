@@ -35,4 +35,6 @@
 #define Z_AXIS 2
 #define E_AXIS 3
 
+constexpr unsigned fixedZMicrosteps = 16;
+
 #endif // CONSTANTS_H

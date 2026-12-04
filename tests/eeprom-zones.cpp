@@ -99,7 +99,6 @@ int main() {
     {Field::F_Z_LENGTH, 4},
     {Field::F_RF_MICRO_STEPS_X, 1},
     {Field::F_RF_MICRO_STEPS_Y, 1},
-    {Field::F_RF_MICRO_STEPS_Z, 1},
     {Field::F_RF_MOD_Z_STEP_SIZE, 2},
     {Field::F_X_MAX_FEEDRATE, 4},
     {Field::F_Y_MAX_FEEDRATE, 4},
@@ -206,7 +205,8 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==274 && sizeof(fields)/sizeof(fields[0])==105);
+    assert(payload==273 && sizeof(fields)/sizeof(fields[0])==104);
+    assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
     // Motor current is one five-byte group in the layout, but individual
@@ -223,11 +223,9 @@ int main() {
         const uint8_t expected=pos>=Base && pos<End?expectedWidths[pos-Base]:0;
         const uint8_t actual=fieldWidth(uint16_t(pos));
         assert(actual==expected);
-        // Preserve the historical digest after restoring just the retired
-        // word's old width in the oracle (actual width checked above).
-        widthDigest=(widthDigest^(pos==0x089B?2:actual))*16777619UL;
+        widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==0xF40BE3D5UL); // historical map, with retired packing width reconstructed
+    assert(widthDigest==0x3A8F0BA4UL);
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}
@@ -369,5 +367,5 @@ int main() {
         Store s(m,Profile);assert(cutoff(s)==0 || cutoff(s)==85);
         if(done) assert(cutoff(s)==85 && !s.inspect().alerts);
     });
-    printf("EEPROM zones: %lu cut/torn-byte/bit-flip cases, 125 fields, %u no-op reads; PASS\n",cases,noOpReads);
+    printf("EEPROM zones: %lu cut/torn-byte/bit-flip cases, %u no-op reads; PASS\n",cases,noOpReads);
 }
