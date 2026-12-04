@@ -1,0 +1,4874 @@
+{
+  "sha": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+  "canonicalZipSha256": "46368bad3514aabbd92edc1f06a2ea069c047f9d23bc8b91944d6af662cbd81f",
+  "stockCalibration": true,
+  "nominalMinimumPrimaryStepsS": 1,
+  "witnessInputSha256": "2f159f9a3330b635643d07e01d7b625a6cbfc2e7aee4bc0925d68d813dd3b060",
+  "interimRepresentationMaxPrimaryStepsS": 31250,
+  "minimumRepresentedPeriodCpuCycles": 512,
+  "jointRateAdmissionProven": false,
+  "boards": {
+    "RF1000": {
+      "elfSha256": "573098fd6bfe9c55d74284171acc5a6ef37d494eba088e1fc8342cd81c42ec6f",
+      "listingSha256": "34342d5215393fc67481c793294cda492aa796c4705e688a615bb7b9d6522243",
+      "hexSha256": "2dd5aa88d24f89dc8f4d0ba42455f67faf0d78646816a66f0fcd03688eaf5d9e",
+      "symbolsSha256": "f04c6fc9cb889d8ddd587d77bd82b1dd5dce98b7be61e77380fcc84164bb02d9",
+      "stockTools": [
+        {
+          "steps": 280.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        }
+      ],
+      "axis": {
+        "X": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Y": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Z": {
+          "16": {
+            "stepsPerMm": 1280.0,
+            "millimetresPerStep": 0.00078125,
+            "firmwareMillimetresPerStep": 0.0007812500116415322,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00078125,
+            "stockConfiguredFeedMmS": 9.0,
+            "stockCommandedStepsPerSecond": 11520.0,
+            "effectivePlannerAxisSettingMmS": 9.0
+          }
+        }
+      },
+      "tools": {
+        "E0": {
+          "16": {
+            "stepsPerMm": 140.0,
+            "millimetresPerStep": 0.007142857142857143,
+            "firmwareMillimetresPerStep": 0.0071428571827709675,
+            "millimetresPerSecondAtOneStepPerSecond": 0.007142857142857143,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3500.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 72,
+            "timerDerivedStepRateHz": 3472.222222222222,
+            "minimumRiseSpacingCpuCycles": 4609,
+            "cooldownOnlyRiseRateUpperHz": 3471.4688652636146
+          },
+          "32": {
+            "stepsPerMm": 280.0,
+            "millimetresPerStep": 0.0035714285714285713,
+            "firmwareMillimetresPerStep": 0.0035714285913854837,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0035714285714285713,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 7000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 36,
+            "timerDerivedStepRateHz": 6944.444444444444,
+            "minimumRiseSpacingCpuCycles": 2305,
+            "cooldownOnlyRiseRateUpperHz": 6941.431670281996
+          },
+          "64": {
+            "stepsPerMm": 560.0,
+            "millimetresPerStep": 0.0017857142857142857,
+            "firmwareMillimetresPerStep": 0.0017857142956927419,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0017857142857142857,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 14000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 18,
+            "timerDerivedStepRateHz": 13888.888888888889,
+            "minimumRiseSpacingCpuCycles": 1153,
+            "cooldownOnlyRiseRateUpperHz": 13876.843018213356
+          }
+        }
+      },
+      "executions": [
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 16680,
+          "applyCycles": 9290,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 16680,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 16680,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 10275,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 10275,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 10275,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 11237,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 11237,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x1050e",
+          "applyEntry": "0x2c62e",
+          "deriveCycles": 11237,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        }
+      ],
+      "pureAxisProfileSamples": {
+        "X-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Y-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Z-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388614,
+            "modelAxisIntervalBeforeTruncation": 1388.8890380859375,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388667,
+            "modelAxisIntervalBeforeTruncation": 1388.8887939453125,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          }
+        ],
+        "E0-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 4608.00048828125,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          }
+        ],
+        "E0-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 2304.000244140625,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          }
+        ],
+        "E0-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 1152.0001220703125,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          }
+        ],
+        "X-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "Y-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "X-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ],
+        "Y-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ]
+      },
+      "sourceSha256": {
+        "Configuration.h": "6708456bdc90dd587d39ded3103140cd88c2728f8cceb6dae1a764131f5b578a",
+        "Constants.h": "1d8c313cddcf59ab4ad84825b1de837423b9ddbd980608cc318e417073ca28ef",
+        "StepExecutor.h": "aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d",
+        "Drv8711.cpp": "8b2ffbdfe8142798eae7227722bec9fd54d249224ed16e9138ca7abab377c373",
+        "UiSettings.cpp": "dc3824d5b09bb4b46f55f7cb2bb1f67355307af3a8d3dcccf2839628f12ccdad",
+        "Printer.cpp": "30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21",
+        "Printer.h": "994855a59e70189dd6b6b0b79683bbca89b586fc88fb5db51d1825c3cf63d491",
+        "Extruder.cpp": "399100af6d84eaf1b56abea2359bfcede06fdbf1c69e9209e7460cc55cd3e72d",
+        "HAL.h": "d04ebcddd22eba5a809d817db9edae6db4e716426321d7bf1db9f91fd32bd2dc",
+        "PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1",
+        "MotionPlanner.cpp": "e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7",
+        "Motion.cpp": "315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b",
+        "MotionNumericDomain.h": "c4b177521432b7c18d841f35c57829ee1ec6169cebd619a9db5faa5b829c4c21"
+      }
+    },
+    "RF2000": {
+      "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+      "listingSha256": "2d2761b493174bf5db9dffa4ecb411a32a8efb5d32935840d7713c28c3bd1a0f",
+      "hexSha256": "a16012b53e96eaa61b6d7f82c050cc35e4abd4aaa21ab277e4a4b0b91669f349",
+      "symbolsSha256": "ca64598a95b53da23586dabf4984de977b389309fb0d12c50010737e62d16214",
+      "stockTools": [
+        {
+          "steps": 280.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        },
+        {
+          "steps": 280.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        }
+      ],
+      "axis": {
+        "X": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Y": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Z": {
+          "16": {
+            "stepsPerMm": 1280.0,
+            "millimetresPerStep": 0.00078125,
+            "firmwareMillimetresPerStep": 0.0007812500116415322,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00078125,
+            "stockConfiguredFeedMmS": 9.0,
+            "stockCommandedStepsPerSecond": 11520.0,
+            "effectivePlannerAxisSettingMmS": 9.0
+          }
+        }
+      },
+      "tools": {
+        "E0": {
+          "16": {
+            "stepsPerMm": 140.0,
+            "millimetresPerStep": 0.007142857142857143,
+            "firmwareMillimetresPerStep": 0.0071428571827709675,
+            "millimetresPerSecondAtOneStepPerSecond": 0.007142857142857143,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3500.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 72,
+            "timerDerivedStepRateHz": 3472.222222222222,
+            "minimumRiseSpacingCpuCycles": 4609,
+            "cooldownOnlyRiseRateUpperHz": 3471.4688652636146
+          },
+          "32": {
+            "stepsPerMm": 280.0,
+            "millimetresPerStep": 0.0035714285714285713,
+            "firmwareMillimetresPerStep": 0.0035714285913854837,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0035714285714285713,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 7000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 36,
+            "timerDerivedStepRateHz": 6944.444444444444,
+            "minimumRiseSpacingCpuCycles": 2305,
+            "cooldownOnlyRiseRateUpperHz": 6941.431670281996
+          },
+          "64": {
+            "stepsPerMm": 560.0,
+            "millimetresPerStep": 0.0017857142857142857,
+            "firmwareMillimetresPerStep": 0.0017857142956927419,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0017857142857142857,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 14000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 18,
+            "timerDerivedStepRateHz": 13888.888888888889,
+            "minimumRiseSpacingCpuCycles": 1153,
+            "cooldownOnlyRiseRateUpperHz": 13876.843018213356
+          }
+        },
+        "E1": {
+          "16": {
+            "stepsPerMm": 140.0,
+            "millimetresPerStep": 0.007142857142857143,
+            "firmwareMillimetresPerStep": 0.0071428571827709675,
+            "millimetresPerSecondAtOneStepPerSecond": 0.007142857142857143,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3500.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 72,
+            "timerDerivedStepRateHz": 3472.222222222222,
+            "minimumRiseSpacingCpuCycles": 4609,
+            "cooldownOnlyRiseRateUpperHz": 3471.4688652636146
+          },
+          "32": {
+            "stepsPerMm": 280.0,
+            "millimetresPerStep": 0.0035714285714285713,
+            "firmwareMillimetresPerStep": 0.0035714285913854837,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0035714285714285713,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 7000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 36,
+            "timerDerivedStepRateHz": 6944.444444444444,
+            "minimumRiseSpacingCpuCycles": 2305,
+            "cooldownOnlyRiseRateUpperHz": 6941.431670281996
+          },
+          "64": {
+            "stepsPerMm": 560.0,
+            "millimetresPerStep": 0.0017857142857142857,
+            "firmwareMillimetresPerStep": 0.0017857142956927419,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0017857142857142857,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 14000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 18,
+            "timerDerivedStepRateHz": 13888.888888888889,
+            "minimumRiseSpacingCpuCycles": 1153,
+            "cooldownOnlyRiseRateUpperHz": 13876.843018213356
+          }
+        }
+      },
+      "executions": [
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 9290,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 9290,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 17251,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 10846,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x2eca4",
+          "applyEntry": "0x20a26",
+          "deriveCycles": 11768,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        }
+      ],
+      "pureAxisProfileSamples": {
+        "X-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Y-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Z-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388614,
+            "modelAxisIntervalBeforeTruncation": 1388.8890380859375,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388667,
+            "modelAxisIntervalBeforeTruncation": 1388.8887939453125,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          }
+        ],
+        "E0-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 4608.00048828125,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          }
+        ],
+        "E1-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 4608.00048828125,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          }
+        ],
+        "E0-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 2304.000244140625,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          }
+        ],
+        "E1-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 2304.000244140625,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          }
+        ],
+        "E0-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 1152.0001220703125,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          }
+        ],
+        "E1-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 1152.0001220703125,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          }
+        ],
+        "X-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "Y-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "X-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ],
+        "Y-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ]
+      },
+      "sourceSha256": {
+        "Configuration.h": "6708456bdc90dd587d39ded3103140cd88c2728f8cceb6dae1a764131f5b578a",
+        "Constants.h": "1d8c313cddcf59ab4ad84825b1de837423b9ddbd980608cc318e417073ca28ef",
+        "StepExecutor.h": "aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d",
+        "Drv8711.cpp": "8b2ffbdfe8142798eae7227722bec9fd54d249224ed16e9138ca7abab377c373",
+        "UiSettings.cpp": "dc3824d5b09bb4b46f55f7cb2bb1f67355307af3a8d3dcccf2839628f12ccdad",
+        "Printer.cpp": "30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21",
+        "Printer.h": "994855a59e70189dd6b6b0b79683bbca89b586fc88fb5db51d1825c3cf63d491",
+        "Extruder.cpp": "399100af6d84eaf1b56abea2359bfcede06fdbf1c69e9209e7460cc55cd3e72d",
+        "HAL.h": "d04ebcddd22eba5a809d817db9edae6db4e716426321d7bf1db9f91fd32bd2dc",
+        "PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1",
+        "MotionPlanner.cpp": "e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7",
+        "Motion.cpp": "315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b",
+        "MotionNumericDomain.h": "c4b177521432b7c18d841f35c57829ee1ec6169cebd619a9db5faa5b829c4c21"
+      }
+    },
+    "RF2000v2": {
+      "elfSha256": "59f9428ad5014f6d697344a6d28e1616a7fbb2fb60a90189d632fe1aca615464",
+      "listingSha256": "bacb333d4f858689437207063c65b3fa5fbae605c687bc9d9006621470136da4",
+      "hexSha256": "b1de5095baf1854bc3cf7115f3d4cdaa87e3e189aae87c24a5a90abbc8bd6a15",
+      "symbolsSha256": "e08a64abd1ec8720e1ee961dcbac1d7c0e5b16f54d5ae8703bd4b9bdc13b2c65",
+      "stockTools": [
+        {
+          "steps": 256.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        },
+        {
+          "steps": 256.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        }
+      ],
+      "axis": {
+        "X": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Y": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Z": {
+          "16": {
+            "stepsPerMm": 1280.0,
+            "millimetresPerStep": 0.00078125,
+            "firmwareMillimetresPerStep": 0.0007812500116415322,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00078125,
+            "stockConfiguredFeedMmS": 9.0,
+            "stockCommandedStepsPerSecond": 11520.0,
+            "effectivePlannerAxisSettingMmS": 9.0
+          }
+        }
+      },
+      "tools": {
+        "E0": {
+          "16": {
+            "stepsPerMm": 128.0,
+            "millimetresPerStep": 0.0078125,
+            "firmwareMillimetresPerStep": 0.0078125,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0078125,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3200.0,
+            "effectivePlannerAxisSettingMmS": 24.723100662231445,
+            "cooldownTimerTicks": 79,
+            "timerDerivedStepRateHz": 3164.5569620253164,
+            "minimumRiseSpacingCpuCycles": 5057,
+            "cooldownOnlyRiseRateUpperHz": 3163.9311844967374
+          },
+          "32": {
+            "stepsPerMm": 256.0,
+            "millimetresPerStep": 0.00390625,
+            "firmwareMillimetresPerStep": 0.00390625,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00390625,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 6400.0,
+            "effectivePlannerAxisSettingMmS": 24.4140625,
+            "cooldownTimerTicks": 40,
+            "timerDerivedStepRateHz": 6250.0,
+            "minimumRiseSpacingCpuCycles": 2561,
+            "cooldownOnlyRiseRateUpperHz": 6247.559547051933
+          },
+          "64": {
+            "stepsPerMm": 512.0,
+            "millimetresPerStep": 0.001953125,
+            "firmwareMillimetresPerStep": 0.001953125,
+            "millimetresPerSecondAtOneStepPerSecond": 0.001953125,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 12800.0,
+            "effectivePlannerAxisSettingMmS": 24.4140625,
+            "cooldownTimerTicks": 20,
+            "timerDerivedStepRateHz": 12500.0,
+            "minimumRiseSpacingCpuCycles": 1281,
+            "cooldownOnlyRiseRateUpperHz": 12490.24199843872
+          }
+        },
+        "E1": {
+          "16": {
+            "stepsPerMm": 128.0,
+            "millimetresPerStep": 0.0078125,
+            "firmwareMillimetresPerStep": 0.0078125,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0078125,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3200.0,
+            "effectivePlannerAxisSettingMmS": 24.723100662231445,
+            "cooldownTimerTicks": 79,
+            "timerDerivedStepRateHz": 3164.5569620253164,
+            "minimumRiseSpacingCpuCycles": 5057,
+            "cooldownOnlyRiseRateUpperHz": 3163.9311844967374
+          },
+          "32": {
+            "stepsPerMm": 256.0,
+            "millimetresPerStep": 0.00390625,
+            "firmwareMillimetresPerStep": 0.00390625,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00390625,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 6400.0,
+            "effectivePlannerAxisSettingMmS": 24.4140625,
+            "cooldownTimerTicks": 40,
+            "timerDerivedStepRateHz": 6250.0,
+            "minimumRiseSpacingCpuCycles": 2561,
+            "cooldownOnlyRiseRateUpperHz": 6247.559547051933
+          },
+          "64": {
+            "stepsPerMm": 512.0,
+            "millimetresPerStep": 0.001953125,
+            "firmwareMillimetresPerStep": 0.001953125,
+            "millimetresPerSecondAtOneStepPerSecond": 0.001953125,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 12800.0,
+            "effectivePlannerAxisSettingMmS": 24.4140625,
+            "cooldownTimerTicks": 20,
+            "timerDerivedStepRateHz": 12500.0,
+            "minimumRiseSpacingCpuCycles": 1281,
+            "cooldownOnlyRiseRateUpperHz": 12490.24199843872
+          }
+        }
+      },
+      "executions": [
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 9301,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 9301,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 17190,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 9307,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 9307,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 10785,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 9307,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 9307,
+          "storedIntervalTicks": 79
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 4547,
+          "storedIntervalTicks": 40
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 1,
+          "deriveEntry": "0x310b4",
+          "applyEntry": "0xfeb2",
+          "deriveCycles": 11707,
+          "applyCycles": 4609,
+          "storedIntervalTicks": 20
+        }
+      ],
+      "pureAxisProfileSamples": {
+        "X-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Y-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Z-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388614,
+            "modelAxisIntervalBeforeTruncation": 1388.8890380859375,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388667,
+            "modelAxisIntervalBeforeTruncation": 1388.8887939453125,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          }
+        ],
+        "E0-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 8388608,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 5056.00048828125,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          }
+        ],
+        "E1-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 8388608,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 5056.00048828125,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 5056.0,
+            "linkedFinalInterval": 5056,
+            "period": 5056,
+            "linkedVMax": 3164
+          }
+        ],
+        "E0-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 2560.000244140625,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 8393171,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          }
+        ],
+        "E1-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 2560.000244140625,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 8393171,
+            "modelAxisIntervalBeforeTruncation": 2559.999755859375,
+            "linkedFinalInterval": 2559,
+            "period": 2559,
+            "linkedVMax": 6252
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2560.0,
+            "linkedFinalInterval": 2560,
+            "period": 2560,
+            "linkedVMax": 6250
+          }
+        ],
+        "E0-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 1280.0001220703125,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 8393171,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          }
+        ],
+        "E1-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 8389883,
+            "modelAxisIntervalBeforeTruncation": 1280.0001220703125,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 8393171,
+            "modelAxisIntervalBeforeTruncation": 1279.9998779296875,
+            "linkedFinalInterval": 1279,
+            "period": 1279,
+            "linkedVMax": 12509
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1280.0,
+            "linkedFinalInterval": 1280,
+            "period": 1280,
+            "linkedVMax": 12500
+          }
+        ],
+        "X-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "Y-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "X-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ],
+        "Y-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ]
+      },
+      "sourceSha256": {
+        "Configuration.h": "6708456bdc90dd587d39ded3103140cd88c2728f8cceb6dae1a764131f5b578a",
+        "Constants.h": "1d8c313cddcf59ab4ad84825b1de837423b9ddbd980608cc318e417073ca28ef",
+        "StepExecutor.h": "aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d",
+        "Drv8711.cpp": "8b2ffbdfe8142798eae7227722bec9fd54d249224ed16e9138ca7abab377c373",
+        "UiSettings.cpp": "dc3824d5b09bb4b46f55f7cb2bb1f67355307af3a8d3dcccf2839628f12ccdad",
+        "Printer.cpp": "30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21",
+        "Printer.h": "994855a59e70189dd6b6b0b79683bbca89b586fc88fb5db51d1825c3cf63d491",
+        "Extruder.cpp": "399100af6d84eaf1b56abea2359bfcede06fdbf1c69e9209e7460cc55cd3e72d",
+        "HAL.h": "d04ebcddd22eba5a809d817db9edae6db4e716426321d7bf1db9f91fd32bd2dc",
+        "PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1",
+        "MotionPlanner.cpp": "e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7",
+        "Motion.cpp": "315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b",
+        "MotionNumericDomain.h": "c4b177521432b7c18d841f35c57829ee1ec6169cebd619a9db5faa5b829c4c21"
+      }
+    },
+    "RF2000-X44": {
+      "elfSha256": "0af9e290590666a4116d46d6019ef259986944c13e7ff290b2c4743aff591d65",
+      "listingSha256": "bd79fe3234501e081f085ffe133ea91b6121495389f5c47032ec08100513f6d2",
+      "hexSha256": "f4f01b3c056ee73720cfe348c3c89a0b92cd33a8482663e1dd4538cd5b0afd2f",
+      "symbolsSha256": "6d0735bd2566001cf74de71043d4c1174a97eed5c4d59215747c97840e8dc054",
+      "stockTools": [
+        {
+          "steps": 280.0,
+          "feed": 25.0,
+          "acceleration": 6000.0,
+          "jerk": 12.0,
+          "advance": 0.0
+        }
+      ],
+      "axis": {
+        "X": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Y": {
+          "16": {
+            "stepsPerMm": 76.19000244140625,
+            "millimetresPerStep": 0.013125081611187082,
+            "firmwareMillimetresPerStep": 0.013125081546604633,
+            "millimetresPerSecondAtOneStepPerSecond": 0.013125081611187082,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 11428.500366210938,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "32": {
+            "stepsPerMm": 152.3800048828125,
+            "millimetresPerStep": 0.006562540805593541,
+            "firmwareMillimetresPerStep": 0.006562540773302317,
+            "millimetresPerSecondAtOneStepPerSecond": 0.006562540805593541,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 22857.000732421875,
+            "effectivePlannerAxisSettingMmS": 150.0
+          },
+          "64": {
+            "stepsPerMm": 304.760009765625,
+            "millimetresPerStep": 0.0032812704027967705,
+            "firmwareMillimetresPerStep": 0.0032812703866511583,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0032812704027967705,
+            "stockConfiguredFeedMmS": 150.0,
+            "stockCommandedStepsPerSecond": 45714.00146484375,
+            "effectivePlannerAxisSettingMmS": 150.0
+          }
+        },
+        "Z": {
+          "16": {
+            "stepsPerMm": 1280.0,
+            "millimetresPerStep": 0.00078125,
+            "firmwareMillimetresPerStep": 0.0007812500116415322,
+            "millimetresPerSecondAtOneStepPerSecond": 0.00078125,
+            "stockConfiguredFeedMmS": 9.0,
+            "stockCommandedStepsPerSecond": 11520.0,
+            "effectivePlannerAxisSettingMmS": 9.0
+          }
+        }
+      },
+      "tools": {
+        "E0": {
+          "16": {
+            "stepsPerMm": 140.0,
+            "millimetresPerStep": 0.007142857142857143,
+            "firmwareMillimetresPerStep": 0.0071428571827709675,
+            "millimetresPerSecondAtOneStepPerSecond": 0.007142857142857143,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 3500.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 72,
+            "timerDerivedStepRateHz": 3472.222222222222,
+            "minimumRiseSpacingCpuCycles": 4609,
+            "cooldownOnlyRiseRateUpperHz": 3471.4688652636146
+          },
+          "32": {
+            "stepsPerMm": 280.0,
+            "millimetresPerStep": 0.0035714285714285713,
+            "firmwareMillimetresPerStep": 0.0035714285913854837,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0035714285714285713,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 7000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 36,
+            "timerDerivedStepRateHz": 6944.444444444444,
+            "minimumRiseSpacingCpuCycles": 2305,
+            "cooldownOnlyRiseRateUpperHz": 6941.431670281996
+          },
+          "64": {
+            "stepsPerMm": 560.0,
+            "millimetresPerStep": 0.0017857142857142857,
+            "firmwareMillimetresPerStep": 0.0017857142956927419,
+            "millimetresPerSecondAtOneStepPerSecond": 0.0017857142857142857,
+            "stockConfiguredFeedMmS": 25.0,
+            "stockCommandedStepsPerSecond": 14000.0,
+            "effectivePlannerAxisSettingMmS": 24.80158805847168,
+            "cooldownTimerTicks": 18,
+            "timerDerivedStepRateHz": 13888.888888888889,
+            "minimumRiseSpacingCpuCycles": 1153,
+            "cooldownOnlyRiseRateUpperHz": 13876.843018213356
+          }
+        }
+      },
+      "executions": [
+        {
+          "xyMode": 16,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 16699,
+          "applyCycles": 9290,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 16,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 16699,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 16,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 16699,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 32,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 10294,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 32,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 10294,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 32,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 10294,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        },
+        {
+          "xyMode": 64,
+          "eMode": 16,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 11256,
+          "applyCycles": 9296,
+          "storedIntervalTicks": 72
+        },
+        {
+          "xyMode": 64,
+          "eMode": 32,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 11256,
+          "applyCycles": 4624,
+          "storedIntervalTicks": 36
+        },
+        {
+          "xyMode": 64,
+          "eMode": 64,
+          "currentTool": 0,
+          "deriveEntry": "0x14dfc",
+          "applyEntry": "0x27058",
+          "deriveCycles": 11256,
+          "applyCycles": 4699,
+          "storedIntervalTicks": 18
+        }
+      ],
+      "pureAxisProfileSamples": {
+        "X-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Y-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1400.0086669921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 1400.008544921875,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 1400.0089111328125,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1400.0087890625,
+            "linkedFinalInterval": 1400,
+            "period": 1400,
+            "linkedVMax": 11428
+          }
+        ],
+        "Z-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388614,
+            "modelAxisIntervalBeforeTruncation": 1388.8890380859375,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 8388667,
+            "modelAxisIntervalBeforeTruncation": 1388.8887939453125,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1388.888916015625,
+            "linkedFinalInterval": 1388,
+            "period": 1388,
+            "linkedVMax": 11527
+          }
+        ],
+        "E0-16": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 4607.99951171875,
+            "linkedFinalInterval": 4607,
+            "period": 4607,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 4608.00048828125,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 4608.0,
+            "linkedFinalInterval": 4608,
+            "period": 4608,
+            "linkedVMax": 3472
+          }
+        ],
+        "E0-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 2303.999755859375,
+            "linkedFinalInterval": 2303,
+            "period": 2303,
+            "linkedVMax": 6947
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 2304.000244140625,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 2304.0,
+            "linkedFinalInterval": 2304,
+            "period": 2304,
+            "linkedVMax": 6944
+          }
+        ],
+        "E0-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 8388611,
+            "modelAxisIntervalBeforeTruncation": 1151.9998779296875,
+            "linkedFinalInterval": 1151,
+            "period": 1151,
+            "linkedVMax": 13900
+          },
+          {
+            "primarySteps": 9175058,
+            "modelAxisIntervalBeforeTruncation": 1152.0001220703125,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 1152.0,
+            "linkedFinalInterval": 1152,
+            "period": 1152,
+            "linkedVMax": 13888
+          }
+        ],
+        "X-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "Y-32": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 700.0043334960938,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 700.0042724609375,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 700.0044555664062,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 700.00439453125,
+            "linkedFinalInterval": 700,
+            "period": 700,
+            "linkedVMax": 22857
+          }
+        ],
+        "X-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ],
+        "Y-64": [
+          {
+            "primarySteps": 1,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 7,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 15,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 63,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 120,
+            "modelAxisIntervalBeforeTruncation": 350.0021667480469,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986411,
+            "modelAxisIntervalBeforeTruncation": 350.00213623046875,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 9986434,
+            "modelAxisIntervalBeforeTruncation": 350.0022277832031,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 16777217,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 1073741887,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          },
+          {
+            "primarySteps": 2147483647,
+            "modelAxisIntervalBeforeTruncation": 350.002197265625,
+            "linkedFinalInterval": 512,
+            "period": 512,
+            "linkedVMax": 31250
+          }
+        ]
+      },
+      "sourceSha256": {
+        "Configuration.h": "6708456bdc90dd587d39ded3103140cd88c2728f8cceb6dae1a764131f5b578a",
+        "Constants.h": "1d8c313cddcf59ab4ad84825b1de837423b9ddbd980608cc318e417073ca28ef",
+        "StepExecutor.h": "aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d",
+        "Drv8711.cpp": "8b2ffbdfe8142798eae7227722bec9fd54d249224ed16e9138ca7abab377c373",
+        "UiSettings.cpp": "dc3824d5b09bb4b46f55f7cb2bb1f67355307af3a8d3dcccf2839628f12ccdad",
+        "Printer.cpp": "30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21",
+        "Printer.h": "994855a59e70189dd6b6b0b79683bbca89b586fc88fb5db51d1825c3cf63d491",
+        "Extruder.cpp": "399100af6d84eaf1b56abea2359bfcede06fdbf1c69e9209e7460cc55cd3e72d",
+        "HAL.h": "d04ebcddd22eba5a809d817db9edae6db4e716426321d7bf1db9f91fd32bd2dc",
+        "PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1",
+        "MotionPlanner.cpp": "e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7",
+        "Motion.cpp": "315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b",
+        "MotionNumericDomain.h": "c4b177521432b7c18d841f35c57829ee1ec6169cebd619a9db5faa5b829c4c21"
+      }
+    }
+  }
+}

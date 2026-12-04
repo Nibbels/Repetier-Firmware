@@ -1,0 +1,432 @@
+{
+  "sha": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+  "canonicalZipSha256": "46368bad3514aabbd92edc1f06a2ea069c047f9d23bc8b91944d6af662cbd81f",
+  "binary32SignificandsPerDistinctCalibration": 8388608,
+  "distinctCalibrations": 10,
+  "NumPyVersion": "2.3.5",
+  "model": "binary32 round-to-nearest with separate operations",
+  "boards": {
+    "RF1000": {
+      "X-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Z-16": {
+        "minimumFloatAxisInterval": 1388.8887939453125,
+        "maximumFloatAxisInterval": 1388.8890380859375,
+        "minIntervalWitness": 8388667,
+        "maxIntervalWitness": 8388614,
+        "minimumIntegerPeriod": 1388,
+        "modelMaximumIntegerPrimaryRate": 11527,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-16": {
+        "minimumFloatAxisInterval": 4607.99951171875,
+        "maximumFloatAxisInterval": 4608.00048828125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 4607,
+        "modelMaximumIntegerPrimaryRate": 3472,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-32": {
+        "minimumFloatAxisInterval": 2303.999755859375,
+        "maximumFloatAxisInterval": 2304.000244140625,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 2303,
+        "modelMaximumIntegerPrimaryRate": 6947,
+        "shortestPositiveStepCountWitness": 7
+      },
+      "E0-64": {
+        "minimumFloatAxisInterval": 1151.9998779296875,
+        "maximumFloatAxisInterval": 1152.0001220703125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 1151,
+        "modelMaximumIntegerPrimaryRate": 13900,
+        "shortestPositiveStepCountWitness": 7
+      }
+    },
+    "RF2000": {
+      "X-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Z-16": {
+        "minimumFloatAxisInterval": 1388.8887939453125,
+        "maximumFloatAxisInterval": 1388.8890380859375,
+        "minIntervalWitness": 8388667,
+        "maxIntervalWitness": 8388614,
+        "minimumIntegerPeriod": 1388,
+        "modelMaximumIntegerPrimaryRate": 11527,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-16": {
+        "minimumFloatAxisInterval": 4607.99951171875,
+        "maximumFloatAxisInterval": 4608.00048828125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 4607,
+        "modelMaximumIntegerPrimaryRate": 3472,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-32": {
+        "minimumFloatAxisInterval": 2303.999755859375,
+        "maximumFloatAxisInterval": 2304.000244140625,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 2303,
+        "modelMaximumIntegerPrimaryRate": 6947,
+        "shortestPositiveStepCountWitness": 7
+      },
+      "E0-64": {
+        "minimumFloatAxisInterval": 1151.9998779296875,
+        "maximumFloatAxisInterval": 1152.0001220703125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 1151,
+        "modelMaximumIntegerPrimaryRate": 13900,
+        "shortestPositiveStepCountWitness": 7
+      },
+      "E1-16": {
+        "minimumFloatAxisInterval": 4607.99951171875,
+        "maximumFloatAxisInterval": 4608.00048828125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 4607,
+        "modelMaximumIntegerPrimaryRate": 3472,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E1-32": {
+        "minimumFloatAxisInterval": 2303.999755859375,
+        "maximumFloatAxisInterval": 2304.000244140625,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 2303,
+        "modelMaximumIntegerPrimaryRate": 6947,
+        "shortestPositiveStepCountWitness": 7
+      },
+      "E1-64": {
+        "minimumFloatAxisInterval": 1151.9998779296875,
+        "maximumFloatAxisInterval": 1152.0001220703125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 1151,
+        "modelMaximumIntegerPrimaryRate": 13900,
+        "shortestPositiveStepCountWitness": 7
+      }
+    },
+    "RF2000v2": {
+      "X-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Z-16": {
+        "minimumFloatAxisInterval": 1388.8887939453125,
+        "maximumFloatAxisInterval": 1388.8890380859375,
+        "minIntervalWitness": 8388667,
+        "maxIntervalWitness": 8388614,
+        "minimumIntegerPeriod": 1388,
+        "modelMaximumIntegerPrimaryRate": 11527,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-16": {
+        "minimumFloatAxisInterval": 5056.0,
+        "maximumFloatAxisInterval": 5056.00048828125,
+        "minIntervalWitness": 8388608,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 5056,
+        "modelMaximumIntegerPrimaryRate": 3164,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-32": {
+        "minimumFloatAxisInterval": 2559.999755859375,
+        "maximumFloatAxisInterval": 2560.000244140625,
+        "minIntervalWitness": 8393171,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 2559,
+        "modelMaximumIntegerPrimaryRate": 6252,
+        "shortestPositiveStepCountWitness": 15
+      },
+      "E0-64": {
+        "minimumFloatAxisInterval": 1279.9998779296875,
+        "maximumFloatAxisInterval": 1280.0001220703125,
+        "minIntervalWitness": 8393171,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 1279,
+        "modelMaximumIntegerPrimaryRate": 12509,
+        "shortestPositiveStepCountWitness": 15
+      },
+      "E1-16": {
+        "minimumFloatAxisInterval": 5056.0,
+        "maximumFloatAxisInterval": 5056.00048828125,
+        "minIntervalWitness": 8388608,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 5056,
+        "modelMaximumIntegerPrimaryRate": 3164,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E1-32": {
+        "minimumFloatAxisInterval": 2559.999755859375,
+        "maximumFloatAxisInterval": 2560.000244140625,
+        "minIntervalWitness": 8393171,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 2559,
+        "modelMaximumIntegerPrimaryRate": 6252,
+        "shortestPositiveStepCountWitness": 15
+      },
+      "E1-64": {
+        "minimumFloatAxisInterval": 1279.9998779296875,
+        "maximumFloatAxisInterval": 1280.0001220703125,
+        "minIntervalWitness": 8393171,
+        "maxIntervalWitness": 8389883,
+        "minimumIntegerPeriod": 1279,
+        "modelMaximumIntegerPrimaryRate": 12509,
+        "shortestPositiveStepCountWitness": 15
+      }
+    },
+    "RF2000-X44": {
+      "X-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "X-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-16": {
+        "minimumFloatAxisInterval": 1400.008544921875,
+        "maximumFloatAxisInterval": 1400.0089111328125,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 1400,
+        "modelMaximumIntegerPrimaryRate": 11428,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-32": {
+        "minimumFloatAxisInterval": 700.0042724609375,
+        "maximumFloatAxisInterval": 700.0044555664062,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 700,
+        "modelMaximumIntegerPrimaryRate": 22857,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Y-64": {
+        "minimumFloatAxisInterval": 350.00213623046875,
+        "maximumFloatAxisInterval": 350.0022277832031,
+        "minIntervalWitness": 9986411,
+        "maxIntervalWitness": 9986434,
+        "minimumIntegerPeriod": 512,
+        "modelMaximumIntegerPrimaryRate": 31250,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "Z-16": {
+        "minimumFloatAxisInterval": 1388.8887939453125,
+        "maximumFloatAxisInterval": 1388.8890380859375,
+        "minIntervalWitness": 8388667,
+        "maxIntervalWitness": 8388614,
+        "minimumIntegerPeriod": 1388,
+        "modelMaximumIntegerPrimaryRate": 11527,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-16": {
+        "minimumFloatAxisInterval": 4607.99951171875,
+        "maximumFloatAxisInterval": 4608.00048828125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 4607,
+        "modelMaximumIntegerPrimaryRate": 3472,
+        "shortestPositiveStepCountWitness": 1
+      },
+      "E0-32": {
+        "minimumFloatAxisInterval": 2303.999755859375,
+        "maximumFloatAxisInterval": 2304.000244140625,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 2303,
+        "modelMaximumIntegerPrimaryRate": 6947,
+        "shortestPositiveStepCountWitness": 7
+      },
+      "E0-64": {
+        "minimumFloatAxisInterval": 1151.9998779296875,
+        "maximumFloatAxisInterval": 1152.0001220703125,
+        "minIntervalWitness": 8388611,
+        "maxIntervalWitness": 9175058,
+        "minimumIntegerPeriod": 1151,
+        "modelMaximumIntegerPrimaryRate": 13900,
+        "shortestPositiveStepCountWitness": 7
+      }
+    }
+  }
+}

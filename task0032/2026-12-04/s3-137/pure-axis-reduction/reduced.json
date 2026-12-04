@@ -1,0 +1,2859 @@
+{
+  "canonicalZipSha256": "46368bad3514aabbd92edc1f06a2ea069c047f9d23bc8b91944d6af662cbd81f",
+  "releaseProof": false,
+  "rows": [
+    {
+      "board": "RF1000",
+      "motor": "X",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "X",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "X",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "Y",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "Y",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "Y",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "Z",
+      "microsteps": 16,
+      "stepsPerMm": 1280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "E0",
+      "microsteps": 16,
+      "stepsPerMm": 140.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "E0",
+      "microsteps": 32,
+      "stepsPerMm": 280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF1000",
+      "motor": "E0",
+      "microsteps": 64,
+      "stepsPerMm": 560.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "X",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "X",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "X",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "Y",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "Y",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "Y",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "Z",
+      "microsteps": 16,
+      "stepsPerMm": 1280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E0",
+      "microsteps": 16,
+      "stepsPerMm": 140.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E0",
+      "microsteps": 32,
+      "stepsPerMm": 280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E0",
+      "microsteps": 64,
+      "stepsPerMm": 560.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E1",
+      "microsteps": 16,
+      "stepsPerMm": 140.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E1",
+      "microsteps": 32,
+      "stepsPerMm": 280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "motor": "E1",
+      "microsteps": 64,
+      "stepsPerMm": 560.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "X",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "X",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "X",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "Y",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "Y",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "Y",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "Z",
+      "microsteps": 16,
+      "stepsPerMm": 1280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E0",
+      "microsteps": 16,
+      "stepsPerMm": 128.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E0",
+      "microsteps": 32,
+      "stepsPerMm": 256.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E0",
+      "microsteps": 64,
+      "stepsPerMm": 512.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E1",
+      "microsteps": 16,
+      "stepsPerMm": 128.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0078125
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        },
+        {
+          "nominalStepsS": 3164,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3164,
+          "targetMmS": 24.71875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 5057,
+          "impliedStepIntervalMmS": 24.71821237888076
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E1",
+      "microsteps": 32,
+      "stepsPerMm": 256.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00390625,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00390625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 6252,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6252,
+          "targetMmS": 24.421875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2560,
+          "impliedStepIntervalMmS": 24.4140625
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "motor": "E1",
+      "microsteps": 64,
+      "stepsPerMm": 512.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.001953125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.001953125
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        },
+        {
+          "nominalStepsS": 12509,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 12509,
+          "targetMmS": 24.431640625,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1280,
+          "impliedStepIntervalMmS": 24.4140625
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "X",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "X",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "X",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "Y",
+      "microsteps": 16,
+      "stepsPerMm": 76.19000244140625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.013125081611187082,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.013125081611187082
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00032812704027967705
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11428,
+          "targetMmS": 149.99343265264596,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 149.89386565238638
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 5714,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2801,
+          "impliedStepIntervalMmS": 74.97369003177198
+        },
+        {
+          "nominalStepsS": 11428,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 571,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 56043,
+          "matchedPlateauArmClocks": 28022,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "Y",
+      "microsteps": 32,
+      "stepsPerMm": 152.3800048828125,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.006562540805593541,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.006562540805593541
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0016406352013983853
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 0.00016406352013983853
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 22857,
+          "targetMmS": 149.99999519345155,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 701,
+          "impliedStepIntervalMmS": 149.78695134022348
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11428,
+          "targetMmS": 74.99671632632298,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1401,
+          "impliedStepIntervalMmS": 74.94693282619319
+        },
+        {
+          "nominalStepsS": 22857,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1142,
+          "targetMmS": 7.494421599987823,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 14011,
+          "impliedStepIntervalMmS": 7.494158367675158
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "Y",
+      "microsteps": 64,
+      "stepsPerMm": 304.760009765625,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0032812704027967705,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0032812704027967705
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 64000000,
+          "matchedPlateauArmClocks": 64000000,
+          "impliedStepIntervalMmS": 0.0008203176006991926
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 0,
+          "targetMmS": 0.0,
+          "restArmClocks": 640000000,
+          "matchedPlateauArmClocks": 640000000,
+          "impliedStepIntervalMmS": 8.203176006991926e-05
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 31250,
+          "targetMmS": 102.53970008739907,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 512,
+          "impliedStepIntervalMmS": 102.53970008739907
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 15625,
+          "targetMmS": 51.269850043699535,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1024,
+          "impliedStepIntervalMmS": 51.269850043699535
+        },
+        {
+          "nominalStepsS": 31250,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1562,
+          "targetMmS": 5.125344369168555,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 10244,
+          "impliedStepIntervalMmS": 5.124983057862976
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "Z",
+      "microsteps": 16,
+      "stepsPerMm": 1280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.00078125,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.00078125
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        },
+        {
+          "nominalStepsS": 11527,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 11527,
+          "targetMmS": 9.00546875,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1389,
+          "impliedStepIntervalMmS": 8.999280057595392
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "E0",
+      "microsteps": 16,
+      "stepsPerMm": 140.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.007142857142857143,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.007142857142857143
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        },
+        {
+          "nominalStepsS": 3472,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 3472,
+          "targetMmS": 24.8,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 4609,
+          "impliedStepIntervalMmS": 24.79620618045439
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "E0",
+      "microsteps": 32,
+      "stepsPerMm": 280.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0035714285714285713,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0035714285714285713
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 6947,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 6947,
+          "targetMmS": 24.810714285714287,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 2304,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "motor": "E0",
+      "microsteps": 64,
+      "stepsPerMm": 560.0,
+      "rateProbes": [
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 1,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 1,
+          "targetMmS": 0.0017857142857142857,
+          "restArmClocks": 32000000,
+          "matchedPlateauArmClocks": 16000000,
+          "impliedStepIntervalMmS": 0.0017857142857142857
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 1024,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 2048,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        },
+        {
+          "nominalStepsS": 13900,
+          "regulatorScaleQ10": 20480,
+          "targetStepsS": 13900,
+          "targetMmS": 24.821428571428573,
+          "restArmClocks": 47338,
+          "matchedPlateauArmClocks": 1152,
+          "impliedStepIntervalMmS": 24.8015873015873
+        }
+      ]
+    }
+  ],
+  "sha": "d0110003d92a298bbbdb5f8224eb3ed8267e145c"
+}
