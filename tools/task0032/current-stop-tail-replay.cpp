@@ -66,7 +66,10 @@ struct {uint16_t intervalScale(){return 0;}}digitCompensation;
 bool isAxisHomed(uint8_t){return homed;}bool zStepperEnabled(){return driverEnabled;}
 bool needsCMPwait(){return false;}float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return 100;}
 float axisMaxFeedrate(uint8_t axis){assert(axis==Z_AXIS);return 40;}
-bool isMinEndstopHit(uint8_t axis){return minContact(axis);}bool isMaxEndstopHit(uint8_t axis){return physical[axis]>=upper;}
+bool isMinEndstopHit(uint8_t axis){return minContact(axis);}
+bool isXYMaxEndstopHitLocked(uint8_t axis){return physical[axis]>=upper;}
+// The same fixture also exercises the archived step executor.
+bool isMaxEndstopHit(uint8_t axis){return isXYMaxEndstopHitLocked(axis);}
 bool getXDirectionIsPos(){return positive[X_AXIS];}bool getYDirectionIsPos(){return positive[Y_AXIS];}
 void startXStep(int8_t d){pulse(X_AXIS);xyMotion.recordMotorStep(X_AXIS,d);}void startYStep(int8_t d){pulse(Y_AXIS);xyMotion.recordMotorStep(Y_AXIS,d);}
 void endXYZSteps(){for(auto& h:high)h=false;}

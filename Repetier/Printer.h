@@ -116,6 +116,7 @@ public:
     static void setPrintAcceleration(uint8_t axis, float value) { maxAccelerationMMPerSquareSecond_[axis] = value; }
     static float travelAcceleration(uint8_t axis) { return maxTravelAccelerationMMPerSquareSecond_[axis]; }
     static void setTravelAcceleration(uint8_t axis, float value) { maxTravelAccelerationMMPerSquareSecond_[axis] = value; }
+    static void setAccelerationFromGCode(GCode* com);
     static long xyMaxSteps(uint8_t axis) { return maxSoftEndstopSteps_[axis]; }
     static float xyJerkLimit() { return maxXYJerk_; }
     static void setXYJerkLimit(float value) { maxXYJerk_ = value; }
@@ -482,14 +483,8 @@ public:
             return isZMinEndstopHit();
         return false;
     }
-    static INLINE bool isMaxEndstopHit(uint8_t axis) {
-        if (axis == X_AXIS)
-            return isXMaxEndstopHit();
-        if (axis == Y_AXIS)
-            return isYMaxEndstopHit();
-        if (axis == Z_AXIS)
-            return isZMaxEndstopHit();
-        return false;
+    static INLINE bool isXYMaxEndstopHitLocked(uint8_t axis) {
+        return xyMotion.motorStepsLocked(axis) >= xyMaxSteps(axis);
     }
 
     static INLINE bool areAllSteppersDisabled() {
@@ -564,6 +559,7 @@ public:
     }
 #endif
 
+    static void updateXYTravelLimits();
     static void updateDerivedParameter();
     static void switchEverythingOff();
     static void applyAdvanceSettings();
@@ -613,14 +609,23 @@ public:
             return zMotion.directPosition();
         return axis == E_AXIS ? extruderDirect : xyMotion.directPosition(axis);
     }
+    static INLINE const DirectPosition* directPositionForSnapshot(uint8_t axis) {
+        const DirectPosition* position = &directPosition(axis);
+#ifdef __AVR__
+        // Finish axis selection and stride arithmetic before masking interrupts.
+        asm volatile("" : "+r"(position) :: "memory");
+#endif
+        return position;
+    }
     static INLINE int32_t directSteps(uint8_t axis) {
+        const DirectPosition* position = directPositionForSnapshot(axis);
         InterruptProtectedBlock lock;
-        return directPosition(axis).steps();
+        return position->steps();
     }
 
     static int32_t getPlannedDirectAxisSteps(uint8_t axis) {
         InterruptProtectedBlock noInts;
-        int32_t plannedAxisSteps = axis == Z_AXIS ? zMotion.nominalSteps() : xyMotion.nominalSteps(axis);
+        int32_t plannedAxisSteps = axis == Z_AXIS ? zMotion.nominalStepsLocked() : xyMotion.nominalStepsLocked(axis);
         plannedAxisSteps += directPosition(axis).target();
         noInts.unprotect();
 
@@ -648,12 +653,7 @@ public:
                                         WobbleCorrection& correction, int32_t& result);
 
     static INLINE float getDirectMM(uint8_t axis) {
-        const DirectPosition* position = &directPosition(axis);
-#ifdef __AVR__
-        // Complete address selection before the mask. Only the four
-        // shared target bytes require coherent access.
-        asm volatile("" : "+r"(position) :: "memory");
-#endif
+        const DirectPosition* position = directPositionForSnapshot(axis);
         InterruptProtectedBlock lock;
         const int32_t target = position->target();
         lock.unprotect();

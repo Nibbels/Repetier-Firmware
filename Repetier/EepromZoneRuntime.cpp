@@ -400,13 +400,11 @@ void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {
 }
 void EEPROM::storeFanDivisor(uint8_t divisor){persist(Patch::byte(Field::F_RF_PART_FAN_SPEED,divisor));}
 void EEPROM::storeFanDuty(bool maximum,uint8_t duty){persist(Patch::byte(maximum?Field::F_RF_PART_FAN_PWM_MAX:Field::F_RF_PART_FAN_PWM_MIN,duty));}
-void EEPROM::storeToolOffsets(uint8_t tool,float x,float y,bool saveX,bool saveY) {
-    if(tool>=NUM_EXTRUDER)return;
-    Patch p[2];uint8_t n=0;
-    if(saveX)p[n++]=Patch::real(at(Field::F_E0_X_OFFSET,tool*SlotSize),x);
-    if(saveY)p[n++]=Patch::real(at(Field::F_E0_Y_OFFSET,tool*SlotSize),y);
-    if(n)persist(p,n);
+#if NUM_EXTRUDER > 1
+void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
+    persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));
 }
+#endif
 void EEPROM::storeInactivity(bool stepper,uint32_t duration){persist(Patch::dword(stepper?Field::F_STEPPER_INACTIVE_TIME:Field::F_MAX_INACTIVE_TIME,duration));}
 void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_MM,lift));}
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}

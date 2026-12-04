@@ -337,7 +337,7 @@ static inline __attribute__((always_inline)) bool canStepAtXYLimit(uint8_t axis,
 template <uint8_t axis, uint8_t forQueue>
 static inline __attribute__((always_inline)) bool canStepXY(PrintLine* move) {
     static_assert(axis == X_AXIS || axis == Y_AXIS, "XY limit check requires X or Y");
-    if (Printer::isMaxEndstopHit(axis)) {
+    if (Printer::isXYMaxEndstopHitLocked(axis)) {
         // The software maximum may disagree with the physical minimum
         // before homing. Never let it mask a contact in the travel direction.
         if (move->isNegativeMoveOfAxis(axis) && Printer::isMinEndstopHit(axis))

@@ -37,6 +37,7 @@ HARNESS = r'''
 #include <algorithm>
 #include "ThermalEmergency.h"
 #include "BedTemperatureLimit.h"
+#include "PidPower.h"
 // Test transport for actual report calls; no blocking dependency.
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;
@@ -57,8 +58,13 @@ using millis_t = uint32_t;
 #define EXT0_HEATER_PIN 0
 #define EXT1_HEATER_PIN 1
 #define HEATED_BED_HEATER_PIN NUM_EXTRUDER
-#define EXT0_EXTRUDER_COOLER_PIN -1
-#define EXT1_EXTRUDER_COOLER_PIN -1
+#define EXT0_EXTRUDER_COOLER_PIN 6
+#ifndef EXT1_EXTRUDER_COOLER_PIN
+#define EXT1_EXTRUDER_COOLER_PIN 7
+#endif
+#define EXT0_EXTRUDER_COOLER_SPEED 255
+#define EXT1_EXTRUDER_COOLER_SPEED 255
+#define SET_OUTPUT(pin) ((void)(pin))
 #define FAN_BOARD_PIN -1
 #define WATCHDOG_PIN 5
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)
@@ -114,7 +120,12 @@ static void publishAdc() {
         }
     }
 }
-struct InterruptProtectedBlock {};
+// A PWM interrupt can sample the published duty at a foreground lock boundary.
+static bool sampleLatchedCoolers;
+static void assertFaultCooling();
+struct InterruptProtectedBlock {
+    InterruptProtectedBlock() { if (sampleLatchedCoolers) assertFaultCooling(); }
+};
 static uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
 static float pgm_read_float(const float* p) { return *p; }
 static int16_t pgm_read_word(const int16_t* p) { return *p; }
@@ -138,16 +149,15 @@ struct HAL {
 #include "controller.inc"
 struct Extruder {
     TemperatureController tempControl;
-    uint8_t coolerPWM, coolerSpeed;
     static Extruder* current;
     static bool allHeatersCalibrated();
     static void manageTemperatures();
     static void setHeatedBedTemperature(float);
 };
 static Extruder extruder[] = {
-    {{0, 13, 0, 280}, 0, 255},
+    {{0, 13, 0, 280}},
 #if NUM_EXTRUDER > 1
-    {{1, 13, 1, 280}, 0, 255},
+    {{1, 13, 1, 280}},
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
@@ -245,7 +255,17 @@ struct Commands {
 };
 static void reportTempsensorAndHeaterErrors();
 #include "conversion.inc"
+#include "coolers.inc"
 #include "hal.inc"
+static void assertCoolerFrame(bool t0, bool t1) {
+    HotendCoolers::beginPwmFrame();
+    for (unsigned phase = 0; phase <= 255; ++phase) {
+        HotendCoolers::applyOffEdges(uint8_t(phase));
+        assert(bool(pins[6]) == (t0 || (EXT1_EXTRUDER_COOLER_PIN == 6 && t1)));
+        assert(bool(pins[7]) == (EXT1_EXTRUDER_COOLER_PIN == 7 && t1));
+    }
+}
+static void assertFaultCooling() { assertCoolerFrame(true, NUM_EXTRUDER > 1); }
 // Explicit fixture injection of an already active lease, for fault tests
 // that start with an invalid/stale sample. Never use a ticketless positive
 // HAL setter to arrange the fixture; production cannot do this.
@@ -266,6 +286,7 @@ static millis_t stride = 10;
 enum class Injection { None, Reach, LateUnsupported, LateLow, Transient, High, TransientHigh, Cutoff, Cycles, ProfileCycles, Unstable, PowerChange, OtherFault, Cancel, Reentrant, Stale };
 static Injection injection;
 static bool postTemperature = true;
+static bool inspectT1Tune;
 namespace GCodeInput {
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
@@ -273,6 +294,11 @@ namespace GCodeInput {
     bool flashScriptActive() { return scriptActive; }
     void keepAlive(FirmwareState) {
         ++visits;
+        if (inspectT1Tune) {
+            assert(autotuneIndex == 1 && HAL::outputDuty(1));
+            assertCoolerFrame(false, true);
+            tuned->setTargetTemperature(0);
+        }
         if (tuned) observedPeakDuty = std::max(observedPeakDuty, unsigned(HAL::outputDuty(tuned->pwmIndex)));
         assert(visits < 100000);
         now += stride;
@@ -376,7 +402,36 @@ int main(int argc, char** argv) {
         t->decoupleTestPeriod = EXT0_DECOUPLE_TEST_PERIOD;
     }
     publishAdc();
-    if (!std::strcmp(name,"bed-limit")) {
+    if (!std::strcmp(name,"cooler-fault-publication")) {
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        service();
+        assertCoolerFrame(false, false);
+        Printer::latchOutputInhibit(true);
+        assertFaultCooling(); // Already full before the next sensor sweep.
+        sampleLatchedCoolers = true;
+        for (auto* t : tempController) t->setTargetTemperature(100);
+        service(); // Sample at every interrupt-lock boundary, including between controllers.
+        sampleLatchedCoolers = false;
+        assertFaultCooling();
+#if NUM_EXTRUDER > 1
+    } else if (!std::strcmp(name,"cooler-t1-target-tune")) {
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        service();
+        auto& t1 = extruder[1].tempControl;
+        t1.setTargetTemperature(100);
+        assert(t1.targetTemperatureC == 100);
+        assertCoolerFrame(false, true); // Before the periodic service.
+        t1.setTargetTemperature(0);
+        service();
+        assertCoolerFrame(false, false);
+        tuned = &t1;
+        inspectT1Tune = true;
+        publishAdc(); // A fresh conversion authorizes the initial heater lease.
+        t1.autotunePID(100, 1, 5, false, 0);
+        assert(visits && !TemperatureController::autotuneActive());
+        assertCoolerFrame(false, false);
+#endif
+    } else if (!std::strcmp(name,"bed-limit")) {
         assert(bed.heaterCutoffC==150&&bed.effectiveCutoffC()==120&&bed.maximumTargetC()==110);
         bed.setTargetTemperature(110);
         assert(bed.targetTemperatureC==110);
@@ -480,7 +535,7 @@ int main(int argc, char** argv) {
         assert(faultLedger().first().evidence.uptimeMs==started);
         assert(faultLedger().first().evidence.targetC==140);
         assert(faultLedger().level()==Severity::ThermalError);
-        for(unsigned h=0;h<NUM_EXTRUDER;++h)assert(extruder[h].coolerPWM==255);
+        assertFaultCooling();
         allOff();
     } else if (!std::strcmp(name, "emergency-stale-episode")) {
         using namespace ThermalEmergency;
@@ -509,7 +564,7 @@ int main(int argc, char** argv) {
             assert(visits==initialVisits&&ordinaryServices==initialOrdinary);
             assert(diagnosticRefreshes==initialRefresh+n+1);
             for(auto* h:tempController)assert(HAL::outputDuty(h->pwmIndex)==0);
-            for(unsigned h=0;h<NUM_EXTRUDER;++h)assert(extruder[h].coolerPWM==255);
+            assertFaultCooling();
         }
         assert(diagnosticLines==0);
         diagnosticTxBlocked=false;
@@ -567,6 +622,18 @@ int main(int argc, char** argv) {
         c.setTargetTemperature(0);
         service();
         assert(HAL::outputDuty(c.pwmIndex) == 0 && c.tempIState == 0);
+    } else if (!std::strcmp(name, "edit-power-limit") || !std::strcmp(name, "bed-edit-power-limit")) {
+        auto& t = name[0]=='b' ? bed : c;
+        t.pidMax=t.tunedPowerLimit=40;
+        t.updateTempControlVars();
+        service();
+        assert(t.pidCalibrationValid() && HAL::outputDuty(t.pwmIndex)==40);
+        assert(!t.adjustPidPowerLimit(-1));
+        assert(t.pidCalibrationValid() && t.targetTemperatureC==100 && HAL::outputDuty(t.pwmIndex)==40);
+        assert(t.adjustPidPowerLimit(1) && t.pidMax==41);
+        assert(!t.pidCalibrationValid() && t.targetTemperatureC==0 && HAL::outputDuty(t.pwmIndex)==0);
+        service();
+        assert(HAL::outputDuty(t.pwmIndex)==0);
     } else if (!std::strcmp(name, "untuned") || !std::strcmp(name, "bed-untuned")) {
         auto& t = !std::strcmp(name, "bed-untuned") ? bed : c;
         assert(Extruder::allHeatersCalibrated());
@@ -1023,6 +1090,7 @@ def main():
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
             + section(commands, "static void serviceThermalEmergency()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join("constexpr int " + n + " = 0;" for n in sorted(set(re.findall(r"Com::(t[A-Z]\w*)", control)))),
+        "coolers.inc": (FW / "HotendCoolers.cpp").read_text().split(include, 1)[1],
         "hal.inc": (
             "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "uint16_t HAL::integerSqrt(")
             + section(hal, "uint16_t HAL::temperatureAdcSample(", "void HAL::analogStart(")
@@ -1037,7 +1105,7 @@ def main():
         ),
     }
     scenarios = (
-        "unconditional-clear", "rail", "invalid-low", "invalid-high", "bed-invalid", "recovery", "disabled", "latched-fault-wait", "legacy-output-inhibit",
+        "cooler-fault-publication", "unconditional-clear", "rail", "invalid-low", "invalid-high", "bed-invalid", "recovery", "disabled", "latched-fault-wait", "legacy-output-inhibit",
         "stale", "bed-stale", "unpublished", "autotune-entry-stale", "autotune-entry-admission-stale", "autotune-bed-entry-admission-stale", "autotune-stale", "autotune-bed-stale",
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
@@ -1046,7 +1114,7 @@ def main():
         "autotune-low", "autotune-transient", "autotune-transient-high", "autotune-high", "autotune-cutoff", "autotune-timeout",
         "autotune-cancel", "autotune-reentrant", "autotune-other-fault", "autotune-success", "autotune-success-store",
         "autotune-bed-late", "autotune-bed-timeout", "autotune-bed-high", "autotune-bed-cancel", "autotune-bed-success-store",
-        "pid-components", "untuned", "bed-untuned", "invalid-gains",
+        "pid-components", "edit-power-limit", "bed-edit-power-limit", "untuned", "bed-untuned", "invalid-gains",
         "autotune-power-change", "autotune-bed-power-change",
         "autotune-no-rise", "autotune-bed-no-rise", "autotune-unstable", "autotune-bed-unstable",
         "autotune-entry-busy", "autotune-bed-entry-busy",
@@ -1082,10 +1150,17 @@ def main():
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             *[f"-D{k}={v}" for k, v in defines.items()],
                             "-I", str(FW), str(work / "replay.cpp"), "-o", str(exe)], check=True)
-            selected = scenarios + (("dual-invalid",) if tools > 1 else ())
+            selected = scenarios + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ())
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
             print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)
+            if tools == 2:
+                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                                *[f"-D{k}={v}" for k, v in defines.items()], "-DEXT1_EXTRUDER_COOLER_PIN=6",
+                                "-I", str(FW), str(work / "replay.cpp"), "-o", str(exe)], check=True)
+                for case in ("cooler-t1-target-tune", "cooler-fault-publication"):
+                    subprocess.run([str(exe), case], check=True, timeout=10)
+
 
 
 if __name__ == "__main__":

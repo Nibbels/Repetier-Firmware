@@ -30,16 +30,20 @@ UNIT = 1 << 23
 # Reusing the same quantized junction rates preserves both endpoints and the
 # nominal period floor. Queue execution uses the energy recurrence. Computing
 # direct/ETA ramp lengths on demand leaves published base demand unchanged.
+# Foreground snapshots observe XY coordinates, while the executor checks motor
+# limits under its existing lock. The queue retains its publication and retirement
+# transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
+# recompute the existing travel limits outside the queued publication path.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': '30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21',
+    'Repetier/Printer.cpp': '8be0bfddbcc895f86422d885f227e666f36c6c4953c262c140aeec16e9a67144',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '02ee794cb5a73347338b797b22f9ac9a4159d8697d020de52439c9390c43cc58',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': '315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b',
+    'Repetier/Motion.cpp': '7966117e474908f4b5e92ac51600da50e2b0296df898699263ddd601b2ef502d',
     'Repetier/MotionPlanner.cpp': 'a4b4f820d1c58325b736ae97a1c7f5f063b1da7e3b64c346147da5a83b9e0bfa',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': 'ae20e61f8cc52d3e9b690728b344949816d7d340b69216e3c03c9ca3ef91e795',
+    'Repetier/StepExecutor.cpp': '597d67611206462121786b1479158537458055ab99756e60561db91733c54634',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

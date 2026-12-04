@@ -28,7 +28,7 @@ LAYOUT = {
     'StepProfile': (20, {'accelSteps':0, 'decelSteps':4, 'fAcceleration':8,
         'vMax':12, 'vStart':14, 'vEnd':16, 'advanceL':18}),
     'StepClock': (11, {'ticks':0, 'steps':4, 'peak':8, 'epochs':10}),
-    'Extruder': (102, {'stepsPerMM':9, 'maxFeedrate':13, 'maxAcceleration':17,
+    'Extruder': (100, {'stepsPerMM':9, 'maxFeedrate':13, 'maxAcceleration':17,
         'maxEJerk':21, 'advanceL':25}),
     'DirectPosition': (8, {'steps_':0, 'target_':4}),
 }
@@ -62,13 +62,13 @@ def effective(c):
 
 
 def tool_state(c, tool):
-    ptr = c.img.addr('extruder') + 102*tool
+    ptr = c.img.addr('extruder') + LAYOUT['Extruder'][0]*tool
     return {name:fget(c, ptr+off) for name, off in
             (('steps',9), ('feed',13), ('acceleration',17), ('jerk',21), ('advance',25))}
 
 
 def configure(c, tool, steps, feed, acceleration, jerk):
-    ptr = c.img.addr('extruder') + 102*tool
+    ptr = c.img.addr('extruder') + LAYOUT['Extruder'][0]*tool
     for off, value in ((9,steps), (13,feed), (17,acceleration), (21,jerk), (25,0.)):
         fput(c, ptr+off, value)
 
@@ -147,9 +147,9 @@ def pressure_only_wake(mod, img, snap, prepare_chain, tool):
 
 def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
     c, warm = fresh(mod, img, snap, prepare_chain)
-    count = img.sizes['extruder']//102
+    count = img.sizes['extruder']//LAYOUT['Extruder'][0]
     assert count in (1,2) and 0 <= tool < count
-    c.symput('Extruder::current', img.addr('extruder')+102*tool, 2)
+    c.symput('Extruder::current', img.addr('extruder')+LAYOUT['Extruder'][0]*tool, 2)
     configure(c, tool, 2., feed, 10000., jerk)
     before = [tool_state(c, t) for t in range(count)]
     init = snap.run_call(c, 'Extruder::applyCurrentSettings()')
@@ -303,7 +303,7 @@ def main():
                 disassemblySha256=sha((evidence/board/'disassembly.txt').read_bytes()))
             for feed,jerk in ((1.,1.),(.75,.1)):
                 rows.append(run_direct(mod,img,snap,prepare_chain,0,feed,jerk))
-            if img.sizes['extruder']==204:
+            if img.sizes['extruder']==2*LAYOUT['Extruder'][0]:
                 rows.append(run_direct(mod,img,snap,prepare_chain,1,1.,1.))
             for tool in range(img.sizes['extruder']//102):
                 wake.append(pressure_only_wake(mod,img,snap,prepare_chain,tool))

@@ -25,8 +25,6 @@ void setLogicalPosition(GCode* com);
 void selectAbsoluteExtrusion();
 void selectRelativeExtrusion();
 void configureStepperShutdown(GCode* com);
-void setPrintAcceleration(GCode* com);
-void setTravelAcceleration(GCode* com);
 void setFeedrateMultiplier(GCode* com);
 void setFlowMultiplier(GCode* com);
 void configureAdvance(GCode* com);

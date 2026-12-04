@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "HotendCoolers.h"
 #include "PhysicalEClock.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
@@ -1286,9 +1287,6 @@ ISR(PWM_TIMER_VECTOR) {
     static uint8_t pwm_count_part_fan = 0;
 
     static uint8_t pwm_pos_set[NUM_EXTRUDER + 3];
-#if ((defined(EXT0_HEATER_PIN) && EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN))
-    static uint8_t pwm_cooler_pos_set[NUM_EXTRUDER];
-#endif
     PWM_OCR += 64;
 
     // Move the legacy nominal 16ms compensation/WDI event away from WDT.
@@ -1334,18 +1332,7 @@ ISR(PWM_TIMER_VECTOR) {
     }
 
     if (pwm_count_cooler == 0) {
-#if EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1
-        if ((pwm_cooler_pos_set[0] = extruder[0].coolerPWM) > 0)
-            WRITE(EXT0_EXTRUDER_COOLER_PIN, 1);
-#endif // EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1
-
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-#if EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-        if ((pwm_cooler_pos_set[1] = extruder[1].coolerPWM) > 0)
-            WRITE(EXT1_EXTRUDER_COOLER_PIN, 1);
-#endif // EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-#endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-
+        HotendCoolers::beginPwmFrame();
 #if FAN_BOARD_PIN > -1
         if ((pwm_pos_set[NUM_EXTRUDER + 1] = (requestedDuty[NUM_EXTRUDER + 1] & coolerPwmMask)) > 0)
             WRITE(FAN_BOARD_PIN, 1);
@@ -1355,20 +1342,14 @@ ISR(PWM_TIMER_VECTOR) {
 #if EXT0_HEATER_PIN > -1
     if (pwm_pos_set[0] == pwm_count_heater && pwm_pos_set[0] != heaterPwmMask)
         WRITE(EXT0_HEATER_PIN, LOW);
-#if EXT0_EXTRUDER_COOLER_PIN > -1
-    if (pwm_cooler_pos_set[0] == pwm_count_cooler && pwm_cooler_pos_set[0] != coolerPwmMask)
-        WRITE(EXT0_EXTRUDER_COOLER_PIN, 0);
-#endif // #if EXT0_EXTRUDER_COOLER_PIN > -1
 #endif // #if EXT0_HEATER_PIN>-1
 
 #if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
     if (pwm_pos_set[1] == pwm_count_heater && pwm_pos_set[1] != heaterPwmMask)
         WRITE(EXT1_HEATER_PIN, LOW);
-#if EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-    if (pwm_cooler_pos_set[1] == pwm_count_cooler && pwm_cooler_pos_set[1] != coolerPwmMask)
-        WRITE(EXT1_EXTRUDER_COOLER_PIN, 0);
-#endif // EXT1_EXTRUDER_COOLER_PIN>-1 && EXT1_EXTRUDER_COOLER_PIN!=EXT0_EXTRUDER_COOLER_PIN
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
+
+    HotendCoolers::applyOffEdges(pwm_count_cooler);
 
     if (pwm_pos_set[NUM_EXTRUDER] == pwm_count_heater && pwm_pos_set[NUM_EXTRUDER] != heaterPwmMask)
         WRITE(HEATED_BED_HEATER_PIN, LOW);
