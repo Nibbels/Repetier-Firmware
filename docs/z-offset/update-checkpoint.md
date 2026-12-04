@@ -9,6 +9,53 @@ optimization. Continue `research/zscan-contact-witness` and `update/zscan` /
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
+### Fixed Z microsteps and four-board recovery layout
+
+[PR #132](https://github.com/Nibbels/Repetier-Firmware/pull/132) was ported
+onto the temperature-neutral full-bed scan in worker commit
+`e95a625a31f877a4cfff42867124443b9fb42235`. Z uses 16 microsteps on every board.
+XY and E offer 16, 32 and 64. Turning the encoder beyond a supported limit
+when both channels already match leaves the motors, homing and active mesh
+alone. Z steps/mm calibration and manual jog remain independent. A new full
+scan writes format 9 to its slot. Firmware requires that new scan before it can
+use a mesh saved in an earlier external format.
+
+These figures compare the same integration target (`765e372b`) before and
+after the microstep change. All four boards now meet both 256-byte reserves.
+
+| Board | Raw Flash before (B) | Raw Flash after (B) | Saved (B) | Globals after (B) | Internal padding (B) | Free to bootloader (B) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RF1000 | 247246 | 246310 | 936 | 6053 | 256 | 7386 |
+| RF2000 | 253708 | 252756 | 952 | 6021 | 256 | 940 |
+| RF2000v2 | 253710 | 252760 | 950 | 6139 | 256 | 936 |
+| RF2000-X44 | 249470 | 248532 | 938 | 6036 | 256 | 5164 |
+
+[Canonical #1866](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370896),
+[Native/CMake/pair #302](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370857)
+and [Supplemental #822](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370901)
+passed on PR merge `bfde4412bb892c420d785769e1c38e0b42ae451f`
+(source `38ae06c42c3ce38c836c72f95ceeae8005607651`, target `765e372b`).
+The canonical run includes 116 host reports and all downstream linked
+motion/transport and IRQ ledger checks. The firmware subtree matches the
+[first combined run](https://github.com/Nibbels/Repetier-Firmware/tree/361c6b91f85a3372f3467f1134f6f9621cbc6add/zscan/2026-12-04/microsteps-zscan-e95a625a).
+Only the timing-analysis tools changed between runs. On X44, a missing
+compiler line annotation had hidden a register store from the diagnostic.
+The corrected check requires the unique linked store to the cadence symbol,
+the constant and register that reach it, and the absence of a bypass.
+
+The ELF and flashable HEX for each board are byte-identical across the two
+combined runs. Replaying 73 contact-fit cases on each final hosted ELF
+(292 total) reproduced every expected status and numerical result.
+At 16 MHz the longest observed uninterrupted fit step took 100,224 cycles
+(6.264 ms). The largest full search used 1,934,116 cycles. The largest
+observed numerical stack was 124 B including the entry return. The
+reconstructed fit call graphs required 3 B for begin and at most 127 B
+for advance. The measurements are finite cases and exclude interrupt
+nesting and the full foreground service response. The
+[qualification record](evidence/microsteps-zscan-ci.json) and
+[original artifacts and replay bundles](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)
+pin the run identities, binaries, linked evidence and bounds.
+
 ### Single full-bed scan under operator-selected conditions
 
 The Z menu now offers one full-bed action, **Scan Bed Mesh**. Set bed and nozzle
@@ -23,7 +70,7 @@ the current heater setpoints, including edits made during the scan.
 GitHub tested source `aa261f66` on target `765e372b` at PR merge `5431955f`.
 [Canonical #1864](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360093)
 and [Native #300](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360177)
-independently reproduced the controlled four-board raw Flash and SRAM measurements. RF2000 and RF2000v2 still require additional Flash for the
+independently reproduced the controlled four-board raw Flash and SRAM measurements before the fixed-Z change. At that stage RF2000 and RF2000v2 required additional Flash for the
 two mandatory 256-byte recovery reserves and whole-partition placement.
 
 | Board | Raw Flash before (B) | Raw Flash after (B) | Saved (B) | Globals after (B) | Recovery result |
@@ -201,14 +248,9 @@ and [retirement map](beta-retired-paths.md) preserve previous source and coverag
 
 ## Remaining integration obligations
 
-1. Resolve the remaining RF2000 and RF2000v2 Flash deficits. The prior
-   [G-code assessment](gcode-retirement-candidates.md) records historical
-   single-board experiments. M3028 remains explicitly protected.
-2. Once all four images fit, finish canonical/native/CMake/pair and exact
-   four-image cooperative slice/caller/IRQ stack and foreground-service
-   qualification.
-3. Keep PR #128 draft pending qualification and integration by Task0032/0039.
-   Hardware acceptance remains separately authorized and open.
+1. All four recovery layouts now fit at fixed Z16. The [G-code assessment](gcode-retirement-candidates.md) contains historical measurements against larger predecessor builds.
+2. Keep the conditional whole-program stack, interrupt nesting and foreground thermal/service budgets separate from the finite four-image fit replays. Physical qualification requires separate authorization.
+3. Integration of the zScan candidate into `ai-firmware-review` belongs to Task0032/0039. PR #128 remains a draft.
 
 The [pre-print command assessment](point-command-assessment.md) compares
 seven private reductions of M3900/M3901 on four boards. A full-strength

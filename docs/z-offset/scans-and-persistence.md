@@ -207,6 +207,44 @@ The long initial gate and short point windows reject different disturbances. For
 
 [Z-offset scan implementation](../../Repetier/ZOffsetScan.cpp) · [Offset scan replay](../../tests/z-offset-scan.py)
 
+## What changes a mesh or a slot
+
+There are nine external mesh slots and one working grid in RAM. The following
+behaviors are those of the fixed-Z16 integration at `e95a625a`.
+
+| Control | Changes mesh heights in RAM | External EEPROM effect |
+| --- | --- | --- |
+| Panel **Scan Bed Mesh** | Measures and prepares a complete new grid | Saves once to the selected slot after the final force check. A write failure is reported separately from success. |
+| Panel **Z-Offset-Scan**, M3900 | Corrects all heights by a uniform offset, scaled by the selected percentage | No automatic mesh save. At 100 percent the scan first reloads the stored mesh. At zero percent it still measures and marks the mesh pending, despite leaving heights unchanged. |
+| M3901 | None. Reads or configures the one-point scan. | No mesh write. Explicit X/Y changes can update the internal scan settings. |
+| M3902 with nonzero Z | Shifts all heights, clamping the request to ±0.2 mm and checking the resulting range and height | No mesh write without S. With S, it writes the resulting grid to the specified slot. |
+| M3902 with Z0 | Folds the manual offset into the mesh and clears the manual component in RAM | Finalizing the transfer requires saving to the active slot. See the two-store failure behavior below. |
+| M3902 with S only | None | Writes the current working grid to slot 1–9. A different destination makes a copy and leaves the active selector unchanged. The destination is overwritten. A pending manual-offset transfer must be committed to the active slot first. |
+| Panel **Save Bed Mesh** | None | Saves a pending grid to the active slot. The asterisk indicates an unsaved change. |
+| M3009 with S or panel slot selector | Loads the selected slot | Stores the selected slot number. It does not copy heights between slots. Slot changes require compensation off. |
+| M3013, optional S and P | Reports the grid in steps or millimetres | For a different S, the handler temporarily selects and loads that slot, then tries to reselect and reload the original. This can discard RAM-only edits and disables compensation. It does not copy or write grid heights. |
+| M3000 / M3001, M3006, SenseOffset and bed buttons | None | Compensation, the manual Z offset and live corrections have separate owners. They do not edit stored mesh heights. |
+
+There is no public single-slot erase command. The retired M3902 R/E options
+reject the entire command. An accepted geometry edit or recovery can instead
+invalidate **all** stored meshes whose reference geometry is no longer valid.
+In this revision M3013 can also interfere with a running panel scan. Asking
+for the active slot while its grid is incomplete can reload the previously
+stored grid into the scan buffer. A read-only report must preserve both the
+in-progress grid and the selected slot. The
+[actual-source reproduction](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/m3013-working-mesh-e95a625a)
+covers the current slot, a foreign slot and an in-progress grid.
+
+An automatic-save design can write once after a successful final retreat,
+skip unchanged step values and report success only after the slot is
+committed. Writing a full grid for every nonzero pre-print correction needs
+a foreground service budget. The existing writer sends each 16-bit entry
+as two byte writes with a configured 10 ms delay before each byte, plus
+headers and the marker checks. Its per-column host keepalive only services
+the serial busy indication. M3902 Z0 also needs a reset-safe order across
+the external grid and internal manual offset, described below.
+[Command dispatch](../../Repetier/GCodeCommands.cpp) · [Mesh commands](../../Repetier/BedMeshCommands.h) · [Slot storage](../../Repetier/BedMeshStorage.h) · [External EEPROM byte access](../../Repetier/ExternalEeprom.cpp).
+
 ## Two separate nonvolatile stores: DO NOT CONFUSE THEM
 
 | Item | Nonvolatile storage | How it is written |
@@ -216,7 +254,7 @@ The long initial gate and short point windows reject different disturbances. For
 
 Stored dimensions are inclusive last indices. External mesh format 9 stores signed 16-bit depths at the fixed Z resolution. The loader checks the global, slot and payload format markers and dimensions before publishing the mesh. Older slots remain unavailable even after saving another slot in format 9. A fresh scan replaces a slot in an older format. A failed I²C byte read leaves the mesh unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
 
-External mesh availability is board/hardware dependent; do not infer a physically fitted 0x51 EEPROM from a successful build (in particular RF1000). A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
+The mesh EEPROM uses I²C address 0x50. The optional board-type EEPROM at 0x51 is a separate device. A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
 
 ### Critical transfer operation: M3902 Z0
 
