@@ -1,0 +1,95 @@
+{
+  "commit": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+  "artifacts": [
+    {
+      "kind": "canonical",
+      "number": 1884,
+      "run": 47396863580,
+      "attempt": 1,
+      "artifact": 15877730005,
+      "originalName": "firmware-evidence-32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "originalBytes": 58275861,
+      "originalSha256": "e0c2993176c2b31d7e8c17f7be0a9ee9f2b89c542829c35a9931e9c731f1a2d6",
+      "status": "success"
+    },
+    {
+      "kind": "native",
+      "number": 320,
+      "run": 47396863777,
+      "attempt": 2,
+      "artifact": 15874584565,
+      "originalName": "native-evidence-32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "originalBytes": 27448303,
+      "originalSha256": "a982d89439aa171b4439ca7b21e85a7b036a0cdc8c995e7e183a87caa9ce601e",
+      "status": "success"
+    },
+    {
+      "kind": "costs",
+      "number": 840,
+      "run": 47396863763,
+      "attempt": 1,
+      "artifact": 15876810094,
+      "originalName": "task0032-linked-costs-32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "originalBytes": 43437,
+      "originalSha256": "6b1dd616bd2b7e54ca730239de0e5600a4ecb4bbc53b0935f5167eeef800746c",
+      "status": "success"
+    },
+    {
+      "kind": "phase",
+      "number": 840,
+      "run": 47396863763,
+      "attempt": 1,
+      "artifact": 15875960407,
+      "originalName": "task0032-compare-phase-clock-32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "originalBytes": 10549,
+      "originalSha256": "3ff64bd6b1db6e23b64fcaad9a282c75a2e4825f8a00aaf12ccf4ba587815c9a",
+      "status": "success"
+    }
+  ],
+  "nativeAttempt1": {
+    "job": 145264596588,
+    "stage": "Compare exact canonical and native linked images",
+    "error": "gh: Not Found (HTTP 404)",
+    "artifact": 15873884360,
+    "sha256": "47acbe4fd77963850ee023657fb2f06172ee1bb8c262d05db627a9d7dd03f48e",
+    "hostedPairCompleted": false
+  },
+  "immutableBaseArchives": [
+    "77a0673045cb6f600ad5affab93087cb1e228021",
+    "cf7f86aa"
+  ],
+  "packages": {
+    "canonical-delta.tar.xz": {
+      "bytes": 9206160,
+      "sha256": "f90748b9d95cf4da40a736a0844519906e222471a15c6ba42dbeedfacc904a79"
+    },
+    "native-delta.tar.xz": {
+      "bytes": 4425492,
+      "sha256": "bceb4246177b0ccb4f7da6732e6e50fbd6c75da8ef14ab5e180f952323e0e869"
+    },
+    "hosted-pair.json": {
+      "bytes": 8327,
+      "sha256": "4405cc0ab12a2a23faf11b89f5f7f83d88f8b1faef3adf4984fd492932cd4566"
+    },
+    "exact-transfer.json": {
+      "bytes": 12238,
+      "sha256": "d498e6732155f30749eef82a787c51cde85816c20469e16a4eb79a34276bfedf"
+    },
+    "transfer.py": {
+      "bytes": 4399,
+      "sha256": "8c3fbcf592708ab3c2b94984358d23ab6ab64881bcb468f1ea6bc7adc528104c"
+    },
+    "previous-pair.json": {
+      "bytes": 8327,
+      "sha256": "7cb7cf03feb5057c1447a216ea0f020aec055a3231999a17af0feb9474fc27cd"
+    },
+    "supplemental/costs.zip": {
+      "bytes": 43437,
+      "sha256": "6b1dd616bd2b7e54ca730239de0e5600a4ecb4bbc53b0935f5167eeef800746c"
+    },
+    "supplemental/phase.zip": {
+      "bytes": 10549,
+      "sha256": "3ff64bd6b1db6e23b64fcaad9a282c75a2e4825f8a00aaf12ccf4ba587815c9a"
+    }
+  }
+}

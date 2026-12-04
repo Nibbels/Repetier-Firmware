@@ -1,0 +1,11 @@
+# S3.135 qualified repair
+
+Source and tested SHA `32208bbfc59bc8bbe969f8cae9f54385cf233ce6`. [Canonical #1884](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47396863580), [Native/CMake/pair #320 attempt 2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47396863777/attempts/2) and [supplemental #840](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47396863763) passed. The first native job received HTTP 404 while retrieving Canonical evidence. Its four builds and four CMake builds succeeded. The second attempt completed the hosted pair comparison.
+
+The two canonical-delta parts in ascending filename order concatenate to a 9,206,160-byte tar.xz with SHA-256 `f90748b9d95cf4da40a736a0844519906e222471a15c6ba42dbeedfacc904a79`. That archive and native-delta.tar.xz include instructions and independent final ZIP digest checks. They use the retained S3.134 and S3.135 source ZIPs described in their manifests. Both originals were reconstructed and compared byte-for-byte. The two smaller supplemental ZIPs are stored verbatim. qualification.json records all four hosted IDs and digests. exact-transfer.json and transfer.py record the unchanged application and recovery images and differences in disassembly headers. The hosted pair report is hosted-pair.json.
+
+The [S3.135 workload and timing evidence](https://github.com/Nibbels/Repetier-Firmware/tree/3a8489c342b60e02b1449088d966269cacaed1e8/task0032/2026-12-04/s3-135) was generated for the prior commit. Its four Canonical ELFs match the repair images byte for byte. The finite cases and their service premises retain their original scope. Whole-domain print and safety qualification remains open.
+
+## New linked measurements
+
+mesh-print.tar.xz contains three 60-command hotend, Advance and automatic BedMesh traces, the independent event and checksum auditor, five negative controls and the conditional arrival/service calculation. domain-vmax.tar.xz contains four-board linked vMax samples and the pure-axis limiter sweep. Read it with domain-calibration.tar.xz in the preceding S3.135 archive above. check_pair.py exercises the integration follow-up's artifact getter with a local GitHub API substitute. Pass the task0039-native.yml workflow path as its argument.
