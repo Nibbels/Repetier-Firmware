@@ -9,32 +9,38 @@ Task0032/0039 owns `ai-firmware-review`. Keep qualification evidence on
 `archive/ci-evidence`. Hardware testing and flashing require separate
 owner approval.
 
-## Integrated clearance-to-fit checkpoint
+## Active follow-up
 
-Canonical [#1875](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370362981),
-Native/CMake/pair [#311](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370363017)
-and Supplemental [#831](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370363050)
-are green on `25b5247a677c3649e54c19c59614cefd7b705c80`. The #1875 linked
-replay repeated all 292 fit cases with the same results as #1874.
-[Integrated evidence and reproduction](https://github.com/Nibbels/Repetier-Firmware/tree/0549b8503c038947ded5abe0a69b9b455216cca5/zscan/2026-12-04/clearance-first-fit-25b5247a).
+[PR #133](https://github.com/Nibbels/Repetier-Firmware/pull/133) refreshes
+scan geometry from live calibration and preserves pressure averaging before
+the first scan. It removes unused grid and scan state and the redundant
+raw-grid extrema calculation. The first fit reuses the affine regression's
+centered force samples to calculate the constant-model loss.
 
-- A clean Timer1 idle rearm with TOP at least 3000, zero remainder and no
-  pending compare preserves the stationary model under the scoped healthy
-  scan assumptions. The temporary TOP write is bounded by 2815 cycles
-  from an idle equality on the slowest board, below the 3001-cycle interval.
-- The first open condition is time to that clean rearm from the final
-  guarded vector. A linked control at the inherited TOP 1000 keeps a
-  sticky 1001-cycle continuation at +900-cycle injected entry delay.
-  The successful point-scan host fixture reaches the first fit at +515 ms.
-  It supplies pressure staging and no linked phase-admission bound.
-- The stationary fit recomputes to 1,078,867 elapsed cycles (67.4291875 ms)
-  in the worst exact image. Starting at the previous grant's timer
-  sample, the fit-entry age and post-fit time to the next successful
-  commit share 2,119,853 cycles (132.4908125 ms) of headroom for each
-  timer. From the prior OCR write, use 132.4755 ms for Timer3 and
-  132.4858125 ms for Timer5. Prove successful grants separately.
-  The source replay shows cases in which a thermal pass consumes no
-  fresh reservation and leaves both deadlines unchanged.
+The pre-sync tested merge `9c06479511cd13449fba4b359ba7808600c7a7cd`
+passed [Canonical #1878](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796668),
+[Native/CMake/pair #314](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796620)
+and [Supplemental #834](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796623).
+The four exact native builds save 358–366 B of raw Flash and 17 B of global
+SRAM each relative to `943a7625`. All 292 linked fit cases preserve the
+results and phase sequence. The first numeric setup bound is 364,518 own
+cycles, down from 490,494. The maximum over all advances is 373,424 own
+cycles. The direct foreground fit stack is bounded at 273 B before
+interrupt nesting.
+[Pre-sync resources, fit, transition and thermal evidence](https://github.com/Nibbels/Repetier-Firmware/tree/6964d83c3b29d8cde3d162e96fb970ac22b53113/zscan/2026-12-04/optimizer-pr133/native-preflight).
+
+On the healthy scan path, the final counted Z pulse leaves TOP ≥ 3200
+before settled validation. The validation and the possible idle carry
+take Timer1 to its normal idle schedule before the first eligible clearance
+sample under the linked response and ownership premises.
+The RF2000v2 full-clearance thermal replay consumes three eligible
+conversions and renews Timer3 and Timer5 across the first fit. Each
+successful grant-to-grant interval is about 102 ms in this case.
+
+The branch incorporates `b168c1a5604b3b05fe3c98d2b9ed087341d03975`
+from `ai-firmware-review` through merge `d1960d1076a7ec1e9d5bdf8b300992a75fc37ba2`.
+Use the exact new PR merge and run metadata when qualifying this sync.
+Task0032/0039 owns the integration target.
 
 ## Current behavior
 
@@ -156,16 +162,14 @@ with internal recovery padding of 256/256/256/258 B. The
 [PR checks](https://github.com/Nibbels/Repetier-Firmware/pull/128/checks)
 qualify and measure the hosted images.
 
-## Next qualification
+## Remaining qualification
 
-- Bound short-TOP retirement against the actual returning foreground
-  and nested IRQ phases across the clearance pump on the integrated
-  images. Carry the proof through the first compare with a clean long TOP.
-- Prove normal thermal dispatch, fresh per-channel ADC reservations and
-  elapsed time to both successful timer renewals around the first fit.
-  Close blockable foreground paths and whole-program stack including
-  nesting. Physical fitting and hardware acceptance need separate
-  qualification.
+Retain the exact-image replays and time budgets for the synchronized PR.
+The software probes establish the named stock and calibrated-rate timer
+cases and selected thermal phases. Extend the joint pressure and thermal
+service bound to the remaining caller paths, foreground and LCD workload
+and actual fresh ADC grant opportunities. Whole-program stack including
+nesting and physical scan acceptance remain open.
 
 [Frozen predecessor and historical comparisons](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
 · [Archive of the fixed-Z16 predecessor](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)
