@@ -33,13 +33,17 @@ void Printer::setAccelerationFromGCode(GCode* com) {
         Com::printErrorFLN(printing ? PSTR("M201: invalid acceleration") : PSTR("M202: invalid acceleration"));
         return;
     }
+    const float* const fields[] = {com->hasX() ? &com->X : nullptr,
+                                   com->hasY() ? &com->Y : nullptr,
+                                   com->hasZ() ? &com->Z : nullptr};
     float* limits = printing ? maxAccelerationMMPerSquareSecond_ : maxTravelAccelerationMMPerSquareSecond_;
-    if (com->hasX())
-        limits[X_AXIS] = constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-    if (com->hasY())
-        limits[Y_AXIS] = constrain(com->Y, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
-    if (com->hasZ())
-        limits[Z_AXIS] = constrain(com->Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis) {
+        if (fields[axis]) {
+            const float lo = axis == Z_AXIS ? ACCELERATION_MIN_Z : ACCELERATION_MIN_XY;
+            const float hi = axis == Z_AXIS ? ACCELERATION_MAX_Z : ACCELERATION_MAX_XY;
+            limits[axis] = constrain(*fields[axis], lo, hi);
+        }
+    }
     if (com->hasE())
         limits[E_AXIS] = com->E;
     updateDerivedParameter();
