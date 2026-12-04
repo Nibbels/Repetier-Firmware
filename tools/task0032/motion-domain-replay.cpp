@@ -224,21 +224,24 @@ int main() {
     assert(scaleFeedrate(1200,100,10,rate)&&rate==1200.f*100.f*.00016666666f);
     ExtrusionPlanner old, staged;
     float logical=0;
+    ExtrusionPlanner::LogicalPosition previousTarget{0,0};
     for(unsigned i=0;i<200000;++i) {
         logical+=(int32_t(rng()%20001)-10000)*0.00001f;
         const float carry=float(int32_t(rng()%2001)-1000)*1e-8f;
         const float flow=.1f+float(rng()%300)/100.f;
         ExtrusionPlanner::Prepared next{};
         assert(staged.prepareSteps({logical,carry},flow,282.7f,next));
+        const float requestedMM=(logical-previousTarget.mm)+(carry-previousTarget.remainderMM);
+        assert(next.requestedSteps==requestedMM*flow*282.7f);
         const int32_t expected=old.planSteps({logical,carry},flow,282.7f);
         assert(next.steps==expected && next.remainder==old.stepRemainder());
         const float previous=staged.stepRemainder();
         ExtrusionPlanner::Prepared invalid{{1,2},3,4,5};
         assert(!staged.prepareSteps({INFINITY,0},flow,282.7f,invalid));
-        assert(invalid.target.mm==1 && invalid.target.remainderMM==2 && invalid.steps==3 &&
-               invalid.remainder==4 && invalid.requestedSteps==5);
-        assert(staged.stepRemainder()==previous);
+        assert(invalid.target.mm==1 && invalid.target.remainderMM==2 && invalid.steps==3 && invalid.remainder==4);
+        assert(invalid.requestedSteps==5 && staged.stepRemainder()==previous);
         staged.commitPrepared(next);
+        previousTarget=next.target;
         assert(staged.stepRemainder()==old.stepRemainder());
     }
     puts("1000000 conversion and 1000000 signed difference/direct endpoint cases PASS");
