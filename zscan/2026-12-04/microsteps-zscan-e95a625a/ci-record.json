@@ -1,0 +1,397 @@
+{
+  "imported_pr": 132,
+  "integrated_handoff": "e95a625a31f877a4cfff42867124443b9fb42235",
+  "standalone_pr_source": "11d0506f566325c4187fd006a5347781791ac3b3",
+  "repository": "Nibbels/Repetier-Firmware",
+  "pull_request": 128,
+  "source": "e95a625a31f877a4cfff42867124443b9fb42235",
+  "source_tree": "f1da4549db856671ebb7216f8db673cba9e1b2b2",
+  "target": "765e372b7e4d699956ec37718c4291a026a23518",
+  "tested_merge": "d90ee8651b5a21505a8f53591a468297864da09c",
+  "tested_tree": "443d3da24de10ef27c6a0d17c5170d1869809738",
+  "tested_repetier_tree": "b71bed756cb0719077e5cc27f5e15a0a2ffde56d",
+  "runs": {
+    "canonical": {
+      "name": "RFx000 firmware",
+      "id": 47317083427,
+      "number": 1865,
+      "attempt": 1,
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083427",
+      "head_sha": "e95a625a31f877a4cfff42867124443b9fb42235",
+      "status": "completed",
+      "conclusion": "failure",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "executed_jobs": [
+        {
+          "name": "Host replays and four AVR builds",
+          "id": 144986761583,
+          "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083427/job/144986761583",
+          "outcome": "failure",
+          "steps": [
+            {
+              "name": "Set up job",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "outcome": "success"
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "outcome": "success"
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify event candidate",
+              "outcome": "success"
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "outcome": "success"
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "outcome": "success"
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "outcome": "failure"
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "outcome": "success"
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "outcome": "failure"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "outcome": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Complete job",
+              "outcome": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15833815624,
+          "name": "firmware-evidence-d90ee8651b5a21505a8f53591a468297864da09c",
+          "bytes": 34928550,
+          "sha256": "1a20c01fb5692dd19f935971e18cdbe317cfe62874f2bc283edf6ba3191ff360",
+          "expired": false,
+          "original_filename": "canonical-1865.zip",
+          "original_member_count": 1585,
+          "retained_member_count": 170
+        }
+      ]
+    },
+    "native": {
+      "name": "RFx000 native AVR candidate",
+      "id": 47317083403,
+      "number": 301,
+      "attempt": 1,
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083403",
+      "head_sha": "e95a625a31f877a4cfff42867124443b9fb42235",
+      "status": "completed",
+      "conclusion": "success",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "executed_jobs": [
+        {
+          "name": "native",
+          "id": 144986762350,
+          "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083403/job/144986762350",
+          "outcome": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "outcome": "success"
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "outcome": "success"
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "outcome": "success"
+            },
+            {
+              "name": "Build four native recovery images",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "outcome": "success"
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "outcome": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Complete job",
+              "outcome": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15833415795,
+          "name": "native-evidence-d90ee8651b5a21505a8f53591a468297864da09c",
+          "bytes": 27302601,
+          "sha256": "109e61e8ade5728712916b86b6e1cf635c8ece051818cd5a53fd48e8c8b59ead",
+          "expired": false,
+          "original_filename": "native-301.zip",
+          "original_member_count": 718,
+          "retained_member_count": 57
+        }
+      ]
+    },
+    "supplemental": {
+      "name": "Task0032 simulation checks",
+      "id": 47317083389,
+      "number": 821,
+      "attempt": 1,
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083389",
+      "head_sha": "e95a625a31f877a4cfff42867124443b9fb42235",
+      "status": "completed",
+      "conclusion": "success",
+      "total_jobs": 48,
+      "skipped_jobs": 46,
+      "executed_jobs": [
+        {
+          "name": "archived-linked-costs",
+          "id": 144986762427,
+          "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083389/job/144986762427",
+          "outcome": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify exact event checkout",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/setup-node@v7.1.0",
+              "outcome": "success"
+            },
+            {
+              "name": "Validate immutable archived cost evidence and shared model",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "outcome": "success"
+            },
+            {
+              "name": "Post Run actions/setup-node@v7.1.0",
+              "outcome": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Complete job",
+              "outcome": "success"
+            }
+          ]
+        },
+        {
+          "name": "current-compare-phase-clock",
+          "id": 144986763311,
+          "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47317083389/job/144986763311",
+          "outcome": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Verify exact event checkout",
+              "outcome": "success"
+            },
+            {
+              "name": "Replay CTC phase accounting against independent elapsed time",
+              "outcome": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "outcome": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "outcome": "success"
+            },
+            {
+              "name": "Complete job",
+              "outcome": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15832275032,
+          "name": "task0032-linked-costs-d90ee8651b5a21505a8f53591a468297864da09c",
+          "bytes": 43437,
+          "sha256": "22e2b1fb2fe795ea7744e7901ed7dc334cd61709901ff9056625d00385eb790b",
+          "expired": false,
+          "original_filename": "supplemental-821-costs.zip",
+          "original_member_count": 4,
+          "retained_member_count": 4
+        },
+        {
+          "id": 15831706054,
+          "name": "task0032-compare-phase-clock-d90ee8651b5a21505a8f53591a468297864da09c",
+          "bytes": 10549,
+          "sha256": "fbd824bfd912f8b3a2e8d239d96c1253426e26b4c1442fba7568f6aef32de321",
+          "expired": false,
+          "original_filename": "supplemental-821-clock.zip",
+          "original_member_count": 4,
+          "retained_member_count": 4
+        }
+      ]
+    }
+  },
+  "board_resources": {
+    "RF1000": {
+      "sections_bytes": {
+        ".text": 245578,
+        ".data": 732,
+        ".bss": 5316,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 246310,
+      "static_sram_bytes": 6053,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 246566,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 7386
+    },
+    "RF2000": {
+      "sections_bytes": {
+        ".text": 251916,
+        ".data": 840,
+        ".bss": 5176,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 252756,
+      "static_sram_bytes": 6021,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 253012,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 940
+    },
+    "RF2000v2": {
+      "sections_bytes": {
+        ".text": 251920,
+        ".data": 840,
+        ".bss": 5294,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 252760,
+      "static_sram_bytes": 6139,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 253016,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 936
+    },
+    "RF2000-X44": {
+      "sections_bytes": {
+        ".text": 247796,
+        ".data": 736,
+        ".bss": 5295,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 248532,
+      "static_sram_bytes": 6036,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 248788,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 5164
+    }
+  },
+  "summary_outcomes": {
+    "canonical": {
+      "failures": [],
+      "verified_targets": [
+        "RF1000",
+        "RF2000",
+        "RF2000v2",
+        "RF2000-X44"
+      ],
+      "requested_host": true
+    },
+    "native": {
+      "failures": [],
+      "verified_targets": [
+        "RF1000",
+        "RF2000",
+        "RF2000v2",
+        "RF2000-X44"
+      ],
+      "requested_host": null,
+      "all_four_cmake_reports_match_hex": true,
+      "pair_report_sha256": "c3583633b92cfdff5140eb51b354d3929bdffbe52289c9b9c3d5a930608de2b1"
+    }
+  },
+  "canonical_host_report_count": 116,
+  "beta_dynamic_rows": {
+    "rows": 46,
+    "sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "hardware_executed": false,
+  "failed_step_log_records": [
+    {
+      "path": "job-logs/failure-canonical-1865.txt",
+      "sha256": "b37ecad8ba1dbda1a9801e337d824cdaf5f895e1d0e47b30ac5972bdbb22f684"
+    }
+  ]
+}
