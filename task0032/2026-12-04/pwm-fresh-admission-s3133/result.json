@@ -1,0 +1,90 @@
+{
+  "intervalTicks": 40,
+  "minimumFreshFlagAfterSample": 2625,
+  "eTail": {
+    "sampleThroughReturnUpper": 49,
+    "clearThroughReturnUpper": 42,
+    "minimumNewFlagAfterSample": 129,
+    "disarmSites": [
+      "0x1811a",
+      "0x18276"
+    ]
+  },
+  "timerMaskWriteSites": [
+    "0x1a16a",
+    "0x35800"
+  ],
+  "armSite": "0x1a16a",
+  "excludedLandmarks": [
+    "directExecutor",
+    "directEnergyPlan",
+    "queueNominalY",
+    "queueNominalZ",
+    "cmpPendingWork"
+  ],
+  "scopes": {
+    "general": {
+      "states": 21522,
+      "pairs": 9735,
+      "ownUntilPairOrReturnUpper": 2574,
+      "naiveEachOpenUpper": 3480,
+      "freshAwareEntryUpper": 2853,
+      "freshAwareAnyStateUpper": 2853,
+      "entryEscapeUpper": 2716,
+      "anyEscapeUpper": 2716,
+      "escapeStates": 4174,
+      "freshAwareAfterEAtEntryUpper": 2432,
+      "freshAwareAfterEAnyStateUpper": 2432,
+      "freshGapCycles": 2576,
+      "releaseProof": false
+    },
+    "ordinaryXYonlyXzeroCMP": {
+      "states": 14246,
+      "pairs": 6549,
+      "ownUntilPairOrReturnUpper": 1712,
+      "naiveEachOpenUpper": 2588,
+      "freshAwareEntryUpper": 2174,
+      "freshAwareAnyStateUpper": 2174,
+      "entryEscapeUpper": 1995,
+      "anyEscapeUpper": 1995,
+      "escapeStates": 2782,
+      "freshAwareAfterEAtEntryUpper": 1890,
+      "freshAwareAfterEAnyStateUpper": 1890,
+      "freshGapCycles": 2576,
+      "releaseProof": false
+    }
+  },
+  "releaseProof": false,
+  "negativeControls": 2,
+  "insideSelectedTimer1": {
+    "mandatoryPrefixPushes": 25,
+    "priorPwmPrefixLowerCycles": 50,
+    "priorPwmElapsedAfterRearmLowerCycles": 64,
+    "priorPwmResidualUpperCycles": 1685,
+    "otherNestedCarryUpperCycles": 283,
+    "oneCarryUpperCycles": 1685,
+    "inFlightOrResumedUpperCycles": 5,
+    "optionalTimer1EntryUpperCycles": 10,
+    "timer1UntilPairOrReturnUpperCycles": 2174,
+    "pwmEntryThroughRearmUpperCycles": 111,
+    "conditionalInsideSelectedTimer1RearmUpperCycles": 3985,
+    "deadlineCycles": 4031,
+    "conditionalSlackCycles": 46,
+    "requiresPreviousPwmRearm": true,
+    "requiresAdmissionBeforeTimer1Return": true,
+    "globalDeadlineClosed": false,
+    "releaseProof": false
+  },
+  "testedMerge": "3e187a5d1812c5831d09496462812112f225c3cb",
+  "archiveSha256": "7cc3de1a9ee868f50c27389015cf0f3dfe9169170408032d628aa9e22e32d7af",
+  "listingSha256": "0428ef914619b0a217e8e99d2a186a696145af73f6c440260152f7c7fc8c9b9b",
+  "elfSha256": "9e77517bb938260da586e9c745626d066472bd47464da47503357c73656003f3",
+  "sourceMemberSha256": {
+    "HAL.cpp": "3697c9ac8a9071359d86bf04376edf36ac9f66b65d3b6b23facbeaf08758b554",
+    "ExtrusionOutput.h": "e376b1230342e61b51f047d6e3ef094a957eb5a349bf1058e2cd2e0ec1b15774",
+    "PhysicalEClock.h": "4d236e78d88849a3959b12287bec85b2c5b918fa5e043cd61633266527549c60",
+    "StepExecutor.cpp": "9b53db35f5edb858d2c3e18d5bb4178ae583d588a3e2935aa89e200190113711"
+  },
+  "preflightGraph": "local projection of canonical vector17 I/stack/control graph, checked state count; not hosted checker integration",
+  "syntheticDagControls": 1000
+}
