@@ -4,6 +4,11 @@ The later [exact integer arithmetic change](beta-integer-math.md) saves another
 216 B on each of four controlled native probes, without changing global SRAM.
 That source comparison and its linked timing evidence are retained separately;
 the [current checkpoint](update-checkpoint.md) owns the latest hosted status.
+The exact integer candidate is now tested as merge `9c5f23cd`: Canonical
+#1848 and Native #284 agree on the current raw sizes and fail all four
+recovery-image budgets. Requested canonical host checks, source cleanliness,
+and Supplemental #804 pass. The [current CI record](evidence/beta-f8487a0-ci.json)
+supersedes the older sizes below for the synchronized candidate.
 
 ## Hosted result of the preceding round
 

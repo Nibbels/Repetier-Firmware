@@ -177,8 +177,11 @@ local native probe of that clean tree records the following current sizes:
 | RF2000v2 | 260318 | 6176 | 6878 |
 | RF2000-X44 | 256242 | 6073 | 2802 |
 
-These are [local raw-probe observations](evidence/beta-integer-integrated-local.json),
-not hosted qualification. The newer target contributes 538/540 raw Flash
+These [local raw-probe observations](evidence/beta-integer-integrated-local.json)
+are now confirmed by Canonical #1848 and Native #284 on tested merge
+`9c5f23cd603193350962782979e24016fbfb18f2`, candidate
+`f8487a0b397c6981b037661c7bde835914862282`; both hosted builds fail the
+recovery-image budgets. The newer target contributes 538/540 raw Flash
 bytes and four global SRAM bytes relative to the controlled comparison source;
 the scan-only saving remains the independently measured 216 bytes per board.
 All four remain short of the raw ceiling after both required margins; the
@@ -190,9 +193,15 @@ Their archive SHA256 is
 `16c77950ea332b8c093d256722bbf5ad801a68ac6727a26eb7246ebda138ac6b`.
 They retain the controlled pre-synchronization image identities explicitly.
 
-Synchronize the sole production integrator's current target without altering
-its work, then run the normal four-board canonical/native/supplemental gates
-once for the coherent candidate. Record actual tested merge and artifacts.
-The Flash deficit and final-image service/IRQ/stack qualification remain open
-until those gates pass. No target merge or printer execution is authorized
-by this diagnostic.
+The [hosted record](evidence/beta-f8487a0-ci.json) preserves exact sources,
+runs and artifact hashes. All requested canonical host tests and source
+cleanliness pass; all 46 dynamic rows retain the hash above. Supplemental
+#804 succeeds with two passed jobs and 46 conditional skips. The post-build
+linked/CMake/pair gates were not run after the resource failure.
+
+PR #130's parallel replay changes are already in this candidate and match
+the corresponding files on newer target `6511836`; this is not a missing
+workflow integration. Before a later production integration, synchronize
+that target's new EEPROM persistence work and requalify the coherent image.
+The Flash deficit and final-image service/IRQ/stack qualification remain open.
+No target merge or printer execution is authorized by this diagnostic.

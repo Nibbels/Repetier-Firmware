@@ -10,14 +10,14 @@ Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
 The selected scan-local optimization is complete in code checkpoint
-`3c859c2f66955235e5b74f04a79b46bbc6eba63b`. The current synchronized candidate
-`73d05cc4fcf6ff98ed34f7db65f3a3b469fd54e4` preserves target
+`3c859c2f66955235e5b74f04a79b46bbc6eba63b`. The current tested candidate
+`f8487a0b397c6981b037661c7bde835914862282` preserves target
 `46db48fa8dfacd26385158a315ecdb6a93f34361` and its tool-motion/settings work.
 Production and test inputs are identical to `7fdea0ae` / `b749a018`;
 the production tree is `4d56d8d65a72a1adbca0da427ad006708711103b`.
 
-**Resource qualification remains blocked.** The clean synchronized-source
-local native probes give:
+**Resource qualification remains blocked.** Canonical #1848 and Native #284
+agree with the clean synchronized-source local probes:
 
 | Board | Raw Flash B | Globals B | Minimum further saving B |
 | --- | ---: | ---: | ---: |
@@ -26,19 +26,29 @@ local native probes give:
 | RF2000v2 | 260318 | 6176 | 6878 |
 | RF2000-X44 | 256242 | 6073 | 2802 |
 
-These are [local raw-probe observations](evidence/beta-integer-integrated-local.json),
-not hosted qualification. Both 256-byte recovery margins and the 253952-byte
+The [hosted CI record](evidence/beta-f8487a0-ci.json) binds these failed raw
+probes to tested merge `9c5f23cd603193350962782979e24016fbfb18f2`.
+Both 256-byte recovery margins and the 253952-byte
 boot boundary remain mandatory. The table gives optimistic minimum savings;
 partition placement can require more. RF1000 passes only the raw boundary
 guard; all four lack the two margins and the other three already exceed the
 raw boundary.
 
-The standard hosted round has been requested, but no run/check suite has yet
-been created for the new heads. Active workflows, matching branch/path
-filters, open draft state and mergeability were verified; the unchanged PR
-was reopened once. No workflow, gate, permission or target was altered to
-bypass this missing trigger. Do not call the absent run a passed or failed
-test. Refresh the actual latest head/run metadata before any qualification.
+All requested canonical host scripts and the unchanged-source guard pass.
+Supplemental #804 succeeds: two jobs passed, with 46 skipped by their existing
+conditions. Canonical and native builds fail only the four Flash/recovery
+layout budgets; subsequent linked/CMake/pair gates were skipped, not passed.
+The [original hosted artifacts and job log](https://github.com/Nibbels/Repetier-Firmware/tree/5e657af1831fd8fd5363eb756c23f9d899b98967/zscan/2026-12-04/beta-integer-7fdea0ae/hosted-f8487a0)
+are preserved with exact hashes. All 46 complete hosted dynamic observation
+rows match the retained cooperative reference byte for byte.
+
+Initial missing-run discovery was a historical observation: these runs were
+created at 2026-12-04 01:15:26 UTC. No current GitHub-wide outage cause was
+established. PR #130's parallel replay changes are already present; all five
+affected files match the newer target `651183640c70504711ed20f7461d340f3c19f332`.
+Its linked parallel step was not reached after the resource failure.
+The newer target's EEPROM persistence change is not part of this tested
+merge and requires later synchronization and qualification before integration.
 
 ## Completed scan work and exact arithmetic evidence
 
@@ -83,7 +93,7 @@ replay/Drift archives and
 retain code/image/tool identities and reproduction inputs. The old one-image
 conditional fit bound is not relabeled as a bound for the new ELF.
 
-## Last completed hosted round and qualified predecessor
+## Earlier hosted round and qualified predecessor
 
 The preceding candidate `fc5517e0cb3985889b7158346133e6713cd7b1a2` was tested
 as merge `9dab26e8c8531e38b1acac39a26a30e1947760b1` on target `18f79ad8`.
@@ -107,8 +117,12 @@ and [retirement map](beta-retired-paths.md) preserve previous source and coverag
 1. Preserve the completed exact scan optimization while the separately
    assigned Flash worker resolves the measured current deficit. No UI
    implementation is assigned to this worker.
-2. Inspect the newly requested standard canonical/native/supplemental run on
-   its exact tested merge. Preserve actual source, result and artifact hashes.
+2. The [requested G-code assessment](gcode-retirement-candidates.md) is
+   complete: private RF2000v2 removal of M360 plus M3902 R/E saves 2308 B,
+   leaving at least 4570 B of its current deficit. M3013 alone saves 984 B
+   but is recommended for retention during beta diagnosis. M3028 remains
+   explicitly protected. No assessed feature removal is selected or
+   committed to production; the command set and UI remain unchanged.
 3. Once a candidate fits, finish canonical/native/CMake/pair and exact
    four-image cooperative slice/caller/IRQ stack and foreground-service
    qualification. Current oversized local links cannot replace those gates.
