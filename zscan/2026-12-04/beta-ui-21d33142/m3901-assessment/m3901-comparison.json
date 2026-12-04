@@ -1,0 +1,89 @@
+{
+  "description": "Local RF2000v2 diagnostic measuring the marginal Flash cost of removing configure-only M3901 at fixed M3900 behavior. Raw full link from the existing native recovery driver; all variants fail the original size guard.",
+  "source_date_epoch": 1796340100,
+  "original_head": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+  "original_production_tree": "566e8f9714ceae988e14a0b263d9fb6211dae2eb",
+  "normalized_compile_and_link_commands_equal": true,
+  "normalized_command_count": 51,
+  "normalized_command_sha256": "9400586d725fb4f6e04f1753235239ba706c41990805e7ccf740907302f3b5bf",
+  "normalized_paths": "Only temporary build directory and checkout directory normalize.",
+  "linker_script_sha256": "141a3d95b97723675b200368a560c4b169b0b516a929de3d8218dd8a8ffa27dd",
+  "compiler_tool_inventory_digest": "23e39a65a1b27373a4b09b7562bb71880e9c1998f76b8c8d923276fd1e8179dc",
+  "fixed_toolchain": true,
+  "fresh_unchanged_source_control_reproduced": true,
+  "patches": {
+    "m3901-only.patch": "dacd2c02dc1408d70e46260c6311437d5b071009ba0d4c52b538c15e17b2ce18",
+    "m3901-realistic.patch": "04d8d6cbfc96acd470b09c6ae512e2deace609674fc94f434cd915b4e5f77d54"
+  },
+  "cases": {
+    "complete": {
+      "sha": "f7952ee650443251ded89d98e8084954da6cfa63",
+      "production_tree": "566e8f9714ceae988e14a0b263d9fb6211dae2eb",
+      "sections": {
+        ".text": 255734,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "raw_flash": 256574,
+      "globals": 6142,
+      "min_saving_required": 3134,
+      "outcome": "failed",
+      "raw_map_sha256": "71f81521a6961a689fa7bc661dfd35881565a0724b25ac0acc63539052995d88",
+      "raw_map_relative_path": "complete-RF2000v2/layout-evidence/native/RF2000v2-layout-probe-lto16-failed/firmware.map"
+    },
+    "m3901": {
+      "sha": "a9b82153174e3c0446bae5a5241a413ede749086",
+      "production_tree": "aab3aed393c7d0d9b5af65590cdc9e2f0e7ca75c",
+      "sections": {
+        ".text": 255846,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "raw_flash": 256686,
+      "globals": 6142,
+      "min_saving_required": 3246,
+      "outcome": "failed",
+      "raw_map_sha256": "c6247393aac2716b5cc2d6d33cd91b281b716e2580fceab7e85edde01af1e4c6",
+      "raw_map_relative_path": "m3901-RF2000v2/layout-evidence/native/RF2000v2-layout-probe-lto16-failed/firmware.map"
+    },
+    "m3901-control": {
+      "sha": "f7952ee650443251ded89d98e8084954da6cfa63",
+      "production_tree": "566e8f9714ceae988e14a0b263d9fb6211dae2eb",
+      "sections": {
+        ".text": 255734,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "raw_flash": 256574,
+      "globals": 6142,
+      "min_saving_required": 3134,
+      "outcome": "failed",
+      "raw_map_sha256": "c5a64e9d032abde544195c5c59579d6ccd6567d1f76722b52afb7596e21c2d1f",
+      "raw_map_relative_path": "m3901-control-RF2000v2/layout-evidence/native/RF2000v2-layout-probe-lto16-failed/firmware.map"
+    },
+    "m3901-text": {
+      "sha": "490c8fd0f176cc29cea0bc3a9323d4ef59007d7b",
+      "production_tree": "6bd82c523af175313ecfbd2f521a2a05bc1efcf1",
+      "sections": {
+        ".text": 255822,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "raw_flash": 256662,
+      "globals": 6142,
+      "min_saving_required": 3222,
+      "outcome": "failed",
+      "raw_map_sha256": "c9414dbdb622e8b5a9345e374a31e516ea95d135a03c1085cb4dfb3d902bf088",
+      "raw_map_relative_path": "m3901-text-RF2000v2/layout-evidence/native/RF2000v2-layout-probe-lto16-failed/firmware.map"
+    }
+  },
+  "marginal_flash_growth_bytes": {
+    "m3901_removed_only": 112,
+    "m3901_removed_and_four_shared_prefixes_shortened": 88
+  },
+  "sram_delta": 0
+}
