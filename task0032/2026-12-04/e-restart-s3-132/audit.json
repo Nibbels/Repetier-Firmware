@@ -1,0 +1,212 @@
+{
+  "candidate": "765e372b7e4d699956ec37718c4291a026a23518",
+  "tree": "929591cfc8a96042211f1aa7173f3d60210021bf",
+  "parent": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "earlierReproducer": "https://github.com/Nibbels/Repetier-Firmware/tree/8a68eacca6d544d4c1a1a2ea7889cc5c1bf17f6e/task0032/2026-12-04/e-restart-reproducer-1853",
+  "releaseProof": false,
+  "runs": {
+    "canonical": {
+      "number": 1860,
+      "attempt": 1,
+      "id": 47303704026,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303704026",
+      "successJobs": [
+        144941296017
+      ],
+      "skippedJobs": 0
+    },
+    "native": {
+      "number": 296,
+      "attempt": 1,
+      "id": 47303703907,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303703907",
+      "successJobs": [
+        144941295319
+      ],
+      "skippedJobs": 0
+    },
+    "supplemental": {
+      "number": 816,
+      "attempt": 1,
+      "id": 47303703962,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303703962",
+      "successJobs": [
+        144941296902,
+        144941298043
+      ],
+      "skippedJobs": 46
+    }
+  },
+  "boards": {
+    "RF1000": {
+      "flashBytes": 244930,
+      "previousFlashBytes": 244918,
+      "flashDeltaBytes": 12,
+      "staticSramBytes": 5779,
+      "canonicalElf": "ee32dec2ae261e3e9f8acbee2eda4a0419cb0979ceeb929321c04de762cbff8b",
+      "nativeElf": "f656d31e31d24a40e7d85d545a78862bc0d464cedaa840c94aa68a100fa3831e",
+      "farReadThroughClearUpper": 47,
+      "nearPreclearThroughSampleUpper": 2,
+      "nearReadThroughEnableUpper": 9,
+      "vectorReadThroughClearCycles": [
+        7,
+        6,
+        7
+      ],
+      "vectorBodyLower": 92,
+      "pendingToSelectionUpper": 5243,
+      "flagToRearmOrDisarmUpper": 5517,
+      "unchangedEqualityRecurrence": 16320,
+      "finiteStartToRetBefore": {
+        "retargeted": [
+          68,
+          103
+        ]
+      },
+      "finiteStartToRetAfter": {
+        "retained": [
+          56,
+          68
+        ],
+        "retargeted": [
+          74,
+          109
+        ]
+      }
+    },
+    "RF2000": {
+      "flashBytes": 251384,
+      "previousFlashBytes": 251372,
+      "flashDeltaBytes": 12,
+      "staticSramBytes": 5743,
+      "canonicalElf": "beb4268c2ad761676d9d03ac06cf03b120288bd980ebe5ffad71b1ca67b9d4d0",
+      "nativeElf": "d4ffc4bd33cc12c4464faae21aa1686dfa9c9d00cbc4adf1dd9d6c580376e559",
+      "farReadThroughClearUpper": 47,
+      "nearPreclearThroughSampleUpper": 2,
+      "nearReadThroughEnableUpper": 9,
+      "vectorReadThroughClearCycles": [
+        6,
+        7,
+        7
+      ],
+      "vectorBodyLower": 92,
+      "pendingToSelectionUpper": 5804,
+      "flagToRearmOrDisarmUpper": 6096,
+      "unchangedEqualityRecurrence": 16320,
+      "finiteStartToRetBefore": {
+        "retargeted": [
+          68,
+          103
+        ]
+      },
+      "finiteStartToRetAfter": {
+        "retained": [
+          56,
+          68
+        ],
+        "retargeted": [
+          74,
+          109
+        ]
+      }
+    },
+    "RF2000v2": {
+      "flashBytes": 251392,
+      "previousFlashBytes": 251376,
+      "flashDeltaBytes": 16,
+      "staticSramBytes": 5861,
+      "canonicalElf": "9d1ec066aa0922d2831bc99e352bda72e534b1a5783826fb83edf3a3a624150e",
+      "nativeElf": "3b82d40f623a09c41662d3a4f1900be5099d800ee6a5dee177ce1c14d16d7805",
+      "farReadThroughClearUpper": 47,
+      "nearPreclearThroughSampleUpper": 2,
+      "nearReadThroughEnableUpper": 9,
+      "vectorReadThroughClearCycles": [
+        6,
+        7,
+        7
+      ],
+      "vectorBodyLower": 92,
+      "pendingToSelectionUpper": 5804,
+      "flagToRearmOrDisarmUpper": 6096,
+      "unchangedEqualityRecurrence": 16320,
+      "finiteStartToRetBefore": {
+        "retargeted": [
+          68,
+          103
+        ]
+      },
+      "finiteStartToRetAfter": {
+        "retained": [
+          56,
+          68
+        ],
+        "retargeted": [
+          74,
+          109
+        ]
+      }
+    },
+    "RF2000-X44": {
+      "flashBytes": 247250,
+      "previousFlashBytes": 247238,
+      "flashDeltaBytes": 12,
+      "staticSramBytes": 5758,
+      "canonicalElf": "f3599d739fcd70997828844a23bbda174d4eef83f8f86afe4f4251d22a3e5fca",
+      "nativeElf": "b3cdae0283a0d337f0c5425b851199c05fb7d67d46cee699c892b13e95a4f64e",
+      "farReadThroughClearUpper": 47,
+      "nearPreclearThroughSampleUpper": 2,
+      "nearReadThroughEnableUpper": 9,
+      "vectorReadThroughClearCycles": [
+        7,
+        6,
+        7
+      ],
+      "vectorBodyLower": 92,
+      "pendingToSelectionUpper": 5380,
+      "flagToRearmOrDisarmUpper": 5651,
+      "unchangedEqualityRecurrence": 16320,
+      "finiteStartToRetBefore": {
+        "retargeted": [
+          68,
+          103
+        ]
+      },
+      "finiteStartToRetAfter": {
+        "retained": [
+          56,
+          68
+        ],
+        "retargeted": [
+          74,
+          109
+        ]
+      }
+    }
+  },
+  "artifacts": {
+    "supplemental-task0032-compare-phase-clock-765e372b7e4d699956ec37718c4291a026a23518": {
+      "id": 15825845708,
+      "bytes": 10549,
+      "sha256": "ef589c180c2a64488df42f0e7f793ee8f85000ba94af549e90023e717a9110e0",
+      "files": 4
+    },
+    "supplemental-task0032-linked-costs-765e372b7e4d699956ec37718c4291a026a23518": {
+      "id": 15824867269,
+      "bytes": 43437,
+      "sha256": "45af238b625ad75e88340142d2c44bcbcc22c864d51563cd8d92169224e71e34",
+      "files": 4
+    },
+    "native": {
+      "id": 15825923410,
+      "bytes": 26929451,
+      "sha256": "e418c3897d4733c44c20459cd8abc23fb0424c1dc15d151f3f26ca5763fb3c85",
+      "files": 718
+    },
+    "canonical": {
+      "id": 15826926332,
+      "bytes": 57751788,
+      "sha256": "395c639f6b52b5e5ff821012f6303dfd93946e796e95903491ecfd118c3bb5db",
+      "files": 1582
+    }
+  }
+}

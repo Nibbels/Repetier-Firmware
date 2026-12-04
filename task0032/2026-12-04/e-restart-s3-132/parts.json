@@ -1,0 +1,68 @@
+{
+  "candidate": "765e372b7e4d699956ec37718c4291a026a23518",
+  "releaseProof": false,
+  "bytes": 49399187,
+  "parts": [
+    {
+      "name": "e-restart-s3-132.zip.part01",
+      "bytes": 4194304,
+      "sha256": "beab27a973209dd7e7f8530094c9a8b05e2986a31ff63435062a30f7f84c3912"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part02",
+      "bytes": 4194304,
+      "sha256": "8438d99cf4bf765536c627b273ead8831ca3d28cecf10982a15d580700c7879c"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part03",
+      "bytes": 4194304,
+      "sha256": "b601eb6d275b48e662a8a06402ccaa8c229a85ec7c60940b6808f357dee50141"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part04",
+      "bytes": 4194304,
+      "sha256": "a1ae64f1341227fe4b43188eab5537a72528af17544c36098f2f62ebdab5da69"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part05",
+      "bytes": 4194304,
+      "sha256": "1da9740005ba479b3e1d555cef904482880dd50cad215e50ecd4534e216b1ecd"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part06",
+      "bytes": 4194304,
+      "sha256": "1472486bdb4a6cf57ce5b02a9f7d4cf44fab0cf07dc32ce1700f425d66dc9152"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part07",
+      "bytes": 4194304,
+      "sha256": "a425cce4f2eb4027d0d84719414a656997c300a02b23a9d17f52d3216a358ffb"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part08",
+      "bytes": 4194304,
+      "sha256": "374db702ec897132d58563b1e9cfbc986ec3cadc6a072006c4cdda403dd64e5b"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part09",
+      "bytes": 4194304,
+      "sha256": "f0d841202d50c916ad69ffa399d9d250b32fed7f46eb452229445d9bd64f3250"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part10",
+      "bytes": 4194304,
+      "sha256": "b258240d77c68aa55ab265c6492bdd1089b637235f904c395ec90e0017962ae8"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part11",
+      "bytes": 4194304,
+      "sha256": "a26ed28110869c1097ce132ed4042ed28c32518a39a24b5430b2d44134c911b6"
+    },
+    {
+      "name": "e-restart-s3-132.zip.part12",
+      "bytes": 3261843,
+      "sha256": "eddda6188c963c8c57e99e00993b457db694d00b4116ad6e051ad0d163357c55"
+    }
+  ],
+  "sha256": "d8430778b61ae0b4504f41285e40398942fdbd83f5c7a4c679b6f05c1694544b"
+}
