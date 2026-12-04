@@ -3,15 +3,38 @@
 ## Ownership and workflow
 
 Continue the bed mesh scan, one-point Z scan and shared pressure/contact code
-on `update/zscan` through [draft PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
-Keep qualification evidence on `archive/ci-evidence`. Task0032/0039 owns
-integration into `ai-firmware-review`. Device testing and flashing require
-separate owner approval.
+on `update/zscan-clearance-first-fit`, branched from the actual [PR #128
+integration commit](https://github.com/Nibbels/Repetier-Firmware/commit/25b5247a677c3649e54c19c59614cefd7b705c80).
+Task0032/0039 owns `ai-firmware-review`. Keep qualification evidence on
+`archive/ci-evidence`. Hardware testing and flashing require separate
+owner approval.
 
-The former contact-witness branch ended at `01b8d3dfd5e4e21441d94cf185db391910b16769`.
-Its tip, seven workflow heads and three milestones are reachable from
-`update/zscan`. The [consolidation checkpoint](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
-links the original measurements and candidate history.
+## Integrated clearance-to-fit checkpoint
+
+Canonical [#1875](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370362981),
+Native/CMake/pair [#311](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370363017)
+and Supplemental [#831](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47370363050)
+are green on `25b5247a677c3649e54c19c59614cefd7b705c80`. The #1875 linked
+replay repeated all 292 fit cases with the same results as #1874.
+[Integrated evidence and reproduction](https://github.com/Nibbels/Repetier-Firmware/tree/0549b8503c038947ded5abe0a69b9b455216cca5/zscan/2026-12-04/clearance-first-fit-25b5247a).
+
+- A clean Timer1 idle rearm with TOP at least 3000, zero remainder and no
+  pending compare preserves the stationary model under the scoped healthy
+  scan assumptions. The temporary TOP write is bounded by 2815 cycles
+  from an idle equality on the slowest board, below the 3001-cycle interval.
+- The first open condition is time to that clean rearm from the final
+  guarded vector. A linked control at the inherited TOP 1000 keeps a
+  sticky 1001-cycle continuation at +900-cycle injected entry delay.
+  The successful point-scan host fixture reaches the first fit at +515 ms.
+  It supplies pressure staging and no linked phase-admission bound.
+- The stationary fit recomputes to 1,078,867 elapsed cycles (67.4291875 ms)
+  in the worst exact image. Starting at the previous grant's timer
+  sample, the fit-entry age and post-fit time to the next successful
+  commit share 2,119,853 cycles (132.4908125 ms) of headroom for each
+  timer. From the prior OCR write, use 132.4755 ms for Timer3 and
+  132.4858125 ms for Timer5. Prove successful grants separately.
+  The source replay shows cases in which a thermal pass consumes no
+  fresh reservation and leaves both deadlines unchanged.
 
 ## Current behavior
 
@@ -135,20 +158,14 @@ qualify and measure the hosted images.
 
 ## Next qualification
 
-- Close the scan foreground thermal interval. Establish the initial Timer1
-  state, COMPB phase and time since last completed renewal when guarded Z
-  travel and settling hand over to the first fit. Then bound caller work
-  and the next completed thermal renewal. Under the stationary assumptions
-  and listed guard allowances, 514,284 cycles (32.143 ms) are available
-  for those remaining terms on the slowest board.
-- Close blockable foreground paths and whole-program stack including
-  nesting. Existing results are conditional diagnostics. Physical fitting
-  and hardware behavior still need separate qualification.
-- The draft includes integration target `c440fc8e`. Its current
-  `ExtrusionOutput.h` source pin is already accepted by the scan branch's
-  prepared-chain review. The earlier overlap keeps the target's linked
-  reset-query negative controls and zScan's same-image startup proof.
-  Task0032/0039 owns qualification and updates on the integration target.
+- Bound short-TOP retirement against the actual returning foreground
+  and nested IRQ phases across the clearance pump on the integrated
+  images. Carry the proof through the first compare with a clean long TOP.
+- Prove normal thermal dispatch, fresh per-channel ADC reservations and
+  elapsed time to both successful timer renewals around the first fit.
+  Close blockable foreground paths and whole-program stack including
+  nesting. Physical fitting and hardware acceptance need separate
+  qualification.
 
 [Frozen predecessor and historical comparisons](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
 · [Archive of the fixed-Z16 predecessor](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)
