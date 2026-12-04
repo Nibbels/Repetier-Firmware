@@ -20,8 +20,10 @@ The former Standard/PLA/ABS selection and the material-specific final nozzle
 measurement have been retired. Normal completion and cancellation preserve
 the current heater setpoints, including edits made during the scan.
 
-The four-board controlled native build against target `765e372b` measured the
-following raw bytes. RF2000 and RF2000v2 still require additional Flash for the
+GitHub tested source `aa261f66` on target `765e372b` at PR merge `5431955f`.
+[Canonical #1864](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360093)
+and [Native #300](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360177)
+independently reproduced the controlled four-board raw Flash and SRAM measurements. RF2000 and RF2000v2 still require additional Flash for the
 two mandatory 256-byte recovery reserves and whole-partition placement.
 
 | Board | Raw Flash before (B) | Raw Flash after (B) | Saved (B) | Globals after (B) | Recovery result |
@@ -35,7 +37,14 @@ Public scan replays cover cold and heated starts, independent tool setpoints,
 operator edits during acquisition, cancellation, pressure faults and failed
 persistence. The grid retains the measured values in all three successful
 temperature scenarios. A terminal heater fault still owns its independent
-emergency shutdown. See [operator instructions](scans-and-persistence.md).
+emergency shutdown. Canonical retained 116 host reports without host failures.
+Both build workflows failed only the two recovery layouts shown above.
+Subsequent whole-image checks were skipped.
+[Supplemental #820](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360108)
+passed its two selected jobs. The [exact run and artifact record](evidence/neutral-hbs-ci.json)
+and [immutable archive](https://github.com/Nibbels/Repetier-Firmware/tree/e18c69db17d55a4db06534fbb0eacca30b4c2ad9/zscan/2026-12-04/neutral-hbs-aa261f66)
+pin the source, test output, maps and fitting images. See the
+[operator instructions](scans-and-persistence.md#running-the-full-bed-scan).
 
 ### Earlier combined candidate
 
