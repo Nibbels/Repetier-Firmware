@@ -1,0 +1,97 @@
+{
+  "tested_sha": "73423f514c995be735e607614b561d6144ab946b",
+  "candidate_archive_sha256": "c5f27fde91a7955cc19af2f1c2e3b69521eb613d09fc73d4f7a2535de3fa384f",
+  "baseline_sha": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "fixed_trace": {
+    "name": "clearance-first-fit-elastic-clock-wrap",
+    "points": [
+      [
+        -691,
+        -2137
+      ],
+      [
+        -679,
+        -1522
+      ],
+      [
+        -667,
+        -908
+      ],
+      [
+        -655,
+        -294
+      ],
+      [
+        -649,
+        14
+      ],
+      [
+        -644,
+        270
+      ],
+      [
+        -639,
+        500
+      ],
+      [
+        -511,
+        500
+      ],
+      [
+        -383,
+        500
+      ]
+    ],
+    "expected": 1
+  },
+  "reused_numerical_replay_from": "9c06479511cd13449fba4b359ba7808600c7a7cd",
+  "prior_replay_report_sha256": "93989ae006f70da3058018ac7034b9ae7a751a511025ccb9622e2c5544c2fd29",
+  "kernel_proof_sha256": "0779ed97e16a1c7ece01fc739f7b29efa97d1cd941fac0a48581971bbac3327e",
+  "boards": {
+    "RF1000": {
+      "cases": 73,
+      "bit_identical_results_and_phase_order": true,
+      "first_observed_own_cycles": 77254,
+      "maximum_observed_own_cycles": 77254,
+      "maximum_observed_numerical_stack_bytes": 133,
+      "fixed_trace_baseline_first_own_cycles": 37997,
+      "fixed_trace_candidate_first_own_cycles": 29460,
+      "fixed_trace_candidate_maximum_observed_numerical_stack_bytes": 133,
+      "elf_sha256": "af7ae6e38f8adc545f97e16b0ec007b3ae5c036eae01d648b25c94ccabd721e6"
+    },
+    "RF2000": {
+      "cases": 73,
+      "bit_identical_results_and_phase_order": true,
+      "first_observed_own_cycles": 77254,
+      "maximum_observed_own_cycles": 77254,
+      "maximum_observed_numerical_stack_bytes": 133,
+      "fixed_trace_baseline_first_own_cycles": 37997,
+      "fixed_trace_candidate_first_own_cycles": 29460,
+      "fixed_trace_candidate_maximum_observed_numerical_stack_bytes": 133,
+      "elf_sha256": "0e2c960c954b01877cd61ed3e0fa299a9ac22a91edd10c8fe9458d678c1df46f"
+    },
+    "RF2000v2": {
+      "cases": 73,
+      "bit_identical_results_and_phase_order": true,
+      "first_observed_own_cycles": 77254,
+      "maximum_observed_own_cycles": 77254,
+      "maximum_observed_numerical_stack_bytes": 133,
+      "fixed_trace_baseline_first_own_cycles": 37997,
+      "fixed_trace_candidate_first_own_cycles": 29460,
+      "fixed_trace_candidate_maximum_observed_numerical_stack_bytes": 133,
+      "elf_sha256": "f907807505e1836abb46ddabb3f6d99de81d4db81692bab4b6c53567821f54d7"
+    },
+    "RF2000-X44": {
+      "cases": 73,
+      "bit_identical_results_and_phase_order": true,
+      "first_observed_own_cycles": 77254,
+      "maximum_observed_own_cycles": 77254,
+      "maximum_observed_numerical_stack_bytes": 133,
+      "fixed_trace_baseline_first_own_cycles": 37997,
+      "fixed_trace_candidate_first_own_cycles": 29460,
+      "fixed_trace_candidate_maximum_observed_numerical_stack_bytes": 133,
+      "elf_sha256": "2930c47274ad519836ae17e4ec46e8f63507957ea1542afeca38ef9b0e6a831c"
+    }
+  },
+  "release_proof": false
+}

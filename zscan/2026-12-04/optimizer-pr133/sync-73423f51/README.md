@@ -22,3 +22,7 @@ Eight additional host replays passed on the exact tested merge: `scan-settings-p
 All four clean Native Recovery builds have the same reachable fit instructions and operands, normalized control destinations and fit ABI as the exact [pre-sync Canonical images](../README.md). The numeric result equivalence covers the 292 archived linked fixtures. Fresh native bounds give 364,518 own cycles for the first setup and 373,424 for any advance. The AVR foreground path uses up to 273 B of stack before IRQ nesting. [Kernel comparison](native/fit-kernel-identity.json) · [Replay evidence](native/fit-replay-summary.json) · [Stack evidence](native/fit-direct-stack.json)
 
 The native guarded-motion transition executes the same linked Timer1 phase paths as the pre-sync evidence. The RF2000v2 releases, eligible conversions, fit and thermal commits occur at the same cycle offsets on the synchronized native image as on pre-sync Canonical #1878. The package pins the lean fixture inputs and preserves the replay commands. [Timer1 evidence](native/timer1-proof.zip) · [Thermal cross-image reproduction](native/thermal-cross-image.tar.xz)
+
+## Hosted qualification
+
+All three workflow runs are green for the exact tested merge. The [Canonical linked qualification](canonical/README.md) records the linked Timer1 and fit bounds, thermal renewal replays and pair comparison with durable reproducible inputs.
