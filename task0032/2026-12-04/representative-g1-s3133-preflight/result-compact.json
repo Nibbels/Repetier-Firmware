@@ -1,0 +1,74 @@
+{
+  "testedMerge": "236a7e21a66b5ec96d0d29c254c1f22268b6a93b",
+  "originalZipSha256": "a3a029cef603413741ecadf39400638274f529e362e40ec3a2a7eb285fb36125",
+  "elfSha256": "9e77517bb938260da586e9c745626d066472bd47464da47503357c73656003f3",
+  "preflight": true,
+  "qualificationClaimed": false,
+  "releaseProof": false,
+  "exactReportMemberSha256": {
+    "summary.json": "10fc7c6ae93d418d66c5b94716084c23c803f52fc7603234f50174977cad8fa8",
+    "task0032/irq-cpu.json": "0fad72083a35ccd47bf929ff98189c919c691e711a1c8ebb1f4c74188abf5799",
+    "a73-linked.json": "f23078871ddb67e0a23b6c11a8f0d2b7398034f93d17888a9ba8efc365b1b31c"
+  },
+  "localResultSha256": "df9069f5f2ce439729c58df822a7264fa4ab1d8631e2063fe06bfece45a30f29",
+  "hostOccupancyControls": 1440,
+  "nominalPrimarySlots": 18285,
+  "nominalESteps": 1020,
+  "observedHostVmax": 7619,
+  "observedHostGain": 73,
+  "conservativeVmax": 7700,
+  "conservativeGain": 74,
+  "leadUpperSteps": 8,
+  "minimumLogicalPeriodCycles": 2078,
+  "minimumFirstStoreGapCycles": 35326,
+  "nominalBaseUpper10ms": 5,
+  "maximumLongRunNominalBasePerSecond": 452.9241918133952,
+  "pendingCharges": {
+    "oneNonTimer1CarryIn": 1809,
+    "currentTimer1BlackoutIncludingEntry": 2442,
+    "oneForegroundBlackout": 1197,
+    "nextNormalTimer1PrefixIncludingEntry": 346,
+    "twoResumedInstructions": 10
+  },
+  "pendingToSelectionUpperCycles": 5804,
+  "ownInvocationUpperCycles": 283,
+  "armPrefixUpperCycles": 12097,
+  "pulseBlockUpperCycles": 8775,
+  "eligibleArmedServiceLower10ms": 15,
+  "eligibleEpochServiceLower10ms": 13,
+  "asymptoticEligibleServicePerSecond": 1823.3618233618233,
+  "eligibleEpochLatencyCycles": 47198,
+  "abstractDeficitUpperSteps": 2,
+  "baseResidualLowerSteps": -8,
+  "baseResidualUpperSteps": 3,
+  "pendingLowerSteps": -8,
+  "pendingUpperSteps": 11,
+  "baseResidualFilamentMM": [
+    -0.03125,
+    0.01171875
+  ],
+  "pendingFilamentMM": [
+    -0.03125,
+    0.04296875
+  ],
+  "arithmeticBoundaryControls": 4550,
+  "pwm": {
+    "artificialZeroHigherWork": true,
+    "carry": 1809,
+    "endpoint": 111,
+    "resumed": 10,
+    "foreground": 2394,
+    "cover": 4324,
+    "deadline": 4031,
+    "conditionalEndpointWithinWindow": false,
+    "actualDeadlineMissProved": false
+  },
+  "mechanicalToleranceSelected": false,
+  "continuousHostRefillProved": false,
+  "extractedSpanSha256": [
+    "d13346e8382c3d9f87cf8ff45b0e700a547119eda593a188d7056714111a6948",
+    "620dc864eaf7a0eb510ef7880f399587589ecafead57192a204d269766180192",
+    "647ae561463028440e0273dda130548db8ea486f05cb96080e8db319fe3cef81",
+    "6bd9f866d4f72c4446fff22db1aaf1e6ee1a39af9ce563c2d56b7176aa0cedca"
+  ]
+}

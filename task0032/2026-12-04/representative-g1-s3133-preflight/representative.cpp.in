@@ -1,0 +1,99 @@
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cmath>
+#include "MoveTarget.h"
+#include "ExtrusionPlanner.h"
+#include "RMath.h"
+constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
+#include "WobbleCorrection.h"
+#include "FastRoot98.h"
+#include "PhysicalEClock.h"
+using fast8_t=uint8_t;
+constexpr uint32_t F_CPU=16000000;
+constexpr uint8_t MOVE_CACHE_LOW=10;
+constexpr float LOW_TICKS_PER_MOVE=250000;
+struct PrintLine {
+    uint32_t delta[4]{}; int32_t stepsRemaining=0;
+    uint8_t primaryAxis=0, dir=0;
+    struct {float distance=0,speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,startSpeed=0,endSpeed=0,minSpeed=0;uint32_t accelerationPrim=0;} lookahead;
+    struct {uint16_t vMax=0,advanceL=0;uint32_t fAcceleration=0;} stepProfile;
+    float fullSpeed=0;
+    static PrintLine direct;
+    void setPositiveDirectionForAxis(uint8_t a){dir|=1<<a;}
+    void setMoveOfAxis(uint8_t a){dir|=16<<a;}
+    bool isMoveOfAxis(uint8_t a)const{return dir&(16<<a);}
+    bool isXMove()const{return isMoveOfAxis(X_AXIS);}
+    bool isYMove()const{return isMoveOfAxis(Y_AXIS);}
+    bool isZMove()const{return isMoveOfAxis(Z_AXIS);}
+    bool isEMove()const{return isMoveOfAxis(E_AXIS);}
+    bool isXOrYMove()const{return isXMove()||isYMove();}
+    bool isXYZMove()const{return isXOrYMove()||isZMove();}
+    bool isXNegativeMove()const{return !(dir&1);}
+    bool isYNegativeMove()const{return !(dir&2);}
+    bool isZNegativeMove()const{return !(dir&4);}
+    bool isENegativeMove()const{return !(dir&8);}
+    bool isEPositiveMove()const{return isEMove()&&!isENegativeMove();}
+    bool isAbortAtEndstops()const{return false;}
+    void setAxisSteps(uint8_t axis,int32_t steps);
+    void setSegmentGeometry(const float axisDistanceMM[],bool conservativeUpper);
+};
+PrintLine PrintLine::direct;
+struct Printer {
+    static constexpr float xy= float(4.761875*32.0);
+    static float axisStepsPerMM_[4],axisMMPerSteps_[4];
+    static float axisMaxFeedrate(uint8_t a){const float f[]={150,150,9,24.4140625f};return f[a];}
+    static float xyJerkLimit(){return 13;}
+    static float zJerkLimit(){return .4f;}
+    static const uint32_t* accelerationSteps(bool){static const uint32_t a[]={228570,228570,128000,1536000};return a;}
+    static float getDirectMM(uint8_t){return 0;}
+    static int32_t softwareEndstopSteps(uint8_t a){const int32_t v[]={31024,44190,236800};return v[a];}
+    static bool prepareDestinationSteps(uint8_t,MoveTarget&,WobbleCorrection&,int32_t&);
+};
+float Printer::axisStepsPerMM_[]={Printer::xy,Printer::xy,1280,256};
+float Printer::axisMMPerSteps_[]={1.0f/Printer::xy,1.0f/Printer::xy,1.0f/1280,1.0f/256};
+struct Extruder {float advanceL=20.0f;static Extruder* current;static float motionJerk(){return 1.0f;}};
+Extruder tool;
+Extruder* Extruder::current=&tool;
+struct MotionPlanner {
+    static float safeSpeed(PrintLine&,int8_t);
+    static bool prepareCheckedMove(PrintLine&,const float[4],float,uint8_t,bool);
+};
+// EXTRACT
+int main(){
+    MoveTarget target;
+    target.setMachineMM(X_AXIS,20);target.setMachineMM(Y_AXIS,50);target.setMachineMM(Z_AXIS,2);
+    ExtrusionPlanner ep;
+    WobbleCorrection corr;
+    int32_t old[3];
+    for(int a=0;a<3;++a)assert(Printer::prepareDestinationSteps(a,target,corr,old[a]));
+    float feed;assert(MotionNumericDomain::scaleFeedrate(3000,100,0,feed));
+    const uint32_t interval=PhysicalEClock::prepareInterval(25,256);assert(interval==40);
+    printf("feed=%.9g interval=%u stepsPerMM=%.9g %.9g\n",double(feed),interval,double(Printer::xy),256.0);
+    uint32_t totalE=0,totalX=0;
+    for(unsigned seg=0;seg<60;++seg){
+        target.addMM(X_AXIS,2.0f);
+        target.addMM(E_AXIS,17.0f/256.0f);
+        ExtrusionPlanner::Prepared prepared;
+        assert(ep.prepareSteps({target.machineMM(E_AXIS),target.remainderMM(E_AXIS)},1,256,prepared));
+        assert(prepared.steps==17 && prepared.remainder==0);
+        ep.commitPrepared(prepared);
+        PrintLine m;float dist[4]{};
+        for(int a=0;a<3;++a){int32_t to,d;assert(Printer::prepareDestinationSteps(a,target,corr,to));assert(MotionNumericDomain::delta(old[a],to,d));old[a]=to;m.setAxisSteps(a,d);dist[a]=fabsf(d*Printer::axisMMPerSteps_[a]);}
+        m.setAxisSteps(E_AXIS,prepared.steps);dist[E_AXIS]=fabsf(prepared.steps*Printer::axisMMPerSteps_[E_AXIS]);
+        uint16_t maxV=0,maxLead=0,minV=65535,gain=0;
+        for(unsigned occupancy=0;occupancy<24;++occupancy){
+            auto v=m;
+            v.setSegmentGeometry(dist,occupancy>=MOVE_CACHE_LOW);
+            assert(v.primaryAxis==X_AXIS && (v.stepsRemaining==304||v.stepsRemaining==305));
+            assert(MotionPlanner::prepareCheckedMove(v,dist,feed,occupancy,true));
+            if(v.stepProfile.vMax>maxV)maxV=v.stepProfile.vMax;
+            if(v.stepProfile.vMax<minV)minV=v.stepProfile.vMax;
+            if((uint32_t(v.stepProfile.vMax)*v.stepProfile.advanceL>>16)>maxLead)maxLead=uint32_t(v.stepProfile.vMax)*v.stepProfile.advanceL>>16;
+            gain=v.stepProfile.advanceL;
+        }
+        totalE+=prepared.steps;totalX+=m.delta[X_AXIS];
+        printf("%u %u %d %u %u %u %u\n",seg,m.delta[X_AXIS],prepared.steps,minV,maxV,gain,maxLead);
+    }
+    printf("total X=%u E=%u final X=%.9g E=%.9g\n",totalX,totalE,double(target.machineMM(X_AXIS)),double(target.machineMM(E_AXIS)));
+}
