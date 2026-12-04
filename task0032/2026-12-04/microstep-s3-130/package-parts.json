@@ -1,0 +1,39 @@
+{
+  "fileName": "microstep-s3-130.zip",
+  "sha256": "171c859bc6d0cd21890c5c0e42259d02f10ecae6dae238a162f4e4451c2573e2",
+  "bytes": 44759970,
+  "parts": [
+    {
+      "name": "microstep-s3-130.zip.part01",
+      "bytes": 8388576,
+      "sha256": "cb3bd23771828f9d6fd025af5436f837d5999546645f169218d1a9851480d2e6"
+    },
+    {
+      "name": "microstep-s3-130.zip.part02",
+      "bytes": 8388576,
+      "sha256": "c02adbe609124913797a64675f2cba5c942da1d2b2b9d8563501823f6142086c"
+    },
+    {
+      "name": "microstep-s3-130.zip.part03",
+      "bytes": 8388576,
+      "sha256": "a2d7de72948dbe6f5a1c5b7b6c843468ec1ce99f70604ba7ede4358133ed137f"
+    },
+    {
+      "name": "microstep-s3-130.zip.part04",
+      "bytes": 8388576,
+      "sha256": "446307e3e9d2fb8fbb81c88e82e901cad040c186c43ae3b0baf2d7d436e91d03"
+    },
+    {
+      "name": "microstep-s3-130.zip.part05",
+      "bytes": 8388576,
+      "sha256": "1b00ef9d5cb0935b33c8ccdaa46d58feb8dbcc62d6b364bf1301911000ba3a36"
+    },
+    {
+      "name": "microstep-s3-130.zip.part06",
+      "bytes": 2817090,
+      "sha256": "fd9cfb80ed0978a3299d86ec8bb9c76163441b7e60fd99f8ae68f23e99a144f9"
+    }
+  ],
+  "status": "EXACT_CI_AND_DIRECT_CACHE_REPRODUCTION_PASS",
+  "releaseProof": false
+}
