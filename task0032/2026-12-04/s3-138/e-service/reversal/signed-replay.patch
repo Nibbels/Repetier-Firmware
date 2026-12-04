@@ -1,0 +1,156 @@
+--- a/replay.py
++++ b/replay.py
+@@ -38,11 +38,11 @@
+         if not raw:continue
+         n=len(frames)+1
+         words=raw.split()
+-        assert words[0]==b'G1'
++        assert words[0] in (b'G1',b'G92')
+         fields={chr(w[0]):f32(float(w[1:])) for w in words[1:]}
+-        assert set('XY') <= fields.keys() <= set('XYEF')
++        assert (words[0]==b'G92' and set(fields)=={'E'}) or (words[0]==b'G1' and (set('XY')<=fields.keys()<=set('XYEF') or set(fields)=={'E','F'}))
+         current.update(fields)
+-        coordinates.append(dict(current, sourceLine=lineno))
++        coordinates.append(dict(current, sourceLine=lineno, g=1 if words[0]==b'G1' else 92))
+         if mode=='ascii':
+             body=f'N{n} '.encode()+raw
+             check=0
+@@ -51,7 +51,7 @@
+         else:
+             bits={'X':8,'Y':16,'E':64,'F':256}
+             header=0x1085+sum(bits[k] for k in fields)
+-            body=struct.pack('<HHHH',header,0,n,1)+b''.join(struct.pack('<f',fields[k]) for k in 'XYEF' if k in fields)
++            body=struct.pack('<HHHH',header,0,n,1 if words[0]==b'G1' else 92)+b''.join(struct.pack('<f',fields[k]) for k in 'XYEF' if k in fields)
+             a=b=0
+             for byte in body:
+                 a=(a+byte)%255
+@@ -93,6 +93,7 @@
+         mod=target.load_interpreter(folder)
+     image=prepare_image(mod,mod.Image(artifact,BOARD))
+     modal,positions,frames=load_slice(SLICE,FIRST,count,mode)
++    moves=[p for p in positions if p['g']==1]
+     interval=36 if BOARD=='RF2000' else 40
+     c,base,q=prepare_chain(mod,image,((1,0,1,0),)*2,5000,1000,0,ADVANCE!=0,interval)
+     c.mem[base:base+2237]=bytes(2237)
+@@ -214,9 +215,10 @@
+     trajectory=[]
+     primary_by_move=[]
+     active_profiles=[]
++    transition_samples=[]
+     min_p=max_p=0
+     def done():
+-        return (len([r for r in queue_writes if 'flags' in r and not r['flags']&1])==count and not c.get(q+4) and
++        return (len([r for r in queue_writes if 'flags' in r and not r['flags']&1])==len(moves) and not c.get(q+4) and
+                 not rx.unfinished and not tx.unfinished and not c.mem[0xc1]&0x20 and clock.due is None and
+                 per.select() is None and t1due>clock.now())
+     while True:
+@@ -230,6 +232,7 @@
+         elapsed=now-t1due if vector==17 else 0
+         old_active=c.get(q,2)
+         if old_active:
++            old_sign=1 if c.get(old_active+3)&8 else -1
+             old_x=c.get(old_active+4,4)
+             old_y=c.get(old_active+8,4)
+             old_e=c.get(old_active+16,4)
+@@ -240,6 +243,7 @@
+             ceiling=c.get(old_active+80,2)
+         old_lead=c.symget(OUTPUT,2,2,signed=True)
+         entry=now
++        cached_direction=c.symget(OUTPUT,1,13,signed=True)
+         prior_top=c.get(0x88,2)
+         if vector==17:
+             assert 0<=elapsed<=prior_top and c.mem[0x6f]&2
+@@ -265,23 +269,33 @@
+         assert all(pin in ('X','Y') for pin,v,t in c.edges)
+         y_rises.extend(entry+t for pin,level,t in c.edges if pin=='Y' and level)
+         primary=[entry+t for pin,level,t in c.edges if level and old_active and pin==('X' if old_x>=old_y else 'Y')]
++        if old_active and vector==17 and old_e>max(old_x,old_y):
++            assert old_x==old_y==0
++            current_remaining=c.get(old_active+88,4)
++            completed=old_remaining-current_remaining
++            assert completed in (0,1)
++            if completed:
++                assert len(clock.base_stores)==1
++                primary=[clock.base_stores[0][0]]
+         assert len(primary)<=1
+         add=0
+         if primary:
+-            assert vector==17 and old_active and 1<=old_remaining<=primary_size and old_e<=max(old_x,old_y)
++            assert vector==17 and old_active and 1<=old_remaining<=primary_size
+             previous=primary_size-old_remaining
+             add= -(-((previous+1)*old_e)//primary_size) + ((-previous*old_e)//primary_size)
+             assert add in (0,1)
+             if previous==0:
++                transition_samples.append(dict(index=len(primary_by_move),vectorEntryBeforeFirstSlot=entry,oldPhysical=net,oldBase=nominal,oldLead=old_lead,oldDebt=before,direction=cached_direction,startRate=start_rate,endRate=end_rate,vmax=ceiling,integerDemand=old_sign*old_e))
+                 primary_by_move.append([primary_size,primary[0],None])
+                 active_profiles.append([start_rate,end_rate,ceiling,old_e])
+             primary_by_move[-1][2]=primary[0]
+         lead_delta=c.symget(OUTPUT,2,2,signed=True)-old_lead
+-        expected=([1] if add else [])+([lead_delta] if lead_delta else [])
++        signed_add=add*old_sign if add else 0
++        expected=([signed_add] if add else [])+([lead_delta] if lead_delta else [])
+         assert [d for t,d in clock.base_stores]==expected
+         for j,(t,d) in enumerate(clock.base_stores):
+             trajectory.append((t,'base' if j<add else 'lead',d))
+-        nominal+=add
++        nominal+=signed_add
+         events=list(clock.base_stores)
+         for row in clock.records:
+             if row['rise'] is not None:
+@@ -309,9 +323,9 @@
+     assert thermal==len(fg.calls[fg.feed]['completed'])==len(per.watchdog_resets)==len(per.deadline_writes)
+     assert thermal and not c.symget('Printer::blockAll') and c.symget('Printer::flag2')&32
+     pubs=[r for r in queue_writes if 'flags' in r and not r['flags']&1]
+-    assert len(pubs)==count and len(primary_by_move)==count
++    assert len(pubs)==len(moves)==len(primary_by_move)
+     for axis,key,rises in [(0,'X',x_rises),(1,'Y',y_rises)]:
+-        calculated=[xyz[axis]]+[int(f32(p[key]*initial['stepsPerMm'][axis])+.5) for p in positions]
++        calculated=[xyz[axis]]+[int(f32(p[key]*initial['stepsPerMm'][axis])+.5) for p in moves]
+         differences=[b-a for a,b in zip(calculated,calculated[1:])]
+         assert [p[key.lower()] for p in pubs]==list(map(abs,differences))
+         for row,delta in zip(pubs,differences):
+@@ -323,17 +337,21 @@
+     # Omitted prehistory is declared with zero fractional step remainder at entry.
+     prev=modal['E']
+     rem=f32(CARRY)
+-    for p,pub in zip(positions,pubs):
++    p_iter=iter(pubs)
++    for p in positions:
++        if p['g']==92:
++            prev=p['E']
++            continue
++        pub=next(p_iter)
+         mm=p['E']
+         demand=f32(f32(mm-prev)*initial['stepsPerMm'][3])
+-        assert demand>=0
+-        step=int(demand+.5)
++        step=int(demand+.5) if demand>=0 else int(demand-.5)
+         rem=f32(f32(demand-step)+rem)
+         if rem>=.5:step+=1;rem=f32(rem-1)
+         elif rem<-.5:step-=1;rem=f32(rem+1)
+-        assert pub['e']==step,(pub['e'],step)
++        assert pub['e']==abs(step) and (not step or bool(pub['direction']&8)==(step>0)),(pub,step)
+         prev=mm
+-    assert nominal==issued==sum(p['e'] for p in pubs) and c.symget(OUTPUT,2,2,signed=True)==0
++    assert nominal==issued==sum(p['e']*(1 if p['direction']&8 else -1) for p in pubs) and c.symget(OUTPUT,2,2,signed=True)==0
+     assert min(b-a for (a,_),(b,_) in zip(physical,physical[1:]))>=interval*64+1
+     serial_output=bytes(row['value'] for row in tx.completed)
+     lines=serial_output.splitlines(keepends=True)
+@@ -358,7 +376,7 @@
+         target_min=min(target_min,target_pos-physical_pos)
+         target_max=max(target_max,target_pos-physical_pos)
+     assert base_pos==target_pos==nominal and physical_pos==net
+-    assert sum(p[0] for p in primary_by_move)==sum(max(r['x'],r['y']) for r in pubs)
++    assert sum(p[0] for p in primary_by_move)==sum(max(r['x'],r['y'],r['e']) for r in pubs)
+     assert not rx.dropped and not rx.unfinished
+     credit_report=sender.certify(fg.rx_reads,fg.rx_tails)
+     command_clocks=[]
+@@ -380,7 +398,7 @@
+         txWire=[(row['complete'],row['value']) for row in tx.completed])
+     tx_report=tx.report()
+     per_rows={v:per.services[v] for v in (22,23)}
+-    result=dict(testedSha=meta['sha'],elfSha256=image_digest,txStoreTie=tx_report.get('emptyCompletionStore'),wire=wire.hex(),offsetCycles=offset,cycles=now,
++    result=dict(slotEntryStates=transition_samples,testedSha=meta['sha'],elfSha256=image_digest,txStoreTie=tx_report.get('emptyCompletionStore'),wire=wire.hex(),offsetCycles=offset,cycles=now,
+         queue=queue_writes,primaryByMove=primary_by_move,nominalE=nominal,
+         baseSignedLagRange=[base_min,base_max],targetSignedLagRange=[target_min,target_max],
+         signedEvents=sorted(trajectory),physicalNetMM=net/initial['stepsPerMm'][3],physicalSignedE=net,physicalForward=sum(d>0 for _,d in physical),

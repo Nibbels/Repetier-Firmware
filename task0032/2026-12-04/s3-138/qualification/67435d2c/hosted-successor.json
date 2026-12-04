@@ -1,0 +1,150 @@
+{
+  "board": "RF2000v2",
+  "candidate": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+  "modes": [
+    {
+      "affectedAndFollowingFrames": [
+        {
+          "id": 1,
+          "phase": 4,
+          "start": 1939053,
+          "bytes": [
+            {
+              "index": 0,
+              "value": 127,
+              "resultId": 0,
+              "busyConversionId": 1,
+              "byteStart": 2047539,
+              "byteComplete": 2048979
+            },
+            {
+              "index": 1,
+              "value": 255,
+              "resultId": 0,
+              "busyConversionId": 1,
+              "byteStart": 2063710,
+              "byteComplete": 2065150
+            },
+            {
+              "index": 2,
+              "value": 156,
+              "resultId": 0,
+              "busyConversionId": 1,
+              "byteStart": 2079296,
+              "byteComplete": 2080736,
+              "busyBitCompleteBy": 2079456,
+              "conversionReadyCycle": 2080000
+            }
+          ],
+          "firmwareCompletion": 2108643,
+          "gaugeReturnCycle": 2108763,
+          "nextAt": 136,
+          "serviceMs": 131
+        },
+        {
+          "id": 2,
+          "phase": 4,
+          "start": 2196640,
+          "bytes": [
+            {
+              "index": 0,
+              "value": 251,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2222329,
+              "byteComplete": 2223769
+            },
+            {
+              "index": 1,
+              "value": 46,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2231640,
+              "byteComplete": 2233080
+            },
+            {
+              "index": 2,
+              "value": 28,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2241360,
+              "byteComplete": 2242800
+            }
+          ],
+          "firmwareCompletion": 2256125,
+          "gaugeReturnCycle": 2256295,
+          "nextAt": 140,
+          "serviceMs": 140
+        },
+        {
+          "id": 3,
+          "phase": 5,
+          "start": 2256261,
+          "bytes": [
+            {
+              "index": 0,
+              "value": 251,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2268975,
+              "byteComplete": 2270415
+            },
+            {
+              "index": 1,
+              "value": 46,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2278546,
+              "byteComplete": 2279986
+            },
+            {
+              "index": 2,
+              "value": 28,
+              "resultId": 1,
+              "busyConversionId": null,
+              "byteStart": 2284616,
+              "byteComplete": 2286056
+            }
+          ],
+          "firmwareCompletion": 2300203,
+          "gaugeReturnCycle": 2300533,
+          "nextAt": 143,
+          "serviceMs": 143
+        }
+      ],
+      "actualPublications": [
+        {
+          "cycle": 2300331,
+          "pc": "0x3c374",
+          "interruptEnabled": false,
+          "frameId": 3,
+          "sample": {
+            "startedAtMs": 0,
+            "readAtMs": 143,
+            "sequence": 1,
+            "rawDigits": -1234
+          }
+        }
+      ],
+      "physicalXSteps": 8,
+      "uartReadCount": 204,
+      "wire": "binary-v2",
+      "elf": "c9446ac7594d5891ad9cf58ddc8ca119fc4ab4729e779a3938c0ddcf9bd3baed",
+      "cases": [
+        "binary-v2-checked-g1-queue-refill-physical-steps"
+      ],
+      "busyBitWitnesses": [
+        {
+          "index": 2,
+          "value": 156,
+          "resultId": 0,
+          "busyConversionId": 1,
+          "byteStart": 2079296,
+          "byteComplete": 2080736,
+          "busyBitCompleteBy": 2079456,
+          "conversionReadyCycle": 2080000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "signedSchedules": 3402,
+  "ownerTransitionsEvaluated": 246268,
+  "maximumPublications": 6,
+  "permanentSingletonStallAllowed": true,
+  "resetAtStationaryBoundaryRejected": true
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "firstLine": 27368,
+    "lastLine": 27375,
+    "testedSha": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+    "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "oldDebtBeforeRetract": 1,
+    "oldDirectionBeforeRetract": 0,
+    "initialPositiveSingletonUntilWithdrawalClocks": 557840,
+    "physicalForward": 168,
+    "physicalReverse": 167,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "1812d24bc0fa1618230b6a778ff038e58253bfdcded985b3bab8b556c1abd785"
+  },
+  {
+    "firstLine": 48950,
+    "lastLine": 48958,
+    "testedSha": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+    "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "oldDebtBeforeRetract": 1,
+    "oldDirectionBeforeRetract": 0,
+    "initialPositiveSingletonUntilWithdrawalClocks": 463002,
+    "physicalForward": 170,
+    "physicalReverse": 169,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "bb35030eb6b26f11a13ca1ada4e2d4d48e43ad11155d7b378402b73c9ba505aa"
+  },
+  {
+    "firstLine": 87509,
+    "lastLine": 87519,
+    "testedSha": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+    "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "oldDebtBeforeRetract": 0,
+    "oldDirectionBeforeRetract": -1,
+    "initialPositiveSingletonUntilWithdrawalClocks": null,
+    "physicalForward": 171,
+    "physicalReverse": 170,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "37748d27934bcc074315aac4482196ec22ad2e4dbe081f59ae3e05faf3425414"
+  }
+]

@@ -1,0 +1,133 @@
+{
+  "observedSingletonUntilWithdrawalClocks": 557848,
+  "firstLine": 27368,
+  "lastLine": 27375,
+  "testedSha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+  "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+  "commandCount": 8,
+  "motionCount": 6,
+  "occupancyProbes": 150,
+  "maximumAdmittedLead": 1,
+  "signedBaseSteps": [
+    1,
+    0,
+    -168,
+    0,
+    168,
+    0
+  ],
+  "conditionalBaseError": [
+    -124,
+    123
+  ],
+  "conditionalTargetError": [
+    -124,
+    124
+  ],
+  "conditionalPerMilestone": [
+    {
+      "beforePublishedBaseIndex": 2,
+      "baseMinusPhysical": [
+        -1,
+        1
+      ],
+      "physicalSignedPosition": [
+        0,
+        2
+      ]
+    },
+    {
+      "beforePublishedBaseIndex": 170,
+      "baseMinusPhysical": [
+        0,
+        0
+      ],
+      "physicalSignedPosition": [
+        -167,
+        -167
+      ],
+      "beforeAlignmentRefinement": [
+        -167,
+        -165
+      ]
+    }
+  ],
+  "guaranteedReverseByLastRetractBase": 44,
+  "maximumRemainingAtLastRetractBase": 123,
+  "lowerLastRetractToFirstRecoveryClocks": 1491908,
+  "continuousSameSignSupplyOnGap": 171,
+  "conditionalMinimumReversePulses": 167,
+  "conditionalMinimumForwardPulsesThroughSettledDrain": 168,
+  "conditionalNetAfterSettledDrain": 1,
+  "observedEntryDebt": [
+    0,
+    1,
+    1,
+    0,
+    0,
+    0
+  ],
+  "observedEntryDirection": [
+    0,
+    0,
+    0,
+    -1,
+    -1,
+    1
+  ],
+  "observedEntryLead": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "observedInternalEntryExitRates": [
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "minimumPureERequestedSlotClocks": 2305,
+  "stationarySegmentLowerClocks": [
+    453392,
+    1474450,
+    453392
+  ],
+  "observedPulseCounts": [
+    168,
+    167
+  ],
+  "observedBaseError": [
+    -2,
+    2
+  ],
+  "observedTargetError": [
+    -2,
+    2
+  ],
+  "releaseProof": false,
+  "privateInputTraceSha256": "62fae8a9abe9c8489d64ff89f415ad12ba6917c5f9dc5e3fd6620f41af226a51",
+  "privateOccupanciesSha256": "81d5c0519c4786bd242d52bef2bd22b1858eaa5c610c8ad2a1b06ecd8f364603"
+}

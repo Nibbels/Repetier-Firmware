@@ -1,0 +1,61 @@
+{
+  "testedSha": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+  "linkedSamples": {
+    "RF1000": [
+      {
+        "ocr1aLowCommit": "0x20ef8",
+        "phaseObserver": "0x20efc",
+        "waitFlagRead": "0x20f06",
+        "minimumCompletedInterveningCycles": 3
+      },
+      {
+        "ocr1aLowCommit": "0x2108c",
+        "phaseObserver": "0x21090",
+        "waitFlagRead": "0x2109a",
+        "minimumCompletedInterveningCycles": 3
+      }
+    ],
+    "RF2000": [
+      {
+        "ocr1aLowCommit": "0x11e58",
+        "phaseObserver": "0x11e5c",
+        "waitFlagRead": "0x11e66",
+        "minimumCompletedInterveningCycles": 3
+      },
+      {
+        "ocr1aLowCommit": "0x11fec",
+        "phaseObserver": "0x11ff0",
+        "waitFlagRead": "0x11ffa",
+        "minimumCompletedInterveningCycles": 3
+      }
+    ],
+    "RF2000v2": [
+      {
+        "ocr1aLowCommit": "0x29796",
+        "phaseObserver": "0x2979a",
+        "waitFlagRead": "0x297a4",
+        "minimumCompletedInterveningCycles": 3
+      },
+      {
+        "ocr1aLowCommit": "0x2992a",
+        "phaseObserver": "0x2992e",
+        "waitFlagRead": "0x29938",
+        "minimumCompletedInterveningCycles": 3
+      }
+    ],
+    "RF2000-X44": [
+      {
+        "ocr1aLowCommit": "0x20e46",
+        "phaseObserver": "0x20e4a",
+        "waitFlagRead": "0x20e54",
+        "minimumCompletedInterveningCycles": 3
+      },
+      {
+        "ocr1aLowCommit": "0x20fda",
+        "phaseObserver": "0x20fde",
+        "waitFlagRead": "0x20fe8",
+        "minimumCompletedInterveningCycles": 3
+      }
+    ]
+  }
+}

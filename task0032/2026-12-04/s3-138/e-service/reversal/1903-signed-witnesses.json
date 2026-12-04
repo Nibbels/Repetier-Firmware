@@ -1,0 +1,65 @@
+[
+  {
+    "firstLine": 27368,
+    "lastLine": 27375,
+    "testedSha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "oldDebtBeforeRetract": 1,
+    "oldDirectionBeforeRetract": 0,
+    "initialPositiveSingletonUntilWithdrawalClocks": 557848,
+    "physicalForward": 168,
+    "physicalReverse": 167,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "62fae8a9abe9c8489d64ff89f415ad12ba6917c5f9dc5e3fd6620f41af226a51"
+  },
+  {
+    "firstLine": 48950,
+    "lastLine": 48958,
+    "testedSha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "oldDebtBeforeRetract": 1,
+    "oldDirectionBeforeRetract": 0,
+    "initialPositiveSingletonUntilWithdrawalClocks": 463005,
+    "physicalForward": 170,
+    "physicalReverse": 169,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "5f909db0099b727e6886b6c35fc8acc10b0eddbecb3ca35d5568dccd8c6e8d16"
+  },
+  {
+    "firstLine": 87509,
+    "lastLine": 87519,
+    "testedSha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "oldDebtBeforeRetract": 0,
+    "oldDirectionBeforeRetract": -1,
+    "initialPositiveSingletonUntilWithdrawalClocks": null,
+    "physicalForward": 171,
+    "physicalReverse": 170,
+    "signedNet": 1,
+    "baseError": [
+      -2,
+      2
+    ],
+    "targetError": [
+      -2,
+      2
+    ],
+    "privateTraceSha256": "f99c16af65f04b993dbc36a236e0b11ad872d74d81fabff0381c049f96bbd46a"
+  }
+]

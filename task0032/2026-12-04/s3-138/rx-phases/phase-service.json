@@ -1,0 +1,149 @@
+{
+  "source": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+  "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+  "canonicalSha256": "32a6557465d32d94f728ba0dbf89eb2543b521df687ea8b3eb2a144231aa7627",
+  "privateInputSha256": "6b78cdcd48d4af3a3ea9d71225803a91c906d0b6210e2a3584748e5af95fa326",
+  "wireStartSpacingClocks": 800,
+  "creditBytes": 127,
+  "rows": [
+    {
+      "event": "firstPWM",
+      "delta": -1,
+      "firstByteStart": 3543,
+      "firstFrameComplete": 4159,
+      "rxBytes": 1320,
+      "uartReadMax": 925,
+      "overflowAckMax": 877,
+      "pwmRearmMax": 628,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1799.1334003749046,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "ba1a290f4ca50dab767717521ce823c23ca4790eada8388dcfcb436eb7b1a253",
+      "txTieOrder": null
+    },
+    {
+      "event": "firstPWM",
+      "delta": 0,
+      "firstByteStart": 3544,
+      "firstFrameComplete": 4160,
+      "rxBytes": 1320,
+      "uartReadMax": 924,
+      "overflowAckMax": 877,
+      "pwmRearmMax": 628,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1799.1335536363283,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "ff4eb56550e0df0d78c642813be4f174535f9292ecac0400ca40f84ed2d3639b",
+      "txTieOrder": null
+    },
+    {
+      "event": "firstPWM",
+      "delta": 1,
+      "firstByteStart": 3545,
+      "firstFrameComplete": 4161,
+      "rxBytes": 1320,
+      "uartReadMax": 923,
+      "overflowAckMax": 877,
+      "pwmRearmMax": 630,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1799.1337068977782,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "0d5476185b3b4c6b51ce5b0494dcc9d9a03f227b81c0972b62dbb0d0209d0723",
+      "txTieOrder": null
+    },
+    {
+      "event": "firstOverflow",
+      "delta": -1,
+      "firstByteStart": 15767,
+      "firstFrameComplete": 16383,
+      "rxBytes": 1320,
+      "uartReadMax": 950,
+      "overflowAckMax": 811,
+      "pwmRearmMax": 598,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1801.048138383943,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "9bd8fdfa48e3a2d5e7f26c2ac14e8e37433d27ddd7016dfd936c925e51a67877",
+      "txTieOrder": null
+    },
+    {
+      "event": "firstOverflow",
+      "delta": 0,
+      "firstByteStart": 15768,
+      "firstFrameComplete": 16384,
+      "rxBytes": 1320,
+      "uartReadMax": 949,
+      "overflowAckMax": 811,
+      "pwmRearmMax": 598,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1801.048291971759,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "73e0a091abf7351f744d37fd30f85bd9956b05f3fd92347540b133a0192532d1",
+      "txTieOrder": null
+    },
+    {
+      "event": "firstOverflow",
+      "delta": 1,
+      "firstByteStart": 15769,
+      "firstFrameComplete": 16385,
+      "rxBytes": 1320,
+      "uartReadMax": 948,
+      "overflowAckMax": 811,
+      "pwmRearmMax": 598,
+      "signedGPIO": [
+        87,
+        30
+      ],
+      "targetMinusGpio": [
+        -2,
+        2
+      ],
+      "ackBps": 1801.048445559601,
+      "thermalPasses": 12,
+      "dmsConversions": 9,
+      "traceSha256": "69c8c1e950948560d9274241155f6232fa4dd54c9e7498cd7a926fccdca61377",
+      "txTieOrder": null
+    }
+  ],
+  "releaseProof": false
+}

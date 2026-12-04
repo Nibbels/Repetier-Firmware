@@ -1,0 +1,78 @@
+{
+  "timestampUnit": "16MHz CPU clocks",
+  "cases": {
+    "firstOverflow--1": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 950,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 650,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22749,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 510303,
+      "minimumFrameTailToHostAck": 5915
+    },
+    "firstOverflow-0": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 949,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 651,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22749,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 510303,
+      "minimumFrameTailToHostAck": 5915
+    },
+    "firstOverflow-1": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 948,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 652,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22749,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 510303,
+      "minimumFrameTailToHostAck": 5915
+    },
+    "firstPWM--1": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 925,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 675,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22745,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 512556,
+      "minimumFrameTailToHostAck": 5927
+    },
+    "firstPWM-0": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 924,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 676,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22745,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 512556,
+      "minimumFrameTailToHostAck": 5927
+    },
+    "firstPWM-1": {
+      "bytes": 1320,
+      "frameCompleteToReadMax": 923,
+      "fifoTwoByteConstraints": 1318,
+      "fifoTwoByteMinSlack": 677,
+      "ring127ByteConstraints": 1193,
+      "ring127ByteMinSlack": 22745,
+      "ringPeakIncludingCurrentRead": 110,
+      "maximumStartedUnacknowledged": 110,
+      "maximumInterTailGap": 512556,
+      "minimumFrameTailToHostAck": 5927
+    }
+  },
+  "releaseProof": false
+}

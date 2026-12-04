@@ -60,6 +60,7 @@ def main():
     for arg in ('driver','fixture','archive','slice','private_output'):
         p.add_argument(arg,type=Path)
     p.add_argument('--count',type=int,choices=(32,60),required=True)
+    p.add_argument('--only-timer1',action='store_true')
     args=p.parse_args()
     with tempfile.TemporaryDirectory() as d:
         tmp=Path(d)
@@ -68,12 +69,17 @@ def main():
         # Child imports our register/array observer only. Original control flow,
         # IRQ timeline and output keep their clocks.
         shutil.copy(Path(__file__),tmp/'occupancies.py')
+        shutil.copy(Path(__file__).with_name('timer1_aliases.py'),tmp/'timer1_aliases.py')
         body=args.driver.read_text()
         hook="    queue_writes=[]"
         out="    out.write_text(json.dumps(result,indent=2)"
         assert body.count(hook)==body.count(out)==1
-        body=body.replace(hook,"    from occupancies import install\n    occupancy_samples=install(fg,c,mod,image)\n"+hook)
-        body=body.replace(out,"    assert len(occupancy_samples)==count\n    out.with_suffix('.occ.json').write_text(json.dumps(occupancy_samples))\n"+out)
+        capture="    from timer1_aliases import install as inspect_writes\n    emit_timer1=inspect_writes(c,image,clock)\n"
+        finish="    emit_timer1(out,image_digest)\n"
+        if not args.only_timer1:
+            capture+="    from occupancies import install\n    occupancy_samples=install(fg,c,mod,image)\n"
+            finish+="    assert len(occupancy_samples)==count\n    out.with_suffix('.occ.json').write_text(json.dumps(occupancy_samples))\n"
+        body=body.replace(hook,capture+hook).replace(out,finish+out)
         script=tmp/'replay.py'
         script.write_text(body)
         n=args.count
