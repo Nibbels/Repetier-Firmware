@@ -1,6 +1,7 @@
 #ifndef RF_RESEND_ENVELOPE_H
 #define RF_RESEND_ENVELOPE_H
 #include <stdint.h>
+#include "BinaryFrame.h"
 
 struct ResendEnvelope {
     enum class Mode : uint8_t { None, Ascii, Binary };
@@ -88,30 +89,17 @@ struct ResendEnvelope {
         const bool v2=(flags&0x1000)!=0;
         const bool text=(flags&0x8000)!=0;
         uint8_t n=2;
-        uint16_t size=6; // header, N, Fletcher
         if(v2){
             if(length<8)return out;
             const uint16_t ext=uint16_t(bytes[2])|(uint16_t(bytes[3])<<8);
             if(ext&0xf800)return out;
-            n=4;size+=2;
-            for(uint16_t bit=1;bit<=0x400;bit<<=1)
-                if(ext&bit)size+=4;
+            n=4;
             if(text){
-                if(length<9 || bytes[4]>=80)return out;
-                size+=uint16_t(1)+bytes[4];++n;
+                if(length<9 || bytes[4]>=BinaryFrame::textCapacity)return out;
+                ++n;
             }
-        }else if(text)size+=16;
-        if(flags&2)size+=v2?2:1;
-        if(flags&4)size+=v2?2:1;
-        if(flags&0x0008)size+=4;
-        if(flags&0x0010)size+=4;
-        if(flags&0x0020)size+=4;
-        if(flags&0x0040)size+=4;
-        if(flags&0x0100)size+=4;
-        if(flags&0x0200)size+=1;
-        if(flags&0x0400)size+=4;
-        if(flags&0x0800)size+=4;
-        if(size!=length || n+2>length-2)return out;
+        }
+        if(BinaryFrame::size(bytes)!=length || n+2>length-2)return out;
         out.mode=Mode::Binary;
         out.line=uint16_t(bytes[n])|(uint16_t(bytes[n+1])<<8);
         return out;

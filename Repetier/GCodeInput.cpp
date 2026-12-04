@@ -57,7 +57,6 @@ CommandQueue commandQueue;
 bool flashScriptRunning = false; // foreground-only script owner
 
 constexpr uint8_t maxCommandSize = 96;
-constexpr uint8_t maxBinaryTextSize = 80; // V2 text length byte plus payload.
 
 struct ReceiveFrame {
     uint8_t bytes[maxCommandSize];
@@ -307,11 +306,7 @@ all implemented features.
 
 */
 
-/** \brief Computes size of binary data from bitfield.
-
-In the repetier-protocol in binary mode, the first 2 uint8_ts define the
-data. From this bitfield, this function computes the size of the command
-including the 2 uint8_ts of the bitfield and the 2 uint8_ts for the checksum.
+/* Wire layout used by BinaryFrame::size and parseBinary.
 
 Gcode Letter to Bit and Datatype:
 
@@ -342,86 +337,8 @@ Second word if V2:
 - B : Bit 7 : 32-Bit float
 - K : Bit 8 : 32-Bit float
 - L : Bit 9 : 32-Bit float
-- O : Bit 0 : 32-Bit float
+- O : Bit 10 : 32-Bit float
 */
-uint8_t GCodeInput::computeBinarySize(char* ptr) // unsigned int bitfield) {
-{
-    uint8_t s = 4; // include checksum and bitfield
-    uint16_t bitfield = *(uint16_t*)ptr;
-    if (bitfield & 1)
-        s += 2;
-    if (bitfield & 8)
-        s += 4;
-    if (bitfield & 16)
-        s += 4;
-    if (bitfield & 32)
-        s += 4;
-    if (bitfield & 64)
-        s += 4;
-    //128 Bit 7 :  always set to distinguish binary from ASCII line.
-    if (bitfield & 256)
-        s += 4;
-    if (bitfield & 512)
-        s += 1;
-    if (bitfield & 1024)
-        s += 4;
-    if (bitfield & 2048)
-        s += 4;
-    if (bitfield & 4096) // Version 2 or later
-    {
-        s += 2; // for bitfield 2
-        uint16_t bitfield2 = *(uint16_t*)(ptr + 2);
-        if (bitfield & 2)
-            s += 2;
-        if (bitfield & 4)
-            s += 2;
-        if (bitfield2 & 1)
-            s += 4;
-        if (bitfield2 & 2)
-            s += 4;
-        if (bitfield2 & 4)
-            s += 4;
-        // START ich rechne len nach dem aktuellsten Stand aus aber nutze diesen nicht.
-        if (bitfield2 & 8)
-            s += 4;
-        if (bitfield2 & 16)
-            s += 4;
-        if (bitfield2 & 32)
-            s += 4;
-        if (bitfield2 & 64)
-            s += 4;
-        if (bitfield2 & 128)
-            s += 4;
-        if (bitfield2 & 256)
-            s += 4;
-        if (bitfield2 & 512)
-            s += 4;
-        if (bitfield2 & 1024)
-            s += 4;
-        if (bitfield2 & 2048)
-            s += 4;
-        if (bitfield2 & 4096)
-            s += 4;
-        if (bitfield2 & 8192)
-            s += 4;
-        if (bitfield2 & 16384)
-            s += 4;
-        if (bitfield2 & 32768)
-            s += 4;
-        // ENDE ich rechne len nach dem aktuellsten Stand aus aber nutze diesen nicht.
-        if (bitfield & 32768)
-            s += RMath::min(maxBinaryTextSize, (uint8_t)ptr[4] + 1);
-    } else {
-        if (bitfield & 2)
-            s += 1;
-        if (bitfield & 4)
-            s += 1;
-        if (bitfield & 32768)
-            s += 16;
-    }
-    return s;
-} // computeBinarySize
-
 void GCodeInput::keepAlive(enum FirmwareState state) {
     if(pendingAck.pending || recovery.phase()!=ReplayPhase::Healthy)return;
     if(Printer::printJob.emergencyLocked())return;
@@ -731,10 +648,10 @@ void GCodeInput::readFrame() {
         }
 
         if (frame.binary) {
-            if (frame.length < 2)
-                continue;
-            if (frame.length == 4 || frame.length == 5)
-                frame.expectedLength = computeBinarySize((char*)frame.bytes);
+            // V2 text needs its fifth header byte. Every other size is known at four.
+            if (!frame.expectedLength && frame.length >= 4 &&
+                (frame.length >= 5 || (frame.bytes[1] & 0x90) != 0x90))
+                frame.expectedLength = BinaryFrame::size(frame.bytes);
             if (frame.length == frame.expectedLength) {
                 GCode& command = commandQueue.writeSlot();
                 processFrame(command);
@@ -915,7 +832,7 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
             textlen = *p++;
             // The frame size is capped including the length byte. A clipped
             // frame may have a valid checksum but not the declared text.
-            if (textlen >= maxBinaryTextSize)
+            if (textlen >= BinaryFrame::textCapacity)
                 return false;
         }
     } else
