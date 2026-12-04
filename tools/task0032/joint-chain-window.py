@@ -352,7 +352,7 @@ def review_prepared_queue_source(root):
         ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
          "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
         ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
-        ("ExtrusionOutput.h",None,None,"e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919"),
+        ("ExtrusionOutput.h",None,None,"4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92"),
         ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
         ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
         ("ZMotion.h",None,None,"27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207"),
