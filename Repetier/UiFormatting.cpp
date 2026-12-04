@@ -539,7 +539,11 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 fvalue = Printer::currentZPositionMM();
             } else if (c2 == '3' || c2 == '4') {
                 const uint8_t axis = c2 - '3';
-                fvalue = Printer::directSteps(axis) * Printer::mmPerStep(axis);
+                // Keep constant addresses inside the getter's IRQ lock. A
+                // variable index adds a compiler scaling loop while masked.
+                const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
+                                                     : Printer::directSteps(Y_AXIS);
+                fvalue = steps * Printer::mmPerStep(axis);
             } else if (c2 == '5') {
                 // Z-min shows the unit after the main value; other modes show
                 // the motor offset with its separate leading space.

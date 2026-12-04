@@ -9,6 +9,30 @@ import struct
 from peripheral_fixture import ram_symbol
 
 
+def ui_layout(board):
+    """Reviewed AVR Ui.h layout, checked against each image's DWARF.
+
+    AVR data pointers/int are two bytes, millis_t four and alignment one.
+    The fixed prefix ends at printCols (43); each text buffer (printCols and
+    statusMsg) contributes columns + 1 bytes. The intervening key state uses eleven bytes,
+    and the message/return state after statusMsg occupies fifteen bytes.
+    There is no horizontal shift or RAM-status-template state in this class.
+    """
+    assert board in ('RF1000','RF2000','RF2000v2','RF2000-X44'),board
+    columns=16 if board=='RF1000' else 20
+    return (71+2*columns, {
+        'flags':0,'col':1,'menuLevel':2,'menuPos':3,'menu':9,'menuTop':21,
+        'activeAction':27,'lastSwitch':29,'lastRefresh':33,'nextRepeat':37,
+        'repeatDuration':41,'printCols':43,'lastAction':44+columns,
+        'jogButtonAction':46+columns,'lastButtonAction':48+columns,
+        'lastButtonStart':50+columns,'normalCharacters_':54+columns,
+        'statusMsg':55+columns,'messageLine1':56+2*columns,
+        'messageLine2':58+2*columns,'messageLine3':60+2*columns,
+        'messageLine4':62+2*columns,'autoReturnTime_':64+2*columns,
+        'autoReturnMessage_':68+2*columns,'confirmation_':69+2*columns,
+        'bedCutoffCandidate_':70+2*columns})
+
+
 def required_layout(board):
     return {
         'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
@@ -23,8 +47,7 @@ def required_layout(board):
             'tempIState':19,'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
         'Extruder':(102,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
-        'UIDisplay':(117 if board=='RF1000' else 121,
-                     {'shift':27,'lastSwitch':30,'lastRefresh':34,'normalCharacters_':83})}
+        'UIDisplay':ui_layout(board)}
 
 
 def main_entry(img):
@@ -82,9 +105,11 @@ def prepare_image(mod,img):
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
     c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
     c.symput('TwiTransfer::active_',0,2)
-    assert img.sizes['uid']==(117 if img.board=='RF1000' else 121)
-    c.symput('uid',254,1,27);c.symput('uid',0,4,30);c.symput('uid',0,4,34)
-    c.symput('uid',1,1,83)
+    ui_size,ui_fields=ui_layout(img.board)
+    assert img.sizes['uid']==ui_size
+    c.symput('uid',0,4,ui_fields['lastSwitch'])
+    c.symput('uid',0,4,ui_fields['lastRefresh'])
+    c.symput('uid',1,1,ui_fields['normalCharacters_'])
     seeded.initial=img.initial[:]
     last=img.addr('__bss_end')
     seeded.initial[0x200:last]=c.mem[0x200:last]
