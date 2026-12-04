@@ -1,0 +1,307 @@
+{
+  "scope": "Conditional finite warm linked clearance replay; stationary Timer1, partial pressure window and active converter at time zero with two settled conversions in prehistory. Real TWI status and result frames complete last conversion, production code seals the recorded pressure window and enters first fit, and actual thermal scheduler commits both previous and next bed/progress renewals. Bed-only tuned target, no host bytes, released keys, no LCD redraw. No bound on mechanical prehistory or arbitrary timing phases.",
+  "board": "RF2000v2",
+  "source_sha": "9c06479511cd13449fba4b359ba7808600c7a7cd",
+  "build_profile": "standard-recovery",
+  "sha_elf": "fc918cdf618adf38e27977a63b648134fe54fa557cfaf23da32410ee94bd2491",
+  "sha_hex": "91a232a5c43d80a3eb449487eae1cd5eb763f304c606c02df40f35b3db226c7f",
+  "sha_disassembly": "40775e794959c3db0518eeb23971b46d8a710e9cee2c9244a7508064cd84754b",
+  "capture": [
+    [
+      -691,
+      -2137
+    ],
+    [
+      -679,
+      -1522
+    ],
+    [
+      -667,
+      -908
+    ],
+    [
+      -655,
+      -294
+    ],
+    [
+      -649,
+      14
+    ],
+    [
+      -644,
+      270
+    ],
+    [
+      -639,
+      500
+    ],
+    [
+      -511,
+      500
+    ],
+    [
+      -383,
+      500
+    ]
+  ],
+  "temperature_counter_start": 255,
+  "first_timer1_release": 1000,
+  "first_fit": {
+    "start": 2126957,
+    "returnPc": 119272,
+    "depth": 5,
+    "end": 2166834
+  },
+  "heater_commits": [
+    {
+      "cycle": 592109,
+      "value": 21062,
+      "counter": 8562
+    },
+    {
+      "cycle": 2207943,
+      "value": 27374,
+      "counter": 14874
+    }
+  ],
+  "progress_commits": [
+    {
+      "cycle": 593328,
+      "value": 21067
+    },
+    {
+      "cycle": 2208986,
+      "value": 27378
+    }
+  ],
+  "watchdog_feeds": [
+    {
+      "cycle": 593378,
+      "pc": "0x25ff2",
+      "counter": 8567,
+      "deadline": 21067,
+      "flags": 0
+    },
+    {
+      "cycle": 2209036,
+      "pc": "0x25ff2",
+      "counter": 14879,
+      "deadline": 27378,
+      "flags": 0
+    }
+  ],
+  "compare_tail_bound_observed": 654,
+  "thermal_calls": [
+    {
+      "start": 557726,
+      "returnPc": 149018,
+      "depth": 2,
+      "end": 593464
+    },
+    {
+      "start": 2170134,
+      "returnPc": 149018,
+      "depth": 2,
+      "end": 2209122
+    }
+  ],
+  "temperature_flag_stores": [
+    {
+      "cycle": 557303,
+      "value": 1,
+      "pc": "0x25708"
+    },
+    {
+      "cycle": 557721,
+      "value": 0,
+      "pc": "0x24612"
+    },
+    {
+      "cycle": 2158820,
+      "value": 1,
+      "pc": "0x25708"
+    },
+    {
+      "cycle": 2170129,
+      "value": 0,
+      "pc": "0x24612"
+    }
+  ],
+  "pressure_seal": 2120799,
+  "bed_sample_publications": [
+    {
+      "cycle": 393620,
+      "timer3_batch_start": 7276
+    },
+    {
+      "cycle": 917910,
+      "timer3_batch_start": 9323
+    },
+    {
+      "cycle": 1442365,
+      "timer3_batch_start": 11371
+    },
+    {
+      "cycle": 1966509,
+      "timer3_batch_start": 13419
+    }
+  ],
+  "twi_completed_reads": [
+    {
+      "start": 1938227,
+      "stopComplete": 1965139,
+      "data": [
+        1,
+        244,
+        156
+      ]
+    },
+    {
+      "start": 2050391,
+      "stopComplete": 2077580,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 2082904,
+      "stopComplete": 2111545,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    }
+  ],
+  "heater_grant_epoch_age_at_fit_ticks": 5996,
+  "progress_grant_epoch_age_at_fit_ticks": 5991,
+  "heater_commit_to_fit_entry_cycles": 1534848,
+  "progress_commit_to_fit_entry_cycles": 1533629,
+  "heater_commit_interval_cycles": 1615834,
+  "progress_commit_interval_cycles": 1615658,
+  "latest_measurement": {
+    "sequence": 166,
+    "transaction_count": 4,
+    "final_point": [
+      -383,
+      500
+    ],
+    "ads_ready_cycle": 1999700
+  },
+  "heater_commit_after_fit_return_cycles": 41109,
+  "progress_commit_after_fit_return_cycles": 42152,
+  "active_heater_duty": 255,
+  "interrupts": 1425,
+  "foreground_max_observed_mask_cycles": 558,
+  "initial_peripherals": {
+    "sharedTimerPrescalerPhase": 3,
+    "adcPrescalerPhase": 1,
+    "timer0Counter": 0,
+    "timer3Counter": 6250,
+    "timer5Counter": 6250,
+    "timer0Ocr": [
+      0,
+      64
+    ],
+    "timer3Ocr": [
+      0,
+      0,
+      12500
+    ],
+    "timer5Ocr": [
+      12500,
+      0,
+      0
+    ],
+    "timerFlags": [
+      0,
+      0,
+      0
+    ],
+    "timerMasks": [
+      5,
+      0,
+      0
+    ],
+    "elapsedMs": 0,
+    "remainder": 0,
+    "adcChannels": [
+      13,
+      14,
+      15,
+      12
+    ],
+    "adcStartTieOrder": "edge-before-write",
+    "channelInput10bit": {
+      "13": 980,
+      "14": 980,
+      "15": 918,
+      "12": 980
+    },
+    "adcState": "first useful conversion requested; dummy discarded",
+    "gpio": {
+      "0x20": {
+        "input": 0,
+        "direction": 160,
+        "output": 128
+      },
+      "0x23": {
+        "input": 160,
+        "direction": 16,
+        "output": 0
+      },
+      "0x26": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x29": {
+        "input": 3,
+        "direction": 0,
+        "output": 3
+      },
+      "0x2c": {
+        "input": 0,
+        "direction": 4,
+        "output": 0
+      },
+      "0x2f": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x32": {
+        "input": 32,
+        "direction": 0,
+        "output": 0
+      },
+      "0x100": {
+        "input": 133,
+        "direction": 64,
+        "output": 0
+      },
+      "0x103": {
+        "input": 116,
+        "direction": 0,
+        "output": 0
+      },
+      "0x106": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x109": {
+        "input": 128,
+        "direction": 0,
+        "output": 0
+      }
+    },
+    "watchdogPermissionTicks": 12500,
+    "timer16ReadOrder": "early-before-clock",
+    "powerScope": "bed-only active, valid distinct cached tickets and plausible raw values",
+    "timer3Mask": 8,
+    "ticketAgeTicks": 1024
+  }
+}

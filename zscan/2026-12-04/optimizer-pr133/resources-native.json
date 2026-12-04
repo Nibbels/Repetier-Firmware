@@ -1,0 +1,186 @@
+{
+  "baseline": "943a7625fef6fa1ccc6c2e1f0250bd2369956d7d",
+  "tested_commit": "9c06479511cd13449fba4b359ba7808600c7a7cd",
+  "scope": "Same pinned native compiler, independently verified recovery layout per board and SHA.",
+  "host_replays": {
+    "pressure-analysis": "passed",
+    "scan-hinge-fit": "passed",
+    "scan-beta-probe": "passed",
+    "scan-beta-dynamics": "passed",
+    "scan-probe-cadence": "passed",
+    "heat-bed-scan": "passed",
+    "z-offset-scan": "passed",
+    "scan-settings-parameters": "passed",
+    "bed-mesh": "passed",
+    "task0032-mesh-calibration": "passed",
+    "task0034-g28": "passed"
+  },
+  "boards": {
+    "RF1000": {
+      "base": {
+        "raw_flash_bytes": 246732,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 6964,
+        "globals_bytes": 6050,
+        "elf_sha256": "66e18248a08f7c5776020273806394f80a22e568ae85e970f81bd971b91dcff1",
+        "renewal_bound": {
+          "timer3_cycles": 230,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 135,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "b61aa09a8ff1d93e26fd43e4e857f0d12252ac581469358efdb5d64a978260c0",
+        "canonical_hex_sha256": "a4f45ae3cf6c17b226fbd21d906e66e04e5127fdb1b669ba6195aebf86745bbb"
+      },
+      "candidate": {
+        "raw_flash_bytes": 246366,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 7330,
+        "globals_bytes": 6033,
+        "elf_sha256": "de08362f923b7b44589621e929263a6499d717b20626612d332c03bfaede5e8f",
+        "renewal_bound": {
+          "timer3_cycles": 230,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 135,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "8d450b44ff0976054b2932b290ababc4e5428ee78649c250285b501bbcf18b49",
+        "canonical_hex_sha256": "d0731bd642826a9acb350fd807954f06316e2500783e07d249ab4519398ed642"
+      },
+      "deltas": {
+        "raw_flash_bytes": -366,
+        "globals_bytes": -17,
+        "gap_to_bootloader_bytes": 366
+      }
+    },
+    "RF2000": {
+      "base": {
+        "raw_flash_bytes": 253376,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 320,
+        "globals_bytes": 6018,
+        "elf_sha256": "6a77a28244140239a9f06cd7154f10a64d463b8ef210d1b9af73befc8b6004c7",
+        "renewal_bound": {
+          "timer3_cycles": 245,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 150,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "95b28d0317654f0055133c4a93cc1da8c3a0920f9feb72303a7c5f6f978eb888",
+        "canonical_hex_sha256": "d49b837842c980e2b46aa59ce6beaca726b5010d34cce9b15816cde3bf3706ab"
+      },
+      "candidate": {
+        "raw_flash_bytes": 253018,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 678,
+        "globals_bytes": 6001,
+        "elf_sha256": "dce7df31c6dd1dd57a3e1208c004fe33bf0c6dd9b925fad5ed587f57768e80b7",
+        "renewal_bound": {
+          "timer3_cycles": 245,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 150,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "4fc1c11276bf63f75a1fcf92e96483d51443edc170d574f80eeda32e92c0145e",
+        "canonical_hex_sha256": "8748763d691d00d0d8ea6af3eff0d7853a3e61229242468a4387f088e3be437a"
+      },
+      "deltas": {
+        "raw_flash_bytes": -358,
+        "globals_bytes": -17,
+        "gap_to_bootloader_bytes": 358
+      }
+    },
+    "RF2000v2": {
+      "base": {
+        "raw_flash_bytes": 253380,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 316,
+        "globals_bytes": 6136,
+        "elf_sha256": "96b71f87f8fc5f534e8b5793c6f9a06e1b3a0f410142fce87ffc86d64f447d40",
+        "renewal_bound": {
+          "timer3_cycles": 245,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 150,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "1a2d7bab3750966343c9cd4cd5fede4b0f92d4fedbada3d3537c2e1ac975d7c3",
+        "canonical_hex_sha256": "744ddfd28cda03f579a37a1daa2ed2d087936fe8439dfc0ea7bd9200c279dd46"
+      },
+      "candidate": {
+        "raw_flash_bytes": 253022,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 674,
+        "globals_bytes": 6119,
+        "elf_sha256": "fee5642915c458f206550fa1125cd6704e8f869c10cfab54385f9a7ff7670dab",
+        "renewal_bound": {
+          "timer3_cycles": 245,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 150,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "fc918cdf618adf38e27977a63b648134fe54fa557cfaf23da32410ee94bd2491",
+        "canonical_hex_sha256": "91a232a5c43d80a3eb449487eae1cd5eb763f304c606c02df40f35b3db226c7f"
+      },
+      "deltas": {
+        "raw_flash_bytes": -358,
+        "globals_bytes": -17,
+        "gap_to_bootloader_bytes": 358
+      }
+    },
+    "RF2000-X44": {
+      "base": {
+        "raw_flash_bytes": 249240,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 4456,
+        "globals_bytes": 6033,
+        "elf_sha256": "7950801f5ea65201ce15d949deefdc23c96298202221a2680db1ab8d659adcb9",
+        "renewal_bound": {
+          "timer3_cycles": 230,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 135,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "bdd5b910f06dbca1400375902345a1c36eebac6a0ac78960b087b82e4d8c502a",
+        "canonical_hex_sha256": "210b94d81d9a0ad3b930f7180f7de32f7bcae45901392d48b27de67be5f1c290"
+      },
+      "candidate": {
+        "raw_flash_bytes": 248874,
+        "recovery_padding_bytes": 256,
+        "gap_to_bootloader_bytes": 4822,
+        "globals_bytes": 6016,
+        "elf_sha256": "0a26e762bcdc8dad7ef88bbeca55d76e6ad55dc5016c13155def43073a309440",
+        "renewal_bound": {
+          "timer3_cycles": 230,
+          "timer5_cycles": 80,
+          "lease_leaf_cycles": 135,
+          "guard_cycles": 1024,
+          "clock_hz": 16000000
+        },
+        "canonical_elf_sha256": "03960152ae5a1a337091ed2440d9f64def98e59b0096406a7eed1da5bc9aaad7",
+        "canonical_hex_sha256": "4f524790e08552cd7172be42b4fa2ee86423bb2760e733c1947340e1466481cd"
+      },
+      "deltas": {
+        "raw_flash_bytes": -366,
+        "globals_bytes": -17,
+        "gap_to_bootloader_bytes": 366
+      }
+    }
+  },
+  "canonical_baseline": {
+    "run_id": 47383232686,
+    "artifact_id": 15868192766,
+    "artifact_sha256": "a54610846f3c6150d2771aa126c3d82a5367370a0bd48a16a306517ef4d30d31"
+  },
+  "canonical_candidate": {
+    "run_id": 47385796668,
+    "artifact_id": 15870990635,
+    "artifact_sha256": "673989044aa710b73d41ed7e8c2aed7aeb42e4cac2b91fb57f1aa2730adbe270"
+  }
+}
