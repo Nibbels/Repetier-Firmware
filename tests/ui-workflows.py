@@ -175,7 +175,17 @@ template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
 namespace RMath { template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
 static bool scanActive;
 bool isAnyScanRunning(){return scanActive;}
+namespace GCodeInput {
+bool failed;
+bool transportFailed(){return failed;}
+}
 namespace HAL {
+bool temperatureDue;
+bool takeTemperatureTick(){
+    const bool due = temperatureDue;
+    temperatureDue = false;
+    return due;
+}
 std::array<uint8_t,4096> eeprom;
 std::vector<unsigned> writes;
 uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
@@ -202,7 +212,7 @@ unsigned disables=0, eOrigins=0;
 void disableAllSteppersNow(){ ++disables; }
 void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
-struct {bool emergencyLocked()const{return false;}} printJob;
+struct {bool terminal=false; bool emergencyLocked()const{return terminal;}} printJob;
 ZOffset zOffset;
 unsigned offsetMoves=0;
 bool isAxisHomed(int){return true;}
@@ -226,6 +236,12 @@ static TestTool extruder[]={{0,{0,0}},{1,{34,0}}};
 namespace Extruder {
 TestTool* current=extruder+1;
 int bed=-1, hotend=-1;
+unsigned thermalPasses;
+bool latchThermalFault;
+void manageTemperatures(){
+    ++thermalPasses;
+    if(latchThermalFault) Printer::printJob.terminal=true;
+}
 void setTemperatureForAllExtruders(int v) { hotend=v; }
 void setHeatedBedTemperature(int v) { bed=v; }
 }
@@ -309,7 +325,16 @@ struct UIDisplay {
         for(int i=0;i<UI_ROWS;i++) if(v==128+LCDLineOffsets[i]) row=i;
         assert(row>=0); lcd[row].clear();
     }
-    void lcdPutChar(char c) { assert(row>=0 && lcd[row].size()<UI_COLS); lcd[row]+=c; }
+    int postTemperatureAfterRow=-1;
+    unsigned emergencyFrames=0;
+    void lcdPutChar(char c) {
+        assert(row>=0 && lcd[row].size()<UI_COLS);
+        lcd[row]+=c;
+        if (row==postTemperatureAfterRow && lcd[row].size()==UI_COLS) {
+            HAL::temperatureDue=true;
+            postTemperatureAfterRow=-1;
+        }
+    }
     void moveZAction(int direction) { jog=direction; ++jogCalls; }
     void moveXAction(int direction) { jog=direction; ++jogCalls; }
     void moveYAction(int direction) { jog=direction; ++jogCalls; }
@@ -338,7 +363,7 @@ struct UIDisplay {
     void lcdCommand(int) { assert(false && "unexpected boot clear during normal UI replay"); }
     void refreshPage();
     void refreshNormalPage();
-    void refreshEmergencyPage(){assert(false);} // emergency formatting tested separately
+    void refreshEmergencyPage(){assert(Printer::printJob.emergencyLocked()); ++emergencyFrames;}
     void zOffsetPlusAction(); void zOffsetMinusAction();
     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
 } uid;
@@ -795,7 +820,35 @@ static void recoveryDialog() {
     }
     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
-int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); }
+static void thermalBetweenScanRows() {
+    UIDisplay panel;
+    visibilityRendering=true;
+    panel.postTemperatureAfterRow=0;
+    panel.refreshPage();
+    assert(HAL::temperatureDue && !Extruder::thermalPasses);
+    HAL::temperatureDue=false;
+
+    scanActive=true;
+    panel.postTemperatureAfterRow=0;
+    panel.refreshPage();
+    assert(!HAL::temperatureDue && Extruder::thermalPasses==1);
+    for (const auto& line : panel.lcd) assert(line.size()==UI_COLS);
+
+    GCodeInput::failed=true;
+    panel.postTemperatureAfterRow=0;
+    panel.lcd[1]="untouched";
+    panel.refreshPage();
+    assert(HAL::temperatureDue && Extruder::thermalPasses==1 && panel.lcd[1]=="untouched");
+    GCodeInput::failed=false;
+    HAL::temperatureDue=false;
+
+    panel.postTemperatureAfterRow=0;
+    Extruder::latchThermalFault=true;
+    panel.refreshPage();
+    assert(!HAL::temperatureDue && Extruder::thermalPasses==2);
+    assert(panel.emergencyFrames==1 && panel.lcd[1]=="untouched");
+}
+int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); thermalBetweenScanRows(); }
 '''
 
 

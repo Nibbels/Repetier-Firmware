@@ -37,10 +37,22 @@ The RF2000v2 full-clearance thermal replay consumes three eligible
 conversions and renews Timer3 and Timer5 across the first fit. Each
 successful grant-to-grant interval is about 102 ms in this case.
 
-The branch incorporates `b168c1a5604b3b05fe3c98d2b9ed087341d03975`
-from `ai-firmware-review` through merge `d1960d1076a7ec1e9d5bdf8b300992a75fc37ba2`.
-Use the exact new PR merge and run metadata when qualifying this sync.
+The branch incorporates `08f0646f5ef908519e28084682b695f7d5085530`
+from `ai-firmware-review` through merge `2f321c1f0c77491e76b9c91f98e2e87e2e0e8af5`.
 Task0032/0039 owns the integration target.
+
+On Canonical #1883 at `73423f51`, a naturally due RF2000v2 LCD redraw
+blocked the next thermal grant until about 44 ms after fit return in both
+scan owners. While a scan is active, the normal renderer now services an
+actual pending thermal tick between completed rows. It returns to the
+emergency renderer on a terminal result. The local RF2000v2 Native Recovery
+candidate renews after about 14 ms and displays all four rows. The thermal
+pass still owns ADC reservation, regulation, and watchdog progress.
+
+The #1883 linked stack bound through both scan owners is 1,274 B including
+nested IRQs, leaving at least 799 B during the numerical fit on RF2000v2.
+The broader contextual stack, IRQ and foreground bounds require the new
+linked image for the renderer change. [Post-fit, ADC and stack evidence](https://github.com/Nibbels/Repetier-Firmware/tree/557ddc189f167dbdfaf66e8802850a93f44efb7b/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service).
 
 ## Current behavior
 
@@ -164,12 +176,12 @@ qualify and measure the hosted images.
 
 ## Remaining qualification
 
-Retain the exact-image replays and time budgets for the synchronized PR.
-The software probes establish the named stock and calibrated-rate timer
-cases and selected thermal phases. Extend the joint pressure and thermal
-service bound to the remaining caller paths, foreground and LCD workload
-and actual fresh ADC grant opportunities. Whole-program stack including
-nesting and physical scan acceptance remain open.
+Rebind the display, fit, transition and stack witnesses to the exact
+combined PR. The M117 and M360 cases establish measured caller delays for
+selected serial and ADC phases. A general bound still needs a loss-free
+host admission envelope and a fresh ADC reservation across consecutive
+thermal passes under the allowed foreground workload. Whole-program
+release and physical scan acceptance remain open.
 
 [Frozen predecessor and historical comparisons](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
 · [Archive of the fixed-Z16 predecessor](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)
