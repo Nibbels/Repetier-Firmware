@@ -2,7 +2,7 @@
 
 Status: working engineering contract, not final admission or release qualification.
 Owner direction: [Task0032-motion-domain.md](Task0032-motion-domain.md).
-Reference image: 4a8771eb5591fe3bb32180bb664e5444cac663cf, tested merge 019e6515d83924d16b5b2cdf3217d779f591b1d1, [evidence](Task0032-evidence-1621.md).
+The [earlier working record](https://github.com/Nibbels/Repetier-Firmware/blob/32208bbfc59bc8bbe969f8cae9f54385cf233ce6/coordination/tasks/Task0032-motion-domain-working.md) retains the floor decision and long-wait history. The original representation and pacing investigation used [#1621](Task0032-evidence-1621.md). The current stock calibration and nominal-rate table use the four S3.135 AVR images.
 
 ## Separate domains
 
@@ -11,22 +11,24 @@ Reference image: 4a8771eb5591fe3bb32180bb664e5444cac663cf, tested merge 019e6515
 3. Reduced execution: queued X/Y-primary DigitFlow Q10 reciprocal scale S=1024..20480, target floor(f*1024/S). Existing coupled DMS-only minimum extrusion throughput is 5%; no speed-increasing regulator. Reduced join transfer floors nextNominal*previousActual/previousNominal. Zero means genuine stationary boundary, not a permission to substitute a faster speed.
 4. Timing/representation: separate exact physical pulse intervals, elapsed timer ticks, compare deadlines, energy bounds and IRQ rate. Preserve mechanical, thermal and process limits. CPU/service admission is still open; do not identify representation with sustainable speed.
 
-## Lower bound investigation
+## Ordinary-host nominal floor
 
-Current nominal integer rate is 1..31250. Existing queue rest-to-rest arm uses max(ceil(32e6/sqrt(min(acceleration,ceiling))), ceil(31250*S/f)); at f=1, S=20480, interval is 640000000 cycles (40 s), effective 0.025 step/s; at S=1024 the rest-to-rest interval is 32000000 cycles (2 s). The positive continuous integer rate 1 step/s is distinct from a rest-to-rest average and zero-speed joins. Thus the arithmetic does not itself require a nominal floor of 20, 100 or 0.5 mm/s. Candidate: 1 step/s nominal ordinary-host floor, located after exact geometry and before reducing pace/axis caps. Prove long waits, multiple slots, low target quantization, cancellation, rest-to-rest and handoff before adoption. Keep direct/guarded/internal and all safety reductions exempt. Preserve original modal F. Reject unsupported input before mutation; never accelerate a safety-limited move. No new setting restriction selected.
+The planner applies the selected 1 primary step/s floor after integer geometry and M220, before the independent axis caps. It preserves modal F. Direct and guarded moves have separate admission. Ordinary-host segment duration can exceed INT32_MAX clocks. The [long-wait qualification](Task0032-evidence-1634.md) includes pure-X gaps of 16,000,474 and 640,000,474 clocks, observed without early pulses under its declared loads. Brake-to-zero and reduced rest-to-rest execution can be slower than one step/s. Elapsed time between pulses does not determine stop responsiveness.
 
-Existing nominal timeInTicks is signed 32-bit, hence <134.217728 s (largest positive binary32 below 2^31 is 2147483520 ticks). The current planner rejects an otherwise legal long move if total nominal duration cannot fit, even if each step interval can fit. Source inventory: ordinary timeInTicks is stored for preparation; StepExecutor's getWaitTicks consumer is the warmup branch; MoveQueue estimates ordinary duration from step profiles. Investigate decoupling ordinary duration representation from rate calculation and retaining exact warmup semantics, rather than forcing long moves faster. A saturated diagnostic cannot be reused as a real duration for planning. Direct energy still rejects a period >0xffffff cycles (~1.048576 s); its separate guarded/time-domain path needs a distinct contract. Timer1 queue waits use signed stepperWait and CompareDeadline chunks of 32768 for requests >=65280, plus correction subevents and conservative sticky-flag handling. 640e6 plus a 16-bit edge anchor fits signed 32-bit, but full chronology and service proof remain required.
+## Shipped calibration and pure-axis nominal rates
 
-Illustrative stock pure-axis speed for candidate nominal 1 step/s (not yet a qualified minimum, actual EEPROM calibration takes precedence):
+The panel offers 16, 32 and 64 microsteps for XY and E. The stock value for each is 32. Z uses a fixed 16 microsteps. Values below use the shipped calibration on each fitted tool. The X44 retrofit and RF1000 each have one fitted tool, RF2000 and RF2000v2 each have two. EEPROM calibration takes precedence on a configured machine.
 
-| Axis | Microsteps | steps/mm | mm/s |
-|---|---:|---:|---:|
-| XY | 16 / 32 / 64 | 76.19 / 152.38 / 304.76 | .013125 / .0065625 / .00328125 |
-| Z | 16 / 32 | 1280 / 2560 | .00078125 / .000390625 |
-| E (8.75 fullsteps/mm) | 16 / 32 / 64 / 128 | 140 / 280 / 560 / 1120 | .00714286 / .00357143 / .00178571 / .00089286 |
-| E (8 fullsteps/mm, v2) | 16 / 32 / 64 / 128 | 128 / 256 / 512 / 1024 | .0078125 / .00390625 / .001953125 / .0009765625 |
+| Axis and boards | Microsteps | Physical steps/mm | Pure-axis mm/s at 1 step/s | Maximum stored nominal vMax, steps/s |
+|---|---|---|---|---|
+| X or Y, all | 16 / 32 / 64 | 76.19 / 152.38 / 304.76 | 0.0131251 / 0.00656254 / 0.00328127 | 11,428 / 22,857 / 31,250 |
+| Z, all | 16 | 1,280 | 0.00078125 | 11,527 |
+| E, RF1000, RF2000, X44 | 16 / 32 / 64 | 140 / 280 / 560 | 0.00714286 / 0.00357143 / 0.00178571 | 3,472 / 6,947 / 13,900 |
+| E, RF2000v2 | 16 / 32 / 64 | 128 / 256 / 512 | 0.0078125 / 0.00390625 / 0.001953125 | 3,164 / 6,252 / 12,509 |
 
-A floor's upward physical effect is bounded by L/N for each actual geometry, not by the stock XY table. Existing broad calibration acceptance must be considered separately, including retrofit E. No minimum mode removal or Fine/Balanced/Fast profile yet justified.
+Stock configured feed is 150 mm/s on X/Y, 9 mm/s on Z and 25 mm/s on E. Stock Z demand is 11,520 steps/s. The planner truncates the axis interval to 1,388 CPU clocks, then stores 11,527 in the rate field. The table gives maxima in the separately rounded binary32 pure-axis limiter model. Each maximum was reproduced in a linked planner call at saturated feed and queue depth 24. Actual pulses depend on the armed period, acceleration, direction, compare response and competing work.
+
+The linked tool setup selected E cooldowns of 72 / 36 / 18 Timer0 ticks on RF1000, RF2000 and X44, and 79 / 40 / 20 ticks on RF2000v2. A cooldown of I ticks at this clock gives a physical upper limit of 16,000,000/(64I+1) rises/s. For a mixed move the physical speed corresponding to a primary rate f is f×L/N. The 54 calibration combinations, 506 linked planner probes, binary32 sweep and full-precision values are in the [four-board calibration and nominal-rate evidence](https://github.com/Nibbels/Repetier-Firmware/tree/57c0879b12e69b90c6328ab8a3c4ade0f0abbafb/task0032/2026-12-04/s3-135-qualified).
 
 ## Upper representation investigation
 
@@ -70,13 +72,3 @@ Independent local C++ reconstruction of the existing planner's binary32 nominal 
 Every positive integer-rate witness also has a strictly smaller pre-quantization, axis-capped interval in this reconstruction: none are solely integer quantization artifacts. Integer rounding amplifies the small continuous pacing effect. These are nominal cruise limits, not measured physical pulse edges. Acceleration/reachability, actual time and transition safety remain independently qualified, not inferred from these magnitudes.
 
 The conservative monotone majorant (q<2 floor 750000/(q+1) ticks, other depths unchanged) gives zero positive witnesses but changes 926 nominal segment times, with up to 196.45675% additional time. The less conservative clamp to max(T,250000) at q<3 also yields zero positive witnesses in this local sample, changes 872 times, but reduces the short-move refill budget at depths 0/1, by up to 2/3 in the limiting case. No adoption of either solely on the basis of this replay. The observed historical positive quality deviation is much smaller than the potential pacing-policy impact; reserve monotone policy selection for actual refill/service evidence, not merely forcing zero differences in a geometry approximation test.
-
-
-## Owner-selected minimum / current implementation
-
-a00a661 implements ordinary-host nominal minimum of 1 primary step/s after actual integer geometry and M220, no modal F modification, no uplift of subsequent axis/safety constraints; non-host admission unchanged. #1630/#66/#586 green with 864 host floor/adjacent cases. For N>=1 the threshold time at the floor is 16,000,000*N ticks, far above the 250,000-tick short-queue branch even for one primary step. Thus no pacing branch transition at this boundary. Binary32 neighboring requests can quantize to the same integer vMax=1, intentional. Ordinary-host total nominal duration no longer uses INT32_MAX; warmup field is constant-only and separately removable (96+4 bytes candidate). ac455e0 and new replays address actual long-arm lifetime; final linked #1634 and native #70 not yet complete at this checkpoint. Exact service envelope still open; 40-second reduced rest-to-rest interval is not a permitted 40-second stop latency. Keep the existing representation and electrical fences until qualified replacements.
-
-
-### #1634 / #70 / #590 completed — exact linked minimum-rate evidence
-
-All three now completed SUCCESS on head 9bae110f9aff806d21e49f79d548ee838ce40431, tested merge 405ca25f59f28bc0639c2d13ad949be91b581825. All four ZIPs checked SHA256/CRC, all 40 ELF/map/image member checksums recomputed. [Task0032-evidence-1634.md](Task0032-evidence-1634.md) records exact results. Each board: 3 nominal pure-X slots, minimum gap 16000474 cycles, max 32000474; 1462 service-only vectors out of 1465. Reduced pure-X 2 slots, gap 640000474 cycles; 19529 service-only out of 19531. Actual-source long-wait host replay PASS in archive. No early pulse; isolated chains, not simultaneous nested IRQ proof. Accept long-wait repair as next baseline, final service/P0 still open. b5fd817 is promoted on task branch (arithmetic header only, no E runtime switch); e897450/19fe59c and 6ca7b13 remain detached candidates to migrate, not active code.
