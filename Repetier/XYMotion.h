@@ -8,11 +8,26 @@
 // position but produces no motor pulse. Jogging has its own displacement.
 class XYMotion {
 public:
-    int32_t nominalSteps(uint8_t axis) const { return nominalSteps_[axis]; }
+    struct Steps { int32_t x, y; };
+
+    Steps nominalSnapshot() const {
+        InterruptProtectedBlock lock;
+        return {nominalStepsLocked(0), nominalStepsLocked(1)};
+    }
+    int32_t nominalSteps(uint8_t axis) const {
+        InterruptProtectedBlock lock;
+        return nominalStepsLocked(axis);
+    }
+    // Called by Timer1 or as part of a larger locked snapshot.
+    int32_t nominalStepsLocked(uint8_t axis) const { return nominalSteps_[axis]; }
     void setNominalSteps(uint8_t axis, int32_t steps) { nominalSteps_[axis] = steps; }
     void advanceNominal(uint8_t axis, int8_t direction) { nominalSteps_[axis] += direction; }
 
-    int32_t motorSteps(uint8_t axis) const { return motorSteps_[axis]; }
+    int32_t motorSteps(uint8_t axis) const {
+        InterruptProtectedBlock lock;
+        return motorStepsLocked(axis);
+    }
+    int32_t motorStepsLocked(uint8_t axis) const { return motorSteps_[axis]; }
     void setMotorSteps(uint8_t axis, int32_t steps) { motorSteps_[axis] = steps; }
     void recordMotorStep(uint8_t axis, int8_t direction) { motorSteps_[axis] += direction; }
 

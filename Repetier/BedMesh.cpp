@@ -42,13 +42,8 @@ long getZMeshDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
     // We need to insert where the nozzle is, relative to 0 homing coordinates which are always min endstop because we dropped axis offsets.
     // Because our RF2000 Mesh is 180mm width. That is the center of the bed. left and right are spaces. -> Center buildarea starts at 0 gcode coordinates and thats what we want.
-    int32_t x,y;
-    {
-        InterruptProtectedBlock lock;
-        x=Printer::xyMotion.nominalSteps(X_AXIS);
-        y=Printer::xyMotion.nominalSteps(Y_AXIS);
-    }
-    return getZMeshDepth(x,y);
+    const auto xy = Printer::xyMotion.nominalSnapshot();
+    return getZMeshDepth(xy.x,xy.y);
 }
 
 long bedMeshFadeEndSteps() {
@@ -66,8 +61,8 @@ void recalculateZCompensation(void) {
         int32_t x,y,z;
         {
             InterruptProtectedBlock lock;
-            x=Printer::xyMotion.nominalSteps(X_AXIS);
-            y=Printer::xyMotion.nominalSteps(Y_AXIS);
+            x=Printer::xyMotion.nominalStepsLocked(X_AXIS);
+            y=Printer::xyMotion.nominalStepsLocked(Y_AXIS);
             z=Printer::zMotion.nominalStepsLocked();
         }
         const auto& layers = Printer::layers;

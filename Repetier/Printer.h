@@ -483,14 +483,8 @@ public:
             return isZMinEndstopHit();
         return false;
     }
-    static INLINE bool isMaxEndstopHit(uint8_t axis) {
-        if (axis == X_AXIS)
-            return isXMaxEndstopHit();
-        if (axis == Y_AXIS)
-            return isYMaxEndstopHit();
-        if (axis == Z_AXIS)
-            return isZMaxEndstopHit();
-        return false;
+    static INLINE bool isXYMaxEndstopHitLocked(uint8_t axis) {
+        return xyMotion.motorStepsLocked(axis) >= xyMaxSteps(axis);
     }
 
     static INLINE bool areAllSteppersDisabled() {
@@ -621,7 +615,7 @@ public:
 
     static int32_t getPlannedDirectAxisSteps(uint8_t axis) {
         InterruptProtectedBlock noInts;
-        int32_t plannedAxisSteps = axis == Z_AXIS ? zMotion.nominalSteps() : xyMotion.nominalSteps(axis);
+        int32_t plannedAxisSteps = axis == Z_AXIS ? zMotion.nominalStepsLocked() : xyMotion.nominalStepsLocked(axis);
         plannedAxisSteps += directPosition(axis).target();
         noInts.unprotect();
 

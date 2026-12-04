@@ -183,8 +183,9 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
 void Commands::printCurrentPosition() {
     // Wir zeigen dem Repetier-Host wo wir gerade stehen.
     // Hier ist die reine GCode-Position interessant, sonst würde das Einrechnen des GCode-Origin auch keinen Sinn machen.
-    float x = Printer::xyMotion.nominalSteps(X_AXIS) * Printer::mmPerStep(X_AXIS);
-    float y = Printer::xyMotion.nominalSteps(Y_AXIS) * Printer::mmPerStep(Y_AXIS);
+    const auto xy = Printer::xyMotion.nominalSnapshot();
+    float x = xy.x * Printer::mmPerStep(X_AXIS);
+    float y = xy.y * Printer::mmPerStep(Y_AXIS);
     // Z bleibt ein Sonderfall. Normalerweise auch hier GCode-Position
     float z = Printer::currentZPositionMM();
 

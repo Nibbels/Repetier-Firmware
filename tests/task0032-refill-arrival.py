@@ -20,18 +20,19 @@ UNIT = 1 << 23
 
 # Source proof at 46db48fa, reviewed for the scan-owned homing revision in
 # docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
-# At 9c2a842d only Printer::setup's fixed XYZ pin guards changed in Printer.cpp.
-# All four profiles preprocess identically to 943a7625, including move publication.
+# XY snapshot changes affect observation of coordinates. The step executor
+# retains its single-writer motor limit check and unchanged queue slot/retirement
+# transitions. Guarded position reads and terminal snapshots preserve their values.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': '30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21',
+    'Repetier/Printer.cpp': 'de323434d6b908cf34e905f6e6904dbe98d39413b9c4f4f4181e9f3a66c05a3f',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '14c58617e5519730d19b29d86394b1c7b4cfa5d6c148fef5d146279dc53df2f4',
     'Repetier/ExtrusionPlanner.h': 'abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43',
-    'Repetier/Motion.cpp': 'ed145b7b03ee73fc5c413ee97c0ef9844ff779201777a790f52659db1589fb8a',
+    'Repetier/Motion.cpp': 'b510bd9499aaa5d6645147e323b7667962e38ed01d565c61b601ee7d4246a1d3',
     'Repetier/MotionPlanner.cpp': '3d2183dd38264acb3c41e6a812b1ab845368979a900795e49ebfb84b218652eb',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '41d128835bc147820f8b29e44b39dd130fa38d55e10da55d5feeb1e36ea77cab',
+    'Repetier/StepExecutor.cpp': '345f26d51e73087b0a13858cfadc43fb240cb627830a61acdfcc28f54f387133',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

@@ -190,7 +190,7 @@ void Printer::updateWobbleFixOffsets(WobbleCorrection& correction) {
     }
 
     InterruptProtectedBlock noInts;
-    const long motorX = xyMotion.motorSteps(X_AXIS);
+    const long motorX = xyMotion.motorStepsLocked(X_AXIS);
     const long motorZ = zMotion.motorSteps();
     noInts.unprotect();
 
@@ -821,9 +821,9 @@ void Printer::finishPrintStop() {
 
     // Queue discard prevents any further nominal path steps. Direct moves
     // and Z correction have separate execution coordinates.
-    const int32_t x = xyMotion.nominalSteps(X_AXIS);
-    const int32_t y = xyMotion.nominalSteps(Y_AXIS);
-    const int32_t z = zMotion.nominalSteps();
+    const int32_t x = xyMotion.nominalStepsLocked(X_AXIS);
+    const int32_t y = xyMotion.nominalStepsLocked(Y_AXIS);
+    const int32_t z = zMotion.nominalStepsLocked();
     noInts.unprotect();
 
     // Only the foreground owns the planner, retained target and wobble
