@@ -36,7 +36,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Motion buffer.** `MoveQueue` owns the 24 prepared slots. Foreground diagnostics can ask for the remaining XYZ and E paths and estimated running time. Keep the estimator outside the step interrupt. Review new pacing policies separately against the queue replay and the configured acceleration limits. [Buffer diagnostics](../docs/motion-timing.md#querying-buffered-motion)
 
-**Axis calibration.** `Printer` owns steps/mm, travel, feedrate, acceleration and jerk. Callers set raw values and publish derived values through `updateDerivedParameter()`. Tool selection applies its E calibration together. [Calibration and travel limits](../Repetier/Printer.cpp)
+**Axis calibration.** `Printer` owns steps/mm, travel, feedrate, acceleration and jerk. M201/M202 validate the whole command before publishing the selected print or travel limits and refreshing derived values once. Panel and EEPROM calibration changes stage raw values for `updateDerivedParameter()`. Tool selection applies its E calibration together. [Calibration and travel limits](../Repetier/Printer.cpp)
 
 **Step execution.** `StepExecutor` owns both step clocks, cached primary-axis counts, pulse packing, direction and the feedrate snapshot for the panel. Timer1 selects the move and the executor runs its prepared profile. Keep hardware operations in the executor and check the AVR pulse traces when changing a hot path. [Executor](../Repetier/StepExecutor.cpp)
 

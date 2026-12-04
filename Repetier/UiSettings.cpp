@@ -287,34 +287,10 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
 
 #if NUM_EXTRUDER > 1
-    case UI_ACTION_EXTRUDER_OFFSET_X: {
-        if (isAnyScanRunning()) break;
-        float oldXOffset = extruder[1].offsetMM[X_AXIS];
-        INCREMENT_MIN_MAX(extruder[1].offsetMM[X_AXIS], 0.25, 32, 36);
-
-        if (Printer::isAxisHomed(X_AXIS) && Extruder::current->id == extruder[1].id) {
-            // Shift the extruder-offset negatively to stay at the same point after switch
-            int32_t dx = (extruder[1].offsetMM[X_AXIS] - oldXOffset) * Printer::stepsPerMm(X_AXIS);
-            Printer::offsetRelativeStepsCoordinates(-dx, 0, 0, 0);
-        }
-
-        EEPROM::storeToolOffsets(1,extruder[1].offsetMM[X_AXIS],0,true,false);
+    case UI_ACTION_EXTRUDER_OFFSET_X:
+    case UI_ACTION_EXTRUDER_OFFSET_Y:
+        ToolOffsets::adjustSecondary(action == UI_ACTION_EXTRUDER_OFFSET_Y, increment);
         break;
-    }
-    case UI_ACTION_EXTRUDER_OFFSET_Y: {
-        if (isAnyScanRunning()) break;
-        float oldYOffset = extruder[1].offsetMM[Y_AXIS];
-        INCREMENT_MIN_MAX(extruder[1].offsetMM[Y_AXIS], 0.25, -2, 2);
-
-        if (Printer::isAxisHomed(Y_AXIS) && Extruder::current->id == extruder[1].id) {
-            int32_t dy = (extruder[1].offsetMM[Y_AXIS] - oldYOffset) * Printer::stepsPerMm(Y_AXIS);
-            // Shift the extruder-offset negatively to stay at the same point after switch
-            Printer::offsetRelativeStepsCoordinates(0, -dy, 0, 0);
-        }
-
-        EEPROM::storeToolOffsets(1,0,extruder[1].offsetMM[Y_AXIS],false,true);
-        break;
-    }
 #endif // NUM_EXTRUDER>1
 
     case UI_ACTION_FEEDRATE_MULTIPLY: {
@@ -848,16 +824,8 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
     case UI_ACTION_CHOOSE_PIDMAX: {
         if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidMax;
-                INCREMENT_MIN_MAX(drive, 1, 1, 255);
-                if (tempController[heater]->pidMax == drive)
-                    break;
-                tempController[heater]->invalidatePidCalibration();
-                tempController[heater]->pidMax = drive;
-                tempController[heater]->updateTempControlVars();
+            if (heater < NUM_TEMPERATURE_LOOPS && tempController[heater]->adjustPidPowerLimit(increment))
                 EEPROM::storePidCalibration(heater);
-            }
         }
         break;
     }

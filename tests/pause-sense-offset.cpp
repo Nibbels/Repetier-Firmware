@@ -319,7 +319,7 @@ bool heatingInhibited() { return outputSafetyLatched; }
 bool areAxisHomed() { return axesHomed; }
 bool isAxisHomed(int) { return true; }
 bool isMinEndstopHit(uint8_t axis) { return xyMinHit[axis]; }
-bool isMaxEndstopHit(uint8_t axis) { return xyMaxHit[axis]; }
+bool isXYMaxEndstopHitLocked(uint8_t axis) { return xyMaxHit[axis]; }
 void stopDirectAxis(uint8_t axis) { stoppedDirectAxis = axis; }
 bool isZMaxEndstopHit() { return zMotion.maxEndstopHit(); }
 bool isZMinEndstopHit() { return ZMotion::minSwitchHit(); }
@@ -4548,6 +4548,30 @@ static bool replayCanStepXY(uint8_t axis, PrintLine* move, bool queued) {
 }
 
 void xyLimits() {
+    // A diagonal Timer1 step carries both counters into a new high byte.
+    // Arms at the first and second lock entry distinguish one coherent XY
+    // snapshot from two individually safe reads.
+    const auto carry = [] {
+        Printer::xyMotion.advanceNominal(X_AXIS, 1);
+        Printer::xyMotion.advanceNominal(Y_AXIS, -1);
+        Printer::xyMotion.recordMotorStep(X_AXIS, 1);
+    };
+    for (unsigned at : {1U, 2U}) {
+        auto& xy = Printer::xyMotion;
+        xy.setNominalSteps(X_AXIS, 255);
+        xy.setNominalSteps(Y_AXIS, 256);
+        xy.setMotorSteps(X_AXIS, 255);
+        onInterrupt = carry;
+        interruptBeforeLock = at;
+        const auto pair = xy.nominalSnapshot();
+        assert(pair.x == (at == 1 ? 256 : 255));
+        assert(pair.y == (at == 1 ? 255 : 256));
+        assert(interruptBeforeLock == at - 1 && interruptsEnabled);
+        assert(xy.motorSteps(X_AXIS) == 256 && !interruptBeforeLock);
+        assert(xy.nominalSteps(Y_AXIS) == 255);
+    }
+    onInterrupt = nullptr;
+
     for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
         const uint8_t positive = 17 << axis, negative = 16 << axis;
         PrintLine move;

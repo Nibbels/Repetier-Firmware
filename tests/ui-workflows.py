@@ -36,6 +36,8 @@ def main():
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^#define UI_ACTION_\w+\s+[^\n]+", header + "\n" + read("RF.h"), re.M))
     macros += "\n#include \"DisplayModes.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
+    macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
+    macros += "\n" + re.search(r"^#define UI_FLAG_SLOW_ACTION_RUNNING [^\n]+", header, re.M)[0] + "\n"
     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
     # Both character ROMs (only the cursor glyphs are relevant).
     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
@@ -108,6 +110,14 @@ def main():
         + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_FANSPEED:")
         + "default: assert(false); } }\n"
+        + "#if NUM_EXTRUDER > 1\nnamespace Printer {\n"
+        + section(read("Printer.h"), "    static INLINE float getMaxExtruderOffsetMM(", "\n#endif")
+        + "\n}\n#endif\n"
+        + section(read("Printer.cpp"), "void Printer::updateXYTravelLimits()", "void Printer::updateDerivedParameter()")
+        + "#if NUM_EXTRUDER > 1\n"
+        + section(read("Extruder.cpp"), "void ToolOffsets::adjustSecondary(", "\n#endif")
+        + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
+        + "\n#endif\n"
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
     )
@@ -116,7 +126,8 @@ def main():
     menu_defs += "\n#define QUICK_WINDOW {&ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b}\nUI_MENU(quick_window, QUICK_WINDOW)\n"
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
-        for name, text in (("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
+        guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
+        for name, text in (("panel-guard.inc", guard), ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -146,6 +157,10 @@ HARNESS = r'''
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <cmath>
+#include "DirectPosition.h"
+#define INLINE inline
+using std::fabs;
 #include <cstring>
 #include <string>
 #include <vector>
@@ -172,7 +187,7 @@ constexpr int bedMax=140;
 struct BedFixture {int maximumTargetC()const{return bedMax;}} heatedBedController;
 template<class T> T pgm_read_word(const T* p) { return *p; }
 template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
-namespace RMath { template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
+namespace RMath { using std::max; template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
 static bool scanActive;
 bool isAnyScanRunning(){return scanActive;}
 namespace GCodeInput {
@@ -207,17 +222,54 @@ void eprSetInt32(unsigned p, int32_t v) {
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} }
 template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
+bool panelExcluded();
+namespace PrintLine {
+bool queued=false, direct=false;
+bool hasLines(){return queued;}
+bool directMoveActive(){return direct;}
+}
+namespace GCodeInput {
+bool script=false;
+bool flashScriptActive(){return script;}
+}
 namespace Printer {
+bool locked=false;
+void lockMovement(){locked=true;}
 unsigned disables=0, eOrigins=0;
 void disableAllSteppersNow(){ ++disables; }
 void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
-struct {bool terminal=false; bool emergencyLocked()const{return terminal;}} printJob;
+struct {
+    bool idle=true, blocked=false, terminal=false;
+    bool isIdle()const{return idle && !blocked;}
+    bool emergencyLocked()const{return terminal;}
+    bool commandsBlocked()const{return blocked;}
+} printJob;
+struct {bool blocked=false; bool blocksCalibration()const{return blocked;}} pause;
 ZOffset zOffset;
 unsigned offsetMoves=0;
-bool isAxisHomed(int){return true;}
-void offsetRelativeStepsCoordinates(int32_t,int32_t,int32_t,int32_t){++offsetMoves;}
-float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : 80.0f; }
+bool homed[2] = {true, true};
+int32_t lastX=0, lastY=0, position[2]={}, maxSoftEndstopSteps_[2]={};
+float axisStepsPerMM_[2]={83,79}, axisLengthMM_[2]={150,140};
+void updateXYTravelLimits();
+int32_t directSteps(int axis){return position[axis];}
+void setHomed(int x,int y){if(x!=-1)homed[0]=x; if(y!=-1)homed[1]=y;}
+enum class Correction { Full, Refused, Clipped, StopBefore, StopAfter };
+Correction correction=Correction::Full;
+bool isAxisHomed(int axis){return homed[axis];}
+void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){
+    assert(!z && !e && (x!=0 || y!=0) && panelExcluded());
+    ++offsetMoves; lastX=x; lastY=y;
+    const auto axis=y?Y_AXIS:X_AXIS;
+    auto& actual=position[axis];
+    int32_t shift=y?y:x;
+    if(correction==Correction::StopBefore || correction==Correction::StopAfter) printJob.blocked=true;
+    if(correction==Correction::Refused || correction==Correction::StopBefore ||
+       !DirectPosition::requestFits(actual,shift)) return;
+    if(correction==Correction::Clipped)shift/=2;
+    actual+=shift;
+}
+float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : axisStepsPerMM_[axis]; }
 uint8_t activeModes=0;
 uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
@@ -231,7 +283,7 @@ void queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool
 struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
-struct TestTool {unsigned id; float offsetMM[2];};
+struct TestTool {unsigned id; ToolOffsets offsetMM;};
 static TestTool extruder[]={{0,{0,0}},{1,{34,0}}};
 namespace Extruder {
 TestTool* current=extruder+1;
@@ -252,8 +304,10 @@ namespace EEPROM {
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
 void storePreheatProfiles(); bool storeManualZOffset();
+bool ready=true, failNext=false;
+bool settingsReady(){return ready;}
 unsigned toolStores=0;
-void storeToolOffsets(int,float,float,bool,bool){ ++toolStores; }
+void storeSecondaryToolOffset(bool, float);
 const char* recoveryDialogTag(){return "EEPROM recovery";}
 bool pending=false, ackOK=false;
 unsigned ackCalls=0;
@@ -268,6 +322,11 @@ using EepromZones::blockBit;
 // Checked storage, metadata and power cuts are separately exercised.
 static bool persist(Patch p) {
     assert(EepromZones::patchMask(&p,1));
+    if(p.pos==EepromZones::address(Field::F_E1_X_OFFSET) || p.pos==EepromZones::address(Field::F_E1_Y_OFFSET)) {
+        assert(panelExcluded());
+        ++EEPROM::toolStores;
+        if(EEPROM::failNext){EEPROM::failNext=false; EEPROM::ready=false; return false;}
+    }
     if(p.width==2) {
         if(HAL::eprGetInt16(p.pos)!=int16_t(p.bits))HAL::eprSetInt16(p.pos,int16_t(p.bits));
     } else {
@@ -309,6 +368,8 @@ constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 struct UIDisplay {
+    uint8_t flags=0;
+#include "panel-guard.inc"
     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
     int activeAction=0;
     millis_t lastSwitch=0,autoReturnTime_=0;
@@ -385,7 +446,9 @@ bool switchActiveHeatBed(uint8_t slot){
     selectedSlot=slot;
     return true;
 }
+const char ui_text_set_origin[]="Origin", ui_text_home_unknown[]="Home unknown";
 void showError(const char*,const char*){++deniedEdits;}
+bool panelExcluded(){return (uid.flags & UI_FLAG_SLOW_ACTION_RUNNING)!=0;}
 #include "firmware.inc"
 void meshSelection(){
     auto turn=[](int direction){uid.changeSetting(UI_ACTION_RF_SET_Z_MESH_HEAT_BED,direction);};
@@ -491,7 +554,7 @@ void offset() {
     auto press=[&](int action) { uid.mainSwitchCase(action); };
     uid.menuLevel=0; uid.menuPos[0]=1;
     set(0,200);
-    const auto before=HAL::eeprom; const auto total=z.effectiveSteps();
+    auto before=HAL::eeprom; const auto total=z.effectiveSteps();
     scanActive=true;
     press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     uid.changeSwitchCase(UI_ACTION_ZOFFSET,1);
@@ -512,9 +575,86 @@ void offset() {
     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
     assert(scanLift>1.09f && scanLift<1.11f && EEPROM::liftStores==1);
 #if NUM_EXTRUDER>1
-    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_X,1);
-    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_Y,1);
-    assert(Printer::offsetMoves==2 && EEPROM::toolStores==2);
+    constexpr auto xField=Field::F_E1_X_OFFSET, yField=Field::F_E1_Y_OFFSET;
+    const auto toolStart=HAL::eeprom;
+    auto turn=[](bool y,int8_t by) {
+        uid.changeSwitchCase(y?UI_ACTION_EXTRUDER_OFFSET_Y:UI_ACTION_EXTRUDER_OFFSET_X,by);
+    };
+    auto edit=[&](bool y,int8_t by,float expected) {
+        const auto axis=y?Y_AXIS:X_AXIS;
+        const auto field=y?yField:xField;
+        const auto pos=EepromZones::address(field);
+        const auto saved=HAL::eeprom;
+        const auto calls=EEPROM::toolStores;
+        const bool changed=extruder[1].offsetMM[axis]!=expected;
+        turn(y,by);
+        assert(extruder[1].offsetMM[axis]==expected && EEPROM::toolStores==calls+changed);
+        assert(uint32_t(HAL::eprGetInt32(pos))==Patch::real(field,expected).bits);
+        const auto travel=Printer::axisLengthMM_[axis]+std::fabs(expected);
+        assert(Printer::maxSoftEndstopSteps_[axis]==int32_t(travel*Printer::stepsPerMm(axis)));
+        unchangedExcept(saved,pos,pos+4);
+    };
+    uid.flags=UI_FLAG_SLOW_ACTION_RUNNING;
+    edit(false,1,34.25f); assert(Printer::lastX==-20 && Printer::lastY==0 && panelExcluded());
+    uid.flags=0;
+    edit(true,-1,-0.25f); assert(Printer::lastX==0 && Printer::lastY==19 && !panelExcluded());
+    assert(Printer::offsetMoves==2);
+    Extruder::current=extruder;
+    edit(false,127,36); edit(true,-127,-2);
+    assert(Printer::offsetMoves==2);
+    Extruder::current=extruder+1;
+    Printer::homed[Y_AXIS]=false;
+    edit(true,127,2); assert(Printer::offsetMoves==2);
+    edit(false,-127,32); assert(Printer::offsetMoves==3 && Printer::lastX==332 && Printer::lastY==0);
+    Printer::homed[Y_AXIS]=true;
+    edit(false,-1,32); edit(true,1,2);
+    assert(Printer::offsetMoves==3 && EEPROM::toolStores==6);
+    unchangedExcept(toolStart,EepromZones::address(xField),EepromZones::address(yField)+4);
+
+    // Prior work is refused immediately, even if the foreground panel owner is free.
+    const auto toolSaved=HAL::eeprom;
+    for (auto* busy : {&PrintLine::direct, &PrintLine::queued, &Printer::pause.blocked,
+                       &GCodeInput::script, &Printer::printJob.blocked, &scanActive}) {
+        *busy=true; turn(false,1); *busy=false;
+    }
+    Printer::printJob.idle=false; turn(false,1); Printer::printJob.idle=true;
+    EEPROM::ready=false; turn(false,1); EEPROM::ready=true;
+    assert(Printer::offsetMoves==3 && EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
+
+    using Printer::Correction;
+    Printer::correction=Correction::Refused; turn(false,1);
+    Printer::correction=Correction::StopBefore; turn(false,1);
+    assert(Printer::printJob.blocked); Printer::printJob.blocked=false;
+    Printer::correction=Correction::Full;
+    Printer::position[X_AXIS]=INT32_MIN; turn(false,1);
+    assert(extruder[1].offsetMM[X_AXIS]==32 && Printer::homed[X_AXIS] &&
+           EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
+    Printer::position[X_AXIS]=0;
+    auto notices=deniedEdits;
+    Printer::correction=Correction::Clipped; turn(false,1);
+    assert(deniedEdits==notices+1);
+    assert(Printer::position[X_AXIS]==-10 && Printer::locked && !Printer::homed[X_AXIS] && Printer::homed[Y_AXIS] &&
+           extruder[1].offsetMM[X_AXIS]==32 && EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
+
+    Printer::locked=false; Printer::homed[X_AXIS]=true; Printer::position[X_AXIS]=0;
+    Printer::correction=Correction::StopAfter; turn(false,1);
+    assert(Printer::position[X_AXIS]==-20 && extruder[1].offsetMM[X_AXIS]==32.25f &&
+           Printer::printJob.blocked && EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
+    Printer::printJob.blocked=false;
+    Printer::correction=Correction::Full; EEPROM::failNext=true; turn(false,1);
+    assert(Printer::position[X_AXIS]==-40 && extruder[1].offsetMM[X_AXIS]==32.5f &&
+           !EEPROM::ready && EEPROM::toolStores==7 && HAL::eeprom==toolSaved);
+    const auto moves=Printer::offsetMoves;
+    turn(false,1); assert(Printer::offsetMoves==moves && EEPROM::toolStores==7);
+
+    EEPROM::ready=true;
+    extruder[1].offsetMM.restoreAxis(X_AXIS,34);
+    extruder[1].offsetMM.restoreAxis(Y_AXIS,0);
+    assert(Printer::offsetMoves==moves && EEPROM::toolStores==7);
+    // A real sub-step edit from a stored fractional offset changes only geometry.
+    extruder[1].offsetMM.restoreAxis(Y_AXIS,1.999f); edit(true,1,2);
+    assert(Printer::offsetMoves==moves && EEPROM::toolStores==8);
+    before=HAL::eeprom;
 #endif
     for(int i=1;i<=40;i++) {
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);

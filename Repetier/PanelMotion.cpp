@@ -78,9 +78,10 @@ void moveXAction(int8_t direction) {
     case MOVE_MODE_SINGLE_STEPS: {
         int32_t steps = int32_t(Printer::manualMotion.steps(X_AXIS)) * direction;
 
-        if (direction < 0 && Printer::xyMotion.motorSteps(X_AXIS) + steps < 0 && Printer::isAxisHomed(X_AXIS)) {
-            // If we are very close to the homed known Y-Endstop go to 0-Coordinate
-            steps = -Printer::xyMotion.motorSteps(X_AXIS);
+        if (direction < 0 && Printer::isAxisHomed(X_AXIS)) {
+            const int32_t position = Printer::xyMotion.motorSteps(X_AXIS);
+            if (position < -steps)
+                steps = -position;
         }
 
         if (moveKosys == KOSYS_GCODE) {
@@ -174,9 +175,10 @@ void moveYAction(int8_t direction) {
     case MOVE_MODE_SINGLE_STEPS: {
         int32_t steps = int32_t(Printer::manualMotion.steps(Y_AXIS)) * direction;
 
-        if (direction < 0 && Printer::xyMotion.motorSteps(Y_AXIS) + steps < 0 && Printer::isAxisHomed(Y_AXIS)) {
-            // If we are very close to the homed known Y-Endstop go to 0-Coordinate
-            steps = -Printer::xyMotion.motorSteps(Y_AXIS);
+        if (direction < 0 && Printer::isAxisHomed(Y_AXIS)) {
+            const int32_t position = Printer::xyMotion.motorSteps(Y_AXIS);
+            if (position < -steps)
+                steps = -position;
         }
 
         if (moveKosys == KOSYS_GCODE) {

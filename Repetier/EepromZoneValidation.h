@@ -9,6 +9,7 @@
 #include "EepromZoneStorage.h"
 #include "ManualMotion.h"
 #include "DisplayModes.h"
+#include "PidPower.h"
 #include "MotionNumericDomain.h"
 #include <math.h>
 #include <float.h>
@@ -42,9 +43,9 @@ inline bool validThermal(BlockDecoder& d,Field p,Field i,Field gainD,Field min,
     const uint8_t pwm=d.u8(power), type=d.u8(sensor);
     const uint8_t marker=d.u8(tag), tunedSensor=d.u8(shifted(tag,1)), tunedPower=d.u8(shifted(tag,2));
     return positive(pg,1000) && positive(ig,1000) && inRange(dg,0,100000)
-        && d.u8(min)>0 && d.u8(max)>0 && (!pwm || pwm>=40) && sensorSupported(type)
+        && d.u8(min)>0 && d.u8(max)>0 && PidPower::validSetting(pwm) && sensorSupported(type)
         && ((marker==0 && !tunedSensor && !tunedPower)
-            || (marker==0xA9 && type && pwm>=40 && tunedSensor==type && tunedPower==pwm));
+            || (marker==0xA9 && type && PidPower::usable(pwm) && tunedSensor==type && tunedPower==pwm));
 }
 inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     if(!id || id>Last || !data || n!=length(id)) return false;

@@ -47,8 +47,8 @@ def required_layout(board):
             'tempIState':19,'pidPGain':25,'pidIGain':29,'pidDGain':33,'pidMax':37,
             'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
-        'Extruder':(102,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
-            'maxEJerk':21,'advanceL':25,'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
+        'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
+            'maxEJerk':21,'advanceL':25,'tempControl':29}),
         'UIDisplay':ui_layout(board)}
 
 
@@ -395,9 +395,14 @@ class Foreground:
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)
-        coolers=[c.mem[c.img.addr('extruder')+102*i+101]
-                 for i in range(c.img.sizes['extruder']//102)]
-        assert all(v==255 for v in coolers)
+        cooler_names=[name for name,addr in c.img.symbols.items() if addr >= 0x800200
+                      and ('hotend0CoolerDuty' in name or 'hotend1CoolerDuty' in name)]
+        if c.img.board == 'RF2000-X44':
+            assert cooler_names == [ram_symbol(c.img,'hotend0CoolerDuty')]
+        else:
+            assert not cooler_names, cooler_names
+        coolers=[c.symget(name) for name in cooler_names]
+        assert all(duty == 255 for duty in coolers)
         return dict(initialState=c.img.foreground_initial,mainEntry=hex(self.prelude),
             loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),mainStackBytes=0x21ff-self.main_sp,
             queueStrideRegister=self.stride_reg,queueStrideUses=[hex(pc) for pc in self.stride_uses],completedMainRounds=self.rounds,

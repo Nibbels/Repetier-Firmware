@@ -18,6 +18,7 @@
 // Machine setup, axis calibration and foreground motion admission; see MotionPlanner and StepExecutor for planning and execution.
 
 #include "Repetier.h"
+#include "HotendCoolers.h"
 #include "MotionNumericDomain.h"
 #include "GCodeInput.h"
 #include "TwiTransfer.h"
@@ -96,20 +97,20 @@ bool Printer::movementUnlocked_ = false;
 
 
 
+void Printer::updateXYTravelLimits() {
+    // The configured width is reachable with either nozzle. Allow the
+    // carriage to travel the additional distance between their centers.
+    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        float travel = axisLengthMM_[axis];
+#if NUM_EXTRUDER > 1
+        travel += getMaxExtruderOffsetMM(axis);
+#endif
+        maxSoftEndstopSteps_[axis] = long(axisStepsPerMM_[axis] * travel);
+    }
+}
+
 void Printer::updateDerivedParameter() {
-    // das extruder offset dürfen wir zur achslänge addieren, weil in dem Axis-Length von z.b. 180 mm schon angenommen wird, dass der extruder mit beiden nozzles jeden punkt erreicht.
-    // Offset von links ist gesetzt, aber überfahren rechts muss aber noch möglich werden.
-    // Darum 1x das Offset mehr zulassen und die Achsenlänge immer als reine Druckbreite definieren.
-    maxSoftEndstopSteps_[X_AXIS] = (long)(axisStepsPerMM_[X_AXIS] * (axisLengthMM_[X_AXIS]
-#if NUM_EXTRUDER > 1
-                                                                   + getMaxExtruderOffsetMM(X_AXIS)
-#endif
-                                                                       ));
-    maxSoftEndstopSteps_[Y_AXIS] = (long)(axisStepsPerMM_[Y_AXIS] * (axisLengthMM_[Y_AXIS]
-#if NUM_EXTRUDER > 1
-                                                                   + getMaxExtruderOffsetMM(Y_AXIS)
-#endif
-                                                                       ));
+    updateXYTravelLimits();
     zMotion.configureTravel(axisStepsPerMM_[Z_AXIS], axisLengthMM_[Z_AXIS]);
 
     for (uint8_t axis = 0; axis < 4; axis++) {
@@ -190,7 +191,7 @@ void Printer::updateWobbleFixOffsets(WobbleCorrection& correction) {
     }
 
     InterruptProtectedBlock noInts;
-    const long motorX = xyMotion.motorSteps(X_AXIS);
+    const long motorX = xyMotion.motorStepsLocked(X_AXIS);
     const long motorZ = zMotion.motorSteps();
     noInts.unprotect();
 
@@ -620,15 +621,7 @@ void Printer::setup() {
     WRITE(EXT1_HEATER_PIN, LOW);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
-#if EXT0_EXTRUDER_COOLER_PIN > -1
-    SET_OUTPUT(EXT0_EXTRUDER_COOLER_PIN);
-    WRITE(EXT0_EXTRUDER_COOLER_PIN, LOW);
-#endif // EXT0_EXTRUDER_COOLER_PIN >- 1
-
-#if defined(EXT1_EXTRUDER_COOLER_PIN) && EXT1_EXTRUDER_COOLER_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(EXT1_EXTRUDER_COOLER_PIN);
-    WRITE(EXT1_EXTRUDER_COOLER_PIN, LOW);
-#endif // defined(EXT1_EXTRUDER_COOLER_PIN) && EXT1_EXTRUDER_COOLER_PIN >- 1 && NUM_EXTRUDER > 1
+    HotendCoolers::initialize();
 
     extrusionOutput.clearSteps();
 
@@ -821,9 +814,9 @@ void Printer::finishPrintStop() {
 
     // Queue discard prevents any further nominal path steps. Direct moves
     // and Z correction have separate execution coordinates.
-    const int32_t x = xyMotion.nominalSteps(X_AXIS);
-    const int32_t y = xyMotion.nominalSteps(Y_AXIS);
-    const int32_t z = zMotion.nominalSteps();
+    const int32_t x = xyMotion.nominalStepsLocked(X_AXIS);
+    const int32_t y = xyMotion.nominalStepsLocked(Y_AXIS);
+    const int32_t z = zMotion.nominalStepsLocked();
     noInts.unprotect();
 
     // Only the foreground owns the planner, retained target and wobble

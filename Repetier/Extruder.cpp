@@ -19,6 +19,7 @@
 
 #include "Repetier.h"
 #include "PhysicalEClock.h"
+#include "GCodeInput.h"
 
 #include "Eeprom.h"
 #include "CaseFan.h"
@@ -26,6 +27,48 @@
 // Absolute ceiling is independent of the sensor conversion range.
 // The separately commissioned bed limit can only lower this ceiling.
 constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
+
+#if NUM_EXTRUDER > 1
+void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
+    if (!EEPROM::settingsReady() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
+        PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning() ||
+        GCodeInput::flashScriptActive()) return;
+
+    const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
+    float& value = extruder[1].offsetMM.mm_[axis];
+    const float next = constrain(value + increment * 0.25f,
+                                 yAxis ? -2.0f : 32.0f, yAxis ? 2.0f : 36.0f);
+    if (next == value) return;
+
+    UIDisplay::ScopedActionExclusion excludePanel(uid);
+    if (Extruder::current == &extruder[1] && Printer::isAxisHomed(axis)) {
+        const int32_t shift = (value - next) * Printer::stepsPerMm(axis);
+        if (shift) {
+            // Configured moves return with the direct slot settled. Its target
+            // also stops at a limit, so compare the actual steps with our request.
+            const int32_t origin = Printer::directSteps(axis);
+            Printer::offsetRelativeStepsCoordinates(yAxis ? 0 : shift, yAxis ? shift : 0, 0, 0);
+            const int32_t reached = Printer::directSteps(axis);
+            if (reached == origin || !Printer::isAxisHomed(axis)) return;
+            if (uint32_t(reached) - uint32_t(origin) != uint32_t(shift)) {
+                // A partly executed correction needs a fresh reference.
+                Printer::lockMovement();
+                Printer::setHomed(yAxis ? -1 : 0, yAxis ? 0 : -1);
+                if (EEPROM::settingsReady() && !Printer::printJob.commandsBlocked())
+                    showError(ui_text_set_origin, ui_text_home_unknown);
+                return;
+            }
+        }
+    }
+
+    // Keep live geometry aligned with the completed physical correction even
+    // if this write latches a terminal EEPROM fault. Boot restores passively.
+    value = next;
+    Printer::updateXYTravelLimits();
+    if (EEPROM::settingsReady() && !Printer::printJob.commandsBlocked())
+        EEPROM::storeSecondaryToolOffset(yAxis, next);
+}
+#endif
 
 void Extruder::initHeatedBed() {
     heatedBedController.updateTempControlVars();
@@ -171,9 +214,6 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     temperatureInCelsius = tc->targetTemperatureC;
     tc->updateTempControlVars();
 
-    if (temperatureInCelsius >= EXTRUDER_FAN_COOL_TEMP)
-        extruder[extr].coolerPWM = extruder[extr].coolerSpeed;
-
     Com::printF(Com::tTargetExtr, extr, 0);
     Com::printFLN(Com::tColon, temperatureInCelsius, 0);
 
@@ -259,9 +299,7 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           EXT0_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
-      },
-      EXT0_EXTRUDER_COOLER_SPEED,
-      0
+      }
     }
 
 #if NUM_EXTRUDER > 1
@@ -292,9 +330,7 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           EXT1_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
-      },
-      EXT1_EXTRUDER_COOLER_SPEED,
-      0
+      }
     }
 #endif // NUM_EXTRUDER>1
 };

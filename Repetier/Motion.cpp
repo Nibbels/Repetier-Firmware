@@ -215,7 +215,6 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
 } // prepareQueueMove
 
 int32_t PrintLine::guardedAxisPosition(uint8_t axis) {
-    InterruptProtectedBlock lock;
     if (axis == Z_AXIS)
         return Printer::zMotion.motorSteps();
     return axis < Z_AXIS ? Printer::xyMotion.motorSteps(axis) : 0;

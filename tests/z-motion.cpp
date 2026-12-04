@@ -75,7 +75,7 @@ namespace Printer {
 ZMotion zMotion(100.0f);
 ExtrusionCompensation extrusionCompensation;
 PrintLayers layers(100.0f);
-struct { int32_t nominalSteps(int) const { return 0; } } xyMotion;
+struct { int32_t nominalStepsLocked(int) const { return 0; } } xyMotion;
 struct { int32_t steps=0; int32_t effectiveSteps() const { return steps; } } zOffset;
 struct {
     bool digitZEnabled() const { return false; }

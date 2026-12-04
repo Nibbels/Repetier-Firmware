@@ -142,7 +142,7 @@ bool needsCMPwait() { return false; }
 float stepsPerMm(uint8_t axis) { assert(axis==Z_AXIS); return 100; }
 float axisMaxFeedrate(uint8_t axis) { assert(axis==Z_AXIS); return 40; }
 bool isMinEndstopHit(uint8_t axis) { return minContact(axis); }
-bool isMaxEndstopHit(uint8_t axis) { return physical[axis] >= upper; }
+bool isXYMaxEndstopHitLocked(uint8_t axis) { return physical[axis] >= upper; }
 bool getXDirectionIsPos() { return positive[X_AXIS]; }
 bool getYDirectionIsPos() { return positive[Y_AXIS]; }
 void startXStep(int8_t d) { pulse(X_AXIS); xyMotion.recordMotorStep(X_AXIS,d); }
