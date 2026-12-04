@@ -6,19 +6,24 @@ The owner authorizes one beta scan, removal of superseded paths, small durable
 commits and complete software qualification. This worker continues
 `research/zscan-contact-witness` and `update/zscan` / [PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
-The final tested merge includes target
+The previous tested merge includes target
 `18f79ad84a78be750eadb2295366026fb4eeb90d`; its new CI parallelization changes
 no production firmware and is preserved during task-branch synchronization.
 No target merge, printer execution or flashing is performed here.
 
 Current owner steering assigns this worker strictly to zScan and the shared
 measurement/contact code; another chat owns common UI/general Flash work.
-The [exact integer arithmetic candidate](beta-integer-math.md) is now locally
-verified: first-pass integer sums in ProbeTrace/Drift and one stable-window
-mean calculation save 216 B on the pinned RF2000v2 baseline, with unchanged
-6172 B globals. All 376 numerical rows and 46 dynamic observation rows remain
-byte-identical. Fresh linked replay and one synchronized hosted round are
-being completed; the prior hosted result below remains the last CI evidence.
+The [exact integer arithmetic candidate](beta-integer-math.md), code checkpoint
+`3c859c2f66955235e5b74f04a79b46bbc6eba63b`, is locally verified: first-pass
+integer sums in ProbeTrace/Drift and one stable-window mean calculation save
+216 B on each of four pinned native probes, with unchanged global SRAM.
+All 376 numerical rows, 46 dynamic observation rows and 73 linked Fit outputs
+remain byte-identical. The RF2000v2 observed maximum total fit work decreases
+23.734%, maximum slice 18.100%, and numerical stack 126 to 124 B. These are
+finite observed diagnostic costs, not final-image real-time qualification.
+The coherent candidate preserves target `46db48fa8dfacd26385158a315ecdb6a93f34361`
+and its tool-motion/settings work. One standard hosted round follows; the
+prior hosted result below remains the last completed CI evidence.
 
 The selected scan has one shared point probe for HBS, its thermal correction,
 and ZOS: unloaded drift admission, fresh local zero, one compression/unloading

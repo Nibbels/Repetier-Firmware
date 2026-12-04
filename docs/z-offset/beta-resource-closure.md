@@ -1,6 +1,11 @@
 # Beta scan: resource diagnosis and cooperative fit correction
 
-## Final hosted result of this round
+The later [exact integer arithmetic change](beta-integer-math.md) saves another
+216 B on each of four controlled native probes, without changing global SRAM.
+That source comparison and its linked timing evidence are retained separately;
+the [current checkpoint](update-checkpoint.md) owns the latest hosted status.
+
+## Hosted result of the preceding round
 
 Candidate `fc5517e0cb3985889b7158346133e6713cd7b1a2`, tested merge
 `9dab26e8c8531e38b1acac39a26a30e1947760b1` on target `18f79ad8`, has passing

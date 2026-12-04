@@ -100,6 +100,7 @@ jobs:
           python3 tools/task0032/current-ramp-linked.py --evidence "$out" --out "$out/task0032/linked-ramp.json" | tee "$out/task0032/linked-ramp.log"
           python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out" --out "$out/task0032/compare-tail.json" | tee "$out/task0032/compare-tail.log"
           python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
+          python3 tools/task0032/tool-motion-linked.py --evidence "$out" --out "$out/task0032/tool-motion-linked.json" | tee "$out/task0032/tool-motion-linked.log"
           python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           python3 tools/task0032/linked-decimal32.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-decimal32.json"

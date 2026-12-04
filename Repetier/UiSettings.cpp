@@ -703,11 +703,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
             INCREMENT_MIN_MAX(value, 1, 0.5f/DEFAULT_MANUAL_MM_E, 65535.0f/DEFAULT_MANUAL_MM_E);
             if (!MotionNumericDomain::toolCalibration(value,tool.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
                 break;
-            tool.stepsPerMM=value;
-            if (eNr == Extruder::current->id)
-                Extruder::applyCurrentSettings();
-
-            EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Steps,extruder[eNr].stepsPerMM);
+            EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Steps,value);
         }
         break;
     }
@@ -719,20 +715,19 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-        float step = (extruder[eNr].advanceL < 30.0f) ? 1.0f : ((extruder[eNr].advanceL < 50.0f) ? 5.0f : 10.0f);
-        INCREMENT_MIN_MAX(extruder[eNr].advanceL, step, 0.0f, 250.0f);
+        float value=extruder[eNr].advanceL;
+        float step = (value < 30.0f) ? 1.0f : ((value < 50.0f) ? 5.0f : 10.0f);
+        INCREMENT_MIN_MAX(value, step, 0.0f, 250.0f);
         // advance < 20 might be problematic
         // https://github.com/repetier/Repetier-Firmware/issues/837#issuecomment-455852008
-        if (extruder[eNr].advanceL < 20.0f) {
+        if (value < 20.0f) {
             if (increment > 0) {
-                extruder[eNr].advanceL = 20;
+                value = 20;
             } else {
-                extruder[eNr].advanceL = 0;
+                value = 0;
             }
         }
-        Printer::applyAdvanceSettings();
-
-        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Advance,extruder[eNr].advanceL);
+        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Advance,value);
         break;
     }
 
@@ -748,11 +743,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
         INCREMENT_MIN_MAX(value, 200, 200, 10000);
         if (!MotionNumericDomain::toolCalibration(tool.stepsPerMM,value,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
             break;
-        tool.maxAcceleration=value;
-        if (eNr == Extruder::current->id)
-            Extruder::applyCurrentSettings();
-
-        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Acceleration,extruder[eNr].maxAcceleration);
+        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Acceleration,value);
         break;
     }
 
@@ -763,11 +754,9 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-        INCREMENT_MIN_MAX(extruder[eNr].maxFeedrate, 1, extruder[eNr].maxEJerk, 60);
-        if (eNr == Extruder::current->id)
-            Extruder::applyCurrentSettings();
-
-        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Feedrate,extruder[eNr].maxFeedrate);
+        float value=extruder[eNr].maxFeedrate;
+        INCREMENT_MIN_MAX(value, 1, extruder[eNr].maxEJerk, EEPROM::MaxToolFeedrate);
+        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Feedrate,value);
         break;
     }
 
@@ -778,11 +767,10 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #else
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
-        INCREMENT_MIN_MAX(extruder[eNr].maxEJerk, 1, 1, extruder[eNr].maxFeedrate);
-        if (eNr == Extruder::current->id)
-            Extruder::applyCurrentSettings();
-
-        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Jerk,extruder[eNr].maxEJerk);
+        float value=extruder[eNr].maxEJerk+increment;
+        if (!(value>0))break;
+        if (value>extruder[eNr].maxFeedrate)value=extruder[eNr].maxFeedrate;
+        EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Jerk,value);
         break;
     }
 

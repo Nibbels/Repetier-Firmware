@@ -77,6 +77,21 @@ at least 6338 bytes below its raw size to admit both required 256-byte
 recovery margins; actual partition placement can need more. This number
 belongs to the pinned comparison baseline, before later target changes.
 
+The same controlled native probe saves exactly 216 Flash bytes on each of
+the other boards, with unchanged global SRAM:
+
+| Board | Before raw Flash B | After raw Flash B | Globals B |
+| --- | ---: | ---: | ---: |
+| RF1000 | 253596 | 253380 | 6090 |
+| RF2000 | 259990 | 259774 | 6054 |
+| RF2000v2 | 259994 | 259778 | 6172 |
+| RF2000-X44 | 255918 | 255702 | 6069 |
+
+RF1000 passes only the raw boot-boundary guard in this diagnostic; partition
+placement and both recovery margins still require the normal verifier.
+The other three raw images remain oversized. Fresh standard CI on the later
+integration target is a separate measurement, not a relabeling of this table.
+
 Reference ELF SHA256:
 `38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768`.
 Candidate ELF SHA256:
@@ -117,11 +132,34 @@ The [compact comparison record](evidence/beta-integer-math-local.json) and
 retain hashes and the independent checks. The archive is research evidence;
 it does not add another shipping implementation or a mandatory CI matrix.
 
-## Qualification still required
+## Fresh linked fitter comparison
 
-Refresh the actual linked fitter ABI and compare all 73 finite AVR replay
-fixtures before attributing cycle/stack changes. Preserve source/ELF binding;
-the old one-image conditional bound is not a bound for this image.
+All 73 finite fixtures pass on the actual candidate ELF after fresh DWARF,
+entry-digest and production-callsite review. The complete 22-byte published
+Fit result, status, and every cooperative phase/index/status trace match the
+reference. Existing register/zero-register, capture/global immutability and
+pending/rejected-output checks also pass.
+
+| Observed RF2000v2 numerical cost | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Maximum total cycles | 2536025 | 1934116 | -23.734% |
+| Maximum single advance cycles | 122374 | 100224 | -18.100% |
+| Maximum single advance at 16 MHz | 7.648375 ms | 6.264 ms | -1.384375 ms |
+| Stack bytes including numerical entry return | 126 | 124 | -2 |
+| Longest compiler SP-update mask | 2 cycles | 2 cycles | 0 |
+
+These are maxima among the 73 observed inputs, not an all-input WCET bound,
+whole-foreground stack claim, or interrupt/peripheral service qualification.
+The old one-image conditional bound is not transferred to this image.
+
+The routine sizes explain the entire 216-byte image delta: the fit functions
+shrink from 3778 to 3680 bytes (-98), Drift evaluation from 874 to 790 (-84),
+and stable measurement from 584 to 550 (-34). The latter now contains exactly
+one signed division call. ProbeTrace/Drift object sizes and persistent fields
+are unchanged. The retained linked result/ABI/comparison are in
+[the detailed evidence record](evidence/beta-integer-math-local.json).
+
+## Qualification still required
 
 Synchronize the sole production integrator's current target without altering
 its work, then run the normal four-board canonical/native/supplemental gates

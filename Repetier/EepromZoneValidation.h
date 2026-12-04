@@ -4,6 +4,7 @@
 // representable motion state; they are not a physical retrofit qualification.
 #ifndef RF_EEPROM_ZONE_VALIDATION_H
 #define RF_EEPROM_ZONE_VALIDATION_H
+#include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
 #include "ManualMotion.h"
@@ -111,7 +112,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         const float accel=d.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta));
         ok=positive(accel,10000)
             && MotionNumericDomain::toolCalibration(steps,accel,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)
-            && positive(feed,99.99999f) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
+            && positive(feed,EEPROM::MaxToolFeedrate) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
             && (advance==0 || inRange(advance,20,250)) && micro<=8
             && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_X_OFFSET,delta)),ACCELERATION_MAX_XY)
             && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_Y_OFFSET,delta)),ACCELERATION_MAX_XY);

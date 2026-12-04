@@ -1,5 +1,12 @@
 # Beta fit: cooperative foreground service
 
+The cooperative architecture below remains selected. The later
+[exact integer arithmetic change](beta-integer-math.md) reduces its repeated
+work without changing results or phase boundaries. Its freshly reviewed
+RF2000v2 diagnostic observes 100224 cycles per largest tested slice and
+124 numerical stack bytes. Earlier image-specific costs/bounds below remain
+historical; they are not transferred to the new ELF or a whole foreground.
+
 ## Why the synchronous fit was replaced
 
 The complete unchanged source at `e5a27ade14a45f4289fc020970804571b5ea122e`

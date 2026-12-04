@@ -63,7 +63,10 @@ public:
     static void storeAxisJerk(bool z,float jerk);
     static void storeAxisFeedrate(uint8_t axis,bool homing,float feedrate);
     enum class ToolMotionSetting : uint8_t { Steps, Advance, Acceleration, Feedrate, Jerk };
-    static void storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
+    static constexpr float MaxToolFeedrate = 99.99999f;
+    // Caller drains AllOutputs and excludes reentrant panel actions.
+    // Validate and commit the complete stored block before field-only live publication.
+    static bool storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
     static bool storeManualZOffset(bool meshSaved = false);
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
     static void storeMicrostepConfiguration(uint8_t changedMask);

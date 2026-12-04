@@ -203,15 +203,19 @@ current state variables, like current temperature, feeder position etc.
 */
 class Extruder
 {
+    // Foreground planner cache for the selected tool; zero is unadmitted.
+    // Configured maxEJerk remains independent of this derived minimum.
+    static float motionJerk_;
 public:
     static Extruder* current;
+    static inline float motionJerk() { return motionJerk_; }
 
     uint8_t id;
     float offsetMM[2]; ///< X/Y tool offsets in mm.
     float stepsPerMM; ///< Steps per mm.
     float maxFeedrate;              ///< Maximum feedrate in mm/s.
     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
-    float maxEJerk;                 ///< Maximum start feedrate in mm/s.
+    float maxEJerk;                 ///< Configured maximum start feedrate in mm/s.
 
     float advanceL;
 

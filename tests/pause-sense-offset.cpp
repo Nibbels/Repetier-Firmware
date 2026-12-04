@@ -433,6 +433,7 @@ struct Extruder {
     float advanceL = 0.0f;
 
     static Extruder* current;
+    static float motionJerk() { return current->maxEJerk; }
     static unsigned stepPulses, trailingEdges;
     static void setDirection(bool forward) { current->stepperDirection = forward ? 1 : -1; }
     static void step() { assert(!interruptsEnabled); ++stepPulses; }

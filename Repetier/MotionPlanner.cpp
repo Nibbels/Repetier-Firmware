@@ -35,9 +35,9 @@ inline float MotionPlanner::safeSpeed(PrintLine& move, int8_t drivingAxis) {
     }
     if (move.isEMove()) {
         if (move.isXYZMove())
-            safe = RMath::min(safe, 0.5f * Extruder::current->maxEJerk * move.fullSpeed / fabs(lookahead.speedE));
+            safe = RMath::min(safe, 0.5f * Extruder::motionJerk() * move.fullSpeed / fabs(lookahead.speedE));
         else
-            safe = 0.5f * Extruder::current->maxEJerk; // This is a retraction move
+            safe = 0.5f * Extruder::motionJerk(); // This is a retraction move
     }
 
     // A minimum speed keeps the explicit integration stable.
@@ -133,7 +133,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
             return false;
     }
     if (!positive(Printer::xyJerkLimit()) || !positive(Printer::zJerkLimit()) ||
-        !positive(Extruder::current->maxEJerk))
+        !positive(Extruder::motionJerk()))
         return false;
     const fast8_t drivingAxis = move.primaryAxis;
     auto& lookahead = move.lookahead;
@@ -309,7 +309,7 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& n
     }
     if ((previous.dir|next.dir)&(16<<E_AXIS)) {
         const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
-        const float budget=Extruder::current->maxEJerk-3.0f*Printer::mmPerStep(E_AXIS);
+        const float budget=Extruder::motionJerk()-3.0f*Printer::mmPerStep(E_AXIS);
         if (budget<=0) join=0;
         else if (join*jump>budget) join=budget/jump;
     }
