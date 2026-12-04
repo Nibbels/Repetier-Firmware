@@ -1,0 +1,466 @@
+{
+  "sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+  "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+  "releaseProof": false,
+  "byPendingToSelectionUpperClocks": {
+    "5804": {
+      "noMeshSigned": {
+        "conditionalBaseError": [
+          -124,
+          123
+        ],
+        "conditionalTargetError": [
+          -124,
+          124
+        ],
+        "continuousSameSignSupplyOnGap": 171,
+        "conditionalMinimumReversePulses": 167,
+        "conditionalMinimumForwardPulsesThroughSettledDrain": 168,
+        "maximumDebtAtEffectiveFinalDrain": 122,
+        "effectiveFinalDrainUpperClocks": 1065388,
+        "guaranteedReverseByLastRetractBase": 44
+      },
+      "variableFadeSigned": {
+        "coastSameSignPulseGuarantee": 171,
+        "baseMinusPhysical": [
+          -133,
+          132
+        ],
+        "targetMinusPhysical": [
+          -133,
+          133
+        ],
+        "netStepsThroughSettledDrain": [
+          -8,
+          10
+        ],
+        "terminalDebtMax": 131,
+        "effectiveFinalDrainUpperClocks": 1142059,
+        "minimumGrossReverseBySettledRetract": 166,
+        "minimumGrossForwardThroughSettledDrain": 168,
+        "reversePulsesRequiredByLastRetractBase": 34
+      },
+      "constantMaximumFadeSigned": {
+        "coastSameSignPulseGuarantee": 171,
+        "baseMinusPhysical": [
+          -133,
+          132
+        ],
+        "targetMinusPhysical": [
+          -133,
+          133
+        ],
+        "netStepsThroughSettledDrain": [
+          1,
+          2
+        ],
+        "terminalDebtMax": 131,
+        "effectiveFinalDrainUpperClocks": 1142059,
+        "minimumGrossReverseBySettledRetract": 175,
+        "minimumGrossForwardThroughSettledDrain": 176,
+        "reversePulsesRequiredByLastRetractBase": 43
+      },
+      "noAdvance": {
+        "exactForwardReverse": [
+          179,
+          177
+        ],
+        "unsignedDebtCap": 2,
+        "clocks1and2": [
+          37031,
+          45550
+        ]
+      },
+      "positiveMesh": [
+        {
+          "sourceCommands": 60,
+          "checkedOccupancies": 1500,
+          "inputTraceSha256": "4f35d976705fddcf82bb337274bf272f03d3f1123185a1efb58ce67de9a4048e",
+          "primarySlots": 2980,
+          "nominalE": 57,
+          "preparedMeshRatioQ23": 0,
+          "observedECMPExtras": 0,
+          "onePulseClocks": 37031,
+          "twoPulseClocks": 45550,
+          "baseGroupMinimumSeparation": 65747,
+          "baseMinusPhysical": [
+            -3,
+            2
+          ],
+          "targetMinusPhysical": [
+            -3,
+            5
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 55,
+          "finalSettledNet": 57,
+          "effectiveDrainBoundClocks": 51627,
+          "observedPhysicalForwardReverse": [
+            87,
+            30
+          ],
+          "observedBaseLag": [
+            -2,
+            1
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 12,
+          "compensationRecalculations": 74,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        },
+        {
+          "sourceCommands": 32,
+          "checkedOccupancies": 800,
+          "inputTraceSha256": "6db053da134c13a468ee63e3ef3df4decc817591c3c17cf05fa1b96f4a3433ca",
+          "primarySlots": 346,
+          "nominalE": 8,
+          "preparedMeshRatioQ23": 419430,
+          "observedECMPExtras": 1,
+          "onePulseClocks": 37031,
+          "twoPulseClocks": 45550,
+          "baseGroupMinimumSeparation": 102745,
+          "baseMinusPhysical": [
+            -5,
+            3
+          ],
+          "targetMinusPhysical": [
+            -5,
+            8
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 6,
+          "finalSettledNet": 9,
+          "effectiveDrainBoundClocks": 68665,
+          "observedPhysicalForwardReverse": [
+            11,
+            2
+          ],
+          "observedBaseLag": [
+            -2,
+            2
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 2,
+          "compensationRecalculations": 14,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        }
+      ]
+    },
+    "4121": {
+      "noMeshSigned": {
+        "conditionalBaseError": [
+          -112,
+          111
+        ],
+        "conditionalTargetError": [
+          -112,
+          112
+        ],
+        "continuousSameSignSupplyOnGap": 214,
+        "conditionalMinimumReversePulses": 167,
+        "conditionalMinimumForwardPulsesThroughSettledDrain": 168,
+        "maximumDebtAtEffectiveFinalDrain": 109,
+        "effectiveFinalDrainUpperClocks": 766145,
+        "guaranteedReverseByLastRetractBase": 57
+      },
+      "variableFadeSigned": {
+        "coastSameSignPulseGuarantee": 214,
+        "baseMinusPhysical": [
+          -121,
+          120
+        ],
+        "targetMinusPhysical": [
+          -121,
+          121
+        ],
+        "netStepsThroughSettledDrain": [
+          -8,
+          10
+        ],
+        "terminalDebtMax": 118,
+        "effectiveFinalDrainUpperClocks": 827669,
+        "minimumGrossReverseBySettledRetract": 166,
+        "minimumGrossForwardThroughSettledDrain": 168,
+        "reversePulsesRequiredByLastRetractBase": 47
+      },
+      "constantMaximumFadeSigned": {
+        "coastSameSignPulseGuarantee": 214,
+        "baseMinusPhysical": [
+          -121,
+          120
+        ],
+        "targetMinusPhysical": [
+          -121,
+          121
+        ],
+        "netStepsThroughSettledDrain": [
+          1,
+          2
+        ],
+        "terminalDebtMax": 118,
+        "effectiveFinalDrainUpperClocks": 827669,
+        "minimumGrossReverseBySettledRetract": 175,
+        "minimumGrossForwardThroughSettledDrain": 176,
+        "reversePulsesRequiredByLastRetractBase": 56
+      },
+      "noAdvance": {
+        "exactForwardReverse": [
+          179,
+          177
+        ],
+        "unsignedDebtCap": 2,
+        "clocks1and2": [
+          30299,
+          37135
+        ]
+      },
+      "positiveMesh": [
+        {
+          "sourceCommands": 60,
+          "checkedOccupancies": 1500,
+          "inputTraceSha256": "4f35d976705fddcf82bb337274bf272f03d3f1123185a1efb58ce67de9a4048e",
+          "primarySlots": 2980,
+          "nominalE": 57,
+          "preparedMeshRatioQ23": 0,
+          "observedECMPExtras": 0,
+          "onePulseClocks": 30299,
+          "twoPulseClocks": 37135,
+          "baseGroupMinimumSeparation": 65747,
+          "baseMinusPhysical": [
+            -3,
+            2
+          ],
+          "targetMinusPhysical": [
+            -3,
+            5
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 55,
+          "finalSettledNet": 57,
+          "effectiveDrainBoundClocks": 41529,
+          "observedPhysicalForwardReverse": [
+            87,
+            30
+          ],
+          "observedBaseLag": [
+            -2,
+            1
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 12,
+          "compensationRecalculations": 74,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        },
+        {
+          "sourceCommands": 32,
+          "checkedOccupancies": 800,
+          "inputTraceSha256": "6db053da134c13a468ee63e3ef3df4decc817591c3c17cf05fa1b96f4a3433ca",
+          "primarySlots": 346,
+          "nominalE": 8,
+          "preparedMeshRatioQ23": 419430,
+          "observedECMPExtras": 1,
+          "onePulseClocks": 30299,
+          "twoPulseClocks": 37135,
+          "baseGroupMinimumSeparation": 102745,
+          "baseMinusPhysical": [
+            -5,
+            3
+          ],
+          "targetMinusPhysical": [
+            -5,
+            8
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 6,
+          "finalSettledNet": 9,
+          "effectiveDrainBoundClocks": 55201,
+          "observedPhysicalForwardReverse": [
+            11,
+            2
+          ],
+          "observedBaseLag": [
+            -2,
+            2
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 2,
+          "compensationRecalculations": 14,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        }
+      ]
+    },
+    "3933": {
+      "noMeshSigned": {
+        "conditionalBaseError": [
+          -110,
+          109
+        ],
+        "conditionalTargetError": [
+          -110,
+          110
+        ],
+        "continuousSameSignSupplyOnGap": 220,
+        "conditionalMinimumReversePulses": 167,
+        "conditionalMinimumForwardPulsesThroughSettledDrain": 168,
+        "maximumDebtAtEffectiveFinalDrain": 107,
+        "effectiveFinalDrainUpperClocks": 731793,
+        "guaranteedReverseByLastRetractBase": 59
+      },
+      "variableFadeSigned": {
+        "coastSameSignPulseGuarantee": 220,
+        "baseMinusPhysical": [
+          -119,
+          118
+        ],
+        "targetMinusPhysical": [
+          -119,
+          119
+        ],
+        "netStepsThroughSettledDrain": [
+          -8,
+          10
+        ],
+        "terminalDebtMax": 116,
+        "effectiveFinalDrainUpperClocks": 791625,
+        "minimumGrossReverseBySettledRetract": 166,
+        "minimumGrossForwardThroughSettledDrain": 168,
+        "reversePulsesRequiredByLastRetractBase": 49
+      },
+      "constantMaximumFadeSigned": {
+        "coastSameSignPulseGuarantee": 220,
+        "baseMinusPhysical": [
+          -119,
+          118
+        ],
+        "targetMinusPhysical": [
+          -119,
+          119
+        ],
+        "netStepsThroughSettledDrain": [
+          1,
+          2
+        ],
+        "terminalDebtMax": 116,
+        "effectiveFinalDrainUpperClocks": 791625,
+        "minimumGrossReverseBySettledRetract": 175,
+        "minimumGrossForwardThroughSettledDrain": 176,
+        "reversePulsesRequiredByLastRetractBase": 58
+      },
+      "noAdvance": {
+        "exactForwardReverse": [
+          179,
+          177
+        ],
+        "unsignedDebtCap": 2,
+        "clocks1and2": [
+          29547,
+          36195
+        ]
+      },
+      "positiveMesh": [
+        {
+          "sourceCommands": 60,
+          "checkedOccupancies": 1500,
+          "inputTraceSha256": "4f35d976705fddcf82bb337274bf272f03d3f1123185a1efb58ce67de9a4048e",
+          "primarySlots": 2980,
+          "nominalE": 57,
+          "preparedMeshRatioQ23": 0,
+          "observedECMPExtras": 0,
+          "onePulseClocks": 29547,
+          "twoPulseClocks": 36195,
+          "baseGroupMinimumSeparation": 65747,
+          "baseMinusPhysical": [
+            -3,
+            2
+          ],
+          "targetMinusPhysical": [
+            -3,
+            5
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 55,
+          "finalSettledNet": 57,
+          "effectiveDrainBoundClocks": 40401,
+          "observedPhysicalForwardReverse": [
+            87,
+            30
+          ],
+          "observedBaseLag": [
+            -2,
+            1
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 12,
+          "compensationRecalculations": 74,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        },
+        {
+          "sourceCommands": 32,
+          "checkedOccupancies": 800,
+          "inputTraceSha256": "6db053da134c13a468ee63e3ef3df4decc817591c3c17cf05fa1b96f4a3433ca",
+          "primarySlots": 346,
+          "nominalE": 8,
+          "preparedMeshRatioQ23": 419430,
+          "observedECMPExtras": 1,
+          "onePulseClocks": 29547,
+          "twoPulseClocks": 36195,
+          "baseGroupMinimumSeparation": 102745,
+          "baseMinusPhysical": [
+            -5,
+            3
+          ],
+          "targetMinusPhysical": [
+            -5,
+            8
+          ],
+          "guaranteedNetAtLastBaseAtLeast": 6,
+          "finalSettledNet": 9,
+          "effectiveDrainBoundClocks": 53697,
+          "observedPhysicalForwardReverse": [
+            11,
+            2
+          ],
+          "observedBaseLag": [
+            -2,
+            2
+          ],
+          "observedPressureLag": [
+            -2,
+            2
+          ],
+          "thermalPasses": 2,
+          "compensationRecalculations": 14,
+          "zCorrectionPulses": [
+            12,
+            0
+          ]
+        }
+      ]
+    }
+  }
+}

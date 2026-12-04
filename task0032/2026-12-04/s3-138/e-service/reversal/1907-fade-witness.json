@@ -1,0 +1,121 @@
+{
+  "releaseProof": false,
+  "zero": {
+    "sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+    "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+    "privateTraceSha256": "3881d4c9e6d6a1fd7818d4178dfa9f2de8b098abc4680f66415776a37974f00b",
+    "firstLine": 27368,
+    "lastLine": 27375,
+    "motionCommands": 6,
+    "acknowledgements": 8,
+    "primarySlots": 877,
+    "nominalBaseAdditions": [
+      169,
+      168
+    ],
+    "ecmpExtras": [
+      0,
+      0
+    ],
+    "physicalForwardReverse": [
+      168,
+      167
+    ],
+    "signedPhysicalNet": 1,
+    "baseMinusPhysical": [
+      -2,
+      2
+    ],
+    "targetMinusPhysical": [
+      -2,
+      2
+    ],
+    "finalPending": 0,
+    "activeThermalPasses": 2,
+    "poweredHeaterEdges": 1
+  },
+  "fixedPublishedRatio": {
+    "sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+    "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+    "privateTraceSha256": "d995cb5b2f2d0d698bd5ab0b652e03e1d3453a664465b3386eddd9d8e25f5475",
+    "firstLine": 27368,
+    "lastLine": 27375,
+    "motionCommands": 6,
+    "acknowledgements": 8,
+    "primarySlots": 877,
+    "nominalBaseAdditions": [
+      169,
+      168
+    ],
+    "ecmpExtras": [
+      10,
+      9
+    ],
+    "physicalForwardReverse": [
+      179,
+      177
+    ],
+    "signedPhysicalNet": 2,
+    "baseMinusPhysical": [
+      -2,
+      2
+    ],
+    "targetMinusPhysical": [
+      -2,
+      2
+    ],
+    "finalPending": 0,
+    "activeThermalPasses": 2,
+    "poweredHeaterEdges": 1,
+    "ratioQ23": 419430,
+    "entryRemainder": 8388607,
+    "finalRemainder": 419429
+  },
+  "preparedMesh": {
+    "sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+    "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+    "privateTraceSha256": "d77d6b4c3c295785827a645168d013b3a2e7940afbb0fc665955a7461c7f70fc",
+    "firstLine": 27368,
+    "lastLine": 27375,
+    "motionCommands": 6,
+    "acknowledgements": 8,
+    "primarySlots": 877,
+    "nominalBaseAdditions": [
+      169,
+      168
+    ],
+    "ecmpExtras": [
+      10,
+      9
+    ],
+    "physicalForwardReverse": [
+      179,
+      177
+    ],
+    "signedPhysicalNet": 2,
+    "baseMinusPhysical": [
+      -2,
+      2
+    ],
+    "targetMinusPhysical": [
+      -2,
+      2
+    ],
+    "finalPending": 0,
+    "activeThermalPasses": 2,
+    "poweredHeaterEdges": 1,
+    "ratioQ23": 419430,
+    "entryRemainder": 8388607,
+    "finalRemainder": 419429,
+    "compensationRecalculations": 17,
+    "appliedZCorrectionAtEntry": 346,
+    "correctionTargetRange": [
+      346,
+      358
+    ],
+    "physicalZCorrectionPulseCounts": [
+      12,
+      0
+    ]
+  }
+}

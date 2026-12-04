@@ -1,0 +1,78 @@
+--- a/replay.py
++++ b/replay.py
+@@ -112,6 +112,13 @@
+     assert xyz==tuple(int(f32(modal[k]*v)+.5) for k,v in zip('XYZ',initial['stepsPerMm']))
+     assert initial['extrusionIntervalTicks']==interval
+     assert c.symget(OUTPUT,1,15)==int(ADVANCE!=0)
++    units = 1 << 23
++    ratio = 419430
++    remainder = units-1
++    ecmp_extra = 0
++    assert image.sizes['Printer::extrusionCompensation'] == 8
++    c.symput('Printer::extrusionCompensation', ratio, 4)
++    c.symput('Printer::extrusionCompensation', remainder, 4, 4)
+     initialize_rx(c)
+     initialize_tx(c,(),tail=0,enabled=False)
+     wire=b''.join(frames)
+@@ -275,7 +282,7 @@
+             completed=old_remaining-current_remaining
+             assert completed in (0,1)
+             if completed:
+-                assert len(clock.base_stores)==1
++                assert 1<=len(clock.base_stores)<=2
+                 primary=[clock.base_stores[0][0]]
+         assert len(primary)<=1
+         add=0
+@@ -291,10 +298,15 @@
+             primary_by_move[-1][2]=primary[0]
+         lead_delta=c.symget(OUTPUT,2,2,signed=True)-old_lead
+         signed_add=add*old_sign if add else 0
+-        expected=([signed_add] if add else [])+([lead_delta] if lead_delta else [])
++        assert c.symget('Printer::extrusionCompensation',4)==ratio
++        extra,remainder = divmod(remainder+signed_add*ratio,units)
++        assert c.symget('Printer::extrusionCompensation',4,4)==remainder
++        assert extra in (0,signed_add)
++        ecmp_extra+=extra
++        expected=([signed_add] if add else [])+([extra] if extra else [])+([lead_delta] if lead_delta else [])
+         assert [d for t,d in clock.base_stores]==expected
+         for j,(t,d) in enumerate(clock.base_stores):
+-            trajectory.append((t,'base' if j<add else 'lead',d))
++            trajectory.append((t,'base' if j<add else 'ecmp' if j<add+abs(extra) else 'lead',d))
+         nominal+=signed_add
+         events=list(clock.base_stores)
+         for row in clock.records:
+@@ -351,7 +363,7 @@
+         elif rem<-.5:step-=1;rem=f32(rem+1)
+         assert pub['e']==abs(step) and (not step or bool(pub['direction']&8)==(step>0)),(pub,step)
+         prev=mm
+-    assert nominal==issued==sum(p['e']*(1 if p['direction']&8 else -1) for p in pubs) and c.symget(OUTPUT,2,2,signed=True)==0
++    assert nominal==issued-ecmp_extra==sum(p['e']*(1 if p['direction']&8 else -1) for p in pubs) and c.symget(OUTPUT,2,2,signed=True)==0
+     assert min(b-a for (a,_),(b,_) in zip(physical,physical[1:]))>=interval*64+1
+     serial_output=bytes(row['value'] for row in tx.completed)
+     lines=serial_output.splitlines(keepends=True)
+@@ -369,13 +381,13 @@
+             physical_pos+=delta
+         else:
+             target_pos+=delta
+-            if kind=='base':
++            if kind in ('base','ecmp'):
+                 base_pos+=delta
+         base_min=min(base_min,base_pos-physical_pos)
+         base_max=max(base_max,base_pos-physical_pos)
+         target_min=min(target_min,target_pos-physical_pos)
+         target_max=max(target_max,target_pos-physical_pos)
+-    assert base_pos==target_pos==nominal and physical_pos==net
++    assert base_pos==target_pos==nominal+ecmp_extra and physical_pos==net
+     assert sum(p[0] for p in primary_by_move)==sum(max(r['x'],r['y'],r['e']) for r in pubs)
+     assert not rx.dropped and not rx.unfinished
+     credit_report=sender.certify(fg.rx_reads,fg.rx_tails)
+@@ -398,7 +410,8 @@
+         txWire=[(row['complete'],row['value']) for row in tx.completed])
+     tx_report=tx.report()
+     per_rows={v:per.services[v] for v in (22,23)}
+-    result=dict(slotEntryStates=transition_samples,testedSha=meta['sha'],elfSha256=image_digest,txStoreTie=tx_report.get('emptyCompletionStore'),wire=wire.hex(),offsetCycles=offset,cycles=now,
++    result=dict(ecmpRatio=ratio,initialEcmpRemainder=units-1,finalEcmpRemainder=remainder,extraE=ecmp_extra,
++                slotEntryStates=transition_samples,testedSha=meta['sha'],elfSha256=image_digest,txStoreTie=tx_report.get('emptyCompletionStore'),wire=wire.hex(),offsetCycles=offset,cycles=now,
+         queue=queue_writes,primaryByMove=primary_by_move,nominalE=nominal,
+         baseSignedLagRange=[base_min,base_max],targetSignedLagRange=[target_min,target_max],
+         signedEvents=sorted(trajectory),physicalNetMM=net/initial['stepsPerMm'][3],physicalSignedE=net,physicalForward=sum(d>0 for _,d in physical),

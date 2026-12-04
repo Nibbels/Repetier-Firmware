@@ -1,0 +1,36 @@
+{
+  "sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+  "privateTraceSha256": "251d4ef174d43b84eaf71ef9e80886958039dc89cb62efeebf09a8a10429db9f",
+  "sourceFrameCount": 8,
+  "advanceMs": 0,
+  "baseGroups": 337,
+  "doubledGroups": 19,
+  "exactForwardReversePulses": [
+    179,
+    177
+  ],
+  "netDisplacementSteps": 2,
+  "guaranteedMaximumUnsignedDebt": 2,
+  "observedSignedLag": [
+    -2,
+    2
+  ],
+  "maximumFromFirstStoreToLastRiseClocksForSinglesAndDoubles": [
+    3185,
+    8017
+  ],
+  "conditionalUpperFromFirstStoreThroughServiceClocksForSinglesAndDoubles": [
+    37031,
+    45550
+  ],
+  "nominalClockHz": 16000000,
+  "physicalStepsPerMm": 280.0,
+  "finalDebt": 0,
+  "compensationRecalculations": 16,
+  "physicalZCorrections": [
+    12,
+    0
+  ],
+  "releaseProof": false
+}

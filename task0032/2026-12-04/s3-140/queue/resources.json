@@ -1,0 +1,42 @@
+{
+  "RF1000": {
+    "sram": 5450,
+    "sramDelta": -400,
+    "flash": 246220,
+    "flashDelta": -254,
+    "elfSha256": "26f66dc584bc349b1051abb830b5f4e07a2a9e9125d15c0854320c8f21017ad1",
+    "baselineElfSha256": "07486255c2aeaf02ea391e48569da2acfaeea85e0b4a64197d6cc641a3f0bb23",
+    "appFree": 7732,
+    "recoveryPad": 256
+  },
+  "RF2000": {
+    "sram": 5418,
+    "sramDelta": -400,
+    "flash": 252858,
+    "flashDelta": -254,
+    "elfSha256": "957e8f378ca234cdc28f5b726185cfafcadce3243cbcc1cfd6b7200fb89e766b",
+    "baselineElfSha256": "38b70beb216c2479e514f38f4eb2e57f1af38fe01350a9584b136d2ca6de911b",
+    "appFree": 1094,
+    "recoveryPad": 256
+  },
+  "RF2000v2": {
+    "sram": 5536,
+    "sramDelta": -400,
+    "flash": 252862,
+    "flashDelta": -254,
+    "elfSha256": "cd63c0ee3484e35d990fa866185a0f52f0070c44f2d43a23602fe05ad797dddd",
+    "baselineElfSha256": "19e5c519564c84e568e99d24745165aef54ec99f1fbb9e572f5c91c4d227db44",
+    "appFree": 1090,
+    "recoveryPad": 256
+  },
+  "RF2000-X44": {
+    "sram": 5433,
+    "sramDelta": -400,
+    "flash": 248728,
+    "flashDelta": -254,
+    "elfSha256": "a060920862fd656ba4739c232328835e8e365f759bdea32a0e5c4007b4ab1217",
+    "baselineElfSha256": "db4c002193c34734f09f36578103e23c6e5f7f76c56206f48c377aa068a53b60",
+    "appFree": 5224,
+    "recoveryPad": 256
+  }
+}

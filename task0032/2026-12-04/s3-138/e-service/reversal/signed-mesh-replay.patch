@@ -1,0 +1,105 @@
+--- a/replay.py
++++ b/replay.py
+@@ -113,11 +113,43 @@
+     assert initial['extrusionIntervalTicks']==interval
+     assert c.symget(OUTPUT,1,15)==int(ADVANCE!=0)
+     units = 1 << 23
+-    ratio = 419430
++    ratio = 419430 if xyz[2] < 8256 else 0
+     remainder = units-1
+     ecmp_extra = 0
+     assert image.sizes['Printer::extrusionCompensation'] == 8
+-    c.symput('Printer::extrusionCompensation', ratio, 4)
++    from planner_foreground import run_call
++    mesh_name, = [key for key,size in image.sizes.items() if 'workingMesh' in key and size == 1107]
++    assert image.sizes['Printer::zMotion']==43 and image.sizes['Printer::layers']==16
++    def set_cell(x,y,steps):
++        c.symput(mesh_name, steps, 2, 2*(25*x+y))
++    # Prepared post-load grid with nonzero relief, flat along this passage.
++    set_cell(0,0,9)
++    for i,x in enumerate((0,80,180),1):
++        set_cell(i,0,x)
++    for j,y in enumerate((0,245),1):
++        set_cell(0,j,y)
++    for i in range(1,4):
++        for j in range(1,3):
++            set_cell(i,j,400 if i==1 else 0)
++    c.symput(mesh_name,3,1,1100)
++    c.symput(mesh_name,2,1,1101)
++    c.symput(mesh_name,1,1,1106)
++    extents, = [key for key in image.symbols if 'WorkingBedMesh::updateExtents()' in key]
++    run_call(c,extents)
++    assert c.symget(mesh_name,2,1102,signed=True)==400 and c.symget(mesh_name,2,1104,signed=True)==0
++    c.symput('Printer::flag3',c.symget('Printer::flag3')|3)
++    c.symput('Printer::zMotion',1,1,41)
++    c.symput('Printer::zMotion',1,1,42)
++    c.symput('Printer::layers',xyz[2],4,4)
++    c.symput('Printer::layers',xyz[2]-256,4,8)
++    c.symput('Printer::layers',256,4,12)
++    cmp_call, = [key for key in image.symbols if key.startswith('recalculateZCompensation()')]
++    run_call(c,cmp_call)
++    assert c.symget('Printer::extrusionCompensation',4)==ratio
++    correction=400-max(0,8256-xyz[2])//20
++    assert c.symget('Printer::zMotion',4,12,signed=True)==correction
++    c.symput('Printer::zMotion',correction,4,16)
++    c.symput('Printer::zMotion',xyz[2]+correction,4)
+     c.symput('Printer::extrusionCompensation', remainder, 4, 4)
+     initialize_rx(c)
+     initialize_tx(c,(),tail=0,enabled=False)
+@@ -130,6 +162,7 @@
+         twi_options=dict(sensor=dict(ready_cycle=2064000,next_conversion_cycles=1600000)))
+     clock=NestedE(c,False,rx=rx,rx_bounds=receiver_bounds(transport),tx=tx,tx_bounds=transmitter_bounds(transport),peripherals=per)
+     fg=Foreground(c,clock)
++    fg.calls[image.symbols[cmp_call]]=dict(name='recalculateZCompensation()',completed=[])
+     command_call,=[addr for name,addr in image.symbols.items()
+                    if name=='Commands::executeGCode(GCode*)' and image.sizes[name]>0]
+     assert command_call not in fg.calls
+@@ -214,6 +247,7 @@
+     vectors=Counter()
+     irq_spans=[]
+     now=t1due=0
++    z_edges=[]; correction_targets=set()
+     physical=[]
+     x_rises=[]
+     y_rises=[]
+@@ -248,6 +282,7 @@
+             start_rate=c.get(old_active+82,2)
+             end_rate=c.get(old_active+84,2)
+             ceiling=c.get(old_active+80,2)
++        z_motor=c.symget('Printer::zMotion',4,signed=True)
+         old_lead=c.symget(OUTPUT,2,2,signed=True)
+         entry=now
+         cached_direction=c.symget(OUTPUT,1,13,signed=True)
+@@ -273,7 +308,19 @@
+             assert top==c.get(0x88,2) and now-t1due<top+1
+             t1due+=top+1
+         x_rises.extend(entry+t for pin,v,t in c.edges if pin=='X' and v)
+-        assert all(pin in ('X','Y') for pin,v,t in c.edges)
++        assert all(pin in ('X','Y','Z') for pin,v,t in c.edges)
++        z_levels=[(v,entry+t) for pin,v,t in c.edges if pin=='Z']
++        motor=c.symget('Printer::zMotion',4,signed=True)
++        offset=c.symget('Printer::zMotion',4,16,signed=True)
++        assert c.symget('Printer::zMotion',4,4,signed=True)==xyz[2] and motor==xyz[2]+offset
++        correction_targets.add(c.symget('Printer::zMotion',4,12,signed=True))
++        if z_levels:
++            assert vector==17 and [v for v,t in z_levels]==[1,0]
++            assert z_levels[1][1]-z_levels[0][1]>=31 and abs(motor-z_motor)==1
++            z_edges.append((z_levels[0][1],motor-z_motor))
++        else:
++            assert motor==z_motor
++
+         y_rises.extend(entry+t for pin,level,t in c.edges if pin=='Y' and level)
+         primary=[entry+t for pin,level,t in c.edges if level and old_active and pin==('X' if old_x>=old_y else 'Y')]
+         if old_active and vector==17 and old_e>max(old_x,old_y):
+@@ -410,7 +457,10 @@
+         txWire=[(row['complete'],row['value']) for row in tx.completed])
+     tx_report=tx.report()
+     per_rows={v:per.services[v] for v in (22,23)}
+-    result=dict(ecmpRatio=ratio,initialEcmpRemainder=units-1,finalEcmpRemainder=remainder,extraE=ecmp_extra,
++    recalc=len(fg.calls[image.symbols[cmp_call]]['completed'])
++    assert recalc
++    assert c.symget('Printer::zMotion',4,16,signed=True)==correction+sum(d for _,d in z_edges)
++    result=dict(zCorrectionPulseCounts=[sum(d==1 for _,d in z_edges),sum(d==-1 for _,d in z_edges)],correctionTargetRange=[min(correction_targets),max(correction_targets)],foregroundCompensationUpdates=recalc,zCorrectionSteps=correction,ecmpRatio=ratio,initialEcmpRemainder=units-1,finalEcmpRemainder=remainder,extraE=ecmp_extra,
+                 slotEntryStates=transition_samples,testedSha=meta['sha'],elfSha256=image_digest,txStoreTie=tx_report.get('emptyCompletionStore'),wire=wire.hex(),offsetCycles=offset,cycles=now,
+         queue=queue_writes,primaryByMove=primary_by_move,nominalE=nominal,
+         baseSignedLagRange=[base_min,base_max],targetSignedLagRange=[target_min,target_max],

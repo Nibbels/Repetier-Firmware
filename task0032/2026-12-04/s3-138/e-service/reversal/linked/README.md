@@ -1,0 +1,10 @@
+# Linked gate spacing and E admission on the two RF2000 applications
+
+Restore the canonical ZIP at its archived SHA-256. For #1906 use the S3.138 qualification for b05c1275. The S3.139 qualification for e8d5f4d6 restores #1907, including the failed ADS observer stage. Each ZIP contains its linked disassembly, application ELF and the normal IRQ inventory. Use the repository CI Python environment with NetworkX. From this directory, decompress response.patch.xz and apply the patch to a checkout of 3ad81bd882bd82740c5161e6fe2ee7cb18bc4041 to reproduce the integration analyzer.
+
+    python gate_spacing.py CHECKOUT CANONICAL_ZIP RF2000 spacing.json
+    python check_integration.py CHECKOUT CANONICAL_ZIP response.json
+
+The first command checks the image against its manifest, the linked normal gate against the archived inventory and both queued pending-debt stores against their disassembly owner. A shortest path on the call-context graph lower-bounds the work to the first eligible endpoint. The prefix stops before reading the Timer0 flag. The queued-store suffix includes the store. The arm suffix starts after the completed write to TIMSK0. Both suffixes stop before the first possible TCNT1L read. Boundaries therefore have disjoint charges. Multicycle lower charges use ATmega2560 AVR instruction timings with a charge of one clock for I/O and all indirect accesses. The parent timer1-epochs.md supplies the independent lower bound from the sampled anchor through the next normal nominal vector. The adjacent gated-stroke.md specifies geometry, ownership, inter-slot periods and the healthy-motion domain.
+
+The second command reports the unrestricted and phase-restricted E pending-to-selection bounds separately. It tests the production routines against the legacy report on both original applications. The independent backward calculation uses the archived prototype and the adjacent forward-path crosscheck. Run measure.py against the unpatched matching image source for its independent phase-conditioned certificate. All timings describe digital events on the declared images.

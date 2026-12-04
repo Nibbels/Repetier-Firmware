@@ -1,0 +1,88 @@
+{
+  "sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+  "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+  "postGateAnchorAndFollowingGatePrefix": 401,
+  "completedArmToAnchorAndGatePrefix": 134,
+  "minimumPureSlotClocks": 2305,
+  "byMaximumRatio": {
+    "0": {
+      "retract": {
+        "normalizedMaterialError": [
+          -1,
+          4
+        ],
+        "lastPublicationMaximumDebt": 4,
+        "statesAcrossGates": 747,
+        "allOutstandingAligned": true,
+        "allClocksShort": true
+      },
+      "recovery": {
+        "normalizedMaterialError": [
+          0,
+          3
+        ],
+        "lastPublicationMaximumDebt": 3,
+        "statesAcrossGates": 506,
+        "allOutstandingAligned": true,
+        "allClocksShort": true
+      },
+      "initialLeadMaximum": 1,
+      "coastLowerClocks": 1491908,
+      "coastSupplyLower": 171,
+      "wholeMaterialError": [
+        -4,
+        3
+      ],
+      "wholePressureError": [
+        -4,
+        4
+      ],
+      "debtAtEffectiveFinalDrainUpper": 3,
+      "drainClocksFromEffectiveRequest": {
+        "5804": 51627,
+        "4121": 41529,
+        "3933": 40401
+      }
+    },
+    "419430": {
+      "retract": {
+        "normalizedMaterialError": [
+          -1,
+          13
+        ],
+        "lastPublicationMaximumDebt": 13,
+        "statesAcrossGates": 27078,
+        "allOutstandingAligned": true,
+        "allClocksShort": true
+      },
+      "recovery": {
+        "normalizedMaterialError": [
+          0,
+          12
+        ],
+        "lastPublicationMaximumDebt": 12,
+        "statesAcrossGates": 23616,
+        "allOutstandingAligned": true,
+        "allClocksShort": true
+      },
+      "initialLeadMaximum": 1,
+      "coastLowerClocks": 1491908,
+      "coastSupplyLower": 171,
+      "wholeMaterialError": [
+        -13,
+        12
+      ],
+      "wholePressureError": [
+        -13,
+        13
+      ],
+      "debtAtEffectiveFinalDrainUpper": 12,
+      "drainClocksFromEffectiveRequest": {
+        "5804": 128298,
+        "4121": 103053,
+        "3933": 100233
+      }
+    }
+  },
+  "releaseProof": false
+}

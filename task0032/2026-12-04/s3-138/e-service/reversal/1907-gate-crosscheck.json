@@ -1,0 +1,22 @@
+{
+  "afterGate": {
+    "toOpen": 1738,
+    "toReti": 2106
+  },
+  "afterE": {
+    "toOpen": 1729,
+    "toReti": 2097
+  },
+  "afterLower": {
+    "toOpen": 1283,
+    "toReti": 759
+  },
+  "guardedCLIHasSolePendingGateEntry": true,
+  "sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+  "unrestrictedLowerHandlerCycles": 1809,
+  "phaseRestrictedLowerHandlerCycles": 1602,
+  "withoutPrivatePWMCounterPremise": 4121,
+  "withPrivatePWMCounterPremise": 3933,
+  "earlierHostedResponse": 5804
+}

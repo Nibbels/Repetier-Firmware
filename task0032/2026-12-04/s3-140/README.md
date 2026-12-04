@@ -1,0 +1,7 @@
+# S3.140 queue storage and signed service evidence
+
+The RF2000 signed admission proof for the eight-command retract/recovery, the 32/60-command E workloads and the reproducible finite controls reside with their original source manifests. [Gated retract and recovery](../s3-138/e-service/reversal/gated-stroke.md) · [Regular mesh and no-Advance](../s3-138/e-service/reversal/regular-fade.md) · [Linked gate reproduction](../s3-138/e-service/reversal/linked/README.md)
+
+The queue directory holds both reviewed private candidates in application order. Guarded direct ramps share storage with queue-only lookahead data. Endpoint storage then reduces the AVR slot from 85 to 69 bytes. Together they reclaim 600 bytes across the queue and direct slot on each linked board. The resource JSON compares the second step against the 85-byte image. The workload JSON preserves the actual measurements for each diagnostic and the qualification manifest identifies the four ELFs. The first candidate includes layout, equivalence, cleared queue scan and linked timing controls. The second includes endpoint/ETA controls and the updated signed slice observer. Exact hosted qualification belongs to the integration push.
+
+The transport directory preserves two separate future candidates. Linked decimal output and checked projection have independent workload comparisons on their documented baselines. Neither change is included in the S3.140 firmware candidate. Their reported savings and throughputs cannot be combined without measurement on a common image.

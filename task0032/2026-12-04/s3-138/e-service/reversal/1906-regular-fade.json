@@ -1,0 +1,104 @@
+{
+  "variableRatio": {
+    "testedSha": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+    "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "firstSourceLine": 27368,
+    "lastSourceLine": 27375,
+    "board": "RF2000",
+    "physicalStepsPerMm": 280.0,
+    "clockHz": 16000000,
+    "constantRatio": false,
+    "maximumRatioQ23": 419430,
+    "unitsPerStep": 8388608,
+    "occupancyProbes": 150,
+    "leadCap": 1,
+    "signedNominalByMove": [
+      1,
+      0,
+      -168,
+      0,
+      168,
+      0
+    ],
+    "baseMinusPhysical": [
+      -133,
+      132
+    ],
+    "targetMinusPhysical": [
+      -133,
+      133
+    ],
+    "lastRetractBaseRange": [
+      -176,
+      -166
+    ],
+    "lastRetractLagRange": [
+      -132,
+      0
+    ],
+    "reversePulsesRequiredByLastRetractBase": 34,
+    "coastClocks": 1491908,
+    "coastSameSignPulseGuarantee": 171,
+    "settledBeforeUnretract": true,
+    "minimumGrossReverseBySettledRetract": 166,
+    "minimumGrossForwardThroughSettledDrain": 168,
+    "netStepsThroughSettledDrain": [
+      -8,
+      10
+    ],
+    "terminalDebtMax": 131,
+    "effectiveFinalDrainUpperClocks": 1142059,
+    "releaseProof": false
+  },
+  "constantMaximumRatio": {
+    "testedSha": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+    "elfSha256": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "firstSourceLine": 27368,
+    "lastSourceLine": 27375,
+    "board": "RF2000",
+    "physicalStepsPerMm": 280.0,
+    "clockHz": 16000000,
+    "constantRatio": true,
+    "maximumRatioQ23": 419430,
+    "unitsPerStep": 8388608,
+    "occupancyProbes": 150,
+    "leadCap": 1,
+    "signedNominalByMove": [
+      1,
+      0,
+      -168,
+      0,
+      168,
+      0
+    ],
+    "baseMinusPhysical": [
+      -133,
+      132
+    ],
+    "targetMinusPhysical": [
+      -133,
+      133
+    ],
+    "lastRetractBaseRange": [
+      -176,
+      -175
+    ],
+    "lastRetractLagRange": [
+      -132,
+      0
+    ],
+    "reversePulsesRequiredByLastRetractBase": 43,
+    "coastClocks": 1491908,
+    "coastSameSignPulseGuarantee": 171,
+    "settledBeforeUnretract": true,
+    "minimumGrossReverseBySettledRetract": 175,
+    "minimumGrossForwardThroughSettledDrain": 176,
+    "netStepsThroughSettledDrain": [
+      1,
+      2
+    ],
+    "terminalDebtMax": 131,
+    "effectiveFinalDrainUpperClocks": 1142059,
+    "releaseProof": false
+  }
+}

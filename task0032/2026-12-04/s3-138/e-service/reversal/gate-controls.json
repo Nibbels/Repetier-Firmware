@@ -1,0 +1,6 @@
+{
+  "concreteGateCases": 9800,
+  "reachableOutcomes": 33960,
+  "missingGateCounterexample": true,
+  "directionOnlyGateCounterexample": true
+}

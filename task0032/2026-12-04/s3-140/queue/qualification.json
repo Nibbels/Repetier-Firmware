@@ -1,0 +1,71 @@
+{
+  "nativeSourceRevision": "8dc6780ccee7ea647d22b062ea384237c4c2a707",
+  "hostRevision": "9bb3106f50ea03405e4ed5191a47e427751289a3",
+  "nativeArchiveSha256": "cad867ed87c05a52364c5fed9581065c5e963e7480558d07d046bcca3419691f",
+  "perBoardLinkedEquality": {
+    "RF1000": {
+      "planner": 512,
+      "ramp": 192,
+      "gain": 2149,
+      "quantizedCaps": 134
+    },
+    "RF2000": {
+      "planner": 512,
+      "ramp": 192,
+      "gain": 2149,
+      "quantizedCaps": 134
+    },
+    "RF2000v2": {
+      "planner": 512,
+      "ramp": 192,
+      "gain": 2149,
+      "quantizedCaps": 134
+    },
+    "RF2000-X44": {
+      "planner": 512,
+      "ramp": 192,
+      "gain": 2149,
+      "quantizedCaps": 134
+    }
+  },
+  "gateReportHashes": {
+    "a73-linked.json": "d44db7970d33df1e7922bd30229fe3c36c1427b88fd1578cc833f36bba966874",
+    "summary.json": "9981c71e27ea7709b2d7770b26652193c76188d46062fe8014d43a1502ab523b",
+    "task0032/advance-service.json": "ea30d1921073648bbdc8a580ed028ca46c6e42ec4dd3f6f72e81ee5aad150ddb",
+    "task0032/compare-tail.json": "784cc3f0fca0efae1a735f6483f9f9415a9b458961e43e478ff4765118b12626",
+    "task0032/e-demand-window.json": "154f39b6eb62b4c560fdd54932cd1fffb3da89077cca344c69698fb1cedebbf3",
+    "task0032/finite-window-demand.json": "426f512aa848116c6918727ee41617e6a32dfe7c559f2c21337bb9e1692ad7fd",
+    "task0032/irq-cpu.json": "fea14abb868a5fa34e1cb0ecbbb37df370daa4ab7daae56e29dee8dad6310bf9",
+    "task0032/linked-cmp.json": "33d2d933be20a5e6a1770a74986497844d3ed2f169f520e037bad46b0fbb418e",
+    "task0032/linked-digitflow.json": "7bfb6efb684619a647c3d2591cab28ea99d609babae25bad7cf6509677740a64",
+    "task0032/linked-energy.json": "70e7eda8a080786ad15292c92c283fc39aac667fb61eeae85de7fada7fcb10c9",
+    "task0032/linked-queue-packs.json": "b80cec86f7dfe7dddd83d78b2206bf49fb1271e617a2ea4ce2fde34501c0f168",
+    "task0032/linked-ramp.json": "08604e510453eb44bbf1ca1d2dbfd7f6bb83b85bccc6228438d01f22385a00c5",
+    "task0032/linked-transport.json": "54f84428c3327e139a7c143c9401eb2e7637a518466cb74c68060eb3c5a618e0",
+    "task0032/linked-z-chain.json": "f7406987a2f5bea22a269be0cfea78bbfe48d5b11760a69f461d7c7354e701be",
+    "task0032/tool-motion-linked.json": "03360a9d7be4d1dd4c229553026acb3401ce194f8b14a9c3ce59d85d207ce7d7",
+    "task0032/uart-wire-bound.json": "032011c4068266b9d381b1c336bc14e8094096f8e4761bd30d5f7275c2c38ee0"
+  },
+  "a73Failures": [],
+  "a73ConditionalFreeBytes": {
+    "RF1000": 1064,
+    "RF2000": 1100,
+    "RF2000v2": 982,
+    "RF2000-X44": 1089
+  },
+  "timer1Closed": {
+    "RF2000": true,
+    "RF1000": true,
+    "RF2000v2": true,
+    "RF2000-X44": true
+  },
+  "host": {
+    "records": 116,
+    "suiteExit": "One resource-interrupted compiler process, separate successful exact-flag retry of the same entry point",
+    "failedStage": "pause-sense-offset",
+    "retryPassed": true,
+    "retryOutputSha256": "c2ef69d954077e480fea71f186b9baff6fedd262ffa220269af80259c4f73da2",
+    "summarySha256": "62cbed736735cf60725720092efed95183b9de5e7cdd7689b93e097095f8e60f"
+  },
+  "releaseProof": false
+}

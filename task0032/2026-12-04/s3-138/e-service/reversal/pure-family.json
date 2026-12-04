@@ -1,0 +1,14 @@
+{
+  "unknownEntryWithinOneStep": {
+    "numberOfStartupGroups": 5,
+    "statesAtFirstStableGate": 39,
+    "largestMaterialMinusExtraAtPublication": 4,
+    "largestMaterialMinusExtraAtStableGate": 3
+  },
+  "settledOppositeDirection": {
+    "numberOfStartupGroups": 5,
+    "statesAtFirstStableGate": 32,
+    "largestMaterialMinusExtraAtPublication": 3,
+    "largestMaterialMinusExtraAtStableGate": 2
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "base96": {
+    "commit": "bcd87d497ec15a4ad850065d06104cdc97b5dfc2",
+    "elfSha256": "38b70beb216c2479e514f38f4eb2e57f1af38fe01350a9584b136d2ca6de911b",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "profileManifestSha256": "084a1a050badeeea2f9feb30a713ec5fcf2c51fe18e41fff998c4c35fd96b5b5",
+    "protocol": "binary-v2",
+    "wireBytes": 2112,
+    "commands": 96,
+    "advanceMs": 35,
+    "effectiveJerks": [
+      17.700000762939453,
+      0.3952847421169281,
+      12.0
+    ],
+    "xyEdges": [
+      137,
+      137
+    ],
+    "primaryEdges": 137,
+    "nominalSigned": [
+      3,
+      0
+    ],
+    "leadSigned": [
+      0,
+      0
+    ],
+    "physicalSigned": [
+      3,
+      0
+    ],
+    "peakTargetErrorSteps": [
+      0,
+      2
+    ],
+    "finalPending": 0,
+    "thermalPasses": 3,
+    "offeredWireCadenceClocks": 640,
+    "acknowledgedBps": 6387.921022067363,
+    "central48AckClocks": 2845696,
+    "central48PlannerClocks": 1386523
+  },
+  "case96": {
+    "commit": "8dc6780ccee7ea647d22b062ea384237c4c2a707",
+    "elfSha256": "957e8f378ca234cdc28f5b726185cfafcadce3243cbcc1cfd6b7200fb89e766b",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "profileManifestSha256": "084a1a050badeeea2f9feb30a713ec5fcf2c51fe18e41fff998c4c35fd96b5b5",
+    "protocol": "binary-v2",
+    "wireBytes": 2112,
+    "commands": 96,
+    "advanceMs": 35,
+    "effectiveJerks": [
+      17.700000762939453,
+      0.3952847421169281,
+      12.0
+    ],
+    "xyEdges": [
+      137,
+      137
+    ],
+    "primaryEdges": 137,
+    "nominalSigned": [
+      3,
+      0
+    ],
+    "leadSigned": [
+      0,
+      0
+    ],
+    "physicalSigned": [
+      3,
+      0
+    ],
+    "peakTargetErrorSteps": [
+      0,
+      2
+    ],
+    "finalPending": 0,
+    "thermalPasses": 3,
+    "offeredWireCadenceClocks": 640,
+    "acknowledgedBps": 6411.268289721328,
+    "central48AckClocks": 2840640,
+    "central48PlannerClocks": 1377951
+  },
+  "case60": {
+    "commit": "8dc6780ccee7ea647d22b062ea384237c4c2a707",
+    "elfSha256": "957e8f378ca234cdc28f5b726185cfafcadce3243cbcc1cfd6b7200fb89e766b",
+    "wireSha256": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+    "profileManifestSha256": "504a37389d3f0d029a214083a51eae6a50cc7e4f7dc14bdfbd56f853012d17bb",
+    "protocol": "binary-v2",
+    "wireBytes": 1320,
+    "commands": 60,
+    "advanceMs": 35,
+    "effectiveJerks": [
+      17.700000762939453,
+      0.3952847421169281,
+      12.0
+    ],
+    "xyEdges": [
+      553,
+      2972
+    ],
+    "primaryEdges": 2980,
+    "nominalSigned": [
+      57,
+      0
+    ],
+    "leadSigned": [
+      73,
+      73
+    ],
+    "physicalSigned": [
+      87,
+      30
+    ],
+    "peakTargetErrorSteps": [
+      -2,
+      2
+    ],
+    "finalPending": 0,
+    "thermalPasses": 12,
+    "offeredWireCadenceClocks": 640,
+    "acknowledgedBps": 1801.1035852877126
+  }
+}

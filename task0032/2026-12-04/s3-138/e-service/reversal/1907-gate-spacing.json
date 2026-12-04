@@ -1,0 +1,24 @@
+{
+  "testedSha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "board": "RF2000",
+  "elf": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+  "clocksAtUnitCost": {
+    "prefix": 68,
+    "postToStore": 172,
+    "storeToCounter": 45,
+    "armToCounter": 22
+  },
+  "clocksAtConservativeCost": {
+    "prefix": 105,
+    "postToStore": 241,
+    "storeToCounter": 55,
+    "armToCounter": 29
+  },
+  "queuedStorePcs": [
+    "0x32076",
+    "0x32420"
+  ],
+  "armLowPc": "0x2fb70",
+  "gateFlagRead": "0x11d5e",
+  "postGate": "0x11d68"
+}

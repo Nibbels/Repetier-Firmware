@@ -1,0 +1,40 @@
+{
+  "tested": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "elfSha256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+  "maskedStates": 11175,
+  "afterGate": {
+    "states": 20775,
+    "toOpen": 1738,
+    "toReti": 2106
+  },
+  "afterE": {
+    "states": 9854,
+    "toOpen": 1729,
+    "toReti": 2097
+  },
+  "afterLower": {
+    "states": 9853,
+    "toOpen": 1283,
+    "toReti": 759
+  },
+  "original": 5804,
+  "charges": {
+    "oneNonTimer1CarryIn": 1809,
+    "currentTimer1BlackoutIncludingEntry": 2442,
+    "oneForegroundBlackout": 1197,
+    "nextNormalTimer1PrefixIncludingEntry": 346,
+    "twoResumedInstructions": 10
+  },
+  "cases": {
+    "foregroundOrBeforeGate": 1553,
+    "afterGateThenOpen": 1748,
+    "afterGateThenReturn": 3659,
+    "carryReturningToForeground": 3155,
+    "lowerCarryThenOpen": 2895,
+    "lowerCarryThenReturn": 3914,
+    "eCarryThenOpen": 2022,
+    "eCarryThenReturn": 3933
+  },
+  "pendingToSelectionUpper": 3933,
+  "releaseProof": false
+}

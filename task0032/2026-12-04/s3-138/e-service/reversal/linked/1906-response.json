@@ -1,0 +1,142 @@
+{
+  "testedSha": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+  "boards": {
+    "RF1000": {
+      "elf": "6343013dea386fa2d2e979801e65c70548c1a65779df42e7faabbc75763b3ce5",
+      "legacy": 5243,
+      "general": 3639,
+      "withPwmPhase": 3639,
+      "paths": {
+        "maskedStates": 10373,
+        "afterGate": {
+          "states": 19977,
+          "toOpen": 1712,
+          "toReti": 2107
+        },
+        "afterE": {
+          "states": 9884,
+          "toOpen": 1703,
+          "toReti": 2098
+        },
+        "afterLower": {
+          "states": 9883,
+          "toOpen": 1280,
+          "toReti": 761
+        }
+      },
+      "generalCases": {
+        "foregroundOrBeforeGate": 1276,
+        "carryReturningToForeground": 2804,
+        "afterGateThenOpen": 1722,
+        "afterGateThenReturn": 3383,
+        "afterEThenOpen": 1978,
+        "afterEThenReturn": 3639,
+        "afterLowerThenOpen": 2818,
+        "afterLowerThenReturn": 3565
+      }
+    },
+    "RF2000": {
+      "elf": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+      "legacy": 5804,
+      "general": 4121,
+      "withPwmPhase": 3933,
+      "paths": {
+        "maskedStates": 11175,
+        "afterGate": {
+          "states": 20775,
+          "toOpen": 1738,
+          "toReti": 2106
+        },
+        "afterE": {
+          "states": 9882,
+          "toOpen": 1729,
+          "toReti": 2097
+        },
+        "afterLower": {
+          "states": 9881,
+          "toOpen": 1283,
+          "toReti": 759
+        }
+      },
+      "generalCases": {
+        "foregroundOrBeforeGate": 1553,
+        "carryReturningToForeground": 3362,
+        "afterGateThenOpen": 1748,
+        "afterGateThenReturn": 3659,
+        "afterEThenOpen": 2022,
+        "afterEThenReturn": 3933,
+        "afterLowerThenOpen": 3102,
+        "afterLowerThenReturn": 4121
+      }
+    },
+    "RF2000v2": {
+      "elf": "c9446ac7594d5891ad9cf58ddc8ca119fc4ab4729e779a3938c0ddcf9bd3baed",
+      "legacy": 5804,
+      "general": 4121,
+      "withPwmPhase": 3933,
+      "paths": {
+        "maskedStates": 11175,
+        "afterGate": {
+          "states": 20775,
+          "toOpen": 1738,
+          "toReti": 2106
+        },
+        "afterE": {
+          "states": 9882,
+          "toOpen": 1729,
+          "toReti": 2097
+        },
+        "afterLower": {
+          "states": 9881,
+          "toOpen": 1283,
+          "toReti": 759
+        }
+      },
+      "generalCases": {
+        "foregroundOrBeforeGate": 1553,
+        "carryReturningToForeground": 3362,
+        "afterGateThenOpen": 1748,
+        "afterGateThenReturn": 3659,
+        "afterEThenOpen": 2022,
+        "afterEThenReturn": 3933,
+        "afterLowerThenOpen": 3102,
+        "afterLowerThenReturn": 4121
+      }
+    },
+    "RF2000-X44": {
+      "elf": "3b0e2963c13a8490bfa9e6b25fdf1153ade9e1118f5da7184b88b10f26847258",
+      "legacy": 5380,
+      "general": 3722,
+      "withPwmPhase": 3688,
+      "paths": {
+        "maskedStates": 10305,
+        "afterGate": {
+          "states": 19887,
+          "toOpen": 1700,
+          "toReti": 2090
+        },
+        "afterE": {
+          "states": 9858,
+          "toOpen": 1691,
+          "toReti": 2081
+        },
+        "afterLower": {
+          "states": 9857,
+          "toOpen": 1267,
+          "toReti": 759
+        }
+      },
+      "generalCases": {
+        "foregroundOrBeforeGate": 1345,
+        "carryReturningToForeground": 2963,
+        "afterGateThenOpen": 1710,
+        "afterGateThenReturn": 3435,
+        "afterEThenOpen": 1963,
+        "afterEThenReturn": 3688,
+        "afterLowerThenOpen": 2895,
+        "afterLowerThenReturn": 3722
+      }
+    }
+  },
+  "releaseProof": false
+}

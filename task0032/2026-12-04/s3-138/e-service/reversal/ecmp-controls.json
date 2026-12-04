@@ -1,0 +1,6 @@
+{
+  "schedules": 2232,
+  "leadAndMotorTransitions": 855736,
+  "allInitialRemainders": true,
+  "oppositeSingletonMayRemainHeld": true
+}
