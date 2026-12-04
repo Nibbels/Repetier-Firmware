@@ -20,6 +20,7 @@
 #include "Repetier.h"
 #include "GCodeCommands.h"
 #include "DiagnosticHistory.h"
+#include "ScanProbe.h"
 
 namespace GCodeCommands {
 namespace {
