@@ -1,0 +1,27 @@
+{
+  "source_sha": "024b48551965609ac01bc946588afcd9bad16589",
+  "boards": {
+    "RF2000v2": {
+      "mode": "cooperative",
+      "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768",
+      "begin": {
+        "entry": "PressureMeasurement::ProbeTrace::beginFit(unsigned int) [clone .constprop.245]",
+        "entry_sha256": "ace022e75d77df8859d078f36f39728712966534dad478d256bb93e35e56d8d9",
+        "owner": "trace",
+        "owner_register": null,
+        "epoch_register": 24,
+        "output_register": null,
+        "review": "Reviewed exact full image callsites 0x34cea (begin), 0x34996 (advance). Both load epoch from scanPressure+314 into r24:r25. Advance loads output Y+1 into r22:r23. Both entries read static scanPressure trace fields at +136, compare epoch from r24:r25; advance saves output r22:r23 to Y+46/Y+47."
+      },
+      "advance": {
+        "entry": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.261]",
+        "entry_sha256": "753586e83fab8e9e64f3d7867fb95f410489061cba5a787efe0d992e2463e082",
+        "owner": "trace",
+        "owner_register": null,
+        "epoch_register": 24,
+        "output_register": 22,
+        "review": "Reviewed exact full image callsites 0x34cea (begin), 0x34996 (advance). Both load epoch from scanPressure+314 into r24:r25. Advance loads output Y+1 into r22:r23. Both entries read static scanPressure trace fields at +136, compare epoch from r24:r25; advance saves output r22:r23 to Y+46/Y+47."
+      }
+    }
+  }
+}

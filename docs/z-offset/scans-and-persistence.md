@@ -54,8 +54,9 @@ The point sequence is:
    position/window is checked by a finite, twenty-four-coordinate trace.
 4. Fit `digits = baseline - k * max(0, contactZ - actualZ)` with positive k,
    at least three strictly loaded and two strictly free positions, and no
-   equally good no-kink/affine competitor or ambiguous knot. Only then return
-   Done. A subsequent caller `retreat()` adds no duplicate lift.
+   equally good no-kink/affine competitor or ambiguous knot. The fit advances
+   one candidate per normal foreground visit, with raw protection and cancellation
+   retained. Only the completed, admitted fit returns Done. A subsequent caller `retreat()` adds no duplicate lift.
 
 Every available raw reading is checked before averaging or freshness-window
 admission. Absolute corrected magnitude at or above 10000 and local change

@@ -1,5 +1,7 @@
 # Active beta dynamic check — selected capacity24
 
+This record belongs to the original synchronous beta. The [cooperative caller comparison](beta-cooperative-callers.md) is the current record and preserves changed noisy outcomes explicitly.
+
 ## Scope and evidence status
 
 The active `tests/scan-beta-dynamics.py/.cpp` exercises the actual selected ScanProbe and StrainGauge implementation, extracted without token substitution. The independent `ScanDynamic::Plant` and its actual conversion-aperture integrator are unchanged: header SHA256 `a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827`. Tests use real asynchronous gauge sequencing, freshness, discarded-window raw extrema, force protection, bounds and publication only after executed clearance. No production selector was added.

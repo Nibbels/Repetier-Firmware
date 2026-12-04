@@ -57,10 +57,88 @@ steps leave the supplied result unchanged. No reentrant periodic callback or
 ISR arithmetic was introduced. The probe caller owns cancellation, sensor/raw
 protection, clearance and final publication.
 
-The selected implementation still needs exact final four-image timing, stack
-and service-chain qualification. A separate minimal AVR link of the same new
-header already reduced the largest observed uninterrupted slice to 122,373
-cycles (7.6483125 ms), while retaining roughly 158.5 ms total own work at 24
-points. Its 124-byte observed fit stack is not substituted for the final full
-firmware stack. Final evidence is added only after the actual candidate link
-and caller checks complete.
+## Full cooperative-image diagnostic
+
+The complete local RF2000v2 cooperative candidate at
+`d3af35b5a0c2ac555b307623922154e764ad18b2` was linked with the same pinned native
+probe. All 172 captured production file hashes were checked against this Git
+commit. Its Flash guard still fails; this remains a diagnostic.
+Its ELF SHA256 is
+`099d5947553e5d7fdae5801e7069e07cbfb7fded9334158421804a29effcdb1e`.
+The [full cooperative record](evidence/beta-fit-cooperative-local.json.gz) binds
+all production source hashes and records the reviewed begin/advance clone ABIs
+and exact DWARF state layout. The [ABI manifest](evidence/beta-fit-cooperative-abi.json)
+can be supplied to `tools/scan-beta-linked-fit.py` for that exact image. Later
+source edits or relinks require a fresh inventory, ABI review and replay.
+
+All 73 predecessor fixtures pass with the same final fit/status. Every advance
+returns through the actual AVR ABI with fresh arbitrary register values before
+the next invocation. Only the explicit 43-byte work state and fit status may
+change; captured points, chronology, other globals and output canaries remain
+protected. Pending/rejected calls do not write an output. At 24 points, all
+43 required advances complete.
+
+| Observed quantity | Synchronous | Cooperative |
+| --- | ---: | ---: |
+| Maximum uninterrupted own cycles | 2,532,050 | 122,374 |
+| Own milliseconds at nominal 16 MHz | 158.253125 | 7.648375 |
+| Maximum total own cycles per full search | 2,532,050 | 2,536,025 |
+| Numerical call-chain stack, including entry return | 154 bytes | 126 bytes |
+| Compiler stack-pointer mask | 2 cycles | 2 cycles |
+| ScanPressure object from actual DWARF | 286 bytes | 330 bytes |
+
+The 44-byte persistent increase consists of 43 bytes of solver work and one
+caller fit-active flag. The smaller numerical stack is not a claim that the
+complete firmware stack shrinks by the same amount; outer caller frames and
+admitted interrupt nesting must be assessed on the final images.
+
+## Conditional linked bounds and stack review
+
+The [bound and stack evidence](evidence/beta-fit-cooperative-analysis.json.gz)
+retains a conservative own-cycle calculation, an independent review of its six
+source-loop counters, and the complete frame/foreground diagnostic. The pinned
+`tools/scan-beta-fit-bound.py` reproduces the calculation from the exact retained
+RF2000v2 ELF, HEX, symbols, disassembly and production-source manifest. It rejects
+different input bytes, unknown instruction costs and unreviewed loop topology.
+
+Under the recorded finite-operand soft-float contracts and valid sealed-capture
+state, the calculated bound is **584,273 own cycles (36.5170625 ms at 16 MHz)**
+for one `advanceFit` call; `beginFit` takes at most 33 own cycles. Each cyclic
+component uses one reviewed feedback edge. Its maximum taken count partitions
+execution into bounded acyclic paths. Direct callee costs and the condensation
+graph then give a conservative path bound. Only the six actually used source
+loop cuts are recorded; backward compiler transfers that are not loops do not
+receive invented iteration counts. This remains conditional on the explicit
+library contracts and excludes interrupts, peripheral delays, surrounding
+callers and interleaved foreground work.
+
+The independent frame review reports no frame reconstruction errors. The pure
+`advanceFit` call graph requires at most 129 bytes including the entry return,
+compared with 126 bytes reached by the finite replay fixtures. The normal
+main/periodic/scan caller chain gives 261 bytes. The wider guarded foreground
+diagnostic reaches 1,519 bytes without any reviewed lifetime/phase exclusions;
+this is not an admitted whole-program stack budget or an interrupt margin.
+The full final-image stack qualifier remains required.
+
+These finite observations establish the intended separation of CPU work into
+small returnable pieces. They do not alone prove elapsed service response under
+interrupt load. Final canonical/native/CMake/pair qualification, all four
+exact-image fit measurements and the surrounding service/stack evidence remain
+required. No local failed-budget image is relabeled as a successful beta build.
+
+## Latest scan-message source replay
+
+Source `024b48551965609ac01bc946588afcd9bad16589` replaces the numeric thermal
+soak countdown with a static LCD status and removes the redundant Z-offset
+"started" message. Its complete local RF2000v2 link still fails the Flash
+guard. All 177 files in the captured source manifest match that Git commit;
+the ELF SHA256 is
+`38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768`.
+
+A fresh entry/callsite/DWARF review and [73-case linked replay](evidence/beta-fit-messages-local.json.gz)
+pass with the [new exact-image ABI manifest](evidence/beta-fit-messages-abi.json).
+All cases preserve d3's status, numerical output, instruction count, own cycles,
+observed stack and interrupt-mask interval. The largest observed slice remains
+122,374 cycles (7.648375 ms), total search 2,536,025 cycles, and numerical stack
+126 bytes. The earlier conditional cycle bound and foreground stack analysis
+remain evidence for the d3 image only; they are not transferred to this relink.

@@ -32,11 +32,16 @@ several fit yields without publication or another move.
 
 Ordinary/thermal recovery and X/Y neighborhood bodies are now shared. Together
 these save 576 B in the RF2000v2 diagnostic. The complete cooperative source
-uses 260220 B raw Flash and 6172 B globals: net -388 B Flash, +44 B globals
-versus e5. It still needs at least **6780 B** Flash saving to admit both margins.
-This local oversized probe is not a qualified firmware image.
+at d3af35b5 uses 260220 B raw Flash and 6172 B globals. The subsequent
+[024b4855 presentation checkpoint](https://github.com/Nibbels/Repetier-Firmware/commit/024b48551965609ac01bc946588afcd9bad16589)
+replaces the scan-only countdown with a static thermal-soak hint and removes
+one redundant startup line. Both 600-second waits are unchanged and verified
+by elapsed-time assertions. The fresh local RF2000v2 probe uses **259994 B raw
+Flash and 6172 B globals**: net **-614 B Flash, +44 B globals** versus e5. It
+still needs at least **6554 B** Flash saving to admit both margins. This local
+oversized probe is not a qualified firmware image.
 
-The actual-source HBS 33+11 and ZOS 28+2×100 reuse fixtures, cadence 144 pairs
+The current actual-source HBS 32+11 and ZOS 28+2×100 reuse fixtures, cadence 144 pairs
 and 46 dynamic cases pass. The current dynamic record publishes 696/1436
 points, completes 15/46 selected runs and has no accepted force-free point;
 maximum accepted absolute geometric error remains 1.171875 µm. Changed
@@ -79,15 +84,19 @@ and deleted source blobs. No branch deletion is implied.
 ## Remaining completion work
 
 1. Finish the exact resulting-image cooperative slice/caller/IRQ stack and
-   foreground service qualification. The inspected minimal link is only a
-   diagnostic; do not substitute it for the complete four-image result.
+   foreground service qualification. Complete local RF2000v2 fit replay and
+   conditional stack/cycle evidence are retained, but the inspected images
+   fail their Flash budget and cannot substitute for four-image qualification.
 2. Resolve the measured Flash deficit without changing force/contact criteria,
    compiler flags or either recovery reserve. Scan-only sharing is already
    measured; the new pressure analysis contains no second solver or old probe.
 3. Submit the coherent candidate to the existing canonical, native/CMake/pair
    and supplemental checks; inspect exact resulting source/image identities,
    resources and failures before marking the beta ready for integration.
-4. Keep PR #128 and this checkpoint authoritative. Integration belongs to the
+4. The owner prioritizes a [bounded common UI resource investigation](ui-resource-handover.md)
+   over further scan-message micro-cuts. Measure concrete formatter/menu
+   savings; the large UI subtotal is not a promise of removable bytes.
+5. Keep PR #128 and this checkpoint authoritative. Integration belongs to the
    sole Task0032/0039 production worker. No global CI redesign is part of zScan.
 
 The owner's warm load pairs do not calibrate upward stiffness, nozzle residue,

@@ -98,8 +98,8 @@ with one coarse approach/withdrawal and full pre-publication clearance in both
 callers. The old fine reapproach/release and their unused settings are removed.
 Two independent host implementations agree on 376 mathematical controls,
 including the selected 24-position capacity.
-Focused point tests cover 17 scenarios and 96 landing/preload/stiffness cases;
-full caller tests cover 33 HBS and 28 ZOS scenarios, two 100-point actual ADC
+Focused point tests cover 21 scenarios and 96 landing/preload/stiffness cases;
+current full caller tests cover 32 HBS and 28 ZOS scenarios, two 100-point actual ADC
 reuse runs and 11 traverse geometry cases. These are local diagnostic results,
 not four-image or physical qualification. See [caller evidence](beta-caller-tests.md).
 
@@ -109,15 +109,16 @@ per-axis acceleration cap; ordinary callers retain the default-zero path.
 execution is unchanged. See [motion policy](beta-motion-policy.md).
 
 The selected 24-position source has been replayed on the unchanged independent
-mechanical/aperture model: 46 fixed cases, 1436 requested points, 697 published
+mechanical/aperture model: 46 fixed cases, 1436 requested points, 696 published
 points, 15 complete series and no accepted point without physical contact.
 The largest accepted geometric error is 1.171875 µm in this synthetic corpus.
 The owner-quiet amplitude-one control completes 100/100 points; stronger
 noise/wave/late relaxation cases remain partly or completely refused. These
 counts are a selected sensitivity set, not a reliability distribution. See
-[all dynamic outcomes and raw data](beta-dynamic-results.md).
+[current cooperative outcomes](beta-cooperative-callers.md) and the preserved
+[original dynamic outcomes and raw data](beta-dynamic-results.md).
 
-The first coherent candidate 446bfef8 failed the actual four-board Flash budget; its canonical cadence fixture and checkout-cleanliness problems are separately repaired. Supplemental checks and the hosted 46-case dynamic record passed, but do not qualify that firmware. See [the exact failure and retained artifacts](beta-first-build-failure.md). The [shared regression and acceleration-projection repair](beta-resource-sharing.md) is assembled for the next exact candidate. Actual linked fit service/stack cost remains open. No Beta AVR or hardware acceptance is claimed.
+The first coherent candidate 446bfef8 failed the actual four-board Flash budget; its canonical cadence fixture and checkout-cleanliness problems are separately repaired. Supplemental checks and the hosted 46-case dynamic record passed, but do not qualify that firmware. See [the exact failure and retained artifacts](beta-first-build-failure.md). The [shared regression and acceleration-projection repair](beta-resource-sharing.md) is assembled for the next exact candidate. The synchronous fit has since been replaced by [cooperative advances](beta-fit-service.md), with unchanged same-tuple arithmetic and [explicit dynamic differences](beta-cooperative-callers.md). The latest complete local RF2000v2 diagnostic still needs at least 6554 B Flash saving after the small scan-presentation reduction. Final four-image service/stack qualification remains open. No Beta AVR or hardware acceptance is claimed.
 
 The [controlled capacity diagnosis](beta-capacity-decision.md) increased the
 trace from 16 to 24 positions, adding 32 bytes. The softer SLS endpoint needs

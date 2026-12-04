@@ -23,7 +23,7 @@ required empty-window sentinels before any sample is accepted. The only
 production reads of the all-attempt extrema are in the Stable branch of
 `ScanPressure::measure`. The capture status is also zero-initializable:
 Incomplete=0, Ready=1, Invalid=2, Overflow=3, NoKink=4, Unsupported=5,
-Unstable=6, OutOfRange=7. These are internal diagnostics, not a wire protocol.
+Unstable=6, OutOfRange=7, Pending=8. These are internal diagnostics, not a wire protocol.
 The [first beta source](https://github.com/Nibbels/Repetier-Firmware/blob/446bfef860de902b18edaa2c6b241c5e273eb63f/Repetier/PressureMeasurement.h)
 used Ready=0 and Incomplete=1; do not reinterpret its recorded status numbers
 with the new mapping. Numerical tests exchange named statuses and separately
@@ -90,7 +90,8 @@ The selected model is
 
 `digits = baseline - k * max(0, contactZ - actualZ)`, with positive k.
 
-`fit(epoch, Fit&)` returns a status and, on Ready, an integer nearest-step mark,
+`beginFit(epoch)` seals the completed trace; `advanceFit(epoch, Fit&)` returns
+a status after one bounded phase and, on Ready, an integer nearest-step mark,
 unrounded mark, positive slope, fitted baseline, residual SSE, and strict loaded
 and free support counts. It requires at least three strictly loaded and two
 strictly free positions. A point exactly at the knot counts for neither side.
@@ -122,10 +123,11 @@ reciprocal is positive and finite. Inner point loops multiply by this reciprocal
 instead of repeating software division; final coefficients and SSE still use
 the original scale. Arithmetic uses float explicitly, including on the
 host, to match the AVR's float-sized double. The function has no heap allocation
-or local point arrays. The finite full search is O(24²), synchronous and outside
-interrupt masking; actual AVR stack/runtime/service-gap costs still require
-the final-image qualification. A small stepped search is the targeted remedy
-if that measurement finds an unacceptable foreground interval.
+or local point arrays. The finite full search is O(24²), split into at most 43 foreground advances
+outside interrupt masking. Each advance performs setup, one candidate or the
+final admission. The [measured synchronous interval and cooperative repair](beta-fit-service.md)
+retain exact-image diagnostics; actual final four-image stack/runtime/service
+qualification remains required. Pending calls leave the caller output unchanged.
 
 ## Executed local diagnostics
 
@@ -159,7 +161,10 @@ The Python test suppresses bytecode writing locally. A clean copied minimal
 source layout remains unchanged after execution, including no `__pycache__`;
 the numerical oracle import must not dirty a canonical captured checkout.
 
-Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 112 bytes.
+Host object sizes are window 40 bytes, Drift 104 bytes and ProbeTrace 156 bytes.
+The cooperative work record adds 43 bytes on AVR; a separate fitting flag adds
+one byte in ScanPressure. Capture mutation after sealing is rejected, and
+reset/new capture invalidates old epochs.
 These are not AVR layout/stack measurements. This file records local diagnostics
 only; the root worker owns hosted CI, integration and final evidence.
 
@@ -172,9 +177,9 @@ single frozen-offset full-caller comparison remain required evidence.
 The actual foreground call path is
 `Commands::checkForPeriodicalActions -> handleScanWorkTasks -> dispatchScanWork
 -> tickHeatBedScan/tickZOffsetScan -> ScanProbe::measurePoint
--> ScanProbe::finishClearance -> ScanPressure::fitTrace -> ProbeTrace::fit`.
-The full configured clearance has executed before `finishClearance` fits or
-publishes a mark. A fit neither moves an axis nor changes the actual Z coordinate.
+-> ScanProbe::finishFit -> ScanPressure::fitTrace -> ProbeTrace::advanceFit`.
+The full configured clearance and its final observation complete before
+`finishClearance` seals the trace and enters the distinct Fit phase. A fit neither moves an axis nor changes the actual Z coordinate.
 
 `checkForPeriodicalActions` services due temperature control and UI work,
 then the shared `StrainGauge`, then due print features before dispatching scan
@@ -192,9 +197,10 @@ settling/freshness admission and discarded unstable attempts. Window extrema
 have the narrower documented scope of accepted values. During unloaded drift,
 the independent absolute guard and shared consumer services remain active.
 
-The fitter runs synchronously with interrupts enabled and no explicit periodic
-pump inside it. That is a bounded foreground interval, not a zero-cost or
-already-qualified interval. For n accepted points (5 through 24):
+The fitter now returns to the ordinary foreground dispatcher after each
+bounded advance, with interrupts enabled and no internal periodic callback.
+The total arithmetic work remains bounded as follows for n accepted points
+(5 through 24); this table does not describe one uninterrupted interval:
 
 | Source work | Upper bound | At n = 24 |
 | --- | ---: | ---: |
@@ -213,7 +219,7 @@ are reduced. The actual call/softfloat cost must be measured; source sharing
 does not itself establish a speed gain. No normalization divides inside a point
 loop. There are no variable-sized arrays, recursion or allocation in this fit.
 
-Compiling `tests/pressure-analysis.cpp` locally with g++ 14.2.0, `-O2` and
+Historical synchronous implementation: compiling `tests/pressure-analysis.cpp` locally with g++ 14.2.0, `-O2` and
 `-fstack-usage` reported static frames of 224 bytes for `ProbeTrace::fit`,
 96 for `regression` and 64 for `loss` after sharing the kernels. The preceding
 fully inlined host fit had a 56-byte frame; outlining introduces native-host
@@ -230,7 +236,7 @@ actual complete interval cannot be admitted, split fit work cooperatively with
 explicit analysis state. Do not insert reentrant periodic callbacks into the
 middle of a fit or move the arithmetic into an ISR.
 
-### Follow-up on the exact CI image
+### Linked diagnostic and final-image obligations
 
 The existing repository tools can support this measurement without changing
 the global CI workflow. `tools/avr-motion-diagnostics/linked_motion.py` loads a
@@ -242,7 +248,7 @@ The interpreter has no peripheral time model; unknown instructions or an
 instruction-limit breach fail explicitly.
 
 For each exact hashed four-board CI artifact, first locate and review the linked
-fit entry, clones/callers and argument/object layout. Then replay valid traces
+begin/advance entries, clones/callers and argument/object layout. Then replay valid traces
 of lengths 5 through 24, exact and near-boundary knots, and rejected/tied curves,
 recording fit return/output, cycles, nested float-helper calls, and stack low
 water. Reuse the independent A oracle for output checks. Do not silently guess
@@ -254,5 +260,6 @@ hash (`--canonical`) and inventories linked frames and callsites.
 its source anchors must agree with the actual candidate. These diagnostics are
 useful inputs, not a global stack or timing proof. Finite fit replay yields
 observed own cycles; IRQ demand and the surrounding foreground interval still
-belong in the joint service-gap/stack qualification. No such linked fit replay
-has been executed for this beta in the local diagnostic reported above.
+belong in the joint service-gap/stack qualification. The [linked fit report](beta-fit-service.md) records 73 exact-source local
+RF2000v2 cases before and after the cooperative repair. Their oversized
+diagnostic images do not close final hosted four-image qualification.

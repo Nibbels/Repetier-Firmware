@@ -52,6 +52,47 @@ Flash saving and +44 B globals against e5. Cooperative continuation costs
 Flash deficit including both recovery margins is still **6780 B**.
 This retained probe remains oversized and is not a successful firmware build.
 
+Exact linked attribution on this d3af35b5 diagnostic is:
+
+| Group | d3 bytes | e5 bytes |
+| --- | ---: | ---: |
+| Numerical fit, including begin/advance and shared kernels | 3778 | 3668 |
+| Drift record/evaluate | 1732 | 1732 |
+| Trace admission | 476 | 484 |
+| Isolated pressure-analysis subtotal | 5986 | 5884 |
+| Named ScanProbe methods | 3730 | 3666 |
+| ScanPressure measurement/wait wrappers | 1094 | 1094 |
+| Raw-reading service and pressure-failure report | 756 | 756 |
+| Dispatcher plus newly outlined HBS/neighborhood helpers | 9542 | 10102 |
+
+These are linked symbol groups, not independently measured causal feature
+deltas. The dispatcher includes existing scan lifecycle work. Its own symbol
+shrinks by 1856 B, but the extracted helpers occupy 1296 B; attributing all
+1856 B as a saving would double-count the outlining. Shared soft-float runtime
+is used elsewhere and is not charged wholesale to zScan.
+
+## Reduced scan presentation
+
+The owner requested fewer scan display messages. The two thermal-soak phases
+now show one fixed `Heat soak; wait` message instead of rendering a seconds
+countdown. Both existing 600-second timing gates remain unchanged. The redundant
+serial `Z-offset scan started` line is removed; the initial free-hotend hint,
+drift/heater waits, fault reasons, final correction, screw advice and explicit
+`mesh not saved` outcome remain.
+
+A fresh RF2000v2 native LTO16 probe of source
+`024b48551965609ac01bc946588afcd9bad16589` uses **259994 B raw Flash and 6172 B globals**. This saves another **226 B**
+without a static SRAM change: **614 B total saved against e5**. The remaining
+optimistic deficit including both recovery reserves is **6554 B**. ELF SHA256:
+`38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768`.
+The [compact resource record](evidence/beta-message-resources.json) binds the
+changed source hashes. The size guard still fails. This is diagnostic evidence,
+not a deployable image.
+
+The current scope cannot recover the remaining deficit through scan wording
+alone. The [UI resource handover](ui-resource-handover.md) records the larger
+measured renderer/menu block and the bounded next investigation.
+
 ## Selected correction for foreground service
 
 The previous complete fit is one uninterrupted foreground interval. Linked
