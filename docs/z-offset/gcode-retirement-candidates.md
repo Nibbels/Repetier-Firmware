@@ -5,9 +5,36 @@
 The zScan branch now drops the M3902 R/E modes and M3941. M3902 Z/S, M105's
 X35 field, M360 and M3013 remain available. The [current checkpoint](update-checkpoint.md)
 records the measured four-board results after integrating the UI changes.
-The experiments below describe the earlier `f8487a0b` source.
+M3900 and M3901 remain available.
+
+## Cost of the settings-only M3901 command
+
+Both command numbers enter the same handler. M3900 can set X/Y/S and
+starts the scan. M3901 lets a host inspect or change those settings without
+starting motion, including in preparation for the next panel start.
+[Full option and persistence reference](scans-and-persistence.md#z-offset-scan-commands-m3900-and-m3901).
+
+A private RF2000v2 native full-link comparison uses the combined firmware
+at `21d33142` and the same build inputs as the [four-board comparison](evidence/beta-ui-retirements-comparison.json).
+Both removal variants discard the M3901 dispatch entry and the resulting
+redundant M-number check at scan start. They retain M3900's complete
+configuration, reporting and scan behavior as well as the panel path.
+
+| RF2000v2 image | Raw Flash B | Difference B | Global SRAM B |
+| --- | ---: | ---: | ---: |
+| Unchanged control, reproduced by a fresh rebuild | 256574 | 0 | 6142 |
+| Remove M3901, retain shared messages verbatim | 256686 | +112 | 6142 |
+| Also shorten the four shared M3900/M3901 message prefixes | 256662 | +88 | 6142 |
+
+All three images exceed the existing recovery budget. The observed
+differences are whole-image results for this compiler and firmware.
+Removing the settings-only command offers no Flash saving in either build.
+The [reproduction package](https://github.com/Nibbels/Repetier-Firmware/tree/7948be0fedf2a7b1fa9057c242ac13bbb9dd4354/zscan/2026-12-04/beta-ui-21d33142/m3901-assessment)
+contains both private patches, the original link maps and the matching compiler inputs.
 
 ## Original assessment and scope
+
+The historical comparisons below use the earlier `f8487a0b` source.
 
 The owner's request is to identify commands that could be sacrificed. This
 assessment does **not** select a production retirement. All removal patches

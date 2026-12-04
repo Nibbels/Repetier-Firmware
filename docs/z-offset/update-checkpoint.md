@@ -43,7 +43,37 @@ pins the build inputs, production trees, raw sizes and resulting margins.
 The earlier [scan-only CI record](evidence/beta-f8487a0-ci.json) used target
 `46db48fa` and gives the historical four-board baseline.
 
-## Hosted checks on the combined firmware
+## Follow-up on the current integration target
+
+The next PR merge `c820f2138b564dd638f7ee93a41441128ca66ad3` combines
+worker head `8b66634f025ccbed24d06c5cc232ced3f728a360` with target
+`765e372b7e4d699956ec37718c4291a026a23518`. The target's HAL update
+preserves the extruder timer's remaining delay across an imminent compare.
+That target adds 12 raw Flash bytes on all four boards compared with the
+previous table. The worker's source-proof change touches only its test and
+documentation. The controlled UI and G-code figures above use a fixed target.
+
+| Board | PR-merge raw Flash B | Global SRAM B | Recovery layout |
+| --- | ---: | ---: | --- |
+| RF1000 | 250156 | 6056 | Pass |
+| RF2000 | 256584 | 6024 | At least 3144 B over budget |
+| RF2000v2 | 256586 | 6142 | At least 3146 B over budget |
+| RF2000-X44 | 252378 | 6039 | Pass |
+
+[Canonical #1861](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47304709856)
+passes the host checks, including the source transfer, all numerical
+refill controls and the unchanged 46 scan observations.
+[Native #297](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47304709881)
+matches all four sizes. Both fail only the RF2000 and RF2000v2 recovery
+layouts. The two fitting boards retain their 256 B internal reserves and
+respectively 3540 and 1318 B boot margins.
+[Supplemental #817](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47304709835)
+passes its selected jobs. The [exact run and artifact record](evidence/beta-ui-proof-ci.json)
+identifies the tested merge. The [matching archive](https://github.com/Nibbels/Repetier-Firmware/tree/3e4e25a73e911af4d96ead46c72856d8084ca1e5/zscan/2026-12-04/beta-ui-8b66634f)
+retains the successful refill report, maps and fitting-board images. Later
+linked and CMake/pair checks were skipped.
+
+## Hosted checks on the combined firmware at 21d33142
 
 Both hosted compilers match the sizes in the table on PR merge
 `08b196fc5eada4ebaf6272c591fcb26ae8c8a075` (source `21d33142`).
