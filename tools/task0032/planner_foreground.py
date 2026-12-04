@@ -47,13 +47,14 @@ def tx_state(c):
  return {'head':head,'tail':tail,'published':c.symget('UsbSerial::txPublished_',2),'payloadHex':data.hex(),
          'failed':c.symget('UsbSerial::blockingTxFailed_'),'ucsr0b':c.mem[0xc1]}
 
-def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz=(1000,1000,1000)):
+def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz=(1000,1000,1000),append_e_steps=0):
  """Set declared admitted defaults, execute actual derived settings, then coherent endpoint seed.
 
  Must be called after prepare_chain and before the shared clock is attached.
  No heater tune, physical calibration, EEPROM load or host admission is asserted.
  """
  img=c.img
+ assert append_e_steps in (0,4)
  assert img.sizes['Printer::moveTarget']==44 and img.sizes['Printer::cartesianPlanner']==12 and img.sizes['Printer::extrusionPlanner']==12
  for name,n in [('Printer::axisStepsPerMM_',16),('Printer::axisMMPerSteps_',16),('Printer::axisLengthMM_',12),('Printer::maxPrintAccelerationStepsPerSquareSecond_',16),('Printer::maxTravelAccelerationStepsPerSquareSecond_',16)]:assert img.sizes[name]==n
  assert all(x=='0000' for x in tune_stamps(c))
@@ -120,6 +121,47 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
          'scope':'Explicit coherent admitted warm planning snapshot, actual derived/tool initializer instructions; no boot, EEPROM, calibration, heater or host-ingress proof', 'releaseProof':False}
  c.cy=0;c.timeline=[];c.calls=[];c.edges=[];c.minsp=c.sp
  report['motionX']=struct.unpack('<f',struct.pack('<f',(endpoint[0]+8)/steps[0]))[0]
+ if append_e_steps:
+  # Declared previously calibrated heater-off state. No calibration or
+  # EEPROM/boot execution is inferred. The real host admission guards run
+  # unchanged inside the measured G1; target/duty remain zero throughout.
+  controllers=[]
+  for i in range(img.sizes['tempController']//2):
+   ptr=c.get(img.addr('tempController')+2*i,2)
+   get=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
+   sensor,power=c.get(ptr+1),c.get(ptr+37)
+   pg,ig,dg=get(25),get(29),get(33)
+   assert sensor and power>=40 and 0<pg<=1000 and 0<ig<=1000 and 0<=dg<=100000
+   assert get(11)==0 and c.mem[ptr+69:ptr+71]==b'\0\0'
+   c.mem[ptr+69:ptr+71]=bytes((sensor,power))
+   controllers.append(dict(index=i,sensor=sensor,power=power,pidGains=[pg,ig,dg],
+                           targetC=0,tuneStampHex=bytes((sensor,power)).hex()))
+  # Independent binary32 input/quantization oracle, before any measured
+  # parser, planner, publication or service instruction has executed.
+  f32=lambda v:struct.unpack('<f',struct.pack('<f',v))[0]
+  motion_e=f32((prefix_e_steps+append_e_steps)/steps[3])
+  menu_flow=fget(c,'Printer::menuExtrusionFactor')
+  digit=c.img.addr('Printer::digitCompensation')
+  digit_flow=struct.unpack('<f',bytes(c.mem[digit+14:digit+18]))[0]
+  assert menu_flow==digit_flow==1.
+  requested=f32(f32(motion_e-e)*f32(menu_flow*digit_flow))
+  requested=f32(requested*steps[3])
+  quantized=int(requested+.5)
+  remainder=f32(requested-quantized)
+  assert quantized==append_e_steps and -.5<=remainder<.5
+  advance_ms=struct.unpack('<f',bytes(c.mem[current+25:current+29]))[0]
+  assert advance_ms==20.
+  gain=int(f32(f32(append_e_steps/8)*f32(advance_ms*f32(65.536))))
+  assert gain==655
+  report.update(motionE=motion_e,appendExtrusion=dict(
+      nominalSteps=append_e_steps,leadGainQ16=gain,
+      independentMaximumRateUpper=31250,
+      advanceMilliseconds=advance_ms,
+      flowMultiplier=menu_flow,digitFlowAmountFactor=digit_flow,
+      requestedStepsBinary32=requested,expectedStepRemainder=remainder,
+      expectedFinalLogicalEHex=struct.pack('<fff',motion_e,0.,remainder).hex(),
+      calibratedHeaterOffControllers=controllers,
+      scope='Declared prior calibration metadata and independent input geometry; real host guards must admit E; no calibration, EEPROM or heater-power execution'))
  return report
 
 
@@ -134,12 +176,13 @@ def required_layout():
 
 
 class PlannerForeground:
-    """Observe a single X-only append without changing firmware state."""
+    """Observe one declared X-only or X/E append without changing firmware state."""
 
     EXTRA_CALLS = ('Printer::queueGCodeCoordinates(',
                    'PrintLine::prepareQueueMove(',
                    'MotionPlanner::prepareCheckedMove(',
                    'MotionPlanner::updateLookahead(')
+    CALIBRATION_CALLS = ('gcodeExtrusionCalibrated(',)
 
     def __init__(self, foreground, initial):
         self.fg = foreground
@@ -160,12 +203,16 @@ class PlannerForeground:
         self.retirements = []
         self.slot_stores = []
         self.steps = []
-        self.kinds = {pc: next((token for token in self.EXTRA_CALLS if token in item['name']), None)
+        tokens = self.EXTRA_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ())
+        self.kinds = {pc: next((token for token in tokens if token in item['name']), None)
                       for pc, item in foreground.calls.items()}
         self.kinds = {pc: kind for pc, kind in self.kinds.items() if kind is not None}
-        for token in self.EXTRA_CALLS[1:3]:
+        for token in self.EXTRA_CALLS[1:3] + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ()):
             assert sum(kind == token for kind in self.kinds.values()) == 1, token
         self.initial_e = self.bytes('Printer::extrusionPlanner')
+        self.append_e=initial.get('appendExtrusion')
+        self.expected_e=(bytes.fromhex(self.append_e['expectedFinalLogicalEHex'])
+                         if self.append_e is not None else self.initial_e)
         self.initial_tune = tune_stamps(self.c)
 
     def bytes(self, name):
@@ -199,7 +246,7 @@ class PlannerForeground:
         assert self.c.return_stack == frames and self.c.sp == sp
         item = row['planner']
         kind = item['kind']
-        if kind in self.EXTRA_CALLS[:3]:
+        if kind in self.EXTRA_CALLS[:3] + self.CALIBRATION_CALLS:
             expected = 2 if kind == self.EXTRA_CALLS[1] else 1
             assert self.c.r[24] == expected, (kind, self.c.r[24])
             item['returnValue'] = self.c.r[24]
@@ -230,6 +277,9 @@ class PlannerForeground:
                     assert self.publications[0]['cycle'] < now
                     snapshot = self.snapshot()
                     assert snapshot['joinFlags'] & 1 and not snapshot['flags'] & 128
+                    if self.append_e is not None:
+                        for field in ('primaryAxis','direction','delta','maximumRate','acceleration','leadGain'):
+                            assert snapshot[field]==self.publications[0][field],('changed immutable planner input',field)
                     self.activations.append(dict(cycle=now, **snapshot))
                 self.active_address = active
                 self.active_bytes.clear()
@@ -243,13 +293,17 @@ class PlannerForeground:
             assert self.base <= c.get(q,2) < self.slot, 'append did not refill running motion'
             assert any(row.get('planner',{}).get('kind') == self.EXTRA_CALLS[1] for row in self.fg.active)
             snapshot = self.snapshot()
-            assert snapshot['delta'] == [8,0,0,0] and snapshot['remaining'] == 8
-            assert snapshot['primaryAxis'] == 0 and snapshot['direction'] == 0x1f
+            extra=self.append_e['nominalSteps'] if self.append_e is not None else 0
+            assert snapshot['delta'] == [8,0,0,extra] and snapshot['remaining'] == 8
+            assert snapshot['primaryAxis'] == 0 and snapshot['direction'] == (0x9f if extra else 0x1f)
             assert snapshot['joinFlags'] & 1 and not snapshot['flags'] & 128
-            assert snapshot['leadGain'] == snapshot['startRate'] == snapshot['endRate'] == 0
+            assert snapshot['startRate'] == snapshot['endRate'] == 0
+            assert snapshot['leadGain'] == (self.append_e['leadGainQ16'] if self.append_e is not None else 0)
             assert 0 < snapshot['maximumRate'] <= 5000
             assert [c.symget('Printer::cartesianPlanner',4,4*i,signed=True) for i in range(3)] == [1440,1000,1000]
-            assert self.bytes('Printer::extrusionPlanner') == self.initial_e
+            assert self.bytes('Printer::extrusionPlanner') == self.expected_e
+            if self.append_e is not None:
+                assert snapshot['maximumRate']<=self.append_e['independentMaximumRateUpper']
             self.publications.append(dict(cycle=now, countBefore=old_count, countAfter=value,
                 active=hex(c.get(q,2)), readIndex=c.get(q+2), writeIndex=c.get(q+3), **snapshot))
         else:
@@ -264,6 +318,12 @@ class PlannerForeground:
             return
         assert len(self.publications) == len(self.activations) == 1
         assert self.publications[0]['cycle'] < self.activations[0]['cycle'] < cycle
+        if self.append_e is not None:
+            snapshot = self.snapshot()
+            for field in ('primaryAxis','delta','maximumRate','acceleration','leadGain'):
+                assert snapshot[field] == self.publications[0][field], ('changed execution geometry',field)
+            # finishMove clears the movement bits only after the final slot.
+            assert snapshot['direction'] == (0x0f if len(self.steps)==7 else 0x9f)
         self.steps.append(dict(cycle=cycle, armedPeriod=period))
         assert len(self.steps) <= 8
 
@@ -271,10 +331,15 @@ class PlannerForeground:
         assert not self.active_bytes and self.count == 0
         assert len(self.publications) == len(self.activations) == len(self.retirements) == 1
         assert len(self.steps) == 8 and self.steps[-1]['cycle'] < self.retirements[0]['cycle']
-        assert self.bytes('Printer::extrusionPlanner') == self.initial_e
+        assert self.bytes('Printer::extrusionPlanner') == self.expected_e
         assert tune_stamps(self.c) == self.initial_tune
         for token in self.EXTRA_CALLS[1:3]:
             assert sum(row['kind'] == token for row in self.calls) == 1, token
+        if self.append_e is not None:
+            guards = [row for row in self.calls if row['kind'] in self.CALIBRATION_CALLS]
+            assert len(guards) == 2 and all(row['returnValue'] == 1 for row in guards)
+            prepare, = [row for row in self.calls if row['kind'] == self.EXTRA_CALLS[1]]
+            assert guards[0]['end'] <= guards[1]['start'] < guards[1]['end'] <= prepare['start']
         for row in self.calls:
             row['ownBodyCycles'] = sum(max(0,min(end,row['end'])-max(start,row['start']))
                 for start,end in foreground['foregroundSlices'])
@@ -285,6 +350,7 @@ class PlannerForeground:
             updateLookaheadSeparateCallObserved=any(row['kind']==self.EXTRA_CALLS[3] for row in self.calls),
             publications=self.publications, activations=self.activations,
             retirements=self.retirements, foregroundSlotStores=self.slot_stores,
-            physicalXSteps=self.steps, finalLogicalEBytes=self.initial_e.hex(),
+            physicalXSteps=self.steps, finalLogicalEBytes=self.expected_e.hex(),
             releaseProof=False,
-            scope='One real X-only G1 append during the declared prepared prefix; no old-tail replan, full/wrapped queue, E-command calibration, sustained refill or global response proof')
+            scope=('One real X/E G1 append with declared prior calibration and independently specified nominal E geometry; immutable publication/activation fields checked; no old-tail replan, full/wrapped queue, calibration execution, sustained refill or global response proof'
+                if self.append_e is not None else 'One real X-only G1 append during the declared prepared prefix; no old-tail replan, full/wrapped queue, E-command calibration, sustained refill or global response proof'))

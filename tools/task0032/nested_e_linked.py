@@ -622,9 +622,10 @@ def replay_rx_controls(mod,img,transport):
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
-          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False):
+          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0):
     assert not dms or foreground
     assert not commands or (foreground and dms and tx is not None and rx is not None)
+    assert planner_e_steps in (0,4) and (not planner_e_steps or planner_move)
     assert 0<=initial_phase<64
     assert not initial_phase or phase_probe
     assert not phase_probe or (advance and cmp_target and maximum==5000 and not defer_sreg)
@@ -634,12 +635,19 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         img=prepare_image(mod,img)
     c,base,q=prepare_chain(mod,img,segments,maximum,1000,ratio,advance,interval)
     planner_initial=None
+    manifest=None
     if planner_move:
         from planner_foreground import initialize_planner
         assert commands and segments==((144,144,1,1310),)*3
         assert maximum==5000 and ratio==0 and advance and not cmp_target
-        planner_initial=initialize_planner(c,mod)
-        segments=(*segments,(8,0,1,0))
+        planner_initial=initialize_planner(c,mod,append_e_steps=planner_e_steps)
+        segments=(*segments,(8,planner_e_steps,1,655 if planner_e_steps else 0))
+        if planner_e_steps:
+            # Declare ingress geometry and a representation-rate ceiling
+            # before any measured parser/planner/output instruction runs.
+            manifest=[dict(primarySlots=144,nominalESteps=144,sign=1,maximumRateUpper=5000) for _ in range(3)]
+            manifest.append(dict(primarySlots=8,nominalESteps=planner_e_steps,sign=1,
+                maximumRateUpper=planner_initial['appendExtrusion']['independentMaximumRateUpper']))
     cmp_rises=[];cmp_falls=[]
     cmp_sign=1 if cmp_target>0 else -1
     initial_z=c.symget("Printer::zMotion",4,0,signed=True)
@@ -901,7 +909,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         appended=fixed_profile_slots((8,),published['maximumRate'],published['acceleration'],0)
         assert periods==prefix[0]+appended[0],(img.board,'real planner profile arm periods')
         assert not extra_lead_updates
-        assert observed_slot_leads==fixed_lead_sequence(segments[:-1],prefix[3],1000)+[0]*8
+        appended_leads=(fixed_lead_sequence((segments[-1],),appended[3],0)
+                        if planner_e_steps else [0]*8)
+        assert observed_slot_leads==fixed_lead_sequence(segments[:-1],prefix[3],1000)+appended_leads
     if not planner_move and independent.fixed_profile is not None:
         assert periods==independent.fixed_profile[0],(img.board,'fixed nested arm periods',segments,maximum,cmp_target)
     if not planner_move and independent.fixed_leads is not None:
@@ -941,6 +951,33 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if planner_move:
         result['actualPlanner']['independentArmPeriods']=appended[0]
         result['actualPlanner']['independentPreparedPrefixSlots']=len(prefix[0])
+        if planner_e_steps:
+            from bisect import bisect_left
+            assert manifest is not None
+            independent_base=NominalChainEnvelope([(s['primarySlots'],s['nominalESteps'],s['sign'],
+                (16000000+s['maximumRateUpper']-1)//s['maximumRateUpper']) for s in manifest])
+            # The input manifest was declared before measured execution.
+            # These real stores test it; they do not supply a fitted rate.
+            stores=[first for _,first,last in base_times]
+            assert ratio_units==0 and all(first==last for _,first,last in base_times)
+            assert len(stores)==sum(s['nominalESteps'] for s in manifest)
+            rows=[]
+            for width in (1,640,4096,16384,160000):
+                upper=independent_base.count_upper(width)
+                observed=max(bisect_left(stores,t+width)-i for i,t in enumerate(stores))
+                assert observed<=upper
+                rows.append(dict(windowCycles=width,independentNominalUpper=upper,
+                                 maximumObservedNominalStores=observed))
+            result['actualPlanner']['nominalArrivalContract']=dict(inputManifest=manifest,
+                nominalFirstStoreCycles=stores,halfOpenWindows=rows,
+                expectedAppendedSignedNominalSteps=planner_e_steps,
+                finalSignedPhysicalSteps=net_e,finalPending=pending,finalLead=lead,
+                unchangedImmutableFields=['primaryAxis','delta','maximumRate','acceleration','leadGain'],
+                directionPreservedUntilFinalRetirement=True,
+                completeManifestExecution=(slots==[row['primarySlots'] for row in manifest]),
+                terminalAbortOrSegmentSkipObserved=False,
+                releaseProof=False,
+                scope='Declared finite prepared-prefix and real host-E append manifest; delayed-refill nominal/base lemma only under its independent timer and ownership premises; no fitted rate, lead/work-class transfer or foreground lower bound')
     if dms:result['actualDms']=fg.dms.report(primary_rises,rises)
     if tx is not None:
         out=tx.report();ring=c.img.addr('UsbSerial::tx_')
@@ -1013,29 +1050,57 @@ def replay_joint_planner(mod,img,irq,transport):
     return replay_checked_commands(mod,img,irq,transport,True)
 
 
-def replay_checked_commands(mod,img,irq,transport,planner_move):
+def replay_joint_planner_extrusion(mod,img,irq,transport):
+    """Real host-E admission binds a declared manifest to physical execution."""
+    # Original input phase, two explicit event-order sensitivity models.
+    # The strict default and pinned rejected chronologies remain separate.
+    rows=[]
+    for mode in ('cancel-old-match','retain-old-match'):
+        rows.extend(replay_checked_commands(mod,img,irq,transport,True,
+            planner_e_steps=4,e_old_equality=mode))
+    return rows
+
+
+def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps=0,
+                            command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2')):
     from usart_tx import UsartTx
     from command_foreground import checked_frames
-    motion_x=None
+    motion_x=motion_e=None
     if planner_move:
         import struct
         from planner_foreground import fget
         scale=fget(mod.CPU(img),'Printer::axisStepsPerMM_')
         motion_x=struct.unpack('<f',struct.pack('<f',1440/scale))[0]
+        if planner_e_steps:
+            initial=mod.CPU(img);tool=img.addr('extruder')
+            e_scale=struct.unpack('<f',bytes(initial.mem[tool+9:tool+13]))[0]
+            assert e_scale>0
+            motion_e=struct.unpack('<f',struct.pack('<f',(432+planner_e_steps)/e_scale))[0]
     lines=tuple(range(1,13));comments=b';xxxxxx\n'*10;rows=[]
-    for mode in ('ascii','binary-v2'):
-        commands=b''.join(checked_frames(lines,mode,motion_x))
+    assert command_start>=1936000 and (planner_e_steps or command_start==1936000)
+    assert e_old_equality=='reject' or planner_e_steps
+    assert command_modes and all(mode in ('ascii','binary-v2') for mode in command_modes)
+    for mode in command_modes:
+        commands=b''.join(checked_frames(lines,mode,motion_x,motion_e))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
-        frames += [(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(commands)]
+        frames += [(command_start+i*640,command_start+i*640+616,value) for i,value in enumerate(commands)]
         row=trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
             40 if img.board=='RF2000v2' else 36,False,
             rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
             peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
-                timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000))),
+                timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
+                e_old_equality=e_old_equality),
             foreground=True,dms=True,tx=UsartTx(),tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
-            planner_move=planner_move)
+            planner_move=planner_move,planner_e_steps=planner_e_steps)
         row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
-        row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=1936000,frames=len(commands))],
+        if planner_e_steps:
+            row['commandCase']=mode+'-checked-g1-e-admission-refill-physical-steps'
+            if e_old_equality!='reject':
+                row['commandCase']+='-'+e_old_equality
+                row['oldOcrEqualitySensitivity']=dict(mode=e_old_equality,
+                    scope='Explicit alternative old-equality event ordering; not a silicon ordering proof',
+                    releaseProof=False)
+        row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=command_start,frames=len(commands))],
             framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
         assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)
         assert row['actualRx']['fifo2Certificate']['sufficient']

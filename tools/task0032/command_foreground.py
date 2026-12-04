@@ -10,7 +10,7 @@ from peripheral_fixture import ram_symbol
 
 def required_layout():
     return {
-        'GCode':(86,{'params':0,'params2':2,'N':4,'G':8,'X':10,'internalCommand':85}),
+        'GCode':(86,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,'internalCommand':85}),
         'CommandQueue':(175,{'slots_':0,'read_':172,'write_':173,'count_':174}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
         'ReceiveSession':(19,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
@@ -20,18 +20,24 @@ def required_layout():
         'MachineInactivity':(12,{'stepperTimeout_':0,'shutdownTimeout_':4,'lastActivity_':8})}
 
 
-def checked_frames(lines,mode,motion_x=None):
+def checked_frames(lines,mode,motion_x=None,motion_e=None):
     assert mode in ('ascii','binary-v2')
+    assert motion_e is None or motion_x is not None
     frames=[]
     for line in lines:
         move=motion_x is not None and line==1
         if mode=='ascii':
-            payload=(f'N{line} G1 X{motion_x:.9g}' if move else f'N{line} G21').encode('ascii');checksum=0
+            text=(f'N{line} G1 X{motion_x:.9g}' if move else f'N{line} G21')
+            if move and motion_e is not None:text+=f' E{motion_e:.9g}'
+            payload=text.encode('ascii');checksum=0
             for byte in payload:checksum^=byte
             frames.append(payload+b'*'+str(checksum).encode('ascii')+b'\n')
         else:
-            payload=struct.pack('<HHHH',0x108d if move else 0x1085,0,line,1 if move else 21)
+            params=0x108d if move else 0x1085
+            if move and motion_e is not None:params|=64
+            payload=struct.pack('<HHHH',params,0,line,1 if move else 21)
             if move:payload+=struct.pack('<f',motion_x)
+            if move and motion_e is not None:payload+=struct.pack('<f',motion_e)
             first=second=0
             for byte in payload:
                 first=(first+byte)%255;second=(second+first)%255
@@ -47,11 +53,12 @@ class CommandForeground:
     EXTRA_CALLS=('GCodeInput::processFrame(', 'GCodeInput::parseAscii(',
                  'UsbSerial::tryWriteSpan(', 'Commands::executeGCode(')
 
-    def __init__(self,foreground,lines,mode,motion_x=None):
+    def __init__(self,foreground,lines,mode,motion_x=None,motion_e=None):
         self.fg=foreground;self.c=foreground.c;self.clock=foreground.clock
         self.lines=tuple(lines)
         self.motion_x=motion_x
-        self.mode=mode;self.input_frames=checked_frames(self.lines,mode,motion_x)
+        self.motion_e=motion_e
+        self.mode=mode;self.input_frames=checked_frames(self.lines,mode,motion_x,motion_e)
         assert self.lines==tuple(range(1,len(self.lines)+1))
         c=self.c;img=c.img
         self.queue=img.addr(ram_symbol(img,'commandQueue'))
@@ -92,6 +99,10 @@ class CommandForeground:
             params|=8
             row['x']=struct.unpack('<f',bytes(c.mem[ptr+10:ptr+14]))[0]
             assert row['x']==self.motion_x,(row,self.motion_x)
+            if self.motion_e is not None:
+                params|=64
+                row['e']=struct.unpack('<f',bytes(c.mem[ptr+22:ptr+26]))[0]
+                assert row['e']==self.motion_e,(row,self.motion_e)
         assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,1 if move else 21,False),row
         return row
 
@@ -107,7 +118,7 @@ class CommandForeground:
         if kind=='frame':
             raw=bytes(c.mem[self.frame:self.frame+c.get(self.frame+96)])
             expected=self.input_frames[len(self.frames)]
-            assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected)
+            assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected), (raw,expected)
             assert bool(c.get(self.frame+98))==(self.mode=='binary-v2')
             assert len(self.admitted)==len(self.frames)
             data.update(rawFrameHex=raw.hex(),binary=bool(c.get(self.frame+98)),admissionsBefore=len(self.admitted))

@@ -173,11 +173,12 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
                           cold_starts=None, direction_services=None, guard_arms=None):
     """Intersection of the potential bound and independent elapsed-time bounds.
 
-    The exact owner samples TCNT0 after any previous selection, uses a
-    fresh offset >=2, clears only OCF0A before the earliest new equality,
-    and is nonnested. A disabled owner can only be armed by startTimer
-    using that same fresh chronology. Thus successive entries are >=65
-    CPU cycles apart even with a late, wrapped or cancelled old compare.
+    Fresh-target phase bounds apply to serviced compares only if no old
+    OCR match can become visible after W1C, or every such short exception
+    is independently covered. A short TCNT0 -> OCR0A -> W1C path alone
+    does not establish that premise. The 65-clock universal entry gap
+    can instead be justified by the exact nonnested vector's mandatory
+    own work; that image obligation does not prove calibrated gaps.
     Count one invocation already executing at the left boundary.
 
     With stable valid calibration for the entire intersecting cooldown,
@@ -194,8 +195,9 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
     Absent independent evidence, charge every external mutation as each
     kind of start, plus a possible carry-in direction alignment. These
     are conditional on complete atomic mutation/control counts. Stable
-    calibration excludes period changes during the window; if unknown,
-    use the universal 65-clock bound and the full representation potential.
+    calibration excludes period changes during the window. If calibration
+    or fresh-compare ownership is unproved, only the separately justified
+    universal bound and full representation potential may be transferred.
     No throughput, response-time, mechanical tracking or release assertion.
     """
     assert type(window) is int and window > 0
@@ -237,8 +239,12 @@ class NominalChainEnvelope:
     of the new one. All pairwise actual first-store distances dominate
     the corresponding lower-time distances. The sequence is stored as
     runs of equal gaps; memory is O(segments), not O(steps).
-    This is conditional on a complete fixed prepared chain, not future
-    arrivals/refill, packed groups, direct moves, or a release proof.
+    Its original use is a complete fixed prepared chain. The separately
+    checked delayed-refill contract permits nonnegative publication delays
+    for a complete, ordered, immutable ingress manifest, or a terminal prefix
+    ending that epoch; see Task0032-refill-arrival.md. It does not cover
+    unmanifested work, skipped/shortened then resumed segments, packed groups,
+    direct moves, lead/work-class transfer, or a release proof.
     """
     def __init__(self, segments):
         self.ends=[0]

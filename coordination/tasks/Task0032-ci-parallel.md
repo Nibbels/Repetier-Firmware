@@ -53,7 +53,9 @@ raw planner audit passes again. A73/P0, IRQ, transport, resource and native/CMak
 comparison results also retain their non-provenance contents. Candidate SHA and
 the four known temporary disassembly paths differ only at explicit provenance
 locations. The complete comparison and byte-retained inputs are recorded under
-`task0032/2026-12-04/ci-parallel-s3-128` on `archive/ci-evidence`.
+the [immutable S3.128 package](https://github.com/Nibbels/Repetier-Firmware/blob/9436d1a14f8945ed1bfce6667856c09220a84606/task0032/2026-12-04/ci-parallel-s3-128/README.md).
+Its1002 checked members and802 Git-bound source files preserve the full inputs;
+retention verification independently repeats all40 image and complete-board comparisons.
 
 The PR's hosted observations were 25:35 to 16:57 canonical and 26:06 to 17:22
 native overall; its controlled serial/parallel replay was 19:09.785 to 5:21.308.

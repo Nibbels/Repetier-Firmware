@@ -44,7 +44,9 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         'TemperatureController':(71,{'sensorType':1,'sensorPin':2,'currentTemperature':5,
             'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
-            'tempIState':19,'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+            'tempIState':19,'pidPGain':25,'pidIGain':29,'pidDGain':33,'pidMax':37,
+            'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+        'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':(102,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29,'coolerSpeed':100,'coolerPWM':101}),
         'UIDisplay':ui_layout(board)}
@@ -156,6 +158,8 @@ class Foreground:
         if planner_initial is not None:
             from planner_foreground import PlannerForeground
             tokens += PlannerForeground.EXTRA_CALLS
+            if 'appendExtrusion' in planner_initial:
+                tokens += PlannerForeground.CALIBRATION_CALLS
         for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
                    if addr<0x40000 and c.img.sizes[name] and token in name and '::__c' not in name]
@@ -166,12 +170,21 @@ class Foreground:
         self.feed=c.img.find('tryThermalWatchdogFeed(')
         self.rx_base=c.img.addr('UsbSerial::rx_')
         self.rx_reads=[];self.rx_tails=[]
+        self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+69:
+                                       c.get(c.img.addr('tempController')+2*i,2)+71])
+                           for i in range(c.img.sizes['tempController']//2)]
+        if planner_initial is not None and 'appendExtrusion' in planner_initial:
+            assert self.initial_tune==[(row['sensor'],row['power']) for row in
+                planner_initial['appendExtrusion']['calibratedHeaterOffControllers']]
+        else:
+            assert all(stamp==(0,0) for stamp in self.initial_tune)
         c.sreg=128;c.pc=self.prelude;c.mem[0x6f]=2
         c.watchdog_reset=self.watchdog_reset
         clock.foreground=self
         if dms:self.dms=DmsForeground(self)
         if commands:self.commands=CommandForeground(self,commands,command_mode,
-            planner_initial['motionX'] if planner_initial is not None else None)
+            planner_initial['motionX'] if planner_initial is not None else None,
+            planner_initial.get('motionE') if planner_initial is not None else None)
         if planner_initial is not None:self.planner=PlannerForeground(self,planner_initial)
 
     def observe_mask(self,now,enabled):
@@ -285,7 +298,7 @@ class Foreground:
             assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
             assert row['pidHistoryValid']==1 and row['flags']==0
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
-            assert row['tunedSensor']==row['tunedPower']==0
+            assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)
         coolers=[c.mem[c.img.addr('extruder')+102*i+101]
                  for i in range(c.img.sizes['extruder']//102)]

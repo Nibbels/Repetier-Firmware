@@ -119,6 +119,17 @@ bound an entire main-loop round. Hardware FIFO service and127-byte software
 ring consumption are separate obligations; full-rate bursts, saturation,
 ACK/recovery,2000-ms policies and terminal handling require their own bounds.
 
+The [host-E sensitivity review](Task0032-refill-arrival.md#explicit-service-dependency)
+identifies an additional explicit transfer condition for the calibrated
+arrival/count bounds: a prior OCR match must not become effective after
+W1C unless its short-gap class is independently covered. New-target phase
+arithmetic and short linked read/write/clear paths alone do not prove this.
+The two finite event-order hypotheses do not close the condition. Keep
+calibrated rise/gap, partial-chunk and intersected service-count fields
+conditional, including the pending-episode correspondence. The service
+lower curves use upper waits and retain their own stated prerequisites;
+no new unconditional validity or failure is inferred from this finding.
+
 ## C: counterexamples retained as completion constraints
 
 | Finding | What it establishes | Required next closure |
