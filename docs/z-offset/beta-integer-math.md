@@ -166,6 +166,30 @@ and does not change the execution algorithm. Its SHA256 is
 
 ## Qualification still required
 
+The synchronized candidate `7fdea0ae6319c55da97736986eab6fe8cda74ed0` includes
+target `46db48fa8dfacd26385158a315ecdb6a93f34361`. A separate exact-source
+local native probe of that clean tree records the following current sizes:
+
+| Board | Raw Flash B | Globals B | Minimum further saving B |
+| --- | ---: | ---: | ---: |
+| RF1000 | 253918 | 6094 | 478 |
+| RF2000 | 260314 | 6058 | 6874 |
+| RF2000v2 | 260318 | 6176 | 6878 |
+| RF2000-X44 | 256242 | 6073 | 2802 |
+
+These are [local raw-probe observations](evidence/beta-integer-integrated-local.json),
+not hosted qualification. The newer target contributes 538/540 raw Flash
+bytes and four global SRAM bytes relative to the controlled comparison source;
+the scan-only saving remains the independently measured 216 bytes per board.
+All four remain short of the raw ceiling after both required margins; the
+other three also exceed the boot boundary before adding margins.
+
+The controlled ELF pair, maps and source/compile records are retained at
+[archive checkpoint 40db9af0](https://github.com/Nibbels/Repetier-Firmware/tree/40db9af0954640131b2fe9fb9d39bdb6127e417f/zscan/2026-12-04/beta-integer-7fdea0ae).
+Their archive SHA256 is
+`16c77950ea332b8c093d256722bbf5ad801a68ac6727a26eb7246ebda138ac6b`.
+They retain the controlled pre-synchronization image identities explicitly.
+
 Synchronize the sole production integrator's current target without altering
 its work, then run the normal four-board canonical/native/supplemental gates
 once for the coherent candidate. Record actual tested merge and artifacts.
