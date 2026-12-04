@@ -1,0 +1,19 @@
+{
+  "fileName": "microstep-s3-130-ac.zip",
+  "sha256": "45a080150bba0513ffe3dfeb6644247c976403551cf069e0a00e095867324eff",
+  "bytes": 14446904,
+  "parts": [
+    {
+      "name": "microstep-s3-130-ac.zip.part01",
+      "bytes": 8388576,
+      "sha256": "39c18c5f74dba86a9c910e3d915770603657b9c6257979aa7a14774f02348da2"
+    },
+    {
+      "name": "microstep-s3-130-ac.zip.part02",
+      "bytes": 6058328,
+      "sha256": "789f066e4491ae8d1dfa0d845549d441f7c0153c8b0f14513dda66ea22d38f3e"
+    }
+  ],
+  "status": "EXACT_AC_CI_AND_BYTE_TRANSFER_PASS",
+  "releaseProof": false
+}
