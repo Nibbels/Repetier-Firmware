@@ -32,6 +32,11 @@ Removing the settings-only command offers no Flash saving in either build.
 The [reproduction package](https://github.com/Nibbels/Repetier-Firmware/tree/7948be0fedf2a7b1fa9057c242ac13bbb9dd4354/zscan/2026-12-04/beta-ui-21d33142/m3901-assessment)
 contains both private patches, the original link maps and the matching compiler inputs.
 
+The separate [pre-print command assessment](point-command-assessment.md)
+tests the actual reduced interface, including M206 or panel defaults and
+optional transient X/Y. It also explains the earlier 88-byte increase using
+the linked dispatcher instructions and trampoline sizes.
+
 ## Original assessment and scope
 
 The historical comparisons below use the earlier `f8487a0b` source.

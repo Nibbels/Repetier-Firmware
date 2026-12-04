@@ -171,6 +171,14 @@ and [retirement map](beta-retired-paths.md) preserve previous source and coverag
 3. Keep PR #128 draft pending qualification and integration by Task0032/0039.
    Hardware acceptance remains separately authorized and open.
 
+The [pre-print command assessment](point-command-assessment.md) compares
+seven private reductions of M3900/M3901 on four boards. A full-strength
+host start with one optional XY pair, existing M206 defaults and no new
+menu saves 782/494/494/438 B. It retains the requested anchor in RAM for
+later scans. The current branch still ships the existing M3900/M3901
+interface. The report also localizes the earlier M3901-only regression to
+machine-command dispatch.
+
 Current mechanism/evidence links:
 [implementation](beta-scan-implementation.md),
 [resource diagnosis](beta-resource-closure.md),
