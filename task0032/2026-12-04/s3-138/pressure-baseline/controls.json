@@ -1,0 +1,14 @@
+{
+  "unalteredTracesAccepted": 2,
+  "negativeControls": {
+    "lower_gain": "rejected",
+    "missed_base": "rejected",
+    "spuriously_stop": "rejected",
+    "skip_coast": "rejected",
+    "reverse_rise": "rejected",
+    "stale_lag": "rejected",
+    "missing_ack": "rejected",
+    "change_wire": "rejected",
+    "undepleted": "rejected"
+  }
+}

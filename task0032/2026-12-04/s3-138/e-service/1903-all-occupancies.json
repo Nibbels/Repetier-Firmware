@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "releaseProof": false,
+  "privateWireAndCoordinatesPublished": false,
+  "clockHz": 16000000,
+  "physicalStepsPerMM": 280,
+  "qualifiedUnderDeclaredPremises": [
+    {
+      "sourceCommands": 60,
+      "firstSourceLine": 102255,
+      "sha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+      "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+      "privateTraceSha256": "1ebd065751a83cec92f6d0fbbab20dc3c914dee2b18571af5f3109ffe5f2d6d3",
+      "observedManifestSha256": "f4e558fba519e292d28842eaea09359539a0d80cefe3f264ff67ea87d510b5aa",
+      "admittedManifestSha256": "68bc868338e36c97a7a6c8aaa5ebe58f869eab3170fb2fcf61f0cd36f362c352",
+      "occupancyVariantsPerCommand": 25,
+      "raisedCeilings": 10,
+      "privateOccupancySidecarSha256": "a3507e8f6eb8e9597dc9c86f5e57948f6f1ca40f876a271655367a480600e7fd",
+      "nominalSteps": 57,
+      "primarySlots": 2980,
+      "lowerSeparationClocks": 65747,
+      "maximumAdmittedLeadSteps": 3,
+      "periodTicks": 36,
+      "ownCycles": 283,
+      "pendingToSelectionCycles": 5804,
+      "maskedStoreToArmCycles": 2442,
+      "firstEligiblePulseFromBaseClocks": 37031,
+      "eligibleSecondMilestoneFromBaseClocks": 45550,
+      "firstPulseSlackClocks": 28716,
+      "baseMinusPhysicalSteps": [
+        -3,
+        2
+      ],
+      "targetMinusPhysicalSteps": [
+        -3,
+        5
+      ],
+      "guaranteedNetAtLastBaseAtLeast": 55,
+      "effectiveFinalDrainClocks": 51627,
+      "finalNetAfterSettledDrain": 57,
+      "regularFadeManifestFamily": {
+        "maximumNonnegativeRatioQ23UnderRegularFade": 419430,
+        "maximumExtrasWithArbitraryInitialRemainder": 3,
+        "lowerSeparationAfterTwoServiceClocks": 20197,
+        "baseMinusPhysicalSteps": [
+          -3,
+          3
+        ],
+        "targetMinusPhysicalSteps": [
+          -3,
+          6
+        ],
+        "endNetWithEffectiveDrain": [
+          57,
+          60
+        ],
+        "actualMeshReplayed": false
+      },
+      "actualSignedSteps": [
+        87,
+        30
+      ],
+      "actualTargetErrorSteps": [
+        -2,
+        2
+      ],
+      "actualBaseErrorSteps": [
+        -2,
+        1
+      ]
+    },
+    {
+      "sourceCommands": 32,
+      "firstSourceLine": 30946,
+      "sha": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+      "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+      "privateTraceSha256": "49a84b9c4e4a0bf19b7f7359d85db42d83933f9cfa2fa1d4bdd2ad2c362c9bc3",
+      "observedManifestSha256": "017579df29d702962af82f73ec96a3b529928f375ef7e524e320718bdf7fd5a1",
+      "admittedManifestSha256": "db1ce5184a9120cbd978730c08cf8c2ab25442c519a3e63a80d4e49aeb965f47",
+      "occupancyVariantsPerCommand": 25,
+      "raisedCeilings": 10,
+      "privateOccupancySidecarSha256": "bbd9a74e7f57bc6bc6cc79d7d71472d50834cfc4b0188b46974b780b60ed2f36",
+      "nominalSteps": 8,
+      "primarySlots": 346,
+      "lowerSeparationClocks": 102745,
+      "maximumAdmittedLeadSteps": 5,
+      "periodTicks": 36,
+      "ownCycles": 283,
+      "pendingToSelectionCycles": 5804,
+      "maskedStoreToArmCycles": 2442,
+      "firstEligiblePulseFromBaseClocks": 37031,
+      "eligibleSecondMilestoneFromBaseClocks": 45550,
+      "firstPulseSlackClocks": 65714,
+      "baseMinusPhysicalSteps": [
+        -5,
+        2
+      ],
+      "targetMinusPhysicalSteps": [
+        -5,
+        7
+      ],
+      "guaranteedNetAtLastBaseAtLeast": 6,
+      "effectiveFinalDrainClocks": 68665,
+      "finalNetAfterSettledDrain": 8,
+      "regularFadeManifestFamily": {
+        "maximumNonnegativeRatioQ23UnderRegularFade": 419430,
+        "maximumExtrasWithArbitraryInitialRemainder": 1,
+        "lowerSeparationAfterTwoServiceClocks": 57195,
+        "baseMinusPhysicalSteps": [
+          -5,
+          3
+        ],
+        "targetMinusPhysicalSteps": [
+          -5,
+          8
+        ],
+        "endNetWithEffectiveDrain": [
+          8,
+          9
+        ],
+        "actualMeshReplayed": false
+      },
+      "actualSignedSteps": [
+        10,
+        2
+      ],
+      "actualTargetErrorSteps": [
+        -2,
+        2
+      ],
+      "actualBaseErrorSteps": [
+        -2,
+        1
+      ]
+    }
+  ]
+}

@@ -1,0 +1,839 @@
+{
+  "schema": 1,
+  "releaseProof": false,
+  "originalFailedAttempt": {
+    "head": "d259b0805b3c1554ae595702d1fc867f0a850eca",
+    "archiveSha256": "52a74f6c2796c3989655a37cbeedf9abe3545aa4adf75a9040183b356c65960a",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "hexFileSha256": "a16012b53e96eaa61b6d7f82c050cc35e4abd4aaa21ab277e4a4b0b91669f349",
+    "recoveryHexFileSha256": "f1aad429d957e424a1e875ef10e9560378edd21c272c7ca4dbe033b560266b09",
+    "eepSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+    "addressedBytes": 253472,
+    "addressedSha256": "cced9600925097035731dd5ddad2903d7c265c3355cad39a3c05092164c22da8",
+    "sections": {
+      ".data": {
+        "address": 8389120,
+        "size": 840,
+        "sha256": "d48c3e790258a48e25839cc5dce62108861050be9cc717fda2ffc2f9fb70f324"
+      },
+      ".text": {
+        "address": 0,
+        "size": 252632,
+        "sha256": "11909285a0f1d8d3b42299c5c10beb6288dc9e79050c286846f815c6205daf48"
+      }
+    },
+    "failures": [
+      "host/task0032-refill-arrival: Command '['/usr/bin/python3', '/home/runner/work/Repetier-Firmware/Repetier-Firmware/tests/task0032-refill-arrival.py']' returned non-zero exit status 1."
+    ],
+    "workflowRun": 1893,
+    "workflowRunID": 47421895483,
+    "workflowConclusion": "failure",
+    "failingTest": "task0032-refill-arrival.py"
+  },
+  "repaired": {
+    "head": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+    "archiveSha256": "46368bad3514aabbd92edc1f06a2ea069c047f9d23bc8b91944d6af662cbd81f",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "hexFileSha256": "a16012b53e96eaa61b6d7f82c050cc35e4abd4aaa21ab277e4a4b0b91669f349",
+    "recoveryHexFileSha256": "f1aad429d957e424a1e875ef10e9560378edd21c272c7ca4dbe033b560266b09",
+    "eepSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+    "addressedBytes": 253472,
+    "addressedSha256": "cced9600925097035731dd5ddad2903d7c265c3355cad39a3c05092164c22da8",
+    "sections": {
+      ".data": {
+        "address": 8389120,
+        "size": 840,
+        "sha256": "d48c3e790258a48e25839cc5dce62108861050be9cc717fda2ffc2f9fb70f324"
+      },
+      ".text": {
+        "address": 0,
+        "size": 252632,
+        "sha256": "11909285a0f1d8d3b42299c5c10beb6288dc9e79050c286846f815c6205daf48"
+      }
+    },
+    "failures": [],
+    "workflowRun": 1895,
+    "workflowRunID": 47422999795,
+    "workflowConclusion": "failure",
+    "failingSteps": [
+      "Actual-source queue period and direct-energy host replays",
+      "Linked production motion and transport replays on the same four images"
+    ]
+  },
+  "byteEquality": {
+    "elf": true,
+    "hex": true,
+    "flash": true,
+    "recoveryHex": true,
+    "eep": true,
+    "sections": true
+  },
+  "cases": [
+    {
+      "attemptTraceSha256": "8072b56c13c2f193c19ad15042a97572e7121bb9fce6a4110b82ff8873cc04a0",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 0,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          0
+        ],
+        "primaryCycles": 3189031,
+        "primarySeconds": 0.1993144375,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 8,
+        "physicalReverse": 0,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "longestNonzeroTargetLagCycles": 5376,
+        "baseLagSteps": [
+          0,
+          1
+        ],
+        "firmwarePendingSteps": [
+          0,
+          1
+        ],
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 704,
+        "acks": 32,
+        "rxBps": 6348.744708205178,
+        "throughLastAckBps": 5102.780435475921,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 931,
+        "txTie": null,
+        "wireSha256": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+        "traceSha256": "142347e800c4f7e9d6b9402bba77fa6c806c5df650607fec8399c8a942b20845",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 0,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          0
+        ],
+        "primaryCycles": 3189031,
+        "primarySeconds": 0.1993144375,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 8,
+        "physicalReverse": 0,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "longestNonzeroTargetLagCycles": 5376,
+        "baseLagSteps": [
+          0,
+          1
+        ],
+        "firmwarePendingSteps": [
+          0,
+          1
+        ],
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 704,
+        "acks": 32,
+        "rxBps": 6348.744708205178,
+        "throughLastAckBps": 5102.780435475921,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 931,
+        "txTie": null,
+        "wireSha256": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+        "traceSha256": "4d15217174c596bdb76d0aa2070b1d071d673adf78c35ae4f51729b4e77a6cfa",
+        "releaseProof": false
+      }
+    },
+    {
+      "attemptTraceSha256": "2bf894bd9f93f6b9c05dd82d3af64c4217f602706b9871913d2ec47156a9cd22",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 23,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 1,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          71
+        ],
+        "primaryCycles": 3391440,
+        "primarySeconds": 0.211965,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 10,
+        "negativeLeadChange": 10,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 8,
+        "longestNonzeroTargetLagCycles": 579723,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 1158,
+        "acks": 32,
+        "rxBps": 7364.91006724535,
+        "throughLastAckBps": 6476.075431179115,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 610,
+        "txTie": null,
+        "wireSha256": "9bf914ade96e6f4bc94a2ece71971049753024b50a4a2098c68f7f09f656ea8d",
+        "traceSha256": "32eb560858b0b39bea7dd1d4df208bcbc996b00b125722c0cd3bea1bb0405677",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 23,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 1,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          71
+        ],
+        "primaryCycles": 3391440,
+        "primarySeconds": 0.211965,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 10,
+        "negativeLeadChange": 10,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 8,
+        "longestNonzeroTargetLagCycles": 579723,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 1158,
+        "acks": 32,
+        "rxBps": 7364.91006724535,
+        "throughLastAckBps": 6476.075431179115,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 610,
+        "txTie": null,
+        "wireSha256": "9bf914ade96e6f4bc94a2ece71971049753024b50a4a2098c68f7f09f656ea8d",
+        "traceSha256": "4cf55fa4f0c98831fdcd71c25581688b48a84c20a88aba796999d688c7be380e",
+        "releaseProof": false
+      }
+    },
+    {
+      "attemptTraceSha256": "dbda266366c58220576c641f27cae8e213365f7e1e66bf5f5216e9a2210dad17",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 23,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 1,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          71
+        ],
+        "primaryCycles": 3312990,
+        "primarySeconds": 0.207061875,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 12,
+        "negativeLeadChange": 12,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 10,
+        "longestNonzeroTargetLagCycles": 548470,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 704,
+        "acks": 32,
+        "rxBps": 6287.05800402653,
+        "throughLastAckBps": 5022.83105022831,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 866,
+        "txTie": null,
+        "wireSha256": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+        "traceSha256": "66d54bd8ea8448779c4f6eb69e247397012b2617698bab6dc0d1a29ddc50ea0a",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 30946,
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "entryStepRemainder": -0.22853979468345642,
+        "spatialCommandsWithRequestedDeposition": 31,
+        "positiveRequestsWithZeroBaseE": 23,
+        "zeroBaseEWithPositiveGain": 23,
+        "mixedIntegerEJunctions": 16,
+        "stoppedJunctions": 1,
+        "genuineDepositionTransitions": 1,
+        "gainQ16Range": [
+          0,
+          71
+        ],
+        "primaryCycles": 3312990,
+        "primarySeconds": 0.207061875,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 12,
+        "negativeLeadChange": 12,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 10,
+        "longestNonzeroTargetLagCycles": 548470,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 346,
+        "physicalYEdges": 102,
+        "receivedBytes": 704,
+        "acks": 32,
+        "rxBps": 6287.05800402653,
+        "throughLastAckBps": 5022.83105022831,
+        "thermalPasses": 2,
+        "maxOverflowAckCycles": 866,
+        "txTie": null,
+        "wireSha256": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+        "traceSha256": "49a84b9c4e4a0bf19b7f7359d85db42d83933f9cfa2fa1d4bdd2ad2c362c9bc3",
+        "releaseProof": false
+      }
+    },
+    {
+      "attemptTraceSha256": "2e701a8e56c454224b6967ba1eac32c7b83149e3b29d8c7c91d535f2869d4126",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 0,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          0,
+          0
+        ],
+        "primaryCycles": 19006953,
+        "primarySeconds": 1.1879345625,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 57,
+        "physicalReverse": 0,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "longestNonzeroTargetLagCycles": 5391,
+        "baseLagSteps": [
+          0,
+          1
+        ],
+        "firmwarePendingSteps": [
+          0,
+          1
+        ],
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 1320,
+        "acks": 60,
+        "rxBps": 2104.73928090267,
+        "throughLastAckBps": 1801.4182074251182,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 743,
+        "txTie": null,
+        "wireSha256": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+        "traceSha256": "a7e74426df754d617bd6b1f4ae863ff56d39a385877bb4ea46ff15957027cf5d",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 0,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          0,
+          0
+        ],
+        "primaryCycles": 19006953,
+        "primarySeconds": 1.1879345625,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 57,
+        "physicalReverse": 0,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "longestNonzeroTargetLagCycles": 5391,
+        "baseLagSteps": [
+          0,
+          1
+        ],
+        "firmwarePendingSteps": [
+          0,
+          1
+        ],
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 1320,
+        "acks": 60,
+        "rxBps": 2104.73928090267,
+        "throughLastAckBps": 1801.4182074251182,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 743,
+        "txTie": null,
+        "wireSha256": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+        "traceSha256": "831ee6c984cd2177ce7f2a4a0f85601d3a14c0c36713c7c17e9c39158c2e1f9b",
+        "releaseProof": false
+      }
+    },
+    {
+      "attemptTraceSha256": "4e35d332415948d30218104e1f8220be926c967790c54b6565561083f8f4b50d",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 19,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          40,
+          60
+        ],
+        "primaryCycles": 19038770,
+        "primarySeconds": 1.189923125,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "longestNonzeroTargetLagCycles": 255333,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 2185,
+        "acks": 60,
+        "rxBps": 3252.4364200313244,
+        "throughLastAckBps": 2963.9818552762945,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 837,
+        "txTie": null,
+        "wireSha256": "eb56431534509c7fd219d1ec90a786c2d5d8f47b1d7c0047a07b1ba77e0038ed",
+        "traceSha256": "caa53b795533a4f2c117c81481cce4363ee916b62feabb91ea9d4626bad14276",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 19,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          40,
+          60
+        ],
+        "primaryCycles": 19038770,
+        "primarySeconds": 1.189923125,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "longestNonzeroTargetLagCycles": 255333,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 2185,
+        "acks": 60,
+        "rxBps": 3252.4364200313244,
+        "throughLastAckBps": 2963.9818552762945,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 837,
+        "txTie": null,
+        "wireSha256": "eb56431534509c7fd219d1ec90a786c2d5d8f47b1d7c0047a07b1ba77e0038ed",
+        "traceSha256": "e98730fcc84f41e1a0022c302c0fb91ebeb2086af6ea958c55e6e4feb31d563d",
+        "releaseProof": false
+      }
+    },
+    {
+      "attemptTraceSha256": "3eb841f35384202ab1b12120cae369369df5c939a6f2b8b1ce9da5fdee22e233",
+      "allMeasuredTraceFieldsIdentical": true,
+      "final": {
+        "tested": "d0110003d92a298bbbdb5f8224eb3ed8267e145c",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 19,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          40,
+          60
+        ],
+        "primaryCycles": 19025992,
+        "primarySeconds": 1.1891245,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "longestNonzeroTargetLagCycles": 254357,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 1320,
+        "acks": 60,
+        "rxBps": 2102.9813644186906,
+        "throughLastAckBps": 1799.8756449554394,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 855,
+        "txTie": null,
+        "wireSha256": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+        "traceSha256": "f9425d4e85afc19f8326cc9a559e86c7aed3cfb0440a0fbce1be055cc59ed07c",
+        "releaseProof": false
+      },
+      "qualified": {
+        "tested": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+        "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+        "board": "RF2000",
+        "first": 102255,
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "entryStepRemainder": 0.03870713710784912,
+        "spatialCommandsWithRequestedDeposition": 60,
+        "positiveRequestsWithZeroBaseE": 19,
+        "zeroBaseEWithPositiveGain": 19,
+        "mixedIntegerEJunctions": 37,
+        "stoppedJunctions": 0,
+        "genuineDepositionTransitions": 0,
+        "gainQ16Range": [
+          40,
+          60
+        ],
+        "primaryCycles": 19025992,
+        "primarySeconds": 1.1891245,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "longestNonzeroTargetLagCycles": 254357,
+        "baseLagSteps": [
+          -2,
+          1
+        ],
+        "firmwarePendingSteps": [
+          -2,
+          2
+        ],
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "physicalXEdges": 553,
+        "physicalYEdges": 2972,
+        "receivedBytes": 1320,
+        "acks": 60,
+        "rxBps": 2102.9813644186906,
+        "throughLastAckBps": 1799.8756449554394,
+        "thermalPasses": 12,
+        "maxOverflowAckCycles": 855,
+        "txTie": null,
+        "wireSha256": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+        "traceSha256": "1ebd065751a83cec92f6d0fbbab20dc3c914dee2b18571af5f3109ffe5f2d6d3",
+        "releaseProof": false
+      }
+    }
+  ],
+  "qualified": {
+    "head": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+    "archiveSha256": "32a6557465d32d94f728ba0dbf89eb2543b521df687ea8b3eb2a144231aa7627",
+    "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+    "hexFileSha256": "a16012b53e96eaa61b6d7f82c050cc35e4abd4aaa21ab277e4a4b0b91669f349",
+    "recoveryHexFileSha256": "f1aad429d957e424a1e875ef10e9560378edd21c272c7ca4dbe033b560266b09",
+    "eepSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+    "addressedBytes": 253472,
+    "addressedSha256": "cced9600925097035731dd5ddad2903d7c265c3355cad39a3c05092164c22da8",
+    "sections": {
+      ".data": {
+        "address": 8389120,
+        "size": 840,
+        "sha256": "d48c3e790258a48e25839cc5dce62108861050be9cc717fda2ffc2f9fb70f324"
+      },
+      ".text": {
+        "address": 0,
+        "size": 252632,
+        "sha256": "11909285a0f1d8d3b42299c5c10beb6288dc9e79050c286846f815c6205daf48"
+      }
+    },
+    "failures": [],
+    "workflowRun": 1903,
+    "workflowRunID": 47427714812,
+    "workflowConclusion": "success"
+  },
+  "repairedToQualifiedByteEquality": {
+    "elf": true,
+    "hex": true,
+    "flash": true,
+    "recoveryHex": true,
+    "eep": true,
+    "sections": true
+  }
+}

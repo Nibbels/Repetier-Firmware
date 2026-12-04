@@ -1,0 +1,254 @@
+{
+  "commit": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+  "board": "RF2000",
+  "elfSha256": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+  "canonicalSha256": "32a6557465d32d94f728ba0dbf89eb2543b521df687ea8b3eb2a144231aa7627",
+  "manifestReportSha256": "1c8eaccc3a28b81f77fcee8e00a02a3601a318b4e67e49f776c8ee96f6c5a630",
+  "source": {
+    "StepExecutor.cpp": "ae20e61f8cc52d3e9b690728b344949816d7d340b69216e3c03c9ca3ef91e795",
+    "ExtrusionOutput.h": "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92",
+    "HAL.cpp": "3057a2443746ee6f1188610de7a38a87bfdbddf828b0de6ec0af56a0cdeb260d",
+    "HAL.h": "d04ebcddd22eba5a809d817db9edae6db4e716426321d7bf1db9f91fd32bd2dc",
+    "PhysicalEClock.h": "f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1"
+  },
+  "pwmSuffixMinimumClocks": 89,
+  "pwmControls": {
+    "testedSelectionWindows": 149534,
+    "shortAckIntervalsExercised": 1770
+  },
+  "cases": [
+    {
+      "commands": 60,
+      "optionalForwardECMP": false,
+      "entryDebtMagnitudeAtMost": 5,
+      "maximumAbsoluteLeadChange": 3,
+      "compareAInvocationsUpper": 18,
+      "wallUpper": 47053,
+      "charges": {
+        "pwm": 10678,
+        "timer0Overflow": 435,
+        "uartRx": 6699,
+        "uartTxByte": 6930,
+        "uartTxEmpty": 4992,
+        "leaseTimer3": 120,
+        "foreground": 0,
+        "advance": 5094,
+        "motionTimer1": 12105
+      },
+      "iterations": [
+        [
+          1,
+          23554
+        ],
+        [
+          23554,
+          34851
+        ],
+        [
+          34851,
+          41006
+        ],
+        [
+          41006,
+          44482
+        ],
+        [
+          44482,
+          45687
+        ],
+        [
+          45687,
+          46571
+        ],
+        [
+          46571,
+          46812
+        ],
+        [
+          46812,
+          47053
+        ],
+        [
+          47053,
+          47053
+        ]
+      ]
+    },
+    {
+      "commands": 60,
+      "optionalForwardECMP": true,
+      "entryDebtMagnitudeAtMost": 6,
+      "maximumAbsoluteLeadChange": 3,
+      "compareAInvocationsUpper": 23,
+      "wallUpper": 50424,
+      "charges": {
+        "pwm": 11342,
+        "timer0Overflow": 522,
+        "uartRx": 7134,
+        "uartTxByte": 7380,
+        "uartTxEmpty": 5312,
+        "leaseTimer3": 120,
+        "foreground": 0,
+        "advance": 6509,
+        "motionTimer1": 12105
+      },
+      "iterations": [
+        [
+          1,
+          24969
+        ],
+        [
+          24969,
+          37653
+        ],
+        [
+          37653,
+          43787
+        ],
+        [
+          43787,
+          46861
+        ],
+        [
+          46861,
+          48468
+        ],
+        [
+          48468,
+          48950
+        ],
+        [
+          48950,
+          49191
+        ],
+        [
+          49191,
+          49942
+        ],
+        [
+          49942,
+          50424
+        ],
+        [
+          50424,
+          50424
+        ]
+      ]
+    },
+    {
+      "commands": 32,
+      "optionalForwardECMP": false,
+      "entryDebtMagnitudeAtMost": 7,
+      "maximumAbsoluteLeadChange": 5,
+      "compareAInvocationsUpper": 22,
+      "wallUpper": 48908,
+      "charges": {
+        "pwm": 10678,
+        "timer0Overflow": 435,
+        "uartRx": 6960,
+        "uartTxByte": 7200,
+        "uartTxEmpty": 5184,
+        "leaseTimer3": 120,
+        "foreground": 0,
+        "advance": 6226,
+        "motionTimer1": 12105
+      },
+      "iterations": [
+        [
+          1,
+          24686
+        ],
+        [
+          24686,
+          37129
+        ],
+        [
+          37129,
+          43504
+        ],
+        [
+          43504,
+          46337
+        ],
+        [
+          46337,
+          47944
+        ],
+        [
+          47944,
+          48426
+        ],
+        [
+          48426,
+          48667
+        ],
+        [
+          48667,
+          48908
+        ],
+        [
+          48908,
+          48908
+        ]
+      ]
+    },
+    {
+      "commands": 32,
+      "optionalForwardECMP": true,
+      "entryDebtMagnitudeAtMost": 8,
+      "maximumAbsoluteLeadChange": 5,
+      "compareAInvocationsUpper": 27,
+      "wallUpper": 52279,
+      "charges": {
+        "pwm": 11342,
+        "timer0Overflow": 522,
+        "uartRx": 7395,
+        "uartTxByte": 7650,
+        "uartTxEmpty": 5504,
+        "leaseTimer3": 120,
+        "foreground": 0,
+        "advance": 7641,
+        "motionTimer1": 12105
+      },
+      "iterations": [
+        [
+          1,
+          26101
+        ],
+        [
+          26101,
+          39026
+        ],
+        [
+          39026,
+          45401
+        ],
+        [
+          45401,
+          48877
+        ],
+        [
+          48877,
+          50323
+        ],
+        [
+          50323,
+          51556
+        ],
+        [
+          51556,
+          52038
+        ],
+        [
+          52038,
+          52279
+        ],
+        [
+          52279,
+          52279
+        ]
+      ]
+    }
+  ],
+  "releaseProof": false
+}

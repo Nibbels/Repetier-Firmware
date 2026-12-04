@@ -1,0 +1,7 @@
+{
+  "exhaustiveSmallDomains": 24,
+  "translationStates": 4860,
+  "insufficientSpacingCasesRejected": 2,
+  "oppositeSingletonObserved": true,
+  "backwardBaseCounterexample": true
+}
