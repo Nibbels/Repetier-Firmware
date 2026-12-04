@@ -108,12 +108,23 @@ void restoreDefaultScanParameters() {}
 struct GCode {
     float Z;
     int32_t S;
-    bool transfer;
-    bool hasR() const { return false; }
-    bool hasE() const { return false; }
-    bool hasZ() const { return transfer; }
+    bool zPresent;
+    bool rPresent;
+    bool ePresent;
+    enum { M = 3902 };
+    bool hasR() const { return rPresent; }
+    bool hasE() const { return ePresent; }
+    bool hasZ() const { return zPresent; }
     bool hasS() const { return S != 0; }
 };
+
+namespace GCodeCommands {
+unsigned syntaxErrors = 0;
+void showInvalidSyntax(unsigned int command) {
+    assert(command == 3902);
+    ++syntaxErrors;
+}
+}
 
 namespace Calibration {
 const ScanSettings& probeSettings() {
@@ -249,7 +260,20 @@ static void saveMeshOffsetTransfer() {
     auto& offset = Printer::zOffset;
     savedManualOffset = -150;
     offset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
-    GCode transfer{0.0f, 0, true};
+    const unsigned beforeRetired = writes;
+    for (bool repair : {false, true}) {
+        for (bool withTransferAndSave : {false, true}) {
+            GCode retired{0.0f, withTransferAndSave ? 1 : 0, withTransferAndSave, repair, !repair};
+            const unsigned beforeErrors = GCodeCommands::syntaxErrors;
+            GCodeCommands::Calibration::adjustBedMesh(&retired);
+            assert(GCodeCommands::syntaxErrors == beforeErrors + 1);
+            assert(workingMesh.entry(2, 2) == storedDepth && !workingMesh.hasUnsavedChanges());
+            assert(!offset.meshTransferPending() && offset.manualMicrometers() == -150);
+            assert(writes == beforeRetired && savedManualOffset == -150 && offsetSaveAttempts == 0);
+        }
+    }
+
+    GCode transfer{0.0f, 0, true, false, false};
     GCodeCommands::Calibration::adjustBedMesh(&transfer);
     assert(offset.meshTransferPending() && offset.manualMicrometers() == 0);
     assert(workingMesh.entry(2, 2) == storedDepth - 15);
@@ -275,7 +299,7 @@ static void saveMeshOffsetTransfer() {
     assert(savedManualOffset == -150 && offsetSaveAttempts == 1);
     assert(offset.meshTransferPending() && workingMesh.hasUnsavedChanges());
     offsetSaveFails = false;
-    GCode save{0.0f, 1, false};
+    GCode save{0.0f, 1, false, false, false};
     GCodeCommands::Calibration::adjustBedMesh(&save);
     assert(Com::lastLine == "M3902: Save OK");
     assert(savedManualOffset == 0 && offsetSaveAttempts == 2);
@@ -391,27 +415,14 @@ int main() {
     expectUnchangedCells();
     assert(workingMesh.highestZSteps() == -20 && workingMesh.lowestZSteps() == -56);
 
-    workingMesh.flatten();
-    assert(workingMesh.hasUnsavedChanges() && workingMesh.highestZSteps() == 0 && workingMesh.lowestZSteps() == 0);
-    assert(workingMesh.saveSlot(workingMesh.activeSlot()));
-    workingMesh.recordScanPoint(3, 2, workingMesh.entry(0, 2), -250);
-    workingMesh.repairDeepestHole();
-    assert(workingMesh.entry(3, 2) == 0 && workingMesh.hasUnsavedChanges());
-    assert(workingMesh.highestZSteps() == 0 && workingMesh.lowestZSteps() == 0);
+    // Shifting and saving can still be combined in one command.
+    GCode shiftAndSave{-0.1f, workingMesh.activeSlot(), true, false, false};
+    GCodeCommands::Calibration::adjustBedMesh(&shiftAndSave);
+    assert(Com::lastLine == "M3902: Save OK" && !workingMesh.hasUnsavedChanges());
+    assert(workingMesh.reload());
+    assert(workingMesh.entry(1, 1) == beforeShift[1][1] - 10);
     assert(workingMesh.entry(1, 0) == 10 && workingMesh.entry(0, 1) == 10);
-    assert(workingMesh.saveSlot(workingMesh.activeSlot()));
-    workingMesh.repairDeepestHole();
-    assert(!workingMesh.hasUnsavedChanges());
-    workingMesh.recordScanPoint(1, 1, workingMesh.entry(0, 1), -250);
-    workingMesh.repairDeepestHole();
-    assert(workingMesh.entry(1, 1) == -250 && !workingMesh.hasUnsavedChanges());
-
-    workingMesh.flatten();
-    assert(workingMesh.saveSlot(workingMesh.activeSlot()));
-    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), INT16_MIN);
-    workingMesh.recordScanPoint(1, 2, workingMesh.entry(0, 2), -9);
-    workingMesh.repairDeepestHole();
-    assert(workingMesh.entry(2, 2) == -1 && workingMesh.hasUnsavedChanges());
+    assert(workingMesh.highestZSteps() == -30 && workingMesh.lowestZSteps() == -66);
 
     storeMesh(COMPENSATION_MESH_MAX_X, 2);
     assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));

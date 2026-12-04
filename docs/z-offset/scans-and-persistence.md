@@ -167,6 +167,8 @@ External mesh availability is board/hardware dependent; do not infer a physicall
 
 ### Critical transfer operation: M3902 Z0
 
+M3902 accepts Z to shift the working mesh and S to save it. The former R (hole repair) and E (flatten) parameters reject the entire command, including any accompanying Z or S operation.
+
 `M3902 Z0` folds the manual offset in steps into the working mesh and zeroes the manual offset in RAM. The live SenseOffset contribution stays separate. The stored offset stays paired with the previously saved mesh until the transfer is saved.
 
 Both the G-code and menu save paths write and verify the **active boot slot** first, then persist the resulting manual offset. A transfer pending in RAM requires a save to the active slot. Manual offset adjustments during that time remain in RAM, and direct host EEPROM edits of that field are rejected. Reloading or replacing the working mesh before saving restores the original manual offset.

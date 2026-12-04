@@ -110,10 +110,10 @@ void reportBedMesh(GCode* pCommand) {
 void adjustBedMesh(GCode* pCommand) {
     if (!requireNoScan())
         return;
-    if (pCommand->hasR())
-        workingMesh.repairDeepestHole();
-    if (pCommand->hasE())
-        workingMesh.flatten();
+    if (pCommand->hasR() || pCommand->hasE()) {
+        showInvalidSyntax(pCommand->M);
+        return;
+    }
 
     if (pCommand->hasZ()) {
         if (!workingMesh.ensureAvailable()) {
