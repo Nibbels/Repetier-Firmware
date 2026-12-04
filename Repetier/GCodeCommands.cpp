@@ -44,8 +44,8 @@ void dispatchMachine(GCode* com) {
     case 82: return selectAbsoluteExtrusion();
     case 83: return selectRelativeExtrusion();
     case 84: return configureStepperShutdown(com);
-    case 201: return setPrintAcceleration(com);
-    case 202: return setTravelAcceleration(com);
+    case 201:
+    case 202: return Printer::setAccelerationFromGCode(com);
     case 220: return setFeedrateMultiplier(com);
     case 221: return setFlowMultiplier(com);
     case 233: return configureAdvance(com);

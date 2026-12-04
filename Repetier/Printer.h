@@ -116,6 +116,7 @@ public:
     static void setPrintAcceleration(uint8_t axis, float value) { maxAccelerationMMPerSquareSecond_[axis] = value; }
     static float travelAcceleration(uint8_t axis) { return maxTravelAccelerationMMPerSquareSecond_[axis]; }
     static void setTravelAcceleration(uint8_t axis, float value) { maxTravelAccelerationMMPerSquareSecond_[axis] = value; }
+    static void setAccelerationFromGCode(GCode* com);
     static long xyMaxSteps(uint8_t axis) { return maxSoftEndstopSteps_[axis]; }
     static float xyJerkLimit() { return maxXYJerk_; }
     static void setXYJerkLimit(float value) { maxXYJerk_ = value; }
