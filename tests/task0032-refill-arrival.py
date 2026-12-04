@@ -20,9 +20,11 @@ UNIT = 1 << 23
 
 # Source proof at 46db48fa, reviewed for the scan-owned homing revision in
 # docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
+# At 9c2a842d only Printer::setup's fixed XYZ pin guards changed in Printer.cpp.
+# All four profiles preprocess identically to 943a7625, including move publication.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': '9ff20473c47ba4fa582fcc6fbf48b412b2feb1c348cbb38870b3ce739a5bb54f',
+    'Repetier/Printer.cpp': '30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '14c58617e5519730d19b29d86394b1c7b4cfa5d6c148fef5d146279dc53df2f4',
     'Repetier/ExtrusionPlanner.h': 'abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43',
