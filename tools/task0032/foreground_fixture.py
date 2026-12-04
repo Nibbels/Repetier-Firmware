@@ -73,11 +73,16 @@ def main_entry(img):
     assert img.sizes[queue]==2*stride+3
     read_index=img.addr(queue)+2*stride
     last=code[head-2][:3]
-    if last==(2,'ldi',('r17','0x56')):
-        prelude,reg=head-2,'r17'
+    if last[:2]==(2,'ldi') and int(last[2][1],0)==stride:
+        prelude,reg=head-2,last[2][0]
+        assert int(reg[1:])>=16,last
     else:
-        assert last==(2,'mov',('r15','r24')) and code[head-4][:3]==(2,'ldi',('r24','0x56')),last
-        prelude,reg=head-4,'r15'
+        assert last[:2]==(2,'mov') and code[head-4][:3]==(2,'ldi',(last[2][1],hex(stride))),last
+        assert int(last[2][1][1:])>=16,last
+        prelude,reg=head-4,last[2][0]
+    # The stride crosses calls in the main loop, so it must live in an
+    # AVR-GCC call-saved register even when allocation changes.
+    assert 2<=int(reg[1:])<=17,(hex(prelude),reg)
 
     reachable=set();todo=[head]
     while todo:
