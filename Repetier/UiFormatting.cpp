@@ -139,7 +139,6 @@ FSTRINGVALUE(ui_text_on, UI_TEXT_ON)
 FSTRINGVALUE(ui_text_off, UI_TEXT_OFF)
 FSTRINGVALUE(ui_text_0, UI_TEXT_0)
 FSTRINGVALUE(ui_text_1, UI_TEXT_1)
-FSTRINGVALUE(ui_text_na, UI_TEXT_NA)
 FSTRINGVALUE(ui_ok, UI_TEXT_OK)
 FSTRINGVALUE(ui_fail, UI_TEXT_FAIL)
 FSTRINGVALUE(ui_neetfix, UI_TEXT_O_SCAN_NEEDFIX)
@@ -684,14 +683,10 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             {
                 addStringP(Printer::isZMinEndstopHit() ? ui_text_on : ui_text_off);
             }
-            if (c2 == 'Z') // %sZ : State of z max endstop
-            {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+            if (c2 == 'Z') // %sZ : State of the actual z max endstop
                 addStringP(Printer::isZMaxEndstopHit() ? ui_text_on : ui_text_off);
-#else
-                addStringP(ui_text_na);
-#endif // RF2000 / RF2000v2
-            }
+#endif
             if (c2 == 'C') // %sC : State of the z compensation
             {
                 if (Printer::zMotion.compensationEnabled()) {

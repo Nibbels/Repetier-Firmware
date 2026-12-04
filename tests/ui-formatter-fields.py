@@ -104,7 +104,7 @@ namespace HAL { uint8_t readFlashByte(const char* p) { return uint8_t(*p); } }
 const char *ui_text_z_mode_min = UI_TEXT_Z_MODE_MIN, *ui_text_z_mode_gcode = UI_TEXT_Z_MODE_GCODE;
 const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
 const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
-const char *ui_text_on = UI_TEXT_ON, *ui_text_off = UI_TEXT_OFF, *ui_text_na = UI_TEXT_NA;
+const char *ui_text_on = UI_TEXT_ON, *ui_text_off = UI_TEXT_OFF;
 const char *ui_text_z_compensation_active = UI_TEXT_Z_COMPENSATION_ACTIVE;
 
 struct TemperatureController {
