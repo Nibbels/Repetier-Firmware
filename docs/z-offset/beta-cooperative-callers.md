@@ -123,3 +123,17 @@ Exact final hosted builds, Flash/SRAM reserves, linked slice/whole-foreground
 timing and stack remain separate gates. Hardware noise, compliance, thermal
 drift, mechanical clearance and first-layer behavior still require authorized
 hardware acceptance; these host results do not close them.
+
+## Final presentation-only checkpoint and hosted reproduction
+
+Source `024b48551965609ac01bc946588afcd9bad16589` replaces the numeric
+thermal-soak countdown with a static hint and removes one redundant startup
+line. The obsolete formatter-only scenario is removed, so current HBS coverage
+is 32 scenarios plus 11 traverse cases. Both heated waits are now verified
+through elapsed time (600000–600010 ms each), not status-message volume.
+
+Canonical #1845 on tested merge `9dab26e8c8531e38b1acac39a26a30e1947760b1`
+passes the host checks and reproduces all 46 retained dynamic observation rows
+exactly. Its final AVR qualification still fails resources on all four boards.
+See [the exact CI record](evidence/beta-fc5517e0-ci.json); host success is not a
+passed firmware image.

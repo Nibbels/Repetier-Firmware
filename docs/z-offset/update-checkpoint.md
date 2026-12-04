@@ -6,7 +6,9 @@ The owner authorizes one beta scan, removal of superseded paths, small durable
 commits and complete software qualification. This worker continues
 `research/zscan-contact-witness` and `update/zscan` / [PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
-The inspected target remains `2b028d46959d7bb91225b1bfb8d568a9c2476af3`.
+The final tested merge includes target
+`18f79ad84a78be750eadb2295366026fb4eeb90d`; its new CI parallelization changes
+no production firmware and is preserved during task-branch synchronization.
 No target merge, printer execution or flashing is performed here.
 
 The selected scan has one shared point probe for HBS, its thermal correction,
@@ -16,11 +18,30 @@ The old fine reapproach and seven-point/weighted correction are removed,
 including exclusive helpers and controls. ADS1100 stays at 8 SPS/PGA1;
 scan XY requests remain capped at 40 mm/s and 500 mm/s² per axis.
 
-Latest hosted candidate `e5a27ade14a45f4289fc020970804571b5ea122e` fixes the
-C++ access issue and passes the host tests. Canonical #1843 and Native #279
-still fail all four Flash budgets; Supplemental #799 passes. RF2000v2 needs
-at least 7168 B saving including both recovery margins. Earlier 8808 B figures
-belong to the first failed beta, not this source.
+Latest tested candidate is `fc5517e0cb3985889b7158346133e6713cd7b1a2`,
+merge `9dab26e8c8531e38b1acac39a26a30e1947760b1` on target `18f79ad8`.
+Canonical **#1845** and Native **#281** fail all four recovery-image budgets;
+Supplemental **#801** passes. All requested canonical host tests pass, and the
+46 hosted dynamic observation rows equal the retained cooperative rows.
+No compiler integration error or source-cleanliness failure remains.
+
+| Board | Raw probe Flash B | Globals B | Minimum further saving B |
+| --- | ---: | ---: | ---: |
+| RF1000 | 253596 | 6090 | 156 |
+| RF2000 | 259990 | 6054 | 6550 |
+| RF2000v2 | 259994 | 6172 | 6554 |
+| RF2000-X44 | 255918 | 6069 | 2478 |
+
+Canonical and native map sections agree. RF1000 cannot place the required
+whole partitions with both 256-byte margins; the other three already exceed
+the boot boundary in the raw probe. The values above are optimistic minima,
+not usable recovery-image headroom. Subsequent linked, CMake and pair gates
+were skipped because these builds failed, not qualified by local diagnostics.
+The [exact current CI record](evidence/beta-fc5517e0-ci.json) and
+[retained original artifacts](https://github.com/Nibbels/Repetier-Firmware/tree/0173577f148db0408ff5b0a01e668b959e7e4258/zscan/2026-12-04/beta-fc5517e0)
+preserve source/run/artifact identities and hashes. The subsequent checkpoint
+update changes documentation and imports only the already-tested target
+CI/task files; the Repetier tree remains `5856f7b982e16a90ff82d066f4ca290b2e0335da`.
 
 The exact-source local diagnostic exposed a 2,532,050-cycle / 158.253 ms
 synchronous fit. [Cooperative checkpoint 66cfda51](https://github.com/Nibbels/Repetier-Firmware/commit/66cfda5129dd002c25e84d3708071ba62ce9fd0e)
@@ -81,23 +102,21 @@ archives are historical evidence, not tests of the new beta.
 [Retirement decisions and coverage transfer](beta-retired-paths.md) pin rollback
 and deleted source blobs. No branch deletion is implied.
 
-## Remaining completion work
+## Remaining completion work — blocked by resources
 
-1. Finish the exact resulting-image cooperative slice/caller/IRQ stack and
-   foreground service qualification. Complete local RF2000v2 fit replay and
-   conditional stack/cycle evidence are retained, but the inspected images
-   fail their Flash budget and cannot substitute for four-image qualification.
-2. Resolve the measured Flash deficit without changing force/contact criteria,
-   compiler flags or either recovery reserve. Scan-only sharing is already
-   measured; the new pressure analysis contains no second solver or old probe.
-3. Submit the coherent candidate to the existing canonical, native/CMake/pair
-   and supplemental checks; inspect exact resulting source/image identities,
-   resources and failures before marking the beta ready for integration.
-4. The owner prioritizes a [bounded common UI resource investigation](ui-resource-handover.md)
-   over further scan-message micro-cuts. Measure concrete formatter/menu
-   savings; the large UI subtotal is not a promise of removable bytes.
-5. Keep PR #128 and this checkpoint authoritative. Integration belongs to the
-   sole Task0032/0039 production worker. No global CI redesign is part of zScan.
+1. Resolve the measured Flash deficit without changing force/contact criteria,
+   compiler flags or either recovery reserve. Scan-only sharing/presentation
+   saves 614 B on RF2000v2; another 6554 B is still required at minimum.
+2. The owner prioritizes a [bounded common UI resource investigation](ui-resource-handover.md)
+   over further scan-message micro-cuts. Start with shared live field formatting
+   and simpler menu data. Measured occupied bytes are not promised savings.
+3. Once a candidate fits, finish canonical/native/CMake/pair and exact four-image
+   cooperative slice/caller/IRQ stack and foreground-service qualification.
+   The current complete local RF2000v2 fit replay passes but its oversized image
+   cannot substitute for these gates. Hardware acceptance remains open.
+4. Keep PR #128 draft and this checkpoint authoritative. Integration belongs to
+   the sole Task0032/0039 production worker. No global CI redesign or general UI
+   production rewrite was made by the zScan worker.
 
 The owner's warm load pairs do not calibrate upward stiffness, nozzle residue,
 mechanical bandwidth or thermal geometry. The [first-layer budget](first-layer-accuracy-budget.md)

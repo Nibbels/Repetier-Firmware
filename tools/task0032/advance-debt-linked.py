@@ -6,12 +6,16 @@ Carry-in states deliberately exercise the entire signed admission envelope.
 No fabricated service credits, no step debt mutation by the test after setup.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import importlib.util
 import itertools
 import json
 import math
+import multiprocessing
+import os
 from pathlib import Path
 import tempfile
+import time
 from advance_chain_linked import replay_chains
 from nested_e_linked import (replay_nested, replay_initial_timer_phase,
                              replay_nested_rx, replay_rx_controls, replay_joint_peripherals,
@@ -561,11 +565,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             conditionalNoNesting=True,notAProductionJitterBound=True),
         releaseProof=False)
 
-def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--evidence",type=Path,required=True)
-    p.add_argument("--out",type=Path,required=True)
-    a=p.parse_args()
+def load_energy():
     spec=importlib.util.spec_from_file_location("energy",Path(__file__).with_name("current-direct-energy-linked.py"))
     el=importlib.util.module_from_spec(spec);spec.loader.exec_module(el)
     el.FAST_PROFILE=el.COMPACT=el.QUEUE_ENERGY=True
@@ -574,7 +574,120 @@ def main():
     el.sl.LAYOUT["ExtrusionOutput"]=(17,{"pendingSteps_":0,"leadSteps_":2,
         "relaxTicks_":4,"stepInterval_":5,"cooldownRemaining_":9,
         "direction_":13,"draining_":14,"advanceEnabled_":15,"inhibitMask_":16})
-    mod=el.load_interpreter(a.evidence)
+    return el
+
+def replay_board(task):
+    evidence,archive,board,metadata,board_irq,rx_transport=task
+    started=time.perf_counter()
+    # Each process owns its mutable interpreter, setup hooks and layout tables.
+    # Only the already validated input archive and source evidence are shared.
+    el=load_energy()
+    mod=el.load_interpreter(evidence)
+    from foreground_fixture import required_layout
+    from dms_foreground import required_layout as dms_layout
+    from command_foreground import required_layout as command_layout
+    from planner_foreground import required_layout as planner_layout
+    el.original_layout(evidence/board/'build/Repetier.ino.elf',
+        {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
+    img=mod.Image(archive,board)
+    assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==metadata["elf_sha256"]
+    assert rx_transport['elf_sha256']==metadata['elf_sha256']
+    rows=[trial(mod,el,img,*args) for args in itertools.product(
+        (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
+    physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
+        (False,True),(False,True),(1,36,254,255,100000),(0,17000),
+        range(2 if board in ('RF2000','RF2000v2') else 1))]
+    joint=[joint_serial_trial(mod,el,img,negative,*case)
+        for negative in (False,True)
+        for case in ((False,1000,1,0),(False,5000,0,0),
+                     (False,10000,1,0),(False,5000,1,17000),
+                     (True,10000,1,0),(True,10000,1,17000),
+                     (False,5000,1,0,23),(False,5000,1,17000,23))]
+    # Factory 32-microstep E calibration at 25mm/s: v2 256
+    # steps/mm -> 40 ticks; the other boards 280 -> 36 ticks.
+    interval=40 if board=="RF2000v2" else 36
+    lead_joint=[joint_serial_trial(mod,el,img,False,True,rate,ratio,late,steps,gain,interval)
+        for rate,ratio,late,steps,gain in (
+            (1000,0,0,100,1310),
+            (5000,0,0,100,1310),
+            (5000,1,0,100,1310),
+            (5000,1,0,23,301),
+            (5000,1,17000,23,301),
+            (5000,1,0,100,16384))]
+    stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
+    result=dict(debtBoundaryCases=rows,physicalCases=physical,
+        jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
+        continuousChainCases=replay_chains(mod,img,board_irq),
+        nestedChainCases=replay_nested(mod,img,board_irq),
+        stableCmpChainCases=stable_rows,
+        initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
+        nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
+        jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
+        jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport),
+        jointDmsCases=replay_joint_dms(mod,img,board_irq,rx_transport),
+        jointTxCases=replay_joint_tx(mod,img,board_irq,rx_transport),
+        jointCommandCases=replay_joint_commands(mod,img,board_irq,rx_transport),
+        jointPlannerCases=replay_joint_planner(mod,img,board_irq,rx_transport),
+        rxControlCases=replay_rx_controls(mod,img,rx_transport),
+        ecmpFloatHelperCases=replay_ecmp_math(mod,img),
+        ecmpRoundingProof=review_ecmp_rounding(img,(evidence/board/'disassembly.txt').read_text()))
+    print(board,len(rows),"linked debt boundary/retry cases",
+        "elapsed_seconds=%.3f"%(time.perf_counter()-started),flush=True)
+    return board,result
+
+def run_board_jobs(worker,tasks,jobs):
+    if jobs<1:
+        raise ValueError("jobs must be positive")
+    if jobs==1:
+        return [worker(task) for task in tasks]
+    # Spawn cannot inherit an already patched interpreter from another board.
+    # map preserves input order; an exception prevents publishing any result.
+    with ProcessPoolExecutor(max_workers=jobs,
+            mp_context=multiprocessing.get_context("spawn")) as pool:
+        return list(pool.map(worker,tasks))
+
+def positive_jobs(value):
+    try:
+        jobs=int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("jobs must be a positive integer")
+    if jobs<1:
+        raise argparse.ArgumentTypeError("jobs must be a positive integer")
+    return jobs
+
+def available_cpus():
+    try:
+        return max(1,len(os.sched_getaffinity(0)))
+    except (AttributeError,OSError):
+        return os.cpu_count() or 1
+
+def write_report(out,result):
+    temporary=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",
+                dir=out.parent,prefix=out.name+".",suffix=".tmp",delete=False) as f:
+            temporary=Path(f.name)
+            json.dump(result,f,indent=2)
+            f.write("\n")
+        temporary.replace(out)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--jobs",type=positive_jobs,default=1,
+        help="parallel board processes, capped by available CPUs and board count (default: 1)")
+    a=p.parse_args()
+    started=time.perf_counter()
+    # An unsuccessful rerun must not leave an older report at the requested path.
+    a.out.unlink(missing_ok=True)
+    el=load_energy()
+    boards=el.sl.lt.BOARDS
+    jobs=min(a.jobs,available_cpus(),len(boards))
+    print("Linked debt replay: boards=%d jobs=%d"%(len(boards),jobs),flush=True)
     result={"scope":__doc__,"boards":{},"releaseProof":False,
         "timer0CompareFlagDelayCycles":64,
         "foregroundModel":"Reference cases retain the ideal NOP stream; jointForegroundCases execute persistent real main under their declared warm contract"}
@@ -585,58 +698,13 @@ def main():
         assert irq["testedMerge"]==result["candidate_sha"]
         transport=json.loads((a.evidence/"task0032/linked-transport.json").read_text())
         assert transport['candidate_sha']==result['candidate_sha']
-        for board in el.sl.lt.BOARDS:
-            from foreground_fixture import required_layout
-            from dms_foreground import required_layout as dms_layout
-            from command_foreground import required_layout as command_layout
-            from planner_foreground import required_layout as planner_layout
-            el.original_layout(a.evidence/board/'build/Repetier.ino.elf',
-                {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
-            img=mod.Image(archive,board)
-            board_irq=irq["boards"][board]
-            assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==result["metadata"][board]["elf_sha256"]
-            rx_transport=transport['boards'][board]
-            assert rx_transport['elf_sha256']==result['metadata'][board]['elf_sha256']
-            rows=[trial(mod,el,img,*args) for args in itertools.product(
-                (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
-            physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
-                (False,True),(False,True),(1,36,254,255,100000),(0,17000),
-                range(2 if board in ('RF2000','RF2000v2') else 1))]
-            joint=[joint_serial_trial(mod,el,img,negative,*case)
-                for negative in (False,True)
-                for case in ((False,1000,1,0),(False,5000,0,0),
-                             (False,10000,1,0),(False,5000,1,17000),
-                             (True,10000,1,0),(True,10000,1,17000),
-                             (False,5000,1,0,23),(False,5000,1,17000,23))]
-            # Factory 32-microstep E calibration at 25mm/s: v2 256
-            # steps/mm -> 40 ticks; the other boards 280 -> 36 ticks.
-            interval=40 if board=="RF2000v2" else 36
-            lead_joint=[joint_serial_trial(mod,el,img,False,True,rate,ratio,late,steps,gain,interval)
-                for rate,ratio,late,steps,gain in (
-                    (1000,0,0,100,1310),
-                    (5000,0,0,100,1310),
-                    (5000,1,0,100,1310),
-                    (5000,1,0,23,301),
-                    (5000,1,17000,23,301),
-                    (5000,1,0,100,16384))]
-            stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
-            result["boards"][board]=dict(debtBoundaryCases=rows,physicalCases=physical,
-                jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
-                continuousChainCases=replay_chains(mod,img,board_irq),
-                nestedChainCases=replay_nested(mod,img,board_irq),
-                stableCmpChainCases=stable_rows,
-                initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
-                nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
-                jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
-                jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport),
-                jointDmsCases=replay_joint_dms(mod,img,board_irq,rx_transport),
-                jointTxCases=replay_joint_tx(mod,img,board_irq,rx_transport),
-                jointCommandCases=replay_joint_commands(mod,img,board_irq,rx_transport),
-                jointPlannerCases=replay_joint_planner(mod,img,board_irq,rx_transport),
-                rxControlCases=replay_rx_controls(mod,img,rx_transport),
-                ecmpFloatHelperCases=replay_ecmp_math(mod,img),
-                ecmpRoundingProof=review_ecmp_rounding(img,(a.evidence/board/'disassembly.txt').read_text()))
-            print(board,len(rows),"linked debt boundary/retry cases",flush=True)
-            a.out.write_text(json.dumps(result,indent=2)+"\n")
+        tasks=[(a.evidence,archive,board,result["metadata"][board],
+                irq["boards"][board],transport["boards"][board]) for board in boards]
+        completed=run_board_jobs(replay_board,tasks,jobs)
+        assert [board for board,_ in completed]==list(boards)
+        result["boards"].update(completed)
+    write_report(a.out,result)
+    print("Linked debt replay complete: elapsed_seconds=%.3f"%
+        (time.perf_counter()-started),flush=True)
 
 if __name__=="__main__":main()

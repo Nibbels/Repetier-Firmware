@@ -1,5 +1,28 @@
 # Beta scan: resource diagnosis and cooperative fit correction
 
+## Final hosted result of this round
+
+Candidate `fc5517e0cb3985889b7158346133e6713cd7b1a2`, tested merge
+`9dab26e8c8531e38b1acac39a26a30e1947760b1` on target `18f79ad8`, has passing
+canonical host checks and Supplemental #801. Canonical #1845 and Native #281
+fail the four recovery-image resource gates. The exact
+[CI/resource record](evidence/beta-fc5517e0-ci.json) and
+[original archived artifacts](https://github.com/Nibbels/Repetier-Firmware/tree/0173577f148db0408ff5b0a01e668b959e7e4258/zscan/2026-12-04/beta-fc5517e0)
+are retained. Canonical/native map sections agree:
+
+| Board | Raw Flash B | Globals B | Minimum remaining saving B |
+| --- | ---: | ---: | ---: |
+| RF1000 | 253596 | 6090 | 156 |
+| RF2000 | 259990 | 6054 | 6550 |
+| RF2000v2 | 259994 | 6172 | 6554 |
+| RF2000-X44 | 255918 | 6069 | 2478 |
+
+The RF1000 raw probe is below the boot boundary, but no whole-partition layout
+with both recovery margins fits. The other three raw probes already exceed
+the boot boundary. Linked/CMake/pair follow-ups are skipped, not passed. The
+following local attribution explains the selected repairs and remaining cost;
+it does not override the hosted failure.
+
 ## Inspected predecessor
 
 The e5a27ade candidate still failed the canonical #1843 and native #279 Flash gates.
@@ -74,8 +97,9 @@ is used elsewhere and is not charged wholesale to zScan.
 ## Reduced scan presentation
 
 The owner requested fewer scan display messages. The two thermal-soak phases
-now show one fixed `Heat soak; wait` message instead of rendering a seconds
-countdown. Both existing 600-second timing gates remain unchanged. The redundant
+now show one fixed `Heat soak; wait` message instead of the previous
+`Heating...%3u[s]` countdown. The old renderer and its tests are recoverable
+from parent d3af35b5; checkpoint 024b4855 pins the exact presentation change. Both existing 600-second timing gates remain unchanged. The redundant
 serial `Z-offset scan started` line is removed; the initial free-hotend hint,
 drift/heater waits, fault reasons, final correction, screw advice and explicit
 `mesh not saved` outcome remain.
