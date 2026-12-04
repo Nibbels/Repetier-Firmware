@@ -43,8 +43,6 @@ FSTRINGVALUE(ui_text_min_reached, UI_TEXT_MIN_REACHED)
 FSTRINGVALUE(ui_text_max_reached, UI_TEXT_MAX_REACHED)
 FSTRINGVALUE(ui_text_temperature_wrong, UI_TEXT_TEMPERATURE_WRONG)
 FSTRINGVALUE(ui_text_timeout, UI_TEXT_TIMEOUT)
-FSTRINGVALUE(ui_text_sensor_error, UI_TEXT_SENSOR_ERROR)
-FSTRINGVALUE(ui_text_heater_error, UI_TEXT_HEATER_ERROR)
 
 FSTRINGVALUE(ui_text_manual, UI_TEXT_MANUAL)
 FSTRINGVALUE(ui_text_saving_success, UI_TEXT_SAVING_SUCCESS)
@@ -72,3 +70,4 @@ void showMyPage(const void* line1, const void* line2, const void* line3, const v
     uid.showMessage(line1, line2, line3, line4);
 
 } // showMyPage
+

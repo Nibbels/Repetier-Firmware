@@ -880,76 +880,28 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
             if (heater < NUM_TEMPERATURE_LOOPS) {
                 int drive = tempController[heater]->sensorType;
                 if (NUM_EXTRUDER == heater) {
-                    // Das ist das Heizbett
-                    switch (drive) {
-                    case 3: {
-                        drive = 4;
-                        break;
-                    } //4 ist der 10K Thermistor vom hersteller der matten (? rf1k_mhj11)
-                    default: {
-                        drive = 3;
-                        break;
-                    }
-                    }
-                    if (tempController[heater]->sensorType == drive)
-                        break;
-                    tempController[heater]->invalidatePidCalibration();
-                    tempController[heater]->sensorType = drive;
-                    EEPROM::storePidCalibration(heater);
-
+                    // The bed cycles between the two supported thermistors.
+                    drive = drive == 3 ? 4 : 3;
                 } else {
-                    //Extruder
-                    if (increment > 0) {
-                        switch (drive) {
-                        case 3: {
-                            drive = 8;
-                            break;
-                        }
-                        case 8: {
-                            drive = 13;
-                            break;
-                        } // Add more sensors for menu-tweaking here, those are the most common for RFx000
-                        case 13: {
-                            drive = 1;
-                            break;
-                        }
-                        default: {
-                            drive = 3;
-                            break;
-                        }
-                        }
-                    } else { //== 0 gibts nicht, soweit ich weiß
-                        switch (drive) {
-                        case 3: {
-                            drive = 1;
-                            break;
-                        }
-                        case 1: {
-                            drive = 13;
-                            break;
-                        }
-                        case 13: {
-                            drive = 8;
-                            break;
-                        } // Add more sensors for menu-tweaking here, those are the most common for RFx000
-                        default: {
-                            drive = 3;
-                            break;
-                        }
-                        }
-                    }
-                    if (tempController[heater]->sensorType == drive)
-                        break;
-                    tempController[heater]->invalidatePidCalibration();
-                    tempController[heater]->sensorType = drive;
-                    EEPROM::storePidCalibration(heater);
-
+                    static const uint8_t sensorTypes[] PROGMEM = { 3, 8, 13, 1 };
+                    uint8_t index = 0;
+                    while (index < 4 && pgm_read_byte(&sensorTypes[index]) != drive)
+                        ++index;
+                    // Unknown types enter the established cycle at type 3.
+                    index = index < 4 ? (index + (increment > 0 ? 1 : 3)) & 3 : 0;
+                    drive = pgm_read_byte(&sensorTypes[index]);
                 }
+                if (tempController[heater]->sensorType == drive)
+                    break;
+                tempController[heater]->invalidatePidCalibration();
+                tempController[heater]->sensorType = drive;
+                EEPROM::storePidCalibration(heater);
             }
         }
         break;
     }
     }
 }
+
 
 

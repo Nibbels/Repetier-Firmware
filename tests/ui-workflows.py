@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|RF_MICRO_STEPS_Z|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION)|MAX_COLS|UI_TEXT_PREHEAT_\w+)\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|RF_MICRO_STEPS_Z|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -71,7 +71,7 @@ def main():
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':"))
-    parser = parser.replace("    switch (c1) {", "    (void)ram; (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
+    parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
     ok = section(ui, "void UIDisplay::pushMenu(", "} // okAction") + "}\n"
@@ -80,7 +80,7 @@ def main():
     ok = ok.replace("(void*)action", "(void*)(intptr_t)action")
     generated = (
         section(fmt, "void UIDisplay::addInt(", "void UIDisplay::addLong(")
-        + parser + "\n        default: assert(visibilityRendering); if (col < MAX_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
+        + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + ok
@@ -253,21 +253,30 @@ std::string status;
 #define UI_STATUS_UPD(x) status=x
 typedef struct { const char* text; uint8_t menuType; uintptr_t action;
     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
-typedef struct { uint8_t menuType; int id,numEntries; const UIMenuEntry* const* entries; } const UIMenu;
+typedef struct { uint8_t menuType; int id,numEntries; const void* entries; } const UIMenu;
 #include "menus.inc"
+const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
+    assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
+    return static_cast<const UIMenuEntry* const*>(menu->entries)[index];
+}
+UI_PAGE4(compact_info_fixture,"Alpha","Beta","Gamma","Delta")
+UI_MENU_ACTION2(compact_edit_fixture,UI_ACTION_DUMMY,"First","Second")
+static_assert(sizeof(compact_info_fixture_entries)==4*sizeof(const char*),"direct info row pointers");
+static_assert(sizeof(compact_edit_fixture_entries)==2*sizeof(const char*),"direct action row pointers");
 const UIMenu* const ui_pages[] = UI_PAGES;
 constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 struct UIDisplay {
     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
-    int shift=0,activeAction=0;
+    int activeAction=0;
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
     const char* messageLine2=nullptr;
     const UIMenu* menu[6]={};
-    char printCols[MAX_COLS+1]={};
+    char printCols[UI_COLS+1]={};
+    uint8_t rowGuard=0xa5;
     std::string lcd[UI_ROWS];
     int row=-1, jog=0, jogCalls=0;
     void lcdWriteByte(int v,int mode) {
@@ -279,13 +288,13 @@ struct UIDisplay {
     void moveZAction(int direction) { jog=direction; ++jogCalls; }
     void moveXAction(int direction) { jog=direction; ++jogCalls; }
     void moveYAction(int direction) { jog=direction; ++jogCalls; }
-    void parse(char*,bool,bool allowMessageExpansion=true);
-    void renderField(char,char,bool,bool,int&,float&);
+    void parse(const char*,bool allowMessageExpansion=true);
+    void renderField(char,char,bool,int&,float&);
     void navigateMenuItems(UIMenuEntry**,uint8_t,int8_t);
     void nextPreviousAction(int8_t);
     void changeSetting(int,int8_t);
     void addInt(int16_t,uint8_t,char=' ');
-    void printRow(uint8_t,char*,char*,uint8_t);
+    void printRow(uint8_t,const char*);
     void adjustMenuPos();
     int executed=0, finished=0;
     void executeAction(int action) { assert(false && "direct menu must not enter key dispatch"); (void)action; }
@@ -333,7 +342,7 @@ void preheat() {
     const int increments[]={5,15,15,20};
     for(int i=0;i<4;i++) {
         auto old=HAL::eeprom;
-        auto entry=ui_menu_preheat.entries[i];
+        auto entry=menuEntry(&ui_menu_preheat,i);
         assert(entry->menuType==4 && entry->showEntry());
         HAL::writes.clear();
         uid.changeSwitchCase(entry->action,increments[i]);
@@ -359,7 +368,7 @@ void preheat() {
     assert(Extruder::bed==115 && Extruder::hotend==230 && status=="Preheat B" && HAL::writes.empty());
     // Upper bound and zero transitions for each actual edit entry.
     for(int i=0;i<4;i++) {
-        int action=ui_menu_preheat.entries[i]->action;
+        int action=menuEntry(&ui_menu_preheat,i)->action;
         bool bed=i%2==0;
         int max=bed?bedMax:UI_SET_MAX_EXTRUDER_TEMP;
         int min=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
@@ -447,7 +456,7 @@ void navigation() {
     const UIMenuEntry* const entries[]={&a,&hidden,&c};
     const UIMenu browse={UI_MENU_TYPE_SUBMENU,0,3,entries};
     uid.menuLevel=1; uid.menu[1]=&browse; uid.menuPos[1]=0; uid.menuTop[1]=0; uid.activeAction=0;
-    uid.nextPreviousAction(1); assert(uid.menuPos[1]==2 && uid.shift==-2);
+    uid.nextPreviousAction(1); assert(uid.menuPos[1]==2);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0);
     uid.nextPreviousAction(-1); assert(uid.menuPos[1]==2);
     uid.nextPreviousAction(-1); assert(uid.menuPos[1]==0);
@@ -478,7 +487,7 @@ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
     assert(menu->numEntries>0 && menu->numEntries<=255);
     bool unconditional=false;
     for(int i=0;i<menu->numEntries;++i) {
-        auto e=menu->entries[i];
+        auto e=menuEntry(menu,i);
         unconditional |= !e->filter && !e->nofilter;
         if(e->menuType==2) {
             assert(e->action <= uintptr_t(std::numeric_limits<int>::max()));
@@ -490,7 +499,7 @@ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
         Printer::activeModes=(bits&1?MENU_MODE_PRINTING:0)|(bits&2?MENU_MODE_PAUSED:0)|
             (bits&4?MENU_MODE_FAN_RUNNING:0)|(bits&8?MENU_MODE_FAN_MODE_PDM:0);
         unsigned visible=0;
-        for(int i=0;i<menu->numEntries;++i) visible+=menu->entries[i]->showEntry();
+        for(int i=0;i<menu->numEntries;++i) visible+=menuEntry(menu,i)->showEntry();
         assert(visible>0);
     }
 }
@@ -571,28 +580,94 @@ void visibility() {
     }
     Printer::activeModes=0; visibilityRendering=false;
 }
-// Verify direct row transmission for every text length and scroll offset,
-// including empty and maximum length strings and both physical LCD widths.
+// Transmit each bounded row, then check physical clipping of longer input.
+// Both paths exercise empty/full rows, padding and both LCD geometries.
 static void directRows() {
     UIDisplay u;
     unsigned cases=0;
     for(unsigned row=0; row<UI_ROWS; ++row) {
-        for(unsigned n=0; n<=MAX_COLS; ++n) {
+        for(unsigned n=0; n<=UI_COLS+8; ++n) {
             std::string source;
             for(unsigned i=0;i<n;++i) source+=char('A'+i%26);
-            for(unsigned scroll=0;scroll<=MAX_COLS;++scroll) {
-                const unsigned offset=n>UI_COLS?std::min(n-UI_COLS,scroll):0;
+            std::string expected=source.substr(0,UI_COLS);
+            expected.resize(UI_COLS,' ');
+            u.printRow(row,source.c_str());
+            assert(u.lcd[row]==expected);
+            if(n<=UI_COLS) {
                 strcpy(u.printCols,source.c_str());
-                std::string expected=source.substr(offset,UI_COLS);
-                expected.resize(UI_COLS,' ');
-                u.printRow(row,&u.printCols[offset],nullptr,UI_COLS);
+                u.printRow(row,u.printCols);
                 assert(u.lcd[row]==expected);
                 assert(std::string(u.printCols)==source);
-                ++cases;
+            }
+            assert(u.rowGuard==0xa5);
+            ++cases;
+        }
+    }
+    assert(cases==UI_ROWS*(UI_COLS+9));
+}
+// The selector and submenu arrow stay in their physical columns, even when
+// text reaches/exceeds the display width. Editing retains the selected mark.
+static void rowBoundaries() {
+    for(unsigned n=0;n<=UI_COLS+8;++n) {
+        const std::string text(n,'A');
+        const UIMenuEntry submenu={text.c_str(),2,UI_ACTION_DUMMY,0,0};
+        const UIMenuEntry edit={text.c_str(),4,UI_ACTION_PREHEAT_A_BED,0,0};
+        const UIMenuEntry action={text.c_str(),3,UI_ACTION_DUMMY,0,0};
+        const UIMenuEntry* const entries[]={&submenu,&edit,&action};
+        const UIMenu fixture={UI_MENU_TYPE_SUBMENU,0,3,entries};
+        for(unsigned selected=0;selected<3;++selected) {
+            for(unsigned editing=0;editing<2;++editing) {
+                const int active=editing?UI_ACTION_PREHEAT_A_BED:0;
+                uid.rowGuard=0xa5;
+                show(&fixture,selected,active);
+                for(unsigned r=0;r<3;++r) {
+                    const char marker=r==1 && editing?CHAR_SELECTED:
+                        (r==selected?CHAR_SELECTOR:' ');
+                    const unsigned width=r==0?UI_COLS-2:UI_COLS-1;
+                    std::string expected=marker+text.substr(0,width);
+                    expected.resize(r==0?UI_COLS-1:UI_COLS,' ');
+                    if(r==0) expected+=CHAR_RIGHT;
+                    assert(uid.lcd[r]==expected);
+                }
+                assert(uid.lcd[3]==std::string(UI_COLS,' '));
+                assert(uid.rowGuard==0xa5 && uid.printCols[UI_COLS]==0);
             }
         }
     }
-    assert(cases==UI_ROWS*(MAX_COLS+1)*(MAX_COLS+1));
+}
+// Plain rows must not be interpreted as executable/filterable UIMenuEntry data.
+// Exercise both macro layouts, action indentation, PID row alignment and OK.
+static void compactPages() {
+    show(&compact_info_fixture,0);
+    for (unsigned r=0;r<UI_ROWS;++r) {
+        std::string expected=static_cast<const char* const*>(compact_info_fixture.entries)[r];
+        expected.resize(UI_COLS,' ');
+        assert(uid.lcd[r]==expected);
+    }
+    show(&compact_edit_fixture,0);
+    rowIs(0,' ',"First"); rowIs(1,' ',"Second");
+    rowIs(2,' ',""); rowIs(3,' ',"");
+    uid.finished=0;
+    uid.okAction();
+    assert(uid.finished==UI_ACTION_DUMMY && uid.menuLevel==0);
+    visibilityRendering=true;
+    UIMenu* pages[]={&ui_menu_pid_choose_robust_ack,&ui_menu_pid_choose_dynamic_ack};
+    const char* labels[]={"Less overshoot","Faster response"};
+    for(unsigned i=0;i<2;++i) {
+        show(pages[i],0);
+        std::string expected=labels[i]; expected.resize(UI_COLS,' ');
+        assert(uid.lcd[1]==expected);
+        assert(uid.lcd[0][0]==' '); // Existing indentation on the other rows.
+    }
+    UIMenu* coordinates[]={&ui_menu_xpos,&ui_menu_ypos,&ui_menu_zpos};
+    for(unsigned axis=0;axis<3;++axis) {
+        show(coordinates[axis],0);
+        assert(uid.lcd[0][0]==(UI_COLS<=16?"XYZ"[axis]:' '));
+        for(unsigned row=1;row<UI_ROWS;++row) assert(uid.lcd[row][0]==' ');
+    }
+    uid.menuLevel=0; uid.menuPos[0]=0; uid.refreshPage();
+    assert(uid.lcd[0][0]=='\005'); // Fixed thermometer glyph survives in both widths.
+    visibilityRendering=false;
 }
 // Recovery acknowledgment is a physical-OK operation on the tagged
 // dialog, not a string comparison or a generic menu action.
@@ -619,9 +694,10 @@ static void recoveryDialog() {
     }
     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
-int main() { preheat(); offset(); navigation(); visibility(); directRows(); recoveryDialog(); }
+int main() { preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); }
 '''
 
 
 if __name__ == "__main__":
     main()
+

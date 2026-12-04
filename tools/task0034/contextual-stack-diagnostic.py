@@ -98,7 +98,10 @@ ANCHORS = {
                        "dispatchPendingMotion();", "servicingMotion_ = false;"),
     "GCodeInput.cpp": ("if (flashScriptRunning || !internalProgramAdmitted())",
                        "flashScriptRunning = true;", "runOutputProgram();", "flashScriptRunning = false;"),
-    "UiFormatting.cpp": ("!ram && allowMessageExpansion", "parse(statusMsg, true, false);"),
+    "UiFormatting.cpp": ("void UIDisplay::parse(const char* txt, bool allowMessageExpansion)",
+                         "else if (allowMessageExpansion)",
+                         "parse(static_cast<const char*>(message), false);",
+                         "for (const char* text = statusMsg; col < UI_COLS && *text; ++text)"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
                    "__attribute__((noinline)) void Printer::homeAxis(",
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
@@ -161,6 +164,12 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             # Stack bytes belong to the root frame; admission is reviewed
             # against the actual instruction's containing linked symbol.
             caller = site["physicalCaller"]
+            if names[b].startswith("UIDisplay::parse("):
+                # The renderer may be inlined into parse by LTO. No other
+                # entry or periodic-pump path belongs to the reviewed bound.
+                assert caller.startswith(("UIDisplay::refreshNormalPage(",
+                                          "UIDisplay::renderField(",
+                                          "UIDisplay::parse(")), ("unreviewed LCD caller", caller)
             if names[b].startswith(HOST_DISPATCH):
                 assert caller.startswith("Commands::executeGCode("), ("unreviewed host dispatch entry", caller)
             for dispatch in HOST_DISPATCH:
@@ -221,9 +230,10 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
                     pruned["phase hypothesis: " + ("internal program owner" if i == 4 else prefix)] += 1
                     return None
                 next_guards |= 1 << i
-        # Page -> one flash message -> one RAM status; no further expansion.
+        # Flash page -> one Flash message. Status text is copied literally;
+        # the message call disables another expansion, so at most two frames.
         if bn.startswith("UIDisplay::parse("):
-            if parse >= 3:
+            if parse >= 2:
                 pruned["LCD parse depth"] += 1
                 return None
             next_parse += 1
@@ -340,3 +350,4 @@ if __name__ == "__main__":
                                       "candidate tables and ABI/weak callback assumptions",
                                       "unresolved phase/admission correlations; opt-in phase hypothesis is not a release proof",
                                       "CRT and interrupt nesting/response excluded"]}, indent=2))
+

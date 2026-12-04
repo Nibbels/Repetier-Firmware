@@ -120,12 +120,18 @@ bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++dra
 }
 static void invalidateBedMeshForReload(){assert(!masked && driveDisabled);}
 #define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<int>(hi,std::max<int>(lo,(a + increment * steps)))
-#include "EepromZoneLayout.h"
+#include "EepromZonePatch.h"
 using namespace EepromZones;
-// Exercise actual runtime's selection of durable blocks. LiveSettings
-// payload encoding and checked storage are covered separately on all boards.
+// Exercise actual runtime's typed field selection and durable block intent.
+// Checked storage and unrelated-field preservation are covered separately on all boards.
 static bool invalidateMeshes(){assert(!masked && driveDisabled && panelExcluded);++meshInvalidations;return true;}
-static bool saveLive(uint32_t mask){assert(!masked && driveDisabled && panelExcluded);++saves;savedMask=mask;return true;}
+enum class Result { Invalid };
+static void failSettings(Result){assert(false && "invalid microstep group in admitted UI");}
+static Field at(Field field,uint8_t delta){return static_cast<Field>(EepromZones::address(field)+delta);}
+static bool persist(const Patch* edits,uint8_t count){
+    assert(!masked && driveDisabled && panelExcluded && count<=4);
+    savedMask=patchMask(edits,count);assert(savedMask);++saves;return true;
+}
 #include "microstep-persist.inc"
 struct UIDisplay {
     struct ScopedActionExclusion {

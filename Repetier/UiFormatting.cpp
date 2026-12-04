@@ -22,7 +22,7 @@
 #include "ZScrewAdjustment.h"
 
 void UIDisplay::addInt(int16_t value, uint8_t digits, char fillChar) {
-    if (col >= MAX_COLS)
+    if (col >= UI_COLS)
         return;
     const bool negative = value < 0;
     uint16_t magnitude = static_cast<uint16_t>(value);
@@ -45,7 +45,7 @@ void UIDisplay::addInt(int16_t value, uint8_t digits, char fillChar) {
             *--str = fillChar; //' ';
             dig++;
         }
-    while (*str && col < MAX_COLS) {
+    while (*str && col < UI_COLS) {
         printCols[col++] = *str;
         str++;
     }
@@ -53,7 +53,7 @@ void UIDisplay::addInt(int16_t value, uint8_t digits, char fillChar) {
 } // addInt
 
 void UIDisplay::addLong(int32_t value, char digits) {
-    if (col >= MAX_COLS)
+    if (col >= UI_COLS)
         return;
     const bool negative = value < 0;
     uint32_t magnitude = static_cast<uint32_t>(value);
@@ -76,7 +76,7 @@ void UIDisplay::addLong(int32_t value, char digits) {
             *--str = ' ';
             dig++;
         }
-    while (*str && col < MAX_COLS) {
+    while (*str && col < UI_COLS) {
         printCols[col++] = *str;
         str++;
     }
@@ -85,12 +85,12 @@ void UIDisplay::addLong(int32_t value, char digits) {
 
 const float roundingTable[] PROGMEM = { 0.5, 0.05, 0.005, 0.0005, 0.00005 };
 void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
-    if (col >= MAX_COLS)
+    if (col >= UI_COLS)
         return;
     // Handle negative numbers
     if (number < 0.0) {
         printCols[col++] = '-';
-        if (col >= MAX_COLS)
+        if (col >= UI_COLS)
             return;
         number = -number;
         fixdigits--;
@@ -116,7 +116,7 @@ void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
     }
 
     // Extract digits from the remainder one at a time
-    while (col < MAX_COLS && digits-- > 0) {
+    while (col < UI_COLS && digits-- > 0) {
         remainder *= 10.0;
         uint8_t toPrint = uint8_t(remainder);
         printCols[col++] = '0' + toPrint;
@@ -126,7 +126,7 @@ void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
 } // addFloat
 
 void UIDisplay::addStringP(FSTRINGPARAM(text)) {
-    while (col < MAX_COLS) {
+    while (col < UI_COLS) {
         uint8_t c = HAL::readFlashByte(text++);
         if (c == 0)
             return;
@@ -140,29 +140,22 @@ FSTRINGVALUE(ui_text_off, UI_TEXT_OFF)
 FSTRINGVALUE(ui_text_0, UI_TEXT_0)
 FSTRINGVALUE(ui_text_1, UI_TEXT_1)
 FSTRINGVALUE(ui_text_na, UI_TEXT_NA)
-FSTRINGVALUE(ui_yes, UI_TEXT_YES)
-FSTRINGVALUE(ui_no, UI_TEXT_NO)
 FSTRINGVALUE(ui_ok, UI_TEXT_OK)
 FSTRINGVALUE(ui_fail, UI_TEXT_FAIL)
 FSTRINGVALUE(ui_neetfix, UI_TEXT_O_SCAN_NEEDFIX)
 FSTRINGVALUE(ui_up, UI_TEXT_UP)
 FSTRINGVALUE(ui_down, UI_TEXT_DOWN)
-FSTRINGVALUE(ui_selected, UI_TEXT_SEL)
-FSTRINGVALUE(ui_unselected, UI_TEXT_NOSEL)
 FSTRINGVALUE(ui_text_z_mode_min, UI_TEXT_Z_MODE_MIN)
-FSTRINGVALUE(ui_text_z_mode_surface, UI_TEXT_Z_MODE_SURFACE)
 FSTRINGVALUE(ui_text_z_mode_gcode, UI_TEXT_Z_MODE_GCODE)
-FSTRINGVALUE(ui_text_hotend_v1, UI_TEXT_HOTEND_V1)
-FSTRINGVALUE(ui_text_hotend_v2, UI_TEXT_HOTEND_V2)
 FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
-void UIDisplay::parse(char* txt, bool ram, bool allowMessageExpansion) {
+void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
     int ivalue = 0;
     float fvalue = 0;
 
-    while (col < MAX_COLS) {
-        char c = (ram ? *(txt++) : pgm_read_byte(txt++));
+    while (col < UI_COLS) {
+        char c = pgm_read_byte(txt++);
         if (c == 0)
             break; // finished
         if (c != '%') {
@@ -170,29 +163,29 @@ void UIDisplay::parse(char* txt, bool ram, bool allowMessageExpansion) {
             continue;
         }
 
-        // A status can be clipped at the display width in the middle of a field.
-        const char c1 = ram ? *txt++ : pgm_read_byte(txt++);
+        // Keep incomplete firmware fields bounded and printable.
+        const char c1 = pgm_read_byte(txt++);
         if (!c1) {
             printCols[col++] = '%';
             break;
         }
-        const char c2 = ram ? *txt++ : pgm_read_byte(txt++);
+        const char c2 = pgm_read_byte(txt++);
         if (!c2) {
             printCols[col++] = '%';
-            if (col < MAX_COLS)
+            if (col < UI_COLS)
                 printCols[col++] = c1;
             break;
         }
-        renderField(c1, c2, ram, allowMessageExpansion, ivalue, fvalue);
+        renderField(c1, c2, allowMessageExpansion, ivalue, fvalue);
     }
     printCols[col] = 0;
 } // parse
 
 // Format a complete placeholder. Keep the legacy scratch values for the whole template.
-void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansion, int& ivalue, float& fvalue) {
+void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
     switch (c1) {
         case '%': {
-            if (c2 == '%' && col < MAX_COLS)
+            if (c2 == '%' && col < UI_COLS)
                 printCols[col++] = '%'; // %%% : The % char
             break;
         }
@@ -208,37 +201,21 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
         }
         case 'a': // Acceleration settings
         {
-            if (c2 == 'x')
-                addFloat(Printer::printAcceleration(X_AXIS), 5, 0); // %ax : X acceleration during print moves
-            else if (c2 == 'y')
-                addFloat(Printer::printAcceleration(Y_AXIS), 5, 0); // %ay : Y acceleration during print moves
-            else if (c2 == 'z')
-                addFloat(Printer::printAcceleration(Z_AXIS), 5, 0); // %az : Z acceleration during print moves
-            else if (c2 == 'X')
-                addFloat(Printer::travelAcceleration(X_AXIS), 5, 0); // %aX : X acceleration during travel moves
-            else if (c2 == 'Y')
-                addFloat(Printer::travelAcceleration(Y_AXIS), 5, 0); // %aY : Y acceleration during travel moves
-            else if (c2 == 'Z')
-                addFloat(Printer::travelAcceleration(Z_AXIS), 5, 0); // %aZ : Z acceleration during travel moves
-            else if (c2 == 'j')
-                addFloat(Printer::xyJerkLimit(), 3, 1); // %aj : Max. jerk
-            else if (c2 == 'J')
-                addFloat(Printer::zJerkLimit(), 3, 2); // %aJ : Max. Z-jerk
+            const uint8_t axis = (c2 | 0x20) - 'x';
+            if (axis <= Z_AXIS) {
+                const float acceleration = c2 >= 'x'
+                    ? Printer::printAcceleration(axis) : Printer::travelAcceleration(axis);
+                addFloat(acceleration, 5, 0);
+            } else if (c2 == 'j') {
+                addFloat(Printer::xyJerkLimit(), 3, 1);
+            } else if (c2 == 'J') {
+                addFloat(Printer::zJerkLimit(), 3, 2);
+            }
             break;
         }
-        case 'D': {
-            if (c2 == 'x')
-                addLong(scanStrideMm(X_AXIS), 3); // %Dx : scan step size x
-            else if (c2 == 'y')
-                addLong(scanStrideMm(Y_AXIS), 3); // %Dy : scan step size y
-            break;
-        }
-
         case 'H': {
             if (c2 == 'B')
                 addLong(activeBedMeshSlot(), 1); // %HB : active heat bed z mesh
-            else if (c2 == 'O')
-                addFloat((float)bedMeshHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f, 3, 0); // %HO : active heat bed min z offset in um
             break;
         }
 
@@ -274,25 +251,21 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
             break;
         }
         case 'f': {
-            if (c2 == 'x')
-                addFloat(Printer::axisMaxFeedrate(X_AXIS), 5, 0); // %fx : Max. feedrate x direction
-            else if (c2 == 'y')
-                addFloat(Printer::axisMaxFeedrate(Y_AXIS), 5, 0); // %fy : Max. feedrate y direction
-            else if (c2 == 'z')
-                addFloat(Printer::axisMaxFeedrate(Z_AXIS), 5, 0); // %fz : Max. feedrate z direction
-            else if (c2 == 'e')
-                addFloat(extruder[0].maxFeedrate, 5, 0); // %fe : Max. feedrate extruder 0
+            const uint8_t axis = (c2 | 0x20) - 'x';
+            float value;
+            if (axis <= Z_AXIS) {
+                value = c2 >= 'x' ? Printer::axisMaxFeedrate(axis)
+                                  : Printer::axisHomingFeedrate(axis);
+            } else if (c2 == 'e') {
+                value = extruder[0].maxFeedrate;
 #if NUM_EXTRUDER > 1
-            else if (c2 == 'E')
-                addFloat(extruder[1].maxFeedrate, 5, 0); // %fE : Max. feedrate extruder 1
-#endif                                                   // NUM_EXTRUDER>1
-            else if (c2 == 'X')
-                addFloat(Printer::axisHomingFeedrate(X_AXIS), 5, 0); // %fX : Homing feedrate x direction
-            else if (c2 == 'Y')
-                addFloat(Printer::axisHomingFeedrate(Y_AXIS), 5, 0); // %fY : Homing feedrate y direction
-            else if (c2 == 'Z')
-                addFloat(Printer::axisHomingFeedrate(Z_AXIS), 5, 0); // %fZ : Homing feedrate z direction
-
+            } else if (c2 == 'E') {
+                value = extruder[1].maxFeedrate;
+#endif
+            } else {
+                break;
+            }
+            addFloat(value, 5, 0);
             break;
         }
         case 'i': {
@@ -329,156 +302,76 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
             break;
         }
         case 'h': {
-            if (c2 == 'x' && col < MAX_COLS) // %hx : x homed
-            {
-                if (Printer::isAxisHomed(X_AXIS))
-                    printCols[col++] = '*';
-            } else if (c2 == 'y' && col < MAX_COLS) // %hy : y homed
-            {
-                if (Printer::isAxisHomed(Y_AXIS))
-                    printCols[col++] = '*';
-            } else if (c2 == 'z' && col < MAX_COLS) // %hz : z homed
-            {
-                if (Printer::zMotion.isHomed())
-                    printCols[col++] = '*';
-            } else if (c2 == 'X' && col < MAX_COLS) // %hX : x homed
-            {
-                if (Printer::isAxisHomed(X_AXIS))
-                    printCols[col++] = ':';
-                else
-                    printCols[col++] = '?';
-            } else if (c2 == 'Y' && col < MAX_COLS) // %hY : y homed
-            {
-                if (Printer::isAxisHomed(Y_AXIS))
-                    printCols[col++] = ':';
-                else
-                    printCols[col++] = '?';
-            } else if (c2 == 'Z' && col < MAX_COLS) // %hZ : z homed
-            {
-                if (Printer::zMotion.isHomed())
-                    printCols[col++] = ':';
-                else
-                    printCols[col++] = '?';
+            const uint8_t axis = (c2 | 0x20) - 'x';
+            if (axis <= Z_AXIS && col < UI_COLS) {
+                const bool homed = axis == Z_AXIS ? Printer::zMotion.isHomed()
+                                                  : Printer::isAxisHomed(axis);
+                if (c2 >= 'x') {
+                    if (homed)
+                        printCols[col++] = '*';
+                } else {
+                    printCols[col++] = homed ? ':' : '?';
+                }
             }
             break;
         }
         case 'l': {
-            if (c2 == 'a')
-                addInt(lastAction, 4);
-
-            else if (c2 == 'o')
-                addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight) ? ui_text_on : ui_text_off); // %lo : Lights on/off
-
-
+            if (c2 == 'o')
+                addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight) ? ui_text_on : ui_text_off);
             break;
         }
 
         case 'm': {
-            if (c2 == 'Y' && col < MAX_COLS) // %mY : menu yes
-            {
-                if (confirmation_)
-                    printCols[col++] = CHAR_SELECTED;
-                else
-                    printCols[col++] = ' ';
-            } else if (c2 == 'N' && col < MAX_COLS) // %mN : menu no
-            {
-                if (confirmation_)
-                    printCols[col++] = ' ';
-                else
-                    printCols[col++] = CHAR_SELECTED;
-            } else if (!ram && allowMessageExpansion && c2 == '1') // %m1 : message line 1
-            {
-                if (messageLine1 != 0) {
-                    col = 0;                                   // Nibbels: kill first space because this is menutab
-                    parse((char PROGMEM*)messageLine1, false, false); //addStringP((char PROGMEM *)messageLine1);
+            if (c2 == 'Y' && col < UI_COLS) {
+                printCols[col++] = confirmation_ ? CHAR_SELECTED : ' ';
+            } else if (c2 == 'N' && col < UI_COLS) {
+                printCols[col++] = confirmation_ ? ' ' : CHAR_SELECTED;
+            } else if (allowMessageExpansion) {
+                const void* message;
+                switch (c2) {
+                case '1': message = messageLine1; break;
+                case '2': message = messageLine2; break;
+                case '3': message = messageLine3; break;
+                case '4': message = messageLine4; break;
+                default: return;
                 }
-                break;
-            } else if (!ram && allowMessageExpansion && c2 == '2') // %m2 : message line 2
-            {
-                if (messageLine2 != 0) {
-                    col = 0;                                   // Nibbels: kill first space because this is menutab
-                    parse((char PROGMEM*)messageLine2, false, false); //addStringP((char PROGMEM *)messageLine2);
+                if (message) {
+                    col = 0; // Message rows replace the ordinary menu indentation.
+                    parse(static_cast<const char*>(message), false);
                 }
-                break;
-            } else if (!ram && allowMessageExpansion && c2 == '3') // %m3 : message line 3
-            {
-                if (messageLine3 != 0) {
-                    col = 0;                                   // Nibbels: kill first space because this is menutab
-                    parse((char PROGMEM*)messageLine3, false, false); //addStringP((char PROGMEM *)messageLine3);
-                }
-                break;
-            } else if (!ram && allowMessageExpansion && c2 == '4') // %m4 : message line 4
-            {
-                if (messageLine4 != 0) {
-                    col = 0;                                   // Nibbels: kill first space because this is menutab
-                    parse((char PROGMEM*)messageLine4, false, false); //addStringP((char PROGMEM *)messageLine4);
-                }
-                break;
             }
             break;
         }
 
         case 'M': {
-            if (c2 == 'X' && col < MAX_COLS) // %MX : Motorcurrent X
-            {
-                addFloat(Drv8711::configuredCurrent(X_AXIS) / 63.0f, 1, 2); //(126 = ~2A) *2.0f/126.0f
-                if (col < MAX_COLS)
-                    printCols[col++] = 'A';
-                if (col < MAX_COLS)
-                    printCols[col++] = ' ';
-                addInt((int)Drv8711::configuredCurrent(X_AXIS), 3);
-            } else if (c2 == 'Y' && col < MAX_COLS) // %MY : Motorcurrent Y
-            {
-                addFloat(Drv8711::configuredCurrent(Y_AXIS) / 63.0f, 1, 2); //(126 = ~2A) *2.0f/126.0f
-                if (col < MAX_COLS)
-                    printCols[col++] = 'A';
-                if (col < MAX_COLS)
-                    printCols[col++] = ' ';
-                addInt((int)Drv8711::configuredCurrent(Y_AXIS), 3);
-            } else if (c2 == 'Z') // %MZ : Motorcurrent Z
-            {
-                addFloat(Drv8711::configuredCurrent(Z_AXIS) / 63.0f, 1, 2); //(126 = ~2A) *2.0f/126.0f
-                if (col < MAX_COLS)
-                    printCols[col++] = 'A';
-                if (col < MAX_COLS)
-                    printCols[col++] = ' ';
-                addInt((int)Drv8711::configuredCurrent(Z_AXIS), 3);
-            } else if (c2 == '0') // %M0 : Motorcurrent T0
-            {
-                addFloat(Drv8711::configuredCurrent(E_AXIS) / 63.0f, 1, 2); //(126 = ~2A) *2.0f/126.0f
-                if (col < MAX_COLS)
-                    printCols[col++] = 'A';
-                if (col < MAX_COLS)
-                    printCols[col++] = ' ';
-                if (Printer::pause.isWarmPause())
-                    addStringP(PSTR(UI_TEXT_PAUSED));
-                else
-                    addInt((int)Drv8711::configuredCurrent(E_AXIS), 3);
-            } else if (c2 == '1') // %M1 : Motorcurrent T1
-            {
-                addFloat(Drv8711::configuredCurrent(E_AXIS + 1) / 63.0f, 1, 2); //(126 = ~2A) *2.0f/126.0f
-                if (col < MAX_COLS)
-                    printCols[col++] = 'A';
-                if (col < MAX_COLS)
-                    printCols[col++] = ' ';
-                if (Printer::pause.isWarmPause())
-                    addStringP(PSTR(UI_TEXT_PAUSED));
-                else
-                    addInt((int)Drv8711::configuredCurrent(E_AXIS + 1), 3);
+            uint8_t motor;
+            switch (c2) {
+            case 'X': motor = X_AXIS; break;
+            case 'Y': motor = Y_AXIS; break;
+            case 'Z': motor = Z_AXIS; break;
+            case '0': motor = E_AXIS; break;
+#if NUM_EXTRUDER > 1
+            case '1': motor = E_AXIS + 1; break;
+#endif
+            default: return;
             }
+            const uint8_t current = Drv8711::configuredCurrent(motor);
+            addFloat(current / 63.0f, 1, 2);
+            if (col < UI_COLS)
+                printCols[col++] = 'A';
+            if (col < UI_COLS)
+                printCols[col++] = ' ';
+            if (motor >= E_AXIS && Printer::pause.isWarmPause())
+                addStringP(PSTR(UI_TEXT_PAUSED));
+            else
+                addInt(current, 3);
             break;
         }
 
         case 'o': {
             if (c2 == 's') {
-                if (!ram) {
-                    if (statusIsTemplate_) {
-                        parse(statusMsg, true, false);
-                    } else {
-                        for (const char* text = statusMsg; col < MAX_COLS && *text; ++text)
-                            printCols[col++] = *text;
-                    }
-                }
+                for (const char* text = statusMsg; col < UI_COLS && *text; ++text)
+                    printCols[col++] = *text;
                 break;
             }
             if (c2 == 'f') // %of : flow multiplier
@@ -540,14 +433,9 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
                 ivalue = HAL::outputDuty(heatedBedController.pwmIndex);
             }
 
-            else if (c2 == 'C') // %oC : Output level current extruder
-            {
-                ivalue = HAL::outputDuty(Extruder::current->id);
-            }
-
             ivalue = (ivalue * 100) / 255;
             addInt(ivalue, 3);
-            if (col < MAX_COLS)
+            if (col < UI_COLS)
                 printCols[col++] = '%';
             break;
         }
@@ -567,23 +455,6 @@ void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansi
             renderCalibrationField(c1, c2);
             break;
 
-        case 'P': {
-            if (c2 == 'N')
-                addStringP(PSTR(UI_PRINTER_NAME)); // %PN : Printer name
-            break;
-        }
-        case 'U': // %U1: Page1
-        {
-            if (c2 == '1') // temperature icon
-            {
-                if (!normalCharacters_)
-                    loadNormalCharacters();
-                addStringP(PSTR("\005"));
-            } else if (c2 == '2') // replace line with new line
-            {
-            }
-            break;
-        }
         case 'C':
         case 'L':
         case 'w':
@@ -597,35 +468,6 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'e': // Extruder temperature
         {
-            if (c2 == 'r') // %er : Extruder relative mode
-            {
-                addStringP(Printer::gcodeModes.relativeEOverride() ? ui_yes : ui_no);
-                break;
-            }
-
-
-            if (c2 == 'w') { //%ew : tell me which sensor(s) are defect.
-                bool addone = false;
-                for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; controller++) {
-                    TemperatureController* act = tempController[controller];
-                    if (act->isSensorDefect() || act->isSensorDecoupled()) {
-                        if (addone)
-                            addStringP(Com::tSlash);
-                        addone = true;
-                        if (controller < NUM_EXTRUDER) {
-                            if (col < MAX_COLS)
-                                printCols[col++] = 'E';
-                            addInt(controller, 1);
-                        } else if (controller <= NUM_EXTRUDER) {
-                            addStringP(PSTR("Bed"));
-                        } else {
-                            addStringP(PSTR("Opt"));
-                        }
-                    }
-                }
-                break;
-            }
-
             if (Printer::isAnyTempsensorDefect()) {
                 uint8_t countDefect = 0;
                 uint8_t countDecoupled = 0;
@@ -685,88 +527,36 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
 void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'x': {
-            char bDefect = false;
-
-            if (c2 >= '0' && c2 <= '6') {
-                if (c2 == '0') // %x0 : X position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::xyMotion.nominalSteps(X_AXIS) * Printer::mmPerStep(X_AXIS);
-                    }
-                } else if (c2 == '1') // %x1 : Y position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::xyMotion.nominalSteps(Y_AXIS) * Printer::mmPerStep(Y_AXIS);
-                    }
-                } else if (c2 == '2') // %x2 : Z position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::currentZPositionMM();
-                    }
-                } else if (c2 == '3') // %x3 : X offset position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::directSteps(X_AXIS) * Printer::mmPerStep(X_AXIS);
-                    }
-                } else if (c2 == '4') // %x4 : Y offset position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::directSteps(Y_AXIS) * Printer::mmPerStep(Y_AXIS);
-                    }
-                } else if (c2 == '5') // %x5 : Z offset position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        // Wenn nur CurrentSteps[Z_AXIS] ausgegeben wird, ist auch interssant, viel die differenz aller anderer versätze ist:
-                        if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) { //->Z_VALUE_MODE_LAYER
-                            if (col < MAX_COLS)
-                                printCols[col++] = 'm';
-                            if (col < MAX_COLS)
-                                printCols[col++] = 'm';
-                        } else {
-                            fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
-                            if (col < MAX_COLS)
-                                printCols[col++] = ' ';
-                            addFloat(fvalue, 3, 2);
-                        }
-                        break;
-                    }
-                } else // %x6 : Current extruder position
-                {
-                    if (Printer::blockAll) {
-                        // we can not move any more
-                        bDefect = true;
-                    } else {
-                        fvalue = Printer::moveTarget.machineMM(E_AXIS);
-                    }
-                }
-
-                if (bDefect) {
-                    addStringP(PSTR(" def"));
-                } else {
-                    addFloat(fvalue, 3, 2);
-                }
+            if (c2 < '0' || c2 > '6')
+                break;
+            if (Printer::blockAll) {
+                addStringP(PSTR(" def"));
+                break;
             }
-            break;
-        }
-        case 'y': {
+            if (c2 == '0' || c2 == '1') {
+                const uint8_t axis = c2 - '0';
+                fvalue = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
+            } else if (c2 == '2') {
+                fvalue = Printer::currentZPositionMM();
+            } else if (c2 == '3' || c2 == '4') {
+                const uint8_t axis = c2 - '3';
+                fvalue = Printer::directSteps(axis) * Printer::mmPerStep(axis);
+            } else if (c2 == '5') {
+                // Z-min shows the unit after the main value; other modes show
+                // the motor offset with its separate leading space.
+                if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) {
+                    addStringP(PSTR("mm"));
+                    break;
+                }
+                fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
+                if (col < UI_COLS)
+                    printCols[col++] = ' ';
+            } else {
+                fvalue = Printer::moveTarget.machineMM(E_AXIS);
+            }
+            // The RF1000 needs the full coordinate and offset on 16 columns.
+            // Omit alignment padding there; both models retain two decimals.
+            addFloat(fvalue, UI_COLS <= 16 ? 1 : 3, 2);
             break;
         }
         case 'z': // %z0 : Z Offset
@@ -806,80 +596,41 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
     switch (c1) {
         case 'X': // Extruder related
         {
-            if (c2 >= '0' && c2 <= '9') // %X0..9 : Extruder selected marker
-            {
-                addStringP(Extruder::current->id == c2 - '0' ? ui_selected : ui_unselected);
-            } else if (c2 == 'm') // %Xm : PID drive min
-            {
-                if (menuLevel == 4 && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS) {
-                    addInt(-1 * tempController[menuPos[menuLevel - 1]]->pidDriveMin, 3);
-                } else {
-                    addInt(Extruder::current->tempControl.pidDriveMin, 3);
-                }
-            } else if (c2 == 'M') // %XM : PID drive max
-            {
-                if (menuLevel == 4 && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS) {
-                    addInt(tempController[menuPos[menuLevel - 1]]->pidDriveMax, 3);
-                } else {
-                    addInt(Extruder::current->tempControl.pidDriveMax, 3);
-                }
-            } else if (c2 == 'D') // %XD : PID max
-            {
-                if (menuLevel == 4 && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS) {
-                    addInt(tempController[menuPos[menuLevel - 1]]->pidMax * 100 / 255, 3);
-                } else {
-                    addInt(Extruder::current->tempControl.pidMax * 100 / 255, 3);
-                }
-            } else if (c2 == 'S') // %XS : Temperature Sensor
-            {
-                if (menuLevel == 4 && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS) {
-                    addInt(tempController[menuPos[menuLevel - 1]]->sensorType, 2); // Mit type 100 wärens 3 zeichen, aber das kommt in praxis nicht vor.
-                    switch (tempController[menuPos[menuLevel - 1]]->sensorType) {
-                    case 1: {
-                        addStringP(PSTR(UI_TEXT_SENSOR_1));
-                        break;
-                    }
-                    case 3: {
-                        addStringP(PSTR(UI_TEXT_SENSOR_3));
-                        break;
-                    }
-                    case 4: {
-                        addStringP(PSTR(UI_TEXT_SENSOR_4));
-                        break;
-                    }
-                    case 8: {
-                        addStringP(PSTR(UI_TEXT_SENSOR_8));
-                        break;
-                    }
-                    case 13: {
-                        addStringP(PSTR(UI_TEXT_SENSOR_13));
-                        break;
-                    }
+            if (c2 == 'm' || c2 == 'M' || c2 == 'D' || c2 == 'S') {
+                const bool menuHeater = menuLevel == 4
+                    && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS;
+                const TemperatureController* controller = menuHeater
+                    ? tempController[menuPos[menuLevel - 1]] : &Extruder::current->tempControl;
+                if (c2 == 'm') {
+                    const int minimum = controller->pidDriveMin;
+                    // The selected-heater menu intentionally displays a signed limit.
+                    addInt(menuHeater ? -minimum : minimum, 3);
+                } else if (c2 == 'M') {
+                    addInt(controller->pidDriveMax, 3);
+                } else if (c2 == 'D') {
+                    addInt(controller->pidMax * 100 / 255, 3);
+                } else if (menuHeater) {
+                    addInt(controller->sensorType, 2);
+                    switch (controller->sensorType) {
+                    case 1: addStringP(PSTR(UI_TEXT_SENSOR_1)); break;
+                    case 3: addStringP(PSTR(UI_TEXT_SENSOR_3)); break;
+                    case 4: addStringP(PSTR(UI_TEXT_SENSOR_4)); break;
+                    case 8: addStringP(PSTR(UI_TEXT_SENSOR_8)); break;
+                    case 13: addStringP(PSTR(UI_TEXT_SENSOR_13)); break;
                     }
                 } else {
-                    addInt(Extruder::current->tempControl.sensorType, 3);
+                    addInt(controller->sensorType, 3);
                 }
-            }
-
-            else if (c2 == 't') // %Xt : autotune profile confirmation
-            {
-                col = 0;
-                if (menuPos[menuLevel - 1] == 0)
-                    addStringP(PSTR("Less overshoot"));
-                else
-                    addStringP(PSTR("Faster response"));
-            }
-
-            else if (c2 == 'l') // %Xl : Advance L value
-            {
-                addFloat(Extruder::current->advanceL, 3, 0);
             } else if (c2 == 'b') // %Xb : E0 Advance L value
             {
                 addFloat(extruder[0].advanceL, 3, 0);
-            } else if (c2 == 'c') // %Xc : E1 Advance L value
+            }
+#if NUM_EXTRUDER > 1
+            else if (c2 == 'c') // %Xc : E1 Advance L value
             {
                 addFloat(extruder[1].advanceL, 3, 0);
             }
+#endif
 
             else if (c2 == 'f') // %Xf : Extruder 0 Acceleration
             {
@@ -926,14 +677,8 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             {
                 addStringP(Printer::isXMinEndstopHit() ? ui_text_on : ui_text_off);
             }
-            if (c2 == 'X') // %sX : State of x max endstop
-                addStringP(ui_text_na);
-
             if (c2 == 'y') // %sy : State of y min endstop
                 addStringP(Printer::isYMinEndstopHit() ? ui_text_on : ui_text_off);
-
-            if (c2 == 'Y') // %sY : State of y max endstop
-                addStringP(ui_text_na);
 
             if (c2 == 'z') // %sz : State of z min endstop
             {
@@ -1037,13 +782,13 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
         case 'S': {
             if (c2 == '0')
                 addFloat(extruder[0].stepsPerMM, 3, 0); // %S0 : Steps per mm extruder0
+#if NUM_EXTRUDER > 1
             else if (c2 == '1')
                 addFloat(extruder[1].stepsPerMM, 3, 0); // %S1 : Steps per mm extruder1
-            else if (c2 == 'e')
-                addFloat(Extruder::current->stepsPerMM, 3, 0); // %Se : Steps per mm current extruder
+#endif
             else if (c2 == 'z')
                 addFloat(Printer::manualMotion.steps(Z_AXIS) * Printer::mmPerStep(Z_AXIS) * 1000.0f, 4, 1); // %Sz : Mikrometer per Z-Single_Step (Z_Axis)
-            else if (c2 == 'M' && col < MAX_COLS) {
+            else if (c2 == 'M' && col < UI_COLS) {
                 if (bedMeshHasUnsavedChanges())
                     printCols[col++] = '*';
             } // %SM : Mesh has changed in Ram and is ready to Save. -> *)
@@ -1052,118 +797,36 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             break;
         }
         case 'p': {
-            if (c2 == 'x') // %px: mode of the Position X menu
-            {
-                switch (Printer::manualMotion.mode(X_AXIS)) {
-                case MOVE_MODE_SINGLE_STEPS: {
-                    addFloat(Printer::manualMotion.steps(X_AXIS) * Printer::mmPerStep(X_AXIS) * 1000.0f, 1, 0);
-                    addStringP(PSTR(" um"));
-                    break;
-                }
-                case MOVE_MODE_1_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_1_MM));
-                    break;
-                }
-                case MOVE_MODE_10_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_10_MM));
-                    break;
-                }
-                case MOVE_MODE_50_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_50_MM));
-                    break;
-                }
-                case MOVE_MODE_SINGLE_MOVE: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE));
-                    break;
-                }
-                }
-                if (Printer::manualMotion.mode(X_AXIS) == MOVE_MODE_SINGLE_MOVE || Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET || Printer::pause.isPaused()) {
-                    addStringP(PSTR(" ("));
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_OFFSET));
-                    addStringP(PSTR(")"));
-                } else {
-                    addStringP(PSTR(" ("));
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_GCODE));
-                    addStringP(PSTR(")"));
-                }
-                break;
-            }
-            if (c2 == 'y') // %py: mode of the Position Y menu
-            {
-                switch (Printer::manualMotion.mode(Y_AXIS)) {
-                case MOVE_MODE_SINGLE_STEPS: {
-                    addFloat(Printer::manualMotion.steps(Y_AXIS) * Printer::mmPerStep(Y_AXIS) * 1000.0f, 1, 0);
-                    addStringP(PSTR(" um"));
-                    break;
-                }
-                case MOVE_MODE_1_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_1_MM));
-                    break;
-                }
-                case MOVE_MODE_10_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_10_MM));
-                    break;
-                }
-                case MOVE_MODE_50_MM: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_50_MM));
-                    break;
-                }
-                case MOVE_MODE_SINGLE_MOVE: {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE));
-                    break;
-                }
-                }
-                if (Printer::manualMotion.mode(Y_AXIS) == MOVE_MODE_SINGLE_MOVE || Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET || Printer::pause.isPaused()) {
-                    addStringP(PSTR(" ("));
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_OFFSET));
-                    addStringP(PSTR(")"));
-                } else {
-                    addStringP(PSTR(" ("));
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_GCODE));
-                    addStringP(PSTR(")"));
-                }
-                break;
-            }
-            if (c2 == 'z') // %pz: mode of the Position Z menu
-            {
-                if (Printer::pause.isPaused()) {
+            if (c2 >= 'x' && c2 <= 'z') {
+                const uint8_t axis = c2 - 'x';
+                const bool paused = Printer::pause.isPaused();
+                const uint8_t mode = Printer::manualMotion.mode(axis);
+                if (axis == Z_AXIS && paused) {
                     addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE));
                 } else {
-                    switch (Printer::manualMotion.mode(Z_AXIS)) {
-                    case MOVE_MODE_SINGLE_STEPS: {
-                        addFloat(Printer::manualMotion.steps(Z_AXIS) * Printer::mmPerStep(Z_AXIS) * 1000.0f, 1, 1);
+                    switch (mode) {
+                    case MOVE_MODE_SINGLE_STEPS:
+                        addFloat(Printer::manualMotion.steps(axis) * Printer::mmPerStep(axis) * 1000.0f,
+                                 1, axis == Z_AXIS ? 1 : 0);
                         addStringP(PSTR(" um"));
                         break;
-                    }
-                    case MOVE_MODE_1_MM: {
-                        addStringP(PSTR(UI_TEXT_MOVE_MODE_1_MM));
-                        break;
-                    }
-                    case MOVE_MODE_10_MM: {
-                        addStringP(PSTR(UI_TEXT_MOVE_MODE_10_MM));
-                        break;
-                    }
-                    case MOVE_MODE_50_MM: {
-                        addStringP(PSTR(UI_TEXT_MOVE_MODE_50_MM));
-                        break;
-                    }
-                    case MOVE_MODE_SINGLE_MOVE: {
-                        addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE));
-                        break;
-                    }
+                    case MOVE_MODE_1_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_1_MM)); break;
+                    case MOVE_MODE_10_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_10_MM)); break;
+                    case MOVE_MODE_50_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_50_MM)); break;
+                    case MOVE_MODE_SINGLE_MOVE: addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE)); break;
                     }
                 }
-
-                // Z axis is always direct offset move because gcode does not make sense here.
-
-                //{
+                const bool offset = axis == Z_AXIS || mode == MOVE_MODE_SINGLE_MOVE
+                    || Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET || paused;
+#if UI_COLS <= 16
+                addStringP(PSTR(" "));
+#else
                 addStringP(PSTR(" ("));
-                addStringP(PSTR(UI_TEXT_MOVE_MODE_OFFSET));
+#endif
+                addStringP(offset ? PSTR(UI_TEXT_MOVE_MODE_OFFSET) : PSTR(UI_TEXT_MOVE_MODE_GCODE));
+#if UI_COLS > 16
                 addStringP(PSTR(")"));
-                //}
-                //else {
-                //	addStringP(PSTR(UI_TEXT_MOVE_MODE_GCODE));
-                //}
+#endif
                 break;
             }
             if (c2 == 'l') // Emergency pause minimum in DMS digits.
@@ -1211,11 +874,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
         }
         case 'L': {
             const auto& layers = Printer::layers;
-            if (c2 == 'L') // %LL : Last Layer (Queue)
-            {
-                addFloat(layers.previousLayerSteps() * Printer::mmPerStep(Z_AXIS), 3, 2);
-                break;
-            } else if (c2 == 'C') // %LC : Current Layer (Queue)
+            if (c2 == 'C') // %LC : Current Layer (Queue)
             {
                 addFloat(layers.currentLayerSteps() * Printer::mmPerStep(Z_AXIS), 3, 2);
                 break;
@@ -1286,7 +945,6 @@ void UIDisplay::setStatusP(PGM_P txt, bool error) {
         statusMsg[i++] = c;
     }
     statusMsg[i] = 0;
-    statusIsTemplate_ = true;
     if (error)
         Printer::setUIErrorMessage(true);
 
@@ -1300,9 +958,9 @@ void UIDisplay::setStatus(char* txt, bool error) {
     while (*txt && i < UI_COLS)
         statusMsg[i++] = *txt++;
     statusMsg[i] = 0;
-    statusIsTemplate_ = false;
 
     if (error)
         Printer::setUIErrorMessage(true);
 
 } // setStatus
+
