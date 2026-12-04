@@ -1,0 +1,201 @@
+{
+  "revision": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+  "predecessor": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+  "imageComparison": "Bytewise equality of every ELF, HEX, EEP and BIN member of each hosted ZIP against its predecessor in the same build family.",
+  "families": {
+    "canonical": {
+      "source": "workflows.json#/artifacts/canonical",
+      "matchedMembers": 24,
+      "sha256": {
+        "RF1000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF1000/build/Repetier.ino.elf": "6343013dea386fa2d2e979801e65c70548c1a65779df42e7faabbc75763b3ce5",
+        "RF1000/build/Repetier.ino.hex": "86d955d773d9ce4045ed1f9d935d627658394acc28ee05d0a52445787d298581",
+        "RF1000/build/Repetier.ino.with_bootloader.bin": "a7d89a66caf3f68281e7b1bed53876d525ceffd9503755073896ed01dcb49618",
+        "RF1000/build/Repetier.ino.with_bootloader.hex": "d04196bcf5dd9dbd4cb3d8e639fe801dd6344f71aea221de56a691c8094a0c21",
+        "RF1000/recovery-text.bin": "5c4be10e713f3573596e07532c5d17145a3df0484b3292f2ec53be740b1a3587",
+        "RF2000-X44/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000-X44/build/Repetier.ino.elf": "3b0e2963c13a8490bfa9e6b25fdf1153ade9e1118f5da7184b88b10f26847258",
+        "RF2000-X44/build/Repetier.ino.hex": "021117b8559b588f76d88166b33dc7c53b957d31e86389585cb3a710c646f07e",
+        "RF2000-X44/build/Repetier.ino.with_bootloader.bin": "876f360dfcb138bd2149dae62861aec12b7ec12269275da7b804237c873add42",
+        "RF2000-X44/build/Repetier.ino.with_bootloader.hex": "3cb50ef71136c37195a9c1995dceacdc81bc4b5f45d5b00ffed9142f4b0931ab",
+        "RF2000-X44/recovery-text.bin": "f0a01418009aa7facabede4ae79bc69597fcee48df2d2e9841c83c09f5b5e758",
+        "RF2000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000/build/Repetier.ino.elf": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+        "RF2000/build/Repetier.ino.hex": "ab9be8306c02044078536359c934da25c5447d392f5400c5dcb96a8d21724768",
+        "RF2000/build/Repetier.ino.with_bootloader.bin": "b46f10dd8983d992927cc3db3a84188cdafe02a20325fc02eea8596340749f47",
+        "RF2000/build/Repetier.ino.with_bootloader.hex": "3535e8c28124465eab895451e1e889d744419871aaa836e16dac2b35f21d8dc3",
+        "RF2000/recovery-text.bin": "327cb67e66952274db51eeb9f6e307bfe522834319d01f00ec0117f87ffdaa84",
+        "RF2000v2/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000v2/build/Repetier.ino.elf": "c9446ac7594d5891ad9cf58ddc8ca119fc4ab4729e779a3938c0ddcf9bd3baed",
+        "RF2000v2/build/Repetier.ino.hex": "3d25cb1d1f9f818596fe38f479750469ed9eb25be29423010af3554c06f1825c",
+        "RF2000v2/build/Repetier.ino.with_bootloader.bin": "e50fe05969370a49e54f985137497e5fba1e3de97e07fb77a2b19c130d4ca91b",
+        "RF2000v2/build/Repetier.ino.with_bootloader.hex": "c99ad2dd6dd276a5b6c5732d8d56bb4d1bc0031120679824887ae1ebd9653de4",
+        "RF2000v2/recovery-text.bin": "a15ced296062143911c5ab96fe4a6f9b4ef7c6a37ea2f0712190f3135b937bd6"
+      }
+    },
+    "native": {
+      "source": "workflows.json#/artifacts/native",
+      "matchedMembers": 17,
+      "sha256": {
+        "RF1000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF1000/build/Repetier.ino.elf": "89da160e6a2974fc692eaa400939a6ea837cc54fbb32dfe475bcd2475c656154",
+        "RF1000/build/Repetier.ino.hex": "6518caccd70ddd6015e6456ddab8b60896592acfcead0c804c8cc143042586bd",
+        "RF1000/recovery-text.bin": "c2c777f29b3cf95a7ba27c734f68e774ce80496f7ef9f3f91d38e6250ebb0824",
+        "RF2000-X44/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000-X44/build/Repetier.ino.elf": "60e11b81c28aa8e6afad56eaba8f54e876e5e3eb66d88b385b12421e56b62031",
+        "RF2000-X44/build/Repetier.ino.hex": "52c009fe716b91e73999d40e73045068f145a95b9c7dd6821c0afabe5138d0d8",
+        "RF2000-X44/recovery-text.bin": "59b4653b3ea001e7e8bf3b9fef1b3dcf5231c1838475ae2e3e996ce9a99299b0",
+        "RF2000/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000/build/Repetier.ino.elf": "5f7f58e9479cad19c8177ae9fa6be01ab55b34f60f68d4c3f9d4c1db96e2d364",
+        "RF2000/build/Repetier.ino.hex": "44993d658e4b87d85a81d34ba0ea3cf87e516a336954de9dbbbb092da8600131",
+        "RF2000/recovery-text.bin": "867c4da650d75228b4787a180eeeebbe18403d9e611353e859352ef35bf3cf55",
+        "RF2000v2/build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "RF2000v2/build/Repetier.ino.elf": "0652bd31e8d06300cf44e4330ff9dace8ce3d6f2dc932c67fc2ae539edaca968",
+        "RF2000v2/build/Repetier.ino.hex": "33d21ef68287b5fd2ac61f166338052f14ae5b79020f13b6607283e6ff267d22",
+        "RF2000v2/recovery-text.bin": "ab97e0a397c80e2acf34f0f21440b736228776c9f5bab3695aaa2bcb751b49b5",
+        "replay-fixture/bootloaders/stk500v2/stk500boot_v2_mega2560.hex": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+      }
+    }
+  },
+  "carriedSliceReports": {
+    "replayRevision": "67435d2c5496055a3988285c6bebdc6c4ed279e2",
+    "board": "RF2000",
+    "elf": "42afb5408ff48286cfe864538e4e039b09f41c91c632876a395319a5d8cf3596",
+    "replayedOnNewRevision": false,
+    "scope": "Previously replayed finite inputs with the same application ELF and the same peripheral model and schedule used by the original replay. This comparison does not change the older trace into a new simulation.",
+    "rows": [
+      {
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 8,
+        "physicalReverse": 0,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "longestNonzeroTargetLagCycles": 5374
+      },
+      {
+        "commands": 32,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 10,
+        "negativeLeadChange": 10,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 8,
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "longestNonzeroTargetLagCycles": 563835
+      },
+      {
+        "commands": 32,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "requestedForwardBase": 8,
+        "positiveLeadChange": 12,
+        "negativeLeadChange": 12,
+        "physicalForward": 10,
+        "physicalReverse": 2,
+        "netE": 8,
+        "finalPending": 0,
+        "cancelledPairs": 10,
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "longestNonzeroTargetLagCycles": 428340
+      },
+      {
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 0,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 0,
+        "negativeLeadChange": 0,
+        "physicalForward": 57,
+        "physicalReverse": 0,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 0,
+        "targetLagSteps": [
+          0,
+          1
+        ],
+        "targetLagMM": [
+          0.0,
+          0.0035714285714285713
+        ],
+        "longestNonzeroTargetLagCycles": 5392
+      },
+      {
+        "commands": 60,
+        "protocol": "ascii",
+        "advanceMs": 35,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "longestNonzeroTargetLagCycles": 254297
+      },
+      {
+        "commands": 60,
+        "protocol": "binary-v2",
+        "advanceMs": 35,
+        "requestedForwardBase": 57,
+        "positiveLeadChange": 73,
+        "negativeLeadChange": 73,
+        "physicalForward": 87,
+        "physicalReverse": 30,
+        "netE": 57,
+        "finalPending": 0,
+        "cancelledPairs": 43,
+        "targetLagSteps": [
+          -2,
+          2
+        ],
+        "targetLagMM": [
+          -0.007142857142857143,
+          0.007142857142857143
+        ],
+        "longestNonzeroTargetLagCycles": 253327
+      }
+    ]
+  }
+}

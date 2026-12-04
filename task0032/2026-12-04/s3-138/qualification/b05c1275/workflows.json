@@ -1,0 +1,315 @@
+{
+  "revision": "b05c1275aadf21550d2bb4f57c8a607fc396c371",
+  "runs": [
+    {
+      "id": 47436637979,
+      "name": "Task0032 simulation checks",
+      "status": "completed",
+      "conclusion": "success",
+      "run_number": 862,
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637979/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637979/logs",
+      "workflow_id": 432348453,
+      "jobs": [
+        {
+          "name": "archived-linked-costs",
+          "id": 145403374698,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "current-compare-phase-clock",
+          "id": 145403375153,
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "transport-terminal-link",
+          "id": 145403376296,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-period-owner",
+          "id": 145403376397,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "simulation",
+          "id": 145403376467,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-p0-forward-reconcile",
+          "id": 145403376495,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "distributed-queue-counterfactual",
+          "id": 145403376514,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-z-single-slot",
+          "id": 145403376534,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "lcd-integrated-preflight",
+          "id": 145403376538,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "resend-ring-preflight",
+          "id": 145403376621,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-resend-envelope",
+          "id": 145403376646,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-brake-reference",
+          "id": 145403376653,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-combined-queue-pack-cost",
+          "id": 145403376686,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-drive-core-preflight",
+          "id": 145403376687,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-energy-z-compose",
+          "id": 145403376705,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-p0-motion-compose",
+          "id": 145403376714,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "p0-small-cleanup-preflight",
+          "id": 145403376728,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-cmp-chronology",
+          "id": 145403376732,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-cmp-deadline",
+          "id": 145403376741,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-joint-timing",
+          "id": 145403376765,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-compact-printline",
+          "id": 145403376773,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-direct-energy-fast-measure",
+          "id": 145403376802,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-drive-wake-preflight",
+          "id": 145403376813,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "combined-core-preflight",
+          "id": 145403376819,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-queue-pack-cost",
+          "id": 145403376845,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "integer-parser-preflight",
+          "id": 145403376929,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "planner-linked-window",
+          "id": 145403376942,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "transport-terminal-preflight",
+          "id": 145403376964,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-compact-planner-cost",
+          "id": 145403377020,
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "current-resend-fast",
+          "id": 145403377091,
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 47436637907,
+      "name": "RFx000 firmware",
+      "status": "completed",
+      "conclusion": "success",
+      "run_number": 1906,
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637907/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637907/logs",
+      "workflow_id": 429212594,
+      "jobs": [
+        {
+          "name": "Host replays and four AVR builds",
+          "id": 145403373649,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 47436637875,
+      "name": "RFx000 native AVR candidate",
+      "status": "completed",
+      "conclusion": "success",
+      "run_number": 342,
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637875/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47436637875/logs",
+      "workflow_id": 434567342,
+      "jobs": [
+        {
+          "name": "native",
+          "id": 145403373420,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": {
+    "canonical": {
+      "id": 15898445253,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg5ODQ0NTI1Mw==",
+      "name": "firmware-evidence-b05c1275aadf21550d2bb4f57c8a607fc396c371",
+      "size_in_bytes": 58313808,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15898445253",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15898445253/zip",
+      "expired": false,
+      "digest": "sha256:d1f288babd4119d6f213b43dadc32dc6ebf02b8d55b66aa592129cc4f17e4e40",
+      "created_at": "2026-12-04T22:38:06Z",
+      "updated_at": "2026-12-04T22:38:06Z",
+      "expires_at": "2026-12-11T22:38:01Z",
+      "workflow_run": {
+        "id": 47436637907,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371"
+      }
+    },
+    "costs": {
+      "id": 15896565138,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg5NjU2NTEzOA==",
+      "name": "task0032-linked-costs-b05c1275aadf21550d2bb4f57c8a607fc396c371",
+      "size_in_bytes": 43438,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896565138",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896565138/zip",
+      "expired": false,
+      "digest": "sha256:9b17defd69cba6172ea4b4eb4c7d6a991a8355243bbec0d0f417f5ca518661ec",
+      "created_at": "2026-12-04T22:16:50Z",
+      "updated_at": "2026-12-04T22:16:50Z",
+      "expires_at": "2026-12-11T22:16:50Z",
+      "workflow_run": {
+        "id": 47436637979,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371"
+      }
+    },
+    "native": {
+      "id": 15896721519,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg5NjcyMTUxOQ==",
+      "name": "native-evidence-b05c1275aadf21550d2bb4f57c8a607fc396c371",
+      "size_in_bytes": 27460046,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896721519",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896721519/zip",
+      "expired": false,
+      "digest": "sha256:36961167efdec73a6f0b094c044e1f6266661726cb075ef5fda1d9419950b482",
+      "created_at": "2026-12-04T22:38:37Z",
+      "updated_at": "2026-12-04T22:38:37Z",
+      "expires_at": "2026-12-11T22:38:35Z",
+      "workflow_run": {
+        "id": 47436637875,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371"
+      }
+    },
+    "phase": {
+      "id": 15895268047,
+      "node_id": "MDg6QXJ0aWZhY3QxNTg5NTI2ODA0Nw==",
+      "name": "task0032-compare-phase-clock-b05c1275aadf21550d2bb4f57c8a607fc396c371",
+      "size_in_bytes": 10550,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15895268047",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15895268047/zip",
+      "expired": false,
+      "digest": "sha256:1d3bfdec13a00ed2f6f2817b1000b19297afdf407a8a0afe1f35bf28ac4060f7",
+      "created_at": "2026-12-04T22:16:46Z",
+      "updated_at": "2026-12-04T22:16:46Z",
+      "expires_at": "2026-12-11T22:16:46Z",
+      "workflow_run": {
+        "id": 47436637979,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "b05c1275aadf21550d2bb4f57c8a607fc396c371"
+      }
+    }
+  }
+}
