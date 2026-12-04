@@ -40,6 +40,7 @@ class DmsForeground:
         self.latest=[];self.digit_calls=[];self.feature_calls=[]
         self.window_stores=[]
         self.discarded_bytes=[]
+        self.twi.discarded_status_data = self.discarded_status_byte
         assert self.c.get(self.gauge+135,2,signed=True)==0
         assert self.c.get(self.gauge+133,2)==125
         self.initial_pressure=self.pressure_state()
@@ -48,8 +49,10 @@ class DmsForeground:
         """Prove that all 256 possible values die before their first use."""
         c = self.c
         frame = self.frames[-1]
-        assert index in (0, 1) and self.gauge_state()['phase'] == frame['phase'] == 4
-        assert frame['id'] == self.twi.transaction['id'] and self.twi.transaction['addressByte'] == 0x93
+        assert index in (0, 1) and self.gauge_state()['phase'] == frame['phase'] == 4, (
+            'only status-frame data may be discarded', index, frame['id'])
+        assert frame['id'] == self.twi.transaction['id'] and self.twi.transaction['addressByte'] == 0x93, (
+            'status read transaction mismatch', frame['id'], self.twi.transaction)
         assert all('overwritten' in row for row in self.discarded_bytes)
         slot = self.gauge + 4 + index
         assert 0x200 <= slot < c.sp

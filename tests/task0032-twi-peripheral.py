@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Directed independent bus/register histories; no firmware service emulator."""
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/task0032'))
+from dms_foreground import DmsForeground
 from twi_peripheral import WarmTwi, SingleShotAds, TWBR, TWSR, TWDR, TWCR
 
 
@@ -120,6 +122,24 @@ def status_frame_race():
             lambda:SingleShotAds(ready_cycle=100).byte(2, 50, 150, forbidden_observer))
 
 
+def data_discard_requires_status_read():
+    # Exercise the actual observer's admission checks before it installs
+    # register and SRAM liveness hooks. A result byte must retain its value.
+    for gauge_phase, frame_phase, transaction, address, reason in (
+            (5, 5, 1, 0x93, 'only status-frame data'),
+            (5, 4, 1, 0x93, 'only status-frame data'),
+            (4, 5, 1, 0x93, 'only status-frame data'),
+            (4, 4, 2, 0x93, 'status read transaction mismatch'),
+            (4, 4, 1, 0x92, 'status read transaction mismatch')):
+        observer = SimpleNamespace(c=None, frames=[dict(id=1, phase=frame_phase)],
+            gauge_state=lambda:dict(phase=gauge_phase),
+            twi=SimpleNamespace(transaction=dict(id=transaction, addressByte=address)))
+        def witness(*args):
+            return DmsForeground.discarded_status_byte(observer, *args)
+        for index in (0, 1):
+            rejects(reason, lambda:SingleShotAds(ready_cycle=100).byte(index, 50, 150, witness))
+
+
 def status_bit_boundaries():
     start, end = 1000, 2440
     # Completion at the first bit or either transfer endpoint stays strict.
@@ -209,6 +229,6 @@ def boundaries_and_partition():
 
 
 if __name__ == '__main__':
-    for test in (ordinary_and_held, status_frame_race, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition):
+    for test in (ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; no hardware timing proof')
