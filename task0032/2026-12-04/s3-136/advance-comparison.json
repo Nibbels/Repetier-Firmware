@@ -1,0 +1,126 @@
+{
+  "advanceMsComparisons": {
+    "32": {
+      "0": {
+        "commands": 32,
+        "positiveStepSegments": 8,
+        "mixedJunctions": 16,
+        "zeroExitAtMixedJunction": 0,
+        "otherJunctions": 15,
+        "gainAtVmaxZeroBoundaries": 16,
+        "gainAtVmaxMinMax": [
+          0,
+          0
+        ],
+        "zeroExitAtOtherJunction": 0,
+        "targetError": [
+          0,
+          1
+        ],
+        "physicalForward": 8,
+        "physicalReverse": 0,
+        "netE": 8,
+        "queueMaximum": 19,
+        "totalSeconds": 0.2321283125,
+        "firstToLastMotionSeconds": 0.19913
+      },
+      "20": {
+        "commands": 32,
+        "positiveStepSegments": 8,
+        "mixedJunctions": 16,
+        "zeroExitAtMixedJunction": 16,
+        "otherJunctions": 15,
+        "gainAtVmaxZeroBoundaries": 0,
+        "gainAtVmaxMinMax": [
+          2,
+          11
+        ],
+        "zeroExitAtOtherJunction": 0,
+        "targetError": [
+          -2,
+          2
+        ],
+        "physicalForward": 24,
+        "physicalReverse": 16,
+        "netE": 8,
+        "queueMaximum": 24,
+        "totalSeconds": 0.373075375,
+        "firstToLastMotionSeconds": 0.3398609375
+      }
+    },
+    "60": {
+      "0": {
+        "commands": 60,
+        "positiveStepSegments": 43,
+        "mixedJunctions": 34,
+        "zeroExitAtMixedJunction": 0,
+        "otherJunctions": 25,
+        "gainAtVmaxZeroBoundaries": 34,
+        "gainAtVmaxMinMax": [
+          0,
+          0
+        ],
+        "zeroExitAtOtherJunction": 0,
+        "targetError": [
+          0,
+          1
+        ],
+        "physicalForward": 57,
+        "physicalReverse": 0,
+        "netE": 57,
+        "queueMaximum": 24,
+        "totalSeconds": 1.3388719375,
+        "firstToLastMotionSeconds": 1.3057681875
+      },
+      "20": {
+        "commands": 60,
+        "positiveStepSegments": 43,
+        "mixedJunctions": 34,
+        "zeroExitAtMixedJunction": 34,
+        "otherJunctions": 25,
+        "gainAtVmaxZeroBoundaries": 0,
+        "gainAtVmaxMinMax": [
+          1,
+          2
+        ],
+        "zeroExitAtOtherJunction": 0,
+        "targetError": [
+          -2,
+          2
+        ],
+        "physicalForward": 111,
+        "physicalReverse": 54,
+        "netE": 57,
+        "queueMaximum": 24,
+        "totalSeconds": 1.6450578125,
+        "firstToLastMotionSeconds": 1.59251
+      }
+    }
+  },
+  "rollingBinaryControls": [
+    {
+      "fullFirstLine": 102249,
+      "fullLastLine": 102320,
+      "fullCommands": 72,
+      "sourceExcerptStart": 102255,
+      "selectedCommands": 60,
+      "warmupPrecedingCommands": 6,
+      "actualPrimarySteps": 2980,
+      "startQueueDepth": 23,
+      "firstToLastPrimarySeconds": 1.58772825,
+      "previousLastToCurrentLastSeconds": 1.5887035
+    },
+    {
+      "fullFirstLine": 30926,
+      "fullLastLine": 31007,
+      "fullCommands": 43,
+      "sourceExcerptStart": 30946,
+      "selectedCommands": 32,
+      "warmupPrecedingCommands": 11,
+      "actualPrimarySteps": 346,
+      "startQueueDepth": 24,
+      "firstToLastPrimarySeconds": 0.3216935,
+      "previousLastToCurrentLastSeconds": 0.3247345
+    }
+  ]
+}
