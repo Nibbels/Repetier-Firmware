@@ -4,6 +4,8 @@
 
 The hosted test merge is `2da7c351a8083f369cab6716c7fd55712218174d`. [Canonical #1896](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47423218083) · [Native/CMake/pair #332](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47423218190) · [Supplemental #852](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47423218068)
 
+[Hosted qualification after synchronization](hosted-qualification.md) tracks the later head and its exact test merge.
+
 ## Behavior and regression
 
 - The menu and M3900 enter the same Z-offset owner. When settings confirmation is pending, neither can admit a new scan. M3901 cannot change the probe point or learning rate.
