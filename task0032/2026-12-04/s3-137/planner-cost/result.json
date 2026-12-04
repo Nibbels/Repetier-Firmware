@@ -1,0 +1,213 @@
+{
+  "parent": {
+    "elfSha256": "13ca693329b5444be36dc1a761b10b0a583521e69f53047dfe8ae654d83dfd5e",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "acceptedFrames": 96,
+    "internalStops": 0,
+    "finalE": 3,
+    "finalPending": 0,
+    "targetLag": [
+      0,
+      2
+    ],
+    "fullAckBps": 5645.187157199217,
+    "ack24Through72": {
+      "clocks": 3101632,
+      "exclusivePlannerClocks": 1739889,
+      "ackBps": 5447.45475930091
+    },
+    "thermalPasses": 4
+  },
+  "predicate": {
+    "elfSha256": "bf04b850099c0a42ec44d11e85ee44917dd0f5110b069b953596408c58966f1e",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "acceptedFrames": 96,
+    "internalStops": 0,
+    "finalE": 3,
+    "finalPending": 0,
+    "targetLag": [
+      0,
+      2
+    ],
+    "fullAckBps": 5712.369226774567,
+    "ack24Through72": {
+      "clocks": 3058368,
+      "exclusivePlannerClocks": 1702042,
+      "ackBps": 5524.515035469898
+    },
+    "thermalPasses": 4
+  },
+  "probes": {
+    "elfSha256": "ae5118cb3022efee6c7589329dab57fade3340d6ebe78da224c689d2aa329b21",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "acceptedFrames": 96,
+    "internalStops": 0,
+    "finalE": 3,
+    "finalPending": 0,
+    "targetLag": [
+      0,
+      2
+    ],
+    "fullAckBps": 5811.585748406767,
+    "ack24Through72": {
+      "clocks": 2983552,
+      "exclusivePlannerClocks": 1630283,
+      "ackBps": 5663.048607833884
+    },
+    "thermalPasses": 4
+  },
+  "both": {
+    "elfSha256": "1a53f0f5bac7312989049d22042de7c19de27218d3c5eb1808bc8aa3763ac6cf",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "acceptedFrames": 96,
+    "internalStops": 0,
+    "finalE": 3,
+    "finalPending": 0,
+    "targetLag": [
+      0,
+      2
+    ],
+    "fullAckBps": 5951.24040531554,
+    "ack24Through72": {
+      "clocks": 2933248,
+      "exclusivePlannerClocks": 1526793,
+      "ackBps": 5760.167568511084
+    },
+    "thermalPasses": 4
+  },
+  "bothInlineQuantizer": {
+    "elfSha256": "c682dd2bba4d39370f8b36c8bda09c8c5d93cf8dd4c57c75a72c3d0bd653651e",
+    "wireSha256": "0ebee8e478b1c881ad6e02b5b691e2ab2bb499f301104b15510aa1d4f79ee3ac",
+    "acceptedFrames": 96,
+    "internalStops": 0,
+    "finalE": 3,
+    "finalPending": 0,
+    "targetLag": [
+      0,
+      2
+    ],
+    "fullAckBps": 5987.752324790202,
+    "ack24Through72": {
+      "clocks": 2920832,
+      "exclusivePlannerClocks": 1496103,
+      "ackBps": 5784.6531399272535
+    },
+    "thermalPasses": 3
+  },
+  "linkedCap": {
+    "parent": {
+      "inputs": 134,
+      "clipped": {
+        "count": 46,
+        "min": 5934,
+        "mean": 6167.478260869565,
+        "max": 6479
+      },
+      "unclipped": {
+        "count": 88,
+        "min": 1115,
+        "mean": 1567.7045454545455,
+        "max": 1786
+      },
+      "highWaterStack": 71,
+      "maxMaskedCycles": 2
+    },
+    "predicate": {
+      "inputs": 134,
+      "clipped": {
+        "count": 46,
+        "min": 5164,
+        "mean": 5372.695652173913,
+        "max": 5589
+      },
+      "unclipped": {
+        "count": 88,
+        "min": 1115,
+        "mean": 1567.7045454545455,
+        "max": 1786
+      },
+      "highWaterStack": 71,
+      "maxMaskedCycles": 2
+    },
+    "probes": {
+      "inputs": 134,
+      "clipped": {
+        "count": 46,
+        "min": 3608,
+        "mean": 3818.7391304347825,
+        "max": 4242
+      },
+      "unclipped": {
+        "count": 88,
+        "min": 1102,
+        "mean": 1554.7045454545455,
+        "max": 1773
+      },
+      "highWaterStack": 59,
+      "maxMaskedCycles": 2
+    },
+    "both": {
+      "inputs": 134,
+      "clipped": {
+        "count": 46,
+        "min": 3608,
+        "mean": 3818.7391304347825,
+        "max": 4242
+      },
+      "unclipped": {
+        "count": 88,
+        "min": 1102,
+        "mean": 1554.7045454545455,
+        "max": 1773
+      },
+      "highWaterStack": 59,
+      "maxMaskedCycles": 2
+    }
+  },
+  "linkedBoardSizes": {
+    "probes": {
+      "RF1000": {
+        "flash": 246628,
+        "staticSRAM": 6050,
+        "elfSha256": "3c325674c9b4d1b23ae57ada87af3e2f07e7b1f37b52abac9c79ad2b8c3bb1ed"
+      },
+      "RF2000": {
+        "flash": 253274,
+        "staticSRAM": 6018,
+        "elfSha256": "ae5118cb3022efee6c7589329dab57fade3340d6ebe78da224c689d2aa329b21"
+      },
+      "RF2000v2": {
+        "flash": 253278,
+        "staticSRAM": 6136,
+        "elfSha256": "37d119dbf51b3429807c63972d5cd8f7f7030644209fa7f7cd40d1137203378d"
+      },
+      "RF2000-X44": {
+        "flash": 249136,
+        "staticSRAM": 6033,
+        "elfSha256": "2060971c08daf3b488a371c2eafc142a3412e42cfc3a241f8e25202c73cd54cd"
+      }
+    },
+    "both": {
+      "RF1000": {
+        "flash": 246686,
+        "staticSRAM": 6050,
+        "elfSha256": "4af0922816939f68eb09ee312cd21d59a3ec4176b2fdae171e0b88e1c1f53670"
+      },
+      "RF2000": {
+        "flash": 253332,
+        "staticSRAM": 6018,
+        "elfSha256": "1a53f0f5bac7312989049d22042de7c19de27218d3c5eb1808bc8aa3763ac6cf"
+      },
+      "RF2000v2": {
+        "flash": 253336,
+        "staticSRAM": 6136,
+        "elfSha256": "b39f5f62e8bba868988e19e97845a43019b9ff58b768f78c702e4f18f9b1e8a0"
+      },
+      "RF2000-X44": {
+        "flash": 249194,
+        "staticSRAM": 6033,
+        "elfSha256": "66956f0d434a8942fdc1cd853fd384b8dab13abd6bf90ff42db1cbe45a7c0fd6"
+      }
+    }
+  }
+}
