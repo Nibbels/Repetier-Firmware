@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile actual candidate C1 sources against a finite hardware/session fixture.
+"""Compile actual tool-field and microstep owners against a finite hardware/session fixture.
 
 No proposed production implementation is substituted. EEPROM Session, storage,
 validation, defaults, UI proposals, field owner and apply bodies are actual source.
@@ -49,6 +49,8 @@ def extract(source, out):
         "apply-tool.inc": function(texts["Printer.h"], "    static void applyToolMotionSettings("),
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),
+        "store-microstep.inc": function(runtime, "void EEPROM::storeMicrostepConfiguration("),
+        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting("),
         "persist-owner.inc": runtime[runtime.index("void revokeOutputs() {"):runtime.index("bool saveLive(")],
         "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
     }
@@ -59,6 +61,9 @@ def extract(source, out):
         for index in (0, 1):
             name = "UI_ACTION_" + token + "_E" + str(index)
             macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
+    for axis in ("XY", "Z", "E"):
+        name = "UI_ACTION_MICROSTEPS_" + axis
+        macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
     parts["clamps.inc"] = "\n".join(macros)
     for name, content in parts.items():
         (out / name).write_text(content + "\n")
@@ -110,7 +115,18 @@ def run(source, out, extract_only):
                    "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
                    "-I", str(source / "Repetier"), "-I", str(out), *flags, str(harness), "-o", str(binary)]
         subprocess.run(command, check=True)
-        cases = [(name, 0, 0) for name in common]
+        microstep = ["micro-e-low-high", "micro-e-high-low", "micro-e-active1", "micro-e-down",
+                     "micro-e-multistep", "micro-e-first-only", "micro-e-second-only",
+                     "micro-e-no-change", "micro-e-durable-noop", "micro-xy", "micro-z",
+                     "micro-corrupt-first", "micro-corrupt-second", "micro-write-fault",
+                     "micro-second-write-fault", "micro-read-fault", "micro-mesh-fault",
+                     "micro-invalid-geometry", "micro-invalid-mode", "micro-invalid-mixed",
+                     "micro-invalid-unknown", "micro-empty-mask", "micro-terminal-commit",
+                     "micro-denied-busy", "micro-denied-paused", "micro-denied-queued",
+                     "micro-denied-direct", "micro-denied-scan", "micro-denied-script",
+                     "micro-denied-blockall", "micro-denied-drain", "micro-e-second-calibration",
+                     "micro-xy-second-calibration", "micro-z-jog-underflow"]
+        cases = [(name, 0, 0) for name in common + microstep]
         for tool in (0, 1):
             for field in range(5):
                 cases += [("store-field", tool, field), ("ui-field", tool, field), ("ui-fault-field", tool, field)]
