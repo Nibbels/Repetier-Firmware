@@ -184,7 +184,8 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         // Low queue depth still has a nonmonotone pacing term. Keep the
         // exact metric for it and all guarded/internal motion.
         p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
-        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit))
+        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit,
+                                               ordinaryHost ? &extrusion.requestedSteps : nullptr))
             return QueueMoveResult::Rejected;
     }
     if (Printer::blockAll || Printer::printJob.commandsBlocked())

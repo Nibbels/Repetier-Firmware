@@ -17,6 +17,7 @@ public:
         LogicalPosition target;
         int32_t steps;
         float remainder;
+        float requestedSteps;
     };
 
     // Preview the exact historical quantization including its fractional
@@ -44,7 +45,7 @@ public:
             remainder += 1.0f;
         }
         if (!(remainder >= -0.5f && remainder < 0.5f)) return false;
-        result = {target, steps, remainder};
+        result = {target, steps, remainder, requestedSteps};
         return true;
     }
 

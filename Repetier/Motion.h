@@ -39,6 +39,8 @@
 #define FLAG_MECHANICAL_RETREAT FLAG_BLOCKED
 #define FLAG_SCAN_REFERENCE_REQUIRED FLAG_NOMINAL
 
+#define FLAG_JOIN_EXTRUDING 8           // Positive post-flow E demand before base-step rounding.
+#define FLAG_JOIN_RETRACTING 16          // Negative post-flow E demand before base-step rounding.
 #define FLAG_JOIN_STEP_PROFILE_READY 1  // The foreground has prepared the step ramp.
 #define FLAG_JOIN_END_FIXED 2            // The right speed is fixed. Don't check this block or any block to the left.
 #define FLAG_JOIN_START_FIXED 4          // The left speed is fixed. Don't check left block.
@@ -136,7 +138,7 @@ private:
         speed_t vMax;
         speed_t vStart;
         speed_t vEnd;
-        // Q16 gain <= 16384, consumed as uint16_t by Timer1.
+        // Q16 gain <= 32768 for normal host moves, <= 16384 otherwise.
         uint16_t advanceL;
     };
 #ifdef __AVR__
