@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|RF_MICRO_STEPS_Z|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -112,21 +112,21 @@ def main():
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
-        for board, columns, extruders, x44 in ((1, 16, 1, False), (2, 20, 2, False),
-                                              (3, 20, 2, False), (2, 20, 1, True)):
+        for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
+                                              ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
             # Only these pin feature conditions affect the menu table.
-            features = ["-DCASE_LIGHT_PIN=25", "-DFET1=" + ("-1" if board == 1 else "33"),
-                        "-DFET2=" + ("-1" if board == 1 else "32"),
+            features = ["-DCASE_LIGHT_PIN=25", "-DFET1=" + ("-1" if board == "RF1000" else "33"),
+                        "-DFET2=" + ("-1" if board == "RF1000" else "32"),
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
-            if board != 1:
+            if board != "RF1000":
                 features.append("-DRGB_LIGHT_R_PIN=1")
             exe = build / "test"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-Wextra", "-Werror",
                 "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-pie", "-no-pie",
-                "-I", str(build), "-I", str(fw), f"-DMOTHERBOARD={board}", f"-DEXPECTED_COLS={columns}",
+                "-I", str(build), "-I", str(fw), f"-DMOTHERBOARD=DEVICE_TYPE_{board}", f"-DEXPECTED_COLS={columns}",
                 f"-DNUM_EXTRUDER={extruders}", *features,
                 str(build / "test.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10, env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"})
@@ -143,9 +143,7 @@ HARNESS = r'''
 #include <vector>
 #include <set>
 #include <limits>
-#define DEVICE_TYPE_RF1000 1
-#define DEVICE_TYPE_RF2000 2
-#define DEVICE_TYPE_RF2000v2 3
+#include "Constants.h"
 using millis_t = uint32_t;
 #include "defs.inc"
 #include "PreheatProfiles.h"
@@ -155,8 +153,7 @@ struct TemperatureController { static uint8_t commissionedBedCutoff(){return 0;}
 #define PROGMEM
 #define PSTR(x) x
 using prog_char = char;
-constexpr int Z_AXIS = 2;
-constexpr float scale = 80.0f * RF_MICRO_STEPS_Z;
+constexpr float scale = 80.0f * fixedZMicrosteps;
 static_assert(UI_COLS == EXPECTED_COLS && UI_ROWS == 4, "panel geometry");
 static_assert(Z_OFFSET_BUTTON_STEPS == 5, "transfer increment");
 #include "EepromZonePatch.h"

@@ -343,16 +343,13 @@ namespace Drv8711 {
 uint8_t configuredCurrent(uint8_t axis);
 void stageCurrent(uint8_t axis, uint8_t level);
 void applyConfiguredCurrent(uint8_t axis);
+// Z always reports the fixed physical mode and cannot be reprogrammed here.
 uint8_t microstepMode(uint8_t axis);
 void setMicrostepMode(uint8_t axis, uint8_t mode);
-// firstAxis is X_AXIS or E_AXIS; returns the original paired change decision.
-bool setPairedMicrostepMode(uint8_t firstAxis, uint8_t mode);
 }
 
 // adjust/set Microsteps()
-extern unsigned short drv8711Axis_2_InitMicrosteps(uint8_t axis);
 extern unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue);
-extern uint8_t drv8711MicroSteps_2_ModeValue(unsigned short microsteps);
 
 extern void drv8711Init(void);
 

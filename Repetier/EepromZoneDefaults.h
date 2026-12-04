@@ -80,7 +80,7 @@ public:
             w.f32(Field::F_Z_LENGTH,Z_MAX_LENGTH);
             w.u8(Field::F_RF_MICRO_STEPS_X,mode(RF_MICRO_STEPS_XY));
             w.u8(Field::F_RF_MICRO_STEPS_Y,mode(RF_MICRO_STEPS_XY));
-            w.u8(Field::F_RF_MICRO_STEPS_Z,mode(RF_MICRO_STEPS_Z));
+            w.u8(Field::ReservedGeometry,0);
             w.u16(Field::F_RF_MOD_Z_STEP_SIZE,uint16_t(lroundf(ZAXIS_STEPS_PER_MM*DEFAULT_MANUAL_MM_Z)));
             break;
 #define RF_FACTORY_Feedrates(X) \

@@ -49,7 +49,7 @@ The foreground rounds the ratio to integer units of 2⁻²³ and limits it to on
 
 ## Interaction with M3912 and lifecycle
 
-`M3912` resets layer tracking at entry and exit. Its phase flag bypasses the layer detector while queuing generated priming moves. Z homing also resets the provisional start and tracking after disabling bed compensation. EEPROM motion finalization and Z microstep changes reset tracking using the new calibration; the latter invalidates the old mesh. Disabling the Z stepper clears the confirmed current and previous layers and restores the provisional start, but retains the pending candidate.
+`M3912` resets layer tracking at entry and exit. Its phase flag bypasses the layer detector while queuing generated priming moves. Z homing also resets the provisional start and tracking after disabling bed compensation. EEPROM motion finalization resets tracking using the loaded Z calibration. Disabling the Z stepper clears the confirmed current and previous layers and restores the provisional start, but retains the pending candidate.
 
 An untested fork's RF2000v2-only reset-after-M3912 is not backed by model-specific differences in this shared algorithm. The *when* of resetting boundaries (particularly **before** priming) matters more than the model name.
 

@@ -14,12 +14,12 @@
 #include <string>
 
 using byte = uint8_t;
-enum { X_AXIS, Y_AXIS, Z_AXIS };
+#include "Constants.h"
 enum { COMPENSATION_MESH_MAX_X = 6, COMPENSATION_MESH_MAX_Y = 5 };
-enum { EEPROM_FORMAT = 8, EEPROM_DELAY = 10, I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
+enum { EEPROM_FORMAT = 9, EEPROM_DELAY = 10, I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
 enum { EEPROM_OFFSET_HEADER_FORMAT = 0, EEPROM_OFFSET_SECTOR_FORMAT = 0,
        EEPROM_OFFSET_DIMENSION_X = 2, EEPROM_OFFSET_DIMENSION_Y = 4,
-       EEPROM_OFFSET_MICRO_STEPS = 6, EEPROM_OFFSET_MESH_START = 28,
+       EEPROM_OFFSET_MESH_START = 28,
        EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH = 4, EEPROM_MAX_HEAT_BED_SECTORS = 9 };
 #define PSTR(text) text
 
@@ -71,8 +71,6 @@ enum { Processing };
 namespace GCodeInput {
 void keepAlive(int state) { assert(state == Processing); }
 }
-namespace Drv8711 { uint8_t microstepMode(uint8_t) { return 5; } }
-unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1 << mode; }
 bool isAnyScanRunning() { return scanning; }
 
 void TwiTransfer::finishActive() {}
@@ -149,12 +147,11 @@ void storeWord(unsigned offset, uint16_t value) {
     eeprom[offset + 1] = value;
 }
 
-void storeMesh(unsigned lastX, unsigned lastY, unsigned microsteps = 32) {
+void storeMesh(unsigned lastX, unsigned lastY) {
     storeWord(EEPROM_OFFSET_HEADER_FORMAT, EEPROM_FORMAT);
     storeWord(sector + EEPROM_OFFSET_SECTOR_FORMAT, EEPROM_FORMAT);
     storeWord(sector + EEPROM_OFFSET_DIMENSION_X, lastX);
     storeWord(sector + EEPROM_OFFSET_DIMENSION_Y, lastY);
-    storeWord(sector + EEPROM_OFFSET_MICRO_STEPS, microsteps);
     unsigned offset = payload;
     for (unsigned x = 0; x <= lastX; ++x) {
         for (unsigned y = 0; y <= lastY; ++y) {
@@ -414,14 +411,25 @@ int main() {
     assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));
     storeMesh(2, 1);
     assert(!workingMesh.reload() && payloadReads == 0);
-    storeMesh(2, 2, 0);
-    assert(!workingMesh.reload() && payloadReads == 0);
-    storeMesh(2, 2, 3);
-    assert(!workingMesh.reload() && payloadReads == 0);
-    storeMesh(2, 2, 16);
-    assert(workingMesh.reload() && workingMesh.entry(2, 2) == -22);
-    storeWord(payload + 2 * (1 * 3 + 1), 0x7fff);
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
+    // A new global header can coexist with old slots after another slot is saved.
+    for (uint16_t oldFormat : {7, 8}) {
+        storeMesh(2, 2);
+        storeWord(EEPROM_OFFSET_HEADER_FORMAT, oldFormat);
+        storeWord(sector + EEPROM_OFFSET_SECTOR_FORMAT, oldFormat);
+        storeWord(payload, oldFormat);
+        assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
+        storeWord(EEPROM_OFFSET_HEADER_FORMAT, 9);
+        assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
+    }
+    storeMesh(2, 2);
+    // Format 9 ignores reserved bytes, including the former resolution word.
+    storeWord(sector + 6, 32);
+    readFailure = sector + 7;
+    storeWord(payload + 2 * (1 * 3 + 1), INT16_MIN);
+    storeWord(payload + 2 * (2 * 3 + 2), INT16_MAX);
+    assert(workingMesh.reload());
+    assert(workingMesh.entry(1, 1) == INT16_MIN && workingMesh.entry(2, 2) == INT16_MAX);
+    readFailure = -1;
     storeMesh(2, 2);
     assert(workingMesh.reload());
     readFailure = payload + 7;
@@ -471,9 +479,7 @@ int main() {
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == EEPROM_FORMAT);
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_MICRO_STEPS) == 32);
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
     unsigned offset = payload;
     for (unsigned x = 0; x <= workingMesh.maxIndex(X_AXIS); ++x)
         for (unsigned y = 0; y <= workingMesh.maxIndex(Y_AXIS); ++y) {
@@ -496,6 +502,7 @@ int main() {
     assert(workingMesh.reload());
     assert(workingMesh.saveScannedGrid() && !workingMesh.hasUnsavedChanges());
     assert(workingMesh.clearSlot(1) && !workingMesh.reload());
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
 
     storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, 1);
     writeProtected = true;

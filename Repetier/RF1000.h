@@ -77,7 +77,7 @@ Overridden if EEPROM activated.*/
 #define YAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
 
 /** \brief Number of steps for a 1mm move in z direction  Overridden if EEPROM activated.*/
-#define ZAXIS_STEPS_PER_MM float(80 * (float)RF_MICRO_STEPS_Z)
+#define ZAXIS_STEPS_PER_MM float(80 * fixedZMicrosteps)
 
 // ##########################################################################################
 // ##   Configuration of the 1. extruder

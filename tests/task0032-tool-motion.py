@@ -61,7 +61,7 @@ def extract(source, out):
         for index in (0, 1):
             name = "UI_ACTION_" + token + "_E" + str(index)
             macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
-    for axis in ("XY", "Z", "E"):
+    for axis in ("XY", "E"):
         name = "UI_ACTION_MICROSTEPS_" + axis
         macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
     parts["clamps.inc"] = "\n".join(macros)
@@ -117,8 +117,9 @@ def run(source, out, extract_only):
                    "-I", str(source / "Repetier"), "-I", str(out), *flags, str(harness), "-o", str(binary)]
         subprocess.run(command, check=True)
         microstep = ["micro-e-low-high", "micro-e-high-low", "micro-e-active1", "micro-e-down",
-                     "micro-e-multistep", "micro-e-first-only", "micro-e-second-only",
-                     "micro-e-no-change", "micro-e-durable-noop", "micro-xy", "micro-z",
+                     "micro-e-multistep", "micro-e-first-only", "micro-e-second-only", "micro-e-max-second-only",
+                     "micro-e-max-noop", "micro-e-min-noop", "micro-e-durable-noop", "micro-e-legacy128",
+                     "micro-xy", "micro-xy-max-noop", "micro-xy-min-noop", "micro-xy-second-only",
                      "micro-corrupt-first", "micro-corrupt-second", "micro-write-fault",
                      "micro-second-write-fault", "micro-read-fault", "micro-mesh-fault",
                      "micro-invalid-geometry", "micro-invalid-mode", "micro-invalid-mixed",
@@ -126,7 +127,7 @@ def run(source, out, extract_only):
                      "micro-denied-busy", "micro-denied-paused", "micro-denied-queued",
                      "micro-denied-direct", "micro-denied-scan", "micro-denied-script",
                      "micro-denied-blockall", "micro-denied-drain", "micro-e-second-calibration",
-                     "micro-xy-second-calibration", "micro-z-jog-underflow"]
+                     "micro-xy-second-calibration", "micro-invalid-z"]
         cases = [(name, 0, 0) for name in common + microstep]
         for tool in (0, 1):
             for field in range(5):

@@ -67,7 +67,7 @@ enum class Field : uint16_t {
     F_Z_LENGTH = 0x0837,
     F_RF_MICRO_STEPS_X = 0x083B,
     F_RF_MICRO_STEPS_Y = 0x083C,
-    F_RF_MICRO_STEPS_Z = 0x083D,
+    ReservedGeometry = 0x083D, // padding before the public Z jog word
     F_RF_MOD_Z_STEP_SIZE = 0x083E,
     F_X_MAX_FEEDRATE = 0x0843,
     F_Y_MAX_FEEDRATE = 0x0847,
@@ -204,7 +204,6 @@ inline uint8_t fieldWidth(uint16_t pos) {
         widthEntry(Field::F_Z_LENGTH,4),
         widthEntry(Field::F_RF_MICRO_STEPS_X,1),
         widthEntry(Field::F_RF_MICRO_STEPS_Y,1),
-        widthEntry(Field::F_RF_MICRO_STEPS_Z,1),
         widthEntry(Field::F_RF_MOD_Z_STEP_SIZE,2),
         widthEntry(Field::F_X_MAX_FEEDRATE,4),
         widthEntry(Field::F_Y_MAX_FEEDRATE,4),

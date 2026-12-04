@@ -16,7 +16,7 @@ program = r"""
 #include <initializer_list>
 #include "BedMesh.h"
 enum { X_AXIS, Y_AXIS };
-enum { EEPROM_FORMAT = 8, EEPROM_SECTOR_SIZE = 4096,
+enum { EEPROM_FORMAT = 9, EEPROM_SECTOR_SIZE = 4096,
        COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
 #include "BedMeshState.h"
 """ + src[start:end] + r"""
