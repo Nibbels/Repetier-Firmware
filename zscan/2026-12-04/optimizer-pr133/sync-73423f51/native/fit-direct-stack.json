@@ -1,0 +1,244 @@
+{
+  "tested_sha": "73423f514c995be735e607614b561d6144ab946b",
+  "input_sha256": "dc7eeb9b1fda45ee1a83a85ba7cc1925db35b57ee3c709c2abacd46b0e7c3a5d",
+  "scope": "Direct foreground fit path only. Interrupt nesting and other caller paths excluded.",
+  "boards": {
+    "RF1000": {
+      "direct_foreground_bytes": 273,
+      "witness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x37ada"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x121b4"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x21f20"
+        },
+        {
+          "function": "dispatchScanWork(bool)",
+          "bytes": 54,
+          "site": "0x20e8e"
+        },
+        {
+          "function": "Calibration::ScanProbe::measurePoint() [clone .part.30] [clone .constprop.170]",
+          "bytes": 61,
+          "site": "0x2ea02"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.241]",
+          "bytes": 79,
+          "site": "0x2d522"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::regression(unsigned char, unsigned int, float, PressureMeasurement::ProbeTrace::Line&, float*) const [clone .constprop.242]",
+          "bytes": 45,
+          "site": "0x2d2a6"
+        },
+        {
+          "function": "__mulsf3",
+          "bytes": 3,
+          "site": "0x3b61a"
+        },
+        {
+          "function": "__mulsf3x",
+          "bytes": 3,
+          "site": "0x3b640"
+        },
+        {
+          "function": "__fp_split3",
+          "bytes": 3,
+          "site": "0x3b776"
+        },
+        {
+          "function": "__fp_splitA",
+          "bytes": 3
+        }
+      ]
+    },
+    "RF2000": {
+      "direct_foreground_bytes": 273,
+      "witness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x3835e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x10b1a"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x1abe2"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.607]",
+          "bytes": 54,
+          "site": "0x2d626"
+        },
+        {
+          "function": "Calibration::ScanProbe::measurePoint() [clone .part.30] [clone .constprop.167]",
+          "bytes": 61,
+          "site": "0x18f18"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.237]",
+          "bytes": 79,
+          "site": "0x17a38"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::regression(unsigned char, unsigned int, float, PressureMeasurement::ProbeTrace::Line&, float*) const [clone .constprop.238]",
+          "bytes": 45,
+          "site": "0x177bc"
+        },
+        {
+          "function": "__mulsf3",
+          "bytes": 3,
+          "site": "0x3cfaa"
+        },
+        {
+          "function": "__mulsf3x",
+          "bytes": 3,
+          "site": "0x3cfd0"
+        },
+        {
+          "function": "__fp_split3",
+          "bytes": 3,
+          "site": "0x3d106"
+        },
+        {
+          "function": "__fp_splitA",
+          "bytes": 3
+        }
+      ]
+    },
+    "RF2000v2": {
+      "direct_foreground_bytes": 273,
+      "witness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x38362"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246c4"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x1eeae"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.607]",
+          "bytes": 54,
+          "site": "0x2a8e0"
+        },
+        {
+          "function": "Calibration::ScanProbe::measurePoint() [clone .part.30] [clone .constprop.167]",
+          "bytes": 61,
+          "site": "0x1d1e4"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.237]",
+          "bytes": 79,
+          "site": "0x1bd04"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::regression(unsigned char, unsigned int, float, PressureMeasurement::ProbeTrace::Line&, float*) const [clone .constprop.238]",
+          "bytes": 45,
+          "site": "0x1ba88"
+        },
+        {
+          "function": "__mulsf3",
+          "bytes": 3,
+          "site": "0x3cfae"
+        },
+        {
+          "function": "__mulsf3x",
+          "bytes": 3,
+          "site": "0x3cfd4"
+        },
+        {
+          "function": "__fp_split3",
+          "bytes": 3,
+          "site": "0x3d10a"
+        },
+        {
+          "function": "__fp_splitA",
+          "bytes": 3
+        }
+      ]
+    },
+    "RF2000-X44": {
+      "direct_foreground_bytes": 273,
+      "witness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x3822e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x1252e"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x14756"
+        },
+        {
+          "function": "dispatchScanWork(bool)",
+          "bytes": 54,
+          "site": "0x13686"
+        },
+        {
+          "function": "Calibration::ScanProbe::measurePoint() [clone .part.30] [clone .constprop.169]",
+          "bytes": 61,
+          "site": "0x2f0ea"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.240]",
+          "bytes": 79,
+          "site": "0x2dc0a"
+        },
+        {
+          "function": "PressureMeasurement::ProbeTrace::regression(unsigned char, unsigned int, float, PressureMeasurement::ProbeTrace::Line&, float*) const [clone .constprop.241]",
+          "bytes": 45,
+          "site": "0x2d98e"
+        },
+        {
+          "function": "__mulsf3",
+          "bytes": 3,
+          "site": "0x3bfe2"
+        },
+        {
+          "function": "__mulsf3x",
+          "bytes": 3,
+          "site": "0x3c008"
+        },
+        {
+          "function": "__fp_split3",
+          "bytes": 3,
+          "site": "0x3c13e"
+        },
+        {
+          "function": "__fp_splitA",
+          "bytes": 3
+        }
+      ]
+    }
+  },
+  "release_proof": false
+}

@@ -1,0 +1,102 @@
+{
+  "base": "b168c1a5604b3b05fe3c98d2b9ed087341d03975",
+  "tested_merge": "73423f514c995be735e607614b561d6144ab946b",
+  "boards": {
+    "RF1000": {
+      "base": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 246732,
+        "external_gap_bytes": 6964,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6050,
+        "elf_sha256": "1dfd5bd621cc01c00a2709784b5f0b64f034528fe399ed108f5eba35d2e8fbad",
+        "hex_sha256": "9bb08e4d9737107cf3182b4ab8dab17a67e615a1b3724dfa1e5d68af5bcf88ba"
+      },
+      "merge": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 246366,
+        "external_gap_bytes": 7330,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6033,
+        "elf_sha256": "fd345845046ff323677323a92637957aeb19b4297d80e73902304dc6f11c57da",
+        "hex_sha256": "cb3a1bf8c2ba026d2827133792063975b64abcbc84cad4624956632d5a643f03"
+      },
+      "raw_flash_delta_bytes": -366,
+      "static_sram_delta_bytes": -17
+    },
+    "RF2000": {
+      "base": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 253376,
+        "external_gap_bytes": 320,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6018,
+        "elf_sha256": "96ea4359d19ffef7cdd7d37b8bec56a0a1caa64f9d01ac76ada702bd0e8bd284",
+        "hex_sha256": "7a7ffaaf340274a1645fb654c157aad863156cdf0182a9e854b5756db784f2cd"
+      },
+      "merge": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 253018,
+        "external_gap_bytes": 678,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6001,
+        "elf_sha256": "01a7153fd0124d91f7d407e8f8c22b9d1f852bacf58f5a693c5463775ab05bb5",
+        "hex_sha256": "3c0496a450b28b2da3104cb2370a76fbebf921bb292e78aeb8511a09f13d7329"
+      },
+      "raw_flash_delta_bytes": -358,
+      "static_sram_delta_bytes": -17
+    },
+    "RF2000v2": {
+      "base": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 253380,
+        "external_gap_bytes": 316,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6136,
+        "elf_sha256": "a483df1e6f4ccf1d840d17dedfeab57abf1638dd46235b12a2fc30219afab053",
+        "hex_sha256": "c91d39f8fb9f5ca664fbefbabc8f9aad6b47d351c1c629b6cddff062c94bea5d"
+      },
+      "merge": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 253022,
+        "external_gap_bytes": 674,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6119,
+        "elf_sha256": "febf21c2ffc2e91baf54d7951631689cbb301ec24f6766d94cadbbfadcaf2d99",
+        "hex_sha256": "3d65744b924cbda979ebe6229d199e64368af99a51e3033a101271519abcde44"
+      },
+      "raw_flash_delta_bytes": -358,
+      "static_sram_delta_bytes": -17
+    },
+    "RF2000-X44": {
+      "base": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 249240,
+        "external_gap_bytes": 4456,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6033,
+        "elf_sha256": "b9b82351a614336f7bc39db25e606ee10179cc7f1f6da0b5f27064ceb714e03c",
+        "hex_sha256": "052d80c4a1a3e3f1417de2fe74c6780af9465a61342267657bb1676d2501240f"
+      },
+      "merge": {
+        "avr_gcc_sha256": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+        "bootloader_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "raw_flash_bytes": 248874,
+        "external_gap_bytes": 4822,
+        "internal_padding_bytes": 256,
+        "static_sram_bytes": 6016,
+        "elf_sha256": "7e151c476a5c842c36f4c26a8861ad6cb0e8b04d42a15472abab441c44218580",
+        "hex_sha256": "8fe776205c4752f3e80fe57df5e543088bfbc2c5f4b9c6a1831bac7ba11dbf49"
+      },
+      "raw_flash_delta_bytes": -366,
+      "static_sram_delta_bytes": -17
+    }
+  }
+}

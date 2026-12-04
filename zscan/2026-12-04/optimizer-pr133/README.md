@@ -1,6 +1,6 @@
 # Z-scan optimization and first-fit handover
 
-[PR #133](https://github.com/Nibbels/Repetier-Firmware/pull/133) head `f72c25a01b1796a133551e95a2610c224cdf0f83`, base `943a7625fef6fa1ccc6c2e1f0250bd2369956d7d), tested merge `9c06479511cd13449fba4b359ba7808600c7a7cd`. Task0032/0039 owns the integration branch. [Canonical #1878](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796668) · [Native/CMake/pair #314](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796620) · [Supplemental #834](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796623)
+[PR #133](https://github.com/Nibbels/Repetier-Firmware/pull/133) head `f72c25a01b1796a133551e95a2610c224cdf0f83`, base `943a7625fef6fa1ccc6c2e1f0250bd2369956d7d`, tested merge `9c06479511cd13449fba4b359ba7808600c7a7cd`. Task0032/0039 owns the integration branch. [Canonical #1878](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796668) · [Native/CMake/pair #314](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796620) · [Supplemental #834](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796623)
 
 All three hosted checks are green for the tested merge. The verified Canonical ZIP was artifact 15870990635, SHA-256 `673989044aa710b73d41ed7e8c2aed7aeb42e4cac2b91fb57f1aa2730adbe270`.
 

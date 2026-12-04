@@ -1,0 +1,50 @@
+{
+  "old_sha": "9c06479511cd13449fba4b359ba7808600c7a7cd",
+  "new_sha": "73423f514c995be735e607614b561d6144ab946b",
+  "old_archive_sha256": "e599ac0e8cd80ff9efc15f8c42d798146691115e1991f39bf7e3c3a3643831fa",
+  "new_archive_sha256": "dc7eeb9b1fda45ee1a83a85ba7cc1925db35b57ee3c709c2abacd46b0e7c3a5d",
+  "old_inventory_sha256": "7c2c73ac9c523176a8530d0390da97b347a73bca1536654d6db88e3c0db718bf",
+  "new_inventory_sha256": "0cccac7ac242faef75ad9694a69e2c0f7b7cc93ece19a3efa1959399bba87f4b",
+  "old_abi_sha256": "80d7164f06a5978ccc768fe7d9b191b9c08724fb3c9658a03615f3253e00d112",
+  "new_abi_sha256": "1d65e1ebf1306b0c277696a0efe550a49f332237c19d1ed94477e8790e07d5c9",
+  "scope": "Check two exact linked fit kernels while allowing control-transfer relocation.\n\nThis never reuses caller stack, interrupt, or heater timing evidence. The\nproof follows reachable machine instructions through calls and tails. A\nnon-control operand change, unknown transfer, or relevant ABI change asks\nfor a fresh linked fit replay instead of being normalized away.\n",
+  "boards": {
+    "RF1000": {
+      "equivalent": true,
+      "old_elf_sha256": "8d450b44ff0976054b2932b290ababc4e5428ee78649c250285b501bbcf18b49",
+      "new_elf_sha256": "fd345845046ff323677323a92637957aeb19b4297d80e73902304dc6f11c57da",
+      "paired_instruction_count": 2093,
+      "paired_pc_digest": "a42b00616fcd1ef44c3b0d76af1939ee1aaebe523b2e7627e91f149e9281c89e",
+      "pressure_address": "0x91f",
+      "fixture_out_sram": "0x199c"
+    },
+    "RF2000": {
+      "equivalent": true,
+      "old_elf_sha256": "4fc1c11276bf63f75a1fcf92e96483d51443edc170d574f80eeda32e92c0145e",
+      "new_elf_sha256": "01a7153fd0124d91f7d407e8f8c22b9d1f852bacf58f5a693c5463775ab05bb5",
+      "paired_instruction_count": 2093,
+      "paired_pc_digest": "e21c5df71aa4706f7aa3c244dce69dc1faf0f49282b093772dd6fc89578bad9a",
+      "pressure_address": "0x9bd",
+      "fixture_out_sram": "0x197c"
+    },
+    "RF2000v2": {
+      "equivalent": true,
+      "old_elf_sha256": "fc918cdf618adf38e27977a63b648134fe54fa557cfaf23da32410ee94bd2491",
+      "new_elf_sha256": "febf21c2ffc2e91baf54d7951631689cbb301ec24f6766d94cadbbfadcaf2d99",
+      "paired_instruction_count": 2093,
+      "paired_pc_digest": "afe64569c272ed58a28e626865db4bb4324d14fc3d9e0fdb380b30f9ef28d262",
+      "pressure_address": "0x9bd",
+      "fixture_out_sram": "0x19f2"
+    },
+    "RF2000-X44": {
+      "equivalent": true,
+      "old_elf_sha256": "03960152ae5a1a337091ed2440d9f64def98e59b0096406a7eed1da5bc9aaad7",
+      "new_elf_sha256": "7e151c476a5c842c36f4c26a8861ad6cb0e8b04d42a15472abab441c44218580",
+      "paired_instruction_count": 2093,
+      "paired_pc_digest": "d6a8e5cb480e7297170add4af528b84a6f7f8e3c7bf4c8098f20c7c9613ef07d",
+      "pressure_address": "0x938",
+      "fixture_out_sram": "0x198b"
+    }
+  },
+  "release_proof": false
+}
