@@ -144,7 +144,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     assert len(entry)==30 and entry[:2]==b"\xf8\x94" and entry[-4:]==b"\x0c\x94\x00\x00"
     # Exact expected peripheral write order from the owned initializer.
     # Convert I/O-space OUT addresses to data-space addresses.
-    expected=[(0x6e,0),(0x45,0),(0x44,0),(0x46,0),(0x35,7)]
+    expected=[(0x6e,0),(0x45,0),(0x44,0),(0x46,0),(0x48,64),(0x35,7)]
     for mask,a,b,c,hi,lo,flag in (
         (0x6f,0x80,0x81,0x82,0x85,0x84,0x36),
         (0x71,0x90,0x91,0x92,0x95,0x94,0x38),
