@@ -1,0 +1,45 @@
+# Timer0 overflow during a slow ordinary pure-E plateau
+
+Canonical CI #1907 tested `e8d5f4d65f8536201630191dd2701c8bb6e4417d`. The four archived images admit a conditional bound from each Timer0 wrap to the hardware acknowledgement of vector 23. One Timer0 revolution lasts 16,384 CPU clocks. Times below are upper bounds in 16 MHz CPU clocks. The CFG analysis starts from every covered foreground instruction and allows full wire activity, arbitrary Timer0 prescaler phase, and every reachable heater/PWM counter phase under the existing linked event contracts.
+
+| Board | Physical E interval in Timer0 ticks | Regular Timer1 release to RETI | Last E RETI after anchor | Minimum gap between consecutive groups | Foreground clocks with up to 10 eligible instructions | Wrap to acknowledgement |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 36 | 18,402 | 29,896 | 12,104 | 939 | 8,473 |
+| RF2000 | 36 | 19,358 | 31,054 | 10,946 | 1,212 | 9,401 |
+| RF2000v2 | 40 | 19,358 | 31,310 | 10,690 | 1,212 | 9,401 |
+| RF2000-X44 | 36 | 18,644 | 30,164 | 11,836 | 1,013 | 8,674 |
+
+## Operating epoch
+
+Start at a normal Timer1 CTC compare during a prepared, motor-ready queue segment. Timer1 has finished its previous invocation. Its previous TOP is at least 20,000, its compare is enabled and `stepperWait` is zero. Physical E has the settled direction of the move, zero debt, zero lead, zero remaining cooldown and a disabled compare. No earlier foreign motion or E callback is pending. Start wrap induction with TOV0 clear and TOIE0 enabled, and keep TOIE0 enabled. Start no later than the first wrap to be certified.
+
+Use a constant positive pure-E ordinary G1 with one real base E step per accepted slot, K=0, fixed calibration as tabulated and no ECMP carry or queued overtravel. The queue owns the motor. For every covered slot, the stable energy cache has `queuedRate == peak == queuedCadencePeriod > 0`, `ticks == peak*peak`, E-axis scale zero and strictly more remaining slots than the stopping horizon after the consumed slot. The cached period P is in [42,000, 45,000]. Preserve this state through the observation horizon. A new segment, calibration, direct motion, pause, brake, endstop action, terminal lease expiry, reset or profile takeover ends the epoch. Ordinary running heater regulation, PWM, ADC, UART and foreground processing remain active under their reviewed nonterminal contracts.
+
+The linked timing contracts require a running 16 MHz CPU, ordinary CTC Timer1 at /1, normal Timer0 at /64, sticky enabled timing flags, exclusive reviewed MMIO writers, valid stack/ABI and valid object accesses. Preserve the canonical Timer0/UART initialization and event-counter histories. Keep the ordinary seven-vector inventory, Timer1 self-exclusion, nonnesting of other handlers, 250 kbaud 8N1 UART and its disabled-only/nonempty TX wake rule. The final qualifying wrap needs another 10,000 clocks within these operating conditions.
+
+For a concrete RF2000 geometry, relative `G1 E20 F80` at 100% feed and flow with 280 steps/mm, 25 mm/s E ceiling and warm extrusion yields 5,600 primary steps, a nominal interval of 42,857 clocks, integer peak 373 steps/s and steady P=42,896. The time bound begins after attainment of that plateau and the stated quiescent epoch entrance. Startup, acceleration, final braking, whole-print schedulability and physical measurements lie outside this certificate.
+
+## Epoch induction and interference
+
+1. Fix a 20,000-clock horizon from a regular Timer1 compare. Its slow cache path has visited linked work contained in `queueExecutor`, `queueEnergyPlan` and `correctionDeadline`. Pure E skips XY/Z work and correction service. The unchanged cache avoids recompute, division and root. K=0 bypasses lead publication. For this first response calculation the code conservatively includes the lead tag. A normal slot has one E addition, one physical pulse and one final cooldown callback. Its own compare is self-masked. The ordinary UART/PWM/overflow count ledger covers all interfering service in the horizon, including in-flight work. Before the highest-priority Timer1 admission at most one contiguous foreground mask can run. A further 120 clocks or the maximum lower-handler cost, whichever is larger, covers initial bookkeeping conservatively. After Timer1 admission all resumed Timer1 instructions are already in its full body charge. The resulting response is less than 20,000 on each board.
+2. Let a be the CTC counter sample after the new E addition and arm, and A its wall-clock instant. Prior TOP cannot repeat before the handler writes the temporary 61,000 TOP. The horizon precludes a temporary wrap. Pure E yields zero correction deadline. Thus `P+a < 65,280` selects the unsplit requested TOP. It remains at least 128 cycles ahead of the current counter even after clamping is considered. No stale match occurs during this transaction. The next regular compare is at least P clocks after A, and the full `stepperWait` remainder is zero.
+3. With the previous E clock quiescent, the new arm either retains a near old target or programs an initial guard. Allow an entire 256-count revolution plus a visibility tick for the first compare. Both real E callbacks get the canonical pending-to-selection bound and full handler CPU. The exact linked sample/write/clear bound and the continuously armed same-target response bound exclude stray old equalities. A pulse installs the single calibrated chunk; its compare fires within (interval+2)×64 further clocks. The final callback sees zero debt and disarms. Timer1 and these two callbacks all finish by A plus the larger of 20,000 or the tabulated E tail. The shortest gap from that point to the next slot group exceeds 10,000 on all boards. This restores the quiescent E and regular Timer1 conditions for the next slot. Any 10,000-clock window intersects at most one slot group.
+4. COMPB starts at OCR0B=64 and the sole steady writer adds 64. An equality can occur only on the four fixed Timer0 phases, including when a late rearm skips an equality or a revolution. Flag visibility adds at most one timer tick; enlarging either chosen horizon by 64 does not change the quotient at 4,096 clocks. Allow one flag and one active ISR carried in, besides the possible new equalities. The 10,000-clock window therefore admits five PWM invocations. The separate event-cost envelope charges each occurrence from the actual firmware counters. The argument requires no independent claim that each COMPB rearm precedes the next intended phase.
+5. Once TOV0 is visible, only 17, 21 and 22 can gain fresh priority. Charge at most one prior equal/lower handler in full. Each competing return can release one mandatory foreground instruction before normal arbitration resumes. Including one in flight and the possible lower carry return gives 1+1+1+2+5 = 10 admissible foreground instructions. Their total execution, including the masked work between them, is bounded by the exact CFG below. The response additionally charges 5 clocks for each such in-flight or resumed instruction (conservative even for a return into Timer1). For RF2000 the sum is 64 flag visibility + 10 winning entry + 120 lower carry + 3,176 Timer1 + 566 both E + 4,203 PWM + 1,212 foreground + 50 resumed instructions = 9,401. It fits the 10,000-clock trial horizon and precedes the next wrap, completing the induction from an initially clear flag.
+
+## Cumulative foreground bound
+
+The checker calls the same A73 stack decoder, saved-SREG fixed point, terminal cut proof and masked-callee inventory as the canonical build. A call entered with I=0 is charged with its entire proven closed callee body. If the observed interval starts within a masked callee, shifting its start to that masked call only adds work. A call entered with I=1 visits the callee. Each open RET may return to every resume point of the same callee context. This admits extra infeasible return paths conservatively. I=0 and delayed SEI/SREG-successor states count as blocked.
+
+Start at any node and stop at any node. Compute D(k) as the maximum accumulated cost with at most k eligible instructions. An eligible node consumes one from k; a blocked node uses the same k. Computing blocked nodes in reverse topological order rejects any unclosed masked cycle. The k=0 result must exactly reproduce the canonical largest closed local foreground block. A small cycle and an injected masked self-loop exercise the recurrence. RF2000 reproduces 94,486 states, 107,876 edges, 5,845 blocked states, D(0)=1,192 and D(10)=1,212.
+
+## Reproduction
+
+Use Python 3.11+ with NetworkX and the repository at the SHA above. The canonical ZIP SHA-256 is `d6fae8c07356ea17a1be988c3808e977395a8f4f342619729f488be6a7d2e4ca`. Each result records the firmware ELF SHA-256. Run one board at a time.
+
+```sh
+for board in RF1000 RF2000 RF2000v2 RF2000-X44; do
+    python foreground_open_budget.py "$source" "$archive" "$board" "1907-$board.json" || exit 1
+    python overflow_subfamily.py "$source" "$archive" "1907-$board.json" "1907-$board-overflow.json" || exit 1
+done
+```

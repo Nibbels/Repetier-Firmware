@@ -1,0 +1,27 @@
+{
+  "candidateSha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "board": "RF2000-X44",
+  "elfSha256": "324027eca36cbc897c0faeb81509efadbef2be5124a6af0fda0571580922ee68",
+  "states": 92241,
+  "edges": 105386,
+  "blockedStates": 5726,
+  "maxForegroundClocksByOpenInstructionCount": [
+    993,
+    995,
+    997,
+    999,
+    1001,
+    1003,
+    1005,
+    1007,
+    1009,
+    1011,
+    1013,
+    1015,
+    1017,
+    1019,
+    1024,
+    1027
+  ],
+  "releaseProof": false
+}

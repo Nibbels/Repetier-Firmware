@@ -1,0 +1,24 @@
+{
+  "sourceJobSHA256": "6b78cdcd48d4af3a3ea9d71225803a91c906d0b6210e2a3584748e5af95fa326",
+  "mode": "binary-v2",
+  "frameCount": 244,
+  "selection": "minimum sum of primary slots, tie earliest",
+  "qualifyingNativeWindows": 913,
+  "firstLine": 102197,
+  "lastLine": 102440,
+  "initialFractionalSteps": 0.19071733951568604,
+  "initialFractionalStepsBinary32LE": "684b433e",
+  "startingModalAndCarrySHA256": "bfd03e0e72e604494dfeb87e6ffdb0451b2a3c8439af84be1580593031c3ebcc",
+  "strippedOriginalCommandsSHA256": "f5a1b79273e8b0bd1cc1fe4f0dc23e16d2b79cc0dafaaf8dafc1d1bd02a15dbc",
+  "numberedWireSHA256": "b335c0966d37f1249148e6838608a8c5588c8e8758f85b285353f3535e09322c",
+  "wireBytes": 5364,
+  "classesByFrameSize": {
+    "22": 243,
+    "18": 1
+  },
+  "quantizedPrimarySlots": 32286,
+  "nominalExtrusionSteps": 739,
+  "primaryRateRequiredFor20000AcknowledgedInputBytesPerSecond": 120380.31319910515,
+  "internalPrimaryIntervals": 32042,
+  "internalOnlyLowerClocks": 16405504
+}

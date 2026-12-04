@@ -1,0 +1,134 @@
+{
+  "prescaler": 64,
+  "shortVisibleWait": 2432,
+  "ownInvocationUpper": 283,
+  "gated168ProfileMinMax": [
+    2305,
+    17458
+  ],
+  "retainedGapsPerStroke": 167,
+  "rf2000ByPendingResponse": {
+    "5804": {
+      "sampleGridJump": 8512,
+      "minimumConstantPeriodForTwenty": 8233,
+      "minimumConstantPeriodFromFirstArm": 8246,
+      "singleLongPeriodInTwenty": 10544,
+      "minimumPostBasePeriodForTwo": 10811,
+      "minimumPostBasePeriodForThree": 19323,
+      "lastIntervalPulseCredits": 2,
+      "stroke": {
+        "0": {
+          "retract": {
+            "peak": 4,
+            "lastPublication": 3
+          },
+          "recovery": {
+            "peak": 3,
+            "lastPublication": 2
+          },
+          "combinedPressureError": [
+            -4,
+            3
+          ]
+        },
+        "419430": {
+          "retract": {
+            "peak": 13,
+            "lastPublication": 12
+          },
+          "recovery": {
+            "peak": 12,
+            "lastPublication": 11
+          },
+          "combinedPressureError": [
+            -13,
+            12
+          ]
+        }
+      }
+    },
+    "4121": {
+      "sampleGridJump": 6784,
+      "minimumConstantPeriodForTwenty": 6505,
+      "minimumConstantPeriodFromFirstArm": 6518,
+      "singleLongPeriodInTwenty": 8816,
+      "minimumPostBasePeriodForTwo": 9083,
+      "minimumPostBasePeriodForThree": 15867,
+      "lastIntervalPulseCredits": 3,
+      "stroke": {
+        "0": {
+          "retract": {
+            "peak": 4,
+            "lastPublication": 2
+          },
+          "recovery": {
+            "peak": 3,
+            "lastPublication": 1
+          },
+          "combinedPressureError": [
+            -4,
+            3
+          ]
+        },
+        "419430": {
+          "retract": {
+            "peak": 13,
+            "lastPublication": 11
+          },
+          "recovery": {
+            "peak": 12,
+            "lastPublication": 10
+          },
+          "combinedPressureError": [
+            -13,
+            12
+          ]
+        }
+      }
+    },
+    "3933": {
+      "sampleGridJump": 6592,
+      "minimumConstantPeriodForTwenty": 6313,
+      "minimumConstantPeriodFromFirstArm": 6326,
+      "singleLongPeriodInTwenty": 8624,
+      "minimumPostBasePeriodForTwo": 8891,
+      "minimumPostBasePeriodForThree": 15483,
+      "lastIntervalPulseCredits": 3,
+      "stroke": {
+        "0": {
+          "retract": {
+            "peak": 4,
+            "lastPublication": 2
+          },
+          "recovery": {
+            "peak": 3,
+            "lastPublication": 1
+          },
+          "combinedPressureError": [
+            -4,
+            3
+          ]
+        },
+        "419430": {
+          "retract": {
+            "peak": 13,
+            "lastPublication": 11
+          },
+          "recovery": {
+            "peak": 12,
+            "lastPublication": 10
+          },
+          "combinedPressureError": [
+            -13,
+            12
+          ]
+        }
+      }
+    }
+  },
+  "fastContractDebtAfter400And4000": [
+    21,
+    201
+  ],
+  "releaseProof": false
+}

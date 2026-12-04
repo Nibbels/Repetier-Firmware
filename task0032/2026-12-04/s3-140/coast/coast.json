@@ -1,0 +1,116 @@
+{
+  "sourceJobSHA256": "6b78cdcd48d4af3a3ea9d71225803a91c906d0b6210e2a3584748e5af95fa326",
+  "firmware": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "elfSHA256": "8df15b9ae1cde1161d5fd3b3337431da3dcc240665d13459708da71d6ba9cc9f",
+  "ownersOwnClocks": 283,
+  "pendingClocks": 5804,
+  "queuedStoreToArmClocks": 2442,
+  "deadlineFromEligible": 136817,
+  "strictThresholdFromStore": 139259,
+  "linkedDecoderStats": {
+    "coastLiterals": 13309,
+    "allSourceELiterals": 21606,
+    "differentBinary32CoastLiterals": 4447
+  },
+  "byWire": {
+    "ascii": {
+      "all": {
+        "paired": 3068,
+        "qualifyByRateCap": 2525,
+        "additionalByStationaryEndpoint": 543,
+        "qualify": 3068,
+        "unproved": 0,
+        "minimumClocks": 313699,
+        "minimumSourceLines": [
+          70762,
+          70769
+        ]
+      },
+      "withSuccessfulPrime": {
+        "paired": 1,
+        "qualifyByRateCap": 0,
+        "additionalByStationaryEndpoint": 1,
+        "qualify": 1,
+        "unproved": 0,
+        "minimumClocks": 383149,
+        "minimumSourceLines": [
+          216,
+          221
+        ]
+      },
+      "independentOfInitialPrimeXYZ": {
+        "paired": 3067,
+        "qualifyByRateCap": 2525,
+        "additionalByStationaryEndpoint": 542,
+        "qualify": 3067,
+        "unproved": 0,
+        "minimumClocks": 313699,
+        "minimumSourceLines": [
+          70762,
+          70769
+        ]
+      },
+      "unpairedTerminalRetractLine": 104367,
+      "otherCommandsWithinCoasts": {
+        "(none)": 3055,
+        "M104": 1,
+        "M106 G4 M106": 6,
+        "M106": 6
+      },
+      "neutralFlowNominalPureSteps": {
+        "-168": 3069,
+        "168": 3068
+      }
+    },
+    "binary-v2": {
+      "all": {
+        "paired": 3068,
+        "qualifyByRateCap": 2525,
+        "additionalByStationaryEndpoint": 543,
+        "qualify": 3068,
+        "unproved": 0,
+        "minimumClocks": 313699,
+        "minimumSourceLines": [
+          70762,
+          70769
+        ]
+      },
+      "withSuccessfulPrime": {
+        "paired": 1,
+        "qualifyByRateCap": 0,
+        "additionalByStationaryEndpoint": 1,
+        "qualify": 1,
+        "unproved": 0,
+        "minimumClocks": 383149,
+        "minimumSourceLines": [
+          216,
+          221
+        ]
+      },
+      "independentOfInitialPrimeXYZ": {
+        "paired": 3067,
+        "qualifyByRateCap": 2525,
+        "additionalByStationaryEndpoint": 542,
+        "qualify": 3067,
+        "unproved": 0,
+        "minimumClocks": 313699,
+        "minimumSourceLines": [
+          70762,
+          70769
+        ]
+      },
+      "unpairedTerminalRetractLine": 104367,
+      "otherCommandsWithinCoasts": {
+        "(none)": 3055,
+        "M104": 1,
+        "M106 G4 M106": 6,
+        "M106": 6
+      },
+      "neutralFlowNominalPureSteps": {
+        "-168": 3069,
+        "168": 3068
+      }
+    }
+  },
+  "releaseProof": false
+}

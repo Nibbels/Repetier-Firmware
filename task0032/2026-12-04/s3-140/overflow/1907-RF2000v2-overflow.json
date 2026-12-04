@@ -1,0 +1,49 @@
+{
+  "candidateSha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "canonicalZipSha256": "d6fae8c07356ea17a1be988c3808e977395a8f4f342619729f488be6a7d2e4ca",
+  "board": "RF2000v2",
+  "elfSha256": "e27f9b70528fd3075c6b69dfe52d9c18b292cf81fdc6bebb15868fa9a4701223",
+  "periodRangeCycles": [
+    42000,
+    45000
+  ],
+  "physicalEIntervalTicks": 40,
+  "normalVectorHorizon": 20000,
+  "normalVectorCharges": {
+    "pwm": 5269,
+    "timer0Overflow": 348,
+    "uartRx": 3045,
+    "uartTxByte": 3150,
+    "uartTxEmpty": 2304,
+    "leaseTimer3": 0,
+    "foregroundInitialBlackout": 1197,
+    "timer1WithLeadConservativelyIncluded": 3359,
+    "bothAdvanceInvocations": 566,
+    "additionalInitialReserve": 120
+  },
+  "normalVectorCover": 19358,
+  "afterAnchorCharges": {
+    "initialFullTimer0RevolutionAndVisibility": 16448,
+    "bothAdvanceResponsesAndInvocations": 12174,
+    "pulseCooldownAndVisibility": 2688
+  },
+  "finalAdvanceCompletionAfterAnchor": 31310,
+  "separationBetweenClusters": 10690,
+  "wrapResponseHorizon": 10000,
+  "maximumPwmInvocations": 5,
+  "maximumForegroundAdmissibleInstructions": 10,
+  "wrapToAckCharges": {
+    "timer0Visibility": 64,
+    "targetEntryAndAcknowledge": 10,
+    "equalOrLowerCarry": 120,
+    "oneTimer1": 3176,
+    "bothAdvanceInvocations": 566,
+    "pwm": 4203,
+    "allForeground": 1212,
+    "resumedOrInitialInstructions": 50
+  },
+  "wrapToAckUpperCycles": 9401,
+  "timer0Revolution": 16384,
+  "conditionalOnDeclaredWarmPlateau": true,
+  "releaseProof": false
+}

@@ -1,0 +1,25 @@
+{
+  "timer": {
+    "states": 10058,
+    "windowClaims": 88811,
+    "reducedGrid": 4,
+    "reducedVisibleWait": 12,
+    "reducedPendingResponse": 5,
+    "reducedOwnCost": 2,
+    "minimumPulsesAtThreeTerminalTimes": {
+      "331": 20,
+      "332": 21,
+      "333": 21
+    }
+  },
+  "generalBlock": {
+    "examinedLayerStates": 43218,
+    "transitions": 857269,
+    "finalStates": 2159
+  },
+  "fromExtraPublication": {
+    "examinedLayerStates": 22287,
+    "transitions": 500973,
+    "finalStates": 969
+  }
+}
