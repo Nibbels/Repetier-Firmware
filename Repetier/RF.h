@@ -258,8 +258,6 @@ extern const char ui_text_min_reached[] PROGMEM;
 extern const char ui_text_max_reached[] PROGMEM;
 extern const char ui_text_temperature_wrong[] PROGMEM;
 extern const char ui_text_timeout[] PROGMEM;
-extern const char ui_text_sensor_error[] PROGMEM;
-extern const char ui_text_heater_error[] PROGMEM;
 extern const char ui_text_manual[] PROGMEM;
 extern const char ui_text_saving_success[] PROGMEM;
 
@@ -379,3 +377,4 @@ extern void showMyPage(const void* line1, const void* line2 = NULL, const void* 
 enum class StopReason : char { ZMin = 1, ZBlock = 2 };
 void doEmergencyStop(StopReason reason);
 #endif // RF_H
+

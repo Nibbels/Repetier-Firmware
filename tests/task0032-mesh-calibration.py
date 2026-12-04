@@ -49,7 +49,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     #include <algorithm>
     #include <cstdio>
     #include "MotionNumericDomain.h"
-    #include "EepromZoneLayout.h"
+    #include "EepromZonePatch.h"
     #define DEFAULT_MANUAL_MM_X 0.1f
     #define DEFAULT_MANUAL_MM_Y 0.1f
     #define DEFAULT_MANUAL_MM_E 0.25f
@@ -93,12 +93,14 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     bool invalidateAllStored(void (*progress)()) {return workingMesh.invalidateAllStored(progress);}
     }
     using namespace EepromZones;
-    enum class Result {TransportFault};
+    enum class Result {TransportFault,Invalid};
     bool failed=false;unsigned saves=0;
     void progress(){assert(!workingMesh.available() && !cmpActive);}
     void failSettings(Result){failed=true;assert(!workingMesh.available() && !cmpActive);}
-    bool saveLive(uint32_t mask){
-        assert(mask==blockBit(Geometry) && !workingMesh.available() && !cmpActive);++saves;return true;
+    Field at(Field field,uint8_t delta){return static_cast<Field>(EepromZones::address(field)+delta);}
+    bool persist(const Patch* edits,uint8_t count){
+        assert(count<=4 && patchMask(edits,count)==blockBit(Geometry)
+               && !workingMesh.available() && !cmpActive);++saves;return true;
     }
     '''
     runtime = (FW / 'EepromZoneRuntime.cpp').read_text()

@@ -6,6 +6,8 @@ https://ww1.microchip.com/downloads/en/devicedoc/atmega640-1280-1281-2560-2561-d
 These are explicit event semantics, not an unrestricted silicon emulator.
 No timer clock/counter writes, waveform outputs, ADC startup or auto trigger.
 Ambiguous OCR retargets and same-bit event/clear collisions are rejected.
+An explicit Timer0A sensitivity may retain or cancel an old interior-plateau
+equality after retargeting. Neither choice is asserted as silicon behavior.
 """
 
 
@@ -16,8 +18,10 @@ class NormalTimer:
     timer edge. Overflow is set at the wrap edge itself. Masks belong to
     the dispatcher: changing a mask never changes this hardware state.
     """
-    def __init__(self, bits, prescale, phase=0, counter=0, ocr=(0, 0)):
+    def __init__(self, bits, prescale, phase=0, counter=0, ocr=(0, 0), *, old_equality='reject'):
         assert bits in (8, 16) and prescale > 0 and 0 <= phase < prescale
+        assert old_equality in ('reject', 'cancel-old-match', 'retain-old-match')
+        assert old_equality == 'reject' or (bits, prescale) == (8, 64)
         self.modulus = 1 << bits
         assert 0 <= counter < self.modulus
         assert all(0 <= v < self.modulus for v in ocr)
@@ -28,6 +32,9 @@ class NormalTimer:
         self.events = {1 << i: [] for i in range(len(ocr) + 1)}
         self.coalesced = {bit: 0 for bit in self.events}
         self.clears = []
+        self.old_equality = old_equality
+        self.old_equality_retargets = []
+        self.retained_matches = {}
 
     def counter_at(self, cycle):
         assert cycle >= 0
@@ -48,6 +55,11 @@ class NormalTimer:
             for i, value in enumerate(self.ocr):
                 if old == value:
                     bits |= 2 << i
+            # A retained old equality is a separate possible physical match,
+            # never an invented ISR. Its sticky flag follows normal masks,
+            # W1C and vector acknowledgement after this edge is reached.
+            if self.retained_matches:
+                bits |= self.retained_matches.pop(stamp, 0)
             for bit, occurrences in self.events.items():
                 if bits & bit:
                     occurrences.append(stamp)
@@ -64,7 +76,10 @@ class NormalTimer:
         old = self.counter
         target = self.modulus - 1 if bit == 1 else self.ocr[bit.bit_length() - 2]
         distance = (target - old) % self.modulus + 1
-        return (self.ticks + distance) * self.prescale - self.phase
+        future = (self.ticks + distance) * self.prescale - self.phase
+        if self.retained_matches:
+            return min([future] + [stamp for stamp, bits in self.retained_matches.items() if bits & bit])
+        return future
 
     def due(self, bit):
         return self.pending[bit] if self.flags & bit else self.next_flag(bit)
@@ -76,8 +91,23 @@ class NormalTimer:
         adjacent = {self.counter, self.counter_at(max(0, cycle - 1))}
         # Within this domain, edge-first/write-first and continuously
         # remembered/edge-sampled equality have identical future flags.
-        assert old == value or not adjacent.intersection((old, value)), (
-            'OCR equality-plateau retarget outside model', cycle, old, value, adjacent)
+        if old != value and adjacent.intersection((old, value)):
+            # Only the old Timer0A value may equal an interior plateau.
+            # New equality, timer edges, other channels/timers and offsets
+            # below two ticks retain the original strict rejection.
+            supported = (self.old_equality != 'reject' and index == 0 and cycle > 0
+                         and (cycle + self.phase) % self.prescale != 0
+                         and adjacent == {old} and old == self.counter
+                         and 2 <= (value-old) % self.modulus <= 255)
+            assert supported, (
+                'OCR equality-plateau retarget outside model', cycle, old, value, adjacent)
+            flag = (self.ticks + 1) * self.prescale - self.phase
+            assert flag > cycle
+            self.old_equality_retargets.append(dict(cycle=cycle, oldOcr=old,
+                newOcr=value, counter=self.counter, possibleOldFlagCycle=flag,
+                outcome=self.old_equality))
+            if self.old_equality == 'retain-old-match':
+                self.retained_matches[flag] = self.retained_matches.get(flag, 0) | 2
         self.ocr[index] = value
 
     def clear(self, mask, cycle, reason):
@@ -93,11 +123,16 @@ class NormalTimer:
                 self.flags &= ~bit
 
     def report(self):
-        return dict(counter=self.counter, ocr=self.ocr[:], flags=self.flags,
+        result = dict(counter=self.counter, ocr=self.ocr[:], flags=self.flags,
                     pending=dict(self.pending),
                     occurrences={str(k): len(v) for k, v in self.events.items()},
                     coalesced={str(k): v for k, v in self.coalesced.items()},
                     clears=self.clears[:])
+        if self.old_equality != 'reject':
+            result.update(oldEqualityMode=self.old_equality,
+                          oldEqualityRetargets=self.old_equality_retargets[:],
+                          retainedOldMatches=dict(self.retained_matches))
+        return result
 
 
 class WarmAdc:

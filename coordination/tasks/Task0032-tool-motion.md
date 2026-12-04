@@ -78,9 +78,27 @@ latency or physical-service proof. The corresponding original-image probe
 passes on all four retained S3.127 images. Candidate-image results, resources,
 P0/IRQ and the complete existing joint chronology still require exact push CI.
 
-S3.128 is the qualified unchanged-image baseline. The new S3.129 commit changes
-firmware and must pass Canonical, Native/CMake/pair and Supplemental before
-further functional work. No new image equality to the old firmware is claimed.
-The separate microstep/full-live-block versus volatile M233 issue, independent
-arrival/refill envelopes and all remaining C–H obligations stay open.
+## Exact S3.129 qualification
+
+Source `46db48fa8dfacd26385158a315ecdb6a93f34361` passed exact push
+[Canonical #1846](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47234699787),
+[Native/CMake/pair #282](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47234699930)
+and [Supplemental #802](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47234699875),
+all attempt1. Both summaries bind that SHA, all four boards have no build failures,
+and all native pair differences are resolved. The C1 actual-AVR report executes
+ten Direct and four deterministic-cache controls in total across the four boards,
+`releaseProof=false`.
+The canonical host log confirms174 actual-source and34 explicit absent-tool cases.
+The [retained exact package](https://github.com/Nibbels/Repetier-Firmware/blob/9436d1a14f8945ed1bfce6667856c09220a84606/task0032/2026-12-04/tool-motion-s3-129/README.md)
+checks1417 retained members and806 Git-bound source files and reproduces the
+complete original Direct/cache report from the retained images and sources.
+
+Padded Flash/static SRAM bytes are RF1000 244558/5779, RF2000 250952/5743,
+RF2000v2 250956/5861 and RF2000-X44 246878/5758. These are image resources,
+not a global stack or timing proof. S3.128 remains the pre-repair reference;
+no firmware image equality to it is claimed.
+
+The separate microstep/full-live-block finding is addressed by the subsequent
+[S3.130 repair](Task0032-microstep-persistence.md). Independent arrival/refill
+and foreground completion envelopes and all remaining C–H obligations stay open.
 `releaseProof=false`; FLASH FORBIDDEN.

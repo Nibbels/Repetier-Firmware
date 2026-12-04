@@ -95,7 +95,7 @@ void Printer::homeXAxis() {
     char nHomeDir = Printer::anyHomeDir(X_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_X);
+        UI_STATUS_UPD("Home X");
         setHomed(false, -1, -1);
         Printer::resetDirectAxis(X_AXIS);
 
@@ -155,7 +155,7 @@ void Printer::homeYAxis() {
     char nHomeDir = Printer::anyHomeDir(Y_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_Y);
+        UI_STATUS_UPD("Home Y");
         setHomed(-1, false, -1);
         Printer::resetDirectAxis(Y_AXIS);
 
@@ -214,7 +214,7 @@ void Printer::homeZAxis() {
     char nHomeDir = Printer::anyHomeDir(Z_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_Z);
+        UI_STATUS_UPD("Home Z");
 
         // Homing ausschalten und zCMP (...) auch.
         setHomed(-1, -1, false);
@@ -348,3 +348,4 @@ __attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool za
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
     Commands::printCurrentPosition();
 } // homeAxis
+

@@ -305,18 +305,6 @@ void UIDisplay::executeCommandAction(int action) {
         Commands::setFanSpeed((uint8_t)0);
         break;
     }
-    case UI_ACTION_FAN_25: {
-        Commands::setFanSpeed((uint8_t)64);
-        break;
-    }
-    case UI_ACTION_FAN_50: {
-        Commands::setFanSpeed((uint8_t)128);
-        break;
-    }
-    case UI_ACTION_FAN_75: {
-        Commands::setFanSpeed((uint8_t)192);
-        break;
-    }
     case UI_ACTION_FAN_FULL: {
         Commands::setFanSpeed((uint8_t)255);
         break;
@@ -394,3 +382,4 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 } // executeCommandAction
+

@@ -30,7 +30,7 @@ constexpr unsigned UI_KEY_FIRST_REPEAT = 200;
 constexpr unsigned UI_KEY_REDUCE_REPEAT = 20;
 constexpr int UI_KEY_MIN_REPEAT = 20;
 constexpr unsigned UI_PAGES_DURATION = 5000;
-constexpr int UI_COLS=20, MAX_COLS=28;
+constexpr int UI_COLS=20;
 static bool irq = true;
 struct InterruptProtectedBlock {
     bool saved = irq;
@@ -47,7 +47,7 @@ namespace Printer {
 static int ui_menu_message;
 struct UIDisplay {
     volatile uint8_t flags=0x80;
-    int lastButtonAction=1001,lastAction=0,repeatDuration=0,activeAction=0,shift=0;
+    int lastButtonAction=1001,lastAction=0,repeatDuration=0,activeAction=0;
     millis_t lastButtonStart=0,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
     uint8_t menuLevel=0;
     void* menu[6]{};
@@ -123,3 +123,4 @@ with tempfile.TemporaryDirectory() as tmp:
                         str(cpp), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
 print("Task0034 local panel dispatch exclusion: PASS (both IRQ entry states and terminal admission)")
+

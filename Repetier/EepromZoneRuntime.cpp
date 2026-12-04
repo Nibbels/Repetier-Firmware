@@ -339,14 +339,32 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
 }
 void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
     if(!mask)return;
-    uint32_t blocks=0;
-    if(mask&7) {
-        if(!invalidateMeshes())return;
-        blocks|=blockBit(Geometry);
+    // The disabled/drained UI transaction changes one XY, Z or E group.
+    // Check that contract before using the bounded four-field proposal.
+    constexpr uint8_t xyMask=(1U<<X_AXIS)|(1U<<Y_AXIS);
+    constexpr uint8_t zMask=1U<<Z_AXIS;
+    constexpr uint8_t eMask=(1U<<E_AXIS)|(1U<<(E_AXIS+1));
+    if((mask&~xyMask) && mask!=zMask && (mask&~eMask)) {
+        failSettings(Result::Invalid);return;
     }
-    if(mask&(1<<E_AXIS))blocks|=blockBit(Extruder0Motion);
-    if(mask&(1<<(E_AXIS+1)))blocks|=blockBit(Extruder1Motion);
-    if(blocks)saveLive(blocks);
+    if((mask&(xyMask|zMask)) && !invalidateMeshes())return;
+    // Preserve all unrelated committed fields, including Advance values
+    // temporarily overridden by M233. Patch validates each complete block.
+    Patch edits[4];uint8_t count=0;
+    for(uint8_t axis=X_AXIS;axis<=E_AXIS+1;++axis) {
+        if(!(mask&(1U<<axis)))continue;
+        if(axis<E_AXIS) {
+            edits[count++]=Patch::real(at(Field::F_XAXIS_STEPS_PER_MM,4*axis),Printer::stepsPerMm(axis));
+            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_X,axis),Drv8711::microstepMode(axis));
+            if(axis==Z_AXIS)edits[count++]=Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,Printer::manualMotion.steps(Z_AXIS));
+        } else {
+            const uint8_t tool=axis-E_AXIS,delta=tool*SlotSize;
+            if(tool<NUM_EXTRUDER)edits[count++]=Patch::real(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
+            // The fifth physical driver exists on single-tool boards too.
+            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_E0,delta),Drv8711::microstepMode(axis));
+        }
+    }
+    persist(edits,count);
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
 void EEPROM::storeFet(uint8_t channel,bool on) {

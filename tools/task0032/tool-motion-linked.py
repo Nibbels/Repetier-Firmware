@@ -229,14 +229,14 @@ def main():
     started=time.perf_counter()
     sys.path.insert(0,str(root/'tools/task0032'))
     el=module('tool_motion_energy',root/'tools/task0032/current-direct-energy-linked.py')
-    from foreground_fixture import prepare_image
+    from foreground_fixture import prepare_image, ui_layout
     from advance_chain_linked import prepare_chain
     import planner_foreground as snap
     input_files=list((root/'tools/task0032').glob('*.py'))
     input_files+=list((root/'tools/avr-motion-diagnostics').glob('*.py'))
     input_files+=[root/'Repetier'/n for n in ('Extruder.cpp','Extruder.h','Printer.h',
         'Motion.cpp','MotionPlanner.cpp','StepExecutor.cpp','PreparedDirectProfile.h','DirectPosition.h',
-        'EepromZoneValidation.h','ExtrusionCompensation.h')]
+        'EepromZoneValidation.h','ExtrusionCompensation.h','Ui.h')]
     inputs={str(path.relative_to(root)):sha(path.read_bytes()) for path in input_files}
     summary=json.loads((evidence/'summary.json').read_text())
     assert not summary['failures'] and summary['build_profile']=='standard-recovery'
@@ -253,12 +253,13 @@ def main():
         for board in BOARDS:
             elf=evidence/board/'build/Repetier.ino.elf'
             assert sha(elf.read_bytes())==summary['targets'][board]['elf_sha256']
-            header=(evidence/board/'build/sketch/ExtrusionCompensation.h').read_bytes()
-            if header.startswith(b'#line 1 "'):
-                directive,header=header.split(b'\n',1)
-                assert directive.endswith(b'/Repetier/ExtrusionCompensation.h"')
-            assert header==(root/'Repetier/ExtrusionCompensation.h').read_bytes()
-            layout=el.original_layout(elf,LAYOUT)
+            for name in ('ExtrusionCompensation.h','Ui.h'):
+                header=(evidence/board/'build/sketch'/name).read_bytes()
+                if header.startswith(b'#line 1 "'):
+                    directive,header=header.split(b'\n',1)
+                    assert directive.endswith(('/Repetier/'+name+'"').encode())
+                assert header==(root/'Repetier'/name).read_bytes(),(board,name)
+            layout=el.original_layout(elf,{**LAYOUT,'UIDisplay':ui_layout(board)})
             mod=el.load_interpreter(evidence)
             img=prepare_image(mod,mod.Image(archive,board))
             assert img.sizes[CACHE]==4
@@ -281,3 +282,4 @@ def main():
 
 if __name__=='__main__':
     main()
+

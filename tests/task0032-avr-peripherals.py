@@ -107,6 +107,63 @@ def timer_registers():
     assert timer.next_flag(2) == 64
 
 
+def timer_old_equality_sensitivity():
+    """Independent edge/flag cases; both outcomes remain explicit hypotheses."""
+    cases = 0
+    for counter in range(256):
+        for phase in range(64):
+            first_edge = 64 - phase
+            old = (counter + 1) & 255
+            new = (counter + 3) & 255
+            write = first_edge + 5
+            old_flag, new_flag = first_edge + 64, first_edge + 3*64
+            strict = NormalTimer(8, 64, phase, counter, (old, 200))
+            rejects('OCR equality-plateau retarget',
+                    lambda: strict.write_ocr(0, new, write))
+            outcomes = []
+            for mode in ('cancel-old-match', 'retain-old-match'):
+                t = NormalTimer(8, 64, phase, counter, (old, 200), old_equality=mode)
+                t.write_ocr(0, new, write)
+                # W1C before the old match edge cannot erase a retained
+                # future event. Hardware clocks remain live under masking.
+                t.clear(2, write+2, 'W1C')
+                retained = mode == 'retain-old-match'
+                assert t.due(2) == (old_flag if retained else new_flag)
+                t.advance(old_flag)
+                assert bool(t.flags & 2) == retained
+                assert t.events[2] == ([old_flag] if retained else [])
+                t.advance(new_flag)
+                assert t.flags & 2
+                assert t.pending[2] == (old_flag if retained else new_flag)
+                assert t.events[2] == ([old_flag, new_flag] if retained else [new_flag])
+                assert t.coalesced[2] == int(retained)
+                assert len(t.old_equality_retargets) == 1 and not t.retained_matches
+                t.clear(2, new_flag+1, 'vector ack')
+                outcomes.append((t.counter, t.ocr, t.flags, t.pending, t.next_flag(2)))
+                cases += 1
+            # Only after explicit acknowledgement do these local live states
+            # coincide. Their histories/response origins remain different.
+            assert outcomes[0] == outcomes[1]
+    for mode in ('cancel-old-match', 'retain-old-match'):
+        for index, old, new, cycle in ((0, 20, 10, 1), (0, 11, 12, 64),
+                                      (0, 10, 12, 64), (0, 10, 11, 1),
+                                      (0, 10, 12, 0), (1, 10, 12, 1)):
+            values = [20, 20]
+            values[index] = old
+            t = NormalTimer(8, 64, counter=10, ocr=tuple(values), old_equality=mode)
+            rejects('OCR equality-plateau retarget',
+                    lambda: t.write_ocr(index, new, cycle))
+    t = NormalTimer(8, 64, counter=10, ocr=(10, 200), old_equality='retain-old-match')
+    t.write_ocr(0, 12, 1)
+    rejects('coincident same-bit event/clear', lambda: t.clear(2, 64, 'W1C'))
+    # Preserve the exact old #1846 exclusions as strict controls. These are
+    # register states only; the full linked witnesses stay separately retained.
+    for cycle, old, new in ((2794476, 143, 145), (2879414, 190, 192)):
+        t = NormalTimer(8, 64, ocr=(old, 64))
+        rejects('OCR equality-plateau retarget', lambda: t.write_ocr(0, new, cycle))
+    return cases
+
+
 def adc_phases():
     for phase in range(128):
         adc = WarmAdc(phase, inputs={13: 0x155, 14: 0x2aa})
@@ -305,9 +362,10 @@ def foreground_ownership():
 if __name__ == '__main__':
     timers = timer_phases()
     timer_registers()
+    equalities = timer_old_equality_sensitivity()
     phases = adc_phases()
     adc_orders_and_guards()
     timer_read_adapter()
     foreground_ownership()
-    print(f'Warm peripherals: {timers} timer cases, {phases} ADC phases, '
+    print(f'Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
           '4096 TCNT endpoint/latch cases, foreground ownership and W1C/OCR/lock/channel/start-order guards PASS')
