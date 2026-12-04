@@ -10,7 +10,7 @@ from functools import partial
 from advance_arrival import (window_service_budget, NominalChainEnvelope,
                              PreparedQueueEnvelope, queue_work_class)
 from advance_service import ENTRY
-from timer0_compare import compare_times
+from timer0_compare import serial_e_deadline
 
 OUTPUT="Printer::extrusionOutput"
 PREPARED_ACCELERATION=228570
@@ -498,6 +498,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         else:
             assert e_due is not None and entry>=e_due+late and c.mem[0x6e]&2
             c.mem[0x35]&=~2;visible_due=None;e_calls+=1
+        prior_mask, prior_ocr = c.mem[0x6e], c.mem[0x47]
         c.run(number*4)
         assert c.sp==0x21ff and not c.return_stack and not partial
         now=entry+c.cy
@@ -513,18 +514,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         if direction!=before_direction:
             assert number==21 and direction in (-1,1)
             alignments.append((entry,direction))
-        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
-        if writes:
-            assert len(writes)==len(c.timer0_counter_samples)==1
-            sample,counter=c.timer0_counter_samples[0]
-            clear,=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
-            assert sample<=writes[0][0]<=clear and clear-sample<65
-            ticks=(writes[0][1]-counter)&255
-            assert 2<=ticks<=255
-            equality,e_due=compare_times(entry+sample,ticks)
-            assert entry+clear<equality
-        elif not c.mem[0x6e]&2:e_due=None
-        else:assert number==17 and e_due is not None
+        e_due = serial_e_deadline(c, number, entry, prior_mask, prior_ocr, e_due)
         if number==17:
             top=old_top;hi=top>>8
             for t,a,v in c.timer_writes:

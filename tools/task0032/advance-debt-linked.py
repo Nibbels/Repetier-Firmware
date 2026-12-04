@@ -22,7 +22,8 @@ from nested_e_linked import (replay_nested, replay_initial_timer_phase,
                              replay_joint_foreground, replay_joint_dms, replay_joint_tx, replay_joint_commands, replay_joint_planner, replay_joint_planner_extrusion)
 from ecmp_float_linked import replay_ecmp_math
 from ecmp_rounding_proof import review_ecmp_rounding
-from timer0_compare import compare_times
+from timer0_compare import serial_e_deadline
+from reset_replay import replay_reset_start
 
 OUTPUT = "Printer::extrusionOutput"
 
@@ -185,22 +186,10 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         else:
             assert c.mem[0x6e]&2
             c.mem[0x35]&=~2
+        prior_mask, prior_ocr = c.mem[0x6e], c.mem[0x47]
         c.run(number*4)
         assert c.sp==0x21ff and not c.return_stack
-        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
-        if not writes:
-            assert not(c.mem[0x6e]&2)
-            return None
-        assert len(writes)==1 and len(c.timer0_counter_samples)==1
-        sample,counter=c.timer0_counter_samples[0]
-        clear=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
-        assert len(clear)==1 and sample<=writes[0][0]<=clear[0]
-        assert clear[0]-sample<65
-        ticks=(writes[0][1]-counter)&255
-        assert 2<=ticks<=255
-        equality,next_due=compare_times(epoch+sample,ticks)
-        assert epoch+clear[0]<equality
-        return next_due
+        return serial_e_deadline(c, number, epoch, prior_mask, prior_ocr, None)
 
     old=el.sl.lt.snapshot(c,move,errors,o)
     due=run_at(17,0)
@@ -368,6 +357,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             assert e_due is not None and entry>=e_due+late
             assert c.mem[0x6e]&2
             c.mem[0x35]&=~2;visible_due=None
+        prior_mask, prior_ocr = c.mem[0x6e], c.mem[0x47]
         c.run(number*4)
         assert c.sp==0x21ff and not c.return_stack and not debt_bytes
         now=entry+c.cy;services+=1
@@ -377,21 +367,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         if not gain:assert after_lead==0
         # Reconstruct each actual Timer0 compare publication. A T1 entry
         # with an already armed E clock must preserve the previous due.
-        writes=[(t,v) for t,a,v in c.timer_writes if a==0x47]
-        if writes:
-            assert len(writes)==1 and len(c.timer0_counter_samples)==1
-            sample,counter=c.timer0_counter_samples[0]
-            clear=[t for t,a,v in c.timer_writes if a==0x35 and v==2]
-            assert len(clear)==1 and sample<=writes[0][0]<=clear[0]
-            assert clear[0]-sample<65
-            ticks=(writes[0][1]-counter)&255
-            assert 2<=ticks<=255
-            equality,e_due=compare_times(entry+sample,ticks)
-            assert entry+clear[0]<equality
-        elif not(c.mem[0x6e]&2):
-            e_due=None
-        else:
-            assert number==17 and e_due is not None
+        e_due = serial_e_deadline(c, number, entry, prior_mask, prior_ocr, e_due)
         if number==17:
             t1_calls+=1;own1+=c.cy
             # One CTC reset at the selected release; reject any trace
@@ -632,6 +608,8 @@ def replay_board(task):
         rxControlCases=replay_rx_controls(mod,img,rx_transport),
         ecmpFloatHelperCases=replay_ecmp_math(mod,img),
         ecmpRoundingProof=review_ecmp_rounding(img,(evidence/board/'disassembly.txt').read_text()))
+    if board == 'RF2000v2':
+        result['resetStartCases'] = replay_reset_start(mod, img)
     print(board,len(rows),"linked debt boundary/retry cases",
         "elapsed_seconds=%.3f"%(time.perf_counter()-started),flush=True)
     return board,result

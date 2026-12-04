@@ -39,9 +39,81 @@ class DmsForeground:
         self.delayed_progress=[]
         self.latest=[];self.digit_calls=[];self.feature_calls=[]
         self.window_stores=[]
+        self.discarded_bytes=[]
         assert self.c.get(self.gauge+135,2,signed=True)==0
         assert self.c.get(self.gauge+133,2)==125
         self.initial_pressure=self.pressure_state()
+
+    def discarded_status_byte(self, index, start, end, conversion):
+        """Prove that all 256 possible values die before their first use."""
+        c = self.c
+        frame = self.frames[-1]
+        assert index in (0, 1) and self.gauge_state()['phase'] == frame['phase'] == 4
+        assert frame['id'] == self.twi.transaction['id'] and self.twi.transaction['addressByte'] == 0x93
+        assert all('overwritten' in row for row in self.discarded_bytes)
+        slot = self.gauge + 4 + index
+        assert 0x200 <= slot < c.sp
+        witness = dict(statusFrame=frame['id'], conversion=conversion['id'],
+                       readyCycle=conversion['readyCycle'], byteStart=start, byteComplete=end,
+                       bufferAddress=hex(slot), possibleValues=256)
+        self.discarded_bytes.append(witness)
+        original_read, original_write, original_boundary = c.read, c.write, c.boundary
+        next_pcs = []
+
+        def boundary(pc):
+            original_boundary(pc)
+            # Any preemption or unexpected instruction while r25 contains
+            # this byte requires a fresh proof for the linked program.
+            assert self.clock.vector is None and self.clock.instruction_pc == next_pcs.pop(0)
+            if not next_pcs:
+                assert 'stored' in witness
+                c.boundary = original_boundary
+
+        def read(addr):
+            assert addr != slot or 'stored' not in witness, 'discarded status data was read'
+            value = original_read(addr)
+            if addr == 0xbb:
+                byte = self.twi.transaction['received'][-1]
+                if byte.get('discardedStatusData') is not witness:
+                    assert 'loaded' in witness
+                    return value
+                assert 'loaded' not in witness and value == byte['value']
+                pc = self.clock.instruction_pc
+                size, op, args, _ = c.img.code[pc]
+                assert op == 'lds' and args[0] == 'r25' and int(args[1], 0) == 0xbb
+                witness['loaded'] = self.clock.now()
+                pc += size
+                # This straight line computes an address independently of
+                # r25, stores the byte, then overwrites r25 unconditionally.
+                for expected_op, expected_args in (
+                        ('add', ('r26', 'r30')), ('mov', ('r27', 'r31')),
+                        ('adc', ('r27', 'r1')), ('adiw', ('r26', '0x04')),
+                        ('st', ('X', 'r25')), ('rjmp', None), ('ldi', ('r25', '0x00'))):
+                    size, op, args, comment = c.img.code[pc]
+                    assert op == expected_op and (expected_args is None or args == expected_args)
+                    next_pcs.append(pc)
+                    pc = int(comment.split()[0], 16) if op == 'rjmp' else pc + size
+                c.boundary = boundary
+            return value
+
+        def write(addr, value):
+            if addr == slot:
+                assert self.clock.vector is None and self.clock.instruction[1:3] == ('st', ('X', 'r25'))
+                if 'stored' not in witness:
+                    assert next_pcs and 'loaded' in witness and value == 0
+                    witness['stored'] = self.clock.now()
+                else:
+                    result = self.twi.transaction['received'][-1]
+                    assert self.gauge_state()['phase'] == self.frames[-1]['phase'] == 5
+                    assert result['index'] == index and result['value'] == value
+                    assert result['resultId'] == conversion['id'] and 'discardedStatusData' not in result
+                    assert not next_pcs
+                    witness.update(overwritten=self.clock.now(), resultFrame=self.frames[-1]['id'])
+                    c.read, c.write = original_read, original_write
+            return original_write(addr, value)
+
+        c.read, c.write = read, write
+        return witness
 
     def registers(self, low, size=4, signed=False):
         return int.from_bytes(bytes(self.c.r[low:low+size]),'little',signed=signed)
@@ -231,6 +303,7 @@ class DmsForeground:
 
     def report(self, x_rises, e_rises):
         assert self.can_finish()
+        assert all('overwritten' in row for row in self.discarded_bytes)
         c=self.c;state=self.gauge_state();last=self.feature_calls[-1]
         assert self.twi.phase=='idle' and self.twi.pending is self.twi.status_pending is None
         assert self.twi.control==4 and not state['awaiting']

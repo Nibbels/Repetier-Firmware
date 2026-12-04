@@ -5,7 +5,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/task0032'))
-from usart_tx import UsartTx
+from usart_tx import UsartTx, replay_store_orders
 from usart_rx import UsartRx
 
 
@@ -77,6 +77,51 @@ def strict_boundaries():
     m.write(705, 2)
 
 
+def empty_completion_store_orders():
+    for prior in (False, True):
+        for already_advanced in (False, True):
+            def run(tx):
+                tx.txc = prior
+                tx.write(1, 7)
+                if already_advanced:
+                    tx.advance(704)
+                tx.write(704, 8)
+                flags = tx.flags(705)
+                tx.advance(1409)
+                return tx.report(), flags
+
+            after, before = replay_store_orders(run)
+            for (row, flags), order, start, expected_flags in (
+                    (after, 'complete-before-store', 768, 0x40),
+                    (before, 'store-before-complete', 704, 0x20 | (0x40 if prior else 0))):
+                assert row['emptyCompletionStore'] == dict(cycle=704, value=8, order=order,
+                                                         completedFrameId=0, priorTxc=prior)
+                assert row['wireBytes'] == [7, 8] and row['finalTxc'] and flags == expected_flags
+                assert row['completedFrames'][1] == dict(id=1, value=8, accepted=704,
+                                                        start=start, complete=start+640)
+
+    def repeated(tx):
+        tx.write(1, 7)
+        tx.write(704, 8)
+        tx.advance(800)
+        tx.write(tx.next_event, 9)
+        return tx.report()
+    rejects('overlaps MMIO', lambda: replay_store_orders(repeated))
+    for action in ('status', 'clear', 'store-at-reload', 'store-with-full-buffer'):
+        def unsupported(tx):
+            tx.write(1, 7)
+            if action == 'status':
+                tx.flags(704)
+            elif action == 'clear':
+                tx.clear_txc(704)
+            elif action == 'store-at-reload':
+                tx.write(64, 8)
+            else:
+                tx.write(100, 8)
+                tx.write(704, 9)
+        rejects('overlaps MMIO', lambda: replay_store_orders(unsupported))
+
+
 def partition_and_phase():
     for phase in range(64):
         one = UsartTx(bit_phase=phase, initial_txc=True)
@@ -117,6 +162,6 @@ def receive_independence():
 
 if __name__ == '__main__':
     for test in (two_slots_and_wire_completion, sticky_txc_and_level_udre,
-                 strict_boundaries, partition_and_phase, receive_independence):
+                 strict_boundaries, empty_completion_store_orders, partition_and_phase, receive_independence):
         test()
         print(test.__name__, 'PASS', flush=True)

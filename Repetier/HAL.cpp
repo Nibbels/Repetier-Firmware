@@ -1442,13 +1442,16 @@ ISR(PWM_TIMER_VECTOR) {
 
 namespace {
 constexpr uint8_t advanceCompareGuard = 2;
-constexpr uint8_t advanceDirectionDelay = 40;
 
 // Compute the full-width bookkeeping before sampling the 8-bit hardware
 // counter. The shortest offset is two ticks; the linked sample/write/clear
 // path still needs its own <64 CPU-cycle qualification.
+inline uint8_t nextPhysicalEOffset(uint32_t& remaining) {
+    return remaining ? PhysicalEClock::takeOffset(remaining) : advanceCompareGuard;
+}
+
 inline void schedulePhysicalECompare(uint32_t& remaining) {
-    const uint8_t offset = remaining ? PhysicalEClock::takeOffset(remaining) : advanceCompareGuard;
+    const uint8_t offset = nextPhysicalEOffset(remaining);
     EXTRUDER_OCR = TCNT0 + offset;
     TIFR0 = _BV(OCF0A);
 }
@@ -1474,7 +1477,19 @@ void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
     if (direction_ != direction && !canChangeDirection(pending))
         return;
 
-    schedulePhysicalECompare(cooldownRemaining_);
+    // OCIE0A is masked. Clear stale flags before testing whether the old
+    // target is already equal or will be reached on the next timer tick.
+    // In either case its natural match wakes the owner and the full
+    // remaining cooldown is still due. Replacing that target could let
+    // its delayed flag service a cooldown we had just subtracted.
+    TIFR0 = _BV(OCF0A);
+    const uint8_t counter = TCNT0;
+    if (uint8_t(EXTRUDER_OCR - counter) > 1) {
+        // The linked path must finish before the earliest possible old
+        // or new equality (65 CPU cycles from this one counter sample).
+        EXTRUDER_OCR = counter + nextPhysicalEOffset(cooldownRemaining_);
+        TIFR0 = _BV(OCF0A);
+    }
     EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);
 }
 

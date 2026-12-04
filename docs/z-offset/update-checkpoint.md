@@ -8,7 +8,9 @@ optimization. Continue all zScan development on `update/zscan` through
 [PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128). Keep durable
 qualification evidence on `archive/ci-evidence`. The former contact-witness
 branch ended at `01b8d3dfd5e4e21441d94cf185db391910b16769`, included in
-the history of `update/zscan`.
+the history of `update/zscan`. All seven former contact-witness workflow heads
+and the three research milestones are reachable from the worker branch. The
+research notes and their evidence links remain in this tree.
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
@@ -33,6 +35,42 @@ The existing EEPROM geometry invalidation, verified write, scan/idle and
 switch checks serve separate purposes and remain in force.
 
 [Operator commands, retention and restart behavior](scans-and-persistence.md#what-changes-a-mesh-or-a-slot)
+
+### Mesh persistence qualification
+
+On the same target (`765e372b`), automatic persistence and scan homing
+added 230 B of raw Flash on RF1000, 496 B each on RF2000 and RF2000v2,
+and 536 B on X44. Global SRAM fell by 3 B on every board. The comparison
+uses the preceding fixed-Z16 build and the original mesh persistence build.
+[Fixed-Z16 build](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370896) ·
+[First mesh persistence build](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47335394364).
+
+The integration target advanced to `236a7e21` with a change to the
+extruder direction timer. GitHub built the combined firmware at
+`02ab384904e7bbc86d67e1477d61b490d5f9f0cc`, firmware tree
+`5ac07d3088ec3d67b787ca93cb700720a5b5ad98`. The table includes the
+effect of that target change. The gap is measured after placing 256 B
+of internal recovery padding.
+
+| Board | Raw Flash (B) | Global SRAM (B) | Gap to bootloader (B) |
+| --- | ---: | ---: | ---: |
+| RF1000 | 246624 | 6050 | 7072 |
+| RF2000 | 253278 | 6018 | 418 |
+| RF2000v2 | 253282 | 6136 | 414 |
+| RF2000-X44 | 249152 | 6033 | 4544 |
+
+The host tests inject lost switch contact, mismatching Z counters and
+residual compensation before the first lift. EEPROM tests interrupt each
+programmed byte and interrupt recovery again after restart. The 73 fit
+cases replayed on each of the four hosted ELFs matched their expected
+results. The largest observed slice used 100,224 cycles (6.264 ms at
+16 MHz) and the largest numerical stack used 124 B including entry return.
+The original two failing workflow conclusions include downstream checks of
+linked instructions and the timer-register inventory. The four firmware
+images built. The supplemental workflow passed.
+[Canonical #1869](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47338773501) ·
+[Native #305](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47338773316) ·
+[Supplemental #825](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47338773359).
 
 ### Fixed Z microsteps and four-board recovery layout
 

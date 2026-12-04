@@ -18,30 +18,21 @@ def ram_symbol(img, part):
     return names[0]
 
 
-def e_arm_reads(img):
-    """Linked TCNT0 reads followed by the E owner's small OCR0A store.
-
-    Follow only arithmetic and unconditional jumps; a general micros read
-    encounters another I/O read/branch and cannot acquire this ownership.
-    """
-    sites = set()
-    for pc, (size, op, args, _) in img.code.items():
-        if op != 'in' or len(args) != 2 or args[1] != '0x26':
-            continue
-        cursor = pc + size
-        for _ in range(6):
-            n, operation, operands, comment = img.code[cursor]
-            if operation == 'out' and operands[0] == '0x27':
-                sites.add(pc)
-                break
-            if operation == 'rjmp':
-                cursor = int(comment.split()[0], 16)
-            elif operation in ('add', 'subi', 'mov', 'ldi'):
-                cursor += n
-            else:
-                break
-    assert len(sites) == 4, (img.board, sites)
-    return sites
+def e_compare_sites(img):
+    """Find the E owner's TCNT samples and the masked start's first W1C."""
+    start_name, = [name for name in img.symbols if name.startswith('ExtrusionOutput::startTimer(')]
+    samples = set()
+    for name in (start_name, '__vector_21'):
+        base = img.symbols[name]
+        body = [pc for pc in range(base, base + img.sizes[name], 2) if pc in img.code]
+        reads = [pc for pc in body if img.code[pc][1] == 'in'
+                 and img.code[pc][2][1] == '0x26']
+        assert len(reads) == (1 if name == start_name else 3), (img.board, name, reads)
+        samples.update(reads)
+        if name == start_name:
+            first_clear, = [pc for pc in body if pc < min(reads)
+                            and img.code[pc][1] == 'out' and img.code[pc][2][0] == '0x15']
+    return samples, first_clear
 
 
 class WarmPeripherals:
@@ -71,7 +62,7 @@ class WarmPeripherals:
         self.t5 = NormalTimer(16, 256, timer_phase, 0, (12500, 0, 0))
         self.adc = WarmAdc(adc_phase, start_tie=adc_start_tie)
         self.temp = {3: 0, 5: 0}
-        self.arm_sites = e_arm_reads(c.img)
+        self.arm_sites, self.start_clear = e_compare_sites(c.img)
         self.services = {22: [], 23: []}
         self.current = None
         self.rearms = []

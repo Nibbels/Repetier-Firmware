@@ -352,10 +352,19 @@ def review_prepared_queue_source(root):
         ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
          "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
         ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
-        ("ExtrusionOutput.h",None,None,"e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919"),
+        # The second resetClock can extend a reset's short cooldown to 40
+        # ticks. The fixed-sign prepared epoch below excludes reset, terminal
+        # and interval changes. Ordinary debt admission and pulse service
+        # have identical owners. Reset starts have separate linked cases.
+        ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
+                                        "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92")),
         ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
         ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
-        ("ZMotion.h",None,None,"27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207"),
+        # The two complete ZMotion.h variants differ only in the two-line
+        # comment above compensationEnabled(). Both retain the volatile
+        # field, its coupled Z/ECMP update protocol and Timer1 behavior.
+        ("ZMotion.h",None,None,("27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207",
+                                "9bc5984a349e2e19a0bee993ed09f97787190258f5c05c633beaafbe03928faf")),
         ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
@@ -369,7 +378,7 @@ def review_prepared_queue_source(root):
             i=source.index(start);k=source.index(end,i+len(start))
             source=source[i:k]
         actual=hashlib.sha256(source.encode()).hexdigest()
-        assert actual==expected,(str(root),filename,start,actual)
+        assert actual in (expected if isinstance(expected,tuple) else (expected,)),(str(root),filename,start,actual)
         digests[filename+":"+str(start)]=actual
     return dict(reviewed=True,sourceSpanSha256=digests,
                 premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",

@@ -192,6 +192,8 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
 
     Optional inputs bound successful non-pulse cold-start blocks, direction
     alignments and idle guard arms, including any relevant boundary state.
+    A reset start that preserves a near OCR performs one short wake before
+    its full remaining cooldown. Count that wake in the short-gap class.
     Absent independent evidence, charge every external mutation as each
     kind of start, plus a possible carry-in direction alignment. These
     are conditional on complete atomic mutation/control counts. Stable
@@ -212,7 +214,12 @@ def window_service_budget(window, carry, magnitude, mutations, interval=None,
     if interval is not None:
         cold = mutations if cold_starts is None else cold_starts
         directions = mutations+1 if direction_services is None else direction_services
-        guards = mutations if guard_arms is None else guard_arms
+        assert guard_arms is None or type(guard_arms) is int and guard_arms >= 0
+        # Each mutation can successfully arm a masked owner at most once.
+        # A supplied idle-only guard count must also allow a near-OCR
+        # wake at a full-reset start. Preserve one possible boundary arm.
+        guards = (mutations if guard_arms is None else
+                  min(guard_arms + cold, mutations + 1))
         assert all(type(v) is int and v >= 0 for v in (cold,directions,guards))
         weighted, details = calibrated_elapsed_bound(window,interval,cold,directions,guards)
     upper = min(potential,universal) if weighted is None else min(potential,universal,weighted)

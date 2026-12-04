@@ -80,7 +80,7 @@ def audit_timer0_source(z,board):
         "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
         "ExtrusionOutput.h":{"EXTRUDER_TIMSK":1},
         "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
-        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":2,"TCNT0":1},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":4,"TCNT0":2},
         "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1},
     }
     prefix=board+"/build/sketch/"
@@ -89,6 +89,15 @@ def audit_timer0_source(z,board):
         if path.startswith(prefix) and path.endswith((".h",".cpp",".ino")):
             source=z.read(path).decode()
             relative=path[len(prefix):]
+            if relative=="ExtrusionOutput.h":
+                # The saved mask and optional direction-settling probe are reads.
+                # Keep the count exact so another access or write still fails.
+                code = " ".join(re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S).split())
+                assert code.count("const uint8_t mask = EXTRUDER_TIMSK;")==1
+                direction_read="(cooldownRemaining_ || (EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE))))"
+                if direction_read in code:
+                    assert code.count("if (wait < advanceDirectionDelay && direction_ && "+direction_read+" wait = advanceDirectionDelay;")==1
+                    expected[relative]["EXTRUDER_TIMSK"]+=1
             if relative=="PhysicalEClock.h":
                 # This pure arithmetic header describes the caller's sample,
                 # but must not acquire an MMIO owner. Recognize exactly the
@@ -106,10 +115,10 @@ def audit_timer0_source(z,board):
                  "PWM_TIMSK &= ~_BV(PWM_OCIE);","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
         assert h.count(stmt)==1,(board,stmt)
     assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
-    assert h.count("TIFR0 = _BV(OCF0A);")==1
+    assert h.count("TIFR0 = _BV(OCF0A);")==3
     return found
 
-def audit_direct_values(board,dump,decoded=None):
+def audit_direct_values(board,dump,boot,reset_reads_mask,decoded=None):
     """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
 
     Startup prefix is independently proved by cold_startup. The accepted
@@ -126,11 +135,10 @@ def audit_direct_values(board,dump,decoded=None):
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2]);assert m
         return int(m[1],16)
     main,=[a for a,n in labels.items() if n=="main"]
-    assert ins[main][1]=="cli"
-    # The strict native initializer is the first 0xca linked bytes on
-    # these images. Verify all seven expected direct writes in that span.
-    # Fail closed on layout change rather than treating all main as cold.
-    cold_end=main+0xca
+    # The shared, same-image cold-start proof validates the CRT, optional
+    # compiler frame, actual write values and the exclusive initializer path.
+    assert main==int(boot["mainAddress"],16)
+    cold_end=int(boot["peripheralInitEnd"],16)
     rows=direct_writes(dump,table_ranges)
     raw_rows=direct_writes(dump)
     # Account for every discarded direct-write lookalike; do not silently
@@ -138,15 +146,12 @@ def audit_direct_values(board,dump,decoded=None):
     table_rows=[r for r in raw_rows if r not in rows]
     assert all(any(a<=int(r["address"],16)<b for a,b in table_ranges) for r in table_rows)
     cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
-    assert [(r["register"],r["operand"].lower()) for r in cold]==[
-        ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
-        ("TIFR0","r19"),("TCCR0B","r25"),("TIMSK0","r24")],(board,cold)
-    assert op(main+12,"ldi",("r19","0x07"))
-    assert op(main+44,"ldi",("r24","0x01"))
-    assert op(main+50,"ldi",("r25","0x03"))
+    assert [r["register"] for r in cold]==[
+        "TIMSK0","TCCR0B","TCCR0A","TCNT0","TIFR0","TCCR0B","TIMSK0"],(board,cold)
     start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
     start_end=min(a for a in labels if a>start)
     kinds=Counter()
+    disarm_owners=Counter()
     for row in rows:
         pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
         if row in cold:continue
@@ -161,22 +166,28 @@ def audit_direct_values(board,dump,decoded=None):
         elif kind=="TIMSK0":
             if name.startswith("ExtrusionOutput::startTimer("):
                 assert op(pc-2,"ori",(reg,"0x02"))
-                # The wider chunk arithmetic consumes r22..r25. LTO saves
-                # the caller's unchanged TIMSK0 snapshot in r18 first.
-                assert reg=="r18" and op(start,"mov",("r18","r22"))
+                # Follow the actual saved TIMSK0 argument through this image.
+                assert re.fullmatch(r"r(?:1[6-9]|2[0-7])",reg)
+                assert op(start,"mov",(reg,"r22"))
                 for a in sorted(ins):
                     if not start<=a<start_end or a in (start,pc-2):continue
                     opcode=ins[a][1]
                     assert opcode not in ("call","rcall","icall","eicall","ijmp","eijmp","jmp")
                     operands=args(a)
-                    assert not (operands[0] in ("r18","r19") and
-                        (operands[0]=="r18" or opcode=="movw") and
+                    writes_mask = operands[0] == reg or (opcode in ("movw","adiw","sbiw") and
+                        int(operands[0][1:])+1 == int(reg[1:]))
+                    assert not (writes_mask and
                         opcode not in ("cp","cpc","cpi","sbrc","sbrs","push","st","sts","out")),(board,hex(a),ins[a])
                 kinds["armAdvance"]+=1
             else:
                 assert op(pc-6,"lds",(reg,"0x006e"))
                 if op(pc-2,"andi",(reg,"0xfd")):
-                    assert name in ("main","__vector_21","Extruder::applyCurrentSettings()","Extruder::selectExtruderById(unsigned char, bool)")
+                    if reset_reads_mask:
+                        owner = "ExtrusionOutput::resetClock()" if re.fullmatch(
+                            r"ExtrusionOutput::resetClock\(\) \[clone \.constprop\.\d+\]", name) else name
+                        disarm_owners[owner]+=1
+                    else:
+                        assert name in ("main","__vector_21","Extruder::applyCurrentSettings()","Extruder::selectExtruderById(unsigned char, bool)")
                     kinds["disarmAdvance"]+=1
                 elif op(pc-2,"ori",(reg,"0x04")):
                     assert name=="main";kinds["armPwm"]+=1
@@ -184,8 +195,11 @@ def audit_direct_values(board,dump,decoded=None):
                     assert name=="Commands::emergencyStop()" and op(pc-2,"andi",(reg,"0xfb"))
                     kinds["disarmPwm"]+=1
         else:raise AssertionError((board,row))
-    assert kinds==Counter(w1cCompareA=2,normalMode=2,sameClock=1,armAdvance=1,
-                          disarmAdvance=(3 if board in ("RF2000","RF2000v2") else 5),armPwm=1,disarmPwm=1),(board,kinds)
+    if reset_reads_mask:
+        assert disarm_owners=={"__vector_21":2, "main":1, "ExtrusionOutput::resetClock()":1},(board,disarm_owners)
+    disarms = 4 if reset_reads_mask else (3 if board in ("RF2000","RF2000v2") else 5)
+    assert kinds==Counter(w1cCompareA=3,normalMode=2,sameClock=1,armAdvance=1,
+                          disarmAdvance=disarms,armPwm=1,disarmPwm=1),(board,kinds)
     sites=[]
     for pc,(_,opcode,arg) in ins.items():
         if opcode not in ("call","jmp","rcall","rjmp"):continue
@@ -263,6 +277,7 @@ def main():
                     "post-RETI instruction may itself close I; charge full ensuing blackout, not just instruction length",
                     "terminal reset/off intervals excluded only with separate no-return proof",
                     "strict wrap-to-ack inequality, not average utilization; conditional arithmetic is not proof of premises"])
+        build_checks=runpy.run_path(str(Path(__file__).with_name("task0039-compare-builds.py")))
         for board in BOARDS:
             b=r["boards"][board];t=s["targets"][board]
             assert b["hashes"]["build/Repetier.ino.elf"]==t["elf_sha256"]
@@ -281,10 +296,12 @@ def main():
             listing=z.read(board+"/disassembly.txt").decode()
             decoded=verified_listing(board,listing)
             assert len(decoded[3]["tables"])==b["verifiedSwitchTables"],(board,"A73 switch count")
+            source_owners=audit_timer0_source(z,board)
+            boot=build_checks["board_image"](z,board,t,False)["boot"]
             report["boards"][board]=dict(
                 elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(listing,decoded[2]),
-                sourceTimer0Owners=audit_timer0_source(z,board),
-                timer0DirectValueAudit=audit_direct_values(board,listing,decoded),
+                sourceTimer0Owners=source_owners,
+                timer0DirectValueAudit=audit_direct_values(board,listing,boot,source_owners["ExtrusionOutput.h"]["EXTRUDER_TIMSK"]==2,decoded),
                 linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
                                  for v,x in irq.items()},
                 foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],

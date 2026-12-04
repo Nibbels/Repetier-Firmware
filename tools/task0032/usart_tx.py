@@ -3,13 +3,30 @@
 DS40002211A 22.6.1/3/5 and 22.10.1/2 define the separate buffer,
 level UDRE and sticky TXC. The idle buffer-to-shifter transfer at the
 next declared 64-clock bit edge is an explicit diagnostic hypothesis,
-not an established silicon pipeline bound. MMIO/event ties reject.
+not an established silicon pipeline bound. MMIO/event ties reject by default.
 Only UDR writes supply bytes; this owner never changes firmware RAM.
 """
 
 
+class EmptyCompletionStore(AssertionError):
+    """An empty transmit buffer receives UDR exactly as its last frame ends."""
+    def __init__(self, cycle, value):
+        super().__init__('TX event overlaps MMIO', cycle, value)
+        self.cycle = cycle
+        self.value = value
+
+
+def replay_store_orders(run):
+    """Retain both complete traces only for the one precisely observed ambiguity."""
+    try:
+        return [run(UsartTx())]
+    except EmptyCompletionStore as tie:
+        return [run(UsartTx(tied_store=(tie.cycle, tie.value, order)))
+                for order in ('complete-before-store', 'store-before-complete')]
+
+
 class UsartTx:
-    def __init__(self, *, bit_phase=0, initial_txc=False):
+    def __init__(self, *, bit_phase=0, initial_txc=False, tied_store=None):
         assert type(bit_phase) is int and 0 <= bit_phase < 64
         assert type(initial_txc) is bool
         self.bit_phase = bit_phase
@@ -18,6 +35,9 @@ class UsartTx:
         self.load_due = None
         self.last_cycle = 0
         self.last_event = None
+        self.tied_store = tied_store
+        self.store_order_record = None
+        self.txc_before_idle = None
         self.accepted = []
         self.started = []
         self.completed = []
@@ -50,6 +70,7 @@ class UsartTx:
                 self.completed.append(dict(self.shift))
                 self.shift = None
                 if self.buffer is None:
+                    self.txc_before_idle = self.txc
                     self.txc = True
                 else:
                     self.load(at)
@@ -70,14 +91,30 @@ class UsartTx:
         return (0x20 if self.udre else 0) | (0x40 if self.txc else 0)
 
     def write(self, cycle, value):
-        self.access(cycle, cycle)
         assert type(value) is int and 0 <= value <= 255
+        self.advance(cycle)
+        order = None
+        if (self.last_event == cycle and self.completed and self.completed[-1]['complete'] == cycle
+                and self.buffer is None and self.shift is None):
+            if self.tied_store is None or self.tied_store[:2] != (cycle, value):
+                raise EmptyCompletionStore(cycle, value)
+            order = self.tied_store[2]
+            assert order in ('complete-before-store', 'store-before-complete') and self.store_order_record is None
+            self.store_order_record = dict(cycle=cycle, value=value, order=order,
+                                           completedFrameId=self.completed[-1]['id'], priorTxc=self.txc_before_idle)
+        else:
+            self.access(cycle, cycle)
         # Silicon ignores writes with UDRE=0. Such a software violation is
         # outside this strict loss-free path; never silently drop its byte.
         assert self.udre, 'UDR write while transmit buffer full'
         self.buffer = dict(id=len(self.accepted), value=value, accepted=cycle)
         self.accepted.append(dict(self.buffer))
-        if self.shift is None:
+        if order == 'store-before-complete':
+            # An already buffered byte enters the shifter as the prior stop bit ends.
+            # There was no empty completion that could set the sticky TXC flag.
+            self.txc = self.txc_before_idle
+            self.load(cycle)
+        elif self.shift is None:
             self.load_due = ((cycle - self.bit_phase) // 64 + 1) * 64 + self.bit_phase
             assert cycle < self.load_due <= cycle + 64
         # A normal UDR write does not clear an already set TXC.
@@ -94,9 +131,14 @@ class UsartTx:
         assert [r['value'] for r in self.accepted] == [r['value'] for r in self.completed]
         assert all(r['complete'] - r['start'] == 640 for r in self.completed)
         assert all(a['complete'] <= b['start'] for a, b in zip(self.completed, self.completed[1:]))
-        return dict(bitPeriodCycles=64, frameCycles=640, bitPhase=self.bit_phase,
+        assert self.tied_store is None or self.store_order_record is not None
+        report = dict(bitPeriodCycles=64, frameCycles=640, bitPhase=self.bit_phase,
             idleLoadOrder='strictly next declared bit edge after UDR store; diagnostic hypothesis',
             mmioEventTies='rejected', initialTxc=self.initial_txc, finalTxc=self.txc,
             udrWrites=self.accepted, startedFrames=self.started, completedFrames=self.completed,
             txcClears=self.clears, wireBytes=[r['value'] for r in self.completed],
             releaseProof=False)
+        if self.store_order_record is not None:
+            report['mmioEventTies'] = 'one observed empty-buffer UDR store at frame completion modelled; other ties reject'
+            report['emptyCompletionStore'] = self.store_order_record
+        return report

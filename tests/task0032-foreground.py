@@ -48,6 +48,9 @@ class PendingPredicate:
     current = None
     foreground_active = False
     e_due = None
+    # The synthetic programs exercise dispatch only and contain no E timer owner.
+    arm_sites = frozenset()
+    start_clear = None
     def __init__(self, vector=23):
         self.vector = vector
         self.now = 0
@@ -88,7 +91,8 @@ def main():
     from peripheral_fixture import WarmPeripherals
     sha = lambda data: hashlib.sha256(data).hexdigest()
     watched = ('research/task0032-step-output/linked_timer1.py', 'tools/task0032/nested_e_linked.py',
-               'tools/task0032/foreground_fixture.py', 'tools/task0032/peripheral_fixture.py')
+               'tools/task0032/foreground_fixture.py', 'tools/task0032/peripheral_fixture.py',
+               'tools/task0032/ecmp_float_linked.py')
     result = dict(scope=__doc__, sourceFiles={p:sha((args.source/p).read_bytes()) for p in watched},
                   imageZipSha256=sha(args.images.read_bytes()) if args.images else None,
                   driverSha256=sha(Path(__file__).read_bytes()),
@@ -319,6 +323,67 @@ def main():
             rows.append(dict(defer=defer, vector=vector,end=end,pc=hex(c.pc),executed=fg.executed))
         return rows
     record('both_declared_sreg_restore_deferral_orders', sreg_restore_defer)
+
+    def stack_commit_deferral():
+        # Move the SP up across a page. Before the SPL store the temporary
+        # value points at the CRT return slot; a post-SPL IRQ is harmless.
+        rows=[]
+        for mutate in (None,'no-high','no-low','wrong-source','skipped-high'):
+            code={0x100:(2,'cli',(),''),0x102:(2,'out',('0x3e','r29'),''),
+                  0x104:(2,'out',('0x3f','r0'),''),0x106:(2,'out',('0x3d','r28'),''),
+                  0x108:(2,'nop',(),'')}
+            if mutate=='no-high':code[0x102]=(2,'nop',(),'')
+            if mutate=='no-low':code[0x106]=(2,'nop',(),'')
+            if mutate=='wrong-source':code[0x104]=(2,'out',('0x3f','r16'),'')
+            if mutate=='skipped-high':code[0x100]=(2,'rjmp',('.+2',),'')
+            c,clock,fg=foreground(code,started=False)
+            c.sreg=0x05;c.r[0]=c.r[16]=0x85;c.setpair(28,0x210a)
+            c.sp=0x20fd
+            frame=bytes(c.mem[0x21fd:0x2200])
+            vector,end=fg.run_until_interrupt(200,10000,lambda:False)
+            assert vector==23 and c.pc==(0x108 if mutate is None else 0x106)
+            if mutate is None:
+                assert c.sp==0x210a and end==204
+                clock.hardware_entry(c.pc)
+                assert c.sp==0x2107 and bytes(c.mem[0x21fd:0x2200])==frame
+                assert c.popreturn()==0x108 and c.return_stack==[0x400]
+            rows.append(dict(mutation=mutate,at=hex(c.pc)))
+        return rows
+    record('atomic_gcc_stack_commit_and_early_order_controls', stack_commit_deferral)
+
+    def ecmp_owner_contract():
+        from ecmp_float_linked import foreground_owner
+        owner='recalculateZCompensation()'
+        clone=owner+' [clone .part.19]'
+        service='EepromZones::AvrDevice::service() [clone .constprop.477]'
+        periodic='Commands::checkForPeriodicalActions(FirmwareState)'
+        class OwnerImage(TestImage):
+            def find(self,token):
+                matches=[address for n,address in self.symbols.items() if token in n]
+                assert len(matches)==1
+                return matches[0]
+        img=OwnerImage({});img.symbols.update({clone:0x500,periodic:0x100,service:0x180,'Printer::zMotion':0x801000})
+        img.sizes.update({clone:12,periodic:10,service:10,'Printer::zMotion':43})
+        for at in (0x100,0x180):
+            img.code.update({at:(4,'lds',('r24','0x102a'),''),at+4:(2,'cpse',('r24','r1'),''),
+                             at+6:(4,'call',('0x500',),'')})
+        assert foreground_owner(img)==clone
+        plain=copy.deepcopy(img);plain.symbols[owner]=plain.symbols.pop(clone)
+        plain.sizes[owner]=plain.sizes.pop(clone)
+        assert foreground_owner(plain)==owner
+        for mutation in ('duplicate','wrong-field','wrong-register','unguarded','unrelated-caller','missing-caller'):
+            bad=copy.deepcopy(img)
+            if mutation=='duplicate':bad.symbols[owner]=0x550;bad.sizes[owner]=4
+            elif mutation=='wrong-field':bad.code[0x100]=(4,'lds',('r24','0x1029'),'')
+            elif mutation=='wrong-register':bad.code[0x104]=(2,'cpse',('r25','r1'),'')
+            elif mutation=='unguarded':bad.code[0x184]=(2,'nop',(),'')
+            elif mutation=='unrelated-caller':bad.symbols[periodic]=0x300
+            else:bad.code[0x186]=(4,'call',('0x550',),'')
+            try:foreground_owner(bad)
+            except AssertionError:continue
+            raise AssertionError(('accepted ECMP owner mutation',mutation))
+        return dict(acceptedBodies=2,rejectedMutations=6)
+    record('ecmp_body_and_both_guarded_foreground_callers', ecmp_owner_contract)
 
     def wdr_hook():
         c=mod.CPU(TestImage({0x100:(2,'wdr',(),''),0x102:(2,'ret',(),'')}))
