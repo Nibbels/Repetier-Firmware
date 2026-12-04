@@ -18,6 +18,7 @@ admission proof. All unavailable wall cycles must be covered independently.
 """
 import argparse
 import hashlib
+import heapq
 import json
 from pathlib import Path
 import re
@@ -145,7 +146,8 @@ def review_elapsed_arrival_source(z,root):
 
     The elapsed arrival upper bound requires more than a short W1C path:
     after every accepted compare there is either a fresh sample/offset/W1C
-    or a disarm, and every rearm uses that same path. A pulse begins a
+    or a disarm. A masked start may keep an imminent old target and its full
+    remaining cooldown after clearing stale flags. A pulse begins a
     complete calibrated cooldown; all resets restart it. The selected
     tool pulse writer must return after the physical falling edge.
     These reviewed source slices are intentionally narrow. Any changed
@@ -155,7 +157,7 @@ def review_elapsed_arrival_source(z,root):
     """
     spans=(
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
-         "\n#if !defined CASE_LIGHT_PIN","58a2f07bac608f3e9583bfe57e489b80ab2386a7b30036f26ac71d35729e0cde"),
+         "\n#if !defined CASE_LIGHT_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
         ("ExtrusionOutput.h","class ExtrusionOutput {","\n#endif",
          "e0d0655dc84aaab066d31cdfe486a423c5ef73ded7f6da3f403cb76f983cb3ad"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
@@ -189,6 +191,9 @@ def review_elapsed_arrival_source(z,root):
         ("FirmwareMain.cpp","TCNT0 = 0;"),
         ("FirmwareMain.cpp","TIFR0 = _BV(TOV0) | _BV(OCF0A) | _BV(OCF0B);"),
         ("HAL.cpp","EXTRUDER_OCR = TCNT0 + offset;"),
+        ("HAL.cpp","EXTRUDER_OCR = counter + nextPhysicalEOffset(cooldownRemaining_);"),
+        ("HAL.cpp","TIFR0 = _BV(OCF0A);"),
+        ("HAL.cpp","TIFR0 = _BV(OCF0A);"),
         ("HAL.cpp","TIFR0 = _BV(OCF0A);"),
     ]),(root,writes)
     return dict(reviewed=True,sourceSpanSha256=digests,directSourceAssignments=writes,
@@ -260,21 +265,100 @@ def linked_compare_paths(dump, table_ranges=()):
     assert len(reads) == 4, reads
     simple = {"in":1,"out":1,"mov":1,"sub":1,"ldi":1,"add":1,
               "cp":1,"cpi":1,"lds":2,"ori":1,"subi":1}
+    restart_only = {"movw":1,"sbc":1,"cpc":1,"sts":2}
     def branch_target(pc):
         m = re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2])
         assert m, ins[pc]
         return int(m[1],16)
 
+    def expect(pc, opcode, operands):
+        assert ins[pc][1] == opcode and args(pc) == operands, (hex(pc), ins[pc])
+
+    # Check the successful start from its first stale-flag clear. Subtraction
+    # is eight-bit. BRCS after CPI 2 selects exactly distances zero and one.
+    restart, = (pc for pc in reads if owner(pc) != "__vector_21")
+    flag_reg = args(restart-4)[0]
+    expect(restart-4, "ldi", [flag_reg, "0x02"])
+    expect(restart-2, "out", ["0x15", flag_reg])
+    sample_reg = args(restart)[0]
+    old_reg = args(restart+2)[0]
+    assert sample_reg != old_reg
+    expect(restart+2, "in", [old_reg, "0x27"])
+    expect(restart+4, "sub", [old_reg, sample_reg])
+    expect(restart+6, "cpi", [old_reg, "0x02"])
+    guard = restart+8
+    assert ins[guard][1] == "brcs"
+    keep = branch_target(guard)
+    mask_reg = args(keep)[0]
+    expect(keep, "ori", [mask_reg, "0x02"])
+    expect(keep+2, "sts", ["0x006E", mask_reg])
+    assert ins[keep+6][1] == "ret"
+    # The taken branch reaches OCIE enable directly. Neither the physical
+    # target nor remaining has a write in this path. Include the sample
+    # and both cycles of the store when bounding the enable time.
+    near = dict(oldDistanceTicks=[0,1], preclear=hex(restart-2),
+                preclearThroughSampleUpperCycles=2, maskEnable=hex(keep+2),
+                readThroughEnableUpperCycles=9)
+    assert len({sample_reg,old_reg,mask_reg}) == 3
+    # Resolve and verify the complete far-path offset calculation. In these
+    # images r20:r23 holds R, r24:r27 holds the unsigned chunk. Match every
+    # instruction and both branch destinations; fail closed on new codegen.
+    # R == 0 uses offset 2 directly. Otherwise subtract min(R,254) from
+    # the four bytes, then add 1 to that chunk for the modulo OCR offset.
+    far = guard+2
+    for i in range(4):
+        load = far+4*i
+        store = far+58+4*i
+        reg = f"r{20+i}"
+        address = args(load)[1]
+        assert int(address,0) == int(args(far)[1],0)+i
+        assert f"<Printer::extrusionOutput+0x{9+i:x}>" in ins[load][2]
+        expect(load,"lds",[reg,address])
+        expect(store,"sts",[address,reg])
+        expect(far+18+2*i, "cp" if i == 0 else "cpc", [reg,"r1"])
+        expect(far+32+2*i, "cpi" if i == 0 else "cpc", [reg,"0xFF" if i == 0 else "r1"])
+        expect(far+42+2*i,"ldi",[f"r{24+i}","0xFE" if i == 0 else "0x00"])
+        expect(far+50+2*i,"sub" if i == 0 else "sbc",[reg,f"r{24+i}"])
+    expect(far+16,"ldi",["r24","0x02"])
+    assert ins[far+26][1] == "breq" and branch_target(far+26) == far+76
+    expect(far+28,"movw",["r26","r22"])
+    expect(far+30,"movw",["r24","r20"])
+    assert ins[far+40][1] == "brcs" and branch_target(far+40) == far+50
+    expect(far+74,"subi",["r24","0xFF"])
+    expect(far+76,"add",["r24",sample_reg])
+    expect(far+78,"out",["0x27","r24"])
+    expect(far+80,"ldi",["r24","0x02"])
+    expect(far+82,"out",["0x15","r24"])
+    assert keep == far+84
+
+    # No caller-control branch or skip may enter after the clearing load.
+    # Earlier admission checks either reject, converge on this load, or
+    # continue in the prefix. The final RET is also a valid reject target.
+    first = restart-4
+    start, = (a for a,n in labels if n == owner(restart))
+    for pc in (pc for pc in ins if start <= pc < first):
+        width,op,_ = ins[pc]
+        targets=[pc+width]
+        if op == "rjmp" or op.startswith("br"):
+            targets.append(branch_target(pc))
+        elif op in ("sbrc","sbrs","cpse"):
+            targets.append(pc+width+ins[pc+width][0])
+        else:
+            assert op in ("mov","sbiw","lds","or","ldi","cp","cpc","and","adiw"), (hex(pc),op)
+        assert all(t <= first or t == keep+6 for t in targets), (hex(pc),targets)
+
     rows = []
     for read in sorted(reads):
         done = []
         def walk(pc, seen, clocks, written, previous):
-            assert pc not in seen and len(seen) < 32, (hex(read),hex(pc))
+            assert pc not in seen and clocks < 65, (hex(read),hex(pc))
             assert owner(pc) == owner(read), (hex(read),hex(pc))
             width,op,_ = ins[pc]
             a = args(pc)
             if direct_write(pc,0x15):
                 assert op == "out" and written in ocr
+                if read == restart:
+                    assert pc+width == keep
                 assert previous is not None
                 assert ins[previous][1] == "ldi" and args(previous)[0] == a[1]
                 assert int(args(previous)[1],0) == 2 # W1C only OCF0A
@@ -283,9 +367,17 @@ def linked_compare_paths(dump, table_ranges=()):
             if direct_write(pc,0x27):
                 assert written is None and op == "out"
                 written = pc
-            if op in simple:
+                if read == restart:
+                    assert ins[previous][1] == "add"
+                    assert args(previous) == [a[1],sample_reg]
+            if pc == guard and read == restart:
+                # The retained branch was checked separately above.
+                succ = [(pc+width,1)]
+            elif op in simple:
                 succ = [(pc+width,simple[op])]
-            elif op in ("brcs","brcc"):
+            elif op in restart_only and read == restart:
+                succ = [(pc+width,restart_only[op])]
+            elif op in ("brcs","brcc") or (op == "breq" and read == restart):
                 succ = [(pc+width,1),(branch_target(pc),2)]
             elif op == "rjmp":
                 succ = [(branch_target(pc),2)]
@@ -300,8 +392,45 @@ def linked_compare_paths(dump, table_ranges=()):
         rows.append(dict(owner=owner(read),counterRead=hex(read),
                          compareWrite=hex(done[0][1]),flagClear=hex(done[0][2]),
                          readThroughClearUpperCycles=worst,paths=len(done)))
+        if read == restart:
+            rows[-1]["retainedTarget"] = near
     assert {int(r["compareWrite"],16) for r in rows} == set(ocr)
-    return rows
+    # A retained wake may already be visible at mask enable. Bound the
+    # shortest actual nonnested vector body independently of timer targets.
+    # Every ordinary instruction is charged only one clock, PUSH/POP two.
+    # Both successors of branches/skips are possible and RETI costs four.
+    vector, = (a for a,n in labels if n == "__vector_21")
+    end = min(a for a,n in labels if a > vector)
+    ordinary = set("add adiw and andi cbi cp cpc cpi dec eor in inc ld ldi lds movw nop out pop push sbc sbi sbiw st std sts sub subi".split())
+    queue = [(0,vector)]
+    visited = set()
+    while queue:
+        cycles,pc = heapq.heappop(queue)
+        if pc in visited:
+            continue
+        visited.add(pc)
+        assert vector <= pc < end, hex(pc)
+        width,op,_ = ins[pc]
+        if op == "reti":
+            body_lower = cycles+4
+            break
+        next_pc = pc+width
+        if op == "rjmp":
+            targets = [branch_target(pc)]
+        elif op in ("brcc","brcs","breq","brge","brlt","brne"):
+            targets = [next_pc,branch_target(pc)]
+        elif op in ("sbrc","sbrs","cpse"):
+            targets = [next_pc,next_pc+ins[next_pc][0]]
+        else:
+            assert op in ordinary, (hex(pc),op)
+            targets = [next_pc]
+        lower = 2 if op in ("push","pop") else 1
+        for target in targets:
+            heapq.heappush(queue,(cycles+lower,target))
+    else:
+        raise AssertionError("no returning vector21 path")
+    assert body_lower >= 65
+    return rows, body_lower
 
 
 def self_test():
@@ -376,19 +505,30 @@ def main():
             assert hashlib.sha256(listing).hexdigest() == a73_board["hashes"]["disassembly.txt"]
             table_ranges = a73_board.get("verifiedSwitchTableRanges", ())
             assert not table_ranges or len(table_ranges) == a73_board["verifiedSwitchTables"]
-            paths = linked_compare_paths(listing.decode(), table_ranges)
+            paths, body_lower = linked_compare_paths(listing.decode(), table_ranges)
             elapsed_source=review_elapsed_arrival_source(z,root)
             elf = hashlib.sha256(z.read(board+"/build/Repetier.ino.elf")).hexdigest()
             assert a73_board["hashes"]["build/Repetier.ino.elf"] == elf
             admission = pending_admission_upper(report["boards"][board],
                                                 a73_board["foregroundMask"])
             latency = admission["pendingToSelectionUpperCycles"]
+            kept, = (p["retainedTarget"] for p in paths if "retainedTarget" in p)
+            # Equality precedes the visible flag by one timer tick. Before
+            # the register can match a second time, the selected handler has
+            # already rearmed from a fresh sample or disarmed. The retained
+            # first flag may precede enable by part of the nine-clock path.
+            flag_to_rearm = kept["readThroughEnableUpperCycles"] + latency + c
+            next_equality = (256-1)*PRESCALE
+            assert flag_to_rearm < next_equality
             curve = None if optional[0] is None else service_lower_bound(
                 a.window_cycles,a.interval,c,a.competing_cycles,a.direction_services)
             response = None if optional[0] is None else response_limited_lower_bound(
                 a.window_cycles,a.interval,c,latency,a.direction_services)
             result["boards"][board] = dict(ownInvocationUpperCycles=c,
                 linkedComparePaths=paths,elfSha256=elf,pendingAdmission=admission,
+                minimumOwnBodyCycles=body_lower,
+                flagToRearmOrDisarmUpperCycles=flag_to_rearm,
+                flagToNextUnchangedEqualityCycles=next_equality,
                 elapsedArrivalSourceReview=elapsed_source,
                 responseLimitedExamples10ms=[
                     response_limited_lower_bound(160000,ticks,c,latency,0)

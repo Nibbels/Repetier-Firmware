@@ -27,6 +27,12 @@ class NestedE:
         self.entry=0;self.t1_elapsed=0;self.vector=None
         self.stop_pc=0x3fffe;self.stop_returns=[];self.foreground=None
         self._due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
+        from peripheral_fixture import e_compare_sites
+        if peripherals is None:
+            self.arm_sites, self.start_clear = e_compare_sites(c.img)
+        else:
+            self.arm_sites, self.start_clear = peripherals.arm_sites, peripherals.start_clear
+        self.masked_start = None
         self.peripherals=peripherals;self.peripheral_active=None;self.peripheral_records=[]
         self.nested_peripherals={22:0,23:0};self.instruction_pc=None
         self.partial=set();self.before=0;self.base_stores=[]
@@ -99,7 +105,7 @@ class NestedE:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
             value=self.peripherals.read(addr,self.now(),end,self.instruction[1])
             if value is not None:
-                if addr==0x46 and self.instruction_pc in self.peripherals.arm_sites:
+                if addr==0x46 and self.instruction_pc in self.arm_sites:
                     assert self.sample is None and self.arm is None
                     self.sample=(self.now(),value)
                 return value
@@ -147,6 +153,11 @@ class NestedE:
             self.foreground.rx_tails.append(dict(cycle=self.now(),value=value))
         if addr==0x47:
             assert self.sample is not None and self.arm is None
+            if self.masked_start is not None:
+                old, remaining = self.masked_start
+                assert (old - self.sample[1]) % 256 > 1
+                assert c.get(self.debt+9,4) == max(0, remaining-254)
+                self.masked_start = None
             stamp,counter=self.sample
             ticks=(value-counter)&255
             assert 2<=ticks<=255
@@ -159,12 +170,32 @@ class NestedE:
             self.sample=None
         if addr==0x35:
             if value&1 and self.peripherals is None:self.overflow_cleared=self.now()//16384
-            if value&2:
+            if value&2 and self.instruction_pc == self.start_clear:
+                assert value==2 and not c.flag(7) and not c.mem[0x6e]&2
+                assert self.sample is None and self.arm is None and self.masked_start is None
+                old = self.peripherals.t0.ocr[0] if self.peripherals is not None else c.mem[0x47]
+                self.masked_start = (old, c.get(self.debt+9,4))
+            elif value&2:
                 assert self.arm is not None
                 stamp,equality,flag=self.arm
                 if self.peripherals is None:self._due=flag
                 assert self.now()-stamp<65 and self.now()<equality
                 self.arm=None
+        if addr==0x6e and value&2 and self.masked_start is not None:
+            # An unchanged old target on this or the following tick supplies
+            # the first wakeup. No chunk has been consumed and no OCR was written.
+            old, remaining = self.masked_start
+            stamp, counter = self.sample
+            distance = (old - counter) % 256
+            assert distance <= 1 and not c.mem[0x6e]&2 and not c.flag(7)
+            assert self.arm is None and c.get(self.debt+9,4) == remaining
+            if self.peripherals is None:
+                self._due = (stamp//64 + distance + 1)*64
+            else:
+                timer = self.peripherals.t0
+                expected = ((stamp+timer.phase)//64 + distance + 1)*64 - timer.phase
+                assert timer.ocr[0] == old and timer.due(2) == expected
+            self.masked_start = self.sample = None
         if addr==0x6e and not value&2 and self.peripherals is None:self._due=None
         if self.debt<=addr<self.debt+2:
             assert not c.flag(7) and addr not in self.partial
@@ -492,7 +523,7 @@ class NestedE:
         else:self.close_rx_gap(self.now(),self.stop_pc)
         self.rx_gap_start=None
         assert self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None and self.resume is None and not self.partial
-        assert self.sample is None and self.arm is None
+        assert self.sample is None and self.arm is None and self.masked_start is None
         if interrupted:
             pc,sp,returns,regs,sreg,far=saved
             assert c.pc==pc and c.sp==sp and c.return_stack==returns
@@ -672,6 +703,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
+    if planner_e_steps and img.board == 'RF2000v2':
+        peripherals.twi.discarded_status_data = fg.dms.discarded_status_byte
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)

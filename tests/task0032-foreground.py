@@ -48,6 +48,9 @@ class PendingPredicate:
     current = None
     foreground_active = False
     e_due = None
+    # The synthetic programs exercise dispatch only and contain no E timer owner.
+    arm_sites = frozenset()
+    start_clear = None
     def __init__(self, vector=23):
         self.vector = vector
         self.now = 0

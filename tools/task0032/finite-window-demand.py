@@ -272,6 +272,13 @@ def main():
             assert info["elapsedArrivalSourceReview"]["reviewed"] is True
             paths=info["linkedComparePaths"]
             assert len(paths)==4
+            restart, = (p for p in paths if p["owner"].startswith("ExtrusionOutput::startTimer("))
+            kept = restart["retainedTarget"]
+            assert kept["oldDistanceTicks"] == [0,1]
+            assert 0 < kept["preclearThroughSampleUpperCycles"] < 64
+            assert 0 < kept["readThroughEnableUpperCycles"] < 64
+            assert info["minimumOwnBodyCycles"] >= 65
+            assert info["flagToRearmOrDisarmUpperCycles"] < info["flagToNextUnchangedEqualityCycles"] == 255*64
             assert all(0<p["readThroughClearUpperCycles"]<65 for p in paths)
         advance_timing=dict(interval=a.advance_interval_ticks,
             cold_starts=a.advance_cold_starts,direction_services=a.advance_direction_services,

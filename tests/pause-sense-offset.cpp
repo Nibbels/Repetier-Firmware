@@ -787,6 +787,17 @@ bool fireAdvanceCompare(uint8_t latency = 0) {
     return true;
 }
 
+// The fixture begins at TCNT0 == OCR0A with a full calibrated cooldown.
+// Its first, natural match only starts that wait.
+void checkInitialAdvanceCompare(uint8_t interval) {
+    const uint8_t oldTarget = TCNT0;
+    const auto pending = Printer::extrusionOutput.pendingSteps();
+    const auto pulses = Extruder::stepPulses;
+    assert(advanceTimerArmed() && EXTRUDER_OCR == oldTarget);
+    assert(fireAdvanceCompare() && EXTRUDER_OCR == uint8_t(oldTarget + interval + 1));
+    assert(Printer::extrusionOutput.pendingSteps() == pending && Extruder::stepPulses == pulses);
+}
+
 // The lifecycle fixture injects a settled motor slot, not a Timer1 GPIO edge.
 void settleECompare() {
     unsigned n=0;
@@ -2543,6 +2554,7 @@ void advanceToolChange() {
 
     const auto tick = [] { fireAdvanceCompare(); };
     advance.addSteps(2);
+    checkInitialAdvanceCompare(12);
     tick();
     tick();
     tick();
@@ -2630,6 +2642,8 @@ void advanceModeChange() {
     testStep.S = 2;
     injectAdvanceTestSteps(&testStep);
     advance.setLeadSteps(1);
+    checkInitialAdvanceCompare(15);
+    assert(Extruder::current->deliveredSteps == 0 && advance.pendingSteps() == 3);
     const auto tick = [] { fireAdvanceCompare(); };
     for (int i = 0; i < 4; ++i)
         tick();
@@ -2992,6 +3006,7 @@ void finishAdvanceBeforeAndAfterOutput() {
     output.setStepInterval(15);
     output.addSteps(2);
     output.setLeadSteps(1);
+    checkInitialAdvanceCompare(15);
     for (int i = 0; i < 4; ++i)
         tickAdvanceInterrupt();
     assert(Extruder::current->deliveredSteps == 3);
@@ -3014,6 +3029,7 @@ void advancePauseWithPressureLimit() {
     output.setStepInterval(15);
     output.addSteps(2);
     output.setLeadSteps(1);
+    checkInitialAdvanceCompare(15);
     for (int i = 0; i < 4; ++i)
         tickAdvanceInterrupt();
     assert(Extruder::current->deliveredSteps == 3);

@@ -82,7 +82,11 @@ for interval in (1,2,36,40,254,255,256,508,509,100000,0xffffffff):
     row=service_lower_bound(160000,interval,own,0,0,False)
     assert row['normalWaitUpperCycles']==wait
     assert row['pulseBlockUpperCycles']==wait+chunks*own
-    assert admission.burst_complete_upper(1,interval,own,0,False)==wait+chunks*own
+    assert admission.burst_complete_upper(1,interval,own,0,False,
+                                          initial_reset_possible=False)==wait+chunks*own
+    # A masked reset preserves the full interval on a near old OCR. Its
+    # first natural wake can take two timer ticks and a separate selection.
+    assert admission.burst_complete_upper(1,interval,own,0,False)==wait+chunks*own+128+own
     assert row['directionWaitUpperCycles']==compare_times(0,41)[1]==2688
 
 print(f'Timer0: {cases} counter/offset/prescaler cases, wrap epochs and independent service-wait witnesses PASS')

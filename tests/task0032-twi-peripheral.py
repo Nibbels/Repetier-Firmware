@@ -113,6 +113,11 @@ def status_frame_race():
     assert final == [0xfb,0x2e,0x1c]
     rejects('ADS completion overlaps', lambda:SingleShotAds(ready_cycle=100).byte(0, 50, 150))
     rejects('ADS completion overlaps', lambda:SingleShotAds(ready_cycle=100).byte(1, 100, 150))
+    # A data-discard observer can never admit an ambiguous status bit.
+    def forbidden_observer(*args):
+        raise AssertionError('status byte passed to data observer')
+    rejects('ADS completion overlaps',
+            lambda:SingleShotAds(ready_cycle=100).byte(2, 50, 150, forbidden_observer))
 
 
 def faults_and_cancellation():

@@ -38,14 +38,20 @@ class SingleShotAds:
             self.pending = None
         self.now = now
 
-    def byte(self, index, start, end):
-        """Only a stable byte interval is admitted; no unproved byte latch."""
+    def byte(self, index, start, end, discarded_status_data=None):
+        """A changing byte requires a witness that the firmware discards it."""
         assert 0 <= index < 3 and end > start
         self.advance(start)
-        assert not (self.pending is not None and start <= self.pending['readyCycle'] <= end), (
-            'ADS completion overlaps received byte', index, start, end)
-        assert not any(start <= row['readyCycle'] <= end for row in self.completions), (
-            'ADS completion overlaps received byte', index, start, end)
+        overlaps = [r for r in self.conversions if start <= r['readyCycle'] <= end]
+        if overlaps:
+            assert index < 2 and discarded_status_data is not None, (
+                'ADS completion overlaps received byte', index, start, end)
+            conversion, = overlaps
+            witness = discarded_status_data(index, start, end, conversion)
+            # The returned byte is an unobserved representative. It carries
+            # no conversion identity. The config and result frame stay strict.
+            return dict(index=index, value=0, resultId=None, busyConversionId=None,
+                        byteStart=start, byteComplete=end, discardedStatusData=witness)
         value = ((self.raw & 65535) >> (8 if index == 0 else 0)) & 255
         if index == 2:
             value = 0x9c if self.pending is not None else 0x1c
@@ -87,6 +93,7 @@ class WarmTwi:
         assert start_cycles > 0 and stop_cycles > 0
         assert fault in (None, 'start-stuck', 'address-nack', 'stop-stuck')
         self.sensor = sensor if sensor is not None else SingleShotAds()
+        self.discarded_status_data = None
         self.start_cycles, self.stop_cycles = start_cycles, stop_cycles
         self.byte_cycles = 9 * (16 + 2 * 72)
         self.fault = fault
@@ -229,7 +236,7 @@ class WarmTwi:
             index = len(self.transaction['received'])
             assert index < 3 and value == (0xc4 if index < 2 else 0x84), 'unsupported read length/ACK sequence'
             assert self.status in (0x40, 0x50), 'unsupported receive after NACK/status'
-            byte = self.sensor.byte(index, now, now+self.byte_cycles)
+            byte = self.sensor.byte(index, now, now+self.byte_cycles, self.discarded_status_data)
             self._schedule('receive', now, self.byte_cycles, status=0x50 if value & 0x40 else 0x58, byte=byte)
         elif self.phase == 'address' and self.transaction['addressByte'] == 0x92:
             assert value == 0x84 and self.status == 0x18 and self.data_written

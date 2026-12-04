@@ -25,8 +25,8 @@ def ceildiv(n,d):
     return -(-n//d)
 
 def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
-                         initial_direction_wait_possible=False):
-    """Publication -> last physical pulse, conservative full-cycle charge.
+                         initial_direction_wait_possible=False, initial_reset_possible=True):
+    """Effective arm/publication -> last physical pulse, full-cycle charge.
 
     Premises: settled previous signed debt, stable nonzero calibration,
     same-sign burst, continuously eligible until delivered, no other
@@ -36,16 +36,24 @@ def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
     ones are restarted after each physical pulse. Charge every partial
     chunk, guard, possible alignment and an optional in-flight direction
     wait. After a previously delivered burst the latter is impossible.
+    With a full reset interval and a near old OCR the first natural flag
+    wakes the handler, which then starts the untouched cooldown. From
+    completed arming its wait is at most two /64 timer ticks. A preceding
+    completed burst in the same reset-free chain rules out this state.
+    A caller timing from the first debt store must separately cover its
+    publisher's prefix through effective interrupt arming.
     The final pulse's following cooldown need not expire to settle debt.
     """
     assert all(type(v) is int for v in (pulses,interval,own,latency))
     assert pulses>=1 and 1<=interval<=0xffffffff and own>0 and latency>=0
     assert type(alignment_possible) is bool
     assert type(initial_direction_wait_possible) is bool
+    assert type(initial_reset_possible) is bool
     k=ceildiv(interval,CHUNK)
     normal=k*(own+latency)+PRESCALE*(interval+2*k)
     align=own+latency+PRESCALE*ALIGNMENT_TICKS
-    return pulses*normal+align*(alignment_possible+initial_direction_wait_possible)
+    wake = own + latency + 2*PRESCALE if initial_reset_possible else 0
+    return wake + pulses*normal + align*(alignment_possible+initial_direction_wait_possible)
 
 def e_slot(primary,e,index):
     """One-based nominal E pulse ordinal -> one-based primary slot."""
@@ -71,7 +79,9 @@ def no_advance_chain(segments,interval,own,latency,initial_direction=None,
     edge. publication_jitter bounds the maximum decrease in an E-to-E
     publication gap versus the sum of primary inter-slot gaps, including
     nested work and segment transition. Do not silently substitute zero
-    for an unproved bound. All demands are integer CPU cycles.
+    for an unproved bound. If a publication starts a masked owner, include
+    its publisher's delay through effective arming in this gap allowance.
+    All demands are integer CPU cycles.
 
     The last E burst may finish after the final primary slot; its
     additional stationary drain is reported, not assumed zero. A
@@ -112,8 +122,9 @@ def no_advance_chain(segments,interval,own,latency,initial_direction=None,
             check(f"join-to-{i}",since+t,previous)
         align=prev_direction is None or prev_direction!=forward
         first=burst_complete_upper(b,interval,own,latency,align,
-                                   previous is None and initial_direction_wait_possible)
-        steady=burst_complete_upper(b,interval,own,latency,False)
+                                   previous is None and initial_direction_wait_possible,
+                                   initial_reset_possible=previous is None)
+        steady=burst_complete_upper(b,interval,own,latency,False,initial_reset_possible=False)
         if e>=2:
             check(f"first-pair-{i}",(e_slot(n,e,2)-1)*t,first)
             if e>=3:
@@ -147,7 +158,9 @@ def queue_compare_anchor_chain(segments,interval,own,latency,initial_direction=N
     repayment, each prior base E publication finishes before its
     sampled Timer1 anchor, next base publication follows its nominal
     compare. Stable current owner/clock, no temporary TOP wrap,
-    no stale early flag admission; compare split/clamp must preserve
+    first-store-to-effective-E-arm prefix must be covered by the actual
+    slot/anchor ordering or a separate bound. No stale early flag
+    admission; compare split/clamp must preserve
     every armed delay. At a join use the destination slot's admitted
     period and an anchor no earlier than the previous publication.
     Every segment must supply a lower bound on those *armed periods*,
@@ -204,7 +217,10 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
     k=ceildiv(interval,CHUNK)
     block=k*own_with_response+PRESCALE*(interval+2*k)
     align=own_with_response+PRESCALE*ALIGNMENT_TICKS
-    # One initial direction wait and two partial pulse blocks are covered.
+    # A one-time near reset wake costs <= 128 + own_with_response, which
+    # fits the shortest block (192 + own_with_response). The two boundary
+    # blocks therefore cover either that wake or a partial initial block,
+    # and the final partial block. No wake recurs in a continuously armed epoch.
     fixed=unavailable_burst+align*(direction_burst+1+int(d>0))+2*block
     unavailable_rate+=align*d
     out=dict(conditional=True,releaseProof=False,mode="pendingResponse" if latency is not None else "competingEnvelope",
@@ -460,7 +476,8 @@ def self_test():
                 if prior_time is not None:
                     fits &= end-prior_time-jitter>prior_need
                 prior_need=burst_complete_upper(b,interval,own,latency,
-                    direction is None or direction!=seg["forward"],prior_time is None and wait)
+                    direction is None or direction!=seg["forward"],prior_time is None and wait,
+                    initial_reset_possible=prior_time is None)
                 prior_time=end;direction=seg["forward"]
         # The compressed min interior spacing can be pessimistic but
         # cannot accept an explicitly failing gap.
