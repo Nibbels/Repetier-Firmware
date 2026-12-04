@@ -1,0 +1,20 @@
+{
+  "id": 15898793669,
+  "node_id": "MDg6QXJ0aWZhY3QxNTg5ODc5MzY2OQ==",
+  "name": "native-evidence-e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "size_in_bytes": 27476240,
+  "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15898793669",
+  "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15898793669/zip",
+  "expired": false,
+  "digest": "sha256:f296fb8f7b5cb8b0041f93a3821afea600242e1937beeccf083f7fb4035c7628",
+  "created_at": "2026-12-04T23:14:39Z",
+  "updated_at": "2026-12-04T23:14:39Z",
+  "expires_at": "2026-12-11T23:14:35Z",
+  "workflow_run": {
+    "id": 47442916990,
+    "repository_id": 75834207,
+    "head_repository_id": 75834207,
+    "head_branch": "ai-firmware-review",
+    "head_sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d"
+  }
+}

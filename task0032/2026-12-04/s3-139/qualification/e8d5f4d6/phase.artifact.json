@@ -1,0 +1,20 @@
+{
+  "id": 15899130128,
+  "node_id": "MDg6QXJ0aWZhY3QxNTg5OTEzMDEyOA==",
+  "name": "task0032-compare-phase-clock-e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "size_in_bytes": 10548,
+  "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15899130128",
+  "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15899130128/zip",
+  "expired": false,
+  "digest": "sha256:7769d68d7d2c0dc1f3b6d21fccc9053f07a7b38f91e74cbf4d450b9799f1168f",
+  "created_at": "2026-12-04T22:59:20Z",
+  "updated_at": "2026-12-04T22:59:20Z",
+  "expires_at": "2026-12-11T22:59:19Z",
+  "workflow_run": {
+    "id": 47442916969,
+    "repository_id": 75834207,
+    "head_repository_id": 75834207,
+    "head_branch": "ai-firmware-review",
+    "head_sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": 15896994128,
+  "node_id": "MDg6QXJ0aWZhY3QxNTg5Njk5NDEyOA==",
+  "name": "task0032-linked-costs-e8d5f4d65f8536201630191dd2701c8bb6e4417d",
+  "size_in_bytes": 43436,
+  "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896994128",
+  "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15896994128/zip",
+  "expired": false,
+  "digest": "sha256:62df4f3696bccfd5a3cf2d71061111ec94e5ec777d6c43a11a082946c1f20410",
+  "created_at": "2026-12-04T22:59:25Z",
+  "updated_at": "2026-12-04T22:59:25Z",
+  "expires_at": "2026-12-11T22:59:24Z",
+  "workflow_run": {
+    "id": 47442916969,
+    "repository_id": 75834207,
+    "head_repository_id": 75834207,
+    "head_branch": "ai-firmware-review",
+    "head_sha": "e8d5f4d65f8536201630191dd2701c8bb6e4417d"
+  }
+}
