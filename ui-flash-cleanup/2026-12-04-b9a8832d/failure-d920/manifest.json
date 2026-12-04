@@ -1,0 +1,616 @@
+{
+  "canonical_artifact_id": 15801540610,
+  "canonical_run_id": 47248185570,
+  "canonical_zip_bytes": 56739023,
+  "canonical_zip_sha256": "4acf3894fede97542068d27e8eb7142bb5316498f490da7b2937ee1d87a8a7bf",
+  "firmware_payload_reuse": {
+    "required_exact_member_count": 40,
+    "requirement": "Run bind-final against the qualified final canonical archive. If any linked/image member differs, retain the differing original inputs; do not claim borrowed identical bytes.",
+    "status": "pending final reference"
+  },
+  "native_artifact_downloaded": false,
+  "native_artifact_id": 15803400163,
+  "native_pair_derivation": "Unique testedMerge JSON object from original native job log, timestamps removed; not asserted as downloaded native artifact member",
+  "native_run_id": 47248185566,
+  "original_image_and_analysis_members": {
+    "RF1000/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF1000/build/Repetier.ino.elf": {
+      "bytes": 1582436,
+      "sha256": "723a3fb20cef8a3e2d80ffbc8c3de6210b8dce9de66adaba0cf1720e90d12f32"
+    },
+    "RF1000/build/Repetier.ino.hex": {
+      "bytes": 679442,
+      "sha256": "2eff71b8f56d69df27d4b1c7fbdc0710e4c5ec4430d7f122afe9c265f5161ee1"
+    },
+    "RF1000/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "sha256": "99c87a35711a55a18b37ce62aceba8ed576b53f791550766ec6a23d7a927e40c"
+    },
+    "RF1000/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 684844,
+      "sha256": "de36420fb21768e54544b7558d4fe8456a9d5d15c707d1776e5db5a89bdac355"
+    },
+    "RF1000/build/firmware.map": {
+      "bytes": 1090604,
+      "sha256": "ec1346e2a6ce536074628cf59a2caafe983a815b9af09cc69e896b498fc01f41"
+    },
+    "RF1000/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF1000/disassembly.txt": {
+      "bytes": 6890950,
+      "sha256": "4aafaac54a0b4348c57426a798956e8dcd33eedf27b555de6adaa21991c61ed8"
+    },
+    "RF1000/recovery-text.bin": {
+      "bytes": 240806,
+      "sha256": "366518ace987ad7e3b329ed16791754918602f8c8d9a8037a761e51fc24448c7"
+    },
+    "RF1000/symbols.txt": {
+      "bytes": 140152,
+      "sha256": "a6494824472b33d04398256bb463b440d29bd001476e4cb8e5ad0778cf73b704"
+    },
+    "RF2000-X44/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000-X44/build/Repetier.ino.elf": {
+      "bytes": 1594296,
+      "sha256": "359693a717869a42987e4108a9caa2fd42467db5bf5678dba4ac860f9b9a0de7"
+    },
+    "RF2000-X44/build/Repetier.ino.hex": {
+      "bytes": 686024,
+      "sha256": "566cf9af0b819d452c35686486a299b15f7393d2a9767bb51ef8b005e933445c"
+    },
+    "RF2000-X44/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "sha256": "fd20d06c3fe67790c8949459e02bef73f3c992539a21adeda90390dc42f930e8"
+    },
+    "RF2000-X44/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 691292,
+      "sha256": "6520675a3093a34dd7bd2307ab53805667a04b6c7b77b2c25a3f1858a36f24ce"
+    },
+    "RF2000-X44/build/firmware.map": {
+      "bytes": 1111680,
+      "sha256": "6b8658ad4d72dfc96dc8bff415b2b07489dc07dedd9cd45d8d6f86e4152adac7"
+    },
+    "RF2000-X44/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000-X44/disassembly.txt": {
+      "bytes": 7010178,
+      "sha256": "01f9bdb6c1e7852af96502ce504a6b49999f4d963103f830f2cdcbb8a6d71e5f"
+    },
+    "RF2000-X44/recovery-text.bin": {
+      "bytes": 243144,
+      "sha256": "1f941246d533dd4f528feabea58bdba35493c6927b471eb445c9b640b4290b2b"
+    },
+    "RF2000-X44/symbols.txt": {
+      "bytes": 142776,
+      "sha256": "dd5633adaab1e2a7d7a38d710c5fa87c8d2e887d57c6b07d5b167c8ea0e61ff3"
+    },
+    "RF2000/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000/build/Repetier.ino.elf": {
+      "bytes": 1617624,
+      "sha256": "044b5db4efe0f3998c6bd164a1a44ccdc58b55ef55d570323b30283e14c54e95"
+    },
+    "RF2000/build/Repetier.ino.hex": {
+      "bytes": 697839,
+      "sha256": "56d87938e1758a90e688884a63f12806fbc43f7d51e8c85be9cce6238ee61c0a"
+    },
+    "RF2000/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "sha256": "6b161296d4b6fa382c270e42187cd49eb2a6f413dd9bcec8b39d0fa5c588f843"
+    },
+    "RF2000/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 702832,
+      "sha256": "f4995d8de5d0cf5498d30243cfb70c3301fed154f87818accbcb43ae95e88004"
+    },
+    "RF2000/build/firmware.map": {
+      "bytes": 1095063,
+      "sha256": "77ce57280abad576e7a2824e0a4baae01fb9dfb04f69f7987e349fda5aca681f"
+    },
+    "RF2000/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000/disassembly.txt": {
+      "bytes": 7120480,
+      "sha256": "83afcc0ca42a9bada41bd92e310ec7de2e4920e1fe97a044a63f756903b87b17"
+    },
+    "RF2000/recovery-text.bin": {
+      "bytes": 247238,
+      "sha256": "2ffc6499265f64ac1794aae58cda217da0e648dd0c75e04195b9000984f43e60"
+    },
+    "RF2000/symbols.txt": {
+      "bytes": 144599,
+      "sha256": "78c7d01a1b8b780197bd439678545257443e96bb7351eca44ab90e34f01d670b"
+    },
+    "RF2000v2/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000v2/build/Repetier.ino.elf": {
+      "bytes": 1617608,
+      "sha256": "ec1ecb6583be5de7391b21335fa8aee1039badca75089244d7eea5896fad5658"
+    },
+    "RF2000v2/build/Repetier.ino.hex": {
+      "bytes": 697843,
+      "sha256": "764cb072b4b3fc8e3c8bb62d9e9f3c57cd6d8761318b7d58e3697cc5fc7dddb9"
+    },
+    "RF2000v2/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "sha256": "7ba87d0b4956bee073ca3fd7ff9525bfa847adb9fddf6fa93aecbc773cd14641"
+    },
+    "RF2000v2/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 702836,
+      "sha256": "cae056a2c6543c22188f1d09651818732f24755371a13ed244dd648ba50cfb7d"
+    },
+    "RF2000v2/build/firmware.map": {
+      "bytes": 1103673,
+      "sha256": "ba342e0c7863867897ea6f405e1ad0be332d7a064df9b6eff72004c7e6187739"
+    },
+    "RF2000v2/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000v2/disassembly.txt": {
+      "bytes": 7120400,
+      "sha256": "6bd90624b05c1fd4d5e505cb2c1060222f79d73030d9a6e2e08609eaad33e1af"
+    },
+    "RF2000v2/recovery-text.bin": {
+      "bytes": 247240,
+      "sha256": "2b2d5a848936e777b988ec60cb9648f8613b6a66a90387c8361d57101665cd4c"
+    },
+    "RF2000v2/symbols.txt": {
+      "bytes": 144599,
+      "sha256": "445f17163c229858ec1bc75821f23e46f30d615ca4464df2bf317b064795027a"
+    }
+  },
+  "original_zip_members": {
+    "RF1000/symbols.txt": {
+      "bytes": 140152,
+      "sha256": "a6494824472b33d04398256bb463b440d29bd001476e4cb8e5ad0778cf73b704"
+    },
+    "RF1000/verification.json": {
+      "bytes": 41,
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+    },
+    "RF2000-X44/symbols.txt": {
+      "bytes": 142776,
+      "sha256": "dd5633adaab1e2a7d7a38d710c5fa87c8d2e887d57c6b07d5b167c8ea0e61ff3"
+    },
+    "RF2000-X44/verification.json": {
+      "bytes": 41,
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+    },
+    "RF2000/symbols.txt": {
+      "bytes": 144599,
+      "sha256": "78c7d01a1b8b780197bd439678545257443e96bb7351eca44ab90e34f01d670b"
+    },
+    "RF2000/verification.json": {
+      "bytes": 41,
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+    },
+    "RF2000v2/symbols.txt": {
+      "bytes": 144599,
+      "sha256": "445f17163c229858ec1bc75821f23e46f30d615ca4464df2bf317b064795027a"
+    },
+    "RF2000v2/verification.json": {
+      "bytes": 41,
+      "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+    },
+    "a73-linked.json": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "host/boot-eye.txt": {
+      "bytes": 50,
+      "sha256": "7e935e9f4be956f37036b3ab7661829d1211aedd42ce657d4aadf0c51c05c0b8"
+    },
+    "host/commands.txt": {
+      "bytes": 11110,
+      "sha256": "eeb770a8dc0b403cc18bbeb35766561328134c4a2d9b4b6b3c40325543fa5c07"
+    },
+    "host/compiler-version.txt": {
+      "bytes": 246,
+      "sha256": "88b7c4b67564a146863224148116065fee418539f0a408f3636a68f3bde51805"
+    },
+    "host/lcd-gpio.txt": {
+      "bytes": 504,
+      "sha256": "956af98f2d516bddcba32e120d601527ce318e27844b01ef89f8a9d1e58ed5bb"
+    },
+    "host/task0034-lcd-confirmation.txt": {
+      "bytes": 218,
+      "sha256": "de66fb60d983585281dff9f8edc0f29b8be034052581da61e86cb74fac1ea303"
+    },
+    "host/task0034-lcd-reset-tail.txt": {
+      "bytes": 48,
+      "sha256": "e2eb15bebf00eafa731d32103a8514faf4c2c7226da60cffbca583a9d3cfd552"
+    },
+    "host/task0034-lcd-status-width.txt": {
+      "bytes": 228,
+      "sha256": "471b19477b3724a41f7929d065ec2e91c2abeeba44da5dc839c803533b25eee9"
+    },
+    "host/task0034-panel-dispatch.txt": {
+      "bytes": 93,
+      "sha256": "1b16e0e8c3c86a2c12dd1f75a2fc9f4bd8190d123ea015f7f199dfda9e97eb91"
+    },
+    "host/thermal-emergency-panel.txt": {
+      "bytes": 95,
+      "sha256": "c048af9a9778f41588b76cb9192bbc42072cad4382f826049278ba7607b580fa"
+    },
+    "host/thermal-emergency-unwind.txt": {
+      "bytes": 133,
+      "sha256": "88dd4b8a0ff5c5c8e63c519f9e501152f37d5b0962a258272afb464c78afe1ff"
+    },
+    "host/ui-formatter-fields.txt": {
+      "bytes": 272,
+      "sha256": "e761a1b06d6babca47caedbac2c2bd2da538f879dd816e35e8ba6b9320722db1"
+    },
+    "host/ui-numbers.txt": {
+      "bytes": 76,
+      "sha256": "92697f11c24a345f4619db404bd46e2cd185a5e1e2d6fc4190fb1e6421e01af4"
+    },
+    "host/ui-sensor-selection.txt": {
+      "bytes": 88,
+      "sha256": "e43bcf6bbdaa747e8ea827edbcf0c4bc6d9342ffcd2e18742cb321eff19ed45d"
+    },
+    "host/ui-workflows.txt": {
+      "bytes": 223,
+      "sha256": "49a9859a42d34c6b43e7976162e3eda58e0177340e66f76f90ecb0697fef29a1"
+    },
+    "summary.json": {
+      "bytes": 24235,
+      "sha256": "c38e665ab5ac7c77407da09f4041d7c88e90ff1ae870c23ec4974877b733123f"
+    },
+    "task0032/advance-potential-replay.log": {
+      "bytes": 228,
+      "sha256": "9a1d0515fd7bc74bdf6c69673cfcc83ab1822527f97f344766e84963f7f80b0c"
+    },
+    "task0032/compare-tail.log": {
+      "bytes": 306,
+      "sha256": "0b45a98954bd86e59bdef138ef640cca77fa07a8e8303211f655e673a2850a08"
+    },
+    "task0032/direct-energy-host.log": {
+      "bytes": 3174,
+      "sha256": "b9d7c9bfdae305d932d5a760ce64d4608d8faaa0dd2d2847272102ac9b9c6b9d"
+    },
+    "task0032/direct-energy-host/RF1000.log": {
+      "bytes": 785,
+      "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+    },
+    "task0032/direct-energy-host/RF2000-X44.log": {
+      "bytes": 785,
+      "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+    },
+    "task0032/direct-energy-host/RF2000.log": {
+      "bytes": 785,
+      "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+    },
+    "task0032/direct-energy-host/RF2000v2.log": {
+      "bytes": 785,
+      "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+    },
+    "task0032/integer-root-invariant-replay.log": {
+      "bytes": 135,
+      "sha256": "1941e5e2114365e2d3832a297d249e99f3617338a9b75872539e7ea2fee2d584"
+    },
+    "task0032/linked-advance-debt.log": {
+      "bytes": 363,
+      "sha256": "e66049c92cd84ae12b0f0181a8f0417985c7c095073307398b3fe77e4f33e2b0"
+    },
+    "task0032/linked-cmp.log": {
+      "bytes": 262,
+      "sha256": "557187d7a4472a99c8466788cdcc88795caff3852f23d37ddf855eff65640ee6"
+    },
+    "task0032/linked-digitflow.log": {
+      "bytes": 218,
+      "sha256": "424ebf45df1194d0ae0cc249a005e33624a9bc33198f70b9a255650bcd00f3f4"
+    },
+    "task0032/linked-energy.log": {
+      "bytes": 878,
+      "sha256": "828be2e2b7130530035ceb964507386b2f8d7f87eb64621fd0432647aea81d2a"
+    },
+    "task0032/linked-queue-packs.log": {
+      "bytes": 498,
+      "sha256": "8fcd51177a10b2cb451a7d9a1b6253ba713bb0b4b4f4dd7b8eac47e6b56d6c4c"
+    },
+    "task0032/linked-ramp.log": {
+      "bytes": 932,
+      "sha256": "d7b9e940ba7f76674295678a31fcf335399d01a485659d6f5eaaad665d50df43"
+    },
+    "task0032/linked-transport.log": {
+      "bytes": 302,
+      "sha256": "5e5bfdddc6c05177cdc40c01f3c70de15ed2c5a57e0cf783bc300bcb5eb9a62d"
+    },
+    "task0032/linked-z-chain.log": {
+      "bytes": 362,
+      "sha256": "6c07abd44bf58a4b7397f638ee3f9af82b937530d9bce1658bb2074464d2352d"
+    },
+    "task0032/motion-domain-replay.log": {
+      "bytes": 496,
+      "sha256": "bb4eb54be1754b400f08ce1cf4c89a8d92086c24407ab179d1414ab0b00cceae"
+    },
+    "task0032/packing-domain-replay.log": {
+      "bytes": 133,
+      "sha256": "5d95f56e4461644e1e5e045ec248b8e3f4df3c7e7a7d38037a4a2648b6957072"
+    },
+    "task0032/physical-schedule-replay.log": {
+      "bytes": 71,
+      "sha256": "f7f6a008c32597fa49a1f35d4f131dac27fdb563cd6d0f30ab5c7646dec082ea"
+    },
+    "task0032/queued-energy-replay.log": {
+      "bytes": 278,
+      "sha256": "0446acf15978e1350526dd5b96ecb703a46cda99f7f01624bbef864b0147c8f8"
+    },
+    "task0032/queued-period-replay.log": {
+      "bytes": 214,
+      "sha256": "30e861419bd6a15673da616a561922be988c0d9b91823f7cc51595d5bf1f4221"
+    },
+    "task0032/ramp-arithmetic-replay.log": {
+      "bytes": 95,
+      "sha256": "b18a8e4b56cbfbf763cd1ea8b29f32e882907bc4d30ba5d7a6a6b3e3988a8c2f"
+    },
+    "task0032/tool-motion-linked.json": {
+      "bytes": 189516,
+      "sha256": "0cd6689873d1fb54d7d687234cf94841fa3b9703bb43e46585a983fb8a08114d"
+    },
+    "task0032/tool-motion-linked.log": {
+      "bytes": 355,
+      "sha256": "826e7b144de4f54b75f763d5764adfba769ed044825b8f756e5775bb3d447385"
+    }
+  },
+  "retained": {
+    "bytes": 159192,
+    "file": "second-failure-d920.tar.xz",
+    "members": {
+      "RF1000/symbols.txt": {
+        "bytes": 140152,
+        "sha256": "a6494824472b33d04398256bb463b440d29bd001476e4cb8e5ad0778cf73b704"
+      },
+      "RF1000/verification.json": {
+        "bytes": 41,
+        "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+      },
+      "RF2000-X44/symbols.txt": {
+        "bytes": 142776,
+        "sha256": "dd5633adaab1e2a7d7a38d710c5fa87c8d2e887d57c6b07d5b167c8ea0e61ff3"
+      },
+      "RF2000-X44/verification.json": {
+        "bytes": 41,
+        "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+      },
+      "RF2000/symbols.txt": {
+        "bytes": 144599,
+        "sha256": "78c7d01a1b8b780197bd439678545257443e96bb7351eca44ab90e34f01d670b"
+      },
+      "RF2000/verification.json": {
+        "bytes": 41,
+        "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+      },
+      "RF2000v2/symbols.txt": {
+        "bytes": 144599,
+        "sha256": "445f17163c229858ec1bc75821f23e46f30d615ca4464df2bf317b064795027a"
+      },
+      "RF2000v2/verification.json": {
+        "bytes": 41,
+        "sha256": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804"
+      },
+      "a73-linked.json": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "derived/clock-RF1000.txt": {
+        "bytes": 3772,
+        "sha256": "6c3a069541b55a37298313fde51cd02fd3841006ef2682ce69ac0c5e90a710c0"
+      },
+      "derived/clock-RF2000-X44.txt": {
+        "bytes": 3766,
+        "sha256": "ed42bda87a28a0f2a89f10ec63bb836652b6f7baf18e7d090778f47b83a55639"
+      },
+      "derived/clock-RF2000.txt": {
+        "bytes": 3618,
+        "sha256": "4157026500f9dfcf4ab2f808490059eb78041d6e29a9a3dd9b15c5442ab3abb4"
+      },
+      "derived/clock-RF2000v2.txt": {
+        "bytes": 3618,
+        "sha256": "20455cea338e856fde82a54c4a105d6571bba3c107a219299c79bb67bb531486"
+      },
+      "derived/clock-symbol-evidence.json": {
+        "bytes": 2299,
+        "sha256": "d1a4bd39d6399b81b178057e8b068c9c11597738e6e11d7c5b646dd02f7909e6"
+      },
+      "derived/failure-facts.json": {
+        "bytes": 1341,
+        "sha256": "22c5074c95db07bbc468de274952a63134b94c8c5cb0b1dba7672e9725868b41"
+      },
+      "derived/native-pair-report-from-log.json": {
+        "bytes": 7719,
+        "sha256": "b93cd8ae0b4cbb726f87d32ac1637abda3a7edaad7cbed4b63872209f19361ab"
+      },
+      "host/boot-eye.txt": {
+        "bytes": 50,
+        "sha256": "7e935e9f4be956f37036b3ab7661829d1211aedd42ce657d4aadf0c51c05c0b8"
+      },
+      "host/commands.txt": {
+        "bytes": 11110,
+        "sha256": "eeb770a8dc0b403cc18bbeb35766561328134c4a2d9b4b6b3c40325543fa5c07"
+      },
+      "host/compiler-version.txt": {
+        "bytes": 246,
+        "sha256": "88b7c4b67564a146863224148116065fee418539f0a408f3636a68f3bde51805"
+      },
+      "host/lcd-gpio.txt": {
+        "bytes": 504,
+        "sha256": "956af98f2d516bddcba32e120d601527ce318e27844b01ef89f8a9d1e58ed5bb"
+      },
+      "host/task0034-lcd-confirmation.txt": {
+        "bytes": 218,
+        "sha256": "de66fb60d983585281dff9f8edc0f29b8be034052581da61e86cb74fac1ea303"
+      },
+      "host/task0034-lcd-reset-tail.txt": {
+        "bytes": 48,
+        "sha256": "e2eb15bebf00eafa731d32103a8514faf4c2c7226da60cffbca583a9d3cfd552"
+      },
+      "host/task0034-lcd-status-width.txt": {
+        "bytes": 228,
+        "sha256": "471b19477b3724a41f7929d065ec2e91c2abeeba44da5dc839c803533b25eee9"
+      },
+      "host/task0034-panel-dispatch.txt": {
+        "bytes": 93,
+        "sha256": "1b16e0e8c3c86a2c12dd1f75a2fc9f4bd8190d123ea015f7f199dfda9e97eb91"
+      },
+      "host/thermal-emergency-panel.txt": {
+        "bytes": 95,
+        "sha256": "c048af9a9778f41588b76cb9192bbc42072cad4382f826049278ba7607b580fa"
+      },
+      "host/thermal-emergency-unwind.txt": {
+        "bytes": 133,
+        "sha256": "88dd4b8a0ff5c5c8e63c519f9e501152f37d5b0962a258272afb464c78afe1ff"
+      },
+      "host/ui-formatter-fields.txt": {
+        "bytes": 272,
+        "sha256": "e761a1b06d6babca47caedbac2c2bd2da538f879dd816e35e8ba6b9320722db1"
+      },
+      "host/ui-numbers.txt": {
+        "bytes": 76,
+        "sha256": "92697f11c24a345f4619db404bd46e2cd185a5e1e2d6fc4190fb1e6421e01af4"
+      },
+      "host/ui-sensor-selection.txt": {
+        "bytes": 88,
+        "sha256": "e43bcf6bbdaa747e8ea827edbcf0c4bc6d9342ffcd2e18742cb321eff19ed45d"
+      },
+      "host/ui-workflows.txt": {
+        "bytes": 223,
+        "sha256": "49a9859a42d34c6b43e7976162e3eda58e0177340e66f76f90ecb0697fef29a1"
+      },
+      "job-and-artifact-metadata.json": {
+        "bytes": 6318,
+        "sha256": "3c965b0069fe492cfc9e58bf1a583438a9cc99d0b124cb2a9c559a0d712dad3b"
+      },
+      "logs/canonical-job-144759024713.log": {
+        "bytes": 481895,
+        "sha256": "7628be7b66670f4c9f5a5e8e2fba6ccfdadf214ac67a2d34b0759625501ff3db"
+      },
+      "logs/native-job-144756916896.log": {
+        "bytes": 1148656,
+        "sha256": "1b057daf00deda878321636815cc6f5dfa8b196b1eca9b40d26f127a2c92efb7"
+      },
+      "summary.json": {
+        "bytes": 24235,
+        "sha256": "c38e665ab5ac7c77407da09f4041d7c88e90ff1ae870c23ec4974877b733123f"
+      },
+      "task0032/advance-potential-replay.log": {
+        "bytes": 228,
+        "sha256": "9a1d0515fd7bc74bdf6c69673cfcc83ab1822527f97f344766e84963f7f80b0c"
+      },
+      "task0032/compare-tail.log": {
+        "bytes": 306,
+        "sha256": "0b45a98954bd86e59bdef138ef640cca77fa07a8e8303211f655e673a2850a08"
+      },
+      "task0032/direct-energy-host.log": {
+        "bytes": 3174,
+        "sha256": "b9d7c9bfdae305d932d5a760ce64d4608d8faaa0dd2d2847272102ac9b9c6b9d"
+      },
+      "task0032/direct-energy-host/RF1000.log": {
+        "bytes": 785,
+        "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+      },
+      "task0032/direct-energy-host/RF2000-X44.log": {
+        "bytes": 785,
+        "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+      },
+      "task0032/direct-energy-host/RF2000.log": {
+        "bytes": 785,
+        "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+      },
+      "task0032/direct-energy-host/RF2000v2.log": {
+        "bytes": 785,
+        "sha256": "1e175e7c3f9a9ede4787fecdb541344f7270f6ec5fe758d883dc06e480ee06b9"
+      },
+      "task0032/integer-root-invariant-replay.log": {
+        "bytes": 135,
+        "sha256": "1941e5e2114365e2d3832a297d249e99f3617338a9b75872539e7ea2fee2d584"
+      },
+      "task0032/linked-advance-debt.log": {
+        "bytes": 363,
+        "sha256": "e66049c92cd84ae12b0f0181a8f0417985c7c095073307398b3fe77e4f33e2b0"
+      },
+      "task0032/linked-cmp.log": {
+        "bytes": 262,
+        "sha256": "557187d7a4472a99c8466788cdcc88795caff3852f23d37ddf855eff65640ee6"
+      },
+      "task0032/linked-digitflow.log": {
+        "bytes": 218,
+        "sha256": "424ebf45df1194d0ae0cc249a005e33624a9bc33198f70b9a255650bcd00f3f4"
+      },
+      "task0032/linked-energy.log": {
+        "bytes": 878,
+        "sha256": "828be2e2b7130530035ceb964507386b2f8d7f87eb64621fd0432647aea81d2a"
+      },
+      "task0032/linked-queue-packs.log": {
+        "bytes": 498,
+        "sha256": "8fcd51177a10b2cb451a7d9a1b6253ba713bb0b4b4f4dd7b8eac47e6b56d6c4c"
+      },
+      "task0032/linked-ramp.log": {
+        "bytes": 932,
+        "sha256": "d7b9e940ba7f76674295678a31fcf335399d01a485659d6f5eaaad665d50df43"
+      },
+      "task0032/linked-transport.log": {
+        "bytes": 302,
+        "sha256": "5e5bfdddc6c05177cdc40c01f3c70de15ed2c5a57e0cf783bc300bcb5eb9a62d"
+      },
+      "task0032/linked-z-chain.log": {
+        "bytes": 362,
+        "sha256": "6c07abd44bf58a4b7397f638ee3f9af82b937530d9bce1658bb2074464d2352d"
+      },
+      "task0032/motion-domain-replay.log": {
+        "bytes": 496,
+        "sha256": "bb4eb54be1754b400f08ce1cf4c89a8d92086c24407ab179d1414ab0b00cceae"
+      },
+      "task0032/packing-domain-replay.log": {
+        "bytes": 133,
+        "sha256": "5d95f56e4461644e1e5e045ec248b8e3f4df3c7e7a7d38037a4a2648b6957072"
+      },
+      "task0032/physical-schedule-replay.log": {
+        "bytes": 71,
+        "sha256": "f7f6a008c32597fa49a1f35d4f131dac27fdb563cd6d0f30ab5c7646dec082ea"
+      },
+      "task0032/queued-energy-replay.log": {
+        "bytes": 278,
+        "sha256": "0446acf15978e1350526dd5b96ecb703a46cda99f7f01624bbef864b0147c8f8"
+      },
+      "task0032/queued-period-replay.log": {
+        "bytes": 214,
+        "sha256": "30e861419bd6a15673da616a561922be988c0d9b91823f7cc51595d5bf1f4221"
+      },
+      "task0032/ramp-arithmetic-replay.log": {
+        "bytes": 95,
+        "sha256": "b18a8e4b56cbfbf763cd1ea8b29f32e882907bc4d30ba5d7a6a6b3e3988a8c2f"
+      },
+      "task0032/tool-motion-linked.json": {
+        "bytes": 189516,
+        "sha256": "0cd6689873d1fb54d7d687234cf94841fa3b9703bb43e46585a983fb8a08114d"
+      },
+      "task0032/tool-motion-linked.log": {
+        "bytes": 355,
+        "sha256": "826e7b144de4f54b75f763d5764adfba769ed044825b8f756e5775bb3d447385"
+      }
+    },
+    "sha256": "98047937207f44b234e72c994c7f3fdbd4aa8db9450ffffb1c2c57ca03483d26"
+  },
+  "schema": "rfx000-ui-second-failure-v1",
+  "script_sha256": "1de096c1baeee539e4bbd20ed587c24df524d1230eeccc58365215b9fd34936c",
+  "shared_archive_helper_sha256": "b4c4d20c02ed7f7f9f8cf9f2b2e1324289121ff991a161499400f85963cc117d",
+  "source_head": "474f4ba409894b92f9ae784516b9a78a0e101ce8",
+  "source_tool": "https://github.com/Nibbels/Repetier-Firmware/blob/d92034eae9309ce9757d10b96847bebfa9afcf35/tools/task0034/foreground-irq-masks.py",
+  "tested_merge": "d92034eae9309ce9757d10b96847bebfa9afcf35"
+}

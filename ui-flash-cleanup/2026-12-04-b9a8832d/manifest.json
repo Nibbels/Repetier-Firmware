@@ -1,0 +1,317 @@
+{
+  "files": {
+    "README.md": {
+      "bytes": 5945,
+      "git_blob_sha1": "fdc7b362456388cfd47558b70ef018e39b22ebaa",
+      "sha256": "0968cedafc8d8d31b71701f901314be2a3b42d80f84ab65cb9e986ab3e23cc03"
+    },
+    "canonical/README.md": {
+      "bytes": 1493,
+      "git_blob_sha1": "e1c5be777342cfee239d4818bf6a38aa6b8e3e02",
+      "sha256": "707323babb6230686274defab7dc4485e5337fbbf3aaa4f8605722c2d1b623fb"
+    },
+    "canonical/baseline-canonical.tar.xz": {
+      "bytes": 5056080,
+      "git_blob_sha1": "965add3dc068aeb664b3ef4b327e44b99977fe17",
+      "sha256": "5959a7910cafe6189949fadcdfba5cc361483e9022e63b12e8ba20247b5b2228"
+    },
+    "canonical/baseline-native-reports.tar.xz": {
+      "bytes": 85004,
+      "git_blob_sha1": "daefa804e2d38aef305e44ee90bd6c9e8295396a",
+      "sha256": "65cefaf5b85d21c7a2aa4353c2e84d90bb0c1d9eaed0fb0bfab599373a54a0e8"
+    },
+    "canonical/candidate-canonical.tar.xz": {
+      "bytes": 5070988,
+      "git_blob_sha1": "f2cc0d39769de49d5221299d6ce058a236d10312",
+      "sha256": "80937afb8e9300418231bf8017ea2ddad030211f36b875836780cc223151bd96"
+    },
+    "canonical/candidate-native-pair.tar.xz": {
+      "bytes": 11126488,
+      "git_blob_sha1": "87814726e393d6a0ea3d4999c1c9ae606e2d35fe",
+      "sha256": "313a06f722b2df653936cedac3ef0eb2a6f21c6d0927bf4cf4b53612bd9e7f31"
+    },
+    "canonical/comparison.json": {
+      "bytes": 300154,
+      "git_blob_sha1": "2543fb0d0de0aa3d8ef4339d1f32e208ec69baf6",
+      "sha256": "1cc11bc76393622060fa37e380d46336c9677b72936c4ffd4a4ad8882a402b5d"
+    },
+    "canonical/failed-canonical-rf1000.tar.xz": {
+      "bytes": 1994752,
+      "git_blob_sha1": "a574a5acc9730a76d71dd63f02490ee641431da9",
+      "sha256": "127f925150682de8c2a8854d01aa957b1abfa9bdcef1760fc27f56a0d3c846a8"
+    },
+    "canonical/failure-context.tar.xz": {
+      "bytes": 113992,
+      "git_blob_sha1": "b1eecb896005fe2fc0e5b7f78ec00d14371b241f",
+      "sha256": "96f924decf2743b65faf6608cf4ea76cc2d0d793f7639e330ffba1c3240f0289"
+    },
+    "canonical/manifest.json": {
+      "bytes": 650596,
+      "git_blob_sha1": "28f80181a67e5b198a8c9a4275e5db8c471c4ad7",
+      "sha256": "3acaa292fefcd0d4d239961632f809f242d54de95637fd998c9420abec8ae1dc"
+    },
+    "canonical/reproduce/README.template.md": {
+      "bytes": 7394,
+      "git_blob_sha1": "8ad7f36504bb2b608e8e8459d1ba2f562f15689e",
+      "sha256": "82a5888b80882f89c5bd771dcb41834d196c7b58bc19ea861ab6dd4ca984bac2"
+    },
+    "canonical/reproduce/archive-rules.md": {
+      "bytes": 2572,
+      "git_blob_sha1": "76a03400fc6b59fae14bdf656758207b7a3a326a",
+      "sha256": "3a9bcc8e12cb8f8835abbbf994fe08f06ee302d6c3bf27b3930957f40d3cddbb"
+    },
+    "canonical/reproduce/configuration.json": {
+      "bytes": 7978,
+      "git_blob_sha1": "b34dee555d579628a126ba7fd5d40f5f8f2cffd5",
+      "sha256": "381dbd119278924637a686bb2a382ae5d7c63e43289c306b74218180efe5dd94"
+    },
+    "canonical/reproduce/local-diagnosis/README.md": {
+      "bytes": 4278,
+      "git_blob_sha1": "3e8678d1d83df5abb8e00b986c5446fb71e4b4c5",
+      "sha256": "ea3c5425301a850309aa6d7453bbd84eb91c6c5bf9fc3a62033e4d3b7e67964e"
+    },
+    "canonical/reproduce/local-diagnosis/prepare.py": {
+      "bytes": 9498,
+      "git_blob_sha1": "591ed1ff4cc31c164d7730b860a85ab570760527",
+      "sha256": "d7d7a24bad58a64dba866c4c7277b4fd5c345bdafc8ba574faf1bcb8724656ed"
+    },
+    "canonical/reproduce/native-pair-restored-check.json": {
+      "bytes": 7711,
+      "git_blob_sha1": "abb4217564c40465d94ef7b85b7d696402b3a6ae",
+      "sha256": "e78048dfc0f70b9147923342f44aa7b19bba5c285b7b78a1642b6adbef9eae2a"
+    },
+    "canonical/reproduce/pair-tools/tools/task0034/foreground-stack-depth.py": {
+      "bytes": 17482,
+      "git_blob_sha1": "94c2b1575f6fe17bf1be342d9eba2cc01b82e3c0",
+      "sha256": "1f3b4ec03ad2a1b9c16593b73e42cb9e8da5d3289c790bf7e485a3d04df08db0"
+    },
+    "canonical/reproduce/pair-tools/tools/task0034/startup-stack.py": {
+      "bytes": 8278,
+      "git_blob_sha1": "fcb6a0cfdc8bbe75c2022581392670bb3385fcbf",
+      "sha256": "dc50ad7c7c9bff9d95238e3b56abf8f0ce0756c53ccd10ea7487a2c872398919"
+    },
+    "canonical/reproduce/pair-tools/tools/task0034/switch-table-guards.py": {
+      "bytes": 10807,
+      "git_blob_sha1": "666e11b2021909c26fda6f91a6cfe34fe9f2ce94",
+      "sha256": "f8ce4601436cb72a9cc9bc1f4fdb8ac4b3a13d6a52006683c179e4f3d4e16c1b"
+    },
+    "canonical/reproduce/pair-tools/tools/task0034/system_register_sites.py": {
+      "bytes": 1970,
+      "git_blob_sha1": "e8d000200255f734c88e034668a9cfef8ec57366",
+      "sha256": "a3c7a7696f2ca962a366f0849fa96efbf4b48f193bd21486aa1002e316ec502e"
+    },
+    "canonical/reproduce/pair-tools/tools/task0034/weak_serial_guard.py": {
+      "bytes": 3991,
+      "git_blob_sha1": "e8061c9ae82bcb37baa6c53cfd4e6a28542f0097",
+      "sha256": "aa0e07625ea9a1fcc2dbfd43bae6a0af41132b84986c557258963941307c4a62"
+    },
+    "canonical/reproduce/pair-tools/tools/task0039-compare-builds.py": {
+      "bytes": 20438,
+      "git_blob_sha1": "d98f68084c2a6c91e411bb53bfc12f12a0aba030",
+      "sha256": "7630dd319083b673b894345a135b9851e95b47d11b58394a872b2c9729c764de"
+    },
+    "canonical/reproduce/prepare.py": {
+      "bytes": 24533,
+      "git_blob_sha1": "315cb64fc2b96aaf612a6fd26d44e15f98283bca",
+      "sha256": "b4c4d20c02ed7f7f9f8cf9f2b2e1324289121ff991a161499400f85963cc117d"
+    },
+    "canonical/reproduce/replay-tools-provenance.json": {
+      "bytes": 1105,
+      "git_blob_sha1": "d3e37cc776b0e1c6d99e6758d7c72d7d1ba937ae",
+      "sha256": "20223d523ebe7b3d845cf448ca2740a41c3c0716967ac6e7fcecf606ffc2b379"
+    },
+    "canonical/reproduce/resource-restoration-check.json": {
+      "bytes": 525,
+      "git_blob_sha1": "e27afbaacfbac5a1de4b6946081d6186de262408",
+      "sha256": "16fc9b63067195a17ae5c683a4ca21cbaa91a626b93def343a597cac7b82b3db"
+    },
+    "canonical/reproduce/restoration-provenance.json": {
+      "bytes": 3181,
+      "git_blob_sha1": "b81ee334e78cfe3e9699aefa983a5f73d9b3391f",
+      "sha256": "973e3c963a7ba8e16233145b8c5eacb965fd743711a9db2f11055d30e9b85ba5"
+    },
+    "canonical/reproduce/second-failure/README.md": {
+      "bytes": 4403,
+      "git_blob_sha1": "334c1a6d7072d347d39078e0eade133f51ea4fe5",
+      "sha256": "42e2b39f5ebeaa4939a4c7cb39f4c5ab15355b4414b99346738f556cbe737756"
+    },
+    "canonical/reproduce/second-failure/select.py": {
+      "bytes": 17176,
+      "git_blob_sha1": "c19c830818706f69cbf08400925089a5b7a88039",
+      "sha256": "1de096c1baeee539e4bbd20ed587c24df524d1230eeccc58365215b9fd34936c"
+    },
+    "canonical/reproduce/source-metadata.json": {
+      "bytes": 31826,
+      "git_blob_sha1": "d9dcc08b81791070500226cd930bf5fb9a2c58ee",
+      "sha256": "454c95d726d295d98c55d3558efd0c08eb2c22658768acc65e855c0bb3a44346"
+    },
+    "canonical/reproduce/ui-final-ci-metadata.json": {
+      "bytes": 67091,
+      "git_blob_sha1": "84473e278aabb71860fac1903c22036d2226d462",
+      "sha256": "6f5cb8317f5b761560639fb07862225a3c54346195778548c943048220d83bfa"
+    },
+    "canonical/reproduce/ui-resource-compare.py": {
+      "bytes": 16953,
+      "git_blob_sha1": "b6dc11389fd9ed6389e377699b05f6baffd3c5fe",
+      "sha256": "6cb3e61db187e0825573d75771f65be823ff6d421549ebcbc847eba8d14f387c"
+    },
+    "failure-d920/README.md": {
+      "bytes": 4208,
+      "git_blob_sha1": "bcae657fb9f882370a79ea7f3a0ac0ea829055cb",
+      "sha256": "402d09f082b7dd8a402ac8ce91fb33a4a843fcd14b17a332afccbc0854e73268"
+    },
+    "failure-d920/final-binding.json": {
+      "bytes": 12567,
+      "git_blob_sha1": "a5949b1c4978efed9db861c0a94c2501997e2026",
+      "sha256": "05b07649e27575e418bcf7607e5beb2cff9eb793321804b263cf97c0ca055519"
+    },
+    "failure-d920/manifest.json": {
+      "bytes": 23930,
+      "git_blob_sha1": "8b59a48256c94a379354f27749bb8d2257a39d0d",
+      "sha256": "064b75f71ea5a2a3728579bf48914ffb36c4c83296c6966ba568ba21c9e58e4a"
+    },
+    "failure-d920/second-failure-d920-differences-to-b9a8832d.tar.xz": {
+      "bytes": 2192548,
+      "git_blob_sha1": "53ec8e5bc66f568c2345dc873baad3a76dcc413e",
+      "sha256": "798b0bf83952f76bd6f43eeac6185de4324bbc0ade66fcdea0eec24fd733e8bc"
+    },
+    "failure-d920/second-failure-d920.tar.xz": {
+      "bytes": 159192,
+      "git_blob_sha1": "4108b6bb749e00dd44b6b80d248de79b8c912470",
+      "sha256": "98047937207f44b234e72c994c7f3fdbd4aa8db9450ffffb1c2c57ca03483d26"
+    },
+    "local-diagnosis/README.md": {
+      "bytes": 4331,
+      "git_blob_sha1": "96809cfc59df401b9db51af070fde949c37267c5",
+      "sha256": "40f0c6977e79e6e712637486d497cbe9322d470de10486582779e6f075396514"
+    },
+    "local-diagnosis/local-a73-repair-diagnostics.tar.xz": {
+      "bytes": 292072,
+      "git_blob_sha1": "d8eea5fae0f05cb05ebc722c8cfbd8158b15e219",
+      "sha256": "ab8be495a733c495f57821d5031f6e7e27211daf6cff12e11a9d0ff2ef81cd51"
+    },
+    "local-diagnosis/manifest.json": {
+      "bytes": 27472,
+      "git_blob_sha1": "63460aeebf55f842fed9452438e6b5b2bca74330",
+      "sha256": "f06d917f4b4f8d6782f9fa7020aa0ac1abe2fdb68332ae945e8b232332d2472e"
+    },
+    "reports/final-image-source-identity.json": {
+      "bytes": 35725,
+      "git_blob_sha1": "7322d391137fe86cc1ded3bbde261dd37843fc85",
+      "sha256": "0b4008be98c961d0896e121984d0f298ecc34ea9a5aa32ad58ca8e4f9a86f6a6"
+    },
+    "reports/final-restoration-verification.json": {
+      "bytes": 3325,
+      "git_blob_sha1": "bf34dfc2fc2dac125cd4170ae03e36c68ddb390a",
+      "sha256": "90e7954bc2aeac956cad31734f0e14c431e829b5adbd727a766ab4045a090952"
+    },
+    "reports/final-restored-native-pair.json": {
+      "bytes": 7719,
+      "git_blob_sha1": "9296bd6c13bbb8ad8b8ff13b4fd7be278c32b5af",
+      "sha256": "1e94e76d5c99eeb61852e4737f5631032f1c557daf09a99ec60dd1d01fd704cc"
+    },
+    "verify-package.py": {
+      "bytes": 4338,
+      "git_blob_sha1": "1c8086aaec99d66fb9efe82c7ff976946afa5251",
+      "sha256": "3e6431a7ab6dd27b050534ee02b9c14e05645bebbc6487b41f3d71e93eece6ab"
+    }
+  },
+  "manifest_self_reference": "This one manifest is excluded from its own file list. Its own bytes/SHA256/Git blob are in the external upload inventory.",
+  "payload_bytes_excluding_manifest": 27442109,
+  "payload_file_count": 43,
+  "qualification": "Three hosted workflows completed successfully for the exact PR head and tested merge; software-only; releaseProof=false.",
+  "schema": "rfx000-ui-final-package-v1",
+  "solid_packages": [
+    {
+      "member_count": 1160,
+      "path": "canonical/baseline-canonical.tar.xz",
+      "scope": "baseline-canonical"
+    },
+    {
+      "member_count": 393,
+      "path": "canonical/failed-canonical-rf1000.tar.xz",
+      "scope": "failed-canonical-rf1000"
+    },
+    {
+      "member_count": 58,
+      "path": "canonical/baseline-native-reports.tar.xz",
+      "scope": "baseline-native-reports"
+    },
+    {
+      "member_count": 1163,
+      "path": "canonical/candidate-canonical.tar.xz",
+      "scope": "candidate-canonical"
+    },
+    {
+      "member_count": 718,
+      "path": "canonical/candidate-native-pair.tar.xz",
+      "scope": "candidate-native-pair"
+    },
+    {
+      "member_count": 4,
+      "path": "canonical/failure-context.tar.xz",
+      "scope": "first failed job logs and mask record"
+    },
+    {
+      "member_count": 58,
+      "path": "failure-d920/second-failure-d920.tar.xz",
+      "scope": "second failed job logs and symbol evidence"
+    },
+    {
+      "member_count": 8,
+      "path": "failure-d920/second-failure-d920-differences-to-b9a8832d.tar.xz",
+      "scope": "eight exact original differing map and disassembly members"
+    },
+    {
+      "member_count": 129,
+      "path": "local-diagnosis/local-a73-repair-diagnostics.tar.xz",
+      "scope": "local diagnostics only"
+    }
+  ],
+  "source_head": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+  "supplemental_jobs": {
+    "active_successful": [
+      "archived-linked-costs",
+      "current-compare-phase-clock"
+    ],
+    "captured_rows": 30,
+    "captured_skipped_rows": 28,
+    "note": "Captured job page only; historical 48-job inventory is not a count of executed jobs."
+  },
+  "target": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+  "verification": {
+    "canonical_manifest": "canonical/manifest.json",
+    "d920_failure_manifest": "failure-d920/manifest.json",
+    "d920_reference_binding": "failure-d920/final-binding.json",
+    "image_and_sources": "reports/final-image-source-identity.json",
+    "local_diagnostic_manifest": "local-diagnosis/manifest.json",
+    "restoration_and_pair": "reports/final-restoration-verification.json",
+    "run_metadata": "canonical/reproduce/ui-final-ci-metadata.json",
+    "selected_member_count_across_containers": 3691,
+    "solid_archive_count": 9
+  },
+  "workflows": [
+    {
+      "conclusion": "success",
+      "name": "RFx000 firmware",
+      "run_id": 47253283010,
+      "run_number": 1856,
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "RFx000 native AVR candidate",
+      "run_id": 47253283094,
+      "run_number": 292,
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "name": "Task0032 simulation checks",
+      "run_id": 47253282976,
+      "run_number": 812,
+      "status": "completed"
+    }
+  ]
+}

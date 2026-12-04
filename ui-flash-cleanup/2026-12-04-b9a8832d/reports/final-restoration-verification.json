@@ -1,0 +1,65 @@
+{
+  "all_four_boards_resolved": true,
+  "all_six_negative_controls": [
+    "core archive member even with recomputed map digest",
+    "native Arduino header dependency",
+    "native object hash mismatch",
+    "unexpected executable byte",
+    "changed far-jump destination multiset",
+    "changed constructor destination"
+  ],
+  "native_object_hashes_verified": 200,
+  "original_canonical_upload_sha256": "b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+  "original_native_pair_input_sha256": "5f49187ff08a42b5c4baeaa6de41ae7e22494c6963c8cf2bb48de47408edaaf0",
+  "original_native_upload_sha256": "116b058deb570d0e227549f14b4be3db696e4789e52d2b86980eac65112026f3",
+  "original_pair_report_sha256": "00bd8ea65b0a3da701f4cdd98e5a02f8eb5432eb1f7025ba1cfe4ba7f64d7d2e",
+  "pair_check_exit_code": 0,
+  "pair_report_identical_except_two_container_digests": true,
+  "qualification_scope": "Local repeat of original hosted pair audit on reconstructed selected ZIPs. Original reports and hosted run conclusions remain independently retained.",
+  "required_resource_members_identical": 124,
+  "resource_candidate_target_values_and_ui_subtotals_identical": true,
+  "restored_canonical_zip_bytes": 15186823,
+  "restored_canonical_zip_sha256": "7649bfb0cf7c0a53fd32adaf38db79476303be0b8d2dd070fc26259686e52ae2",
+  "restored_native_zip_bytes": 26677870,
+  "restored_native_zip_sha256": "cadae9c1665773b9de5cca63bc30a1988b9f76a4ea6a856099c6f46eac86dbb5",
+  "restored_pair_report_sha256": "1e94e76d5c99eeb61852e4737f5631032f1c557daf09a99ec60dd1d01fd704cc",
+  "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+  "unchanged_checker_sources": [
+    {
+      "git_blob_sha": "d98f68084c2a6c91e411bb53bfc12f12a0aba030",
+      "path": "tools/task0039-compare-builds.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "7630dd319083b673b894345a135b9851e95b47d11b58394a872b2c9729c764de"
+    },
+    {
+      "git_blob_sha": "94c2b1575f6fe17bf1be342d9eba2cc01b82e3c0",
+      "path": "tools/task0034/foreground-stack-depth.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "1f3b4ec03ad2a1b9c16593b73e42cb9e8da5d3289c790bf7e485a3d04df08db0"
+    },
+    {
+      "git_blob_sha": "fcb6a0cfdc8bbe75c2022581392670bb3385fcbf",
+      "path": "tools/task0034/startup-stack.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "dc50ad7c7c9bff9d95238e3b56abf8f0ce0756c53ccd10ea7487a2c872398919"
+    },
+    {
+      "git_blob_sha": "666e11b2021909c26fda6f91a6cfe34fe9f2ce94",
+      "path": "tools/task0034/switch-table-guards.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "f8ce4601436cb72a9cc9bc1f4fdb8ac4b3a13d6a52006683c179e4f3d4e16c1b"
+    },
+    {
+      "git_blob_sha": "e8061c9ae82bcb37baa6c53cfd4e6a28542f0097",
+      "path": "tools/task0034/weak_serial_guard.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "aa0e07625ea9a1fcc2dbfd43bae6a0af41132b84986c557258963941307c4a62"
+    },
+    {
+      "git_blob_sha": "e8d000200255f734c88e034668a9cfef8ec57366",
+      "path": "tools/task0034/system_register_sites.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "a3c7a7696f2ca962a366f0849fa96efbf4b48f193bd21486aa1002e316ec502e"
+    }
+  ]
+}

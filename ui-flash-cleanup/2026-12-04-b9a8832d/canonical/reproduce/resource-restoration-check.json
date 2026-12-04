@@ -1,0 +1,9 @@
+{
+  "schema": "rfx000-ui-selected-resource-restore-check-v1",
+  "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+  "original_zip_sha256": "a04f82dc41084aca10bbaaf2ba25d93c6d1a78a746edb7e04c3551e381794589",
+  "restored_zip_sha256": "e7b7da9ddc35ad3cd19b2b9bc1da077b4fb674458aeb6b09f4cbd62dae938e78",
+  "all_four_board_metrics_and_ui_symbol_subtotals_identical": true,
+  "all_required_comparator_members_identical": 122,
+  "comparison_script_sha256": "6cb3e61db187e0825573d75771f65be823ff6d421549ebcbc847eba8d14f387c"
+}

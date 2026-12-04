@@ -1,0 +1,175 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "metadata": "source-metadata.json",
+  "comparator": "../ui-resource-compare.py",
+  "scope": "Qualified PR #131 UI Flash/SRAM acceptance on exact merge b9a8832d; matching baseline, reproducible final Native/CMake/pair inputs and distinct failed/local-diagnostic evidence. Not a complete Task0032 motion-trace archive or hardware/release qualification.",
+  "archive_rules": "https://github.com/Nibbels/Repetier-Firmware/blob/58d3cee774b2fbb86f8279124ae70f1d27a68e18/docs/ci-regression-map.md#retaining-ci-evidence",
+  "support_files": [
+    "source-metadata.json",
+    "archive-rules.md",
+    "resource-restoration-check.json",
+    "native-pair-restored-check.json",
+    "restoration-provenance.json",
+    "replay-tools-provenance.json",
+    "../ui-final-ci-metadata.json"
+  ],
+  "comparison": {
+    "baseline": "baseline-canonical",
+    "candidate": "candidate-canonical"
+  },
+  "inputs": [
+    {
+      "id": "baseline-canonical",
+      "profile": "canonical-pass",
+      "path": "../ui-cleanup-baseline-ac939aee.zip",
+      "zip_bytes": 52756617,
+      "zip_sha256": "a04f82dc41084aca10bbaaf2ba25d93c6d1a78a746edb7e04c3551e381794589",
+      "source_sha": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "tested_merge": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "run_id": 47242433055,
+      "artifact_id": 15794073293,
+      "artifact_name": "firmware-evidence-ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "expires_at_utc": "2026-12-11T01:45:58Z",
+      "outcome": "success",
+      "scope": "Qualified matching canonical reference; four images, resources, recovery, A73, all host text logs and relevant linked reports. Three large unrelated motion traces are excluded and hash-identified."
+    },
+    {
+      "id": "failed-canonical-rf1000",
+      "profile": "canonical-failure-rf1000",
+      "path": "../ui-candidate-aef5b5de-failed.zip",
+      "zip_bytes": 33142406,
+      "zip_sha256": "65799942e1d63e8eac705d73abac640d86375fce3414392e59f56ea0f62c96d4",
+      "source_sha": "1dd1bfd0b9622e5524d846e3cbf4644f04959951",
+      "tested_merge": "aef5b5de7df54aa4208fa7282b134048c0e6172f",
+      "run_id": 47244229167,
+      "artifact_id": 15794685699,
+      "artifact_name": "firmware-evidence-aef5b5de7df54aa4208fa7282b134048c0e6172f",
+      "expires_at_utc": "2026-12-11T01:39:49Z",
+      "outcome": "failure",
+      "scope": "RF1000 inputs reproduce the first unresolved parser interrupt-mask context and stale UID-size fixture assertion. All four original image hashes are verified before selection, but other failed-board image payloads are not retained. Empty A73 report is preserved as empty."
+    },
+    {
+      "id": "baseline-native-reports",
+      "profile": "native-reports",
+      "path": "../ui-native-baseline-ac939aee.zip",
+      "zip_bytes": 26924435,
+      "zip_sha256": "09273dc1b813dedbea3fded61add560a953e5e9aa12c5d0830f681ce48cc9d12",
+      "canonical_zip_sha256": "a04f82dc41084aca10bbaaf2ba25d93c6d1a78a746edb7e04c3551e381794589",
+      "source_sha": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "tested_merge": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "run_id": 47242432919,
+      "artifact_id": 15793102203,
+      "artifact_name": "native-evidence-ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "expires_at_utc": "2026-12-11T01:46:25Z",
+      "outcome": "success",
+      "scope": "Preserve existing native, CMake and paired results and audited inputs as reports. Original object bytes are verified during selection but excluded from this baseline report profile; the full baseline pair audit is not rerunnable from this subset alone."
+    },
+    {
+      "id": "candidate-canonical",
+      "profile": "canonical-pass",
+      "path": "../ui-candidate-b9a8832d.zip",
+      "zip_bytes": 57545545,
+      "zip_sha256": "b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+      "source_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+      "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "run_id": 47253283010,
+      "artifact_id": 15803738495,
+      "artifact_name": "firmware-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "expires_at_utc": "2026-12-11T02:58:39Z",
+      "outcome": "success",
+      "scope": "Qualified exact-merge final candidate; retained for UI acceptance and reproducible Canonical/native verification."
+    },
+    {
+      "id": "candidate-native-pair",
+      "profile": "native-pair",
+      "path": "../ui-native-candidate-b9a8832d.zip",
+      "zip_bytes": 26742554,
+      "zip_sha256": "116b058deb570d0e227549f14b4be3db696e4789e52d2b86980eac65112026f3",
+      "source_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+      "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "run_id": 47253283094,
+      "artifact_id": 15802644801,
+      "artifact_name": "native-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "expires_at_utc": "2026-12-11T02:59:09Z",
+      "outcome": "success",
+      "scope": "Qualified exact-merge final candidate; retained for UI acceptance and reproducible Canonical/native verification.",
+      "canonical_zip_sha256": "b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd"
+    }
+  ],
+  "pending": [],
+  "failure_context": {
+    "scope": "Original decoded canonical/native job logs, exact A73 mask dictionary extracted from the canonical AssertionError, and a concise derived failure index. No analyzer waiver or unqualified resource claim.",
+    "source_sha": "1dd1bfd0b9622e5524d846e3cbf4644f04959951",
+    "tested_merge": "aef5b5de7df54aa4208fa7282b134048c0e6172f",
+    "canonical_log": "canonical-job-144744037433.log",
+    "logs": [
+      {
+        "path": "../ui-failed-job-144744037433.log",
+        "name": "canonical-job-144744037433.log",
+        "sha256": "036e38ba3682d12d6aad4fcf65f61a2b1c7a3975da121f964aef7322fdfa1e9b",
+        "run_id": 47244229167,
+        "job_id": 144744037433,
+        "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47244229167/job/144744037433"
+      },
+      {
+        "path": "../ui-failed-job-144743246268.log",
+        "name": "native-job-144743246268.log",
+        "sha256": "e7dcbe3a4c719c888b128b6b3fed04808ea283ecfc9794ca5743f9988002def5",
+        "run_id": 47244229231,
+        "job_id": 144743246268,
+        "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47244229231/job/144743246268"
+      }
+    ]
+  },
+  "pending_source_change": {
+    "from": "474f4ba409894b92f9ae784516b9a78a0e101ce8",
+    "to": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+    "files": [
+      "tools/task0034/foreground-irq-masks.py",
+      "tools/task0034/progress-grant-bound.py"
+    ],
+    "firmware_source_unchanged_reported_by_parent": true,
+    "exact_final_image_comparison": "pending"
+  },
+  "ci_status": {
+    "source_head": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+    "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+    "workflow_runs": [
+      {
+        "id": 47253283010,
+        "name": "RFx000 firmware",
+        "run_number": 1856,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 47253283094,
+        "name": "RFx000 native AVR candidate",
+        "run_number": 292,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 47253282976,
+        "name": "Task0032 simulation checks",
+        "run_number": 812,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "supplemental": {
+      "run_id": 47253282976,
+      "conclusion": "success",
+      "active_successful_jobs": [
+        "archived-linked-costs",
+        "current-compare-phase-clock"
+      ],
+      "captured_job_page_counts": {
+        "success": 2,
+        "skipped": 28
+      },
+      "captured_job_rows": 30,
+      "scope": "Two active jobs succeeded; captured historical guard jobs are skipped. Do not equate the historical 48-job inventory with 48 executed jobs."
+    }
+  }
+}

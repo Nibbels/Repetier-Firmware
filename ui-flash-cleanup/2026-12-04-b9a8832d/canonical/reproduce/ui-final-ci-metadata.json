@@ -1,0 +1,1346 @@
+{
+  "source_head": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+  "tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+  "composed_target": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "workflow_runs": [
+    {
+      "id": 47253283010,
+      "name": "RFx000 firmware",
+      "node_id": "WFR_kwLOBIUjX88AAAALAIPgwg",
+      "head_branch": "task/ui-flash-cleanup-20261204",
+      "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+      "path": ".github/workflows/firmware-check.yml",
+      "display_title": "Reduce RFx000 UI Flash and SRAM while preserving shipped controls",
+      "run_number": 1856,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 429212594,
+      "check_suite_id": 127791408158,
+      "check_suite_node_id": "CS_kwDOBIUjX88AAAAdwPYkHg",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253283010",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls/131",
+          "id": 5638250765,
+          "number": 131,
+          "head": {
+            "ref": "task/ui-flash-cleanup-20261204",
+            "sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          },
+          "base": {
+            "ref": "ai-firmware-review",
+            "sha": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          }
+        }
+      ],
+      "created_at": "2026-12-04T02:39:31Z",
+      "updated_at": "2026-12-04T02:58:49Z",
+      "actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-12-04T02:39:31Z",
+      "triggering_actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010/logs",
+      "check_suite_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/check-suites/127791408158",
+      "artifacts_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010/artifacts",
+      "cancel_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010/cancel",
+      "rerun_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283010/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/workflows/429212594",
+      "head_commit": {
+        "id": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+        "tree_id": "d54156ec0809654692ac5b6979e65fe34c27a51a",
+        "message": "test(ui): resolve reviewed LTO-private heater helpers\n\nThe UI size cleanup changes LTO symbol visibility on RF1000 and X44. Resolve the exact heater snapshot and watchdog-progress identities with the observed numeric lto_priv suffix while rejecting absent, ambiguous and specialized clones. Retain every existing source, control-flow, interrupt and timer condition.\n\nAll four actual candidate images pass the full linked A73 diagnostic; no prior passing status regresses and the snapshot/grant/continuous-mask bounds match the baseline. Add negative identity controls to the existing analyzer self-test. No firmware or build-policy change.",
+        "timestamp": "2026-12-04T02:36:10Z",
+        "author": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        }
+      },
+      "repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      },
+      "head_repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      }
+    },
+    {
+      "id": 47253283094,
+      "name": "RFx000 native AVR candidate",
+      "node_id": "WFR_kwLOBIUjX88AAAALAIPhFg",
+      "head_branch": "task/ui-flash-cleanup-20261204",
+      "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+      "path": ".github/workflows/task0039-native.yml",
+      "display_title": "Reduce RFx000 UI Flash and SRAM while preserving shipped controls",
+      "run_number": 292,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 434567342,
+      "check_suite_id": 127791408315,
+      "check_suite_node_id": "CS_kwDOBIUjX88AAAAdwPYkuw",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253283094",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls/131",
+          "id": 5638250765,
+          "number": 131,
+          "head": {
+            "ref": "task/ui-flash-cleanup-20261204",
+            "sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          },
+          "base": {
+            "ref": "ai-firmware-review",
+            "sha": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          }
+        }
+      ],
+      "created_at": "2026-12-04T02:39:31Z",
+      "updated_at": "2026-12-04T02:59:17Z",
+      "actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-12-04T02:39:31Z",
+      "triggering_actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094/logs",
+      "check_suite_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/check-suites/127791408315",
+      "artifacts_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094/artifacts",
+      "cancel_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094/cancel",
+      "rerun_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253283094/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/workflows/434567342",
+      "head_commit": {
+        "id": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+        "tree_id": "d54156ec0809654692ac5b6979e65fe34c27a51a",
+        "message": "test(ui): resolve reviewed LTO-private heater helpers\n\nThe UI size cleanup changes LTO symbol visibility on RF1000 and X44. Resolve the exact heater snapshot and watchdog-progress identities with the observed numeric lto_priv suffix while rejecting absent, ambiguous and specialized clones. Retain every existing source, control-flow, interrupt and timer condition.\n\nAll four actual candidate images pass the full linked A73 diagnostic; no prior passing status regresses and the snapshot/grant/continuous-mask bounds match the baseline. Add negative identity controls to the existing analyzer self-test. No firmware or build-policy change.",
+        "timestamp": "2026-12-04T02:36:10Z",
+        "author": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        }
+      },
+      "repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      },
+      "head_repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      }
+    },
+    {
+      "id": 47253282976,
+      "name": "Task0032 simulation checks",
+      "node_id": "WFR_kwLOBIUjX88AAAALAIPgoA",
+      "head_branch": "task/ui-flash-cleanup-20261204",
+      "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+      "path": ".github/workflows/task0032-simulation.yml",
+      "display_title": "Reduce RFx000 UI Flash and SRAM while preserving shipped controls",
+      "run_number": 812,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "workflow_id": 432348453,
+      "check_suite_id": 127791408085,
+      "check_suite_node_id": "CS_kwDOBIUjX88AAAAdwPYj1Q",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253282976",
+      "pull_requests": [
+        {
+          "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls/131",
+          "id": 5638250765,
+          "number": 131,
+          "head": {
+            "ref": "task/ui-flash-cleanup-20261204",
+            "sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          },
+          "base": {
+            "ref": "ai-firmware-review",
+            "sha": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+            "repo": {
+              "id": 75834207,
+              "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+              "name": "Repetier-Firmware"
+            }
+          }
+        }
+      ],
+      "created_at": "2026-12-04T02:39:31Z",
+      "updated_at": "2026-12-04T02:39:44Z",
+      "actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [],
+      "run_started_at": "2026-12-04T02:39:31Z",
+      "triggering_actor": {
+        "login": "Nibbels",
+        "id": 3265671,
+        "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/Nibbels",
+        "html_url": "https://github.com/Nibbels",
+        "followers_url": "https://api.github.com/users/Nibbels/followers",
+        "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+        "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+        "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+        "repos_url": "https://api.github.com/users/Nibbels/repos",
+        "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "jobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976/jobs",
+      "logs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976/logs",
+      "check_suite_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/check-suites/127791408085",
+      "artifacts_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976/artifacts",
+      "cancel_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976/cancel",
+      "rerun_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/runs/47253282976/rerun",
+      "previous_attempt_url": null,
+      "workflow_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/workflows/432348453",
+      "head_commit": {
+        "id": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a",
+        "tree_id": "d54156ec0809654692ac5b6979e65fe34c27a51a",
+        "message": "test(ui): resolve reviewed LTO-private heater helpers\n\nThe UI size cleanup changes LTO symbol visibility on RF1000 and X44. Resolve the exact heater snapshot and watchdog-progress identities with the observed numeric lto_priv suffix while rejecting absent, ambiguous and specialized clones. Retain every existing source, control-flow, interrupt and timer condition.\n\nAll four actual candidate images pass the full linked A73 diagnostic; no prior passing status regresses and the snapshot/grant/continuous-mask bounds match the baseline. Add negative identity controls to the existing analyzer self-test. No firmware or build-policy change.",
+        "timestamp": "2026-12-04T02:36:10Z",
+        "author": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        },
+        "committer": {
+          "name": "Stefan Bek",
+          "email": "Nibbels@users.noreply.github.com"
+        }
+      },
+      "repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      },
+      "head_repository": {
+        "id": 75834207,
+        "node_id": "MDEwOlJlcG9zaXRvcnk3NTgzNDIwNw==",
+        "name": "Repetier-Firmware",
+        "full_name": "Nibbels/Repetier-Firmware",
+        "private": false,
+        "owner": {
+          "login": "Nibbels",
+          "id": 3265671,
+          "node_id": "MDQ6VXNlcjMyNjU2NzE=",
+          "avatar_url": "https://avatars.githubusercontent.com/u/3265671?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Nibbels",
+          "html_url": "https://github.com/Nibbels",
+          "followers_url": "https://api.github.com/users/Nibbels/followers",
+          "following_url": "https://api.github.com/users/Nibbels/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Nibbels/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Nibbels/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Nibbels/subscriptions",
+          "organizations_url": "https://api.github.com/users/Nibbels/orgs",
+          "repos_url": "https://api.github.com/users/Nibbels/repos",
+          "events_url": "https://api.github.com/users/Nibbels/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Nibbels/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware",
+        "description": "Firmware for the Renkforce RF2000/RF1000 3D Printer",
+        "fork": true,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware",
+        "forks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/forks",
+        "keys_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/keys{/key_id}",
+        "collaborators_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/collaborators{/collaborator}",
+        "teams_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/teams",
+        "hooks_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/hooks",
+        "issue_events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/events{/number}",
+        "events_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/events",
+        "assignees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/assignees{/user}",
+        "branches_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/branches{/branch}",
+        "tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/tags",
+        "blobs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/blobs{/sha}",
+        "git_tags_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/tags{/sha}",
+        "git_refs_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/refs{/sha}",
+        "trees_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/trees{/sha}",
+        "statuses_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/statuses/{sha}",
+        "languages_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/languages",
+        "stargazers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/stargazers",
+        "contributors_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contributors",
+        "subscribers_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscribers",
+        "subscription_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/subscription",
+        "commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits{/sha}",
+        "git_commits_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/git/commits{/sha}",
+        "comments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/comments{/number}",
+        "issue_comment_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues/comments{/number}",
+        "contents_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/contents/{+path}",
+        "compare_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/compare/{base}...{head}",
+        "merges_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/merges",
+        "archive_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/{archive_format}{/ref}",
+        "downloads_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/downloads",
+        "issues_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/issues{/number}",
+        "pulls_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/pulls{/number}",
+        "milestones_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/milestones{/number}",
+        "notifications_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/notifications{?since,all,participating}",
+        "labels_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/labels{/name}",
+        "releases_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/releases{/id}",
+        "deployments_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/deployments"
+      }
+    }
+  ],
+  "artifact_metadata": [
+    {
+      "id": 15803738495,
+      "name": "firmware-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "size_in_bytes": 57545545,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15803738495",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15803738495/zip",
+      "expired": false,
+      "created_at": "2026-12-04T02:58:45Z",
+      "expires_at": "2026-12-11T02:58:39Z",
+      "updated_at": "2026-12-04T02:58:45Z",
+      "digest": "sha256:b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+      "workflow_run": {
+        "id": 47253283010,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "task/ui-flash-cleanup-20261204",
+        "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a"
+      }
+    },
+    {
+      "id": 15802644801,
+      "name": "native-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "size_in_bytes": 26742554,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15802644801",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15802644801/zip",
+      "expired": false,
+      "created_at": "2026-12-04T02:59:13Z",
+      "expires_at": "2026-12-11T02:59:09Z",
+      "updated_at": "2026-12-04T02:59:13Z",
+      "digest": "sha256:116b058deb570d0e227549f14b4be3db696e4789e52d2b86980eac65112026f3",
+      "workflow_run": {
+        "id": 47253283094,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "task/ui-flash-cleanup-20261204",
+        "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a"
+      }
+    }
+  ],
+  "job_metadata": [
+    {
+      "run_id": 47253283010,
+      "jobs": [
+        {
+          "id": 144774174241,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253283010,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Verify event candidate",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47253283094,
+      "jobs": [
+        {
+          "id": 144774174525,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253283094,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Build four native recovery images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 18
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47253282976,
+      "jobs": [
+        {
+          "id": 144774176312,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Validate immutable archived cost evidence and shared model",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Post Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 13
+            }
+          ]
+        },
+        {
+          "id": 144774176972,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Replay CTC phase accounting against independent elapsed time",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            }
+          ]
+        },
+        {
+          "id": 144774177683,
+          "name": "p0-small-cleanup-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774177993,
+          "name": "lcd-integrated-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178172,
+          "name": "current-drive-core-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178181,
+          "name": "current-joint-timing",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178186,
+          "name": "current-stop-tail-qualified",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178190,
+          "name": "current-brake-reference",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178235,
+          "name": "resend-ring-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178273,
+          "name": "current-resend-fast",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178280,
+          "name": "current-primary-edge-anchor",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178286,
+          "name": "simulation",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178351,
+          "name": "current-cmp-deadline",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178459,
+          "name": "current-z-elapsed-cmp",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178466,
+          "name": "integer-parser-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178489,
+          "name": "current-prepared-plateau",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178683,
+          "name": "current-combined-queue-pack-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178698,
+          "name": "current-compact-planner-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178787,
+          "name": "transport-terminal-link",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178844,
+          "name": "current-period-owner",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178850,
+          "name": "current-direct-energy-fast",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179010,
+          "name": "current-p0-forward-reconcile",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179061,
+          "name": "current-cmp-chronology",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179148,
+          "name": "current-queue-pack-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179156,
+          "name": "current-energy-z-compose",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179170,
+          "name": "current-compact-printline",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179222,
+          "name": "current-z-plateau-combined",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179227,
+          "name": "current-z-single-slot",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179269,
+          "name": "current-p0-motion-compose",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179382,
+          "name": "current-z-compare-admission",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        }
+      ]
+    }
+  ]
+}

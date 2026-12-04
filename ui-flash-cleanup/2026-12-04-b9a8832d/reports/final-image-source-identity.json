@@ -1,0 +1,707 @@
+{
+  "schema": 1,
+  "scope": "Uncompressed archive member bytes. No normalized hash is treated as raw identity. Exact raw comparisons cover the enumerated firmware, output, and diagnostic members only, not all archive contents.",
+  "archives": {
+    "original": {
+      "name": "ui-candidate-d92034ea.zip",
+      "sha256": "4acf3894fede97542068d27e8eb7142bb5316498f490da7b2937ee1d87a8a7bf",
+      "summaryJsonCommit": "d92034eae9309ce9757d10b96847bebfa9afcf35",
+      "zipMembers": 1580
+    },
+    "final": {
+      "name": "ui-candidate-b9a8832d.zip",
+      "sha256": "b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+      "summaryJsonCommit": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "zipMembers": 1584
+    }
+  },
+  "targets": {
+    "RF1000": {
+      "sourceManifestSHA256": "8793dcf0537712843fdf5c61167c4d01338753cbaeecc0d4c56ad5b00c493750",
+      "sketchExcludedPerArchive": {
+        ".d": 51,
+        ".o": 51
+      },
+      "byteIdenticalMembers": {
+        "build/Repetier.ino.elf": {
+          "bytes": 1582436,
+          "sha256Both": "723a3fb20cef8a3e2d80ffbc8c3de6210b8dce9de66adaba0cf1720e90d12f32"
+        },
+        "build/Repetier.ino.hex": {
+          "bytes": 679442,
+          "sha256Both": "2eff71b8f56d69df27d4b1c7fbdc0710e4c5ec4430d7f122afe9c265f5161ee1"
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "bytes": 684844,
+          "sha256Both": "de36420fb21768e54544b7558d4fe8456a9d5d15c707d1776e5db5a89bdac355"
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "bytes": 261406,
+          "sha256Both": "99c87a35711a55a18b37ce62aceba8ed576b53f791550766ec6a23d7a927e40c"
+        },
+        "build/Repetier.ino.eep": {
+          "bytes": 13,
+          "sha256Both": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+        },
+        "recovery-text.bin": {
+          "bytes": 240806,
+          "sha256Both": "366518ace987ad7e3b329ed16791754918602f8c8d9a8037a761e51fc24448c7"
+        },
+        "avr6-recovery.x": {
+          "bytes": 9316,
+          "sha256Both": "7d06b52aa320bce94cfb12f99d3c46d0b043950ab49ffd12bef97a150aac1b10"
+        },
+        "symbols.txt": {
+          "bytes": 140152,
+          "sha256Both": "a6494824472b33d04398256bb463b440d29bd001476e4cb8e5ad0778cf73b704"
+        },
+        "symbols-by-size.txt": {
+          "bytes": 134356,
+          "sha256Both": "63bd2cf054147ae6a1ba4b2a3d2e8c0b76303fc4fa85f5b45df740f934cefb86"
+        }
+      },
+      "rawDifferentMembers": {
+        "build/firmware.map": {
+          "byteIdentical": false,
+          "originalSHA256": "ec1346e2a6ce536074628cf59a2caafe983a815b9af09cc69e896b498fc01f41",
+          "finalSHA256": "b8f7c701465b788d4a8b02c294d9e435947d2fbe8d209e90c2bc86cbde8ee9ca",
+          "bytesEach": 1090604,
+          "linesEach": 10062,
+          "changedBytes": 46264,
+          "changedLines": 7000,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-yi1gbtob/",
+              "final": "/tmp/rfx000-p0-871d6anc/",
+              "sameOffsetOccurrences": 4264
+            },
+            {
+              "original": "/tmp/ccqAuS8c.ltrans",
+              "final": "/tmp/cctYBbpf.ltrans",
+              "sameOffsetOccurrences": 2736
+            }
+          ]
+        },
+        "disassembly.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "4aafaac54a0b4348c57426a798956e8dcd33eedf27b555de6adaa21991c61ed8",
+          "finalSHA256": "30dcb39ed99d3bdce0bbfd0238a1bc26bf3c80536e04aced6ed8a6e56c84b07a",
+          "bytesEach": 6890950,
+          "linesEach": 136616,
+          "changedBytes": 7,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-yi1gbtob/",
+              "final": "/tmp/rfx000-p0-871d6anc/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        },
+        "sections.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "6824d6dd96f221069c0bdf3499ea5b620ad08e13ba0dc8e45185a2d8bce4fec6",
+          "finalSHA256": "3d2f1182c173d1ff064def4751168e1da75467a569f9005ef00ed8b39d7cbcb9",
+          "bytesEach": 769,
+          "linesEach": 19,
+          "changedBytes": 7,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-yi1gbtob/",
+              "final": "/tmp/rfx000-p0-871d6anc/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 1
+        },
+        "size.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "3c44a9b57a58ffb2a30ad2f77b6dbf56e9ef1c3348df113a2c7bc4ec31d1dcee",
+          "finalSHA256": "6135596a62365317a4461ad36ba5729f5f38734d825c8218ef848a0490a9cd83",
+          "bytesEach": 143,
+          "linesEach": 2,
+          "changedBytes": 7,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-yi1gbtob/",
+              "final": "/tmp/rfx000-p0-871d6anc/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        }
+      }
+    },
+    "RF2000": {
+      "sourceManifestSHA256": "8793dcf0537712843fdf5c61167c4d01338753cbaeecc0d4c56ad5b00c493750",
+      "sketchExcludedPerArchive": {
+        ".d": 51,
+        ".o": 51
+      },
+      "byteIdenticalMembers": {
+        "build/Repetier.ino.elf": {
+          "bytes": 1617624,
+          "sha256Both": "044b5db4efe0f3998c6bd164a1a44ccdc58b55ef55d570323b30283e14c54e95"
+        },
+        "build/Repetier.ino.hex": {
+          "bytes": 697839,
+          "sha256Both": "56d87938e1758a90e688884a63f12806fbc43f7d51e8c85be9cce6238ee61c0a"
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "bytes": 702832,
+          "sha256Both": "f4995d8de5d0cf5498d30243cfb70c3301fed154f87818accbcb43ae95e88004"
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "bytes": 261406,
+          "sha256Both": "6b161296d4b6fa382c270e42187cd49eb2a6f413dd9bcec8b39d0fa5c588f843"
+        },
+        "build/Repetier.ino.eep": {
+          "bytes": 13,
+          "sha256Both": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+        },
+        "recovery-text.bin": {
+          "bytes": 247238,
+          "sha256Both": "2ffc6499265f64ac1794aae58cda217da0e648dd0c75e04195b9000984f43e60"
+        },
+        "avr6-recovery.x": {
+          "bytes": 9286,
+          "sha256Both": "4f2fbe29e80612753d55b6c5ebce9b295f5ea808e186d9d88d1f5f488008eeb5"
+        },
+        "symbols.txt": {
+          "bytes": 144599,
+          "sha256Both": "78c7d01a1b8b780197bd439678545257443e96bb7351eca44ab90e34f01d670b"
+        },
+        "symbols-by-size.txt": {
+          "bytes": 138826,
+          "sha256Both": "47c548315c1b10a853d8ed863e180fe1a3ae25af653e0b512706230ee8b21d75"
+        }
+      },
+      "rawDifferentMembers": {
+        "build/firmware.map": {
+          "byteIdentical": false,
+          "originalSHA256": "77ce57280abad576e7a2824e0a4baae01fb9dfb04f69f7987e349fda5aca681f",
+          "finalSHA256": "93a6a39fa07fd89b8009a4fa2a86f73420fb8ddb0f2efcf48d4798297c5f8f80",
+          "bytesEach": 1095063,
+          "linesEach": 10091,
+          "changedBytes": 50784,
+          "changedLines": 7029,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-llz9cx1j/",
+              "final": "/tmp/rfx000-p0-8vr3zkrg/",
+              "sameOffsetOccurrences": 4305
+            },
+            {
+              "original": "/tmp/ccuN27Qc.ltrans",
+              "final": "/tmp/cc1cVfHd.ltrans",
+              "sameOffsetOccurrences": 2724
+            }
+          ]
+        },
+        "disassembly.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "83afcc0ca42a9bada41bd92e310ec7de2e4920e1fe97a044a63f756903b87b17",
+          "finalSHA256": "6a0f50c107c8b3ced9b602cd0545c4ae94941e05d31622e78f37e39b4ba6333b",
+          "bytesEach": 7120480,
+          "linesEach": 140691,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-llz9cx1j/",
+              "final": "/tmp/rfx000-p0-8vr3zkrg/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        },
+        "sections.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "540985ce57a84a15c8736011de32eef65e3ab2991ceabcdad91624cc52e7b2e7",
+          "finalSHA256": "8e6eec6630c02f0a19486abe136228639fb0165420d7fcf21248516dfb989830",
+          "bytesEach": 769,
+          "linesEach": 19,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-llz9cx1j/",
+              "final": "/tmp/rfx000-p0-8vr3zkrg/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 1
+        },
+        "size.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "f64b9ce70036e05d0b20a0d42fae9fb82557e71c21e79156ff7a47f35ad8d8a7",
+          "finalSHA256": "a29fdfc8237684a24c275b66e1fc6f75d94fb70af65806966b1043cf49eafdfb",
+          "bytesEach": 143,
+          "linesEach": 2,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-llz9cx1j/",
+              "final": "/tmp/rfx000-p0-8vr3zkrg/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        }
+      }
+    },
+    "RF2000v2": {
+      "sourceManifestSHA256": "8793dcf0537712843fdf5c61167c4d01338753cbaeecc0d4c56ad5b00c493750",
+      "sketchExcludedPerArchive": {
+        ".d": 51,
+        ".o": 51
+      },
+      "byteIdenticalMembers": {
+        "build/Repetier.ino.elf": {
+          "bytes": 1617608,
+          "sha256Both": "ec1ecb6583be5de7391b21335fa8aee1039badca75089244d7eea5896fad5658"
+        },
+        "build/Repetier.ino.hex": {
+          "bytes": 697843,
+          "sha256Both": "764cb072b4b3fc8e3c8bb62d9e9f3c57cd6d8761318b7d58e3697cc5fc7dddb9"
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "bytes": 702836,
+          "sha256Both": "cae056a2c6543c22188f1d09651818732f24755371a13ed244dd648ba50cfb7d"
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "bytes": 261406,
+          "sha256Both": "7ba87d0b4956bee073ca3fd7ff9525bfa847adb9fddf6fa93aecbc773cd14641"
+        },
+        "build/Repetier.ino.eep": {
+          "bytes": 13,
+          "sha256Both": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+        },
+        "recovery-text.bin": {
+          "bytes": 247240,
+          "sha256Both": "2b2d5a848936e777b988ec60cb9648f8613b6a66a90387c8361d57101665cd4c"
+        },
+        "avr6-recovery.x": {
+          "bytes": 9286,
+          "sha256Both": "4f2fbe29e80612753d55b6c5ebce9b295f5ea808e186d9d88d1f5f488008eeb5"
+        },
+        "symbols.txt": {
+          "bytes": 144599,
+          "sha256Both": "445f17163c229858ec1bc75821f23e46f30d615ca4464df2bf317b064795027a"
+        },
+        "symbols-by-size.txt": {
+          "bytes": 138826,
+          "sha256Both": "dd1678c00fc949749aa0ee079c541ab716b257339cb4b942cbeb829b050124b6"
+        }
+      },
+      "rawDifferentMembers": {
+        "build/firmware.map": {
+          "byteIdentical": false,
+          "originalSHA256": "ba342e0c7863867897ea6f405e1ad0be332d7a064df9b6eff72004c7e6187739",
+          "finalSHA256": "57cc97dae538ad7fa8ce35e9b6e73fadffad86fe2d5ac42e603976ebe13cb586",
+          "bytesEach": 1103673,
+          "linesEach": 10091,
+          "changedBytes": 50784,
+          "changedLines": 7029,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-p9tdtlzx/",
+              "final": "/tmp/rfx000-p0-dxchixkf/",
+              "sameOffsetOccurrences": 4305
+            },
+            {
+              "original": "/tmp/ccKbuTFW.ltrans",
+              "final": "/tmp/ccHdUkdI.ltrans",
+              "sameOffsetOccurrences": 2724
+            }
+          ]
+        },
+        "disassembly.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "6bd90624b05c1fd4d5e505cb2c1060222f79d73030d9a6e2e08609eaad33e1af",
+          "finalSHA256": "c7f9eecdb4e6c2ade76ff86a0f6bb9258f4f92595b8c50cc2675ac1c5ab7e5e5",
+          "bytesEach": 7120400,
+          "linesEach": 140690,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-p9tdtlzx/",
+              "final": "/tmp/rfx000-p0-dxchixkf/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        },
+        "sections.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "21b9c5bf2d28afcbd823257de7ca78ef4331fab1742acc4b1e175f2cb2ec5b53",
+          "finalSHA256": "a43272abe4e005b5248c40584a9f692bc3f2205f004337f0520e5aacd1473f84",
+          "bytesEach": 771,
+          "linesEach": 19,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-p9tdtlzx/",
+              "final": "/tmp/rfx000-p0-dxchixkf/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 1
+        },
+        "size.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "2eb85703474777ab67903f542f7c23ee499c2780e935bcdb68d95741ef2f089b",
+          "finalSHA256": "30170923dc68ed3f20620e2c98661878c609333a1d0881615d1e022c00f63431",
+          "bytesEach": 145,
+          "linesEach": 2,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-p9tdtlzx/",
+              "final": "/tmp/rfx000-p0-dxchixkf/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        }
+      }
+    },
+    "RF2000-X44": {
+      "sourceManifestSHA256": "8793dcf0537712843fdf5c61167c4d01338753cbaeecc0d4c56ad5b00c493750",
+      "sketchExcludedPerArchive": {
+        ".d": 51,
+        ".o": 51
+      },
+      "byteIdenticalMembers": {
+        "build/Repetier.ino.elf": {
+          "bytes": 1594296,
+          "sha256Both": "359693a717869a42987e4108a9caa2fd42467db5bf5678dba4ac860f9b9a0de7"
+        },
+        "build/Repetier.ino.hex": {
+          "bytes": 686024,
+          "sha256Both": "566cf9af0b819d452c35686486a299b15f7393d2a9767bb51ef8b005e933445c"
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "bytes": 691292,
+          "sha256Both": "6520675a3093a34dd7bd2307ab53805667a04b6c7b77b2c25a3f1858a36f24ce"
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "bytes": 261406,
+          "sha256Both": "fd20d06c3fe67790c8949459e02bef73f3c992539a21adeda90390dc42f930e8"
+        },
+        "build/Repetier.ino.eep": {
+          "bytes": 13,
+          "sha256Both": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+        },
+        "recovery-text.bin": {
+          "bytes": 243144,
+          "sha256Both": "1f941246d533dd4f528feabea58bdba35493c6927b471eb445c9b640b4290b2b"
+        },
+        "avr6-recovery.x": {
+          "bytes": 9316,
+          "sha256Both": "bd4971b47326112911d95c88ac68e4dc07e78ee745f5f68ab8e6e41bd74493eb"
+        },
+        "symbols.txt": {
+          "bytes": 142776,
+          "sha256Both": "dd5633adaab1e2a7d7a38d710c5fa87c8d2e887d57c6b07d5b167c8ea0e61ff3"
+        },
+        "symbols-by-size.txt": {
+          "bytes": 136980,
+          "sha256Both": "57ab4c00e4ae30e0c1293bcf27b3addcfa83015c5ab574c5a92ce9b27d7866a7"
+        }
+      },
+      "rawDifferentMembers": {
+        "build/firmware.map": {
+          "byteIdentical": false,
+          "originalSHA256": "6b8658ad4d72dfc96dc8bff415b2b07489dc07dedd9cd45d8d6f86e4152adac7",
+          "finalSHA256": "c2f38f79bbd823e46d572f5821478f7fde639645978dc36422546a801e8cbb81",
+          "bytesEach": 1111680,
+          "linesEach": 10092,
+          "changedBytes": 50726,
+          "changedLines": 7026,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-8lf24xwy/",
+              "final": "/tmp/rfx000-p0-ld5biiiz/",
+              "sameOffsetOccurrences": 4285
+            },
+            {
+              "original": "/tmp/ccsnR2uO.ltrans",
+              "final": "/tmp/ccJMMjJc.ltrans",
+              "sameOffsetOccurrences": 2741
+            }
+          ]
+        },
+        "disassembly.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "01f9bdb6c1e7852af96502ce504a6b49999f4d963103f830f2cdcbb8a6d71e5f",
+          "finalSHA256": "c82df1284889fcb98114d2a6e3904acd47e0b42845fc73827782fb16cf5e358f",
+          "bytesEach": 7010178,
+          "linesEach": 138247,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-8lf24xwy/",
+              "final": "/tmp/rfx000-p0-ld5biiiz/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        },
+        "sections.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "bdaa18958be62bd77baffd69f3f2ab7e4a2ad41f1f96b5e55fc544ed9ce965b4",
+          "finalSHA256": "7a26860d4e239150bee5b018b5fd367eccdb36556919278bc30fd207072815a5",
+          "bytesEach": 773,
+          "linesEach": 19,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-8lf24xwy/",
+              "final": "/tmp/rfx000-p0-ld5biiiz/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 1
+        },
+        "size.txt": {
+          "byteIdentical": false,
+          "originalSHA256": "001f386ed19d3208e7e576d48644924f1c279c8d769c31da76351d0504635fa7",
+          "finalSHA256": "6d82a954dd2e79f92387d01c3b859c0c4991892605f0106224a77be8df4d9f17",
+          "bytesEach": 147,
+          "linesEach": 2,
+          "changedBytes": 8,
+          "changedLines": 1,
+          "changedBytesOutsideListedPathSpans": 0,
+          "observedPathSpans": [
+            {
+              "original": "/tmp/rfx000-p0-8lf24xwy/",
+              "final": "/tmp/rfx000-p0-ld5biiiz/",
+              "sameOffsetOccurrences": 1
+            }
+          ],
+          "changedLine": 2
+        }
+      }
+    }
+  },
+  "sketch": {
+    "prefix": "<target>/build/sketch/",
+    "comparedAllNonDirectoryMembersExcept": [
+      ".o",
+      ".d"
+    ],
+    "exactPerTargetPair": {
+      "copiedCpp": 50,
+      "copiedHeaders": 116,
+      "copiedFirmwareSourcesTotal": 166,
+      "generatedRepetier.ino.cpp": 1,
+      "markdown": 2,
+      "allCompared": 169
+    },
+    "acrossFourTargetPairs": {
+      "copiedFirmwareSources": 664,
+      "generatedSketch": 4,
+      "markdown": 8,
+      "allCompared": 676
+    },
+    "samePathSetsAcrossBothArchivesAndAllTargets": true,
+    "allCorrespondingUncompressedBytesExactlyEqual": true,
+    "memberSHA256SharedByAllEightArchivesTargets": {
+      "AvrClock.cpp": "09d47cd85d99dd14ad1fdda40ea917aa34fc17d187405ea00731f643b4bc535c",
+      "AvrClock.h": "f308ae6b253bfa801a3267accaa9004e64a09acb7e211ca2435dfd07d095d59e",
+      "AvrEventStore.h": "c7d5391af1f1bf79df5c95741e027d082219787578abbe69522d3240cad1e213",
+      "BedCompensation.h": "9a7bd2c5e9e08909eead6698914440f865763aff646fb113d76b451dd0404dfd",
+      "BedMesh.cpp": "1986bbac5686f5c53f0400ee5fd2908ce8dd5f34daa576a6e7a68da087684399",
+      "BedMesh.h": "8895ce1dc7c9f8f6093dc4850b41f68d4d43e565725cda2e0f5d3371e492c5fb",
+      "BedMeshCommands.h": "be1124850bfff8348a7e853e7ab6972cb9eef6eea5451898e27347824838a218",
+      "BedMeshDiagnostics.h": "5bd623ff31c4c39a6cf93fe3d463350723bbba82ca77d5ffc244ca5fedc77c4a",
+      "BedMeshGrid.h": "46e1c499a1401024c0ae7cd8447c26eb52a975bc26f4699c066f5e0c81d14c61",
+      "BedMeshInterpolation.h": "fc95ad4a0d7eb609c39ed85552e0af511a854dc9778f675c2309e08e5fc92734",
+      "BedMeshState.h": "9db5d0992292db858e9e4f81746d52efa239cbaa099f2d90ae4c66e4d858bd58",
+      "BedMeshStorage.h": "cb2c34a818d86b763428c49d4937be846faca0a80a02d2b33267ff0cdb0b4768",
+      "BedTemperatureLimit.h": "852b4d3539fccae03f97b125093ff39b9133b8a94a9282628c2119d9cbfcce52",
+      "BoardConfiguration.h": "5de39e923a7ec8292fa4fc9f64cb621ebaf21acde5c30a94a51aa47d22a84f8c",
+      "CalibrationScan.h": "f1d8816ce76dd9e5f139b2605050e9dbcefee25a655a443f5f7f3147d47c4678",
+      "CartesianPlanner.h": "4746a2ad2a8a5795680452b1e4f89a365c1d5a0de1c6df4793a13dc699735b52",
+      "CaseFan.cpp": "fa6fa6bd99a38b82cc0631d42213a96065d82f63165e753a47e9149e991caa12",
+      "CaseFan.h": "c51e560f0f9ea290734c716c5a9bf9dfb7bc1fb443ada835f798d5577efb7f5d",
+      "CmpCadence.h": "5194d1e3965cb7c7d84be0b541f95319cc62da3f59ce6fd7ced0e7d9840e869c",
+      "Commands.cpp": "c4d57e678425d60b5caf4218e78e9eab78af754514b33872e73a6ad7f5489cae",
+      "Commands.h": "fea5ee8055e2feea7e534146c0294321b2d80ca8479d9626f7f6a94299617059",
+      "Communication.cpp": "5bc9f34d407b92a42c215e2023aec48f8caff5ef1f933fb27472fcbe6444ccfd",
+      "Communication.h": "6c11f3c335cf08694537610c07a6b244e83f6c862b1bb9aa193fe0ba27c714e1",
+      "CompactEvent.h": "c05c1bf235a7550cc43d48635bcb8c1238a96ec8f59e9a9beef5f6bd306ef99c",
+      "CompareDeadline.h": "fc3336baae24c46a17ffbb992fec3a63300b70848d5d5b16d4c48b18380c173b",
+      "ComparePhaseClock.h": "5a45b22f2781f2351134317981824b947b4ecf57bcd6b8e04b0bc41bd280208c",
+      "Configuration.h": "caa8edd92de6499b4ad7e4797b1f485360dd2fe65aee3db337c07d0c155dd77d",
+      "Constants.h": "6f127b97c29f98a8a7522095d311fe6c43b4be56dcb340d295d67b8a7aae89b0",
+      "DiagnosticHistory.h": "a646ccee827e225c1290025c866d08b912f8d495d2143aa88e0d1469dcb78f51",
+      "DigitCompensation.h": "bbf89504e66088cb1f50b6653f789905cef7cc90bbf1bd3514e8cd1756ca47e1",
+      "DirectPosition.h": "fbd30ea1fbaa3db0ddb7ac2ae9898ee49e339372a02fcd064725c4ec2648ac32",
+      "DisplayModes.h": "1b70b93490de62b9eb8a29dfc12d32fe7fd54d81dce57d1ebe5e2e84358f0f9a",
+      "Drv8711.cpp": "474ed725ab44d4137f3d3130302c8649fde49fdf0f5357b26a91c2242e72c98f",
+      "Eeprom.h": "9fa108a148ca17d1c3334e882d569429df04273e3ab6679cefdb7295db554ea9",
+      "EepromZoneAvr.cpp": "669e9afb924775c42cc0cda2b763a0e48bd379fc11e8a1d4916abf4a5402a450",
+      "EepromZoneAvr.h": "db61f405cf8137a80f75d84eb7c27c21f9835c60acf0dc2d32ea56f1013205f7",
+      "EepromZoneByteIO.h": "a345d64c76fcc568d4e6d2392c7695403ab82d117a6ce6c0b2b02ddbcca41cb5",
+      "EepromZoneCodec.h": "e6230d92fa0f2f3b6880c93e9b54f019b6c82deded1fa582a590aa3dcc14edb4",
+      "EepromZoneDefaults.h": "63657442c532f738497247409dac0348d560aa33978b714273bae24370ff704f",
+      "EepromZoneHostAccess.h": "8838cb5b5a826ec47e79869dcb2367fe30ed1bac2b708d14ffbb96d20c84b47a",
+      "EepromZoneHostFields.h": "52c7f8e411894b179812fc0eece0c9ca9a3270e4663d9c04edca27dadd76616c",
+      "EepromZoneIntegrity.h": "639e7cc653d210337f927957455b610b5167cd34ac98f364c2fca70cde568b7c",
+      "EepromZoneLayout.h": "a9b5536e704a614684c06e280a6c1921d0cacc0f9569b7246a4b5ca4a6dd1218",
+      "EepromZoneLive.cpp": "c5c297e635f1dad6e0f94f538dc874d46c16e9805abbceb0c98552125dee6ef7",
+      "EepromZoneLive.h": "4e1cb7c0217b3043a642b9c61b7a50b6a6cae123574f9f72da5e698b5beed1b4",
+      "EepromZonePatch.h": "3031622318397ade1a5a6ca0ce4f7eb93ded751bb928cfdb1fa766d0fd596f6f",
+      "EepromZoneRecovery.h": "4eb0303d4f0a588dc4ff924bdf8050e868ea16d1fc263d4bdd43c9f2d80246a5",
+      "EepromZoneRuntime.cpp": "d1908b63ec93f6f88f7d27808551c98ae3bc99f6ffda0c956f94ba8b48e5907c",
+      "EepromZoneSession.h": "ac10f0a4f41ac1235e3dbc6747e3e3a7d653d510d248a63357a6f40d8e768a3d",
+      "EepromZoneStorage.h": "8b4e58b6a343faf3d101ccee5fbac66eed463c1349531fb2d30bd479062ed661",
+      "EepromZoneValidation.h": "dc499960a15fc6b3225ad214589e9be81bba53cdc08cec852460e1d2d6e4bb2e",
+      "EventLog.h": "e5b02fca2c5a91952abb54028160020f97d6e249a30c549498472d77682fa340",
+      "EventLogRead.h": "817733ffd533aa981ac28f09c635730f2623bf6c58341f7d3f0fa882286f3b84",
+      "EventLogService.h": "ecdd79fb3adabedcc3e31b452531b29bf1e0c74bff51aef39ba3763215187410",
+      "EventLogText.h": "55901354e30282501878b770e0e408a5f536a2979976c64f80c5efdf07b91854",
+      "ExactEnergyRoot.h": "3792fb0aff06f63988b73fcaa48977f72e117e8e536e59a7d807903230eca1e0",
+      "ExactQueuedPeriod.h": "7a0f26626831360bcf5a37d349745570cb3b7c7f1b1aafd2d5a9ec4064b20651",
+      "ExternalEeprom.cpp": "818fb812947d04df3e08e920137226265bdbdafee55df6eb43957d634fb18fe6",
+      "ExternalEeprom.h": "2b8e106709b8095adcce8096e9dbed46d74c10a2d0ee54249c4c485370a7846f",
+      "Extruder.cpp": "21ac84276da95e962f225927beebfdfb8d55e39791d7efdd88928125937f194b",
+      "Extruder.h": "6c342fc15ac1d193c036536e8154b32dbb1a46a325c2c823034a7654be2a402c",
+      "ExtruderEnablePins.h": "9597d0a3f55da0b4758b84eb64ea862014fe2506161339ba7b52161718f5b4b8",
+      "ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+      "ExtrusionOutput.h": "401e40df546263b933a077567251e1cdca7fe3cd7cf0357e7911f533035f3a96",
+      "ExtrusionPlanner.h": "29028aa0b5c0da70a14ebc863f90c7109145041a15a36736b3b2ccfa995e7ffa",
+      "FastIO.h": "0aa83a8622cc16fa37aa6ab2311d4964c7b483a25044466c02a57883206923c9",
+      "FastRoot98.h": "2dbc8db34ba4e7e7fdd3735d325005dc6a807ad26bc30cd6a2c6f064bc7094e6",
+      "FirmwareMain.cpp": "c1b3fb36ed45f2c394cf34110002d92c5c721f9a695faf9f2844453cc1c8d0f3",
+      "GCode.cpp": "b6272d0884f373261c58d6345e7bdc12c6b998791b342768c455f24eaadb3016",
+      "GCode.h": "379cfa5067adf2cd97e256ad3612ddf81f07c5b1a8f621307ceac5a5beeed7a9",
+      "GCodeCommands.cpp": "c4a7d2b7b48b42fd67be9fb8cc2caf5940c5434b9e736588353763d83a99b98e",
+      "GCodeCommands.h": "c231d07e206362cdbe146e41d5f8f8720b414d32ed6400ef9733433734245617",
+      "GCodeInput.cpp": "d76773a82958460e01fb8ebc4826927d537bd97b013fdb36df9902ab75a9dae1",
+      "GCodeInput.h": "01bf1f875326f1a6f4a75497627faba49dd1eed5bb862f64f954d7b295720bac",
+      "GCodeModes.h": "526e450dc5a815085bd4e5d7835d44050ab737c2d33693cdf5d306111e5953bd",
+      "GCodeMotion.cpp": "acc1eea0b1e9274d06d38b9a572ac7a16870c9936eb227e4abfbfdce2179554b",
+      "GCodeSystem.cpp": "4e6f9a9e3a84a54ce82cb94cfd8cf9e4d0004e6ba74c16a3cf4333f00b3eddae",
+      "GCodeThermal.cpp": "ca9f870c8e57304fef46abafaede2a57b278594fb623a09f2d7d59c310a42359",
+      "HAL.cpp": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90",
+      "HAL.h": "5f2384d43142b287cdd5deafa07865a2d4ca8daa6a60c244815548c30b049cd6",
+      "HeatBedScan.cpp": "7013c2a8e93dec7707b4d00d56fc7ae1b98948aed586e2c1759487a80d471f02",
+      "Homing.cpp": "56715eaa6e9f6d5aa5d5b103e886ea9bd24ad1e65ed7ae5dd0bfced71248a3b1",
+      "IdleStatus.cpp": "61c7c4a436849710a021cf746a8adfe8ad39ec8da72f056510372f8ce337cde9",
+      "IdleStatus.h": "fb4080a2112d6388ee2e758ef7ed2d397a4872a433827e4d1d5115333a4a4e53",
+      "Lighting.cpp": "712ca16763f92dbd20d2597532b54f9b8d944787fbff2ba9292620d0401098b7",
+      "Lighting.h": "34ea932354477a5cfb412de225f3c2d1cff40cfeba1cb9127d646b8d7dcaaef6",
+      "MachineInactivity.h": "9b54b9b0c395919e025b3f2c15fa21347fe5b98981dc2ce9be916a43c2a9a21a",
+      "ManualMotion.h": "d18109559dcf244db35146d2f13e3464edb91f1b00d83cd8fc0d658dc288cfb7",
+      "Motion.cpp": "a74b39c14d45f4541757376fb861072fccdab63daa551ad852e3e316577316bb",
+      "Motion.h": "989452f7dac50489732719d3992a47b482fe639796a741d0ccc608e829ecb96f",
+      "MotionNumericDomain.h": "d8a95c6b0dde80f1a23df5fd4da78ef87d25349f22d0f3ace2b87316f29d46c5",
+      "MotionPlanner.cpp": "3ec545ceab56667fd5cb478f9ee8f548133de09b9f45e7090e01a266bddde190",
+      "MotionPlanner.h": "621cc13398d993ab084891bd3772aa7bb2f39365a0505612df2beb487eb43e81",
+      "MotorWake.h": "edb571c45caa3d4b33e96491df6a68552726c141f49653f4ba1412a40b25cb3b",
+      "MoveQueue.cpp": "61b6c433b094c994a8f67e4893854fafb570d4baac515e281cae491897c68119",
+      "MoveQueue.h": "5259a9d94c7576e56e1dcaa5b725a8c5775ff24a29b31f5cac23379cb44e1135",
+      "MoveTarget.h": "86a85bfc2416b41862473dbbb5b6ca26827014f034d1b8cb82e685802a967ca9",
+      "PanelMessages.cpp": "9743d0f35e14d46fb586e3afdc37e949df42e07427b238a3fbbe29e195fd9caf",
+      "PanelMotion.cpp": "4659340399a054e9eb1fbc057d44d6a8962b2e12380d69007098b3c41a9fd2f9",
+      "PhysicalEClock.h": "4d236e78d88849a3959b12287bec85b2c5b918fa5e043cd61633266527549c60",
+      "Pins.h": "e42cfb0f8c59c688ce31120e8ad51eb3c66e22f94236b574572fe8301dc35c3f",
+      "PreheatProfiles.cpp": "6dab25fce5cb38df13ffdc38766e80658546f8296023393cbaffca6a8a8bbe1f",
+      "PreheatProfiles.h": "a6d6226a3ddcacc597d986acbc3f3d7c11bcbebb8153c6bd9be6c2adea2552b5",
+      "PreparedDirectProfile.h": "5dc2e562b9269237709becef557e0301a29ec03394fcb8aa9244c0b932ef39a4",
+      "PreparedQueuedProfile.h": "11cc9f1215eac255a2b9241b5f92b267cca9b1efdeb5726a5bb6d31a19620f2b",
+      "PreparedStepCadence.h": "9ded21f06027bb38fa10ca13c7e7855ebcc61432530ef3e8fa338b2185a89712",
+      "PressureFeatures.cpp": "5b99bb8d371a857e7206613b8841dc429270f563e9bb8b887e50e2ec046f3da2",
+      "PressureMeasurement.h": "418b508c8f87de1c6bb50b05efffc98e0a4fc784514c771f8cf1665d70e77e9a",
+      "PressureProtection.h": "8b415ddea0d9dde1edabb39a56e96a4bb85e7faa96ac8281995615c5303fe9dc",
+      "PrintJob.cpp": "686d03fcc0a598d08f13e10e01c2ac3795718ef2597a3f7c0220a0394632be5f",
+      "PrintJob.h": "8e849945908a5540532e453c18305a1436b5c593c0f993c07c5c587499e24e3c",
+      "PrintLayers.h": "0c48b489484ea687392d72bd28e918b01229e37500dd906a2944edde6bdf2351",
+      "PrintPause.cpp": "ee00fc604fa3db7aa3d1acb251406ce224798948b4ba227198a1ab6220de98b7",
+      "PrintPause.h": "c2b540648c442ccd9ccef1810b42ea1f6bf48745593e9d778c97e29168121afc",
+      "Printer.cpp": "32b432c4eed698f554119f781517bac3eb932bd20f9334419aa00e404f5029b7",
+      "Printer.h": "032fd1b320eced1aba8100e9c3606cb448dd8dd136edefda25ba0d4259fc0454",
+      "QueueTask.h": "e4e41e1eaffbba2a64c68ab04005e5429a1d9d4da4b7cecc44e78184081b0332",
+      "RF.cpp": "9fb37277ea49a07a8ed7537ffd9f6d1b9671c898618214cacb5a40b61519f698",
+      "RF.h": "5c4afc9df838037cc5120bd21466331f17203f11a059024be849c8466e73dcf0",
+      "RF1000.h": "c50d76cd0839cf50357da82d6422456702f229d13b00a2d7d4a771c32b1aa9f6",
+      "RF2000.h": "d9fdecbe329d70278c2af3f90c05473494bdde665b47256da7667cec559157b8",
+      "RMath.h": "20d58ac9d4b4c854a6205e7a94ea155c8e11fc2866ea8893328e623fc72f9b3b",
+      "RampArithmetic.h": "b86b20a7cbe3f321a2baeef01ab6eb2210824451b79f3a42aaa85231a178b459",
+      "Repetier.h": "8f675314f25deb3f2f98a8f6e3e60db5cdbbeea6e248207a60181f8afc3632b8",
+      "Repetier.ino.cpp": "8c90dee9d2f59db38a48274779b59e5443163d5be3a758f2d7c6d167039b2e4c",
+      "ResendEnvelope.h": "4f5c2853b46bc7f09746c56c6158602d80172c18e28b687f89946faba150eb30",
+      "ResendPolicy.h": "7e69b33eda17f4828305b1a7a11997f6c0b64ce50366498414ea1a99bca2ad61",
+      "ScanProbe.cpp": "a2607342a2cffb028d9927787543db5d338561476bcbcae82781504c3725ebe5",
+      "ScanProbe.h": "49708f5a3914046e088a655a9a5f19c302681846d6035c804eeb91ea5ec78021",
+      "ScanRandom.h": "90e2cf55e8bdbc84e3398d40b4806bcd35030c4bdd78aab4de1a73892948a031",
+      "ScanSettings.cpp": "97a745aa0e6202391de68a994b7c06932cb3a21a85dba2fb66c9e4f944292809",
+      "ScanSettings.h": "f33f312088a0be6a2e86ef500ccc12f0954afba705eb74a345c482e3a892301a",
+      "SenseOffsetControl.h": "52791e38d9a47c09e875b16ea3b99ca8deca47252d8da3dfc9f02c92a15d95a6",
+      "StartLine.cpp": "be705ea2b5c65043f517f85428155ab212426c4784c272983fbc45b342e74b0a",
+      "StartLine.h": "8904c1dcc7f0fc12e57127755b89f343948cb69953fe4e1c8b9811e84f1c4e42",
+      "StepExecutor.cpp": "9b53db35f5edb858d2c3e18d5bb4178ae583d588a3e2935aa89e200190113711",
+      "StepExecutor.h": "5e29edabf642c32d23bf630809bdded530623f21baac3945499a3558d2d221bf",
+      "StopTailEnergy.h": "c22bf4a119181d43a31972f9b07510fa21d692e76b0c7adef9967a8305ca3e02",
+      "StrainGauge.cpp": "7cdebf54d414276048d555b9f464d0a4caea8ddf3aacbe1e4459f14b1fc1d8e0",
+      "StrainGauge.h": "6ecfac299a233976d3d9d96d2ac174867903971bd9754257e1936e9fb2b44808",
+      "TemperatureControl.cpp": "786735a95ee90821841fb477d997d86bef3d2685e3d3eb9b346745e66b7fa5a4",
+      "TemperatureSensors.cpp": "0d440acff304906d08893bcbe394c6d3a9ba5388d3d383a6240619924eec36d1",
+      "ThermalEmergency.h": "a8c239d738583477c27bf411735255ed4e150026714428f45cab99013f3c33c0",
+      "ThermalEmergencyPanel.h": "6d0b3a51a591cb3574a3d1a8b286c1275f8f83107c30dbfd03ca7b51ec04bbf9",
+      "ThermalEmergencyReport.h": "29e4cc0b1a1edb0559fb2453f044e593c70e0a99f68b893a9fb941378a922de8",
+      "ThermalEventSource.h": "c671d1aa9f87629bacc866625f3ba9e62ea904ef32570b83964428a1bcd87dde",
+      "ThermalRelayProfile.h": "025ad08c89dca10f8fd96444a1073dcc7ee8b4e0d6027cd4ba47a2ff755c8b2b",
+      "TwiTransfer.cpp": "8924c9d103db6ee728c2c9acbf08f8cebfb014fb465bab99b4117f74274dab7b",
+      "TwiTransfer.h": "f331d0e027dec5701aeaaaad822d62ac9005576a6e34c1bf5188150cac99b829",
+      "Ui.cpp": "ab5f3c4aea4bad079b3ce3ecd67e1e9ce79cb07eebc6f0c0a2c23abd72110ed3",
+      "Ui.h": "ebfa6cfecc067734e9c5ec8796c8acffc3bd76b660bfe2a1c6958ed0b24cfc83",
+      "UiActions.cpp": "0a2f78e89856a036d7104163fc07a0f2e9080a5c538e4f5d3e98233a0674418b",
+      "UiFormatting.cpp": "d7feee66f9079804467be80b278291076a9d5ff0ddc6714fe13936cf29a953bf",
+      "UiLang.h": "55e78435265c7ba0343d61cb72dc6353cf6dfe3cbddf6ccdc7d257f5bbd9f19b",
+      "UiMenu.h": "2d0594aa145283162e27cc947b9827616f0069d707e5087b717192cdeb36cf89",
+      "UiMenus.h": "5415a3883ddbca75a184ebbdbed8ec539ce63ccb57b3f5da77db2a5810393445",
+      "UiSettings.cpp": "aecc823dddb57dc83f7fd3c645ab4d1612cc66116b73a1d04d7fc154a02aeeed",
+      "UsbSerial.cpp": "f8f261eb9cd01fdda8f0cfd35db4a0629b3d20ef736c4952720071614dae88d4",
+      "UsbSerial.h": "2355b2fa4a5f5b8d38be08abb3f477c067c6a0f16c212a17cef837402021105e",
+      "WobbleCorrection.h": "fbda5638240597c4ab9a85e870f8da1d77540fa125f36cec0bd6476bd635c0ff",
+      "XYMotion.h": "098e2ecc1efc6b4bf287ff6fe45779f694f5ce17e51bb7f23ec1fddf1df33219",
+      "ZMotion.cpp": "9a214ffcd6546e2979a09c4fa6f3b5a4f8067ac06f790a8694eacb0dfbdd8266",
+      "ZMotion.h": "a5aae44ca48f515da2a18b0ebf471b43aba7604f7258a3422ba711622a8fcd1a",
+      "ZOffset.h": "add65339949e2518f0c6919e93bab00d4042c41d6e0bcdfe5dbf8bc6f580ff9c",
+      "ZOffsetScan.cpp": "a31b73d6004b47bb4d7c420a74063afe701fb69fb6213f22d132924399a69943",
+      "ZScrewAdjustment.cpp": "03cfcfd999a0b3df22b7d893847dc7ba4778e0944ab104ee71bdf698a7c36d4a",
+      "ZScrewAdjustment.h": "f48585bd29557db6ecc4defbb51052bebee96305e2beb302ce2864600af13430",
+      "cmake/README.md": "0bf60f674768f2cbaa7141e6ac64fd833fc701c0324df8e6ba7a385fbf65de99",
+      "cmake/README.ru.md": "7d07e5e4c994d89c1112296f945febdcc3451290b6f0530eae4ad8b28a4da8dd"
+    },
+    "sourceManifestDigestEncoding": "sha256 of ASCII JSON of member-path to lowercase raw SHA256, sorted keys, compact separators, no trailing newline"
+  }
+}

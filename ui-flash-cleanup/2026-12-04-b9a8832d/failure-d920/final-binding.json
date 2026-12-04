@@ -1,0 +1,307 @@
+{
+  "all_image_payloads_identical": true,
+  "all_members_identical": false,
+  "difference_supplement": {
+    "bytes": 2192548,
+    "file": "second-failure-d920-differences-to-b9a8832d.tar.xz",
+    "members": {
+      "RF1000/build/firmware.map": {
+        "bytes": 1090604,
+        "sha256": "ec1346e2a6ce536074628cf59a2caafe983a815b9af09cc69e896b498fc01f41"
+      },
+      "RF1000/disassembly.txt": {
+        "bytes": 6890950,
+        "sha256": "4aafaac54a0b4348c57426a798956e8dcd33eedf27b555de6adaa21991c61ed8"
+      },
+      "RF2000-X44/build/firmware.map": {
+        "bytes": 1111680,
+        "sha256": "6b8658ad4d72dfc96dc8bff415b2b07489dc07dedd9cd45d8d6f86e4152adac7"
+      },
+      "RF2000-X44/disassembly.txt": {
+        "bytes": 7010178,
+        "sha256": "01f9bdb6c1e7852af96502ce504a6b49999f4d963103f830f2cdcbb8a6d71e5f"
+      },
+      "RF2000/build/firmware.map": {
+        "bytes": 1095063,
+        "sha256": "77ce57280abad576e7a2824e0a4baae01fb9dfb04f69f7987e349fda5aca681f"
+      },
+      "RF2000/disassembly.txt": {
+        "bytes": 7120480,
+        "sha256": "83afcc0ca42a9bada41bd92e310ec7de2e4920e1fe97a044a63f756903b87b17"
+      },
+      "RF2000v2/build/firmware.map": {
+        "bytes": 1103673,
+        "sha256": "ba342e0c7863867897ea6f405e1ad0be332d7a064df9b6eff72004c7e6187739"
+      },
+      "RF2000v2/disassembly.txt": {
+        "bytes": 7120400,
+        "sha256": "6bd90624b05c1fd4d5e505cb2c1060222f79d73030d9a6e2e08609eaad33e1af"
+      }
+    },
+    "sha256": "798b0bf83952f76bd6f43eeac6185de4324bbc0ade66fcdea0eec24fd733e8bc"
+  },
+  "different_original_members": [
+    "RF1000/build/firmware.map",
+    "RF1000/disassembly.txt",
+    "RF2000-X44/build/firmware.map",
+    "RF2000-X44/disassembly.txt",
+    "RF2000/build/firmware.map",
+    "RF2000/disassembly.txt",
+    "RF2000v2/build/firmware.map",
+    "RF2000v2/disassembly.txt"
+  ],
+  "failed_manifest_sha256": "064b75f71ea5a2a3728579bf48914ffb36c4c83296c6966ba568ba21c9e58e4a",
+  "failed_tested_merge": "d92034eae9309ce9757d10b96847bebfa9afcf35",
+  "failed_zip_sha256": "4acf3894fede97542068d27e8eb7142bb5316498f490da7b2937ee1d87a8a7bf",
+  "final_artifact_id": 15803738495,
+  "final_run_id": 47253283010,
+  "final_tested_merge": "b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+  "final_zip_sha256": "b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+  "member_sources": {
+    "RF1000/build/Repetier.ino.eep": "qualified final reference",
+    "RF1000/build/Repetier.ino.elf": "qualified final reference",
+    "RF1000/build/Repetier.ino.hex": "qualified final reference",
+    "RF1000/build/Repetier.ino.with_bootloader.bin": "qualified final reference",
+    "RF1000/build/Repetier.ino.with_bootloader.hex": "qualified final reference",
+    "RF1000/build/firmware.map": "original-byte difference supplement",
+    "RF1000/build/sketch/HAL.cpp": "qualified final reference",
+    "RF1000/disassembly.txt": "original-byte difference supplement",
+    "RF1000/recovery-text.bin": "qualified final reference",
+    "RF1000/symbols.txt": "qualified final reference",
+    "RF2000-X44/build/Repetier.ino.eep": "qualified final reference",
+    "RF2000-X44/build/Repetier.ino.elf": "qualified final reference",
+    "RF2000-X44/build/Repetier.ino.hex": "qualified final reference",
+    "RF2000-X44/build/Repetier.ino.with_bootloader.bin": "qualified final reference",
+    "RF2000-X44/build/Repetier.ino.with_bootloader.hex": "qualified final reference",
+    "RF2000-X44/build/firmware.map": "original-byte difference supplement",
+    "RF2000-X44/build/sketch/HAL.cpp": "qualified final reference",
+    "RF2000-X44/disassembly.txt": "original-byte difference supplement",
+    "RF2000-X44/recovery-text.bin": "qualified final reference",
+    "RF2000-X44/symbols.txt": "qualified final reference",
+    "RF2000/build/Repetier.ino.eep": "qualified final reference",
+    "RF2000/build/Repetier.ino.elf": "qualified final reference",
+    "RF2000/build/Repetier.ino.hex": "qualified final reference",
+    "RF2000/build/Repetier.ino.with_bootloader.bin": "qualified final reference",
+    "RF2000/build/Repetier.ino.with_bootloader.hex": "qualified final reference",
+    "RF2000/build/firmware.map": "original-byte difference supplement",
+    "RF2000/build/sketch/HAL.cpp": "qualified final reference",
+    "RF2000/disassembly.txt": "original-byte difference supplement",
+    "RF2000/recovery-text.bin": "qualified final reference",
+    "RF2000/symbols.txt": "qualified final reference",
+    "RF2000v2/build/Repetier.ino.eep": "qualified final reference",
+    "RF2000v2/build/Repetier.ino.elf": "qualified final reference",
+    "RF2000v2/build/Repetier.ino.hex": "qualified final reference",
+    "RF2000v2/build/Repetier.ino.with_bootloader.bin": "qualified final reference",
+    "RF2000v2/build/Repetier.ino.with_bootloader.hex": "qualified final reference",
+    "RF2000v2/build/firmware.map": "original-byte difference supplement",
+    "RF2000v2/build/sketch/HAL.cpp": "qualified final reference",
+    "RF2000v2/disassembly.txt": "original-byte difference supplement",
+    "RF2000v2/recovery-text.bin": "qualified final reference",
+    "RF2000v2/symbols.txt": "qualified final reference"
+  },
+  "members": {
+    "RF1000/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "identical": true,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF1000/build/Repetier.ino.elf": {
+      "bytes": 1582436,
+      "identical": true,
+      "sha256": "723a3fb20cef8a3e2d80ffbc8c3de6210b8dce9de66adaba0cf1720e90d12f32"
+    },
+    "RF1000/build/Repetier.ino.hex": {
+      "bytes": 679442,
+      "identical": true,
+      "sha256": "2eff71b8f56d69df27d4b1c7fbdc0710e4c5ec4430d7f122afe9c265f5161ee1"
+    },
+    "RF1000/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "identical": true,
+      "sha256": "99c87a35711a55a18b37ce62aceba8ed576b53f791550766ec6a23d7a927e40c"
+    },
+    "RF1000/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 684844,
+      "identical": true,
+      "sha256": "de36420fb21768e54544b7558d4fe8456a9d5d15c707d1776e5db5a89bdac355"
+    },
+    "RF1000/build/firmware.map": {
+      "bytes": 1090604,
+      "identical": false,
+      "sha256": "b8f7c701465b788d4a8b02c294d9e435947d2fbe8d209e90c2bc86cbde8ee9ca"
+    },
+    "RF1000/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "identical": true,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF1000/disassembly.txt": {
+      "bytes": 6890950,
+      "identical": false,
+      "sha256": "30dcb39ed99d3bdce0bbfd0238a1bc26bf3c80536e04aced6ed8a6e56c84b07a"
+    },
+    "RF1000/recovery-text.bin": {
+      "bytes": 240806,
+      "identical": true,
+      "sha256": "366518ace987ad7e3b329ed16791754918602f8c8d9a8037a761e51fc24448c7"
+    },
+    "RF1000/symbols.txt": {
+      "bytes": 140152,
+      "identical": true,
+      "sha256": "a6494824472b33d04398256bb463b440d29bd001476e4cb8e5ad0778cf73b704"
+    },
+    "RF2000-X44/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "identical": true,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000-X44/build/Repetier.ino.elf": {
+      "bytes": 1594296,
+      "identical": true,
+      "sha256": "359693a717869a42987e4108a9caa2fd42467db5bf5678dba4ac860f9b9a0de7"
+    },
+    "RF2000-X44/build/Repetier.ino.hex": {
+      "bytes": 686024,
+      "identical": true,
+      "sha256": "566cf9af0b819d452c35686486a299b15f7393d2a9767bb51ef8b005e933445c"
+    },
+    "RF2000-X44/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "identical": true,
+      "sha256": "fd20d06c3fe67790c8949459e02bef73f3c992539a21adeda90390dc42f930e8"
+    },
+    "RF2000-X44/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 691292,
+      "identical": true,
+      "sha256": "6520675a3093a34dd7bd2307ab53805667a04b6c7b77b2c25a3f1858a36f24ce"
+    },
+    "RF2000-X44/build/firmware.map": {
+      "bytes": 1111680,
+      "identical": false,
+      "sha256": "c2f38f79bbd823e46d572f5821478f7fde639645978dc36422546a801e8cbb81"
+    },
+    "RF2000-X44/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "identical": true,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000-X44/disassembly.txt": {
+      "bytes": 7010178,
+      "identical": false,
+      "sha256": "c82df1284889fcb98114d2a6e3904acd47e0b42845fc73827782fb16cf5e358f"
+    },
+    "RF2000-X44/recovery-text.bin": {
+      "bytes": 243144,
+      "identical": true,
+      "sha256": "1f941246d533dd4f528feabea58bdba35493c6927b471eb445c9b640b4290b2b"
+    },
+    "RF2000-X44/symbols.txt": {
+      "bytes": 142776,
+      "identical": true,
+      "sha256": "dd5633adaab1e2a7d7a38d710c5fa87c8d2e887d57c6b07d5b167c8ea0e61ff3"
+    },
+    "RF2000/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "identical": true,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000/build/Repetier.ino.elf": {
+      "bytes": 1617624,
+      "identical": true,
+      "sha256": "044b5db4efe0f3998c6bd164a1a44ccdc58b55ef55d570323b30283e14c54e95"
+    },
+    "RF2000/build/Repetier.ino.hex": {
+      "bytes": 697839,
+      "identical": true,
+      "sha256": "56d87938e1758a90e688884a63f12806fbc43f7d51e8c85be9cce6238ee61c0a"
+    },
+    "RF2000/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "identical": true,
+      "sha256": "6b161296d4b6fa382c270e42187cd49eb2a6f413dd9bcec8b39d0fa5c588f843"
+    },
+    "RF2000/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 702832,
+      "identical": true,
+      "sha256": "f4995d8de5d0cf5498d30243cfb70c3301fed154f87818accbcb43ae95e88004"
+    },
+    "RF2000/build/firmware.map": {
+      "bytes": 1095063,
+      "identical": false,
+      "sha256": "93a6a39fa07fd89b8009a4fa2a86f73420fb8ddb0f2efcf48d4798297c5f8f80"
+    },
+    "RF2000/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "identical": true,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000/disassembly.txt": {
+      "bytes": 7120480,
+      "identical": false,
+      "sha256": "6a0f50c107c8b3ced9b602cd0545c4ae94941e05d31622e78f37e39b4ba6333b"
+    },
+    "RF2000/recovery-text.bin": {
+      "bytes": 247238,
+      "identical": true,
+      "sha256": "2ffc6499265f64ac1794aae58cda217da0e648dd0c75e04195b9000984f43e60"
+    },
+    "RF2000/symbols.txt": {
+      "bytes": 144599,
+      "identical": true,
+      "sha256": "78c7d01a1b8b780197bd439678545257443e96bb7351eca44ab90e34f01d670b"
+    },
+    "RF2000v2/build/Repetier.ino.eep": {
+      "bytes": 13,
+      "identical": true,
+      "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000v2/build/Repetier.ino.elf": {
+      "bytes": 1617608,
+      "identical": true,
+      "sha256": "ec1ecb6583be5de7391b21335fa8aee1039badca75089244d7eea5896fad5658"
+    },
+    "RF2000v2/build/Repetier.ino.hex": {
+      "bytes": 697843,
+      "identical": true,
+      "sha256": "764cb072b4b3fc8e3c8bb62d9e9f3c57cd6d8761318b7d58e3697cc5fc7dddb9"
+    },
+    "RF2000v2/build/Repetier.ino.with_bootloader.bin": {
+      "bytes": 261406,
+      "identical": true,
+      "sha256": "7ba87d0b4956bee073ca3fd7ff9525bfa847adb9fddf6fa93aecbc773cd14641"
+    },
+    "RF2000v2/build/Repetier.ino.with_bootloader.hex": {
+      "bytes": 702836,
+      "identical": true,
+      "sha256": "cae056a2c6543c22188f1d09651818732f24755371a13ed244dd648ba50cfb7d"
+    },
+    "RF2000v2/build/firmware.map": {
+      "bytes": 1103673,
+      "identical": false,
+      "sha256": "57cc97dae538ad7fa8ce35e9b6e73fadffad86fe2d5ac42e603976ebe13cb586"
+    },
+    "RF2000v2/build/sketch/HAL.cpp": {
+      "bytes": 64113,
+      "identical": true,
+      "sha256": "2c1621b2ae0c6b0f1dd2a541ae1cf439d20701a304a2eaf37230091139892f90"
+    },
+    "RF2000v2/disassembly.txt": {
+      "bytes": 7120400,
+      "identical": false,
+      "sha256": "c7f9eecdb4e6c2ade76ff86a0f6bb9258f4f92595b8c50cc2675ac1c5ab7e5e5"
+    },
+    "RF2000v2/recovery-text.bin": {
+      "bytes": 247240,
+      "identical": true,
+      "sha256": "2b2d5a848936e777b988ec60cb9648f8613b6a66a90387c8361d57101665cd4c"
+    },
+    "RF2000v2/symbols.txt": {
+      "bytes": 144599,
+      "identical": true,
+      "sha256": "445f17163c229858ec1bc75821f23e46f30d615ca4464df2bf317b064795027a"
+    }
+  },
+  "original_member_reconstruction_complete": true,
+  "schema": "rfx000-ui-second-failure-final-image-binding-v1",
+  "scope": "Exact linked member equality; successful complete CI outcome remains bound by the final reference metadata."
+}

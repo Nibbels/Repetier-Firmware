@@ -1,0 +1,70 @@
+{
+  "all_original_pair_fields_identical_except_input_container_digests": true,
+  "boards_passed": [
+    "RF1000",
+    "RF2000",
+    "RF2000v2",
+    "RF2000-X44"
+  ],
+  "exact_git_tools": [
+    {
+      "git_blob_sha": "d98f68084c2a6c91e411bb53bfc12f12a0aba030",
+      "path": "tools/task0039-compare-builds.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "7630dd319083b673b894345a135b9851e95b47d11b58394a872b2c9729c764de"
+    },
+    {
+      "git_blob_sha": "94c2b1575f6fe17bf1be342d9eba2cc01b82e3c0",
+      "path": "tools/task0034/foreground-stack-depth.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "1f3b4ec03ad2a1b9c16593b73e42cb9e8da5d3289c790bf7e485a3d04df08db0"
+    },
+    {
+      "git_blob_sha": "fcb6a0cfdc8bbe75c2022581392670bb3385fcbf",
+      "path": "tools/task0034/startup-stack.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "dc50ad7c7c9bff9d95238e3b56abf8f0ce0756c53ccd10ea7487a2c872398919"
+    },
+    {
+      "git_blob_sha": "666e11b2021909c26fda6f91a6cfe34fe9f2ce94",
+      "path": "tools/task0034/switch-table-guards.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "f8ce4601436cb72a9cc9bc1f4fdb8ac4b3a13d6a52006683c179e4f3d4e16c1b"
+    },
+    {
+      "git_blob_sha": "e8061c9ae82bcb37baa6c53cfd4e6a28542f0097",
+      "path": "tools/task0034/weak_serial_guard.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "aa0e07625ea9a1fcc2dbfd43bae6a0af41132b84986c557258963941307c4a62"
+    },
+    {
+      "git_blob_sha": "e8d000200255f734c88e034668a9cfef8ec57366",
+      "path": "tools/task0034/system_register_sites.py",
+      "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "sha256": "a3c7a7696f2ca962a366f0849fa96efbf4b48f193bd21486aa1002e316ec502e"
+    }
+  ],
+  "native_audited_object_count": 200,
+  "native_pair_retained_member_count": 718,
+  "native_pair_solid_compression_probe": {
+    "bytes": 11232296,
+    "file": "baseline-native-pair-size-probe.tar.xz",
+    "sha256": "091176a13d20392a8736a780ffca43edde8b87d9e2f12e794c38fdf53d9af0ec"
+  },
+  "negative_controls_passed": [
+    "core archive member even with recomputed map digest",
+    "native Arduino header dependency",
+    "native object hash mismatch",
+    "unexpected executable byte",
+    "changed far-jump destination multiset",
+    "changed constructor destination"
+  ],
+  "original_native_upload_sha256": "09273dc1b813dedbea3fded61add560a953e5e9aa12c5d0830f681ce48cc9d12",
+  "original_pair_report_sha256": "8986f0609aab5da15aa261e279a520f8c35f96478d944d1bdc1b489024dfd630",
+  "restored_canonical_zip_sha256": "e7b7da9ddc35ad3cd19b2b9bc1da077b4fb674458aeb6b09f4cbd62dae938e78",
+  "restored_native_zip_sha256": "fe00d6ac7f869d86f6b16b52be962f37948ddce736dc2981a6addc045499d813",
+  "restored_pair_report_sha256": "e78048dfc0f70b9147923342f44aa7b19bba5c285b7b78a1642b6adbef9eae2a",
+  "schema": "rfx000-ui-selected-pair-restore-check-v1",
+  "scope": "Baseline-based retention profile validation and size measurement; not the final candidate qualification.",
+  "tested_merge": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+}

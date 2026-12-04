@@ -1,0 +1,32 @@
+[
+  {
+    "path": "tools/task0039-compare-builds.py",
+    "git_blob_sha": "d98f68084c2a6c91e411bb53bfc12f12a0aba030",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  },
+  {
+    "path": "tools/task0034/foreground-stack-depth.py",
+    "git_blob_sha": "94c2b1575f6fe17bf1be342d9eba2cc01b82e3c0",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  },
+  {
+    "path": "tools/task0034/startup-stack.py",
+    "git_blob_sha": "fcb6a0cfdc8bbe75c2022581392670bb3385fcbf",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  },
+  {
+    "path": "tools/task0034/switch-table-guards.py",
+    "git_blob_sha": "666e11b2021909c26fda6f91a6cfe34fe9f2ce94",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  },
+  {
+    "path": "tools/task0034/weak_serial_guard.py",
+    "git_blob_sha": "e8061c9ae82bcb37baa6c53cfd4e6a28542f0097",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  },
+  {
+    "path": "tools/task0034/system_register_sites.py",
+    "git_blob_sha": "e8d000200255f734c88e034668a9cfef8ec57366",
+    "revision": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+  }
+]

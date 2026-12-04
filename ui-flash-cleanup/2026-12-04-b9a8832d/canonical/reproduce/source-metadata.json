@@ -1,0 +1,1025 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "archive_rules": {
+    "revision": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+    "path": "docs/ci-regression-map.md",
+    "blob_sha": "76a03400fc6b59fae14bdf656758207b7a3a326a"
+  },
+  "artifact_metadata": [
+    {
+      "id": 15794073293,
+      "name": "firmware-evidence-ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "size_in_bytes": 52756617,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15794073293",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15794073293/zip",
+      "expired": false,
+      "created_at": "2026-12-04T01:46:04Z",
+      "expires_at": "2026-12-11T01:45:58Z",
+      "updated_at": "2026-12-04T01:46:04Z",
+      "digest": "sha256:a04f82dc41084aca10bbaaf2ba25d93c6d1a78a746edb7e04c3551e381794589",
+      "workflow_run": {
+        "id": 47242433055,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+      }
+    },
+    {
+      "id": 15794685699,
+      "name": "firmware-evidence-aef5b5de7df54aa4208fa7282b134048c0e6172f",
+      "size_in_bytes": 33142406,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15794685699",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15794685699/zip",
+      "expired": false,
+      "created_at": "2026-12-04T01:39:52Z",
+      "expires_at": "2026-12-11T01:39:49Z",
+      "updated_at": "2026-12-04T01:39:52Z",
+      "digest": "sha256:65799942e1d63e8eac705d73abac640d86375fce3414392e59f56ea0f62c96d4",
+      "workflow_run": {
+        "id": 47244229167,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "task/ui-flash-cleanup-20261204",
+        "head_sha": "1dd1bfd0b9622e5524d846e3cbf4644f04959951"
+      }
+    },
+    {
+      "id": 15793102203,
+      "name": "native-evidence-ac939aee967ff36c433a3123f443fc5f7c7930bf",
+      "size_in_bytes": 26924435,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15793102203",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15793102203/zip",
+      "expired": false,
+      "created_at": "2026-12-04T01:46:29Z",
+      "expires_at": "2026-12-11T01:46:25Z",
+      "updated_at": "2026-12-04T01:46:29Z",
+      "digest": "sha256:09273dc1b813dedbea3fded61add560a953e5e9aa12c5d0830f681ce48cc9d12",
+      "workflow_run": {
+        "id": 47242432919,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "ai-firmware-review",
+        "head_sha": "ac939aee967ff36c433a3123f443fc5f7c7930bf"
+      }
+    },
+    {
+      "id": 15803738495,
+      "name": "firmware-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "size_in_bytes": 57545545,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15803738495",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15803738495/zip",
+      "expired": false,
+      "created_at": "2026-12-04T02:58:45Z",
+      "expires_at": "2026-12-11T02:58:39Z",
+      "updated_at": "2026-12-04T02:58:45Z",
+      "digest": "sha256:b1694474f5b4ed146683f3818b1497d5ddcc25b1243daa7398505ce8c7091cdd",
+      "workflow_run": {
+        "id": 47253283010,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "task/ui-flash-cleanup-20261204",
+        "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a"
+      }
+    },
+    {
+      "id": 15802644801,
+      "name": "native-evidence-b9a8832d3b3c13336c20958748b9a6a11ad848a3",
+      "size_in_bytes": 26742554,
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15802644801",
+      "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15802644801/zip",
+      "expired": false,
+      "created_at": "2026-12-04T02:59:13Z",
+      "expires_at": "2026-12-11T02:59:09Z",
+      "updated_at": "2026-12-04T02:59:13Z",
+      "digest": "sha256:116b058deb570d0e227549f14b4be3db696e4789e52d2b86980eac65112026f3",
+      "workflow_run": {
+        "id": 47253283094,
+        "repository_id": 75834207,
+        "head_repository_id": 75834207,
+        "head_branch": "task/ui-flash-cleanup-20261204",
+        "head_sha": "2e3c9b2dc202211f52132e3a39612c922e0d0a3a"
+      }
+    }
+  ],
+  "job_metadata": [
+    {
+      "run_id": 47242433055,
+      "jobs": [
+        {
+          "id": 144736321345,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47242433055,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Verify event candidate",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47242432919,
+      "jobs": [
+        {
+          "id": 144736321182,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47242432919,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Build four native recovery images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 18
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47244229167,
+      "jobs": [
+        {
+          "id": 144744037433,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_id": 47244229167,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Verify event candidate",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 8
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 9
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 11
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47244229231,
+      "jobs": [
+        {
+          "id": 144743246268,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "failure",
+          "run_id": 47244229231,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Build four native recovery images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "status": "completed",
+              "conclusion": "failure",
+              "number": 8
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 18
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47253283010,
+      "jobs": [
+        {
+          "id": 144774174241,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253283010,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Verify event candidate",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 24
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47253283094,
+      "jobs": [
+        {
+          "id": 144774174525,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253283094,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Build four native recovery images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 7
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 8
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 9
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 18
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 47253282976,
+      "jobs": [
+        {
+          "id": 144774176312,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Validate immutable archived cost evidence and shared model",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 6
+            },
+            {
+              "name": "Post Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 12
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 13
+            }
+          ]
+        },
+        {
+          "id": 144774176972,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 1
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 2
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 3
+            },
+            {
+              "name": "Replay CTC phase accounting against independent elapsed time",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 4
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 5
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 10
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success",
+              "number": 11
+            }
+          ]
+        },
+        {
+          "id": 144774177683,
+          "name": "p0-small-cleanup-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774177993,
+          "name": "lcd-integrated-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178172,
+          "name": "current-drive-core-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178181,
+          "name": "current-joint-timing",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178186,
+          "name": "current-stop-tail-qualified",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178190,
+          "name": "current-brake-reference",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178235,
+          "name": "resend-ring-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178273,
+          "name": "current-resend-fast",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178280,
+          "name": "current-primary-edge-anchor",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178286,
+          "name": "simulation",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178351,
+          "name": "current-cmp-deadline",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178459,
+          "name": "current-z-elapsed-cmp",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178466,
+          "name": "integer-parser-preflight",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178489,
+          "name": "current-prepared-plateau",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178683,
+          "name": "current-combined-queue-pack-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178698,
+          "name": "current-compact-planner-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178787,
+          "name": "transport-terminal-link",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178844,
+          "name": "current-period-owner",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774178850,
+          "name": "current-direct-energy-fast",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179010,
+          "name": "current-p0-forward-reconcile",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179061,
+          "name": "current-cmp-chronology",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179148,
+          "name": "current-queue-pack-cost",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179156,
+          "name": "current-energy-z-compose",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179170,
+          "name": "current-compact-printline",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179222,
+          "name": "current-z-plateau-combined",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179227,
+          "name": "current-z-single-slot",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179269,
+          "name": "current-p0-motion-compose",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        },
+        {
+          "id": 144774179382,
+          "name": "current-z-compare-admission",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 47253282976,
+          "logs_url": null,
+          "steps": null
+        }
+      ]
+    }
+  ],
+  "native_pair_checker": {
+    "revision": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+    "path": "tools/task0039-compare-builds.py",
+    "blob_sha": "d98f68084c2a6c91e411bb53bfc12f12a0aba030"
+  }
+}
