@@ -1,0 +1,34 @@
+{
+  "path": "ci-evidence.zip",
+  "sha256": "90b6c653a8b22175c80437bc43f83fe6a6edf35dcbf1b31f59cfa6c788fdd93b",
+  "bytes": 3971764,
+  "members": 80,
+  "source_artifacts": {
+    "canonical-1861": {
+      "archive_bytes": 17006883,
+      "archive_sha256": "9203353b1b3a2ddf98f66da046e39975a222653c0ea9dcff116a8de67c562c62",
+      "original_members": 845,
+      "selected_member_count": 61
+    },
+    "native-297": {
+      "archive_bytes": 13749717,
+      "archive_sha256": "c7bda91964ad90f42db83a7f957918d8fb2e25d95233402ffba20a28a677a70e",
+      "original_members": 366,
+      "selected_member_count": 35
+    },
+    "supplemental-817-clock": {
+      "archive_bytes": 10550,
+      "archive_sha256": "8864318263833d9439a8ffaf5cd3592143f36922b1189f3107b441bf7006eae9",
+      "original_members": 4,
+      "selected_member_count": 4
+    },
+    "supplemental-817-costs": {
+      "archive_bytes": 43438,
+      "archive_sha256": "55213eee99836f5a83fbef87030cc4da203454989743e72701277437b1a581be",
+      "original_members": 4,
+      "selected_member_count": 4
+    }
+  },
+  "all_original_members_sha256_included": true,
+  "duplicate_members_retained_once": true
+}
