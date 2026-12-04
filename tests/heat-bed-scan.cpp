@@ -129,7 +129,7 @@ struct {
 void disableCMPnow() { ++cmpDisables; }
 void disableCMPnow(bool wait) { assert(wait); }
 bool isZMinEndstopHit() { return std::strcmp(homeFault, "switch"); }
-void homeAxis(bool x, bool y, bool z) {
+bool homeAxis(bool x, bool y, bool z) {
     assert(x || y || z);
     if (y)
         ++homedXY;
@@ -144,6 +144,7 @@ void homeAxis(bool x, bool y, bool z) {
         zMotion.cmp = !std::strcmp(homeFault, "cmp");
         expectFirstLift = homedZ == 1 && !*homeFault;
     }
+    return std::strcmp(homeFault, "refused");
 }
 void disableAllSteppersNow() { ++disabled; }
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
@@ -442,6 +443,12 @@ int main(int argc, char** argv) {
     Printer::zMotion.motor = 83;
     Printer::zMotion.nominal = -37;
     Printer::zMotion.correction = 41;
+    if (!std::strcmp(homeFault, "refused")) {
+        // A refused home can leave apparently valid reference flags and ledgers.
+        assert(!Calibration::homeAndLiftForScan(true));
+        assert(homedZ == 1 && Printer::areAxisHomed() && !Printer::zMotion.scanSteps());
+        return 0;
+    }
     if (!std::strcmp(argv[1], "slot-off")) {
         workingMesh.selectSlot(0);
         startHeatBedScan();

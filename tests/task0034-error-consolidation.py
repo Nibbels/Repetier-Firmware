@@ -11,7 +11,7 @@ ui=(firmware/"UiActions.cpp").read_text()
 render=probe[probe.index("void showAbortScanReason("):probe.index("\nbool moveZ(",probe.index("void showAbortScanReason("))]
 home=ui[ui.index("    case UI_ACTION_HOME_ALL:"):ui.index("    case UI_ACTION_LIGHTS_ONOFF:")]
 assert render.count("showError(")==1
-assert home.count("showError(")==1 and home.count("Printer::homeAxis(")==1
+assert home.count("showError(")==1 and home.count("Printer::homeAxesAndEnableCompensation(")==1
 # Compile the exact production function/dispatch body. Keep independent
 # golden texts for old cases to detect unintended presentation drift.
 source=r"""
@@ -40,7 +40,7 @@ unsigned serial,admission,exits,homes,axes;
 struct PrintLine { static bool hasLines(){return busy;} };
 struct Printer {
     static bool debugErrors(){return debug;}
-    static void homeAxis(bool x,bool y,bool z){++homes;axes=unsigned(x)|unsigned(y)*2|unsigned(z)*4;}
+    static void homeAxesAndEnableCompensation(bool x,bool y,bool z){++homes;axes=unsigned(x)|unsigned(y)*2|unsigned(z)*4;}
 };
 struct Com {
     static constexpr int tPrintingIsInProcessError=1;

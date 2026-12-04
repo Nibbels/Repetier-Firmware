@@ -62,9 +62,24 @@ bad=deepcopy(home);bad["calls"][-3]["sites"][0]["physicalCaller"]="unreviewed()"
 reject(bad,"unreviewed homing caller")
 bad=deepcopy(home);bad["tailTransfers"].append({"physicalTarget":"Printer::homeAxis(bool, bool, bool)"})
 reject(bad,"unreviewed tail homing entry")
+operator=deepcopy(home)
+wrapper="Printer::homeAxesAndEnableCompensation(bool, bool, bool)"
+operator["frames"].append({"address":"action","name":wrapper,"localPeakBytes":8})
+operator["calls"][-3]={"caller":"action","callee":"home",
+    "sites":[{"pc":"home","callerBytes":8,"physicalCaller":wrapper}]}
+operator["calls"].append({"caller":"main","callee":"action",
+    "sites":[{"pc":"action","callerBytes":8,"physicalCaller":"UIDisplay::executeCommandAction(int)"}]})
+assert d.diagnostic(operator,split_homing=True)["diagnosticBytes"]==46
+bad=deepcopy(operator);bad["calls"][-1]["sites"][0]["physicalCaller"]="dispatchScanWork(bool)"
+try:
+    d.diagnostic(bad,split_homing=True)
+except AssertionError as exc:
+    assert "unreviewed home action caller" in str(exc), exc
+else:
+    raise AssertionError("scan caller accepted by operator homing action")
 bad=deepcopy(frame);bad["calls"][0]["sites"][0]["physicalCaller"]=d.HOST_MACHINE+"GCode*)"
 reject(bad,"unreviewed host dispatch owner")
-print("Task0034 phase diagnostic: 896 directional masks + 9 callsite/tail fixtures PASS")
+print("Task0034 phase diagnostic: 896 directional masks + 11 callsite/tail fixtures PASS")
 
 # The two reviewed lifetime rules require exact prepared-worker callers,
 # even when the broad experimental phase model is disabled.

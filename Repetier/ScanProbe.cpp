@@ -665,8 +665,7 @@ bool moveZ(int32_t nSteps, bool emergencyRetreat) {
 } // moveZ
 
 bool homeAndLiftForScan(bool homeXY) {
-    Printer::homeAxis(homeXY, homeXY, true);
-    if (scanSession.aborting())
+    if (!Printer::homeAxis(homeXY, homeXY, true) || scanSession.aborting())
         return false;
     // The verified Z-switch contact owns the origin for this scan. A
     // different ledger value cannot be repaired by zeroing it in software.

@@ -124,7 +124,7 @@ float axisLengthMm(uint8_t) { return 100; }
 float mmPerStep(uint8_t axis) { return axisMMPerSteps[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
 bool isZMinEndstopHit() { return std::strcmp(homeFault, "switch"); }
-void homeAxis(bool x, bool y, bool z) {
+bool homeAxis(bool x, bool y, bool z) {
     assert(y);
     if (onHome)
         onHome();
@@ -143,6 +143,7 @@ void homeAxis(bool x, bool y, bool z) {
         ++homedXY;
         returningToZero = true;
     }
+    return std::strcmp(homeFault, "refused");
 }
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
     assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
@@ -386,6 +387,11 @@ int main(int argc, char** argv) {
     Printer::zMotion.motor = 83;
     Printer::zMotion.nominal = -37;
     Printer::zMotion.correction = 41;
+    if (!std::strcmp(homeFault, "refused")) {
+        assert(!Calibration::homeAndLiftForScan(true));
+        assert(homedZ == 1 && Printer::areAxisHomed() && !Printer::zMotion.scanSteps());
+        return 0;
+    }
     workingMesh.selectSlot(1);
     if (!std::strcmp(argv[1], "gcode-admission")) {
         const auto initial = zOffsetScan.settings();

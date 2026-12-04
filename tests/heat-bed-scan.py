@@ -61,7 +61,7 @@ def main():
             return
         for scenario in (
             "xy-refused", "xy-truncated", "cold", "heated", "targets-changed", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
-            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction")),
+            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
             "thermal-save", "slot-off", "cancel-final-with-mesh", "motor-off-final-with-mesh", "cancel", "cancel-with-mesh", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "invalid-grid-with-mesh", "save-failed", "save-failed-with-mesh", "busy-admission", "wrong-tool",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",

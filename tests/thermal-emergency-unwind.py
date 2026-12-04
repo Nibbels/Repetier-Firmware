@@ -55,9 +55,10 @@ void enableZStepper(){assert(!locked);++enabled;}
 void disableAllSteppersNow(){assert(!locked);++disabled;}
 int stepsPerMm(int){return 128;}
 float axisHomingFeedrate(int){return 5;}
-void homeAxis(bool,bool,bool){
+bool homeAxis(bool,bool,bool){
     assert(!locked);++homeCalls;
     Commands::checkForPeriodicalActions();
+    return !locked;
 }
 bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
     assert(!locked);++queueCalls;

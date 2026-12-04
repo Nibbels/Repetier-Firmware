@@ -184,9 +184,9 @@ void UIDisplay::executeCommandAction(int action) {
         if (!isHomingAllowed(NULL, 1))
             break;
         exitmenu();
-        Printer::homeAxis(all || action == UI_ACTION_HOME_X,
-                          all || action == UI_ACTION_HOME_Y,
-                          all || action == UI_ACTION_HOME_Z);
+        Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
+                                              all || action == UI_ACTION_HOME_Y,
+                                              all || action == UI_ACTION_HOME_Z);
         break;
     }
 

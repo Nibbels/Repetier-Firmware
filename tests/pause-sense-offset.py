@@ -101,7 +101,7 @@ def main():
         section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
           .replace("Printer::offsetRelativeStepsCoordinates(", "Printer::offsetRelativeStepsCoordinatesActual(", 1),
         section(printer, "void Printer::stopPrint()", "\n#define START_EXTRUDER_CONFIG"),
-        section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) void Printer::homeAxis("),
+        section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) bool Printer::homeAxis("),
         section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
         section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),

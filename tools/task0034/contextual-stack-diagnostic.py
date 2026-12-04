@@ -35,10 +35,12 @@ HOST_MACHINE = "GCodeCommands::(anonymous namespace)::dispatchMachine("
 HOST_MOTION = "GCodeCommands::(anonymous namespace)::dispatchMotion("
 HOST_DISPATCH = (HOST_MACHINE, HOST_MOTION)
 HOMING_MASK = 1 << 9
+HOME_ACTION = "Printer::homeAxesAndEnableCompensation("
+# LTO can inline both the shared home action and the guarded G28 handler.
+HOME_ACTION_CALLERS = ("Commands::executeGCode(", "GCodeCommands::homeAxes(",
+                       HOST_MOTION, "UIDisplay::executeCommandAction(")
 HOMING_CALLERS = {
-    # LTO can inline the guarded G28 handler into the motion dispatcher.
-    "Printer::homeAxis(": ("Commands::executeGCode(", "GCodeCommands::homeAxes(",
-        HOST_MOTION, "UIDisplay::executeCommandAction(", "dispatchScanWork(",
+    "Printer::homeAxis(": HOME_ACTION_CALLERS + ("dispatchScanWork(",
         "Calibration::homeAndLiftForScan(",
         "(anonymous namespace)::ZOffsetScan::abort(", "(anonymous namespace)::HeatBedScan::"),
     "Printer::checkHome(": ("Commands::executeGCode(", HOST_MACHINE,
@@ -47,6 +49,10 @@ HOMING_CALLERS = {
 
 def homing_owner(name):
     return re.fullmatch(r"Printer::(?:homeAxis\(bool, bool, bool\)|checkHome\(signed char\))(?: \[clone [^\]]+\])*", name) is not None
+
+def check_home_action_caller(target, caller, split_homing):
+    exact_action = re.fullmatch(r"Printer::homeAxesAndEnableCompensation\(bool, bool, bool\)(?: \[clone [^\]]+\])*", target)
+    assert split_homing and exact_action and caller.startswith(HOME_ACTION_CALLERS), ("unreviewed home action caller", caller, target)
 
 GUARDS = (
     ("UIDisplay::executeAction(", ("UIDisplay::slowAction(",)),
@@ -105,7 +111,6 @@ ANCHORS = {
                          "parse(static_cast<const char*>(message), false);",
                          "for (const char* text = statusMsg; col < UI_COLS && *text; ++text)"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
-                   "__attribute__((noinline)) void Printer::homeAxis(",
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
     "GCodeMotion.cpp": ("void homeAxes(GCode* com)", "if (!isHomingAllowed(com))",
                         "void testHomingRepeatability(GCode* pCommand)",
@@ -137,7 +142,7 @@ REVIEWED_SOURCE_SHA256 = {
     "ad96668dc2f1aba1d19a4f1cb99c128613eff92a802518f5e1d05a1daf7904b6",
 }
 
-def diagnostic(frame, phase=False, reviewed_owners=False):
+def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
     autotune_panel_mask = 1 << 10
     priming_mask = 1 << 11
     guards_spec = GUARDS + (PHASE_GUARDS if phase else ())
@@ -157,6 +162,8 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             assert not target.startswith(tuple(REVIEWED_ENTRY_CALLERS)), ("unreviewed lifetime tail entry", jump)
         assert not target.startswith("UIDisplay::parse("), ("unreviewed tail LCD entry", jump)
         assert not homing_owner(target), ("unreviewed tail homing entry", jump)
+        if target.startswith(HOME_ACTION):
+            check_home_action_caller(target, jump["physicalCaller"], split_homing)
         if target.startswith(HOST_DISPATCH):
             assert jump["physicalCaller"].startswith("Commands::executeGCode("), ("unreviewed host dispatch tail", jump)
     for edge in frame["calls"]:
@@ -179,9 +186,14 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             if names[b].startswith("Calibration::homeAndLiftForScan("):
                 assert caller.startswith(("dispatchScanWork(", "(anonymous namespace)::HeatBedScan::",
                                           "(anonymous namespace)::ZOffsetScan::")), ("unreviewed scan homing caller", caller)
+            if names[b].startswith(HOME_ACTION):
+                check_home_action_caller(names[b], caller, split_homing)
             if homing_owner(names[b]):
                 key = next(k for k in HOMING_CALLERS if names[b].startswith(k))
-                assert caller.startswith(HOMING_CALLERS[key]), ("unreviewed homing caller", caller, names[b])
+                allowed = HOMING_CALLERS[key]
+                if split_homing and key == "Printer::homeAxis(":
+                    allowed += (HOME_ACTION,)
+                assert caller.startswith(allowed), ("unreviewed homing caller", caller, names[b])
             if reviewed_owners:
                 for prefix, allowed in REVIEWED_ENTRY_CALLERS.items():
                     if names[b].startswith(prefix):
@@ -285,6 +297,35 @@ def validate_owner_snapshot(z, prefix):
     if owner_fingerprint(z, prefix) not in REVIEWED_SOURCE_SHA256:
         raise ValueError("source ownership changed; review before applying lifetime exclusions")
 
+def review_homing_source(z, sketch, motion, board):
+    homing = z.read(sketch + "Homing.cpp").decode()
+    panel_guard = "UIDisplay::ScopedActionExclusion panelExclusion(uid);"
+    assert homing.count(panel_guard) == 2
+    core = re.search(r"^__attribute__\(\(noinline\)\) bool Printer::homeAxis\([^\n]*\n.*?^}", homing, re.M | re.S)
+    if not core:
+        assert re.search(r"^__attribute__\(\(noinline\)\) void Printer::homeAxis\(", homing, re.M), (board, "homing boundary")
+        assert HOME_ACTION not in homing, (board, "unexpected split home action")
+        return False
+
+    # The guarded frame still owns the whole drain and reference. Both
+    # console and panel call the same two-step action after their prechecks.
+    body = core.group()
+    assert re.search(re.escape(panel_guard) + r".*Commands::waitForMotion\(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel\);\s*"
+                     r"if \(isAnyScanRunning\(\) && !Calibration::scanSession.dispatching\(\)\)\s*return false;\s*"
+                     r"disableCMPnow\(\);.*home[XYZ]Axis\(\);", body, re.S), (board, "homing admission")
+    assert "enableCMPnow(" not in body and HOME_ACTION not in body, (board, "reference must leave compensation off")
+    assert re.search(r"void Printer::homeAxesAndEnableCompensation\(bool (\w+), bool (\w+), bool (\w+)\)\s*\{\s*"
+                     r"if \(homeAxis\(\1, \2, \3\)\)\s*enableCMPnow\(\);\s*\}", homing), (board, "shared home action")
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+    menu = z.read(sketch + "UiActions.cpp").decode()
+    menu_home = menu.split("case UI_ACTION_HOME_ALL:", 1)[1].split("case UI_ACTION_LIGHTS_ONOFF:", 1)[0]
+    for action, guard in ((g28, "if (!isHomingAllowed(com))"), (menu_home, "if (!isHomingAllowed(NULL, 1))")):
+        assert action.count(HOME_ACTION) == 1 and action.index(guard) < action.index(HOME_ACTION), (board, "home action admission")
+        assert "Printer::homeAxis(" not in action, (board, "operator homing bypassed the shared action")
+    for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "ScanProbe.cpp"):
+        assert HOME_ACTION not in z.read(sketch + filename).decode(), (board, filename, "scan must keep compensation off")
+    return True
+
 
 def inventory(z, board, phase=False, reviewed_owners=False):
     p = board + "/"
@@ -341,14 +382,13 @@ def inventory(z, board, phase=False, reviewed_owners=False):
             assert not match, (board, path, "retired automatic filament program", match.group() if match else "")
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
-    homing = z.read(p + "build/sketch/Homing.cpp").decode()
-    assert homing.count("UIDisplay::ScopedActionExclusion panelExclusion(uid);") == 2
+    split_homing = review_homing_source(z, sketch, motion, board)
     frame = fg.inventory(z, board, True)
     assert not frame["errors"], frame["errors"]
     assert sum(homing_owner(f["name"]) for f in frame["frames"]) == 2, "missing or cloned homing ownership boundary"
     if reviewed_owners:
         validate_owner_snapshot(z, p)
-    return diagnostic(frame, phase, reviewed_owners)
+    return diagnostic(frame, phase, reviewed_owners, split_homing)
 
 
 if __name__ == "__main__":

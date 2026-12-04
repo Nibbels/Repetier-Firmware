@@ -653,7 +653,8 @@ public:
                                            bool abortAtEndstops = false, uint16_t xyAccelerationLimit = 0);
     static void offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration = DirectMoveMode::Configured);
     static void homeDigits();
-    static void homeAxis(bool xaxis, bool yaxis, bool zaxis); /// Home axis
+    static bool homeAxis(bool xaxis, bool yaxis, bool zaxis);
+    static void homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis);
     static void setOrigin(float xOff, float yOff, float zOff);
     static void updateWobbleFixOffsets();
     static void updateWobbleFixOffsets(WobbleCorrection& correction);

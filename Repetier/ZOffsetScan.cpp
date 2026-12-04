@@ -340,8 +340,7 @@ void ZOffsetScan::commitMeshCorrection() {
 void ZOffsetScan::retreatForFinish() {
     if (!Calibration::moveZ(Printer::stepsPerMm(Z_AXIS)))
         return;
-    Printer::homeAxis(false, true, false);
-    if (Calibration::scanSession.aborting())
+    if (!Printer::homeAxis(false, true, false) || Calibration::scanSession.aborting())
         return;
     if (!Calibration::moveZ(-Printer::zMotion.scanSteps()))
         return;

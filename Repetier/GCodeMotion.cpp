@@ -60,7 +60,9 @@ void homeAxes(GCode* com) {
         Printer::setEPositionMM(0); // G92 E0
     }
     if (home_all_axis || !com->hasNoXYZ())
-        Printer::homeAxis(home_all_axis || com->hasX(), home_all_axis || com->hasY(), home_all_axis || com->hasZ());
+        Printer::homeAxesAndEnableCompensation(home_all_axis || com->hasX(),
+                                              home_all_axis || com->hasY(),
+                                              home_all_axis || com->hasZ());
 }
 
 void selectAbsolutePositioningWithSource(bool internal) {

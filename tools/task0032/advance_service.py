@@ -226,6 +226,48 @@ def phase_replay():
                 earliestFlagAfterCounterReadCycles=shortest_flag,equalityToFlagCycles=PRESCALE)
 
 
+def minimum_nonnested_body(ins, vector, end, branch_target, register_or_words):
+    """Lower bound via shortest relaxed returning path; fail closed on unknown opcodes."""
+    ordinary = set("add adiw and andi cbi cp cpc cpi dec eor in inc ld ldi lds movw nop out pop push sbc sbi sbiw st std sts sub subi".split())
+    queue = [(0,vector)]
+    visited = set()
+    while queue:
+        cycles,pc = heapq.heappop(queue)
+        if pc in visited:
+            continue
+        visited.add(pc)
+        assert vector <= pc < end, hex(pc)
+        width,op,arg = ins[pc]
+        if op == "reti":
+            body_lower = cycles+4
+            break
+        next_pc = pc+width
+        if op == "rjmp":
+            targets = [branch_target(pc)]
+        elif op in ("brcc","brcs","breq","brge","brlt","brne"):
+            targets = [next_pc,branch_target(pc)]
+        elif op in ("sbrc","sbrs","cpse"):
+            targets = [next_pc,next_pc+ins[next_pc][0]]
+        else:
+            if op == "or":
+                # AVR6 0010 10rd dddd rrrr falls through in one clock.
+                word = register_or_words[pc]
+                assert width == 2 and word & 0xfc00 == 0x2800, (hex(pc), word)
+                rd, rr = (word >> 4) & 31, (word & 15) | ((word >> 5) & 16)
+                operands = [value.strip() for value in arg.split(";", 1)[0].split(",")]
+                assert operands == [f"r{rd}", f"r{rr}"], (hex(pc), operands)
+            else:
+                assert op in ordinary, (hex(pc),op)
+            targets = [next_pc]
+        lower = 2 if op in ("push","pop") else 1
+        for target in targets:
+            heapq.heappush(queue,(cycles+lower,target))
+    else:
+        raise AssertionError("no returning vector21 path")
+    assert body_lower >= 65
+    return body_lower
+
+
 def linked_compare_paths(dump, table_ranges=()):
     """Close the short actual linked TCNT0-read -> OCR0A -> OCF0A W1C paths.
 
@@ -246,9 +288,10 @@ def linked_compare_paths(dump, table_ranges=()):
         if m:
             pc = int(m[1], 16)
             if pc not in table_words:
-                ins[pc] = (len(bytes.fromhex(m[2])),m[3],m[4])
+                code = bytes.fromhex(m[2])
+                ins[pc] = (len(code),m[3],m[4])
                 if m[3] == "or":
-                    register_or_words[pc] = int.from_bytes(bytes.fromhex(m[2]), "little")
+                    register_or_words[pc] = int.from_bytes(code, "little")
 
     def owner(pc):
         return next(n for a,n in reversed(labels) if a <= pc)
@@ -409,47 +452,38 @@ def linked_compare_paths(dump, table_ranges=()):
     # Both successors of branches/skips are possible and RETI costs four.
     vector, = (a for a,n in labels if n == "__vector_21")
     end = min(a for a,n in labels if a > vector)
-    ordinary = set("add adiw and andi cbi cp cpc cpi dec eor in inc ld ldi lds movw nop out pop push sbc sbi sbiw st std sts sub subi".split())
-    queue = [(0,vector)]
-    visited = set()
-    while queue:
-        cycles,pc = heapq.heappop(queue)
-        if pc in visited:
-            continue
-        visited.add(pc)
-        assert vector <= pc < end, hex(pc)
-        width,op,_ = ins[pc]
-        if op == "reti":
-            body_lower = cycles+4
-            break
-        next_pc = pc+width
-        if op == "rjmp":
-            targets = [branch_target(pc)]
-        elif op in ("brcc","brcs","breq","brge","brlt","brne"):
-            targets = [next_pc,branch_target(pc)]
-        elif op in ("sbrc","sbrs","cpse"):
-            targets = [next_pc,next_pc+ins[next_pc][0]]
-        else:
-            if op == "or":
-                # ADV reset tests a multi-byte cooldown with register ORs.
-                # 0010 10rd dddd rrrr falls through in one clock on AVR6.
-                word = register_or_words[pc]
-                rd, rr = (word >> 4) & 31, (word & 15) | ((word >> 5) & 16)
-                assert width == 2 and word & 0xfc00 == 0x2800
-                assert args(pc) == [f"r{rd}", f"r{rr}"], (hex(pc), args(pc))
-            else:
-                assert op in ordinary, (hex(pc),op)
-            targets = [next_pc]
-        lower = 2 if op in ("push","pop") else 1
-        for target in targets:
-            heapq.heappush(queue,(cycles+lower,target))
-    else:
-        raise AssertionError("no returning vector21 path")
-    assert body_lower >= 65
+    body_lower = minimum_nonnested_body(ins, vector, end, branch_target, register_or_words)
     return rows, body_lower
 
 
+def minimum_body_controls():
+    # OR is a one-cycle non-control instruction, not a new interrupt-open
+    # or transfer instruction. Exercise the same linked shortest-path
+    # walker on a small independent fixture. Preserve the 65-cycle gate.
+    ops = ["push"]*16 + ["or"] + ["pop"]*16 + ["reti"]
+    ins = {2*i:(2,op,"") for i,op in enumerate(ops)}
+    ins[32] = (2,"or","r0, r0")
+    or_words = {32:0x2800}
+    def no_target(pc):
+        raise AssertionError(("unexpected transfer",pc))
+    end = 2*len(ops)
+    assert minimum_nonnested_body(ins,0,end,no_target,or_words) == 69
+    for changes,target,words in (({32:(2,"sei","")},no_target,or_words),
+                                 ({32:(2,"call","")},no_target,or_words),
+                                 ({0:(2,"rjmp","")},lambda pc:end-2,or_words),
+                                 ({32:(2,"or","r1, r0")},no_target,or_words),
+                                 ({},no_target,{32:0x9400})):
+        try:
+            minimum_nonnested_body({**ins, **changes},0,end,target,words)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(("invalid minimum-body mutation",changes))
+    return 6
+
+
 def self_test():
+    minimum_body_controls()
     # Exhaust finite-window arithmetic at the exact upper-cover boundary.
     # This proves the inversion/rounding, not the physical premises.
     tested = 0

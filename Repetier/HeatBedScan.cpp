@@ -359,8 +359,7 @@ void HeatBedScan::startColumn() {
 __attribute__((noinline, noclone)) void HeatBedScan::retryHomeY() {
     if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
         return;
-    Printer::homeAxis(false, true, false);                             //Home Y
-    if (Calibration::scanSession.aborting())
+    if (!Printer::homeAxis(false, true, false) || Calibration::scanSession.aborting())
         return;
 
     Calibration::scanSession.consumeRetry();
@@ -532,8 +531,7 @@ void HeatBedScan::homeAfterMesh() {
         return;
 
     // move back to the home position
-    Printer::homeAxis(true, true, true);
-    if (Calibration::scanSession.aborting())
+    if (!Printer::homeAxis(true, true, true) || Calibration::scanSession.aborting())
         return;
 
     phase_ = Phase::UpdateMeshExtents;

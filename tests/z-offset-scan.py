@@ -67,14 +67,14 @@ def main():
         subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
             "gcode-admission", "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
-            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction")),
+            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
             "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         print('ZOS: stored shape survives cancel and lost homing; verified save once after final retreat, unchanged and Off write zero; emergency suppresses success.')
-        print("Switch reference: nonzero old ledgers, six rejected post-home faults, exact counted first lift.")
+        print("Switch reference: nonzero old ledgers, six rejected post-home faults, homing refusal, exact counted first lift.")
         # Repeated use of the shared probe and real ADC acquisition state machine.
         gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
         (build / "gauge.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")

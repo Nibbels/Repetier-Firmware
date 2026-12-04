@@ -112,6 +112,23 @@ Each board has 256 B of internal recovery reserve and the global SRAM
 total in the baseline table. The stationary response bounds above cite
 the exact older images.
 
+## Homing and compensation activation
+
+`Printer::homeAxis` drains admitted output, rechecks whether another scan
+owns motion, suspends compensation, and reports reference success. Panel
+homing and G28 share `homeAxesAndEnableCompensation`. It calls the existing
+activation guard only after reference success. Activation accepts a partial
+home that restores the last missing reference, uses the selected RAM mesh
+and leaves Mesh Off with a zero geometric contribution. The scan calls
+the reference operation directly. First lift still requires the verified
+switch contact, zero reference ledgers and cleared correction.
+
+Local host replays cover a foreign scan appearing during the drain, a
+failed reference, partial homing with and without the last reference,
+normal G28 and panel dispatch, scan retries and a refused first lift.
+The [PR checks](https://github.com/Nibbels/Repetier-Firmware/pull/128/checks)
+qualify and measure the four linked images.
+
 ## Next qualification
 
 - Close the scan foreground thermal interval. Establish the initial Timer1
@@ -123,12 +140,13 @@ the exact older images.
 - Close blockable foreground paths and whole-program stack including
   nesting. Existing results are conditional diagnostics. Physical fitting
   and hardware behavior still need separate qualification.
-- Synchronize from the next qualified integration target. At `3e187a5d`,
-  [Canonical #1872](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47350173644)
-  rejects its Task0032 `ExtrusionOutput.h` source pin. For the overlapping
-  E-reset checkers, retain both the target's linked reset-query negative
-  controls and zScan's same-image startup proof. The combined checker
-  logic passed a local preflight on the four #1870 artifacts.
+- The draft includes the `3e187a5d` integration target to reconcile the
+  two overlapping E-reset checkers for hosted qualification. The merge
+  retains the target's linked reset-query negative controls, zScan's
+  same-image startup proof and the scan branch's separately reviewed
+  prepared-chain source pins. [Target Canonical #1872](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47350173644)
+  rejected its Task0032 `ExtrusionOutput.h` source pin. Task0032/0039 owns
+  qualification and updates on the integration target.
 
 [Frozen predecessor and historical comparisons](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
 · [Archive of the fixed-Z16 predecessor](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)

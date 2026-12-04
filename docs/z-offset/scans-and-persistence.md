@@ -195,9 +195,14 @@ Both scanners suspend print compensation at admission, drain existing motor
 output and establish their own machine reference. Z homing includes the
 verified release and slow second switch contact. The motor position and
 nominal Z are set at that switch. The first deliberate clearance lift is
-counted from this reference. Normal homing can enable print compensation
-after all axes are referenced. Scan-owned homing keeps it suspended through
-positioning, contact, retries and retreat. G92, tool changes, manual Z edits,
+counted from this reference. The shared reference operation suspends Z
+compensation before moving and reports success. G28 and panel homing use the
+same operation followed by a separate activation check. Activation requires
+all three references and uses the selected RAM mesh. A partial home can
+finish the last missing reference. Mesh Off keeps the geometric correction
+at zero. The scanners call the reference operation directly and keep
+compensation suspended through positioning, contact, retries and retreat.
+G92, tool changes, manual Z edits,
 the panel start-lift setting and ordinary motor-off requests cannot change the
 reference during a scan. Use the scan action to cancel. Emergency stop remains
 available.
