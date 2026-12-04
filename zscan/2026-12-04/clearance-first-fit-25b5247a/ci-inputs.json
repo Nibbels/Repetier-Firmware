@@ -1,0 +1,280 @@
+{
+  "tested_commit": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "canonical_sha256": "339197f33cfa1cbe54f968a8f95465b0ec133742e205a505c0266995e9a0ca7e",
+  "report_sha256": {
+    "summary.json": "b455138235228fc92d180abd31e4fd08656d7de099450599370e76376f2012c6",
+    "task0032/irq-cpu.json": "3bfea8b28c1528f54219457a53f36d5f8249f4b190feb66f72591c37c6652004",
+    "task0032/uart-wire-bound.json": "baf91dd65d502f8525a2cdcb9feb6a99614f4bc88aa98f3b2fea55a54da363f7",
+    "a73-linked.json": "e41f4dc58dab46e61c1ab4457d7e2d8ce5e47401c5e2f6bb57241fab84333719"
+  },
+  "boards": {
+    "RF1000": {
+      "members": {
+        "build/Repetier.ino.elf": "ca5409b28534d3c03c76dd5f1a3d23ec9a40df88b59404fd3ecb2d6a4b1d0c41",
+        "build/Repetier.ino.hex": "a2067a800c0f6b80bf849ed33038aa169cd1004216bee68d9b702a805a74ceeb",
+        "symbols.txt": "2df849f15c76b9a25ada763270d9f221ff9b276f34d643e9f6e254f6e9e1f582",
+        "disassembly.txt": "a9475a9895e255b6300e75533afde7ee4360f5ccf4cf9a6865088dc8659a94cc"
+      },
+      "disassembly_banner": "/tmp/rfx000-p0-ufe5ez0n/RF1000/build/Repetier.ino.elf:     file format elf32-avr",
+      "uart": {
+        "rx": 87,
+        "tx": 90,
+        "empty": 64
+      },
+      "irq": {
+        "23": {
+          "ownCpuBodyCycles": 77
+        },
+        "25": {
+          "ownCpuBodyCycles": 77
+        },
+        "26": {
+          "ownCpuBodyCycles": 80
+        },
+        "32": {
+          "ownCpuBodyCycles": 106
+        },
+        "22": {
+          "interruptOpenSites": 0,
+          "eventCostDiagnostic": {
+            "baseBodyCycles": 376,
+            "eventSurchargeCycles": {
+              "heaterFrame": 177,
+              "compensation": 73,
+              "adcPublication": 630,
+              "keyScan": 262
+            },
+            "candidateMinAverageSpacingInvocations": {
+              "heaterFrame": 128,
+              "compensation": 62,
+              "adcPublication": 32,
+              "keyScan": 2
+            },
+            "phaseAndRearmDiagnostic": {
+              "compareSpacingCycles": 4096,
+              "compareFlagDelayCycles": 64,
+              "phaseRestrictedPeakBodyCycles": 1341,
+              "bodyThroughOcr0bWriteUpperCycles": 97
+            }
+          }
+        }
+      },
+      "foreground_mask": {
+        "unrestricted_cycles": 924,
+        "timer3_wrap_refinement": {
+          "sourceSpanSha256": "b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683",
+          "unrestrictedSnapshotCycles": 479,
+          "wrapCorrelatedSnapshotCycles": 333,
+          "clearPc": "0xe8c6",
+          "initialStickyArbitrary": true,
+          "maxNewWraps": 1,
+          "releaseProof": false,
+          "unrestrictedContinuousForegroundCycles": 924,
+          "conditionalContinuousForegroundCycles": 778,
+          "premises": "same valid object and nonterminal running Timer3 scope; original P0 fields unchanged"
+        }
+      }
+    },
+    "RF2000": {
+      "members": {
+        "build/Repetier.ino.elf": "2e765d3231f6df714367f376bf62d315f170ff0927728f655a54f25053690bf2",
+        "build/Repetier.ino.hex": "6f8c88d4fdf09cef88975c15c35b49b6da5feeceba0e1b43b877c636c8b1f890",
+        "symbols.txt": "6eeb8601ec71901cf5e097829a70267d9324a6bfe8b87a26ed311fa7b6e3a2bd",
+        "disassembly.txt": "c2e04729c05205d038f76b49e09f339986cd26950054d9fc82ea2aa2639e05eb"
+      },
+      "disassembly_banner": "/tmp/rfx000-p0-d0sc0gdp/RF2000/build/Repetier.ino.elf:     file format elf32-avr",
+      "uart": {
+        "rx": 87,
+        "tx": 90,
+        "empty": 64
+      },
+      "irq": {
+        "23": {
+          "ownCpuBodyCycles": 77
+        },
+        "25": {
+          "ownCpuBodyCycles": 77
+        },
+        "26": {
+          "ownCpuBodyCycles": 80
+        },
+        "32": {
+          "ownCpuBodyCycles": 110
+        },
+        "22": {
+          "interruptOpenSites": 0,
+          "eventCostDiagnostic": {
+            "baseBodyCycles": 392,
+            "eventSurchargeCycles": {
+              "heaterFrame": 207,
+              "compensation": 73,
+              "adcPublication": 865,
+              "keyScan": 262
+            },
+            "candidateMinAverageSpacingInvocations": {
+              "heaterFrame": 128,
+              "compensation": 62,
+              "adcPublication": 32,
+              "keyScan": 2
+            },
+            "phaseAndRearmDiagnostic": {
+              "compareSpacingCycles": 4096,
+              "compareFlagDelayCycles": 64,
+              "phaseRestrictedPeakBodyCycles": 1592,
+              "bodyThroughOcr0bWriteUpperCycles": 101
+            }
+          }
+        }
+      },
+      "foreground_mask": {
+        "unrestricted_cycles": 1197,
+        "timer3_wrap_refinement": {
+          "sourceSpanSha256": "b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683",
+          "unrestrictedSnapshotCycles": 710,
+          "wrapCorrelatedSnapshotCycles": 487,
+          "clearPc": "0x198c0",
+          "initialStickyArbitrary": true,
+          "maxNewWraps": 1,
+          "releaseProof": false,
+          "unrestrictedContinuousForegroundCycles": 1197,
+          "conditionalContinuousForegroundCycles": 983,
+          "premises": "same valid object and nonterminal running Timer3 scope; original P0 fields unchanged"
+        }
+      }
+    },
+    "RF2000v2": {
+      "members": {
+        "build/Repetier.ino.elf": "e36690a468df052a638847efe7b80d919fa3ede7c0592ffd25b58cd94ec06f0e",
+        "build/Repetier.ino.hex": "28f29a1c7c57df45beec53eceac4d9058db7fcc251fd4ec878c53806215ab1f6",
+        "symbols.txt": "fac1993164a659967d5d119d3a62535c7c1cecb31b894a147c94bbb2c22851e1",
+        "disassembly.txt": "93b508500555728eee66f36265e94dc845e18cc7bcb426ada7f8cfedbf3691b4"
+      },
+      "disassembly_banner": "/tmp/rfx000-p0-gui1qz1f/RF2000v2/build/Repetier.ino.elf:     file format elf32-avr",
+      "uart": {
+        "rx": 87,
+        "tx": 90,
+        "empty": 64
+      },
+      "irq": {
+        "23": {
+          "ownCpuBodyCycles": 77
+        },
+        "25": {
+          "ownCpuBodyCycles": 77
+        },
+        "26": {
+          "ownCpuBodyCycles": 80
+        },
+        "32": {
+          "ownCpuBodyCycles": 110
+        },
+        "22": {
+          "interruptOpenSites": 0,
+          "eventCostDiagnostic": {
+            "baseBodyCycles": 392,
+            "eventSurchargeCycles": {
+              "heaterFrame": 207,
+              "compensation": 73,
+              "adcPublication": 865,
+              "keyScan": 262
+            },
+            "candidateMinAverageSpacingInvocations": {
+              "heaterFrame": 128,
+              "compensation": 62,
+              "adcPublication": 32,
+              "keyScan": 2
+            },
+            "phaseAndRearmDiagnostic": {
+              "compareSpacingCycles": 4096,
+              "compareFlagDelayCycles": 64,
+              "phaseRestrictedPeakBodyCycles": 1592,
+              "bodyThroughOcr0bWriteUpperCycles": 101
+            }
+          }
+        }
+      },
+      "foreground_mask": {
+        "unrestricted_cycles": 1197,
+        "timer3_wrap_refinement": {
+          "sourceSpanSha256": "b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683",
+          "unrestrictedSnapshotCycles": 710,
+          "wrapCorrelatedSnapshotCycles": 487,
+          "clearPc": "0x1ba30",
+          "initialStickyArbitrary": true,
+          "maxNewWraps": 1,
+          "releaseProof": false,
+          "unrestrictedContinuousForegroundCycles": 1197,
+          "conditionalContinuousForegroundCycles": 983,
+          "premises": "same valid object and nonterminal running Timer3 scope; original P0 fields unchanged"
+        }
+      }
+    },
+    "RF2000-X44": {
+      "members": {
+        "build/Repetier.ino.elf": "e4105c0e601aea9b682f3c9b94095962e29720424cb13a025be0824e26d2efb0",
+        "build/Repetier.ino.hex": "f3b78a9dd98ec448b2b673eb74acaf87b4047e3f07a5ddd5f7353aa23da0e5e7",
+        "symbols.txt": "2095600e452e0e4c6a522ace61741851f7b654629d850d1edc8537798f9c9f11",
+        "disassembly.txt": "8717c390d366a533abd1689ce2a0921620164e8ea7be90ff0ca7b21e128a1f78"
+      },
+      "disassembly_banner": "/tmp/rfx000-p0-g38o848l/RF2000-X44/build/Repetier.ino.elf:     file format elf32-avr",
+      "uart": {
+        "rx": 87,
+        "tx": 90,
+        "empty": 64
+      },
+      "irq": {
+        "23": {
+          "ownCpuBodyCycles": 77
+        },
+        "25": {
+          "ownCpuBodyCycles": 77
+        },
+        "26": {
+          "ownCpuBodyCycles": 80
+        },
+        "32": {
+          "ownCpuBodyCycles": 101
+        },
+        "22": {
+          "interruptOpenSites": 0,
+          "eventCostDiagnostic": {
+            "baseBodyCycles": 394,
+            "eventSurchargeCycles": {
+              "heaterFrame": 167,
+              "compensation": 73,
+              "adcPublication": 712,
+              "keyScan": 262
+            },
+            "candidateMinAverageSpacingInvocations": {
+              "heaterFrame": 128,
+              "compensation": 62,
+              "adcPublication": 32,
+              "keyScan": 2
+            },
+            "phaseAndRearmDiagnostic": {
+              "compareSpacingCycles": 4096,
+              "compareFlagDelayCycles": 64,
+              "phaseRestrictedPeakBodyCycles": 1441,
+              "bodyThroughOcr0bWriteUpperCycles": 92
+            }
+          }
+        }
+      },
+      "foreground_mask": {
+        "unrestricted_cycles": 998,
+        "timer3_wrap_refinement": {
+          "sourceSpanSha256": "b52e502385bd078633a270fb62397a404c5ca4587df3106f516372cdb6271683",
+          "unrestrictedSnapshotCycles": 557,
+          "wrapCorrelatedSnapshotCycles": 385,
+          "clearPc": "0x127ec",
+          "initialStickyArbitrary": true,
+          "maxNewWraps": 1,
+          "releaseProof": false,
+          "unrestrictedContinuousForegroundCycles": 998,
+          "conditionalContinuousForegroundCycles": 826,
+          "premises": "same valid object and nonterminal running Timer3 scope; original P0 fields unchanged"
+        }
+      }
+    }
+  }
+}

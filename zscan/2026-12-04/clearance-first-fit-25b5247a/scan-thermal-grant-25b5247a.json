@@ -1,0 +1,116 @@
+{
+  "source_head": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "source_sha256": {
+    "tests/temperature-control-replay.py": "0005423598a8610cc8c4c6c522c2620e948422f7d53500b80ce9386228a90af7",
+    "Repetier/Commands.cpp": "cd8635b5c4cfc24f8bd19315f2c137a81dbaf30af34da4245e404ed14a1428e7",
+    "Repetier/HAL.cpp": "1a5547f1c77095c8b8be6ca1ca1ece7407c24bce36a905d28c17569c08079c3a",
+    "Repetier/HAL.h": "b91b6c5e451decab394095423ef54444741c76f1024cda9c10cb05e20d37dcc4",
+    "Repetier/TemperatureControl.cpp": "7fc7e71363a82c96c14355779d73f808329180d9ca48cbe8b9c8af5417b91b27",
+    "Repetier/TemperatureSensors.cpp": "3a430b95d3595394d370a7dbb220dc33349232f4b1b4da2578bbb05f2fc483c9"
+  },
+  "modeled_fit_cycles": 1078867,
+  "modeled_fit_ticks": 4215,
+  "timer_tick_us": 16,
+  "rows_in_rf1000_rf2000_dual_rf2000_single_order": [
+    {
+      "hotends": 1,
+      "aged_ticket": 0,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 1,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 2042,
+      "progress_age_at_fit_ticks": 2042,
+      "return_ticks": 12513,
+      "renewed_after_fit": 1
+    },
+    {
+      "hotends": 1,
+      "aged_ticket": 1,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 8298,
+      "progress_age_at_fit_ticks": 8298,
+      "return_ticks": 12513,
+      "renewed_after_fit": 0
+    },
+    {
+      "hotends": 1,
+      "aged_ticket": 0,
+      "flag_after_check": 1,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 6256,
+      "heater_age_at_fit_ticks": 6256,
+      "progress_age_at_fit_ticks": 6256,
+      "return_ticks": 10471,
+      "renewed_after_fit": 1
+    },
+    {
+      "hotends": 2,
+      "aged_ticket": 0,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 1,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 2042,
+      "progress_age_at_fit_ticks": 2042,
+      "return_ticks": 12513,
+      "renewed_after_fit": 1
+    },
+    {
+      "hotends": 2,
+      "aged_ticket": 1,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 8298,
+      "progress_age_at_fit_ticks": 8298,
+      "return_ticks": 12513,
+      "renewed_after_fit": 0
+    },
+    {
+      "hotends": 2,
+      "aged_ticket": 0,
+      "flag_after_check": 1,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 6256,
+      "heater_age_at_fit_ticks": 6256,
+      "progress_age_at_fit_ticks": 6256,
+      "return_ticks": 10471,
+      "renewed_after_fit": 1
+    },
+    {
+      "hotends": 1,
+      "aged_ticket": 0,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 1,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 2042,
+      "progress_age_at_fit_ticks": 2042,
+      "return_ticks": 12513,
+      "renewed_after_fit": 1
+    },
+    {
+      "hotends": 1,
+      "aged_ticket": 1,
+      "flag_after_check": 0,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 8298,
+      "heater_age_at_fit_ticks": 8298,
+      "progress_age_at_fit_ticks": 8298,
+      "return_ticks": 12513,
+      "renewed_after_fit": 0
+    },
+    {
+      "hotends": 1,
+      "aged_ticket": 0,
+      "flag_after_check": 1,
+      "renewed_at_first_flag": 0,
+      "fit_entry_ticks": 6256,
+      "heater_age_at_fit_ticks": 6256,
+      "progress_age_at_fit_ticks": 6256,
+      "return_ticks": 10471,
+      "renewed_after_fit": 1
+    }
+  ],
+  "scope": "Actual source scheduler, temperature control and grant gates under declared abstract ADC, flag and clock stimuli. No AVR timing, moving scan, or production reachability proof for the aged-ticket control."
+}

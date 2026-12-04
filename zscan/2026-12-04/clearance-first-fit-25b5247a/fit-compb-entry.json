@@ -1,0 +1,167 @@
+{
+  "tested_merge": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "canonical_archive_sha256": "339197f33cfa1cbe54f968a8f95465b0ec133742e205a505c0266995e9a0ca7e",
+  "canonical_reports": {
+    "summary.json": "b455138235228fc92d180abd31e4fd08656d7de099450599370e76376f2012c6",
+    "task0032/irq-cpu.json": "3bfea8b28c1528f54219457a53f36d5f8249f4b190feb66f72591c37c6652004",
+    "task0032/uart-wire-bound.json": "baf91dd65d502f8525a2cdcb9feb6a99614f4bc88aa98f3b2fea55a54da363f7",
+    "a73-linked.json": "e41f4dc58dab46e61c1ab4457d7e2d8ce5e47401c5e2f6bb57241fab84333719"
+  },
+  "timer1_report_sha256": "c6f3349353285f55e183f6f67e9474b4d33dfc837c663bdc71d7a4f255836852",
+  "board_inputs": {
+    "RF1000": {
+      "own_fit_result_sha256": "960890f9155a56f2a63b5dc2650a56e27fa0502dd511ff20a30dcf836ed033ec",
+      "elf_sha256": "ca5409b28534d3c03c76dd5f1a3d23ec9a40df88b59404fd3ecb2d6a4b1d0c41"
+    },
+    "RF2000": {
+      "own_fit_result_sha256": "089be1cc295b2e29bc7343dbab919f71c8def5a0c3fac41e73d5fd2d846edad5",
+      "elf_sha256": "2e765d3231f6df714367f376bf62d315f170ff0927728f655a54f25053690bf2"
+    },
+    "RF2000v2": {
+      "own_fit_result_sha256": "7154b4a16cafd04eb45cb5b387528a197a52192c666d7aa452b99ddf30401c32",
+      "elf_sha256": "e36690a468df052a638847efe7b80d919fa3ede7c0592ffd25b58cd94ec06f0e"
+    },
+    "RF2000-X44": {
+      "own_fit_result_sha256": "1b0cc61847e714249bda78788e103265458a375856236c260b165b51a505326d",
+      "elf_sha256": "e4105c0e601aea9b682f3c9b94095962e29720424cb13a025be0824e26d2efb0"
+    }
+  },
+  "release_proof": false,
+  "premises": [
+    "same-image idle Timer1 release/own-cost/invocation envelope",
+    "healthy nonterminal fit; the isolated numerical frame has no UART TX publisher",
+    "Timer0 normal /64, COMPB enabled, OCR0B advanced only by +64",
+    "arbitrary initial COMPB phase and one possibly old sticky match allowed",
+    "heater renewal age and callers excluded",
+    "conditional hardware lease arithmetic with four renewal-guard ticks and one quantization tick removed"
+  ],
+  "boards": {
+    "RF1000": {
+      "timer1_response_upper_cycles": 2110,
+      "compb_write_cover_cycles": 3725,
+      "compb_write_deadline_cycles": 4031,
+      "arbitrary_initial_compb_phase_fit_cycles": 1064498,
+      "fit_ms_at_16mhz": 66.531125,
+      "fixed_point_trace_cycles": [
+        490494,
+        759847,
+        903138,
+        978311,
+        1018069,
+        1039758,
+        1050927,
+        1057893,
+        1061345,
+        1063294,
+        1064314,
+        1064406,
+        1064498
+      ],
+      "grant_age_plus_post_fit_budget_cycles": 2134222,
+      "end_demand": {
+        "timer1_cycles": 264864,
+        "compb_invocations": 261,
+        "compb_cycles": 143463,
+        "overflow_cycles": 6164,
+        "rx_cycles": 153364,
+        "tx_cycles": 6149
+      }
+    },
+    "RF2000": {
+      "timer1_response_upper_cycles": 2361,
+      "compb_write_cover_cycles": 3980,
+      "compb_write_deadline_cycles": 4031,
+      "arbitrary_initial_compb_phase_fit_cycles": 1078867,
+      "fit_ms_at_16mhz": 67.4291875,
+      "fixed_point_trace_cycles": [
+        490494,
+        762753,
+        909119,
+        986553,
+        1028445,
+        1051147,
+        1064226,
+        1070787,
+        1074455,
+        1076810,
+        1077178,
+        1077270,
+        1077939,
+        1078775,
+        1078867
+      ],
+      "grant_age_plus_post_fit_budget_cycles": 2119853,
+      "end_demand": {
+        "timer1_cycles": 268584,
+        "compb_invocations": 265,
+        "compb_cycles": 151996,
+        "overflow_cycles": 6256,
+        "rx_cycles": 155388,
+        "tx_cycles": 6149
+      }
+    },
+    "RF2000v2": {
+      "timer1_response_upper_cycles": 2361,
+      "compb_write_cover_cycles": 3980,
+      "compb_write_deadline_cycles": 4031,
+      "arbitrary_initial_compb_phase_fit_cycles": 1078867,
+      "fit_ms_at_16mhz": 67.4291875,
+      "fixed_point_trace_cycles": [
+        490494,
+        762753,
+        909119,
+        986553,
+        1028445,
+        1051147,
+        1064226,
+        1070787,
+        1074455,
+        1076810,
+        1077178,
+        1077270,
+        1077939,
+        1078775,
+        1078867
+      ],
+      "grant_age_plus_post_fit_budget_cycles": 2119853,
+      "end_demand": {
+        "timer1_cycles": 268584,
+        "compb_invocations": 265,
+        "compb_cycles": 151996,
+        "overflow_cycles": 6256,
+        "rx_cycles": 155388,
+        "tx_cycles": 6149
+      }
+    },
+    "RF2000-X44": {
+      "timer1_response_upper_cycles": 2210,
+      "compb_write_cover_cycles": 3820,
+      "compb_write_deadline_cycles": 4031,
+      "arbitrary_initial_compb_phase_fit_cycles": 1076117,
+      "fit_ms_at_16mhz": 67.2573125,
+      "fixed_point_trace_cycles": [
+        490494,
+        762343,
+        908497,
+        985756,
+        1027533,
+        1049586,
+        1062225,
+        1068792,
+        1072445,
+        1074412,
+        1075841,
+        1076117
+      ],
+      "grant_age_plus_post_fit_budget_cycles": 2122603,
+      "end_demand": {
+        "timer1_cycles": 267840,
+        "compb_invocations": 264,
+        "compb_cycles": 150358,
+        "overflow_cycles": 6256,
+        "rx_cycles": 155020,
+        "tx_cycles": 6149
+      }
+    }
+  }
+}

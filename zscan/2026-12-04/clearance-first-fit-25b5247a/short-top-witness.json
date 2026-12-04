@@ -1,0 +1,318 @@
+{
+  "tested_commit": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "scope": "Selected local entry phases and remainders, actual linked AVR vector. External entry delay is injected. No nested ISR simulation or end-to-end phase reachability claim.",
+  "boards": {
+    "RF1000": {
+      "remainder_0_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 565,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            140,
+            61000
+          ],
+          [
+            468,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_0_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1447,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1025,
+            61000
+          ],
+          [
+            1355,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 3001,
+        "exit_compare_pending": true
+      },
+      "remainder_1001_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 468,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            170,
+            61000
+          ],
+          [
+            371,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_1001_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1350,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1055,
+            61000
+          ],
+          [
+            1258,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 1001,
+        "exit_compare_pending": true
+      }
+    },
+    "RF2000": {
+      "remainder_0_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 565,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            140,
+            61000
+          ],
+          [
+            468,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_0_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1447,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1025,
+            61000
+          ],
+          [
+            1355,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 3001,
+        "exit_compare_pending": true
+      },
+      "remainder_1001_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 468,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            170,
+            61000
+          ],
+          [
+            371,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_1001_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1350,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1055,
+            61000
+          ],
+          [
+            1258,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 1001,
+        "exit_compare_pending": true
+      }
+    },
+    "RF2000v2": {
+      "remainder_0_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 565,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            140,
+            61000
+          ],
+          [
+            468,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_0_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1447,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1025,
+            61000
+          ],
+          [
+            1355,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 3001,
+        "exit_compare_pending": true
+      },
+      "remainder_1001_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 468,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            170,
+            61000
+          ],
+          [
+            371,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_1001_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1350,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1055,
+            61000
+          ],
+          [
+            1258,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 1001,
+        "exit_compare_pending": true
+      }
+    },
+    "RF2000-X44": {
+      "remainder_0_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 565,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            140,
+            61000
+          ],
+          [
+            468,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_0_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1447,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1025,
+            61000
+          ],
+          [
+            1355,
+            3000
+          ]
+        ],
+        "exit_top": 3000,
+        "exit_remainder": 3001,
+        "exit_compare_pending": true
+      },
+      "remainder_1001_entry_15": {
+        "entry_cycles": 15,
+        "exit_cycles": 468,
+        "compare_equalities_after_admission": [],
+        "top_writes": [
+          [
+            170,
+            61000
+          ],
+          [
+            371,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 0,
+        "exit_compare_pending": false
+      },
+      "remainder_1001_entry_900": {
+        "entry_cycles": 900,
+        "exit_cycles": 1350,
+        "compare_equalities_after_admission": [
+          1001
+        ],
+        "top_writes": [
+          [
+            1055,
+            61000
+          ],
+          [
+            1258,
+            1000
+          ]
+        ],
+        "exit_top": 1000,
+        "exit_remainder": 1001,
+        "exit_compare_pending": true
+      }
+    }
+  }
+}

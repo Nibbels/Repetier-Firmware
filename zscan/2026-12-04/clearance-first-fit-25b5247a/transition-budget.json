@@ -1,0 +1,74 @@
+{
+  "tested_commit": "25b5247a677c3649e54c19c59614cefd7b705c80",
+  "scope": "Healthy scan after final motion, no queued/direct/CMP work, physical E inhibited. The long-TOP invariant begins after a clean idle rearm. Reachability from the short TOP and heater-grant ages are independent obligations.",
+  "boards": {
+    "RF1000": {
+      "conditional_returning_foreground_mask_cycles": 778,
+      "longest_healthy_lower_vector_carry_cycles": 1341,
+      "idle_equality_to_temporary_top_write_upper_cycles": 2359,
+      "clean_long_top_min_interval_cycles": 3001,
+      "timer1_final_counter_sample_to_reti_upper_cycles": 113,
+      "timer1_final_top_min_clamp_ticks": 128,
+      "fit_cycles": 1064498,
+      "age_at_fit_plus_next_commit_from_previous_timer_sample_cycles": 2134222,
+      "renewal_linked_diagnostics": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000": {
+      "conditional_returning_foreground_mask_cycles": 983,
+      "longest_healthy_lower_vector_carry_cycles": 1592,
+      "idle_equality_to_temporary_top_write_upper_cycles": 2815,
+      "clean_long_top_min_interval_cycles": 3001,
+      "timer1_final_counter_sample_to_reti_upper_cycles": 113,
+      "timer1_final_top_min_clamp_ticks": 128,
+      "fit_cycles": 1078867,
+      "age_at_fit_plus_next_commit_from_previous_timer_sample_cycles": 2119853,
+      "renewal_linked_diagnostics": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000v2": {
+      "conditional_returning_foreground_mask_cycles": 983,
+      "longest_healthy_lower_vector_carry_cycles": 1592,
+      "idle_equality_to_temporary_top_write_upper_cycles": 2815,
+      "clean_long_top_min_interval_cycles": 3001,
+      "timer1_final_counter_sample_to_reti_upper_cycles": 113,
+      "timer1_final_top_min_clamp_ticks": 128,
+      "fit_cycles": 1078867,
+      "age_at_fit_plus_next_commit_from_previous_timer_sample_cycles": 2119853,
+      "renewal_linked_diagnostics": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000-X44": {
+      "conditional_returning_foreground_mask_cycles": 826,
+      "longest_healthy_lower_vector_carry_cycles": 1441,
+      "idle_equality_to_temporary_top_write_upper_cycles": 2507,
+      "clean_long_top_min_interval_cycles": 3001,
+      "timer1_final_counter_sample_to_reti_upper_cycles": 113,
+      "timer1_final_top_min_clamp_ticks": 128,
+      "fit_cycles": 1076117,
+      "age_at_fit_plus_next_commit_from_previous_timer_sample_cycles": 2122603,
+      "renewal_linked_diagnostics": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    }
+  }
+}
