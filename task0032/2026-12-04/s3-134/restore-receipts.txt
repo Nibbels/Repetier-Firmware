@@ -1,0 +1,8 @@
+1594 members, 0 verbatim streams, 0 fallback bytes
+a54610846f3c6150d2771aa126c3d82a5367370a0bd48a16a306517ef4d30d31  /tmp/verify-canonical.zip
+4 members, 0 verbatim streams, 0 fallback bytes
+cf22a2891171093a892ba565c46782bfac81f7a9aff1e8090397d88562a5b5c6  /tmp/verify-costs.zip
+718 members, 0 verbatim streams, 0 fallback bytes
+bd2daf7d9edfbf1108a185b9976d71bb97d58f14cca0108775d70aabaed4c3a9  /tmp/verify-native.zip
+4 members, 0 verbatim streams, 0 fallback bytes
+2f1480d548b0abc7ea1484f9e615673e6153e5f71c57a1bc55e93bf67a5a0371  /tmp/verify-phase.zip

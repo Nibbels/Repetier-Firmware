@@ -1,0 +1,573 @@
+[
+  {
+    "id": 47383232686,
+    "jobs": [
+      {
+        "id": 145216617660,
+        "name": "Host replays and four AVR builds",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify exact event checkout and pin reproducible compiler date",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run arduino/setup-arduino-cli@v2.1.0",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Install Arduino AVR Boards",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify event candidate",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Install linked-audit dependency",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "A73 linked diagnostic (not release proof)",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Actual-source queue period and direct-energy host replays",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Linked production motion and transport replays on the same four images",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Run actions/upload-artifact@v7.0.2",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25
+          }
+        ]
+      }
+    ],
+    "artifacts": [
+      {
+        "id": 15868192766,
+        "name": "firmware-evidence-943a7625fef6fa1ccc6c2e1f0250bd2369956d7d",
+        "size_in_bytes": 58911767,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15868192766",
+        "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15868192766/zip",
+        "expired": false,
+        "created_at": "2026-12-04T17:27:28Z",
+        "expires_at": "2026-12-11T17:27:22Z",
+        "updated_at": "2026-12-04T17:27:28Z",
+        "digest": "sha256:a54610846f3c6150d2771aa126c3d82a5367370a0bd48a16a306517ef4d30d31",
+        "workflow_run": {
+          "id": 47383232686,
+          "repository_id": 75834207,
+          "head_repository_id": 75834207,
+          "head_branch": "ai-firmware-review",
+          "head_sha": "943a7625fef6fa1ccc6c2e1f0250bd2369956d7d"
+        }
+      }
+    ]
+  },
+  {
+    "id": 47383232656,
+    "jobs": [
+      {
+        "id": 145216618125,
+        "name": "native",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify exact event checkout and pin reproducible compiler date",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run arduino/setup-arduino-cli@v2.1.0",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Provision pinned compiler and bootloader fixture",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Build four native recovery images",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Verify actual CMake recovery build for every board",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Compare exact canonical and native linked images",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8
+          },
+          {
+            "name": "Run actions/upload-artifact@v7.0.2",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9
+          },
+          {
+            "name": "Post Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 18
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 19
+          }
+        ]
+      }
+    ],
+    "artifacts": [
+      {
+        "id": 15866918183,
+        "name": "native-evidence-943a7625fef6fa1ccc6c2e1f0250bd2369956d7d",
+        "size_in_bytes": 27450052,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15866918183",
+        "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15866918183/zip",
+        "expired": false,
+        "created_at": "2026-12-04T17:28:02Z",
+        "expires_at": "2026-12-11T17:28:00Z",
+        "updated_at": "2026-12-04T17:28:02Z",
+        "digest": "sha256:bd2daf7d9edfbf1108a185b9976d71bb97d58f14cca0108775d70aabaed4c3a9",
+        "workflow_run": {
+          "id": 47383232656,
+          "repository_id": 75834207,
+          "head_repository_id": 75834207,
+          "head_branch": "ai-firmware-review",
+          "head_sha": "943a7625fef6fa1ccc6c2e1f0250bd2369956d7d"
+        }
+      }
+    ]
+  },
+  {
+    "id": 47383232822,
+    "jobs": [
+      {
+        "id": 145216619474,
+        "name": "archived-linked-costs",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify exact event checkout",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v7.1.0",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Validate immutable archived cost evidence and shared model",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run actions/upload-artifact@v7.0.2",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Post Run actions/setup-node@v7.1.0",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Post Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          }
+        ]
+      },
+      {
+        "id": 145216620392,
+        "name": "current-compare-phase-clock",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Verify exact event checkout",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Replay CTC phase accounting against independent elapsed time",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run actions/upload-artifact@v7.0.2",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Post Run actions/checkout@v7.0.1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          }
+        ]
+      },
+      {
+        "id": 145216621775,
+        "name": "current-direct-energy",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216621884,
+        "name": "current-compact-planner-cost",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216621939,
+        "name": "current-z-owner-reference",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216621967,
+        "name": "current-resend-fast",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622021,
+        "name": "current-direct-energy-fast-measure",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622060,
+        "name": "combined-core-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622087,
+        "name": "distributed-queue-counterfactual",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622096,
+        "name": "current-compact-printline",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622123,
+        "name": "current-direct-energy-measure",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622129,
+        "name": "resend-isr-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622142,
+        "name": "lcd-row-stream-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622152,
+        "name": "current-drive-wake-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622167,
+        "name": "lcd-integrated-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622189,
+        "name": "current-brake-reference",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622218,
+        "name": "transport-terminal-link",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622220,
+        "name": "current-p0-forward-reconcile",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622247,
+        "name": "simulation",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622261,
+        "name": "current-z-plateau-combined",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622302,
+        "name": "integer-parser-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622303,
+        "name": "p0-small-cleanup-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622307,
+        "name": "current-z-direction-barriers",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622324,
+        "name": "current-z-single-slot",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622357,
+        "name": "current-drive-core-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622463,
+        "name": "current-energy-z-compose",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622482,
+        "name": "current-cmp-deadline",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622483,
+        "name": "resend-ring-preflight",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622491,
+        "name": "current-resend-envelope",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      },
+      {
+        "id": 145216622503,
+        "name": "lcd-service-replay",
+        "status": "completed",
+        "conclusion": "skipped",
+        "steps": null
+      }
+    ],
+    "artifacts": [
+      {
+        "id": 15865670272,
+        "name": "task0032-linked-costs-943a7625fef6fa1ccc6c2e1f0250bd2369956d7d",
+        "size_in_bytes": 43438,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15865670272",
+        "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15865670272/zip",
+        "expired": false,
+        "created_at": "2026-12-04T17:05:58Z",
+        "expires_at": "2026-12-11T17:05:57Z",
+        "updated_at": "2026-12-04T17:05:58Z",
+        "digest": "sha256:cf22a2891171093a892ba565c46782bfac81f7a9aff1e8090397d88562a5b5c6",
+        "workflow_run": {
+          "id": 47383232822,
+          "repository_id": 75834207,
+          "head_repository_id": 75834207,
+          "head_branch": "ai-firmware-review",
+          "head_sha": "943a7625fef6fa1ccc6c2e1f0250bd2369956d7d"
+        }
+      },
+      {
+        "id": 15865347120,
+        "name": "task0032-compare-phase-clock-943a7625fef6fa1ccc6c2e1f0250bd2369956d7d",
+        "size_in_bytes": 10550,
+        "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15865347120",
+        "archive_download_url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15865347120/zip",
+        "expired": false,
+        "created_at": "2026-12-04T17:05:53Z",
+        "expires_at": "2026-12-11T17:05:52Z",
+        "updated_at": "2026-12-04T17:05:53Z",
+        "digest": "sha256:2f1480d548b0abc7ea1484f9e615673e6153e5f71c57a1bc55e93bf67a5a0371",
+        "workflow_run": {
+          "id": 47383232822,
+          "repository_id": 75834207,
+          "head_repository_id": 75834207,
+          "head_branch": "ai-firmware-review",
+          "head_sha": "943a7625fef6fa1ccc6c2e1f0250bd2369956d7d"
+        }
+      }
+    ]
+  }
+]
