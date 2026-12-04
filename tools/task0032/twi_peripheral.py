@@ -7,6 +7,7 @@ which overlap an unknown register/byte ordering reject instead of guessing.
 """
 
 TWBR, TWSR, TWDR, TWCR = 0xb8, 0xb9, 0xbb, 0xbc
+SCL_CYCLES = 16 + 2 * 72  # TWBR=72, prescaler 1, declared unstretched clock
 
 
 class SingleShotAds:
@@ -39,14 +40,23 @@ class SingleShotAds:
         self.now = now
 
     def byte(self, index, start, end, discarded_status_data=None):
-        """A changing byte requires a witness that the firmware discards it."""
+        """An overlapping conversion requires a stable bit or discarded-data witness."""
         assert 0 <= index < 3 and end > start
         self.advance(start)
         overlaps = [r for r in self.conversions if start <= r['readyCycle'] <= end]
         if overlaps:
+            conversion, = overlaps
+            # TI ADS1100 SBAS239B, Figure 2: ST/BSY is the first and
+            # only changing bit of the third byte. In this unstretched
+            # nine-clock model the entire first SCL period bounds sampling.
+            first_bit_end = start + SCL_CYCLES
+            if (index == 2 and self.pending is conversion and end-start == 9*SCL_CYCLES
+                    and first_bit_end < conversion['readyCycle'] < end):
+                return dict(index=index, value=0x9c, resultId=self.result_id,
+                            busyConversionId=conversion['id'], byteStart=start, byteComplete=end,
+                            busyBitCompleteBy=first_bit_end, conversionReadyCycle=conversion['readyCycle'])
             assert index < 2 and discarded_status_data is not None, (
                 'ADS completion overlaps received byte', index, start, end)
-            conversion, = overlaps
             witness = discarded_status_data(index, start, end, conversion)
             # The returned byte is an unobserved representative. It carries
             # no conversion identity. The config and result frame stay strict.
@@ -95,7 +105,7 @@ class WarmTwi:
         self.sensor = sensor if sensor is not None else SingleShotAds()
         self.discarded_status_data = None
         self.start_cycles, self.stop_cycles = start_cycles, stop_cycles
-        self.byte_cycles = 9 * (16 + 2 * 72)
+        self.byte_cycles = 9 * SCL_CYCLES
         self.fault = fault
         self.now = 0
         self.control, self.status, self.data = 4, 0xf8, 0x9c

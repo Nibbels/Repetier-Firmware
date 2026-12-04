@@ -258,6 +258,17 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 }
 
 
+// Time-domain direct motion and the queue ETA use these two ramp lengths.
+void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& acceleration, uint32_t& deceleration) {
+    const auto& profile = move.stepProfile;
+    const uint32_t maximumSquared = HAL::U16SquaredToU32(profile.vMax);
+    const uint32_t twiceAcceleration = move.lookahead.accelerationPrim << 1;
+    acceleration = profile.vStart == profile.vMax ? 0 :
+        (maximumSquared - HAL::U16SquaredToU32(profile.vStart)) / twiceAcceleration + 1;
+    deceleration = profile.vEnd == profile.vMax ? 0 :
+        (maximumSquared - HAL::U16SquaredToU32(profile.vEnd)) / twiceAcceleration + 1;
+}
+
 // Convert planned entry and exit speeds to a step profile.
 void MotionPlanner::prepareStepProfile(PrintLine& move) {
     auto& stepProfile = move.stepProfile;
@@ -269,19 +280,7 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
     stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
 
-    uint32_t vmax2 = HAL::U16SquaredToU32(stepProfile.vMax);
-
-    if (stepProfile.vStart == stepProfile.vMax) {
-        stepProfile.accelSteps = 0;
-    } else {
-        stepProfile.accelSteps = ((vmax2 - HAL::U16SquaredToU32(stepProfile.vStart)) / (lookahead.accelerationPrim << 1)) + 1; // Always add 1 for missing precision
-    }
-    if (stepProfile.vEnd == stepProfile.vMax) {
-        stepProfile.decelSteps = 0;
-    } else {
-        stepProfile.decelSteps = ((vmax2 - HAL::U16SquaredToU32(stepProfile.vEnd)) / (lookahead.accelerationPrim << 1)) + 1;
-    }
-
+    unfittedRampSteps(move, stepProfile.accelSteps, stepProfile.decelSteps);
     move.fitRampToRemainingSteps();
     move.markStepProfileReady();
 }
@@ -292,7 +291,7 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
 // This does not rely on a third unpublished segment or on a nonzero
 // minimum velocity. The executor must reserve the successor before
 // actually using a positive exit.
-inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& next) {
+inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
     auto& from=previous.lookahead;
     const auto& to=next.lookahead;
     float join=RMath::min(previous.fullSpeed,next.fullSpeed);
@@ -326,14 +325,22 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, const PrintLine& n
         previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining));
     join=MotionNumericDomain::limitProfileSpeed(0.0f,join,to.invFullSpeed,
         next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining));
-    if (!MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax)
-        || !MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax))
+    uint16_t exitRate = MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax);
+    uint16_t entryRate = MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax);
+    if (!exitRate || !entryRate) {
         join=0.0f;
+        exitRate=entryRate=0;
+    }
+    previous.stepProfile.vEnd=exitRate;
+    next.stepProfile.vStart=entryRate;
     from.maxJunctionSpeed=join;
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {
     PrintLine& newest=queue.writeSlot();
+    // New queue moves begin with the stationary endpoint contract set by
+    // prepareCheckedMove. A compatible predecessor can replace their entry.
+    newest.stepProfile.vStart=newest.stepProfile.vEnd=0;
     // Only the foreground publishes or modifies slots. Exclude both
     // current front and its possible reserved successor. With >=3
     // published slots the previous tail is neither. Block it in the
@@ -367,18 +374,15 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
             const float join=previous->lookahead.maxJunctionSpeed;
             previous->lookahead.endSpeed=join;
             newest.lookahead.startSpeed=join;
-            previous->invalidateStepProfile();
-            prepareStepProfile(*previous);
             previous->setEndSpeedFixed(true);
         }
-        prepareStepProfile(newest);
-        // The newest slot is still unpublished. If Timer1 reaches
-        // previous before publish(), its successor reservation must
-        // fail and it must stop. No fictitious positive exit is granted.
+    }
+    // The queue executor uses endpoint rates and acceleration. Its successor
+    // is still unpublished, so Timer1 must stop if it cannot reserve it.
+    newest.markStepProfileReady();
+    if (previous) {
         asm volatile("" ::: "memory");
         previous->unblock();
-    } else {
-        prepareStepProfile(newest);
     }
     newest.unblock();
 }

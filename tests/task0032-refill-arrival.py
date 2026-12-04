@@ -27,14 +27,17 @@ UNIT = 1 << 23
 # vMax. Acceleration and join changes select rates in [0,vMax]. Driver wake
 # can delay activation. Neither path adds nominal Bresenham or ECMP stores.
 # Lead publications and compare response are outside this base-arrival lemma.
+# Reusing the same quantized junction rates preserves both endpoints and the
+# nominal period floor. Queue execution uses the energy recurrence. Computing
+# direct/ETA ramp lengths on demand leaves published base demand unchanged.
 # These source digests do not certify final-image timing.
 PINS = {
     'Repetier/Printer.cpp': '30dd588006a0f1706a064aa22557245862d648a890cfdb20bca52879f26aaa21',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': '39c96a49356a534136657283e1ad700fd20ab8b515fea81e41df22a8e2aef74a',
+    'Repetier/Motion.h': '02ee794cb5a73347338b797b22f9ac9a4159d8697d020de52439c9390c43cc58',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
     'Repetier/Motion.cpp': '315a6ee0355da65f315d5c8b6264fe05e50ffb69aba0ecf08c12ecf164928c0b',
-    'Repetier/MotionPlanner.cpp': 'e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7',
+    'Repetier/MotionPlanner.cpp': 'a4b4f820d1c58325b736ae97a1c7f5f063b1da7e3b64c346147da5a83b9e0bfa',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
     'Repetier/StepExecutor.cpp': 'ae20e61f8cc52d3e9b690728b344949816d7d340b69216e3c03c9ca3ef91e795',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',

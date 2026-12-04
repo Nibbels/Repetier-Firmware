@@ -37,9 +37,8 @@ The RF2000v2 full-clearance thermal replay consumes three eligible
 conversions and renews Timer3 and Timer5 across the first fit. Each
 successful grant-to-grant interval is about 102 ms in this case.
 
-The branch incorporates `08f0646f5ef908519e28084682b695f7d5085530`
-from `ai-firmware-review` through merge `2f321c1f0c77491e76b9c91f98e2e87e2e0e8af5`.
-Task0032/0039 owns the integration target.
+The branch incorporates `e8d5f4d65f8536201630191dd2701c8bb6e4417d`
+from `ai-firmware-review`. Task0032/0039 owns the integration target.
 
 On Canonical #1883 at `73423f51`, a naturally due RF2000v2 LCD redraw
 blocked the next thermal grant until about 44 ms after fit return in both
