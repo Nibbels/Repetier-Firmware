@@ -1442,7 +1442,6 @@ ISR(PWM_TIMER_VECTOR) {
 
 namespace {
 constexpr uint8_t advanceCompareGuard = 2;
-constexpr uint8_t advanceDirectionDelay = 40;
 
 // Compute the full-width bookkeeping before sampling the 8-bit hardware
 // counter. The shortest offset is two ticks; the linked sample/write/clear

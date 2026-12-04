@@ -37,8 +37,10 @@ def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
     chunk, guard, possible alignment and an optional in-flight direction
     wait. After a previously delivered burst the latter is impossible.
     With a full reset interval and a near old OCR the first natural flag
-    wakes the handler, which then starts the untouched cooldown. From
-    completed arming its wait is at most two /64 timer ticks. A preceding
+    wakes the handler, which then starts the untouched cooldown. A reset
+    may conservatively restart the 40-tick DIR wait instead of a shorter
+    calibrated interval. Charge the greater initial wait and the natural
+    wake (at most two /64 timer ticks from completed arming). A preceding
     completed burst in the same reset-free chain rules out this state.
     A caller timing from the first debt store must separately cover its
     publisher's prefix through effective interrupt arming.
@@ -52,8 +54,8 @@ def burst_complete_upper(pulses,interval,own,latency,alignment_possible,
     k=ceildiv(interval,CHUNK)
     normal=k*(own+latency)+PRESCALE*(interval+2*k)
     align=own+latency+PRESCALE*ALIGNMENT_TICKS
-    wake = own + latency + 2*PRESCALE if initial_reset_possible else 0
-    return wake + pulses*normal + align*(alignment_possible+initial_direction_wait_possible)
+    cold = own + latency + 2*PRESCALE + max(0,align-normal) if initial_reset_possible else 0
+    return cold + pulses*normal + align*(alignment_possible+initial_direction_wait_possible)
 
 def e_slot(primary,e,index):
     """One-based nominal E pulse ordinal -> one-based primary slot."""
@@ -221,6 +223,10 @@ def affine_busy_contract(arrival_burst,arrival_rate,carry,interval,own,
     # fits the shortest block (192 + own_with_response). The two boundary
     # blocks therefore cover either that wake or a partial initial block,
     # and the final partial block. No wake recurs in a continuously armed epoch.
+    # The additional initial alignment charge also covers any excess of
+    # a reset's restarted 40-tick wait over the ordinary calibrated block;
+    # there cannot be both an old direction wait and a longer reset wait
+    # outstanding at entry. Later actual direction changes count separately.
     fixed=unavailable_burst+align*(direction_burst+1+int(d>0))+2*block
     unavailable_rate+=align*d
     out=dict(conditional=True,releaseProof=False,mode="pendingResponse" if latency is not None else "competingEnvelope",

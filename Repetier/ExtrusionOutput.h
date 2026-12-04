@@ -104,7 +104,19 @@ private:
     }
     void startTimer(int16_t pending, uint8_t mask);
     static void stopTimer();
-    void resetClock() { stopTimer(); cooldownRemaining_ = stepInterval_; }
+    static constexpr uint8_t advanceDirectionDelay = 40;
+    void resetClock() {
+        uint32_t wait = stepInterval_;
+        // A drained balance does not prove that the last DIR write has
+        // settled. While the clock is armed or a prior reset left a wait,
+        // restart at least the direction delay for a known direction.
+        // Unknown direction will be published and aligned before any pulse.
+        if (wait < advanceDirectionDelay && direction_ &&
+            (cooldownRemaining_ || (EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE))))
+            wait = advanceDirectionDelay;
+        stopTimer();
+        cooldownRemaining_ = wait;
+    }
     bool canChangeDirection(int16_t pending) const {
         return !advanceEnabled_ || pending >= 2 || pending <= -2 || draining_;
     }

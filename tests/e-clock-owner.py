@@ -131,8 +131,69 @@ static void checkStarts() {
                 cases,nearArms,ties,flagBeforeEnable,
                 (unsigned long long)minNear,(unsigned long long)maxNear);
 }
+// AllOutputs drains signed debt, not the physical direction wait. Release
+// lead while a newly published direction is still settling, then exercise
+// the existing reset/allow/calibration owners before the first rising edge.
+static void checkDirectionResets() {
+    using namespace TestTimer;
+    unsigned cases=0;
+    for (uint32_t interval : {1u,5u,36u,40u,255u})
+    for (unsigned phase=0;phase<64;++phase)
+    for (bool retains : {false,true})
+    for (bool setWins : {false,true})
+    for (bool reverse : {false,true})
+    for (unsigned action=0;action<6;++action) {
+        ExtrusionOutput output;
+        init(4096+phase, 0); accessDelay=12;
+        retainOld=retains; eventWinsClear=setWins;
+        pulses=0; signedPulses=0; dir=0; lastDirection=lastEdge=0;
+        physicalPeriod=interval;
+        output.setStepInterval(interval);
+        output.setAdvanceEnabled(true);
+        if (reverse) output.addSteps(-2); else output.setLeadSteps(2);
+        while (!dir) { assert(armed()); service(output); }
+        const int sign=reverse?-1:1;
+        assert(dir==sign && !pulses && armed());
+        const uint64_t directionTime=lastDirection;
+        if (reverse) output.addSteps(2); else output.setLeadSteps(0);
+        assert(output.drain() && !output.pendingSteps() && armed());
+        output.cancelDrain();
+        TestTimer::advance(now+phase); // vary the reset phase after DIR publication
+        if (action==0) {
+            // Changed calibration after an apparently settled drain.
+            physicalPeriod=interval==1?5:1;
+            output.setStepInterval(physicalPeriod);
+        } else if (action==1) {
+            output.inhibit(ExtrusionOutput::Inhibit::Pressure);
+            output.allow(ExtrusionOutput::Inhibit::Pressure);
+        } else if (action==2) {
+            output.clearSteps();
+        } else if (action==3) {
+            // A second masked reset must not forget the outstanding DIR wait.
+            output.clearSteps();
+            physicalPeriod=interval==1?5:1;
+            output.setStepInterval(physicalPeriod);
+        } else if (action==4) {
+            // Unknown direction on tool handoff requires a fresh alignment.
+            output.resetDirection();
+            physicalPeriod=interval==1?5:1;
+            output.setStepInterval(physicalPeriod);
+        } else {
+            // No-op calibration retains the original armed direction wait.
+            output.setStepInterval(interval);
+        }
+        output.addSteps(2*sign);
+        assert(armed());
+        settle(output);
+        assert(pulses==2 && signedPulses==2*sign && !output.pendingSteps());
+        assert(lastEdge>=directionTime+40*64);
+        ++cases;
+    }
+    std::printf("E direction reset controls: %u actual-owner cases PASS\n", cases);
+}
 int main(){
     checkStarts();
+    checkDirectionResets();
     services=0;TestTimer::accessDelay=12;TestTimer::retainOld=false;TestTimer::eventWinsClear=false;
     for(uint32_t period:{1u,2u,36u,40u,254u,255u,256u,100000u}){
         ExtrusionOutput output;TestTimer::init(63,0);dir=0;pulses=0;signedPulses=0;

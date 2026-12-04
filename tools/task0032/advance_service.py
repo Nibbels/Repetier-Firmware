@@ -12,7 +12,9 @@ including both boundary fragments. Each block has ceil(interval/254)
 invocations and a full interval plus two timer ticks per chunk of wait:
 one for the phase-safe OCR offset and one from equality to visible OCF.
 Each direction alignment contributes its own invocation and 42 timer ticks.
-Charge every alignment including possible carry-in separately. This cover
+Charge every alignment including possible carry-in separately. The one
+initial direction charge also covers a reset that conservatively restarted
+40 ticks before a continuously eligible epoch. This cover
 requires continuously eligible debt and stable calibration; it is not an
 admission proof. All unavailable wall cycles must be covered independently.
 """
@@ -49,6 +51,8 @@ def service_lower_bound(window, interval, own_cycles, competing_cycles,
     reason for not serving a visible enabled Compare A. Full other-work CPU
     bounds including carry-in may be used conservatively instead.
     direction_services counts all intersecting alignments, including partial.
+    initial_direction_wait=False requires exclusion of both a carry-in DIR
+    wait and a carry-in reset wait longer than the ordinary calibrated block.
     """
     assert all(type(v) is int for v in (window, interval, own_cycles,
                                       competing_cycles, direction_services))
@@ -148,7 +152,8 @@ def review_elapsed_arrival_source(z,root):
     after every accepted compare there is either a fresh sample/offset/W1C
     or a disarm. A masked start may keep an imminent old target and its full
     remaining cooldown after clearing stale flags. A pulse begins a
-    complete calibrated cooldown; all resets restart it. The selected
+    complete calibrated cooldown; all resets restart at least that wait and
+    may restart the longer direction delay. The selected
     tool pulse writer must return after the physical falling edge.
     These reviewed source slices are intentionally narrow. Any changed
     owner behavior requires review of the arrival/supply proof before
@@ -159,7 +164,7 @@ def review_elapsed_arrival_source(z,root):
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
          "\n#if !defined CASE_LIGHT_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
         ("ExtrusionOutput.h","class ExtrusionOutput {","\n#endif",
-         "e0d0655dc84aaab066d31cdfe486a423c5ef73ded7f6da3f403cb76f983cb3ad"),
+         "60f7f0bc0994f592ca772ae48361cbfbee7ad8a7e321273aa440a170ea0294a1"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
          "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
         ("PhysicalEClock.h","inline uint8_t takeOffset","\n}\n}",
@@ -482,7 +487,7 @@ def main():
                     "continuous armed eligible debt, no inhibit/disable/reset/disarm-only service",
                     "stable interval and fitted valid E pulse output owner",
                     "explicit unavailable-cycle and alignment count envelopes include carry-in",
-                    "one pre-window direction delay charged unless independently excluded"],
+                    "one pre-window direction or longer reset wait charged unless independently excluded"],
                   releaseProof=False)
     with zipfile.ZipFile(a.archive) as z:
         assert json.loads(z.read("summary.json"))["sha"] == a.tested_merge
@@ -490,7 +495,9 @@ def main():
             root = board+"/build/sketch/"
             hal = z.read(root+"HAL.cpp").decode()
             extruder = z.read(root+"Extruder.cpp").decode()
-            for anchor in ("advanceCompareGuard = 2","advanceDirectionDelay = 40",
+            output = z.read(root+"ExtrusionOutput.h").decode()
+            assert "advanceDirectionDelay = 40" in output
+            for anchor in ("advanceCompareGuard = 2",
                            "EXTRUDER_OCR = TCNT0 + offset;",
                            "PhysicalEClock::takeOffset(remaining)",
                            "TCCR0B = _BV(CS01) | _BV(CS00)","EXTRUDER_TCCR = 0"):
