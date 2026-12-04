@@ -725,10 +725,6 @@ void GCodeInput::readFrame() {
                 frame.length = 0;
                 continue;
             }
-            if (!frame.bytes[0]) {
-                frame.length = 0;
-                return;
-            }
             frame.binary = !(recovery.phase()==ReplayPhase::Waiting &&
                 checkedStream==ReplayMode::Ascii) && (frame.bytes[0] & 128) != 0;
             frame.expectedLength=0;

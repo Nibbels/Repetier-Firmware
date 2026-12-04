@@ -39,8 +39,10 @@ def review_ack_only_source(root):
          "f718c2d423f18c9dd7132b4960875a115b47f7002b2c089fadde1f9db47da055"),
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
          "c5598df5e36d9b41487bc7a80e530ae794416b74f4a13bb2efb2325709a4f67f"),
+        # A leading NUL consumes one visit-budget byte via the empty-ASCII
+        # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "d107c7234ac8d736272a08b9a4c5894403d62a3fc4a19f319c5271e88204a250"),
+         "c4104832f206d19f8cca34c863c2c52837a6c65191c923e0d3e0b8878b2185fb"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",

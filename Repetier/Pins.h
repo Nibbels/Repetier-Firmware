@@ -45,7 +45,6 @@
 // ##   RF1000 pin assignment
 // ##########################################################################################
 #if MOTHERBOARD == DEVICE_TYPE_RF1000
-#define KNOWN_BOARD 1
 #define THERMAL_ALARM_PIN 23 // historical BEEPER_PIN, PA1
 
 // digital pin mappings
@@ -127,9 +126,6 @@
 // PINK.6, 83, TH2  X6
 #define TEMP_2_PIN X9_ADC_CHANNEL
 // PINK.7, 82, TH3
-
-#define E0_PINS ORIG_E0_STEP_PIN, ORIG_E0_DIR_PIN, ORIG_E0_ENABLE_PIN,
-#define E1_PINS ORIG_E1_STEP_PIN, ORIG_E1_DIR_PIN, ORIG_E1_ENABLE_PIN,
 
 // motor driver pin mappings
 #define X_SCS_PIN 49
@@ -256,7 +252,6 @@
 // ##   RF2000 and RF2000v2 pin assignment
 // ##########################################################################################
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-#define KNOWN_BOARD 1
 #define THERMAL_ALARM_PIN 5 // historical BEEPER_PIN, PE3
 
 // digital pin mappings
@@ -329,9 +324,6 @@
 // PINK.7, 82, TH3
 #define X35_ADC_CHANNEL 12   // PK4 / TH4 / optional chamber temperature input
 #define TEMP_3_PIN X35_ADC_CHANNEL
-
-#define E0_PINS ORIG_E0_STEP_PIN, ORIG_E0_DIR_PIN, ORIG_E0_ENABLE_PIN,
-#define E1_PINS ORIG_E1_STEP_PIN, ORIG_E1_DIR_PIN, ORIG_E1_ENABLE_PIN,
 
 // motor driver pin mappings
 #define X_SCS_PIN 49
@@ -459,14 +451,6 @@
 #define FAN_BOARD_PIN -1
 #endif
 
-#if NUM_EXTRUDER == 1
-#undef E1_PINS
-#define E1_PINS
-#endif
-
-#undef E2_PINS
-#define E2_PINS
-
 // Original pin assignmats to be used in configuration tool
 #define X_STEP_PIN ORIG_X_STEP_PIN
 #define X_DIR_PIN ORIG_X_DIR_PIN
@@ -490,10 +474,6 @@
 #define E1_STEP_PIN ORIG_E1_STEP_PIN
 #define E1_DIR_PIN ORIG_E1_DIR_PIN
 #define E1_ENABLE_PIN ORIG_E1_ENABLE_PIN
-
-#define E2_STEP_PIN ORIG_E2_STEP_PIN
-#define E2_DIR_PIN ORIG_E2_DIR_PIN
-#define E2_ENABLE_PIN ORIG_E2_ENABLE_PIN
 
 #define FAN_PIN ORIG_FAN_PIN
 

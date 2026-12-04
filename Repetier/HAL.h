@@ -120,7 +120,6 @@ public:
 #define EEPROM_OFFSET 0
 #define SECONDS_TO_TICKS(s) (unsigned long)(s * (float)F_CPU)
 #define ANALOG_REDUCE_BITS 0
-#define ANALOG_REDUCE_FACTOR 1
 
 #define MAX_RAM 8192
 
@@ -142,8 +141,6 @@ typedef uint32_t millis_t;
 typedef uint8_t flag8_t;
 typedef int8_t fast8_t;
 typedef uint8_t ufast8_t;
-
-#define FAST_INTEGER_SQRT
 
 // Implement serial communication for one stream only!
 /*

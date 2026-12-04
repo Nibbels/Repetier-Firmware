@@ -920,6 +920,19 @@ void boundedReceive() {
     readReply("ok 2\r\n");
     popM(105);
     assert(incoming.empty());
+
+    // In a healthy checked binary stream, discard idle NULs within the
+    // ordinary per-visit budget, then decode the next frame without resync.
+    const auto next = binary({0x83,0x10,0,0,3,0,105,0});
+    feed(std::string(UsbSerial::receiveCapacity + 1, '\0') + next);
+    const auto before = incoming.size();
+    canonicalLoop();
+    assert(before - incoming.size() == UsbSerial::receiveCapacity);
+    assert(replies.empty() && !GCodeInput::peekCurrentCommand());
+    readReply("ok 3\r\n");
+    assert(GCodeInput::peekCurrentCommand()->isV2());
+    popM(105);
+    assert(incoming.empty() && !GCodeInput::transportFailed());
 }
 
 void sustainedAdmission() {

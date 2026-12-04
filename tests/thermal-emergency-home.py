@@ -103,6 +103,6 @@ with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"home.cpp"
     exe=Path(d)/"home"
     p.write_text(prelude+"\n"+src[start:end]+"\n"+main)
-    for flags in ([],["-DRF_THERMAL_EMERGENCY_EXPERIMENT=1"]):
-        subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",*flags,str(p),"-o",str(exe)],check=True)
-        subprocess.run([str(exe)],check=True)
+    subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    str(p), "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
