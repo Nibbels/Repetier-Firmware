@@ -19,7 +19,13 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, n
     i=hal.index("ISR(PWM_TIMER_VECTOR) {")
     j=hal.index("} // ISR(PWM_TIMER_VECTOR)",i)+len("} // ISR(PWM_TIMER_VECTOR)")
     digest=hashlib.sha256(hal[i:j].encode()).hexdigest()
-    assert digest=="9882b767dc34ed6a920bd3d9f8b3c9ac3ee0cbbafc14e48da290ffba1b89a526",(prefix,digest)
+    assert digest=="1383299696374d42bf2998a26455e850e64e2c9ef5881cc4d706d0b76f5f7dc3",(prefix,digest)
+    # Both cooler branches moved out of the vector. They receive only the
+    # cooler phase, never the heater counter whose correlation is proved here.
+    cooler=z.read(prefix+"build/sketch/HotendCoolers.cpp").decode()
+    cooler_pwm=cooler[cooler.index("void beginPwmFrame() {"):]
+    cooler_digest=hashlib.sha256(cooler_pwm.encode()).hexdigest()
+    assert cooler_digest=="538e3c5df672eb0938ff0975e346564f98d7e1710f5b58929b894892ab688b6a",(prefix,cooler_digest)
     assert len(re.findall(r"\bpwm_count_heater\b",hal))==7
     assert not re.search(r"&\s*pwm_count_heater\b",hal)
     symbols=z.read(prefix+"symbols.txt").decode()
@@ -85,7 +91,8 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, n
     assert write
     return dict(counterSramAddress=hex(addr),counterFrameTest=hex(frame+4),
                 counterUpdate=hex(store),counterKeyTest=hex(key+4),
-                sourceSpanSha256=digest,phaseRestrictedPeakBodyCycles=peak,
+                sourceSpanSha256=digest,coolerPwmSourceSha256=cooler_digest,
+                phaseRestrictedPeakBodyCycles=peak,
                 excludedEventCombination=["heaterFrame","keyScan"],
                 ocr0bWrite=hex(rearm),bodyThroughOcr0bWriteUpperCycles=max(write),
                 compareSpacingCycles=4096,entryCyclesExcluded=True,
