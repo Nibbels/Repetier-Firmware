@@ -848,16 +848,8 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
     case UI_ACTION_CHOOSE_PIDMAX: {
         if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidMax;
-                INCREMENT_MIN_MAX(drive, 1, 1, 255);
-                if (tempController[heater]->pidMax == drive)
-                    break;
-                tempController[heater]->invalidatePidCalibration();
-                tempController[heater]->pidMax = drive;
-                tempController[heater]->updateTempControlVars();
+            if (heater < NUM_TEMPERATURE_LOOPS && tempController[heater]->adjustPidPowerLimit(increment))
                 EEPROM::storePidCalibration(heater);
-            }
         }
         break;
     }

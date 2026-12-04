@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "PidPower.h"
 
 // Diagnostic observations only: admitted software PWM is not measured
 // electrical power. No thresholds, heater permission or persistence here.
@@ -55,7 +56,7 @@ public:
     void invalidate() { phase_=Phase::Invalid; }
     void begin(uint32_t now,float t,uint8_t cap,uint8_t admitted) {
         result_=Summary{};cap_=cap;last_=now;
-        phase_=!plausible(t)||cap<40||(admitted!=0&&admitted!=cap)?Phase::Invalid:
+        phase_=!plausible(t)||!PidPower::usable(cap)||(admitted!=0&&admitted!=cap)?Phase::Invalid:
             admitted?Phase::Heat:Phase::InitialOff;
         resetWindows(now,t);
     }

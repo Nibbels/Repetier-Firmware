@@ -24,6 +24,7 @@
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
+#include "PidPower.h"
 
 #define CELSIUS_EXTRA_BITS 3
 
@@ -98,8 +99,9 @@ public:
     }
     bool pidCalibrationValid() const {
         return sensorType != 0 && tunedSensorType == sensorType && tunedPowerLimit == pidMax
-            && pidMax >= 40 && validPidGains(pidPGain, pidIGain, pidDGain);
+            && PidPower::usable(pidMax) && validPidGains(pidPGain, pidIGain, pidDGain);
     }
+    bool adjustPidPowerLimit(int8_t increment);
     void invalidatePidCalibration();
     static bool autotuneProfileAllowed(uint8_t controller, int method) {
         return controller <= NUM_EXTRUDER

@@ -36,6 +36,7 @@ HARNESS = r'''
 #include <algorithm>
 #include "ThermalEmergency.h"
 #include "BedTemperatureLimit.h"
+#include "PidPower.h"
 // Test transport for actual report calls; no blocking dependency.
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;
@@ -566,6 +567,18 @@ int main(int argc, char** argv) {
         c.setTargetTemperature(0);
         service();
         assert(HAL::outputDuty(c.pwmIndex) == 0 && c.tempIState == 0);
+    } else if (!std::strcmp(name, "edit-power-limit") || !std::strcmp(name, "bed-edit-power-limit")) {
+        auto& t = name[0]=='b' ? bed : c;
+        t.pidMax=t.tunedPowerLimit=40;
+        t.updateTempControlVars();
+        service();
+        assert(t.pidCalibrationValid() && HAL::outputDuty(t.pwmIndex)==40);
+        assert(!t.adjustPidPowerLimit(-1));
+        assert(t.pidCalibrationValid() && t.targetTemperatureC==100 && HAL::outputDuty(t.pwmIndex)==40);
+        assert(t.adjustPidPowerLimit(1) && t.pidMax==41);
+        assert(!t.pidCalibrationValid() && t.targetTemperatureC==0 && HAL::outputDuty(t.pwmIndex)==0);
+        service();
+        assert(HAL::outputDuty(t.pwmIndex)==0);
     } else if (!std::strcmp(name, "untuned") || !std::strcmp(name, "bed-untuned")) {
         auto& t = !std::strcmp(name, "bed-untuned") ? bed : c;
         assert(Extruder::allHeatersCalibrated());
@@ -1039,7 +1052,7 @@ def main():
         "autotune-low", "autotune-transient", "autotune-transient-high", "autotune-high", "autotune-cutoff", "autotune-timeout",
         "autotune-cancel", "autotune-reentrant", "autotune-other-fault", "autotune-success", "autotune-success-store",
         "autotune-bed-late", "autotune-bed-timeout", "autotune-bed-high", "autotune-bed-cancel", "autotune-bed-success-store",
-        "pid-components", "untuned", "bed-untuned", "invalid-gains",
+        "pid-components", "edit-power-limit", "bed-edit-power-limit", "untuned", "bed-untuned", "invalid-gains",
         "autotune-power-change", "autotune-bed-power-change",
         "autotune-no-rise", "autotune-bed-no-rise", "autotune-unstable", "autotune-bed-unstable",
         "autotune-entry-busy", "autotune-bed-entry-busy",

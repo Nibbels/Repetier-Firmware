@@ -383,6 +383,16 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(finalThermal.f32(Field::F_E0_PID_PGAIN)==EXT0_HOTEND_PROFILE.pidPGain && !finalThermal.u8(Field::F_PID_CALIBRATION_SLOT_0));
     assert(finalThermal.u8(Field::F_E0_PID_MAX)==cap);
     assert(finalThermal.u8(Field::F_E0_DRIVE_MAX)==73);
+    // M206 may disable an installed heater. Reject the gap before admission,
+    // calibration revocation or EEPROM writes, and allow minimum active power.
+    assert(session.hostEdit(capPos,0,0,0,admit,hostPublish)==Result::Ok);
+    writes=dev.programs;
+    for (uint8_t invalid : {1,39})
+        assert(session.hostEdit(capPos,0,invalid,0,admit,hostPublish)==Result::Invalid);
+    assert(admissions==4 && applies==3 && dev.programs==writes);
+    assert(session.read(Hotend0,readback,length(Hotend0),alerts)==Result::Ok);
+    assert(BlockDecoder(Hotend0,readback,length(Hotend0)).u8(Field::F_E0_PID_MAX)==0);
+    assert(session.hostEdit(capPos,0,40,0,admit,hostPublish)==Result::Ok);
     // Physical busy fault cannot hang or be mistaken for successful readback.
     dev.stuck=true;const uint32_t started=dev.clock;writes=dev.programs;
     assert(session.restore(defaults,state)==Result::TransportFault);

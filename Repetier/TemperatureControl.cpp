@@ -521,6 +521,19 @@ void TemperatureController::updateTempControlVars() {
     tempIState = constrain(tempIState, tempIStateLimitMin, tempIStateLimitMax);
 }
 
+bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
+    // The panel edits active limits. A loaded zero stays off until an
+    // explicit increase selects the first usable cap and requires a tune.
+    const uint8_t next = pidMax == 0
+        ? (increment > 0 ? PidPower::MinimumActive : 0)
+        : constrain(int(pidMax) + increment, PidPower::MinimumActive, 255);
+    if (next == pidMax) return false;
+    invalidatePidCalibration();
+    pidMax = next;
+    updateTempControlVars();
+    return true;
+}
+
 void TemperatureController::invalidatePidCalibration() {
     tunedSensorType = tunedPowerLimit = 0;
     clearTargetTemperature();
@@ -634,7 +647,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     if(ThermalEmergency::checkAbsoluteCutoff(controllerId,*this,
         validTemperatureSample(initialSampleValid,currentTemperatureC),initialObservation))return;
     if (Printer::heatingInhibited() || isSensorDefect() || isSensorDecoupled()
-        || sensorType == 0 || pidMax < 40
+        || sensorType == 0 || !PidPower::usable(pidMax)
         || !(temp > MAX_ROOM_TEMPERATURE + hysteresis && temp + hysteresis < cutoff)
         || (bed && (temp > HEATED_BED_MAX_TEMP || temp > maximumTargetC()))
         || !validTemperatureSample(initialSampleValid, currentTemperatureC)
