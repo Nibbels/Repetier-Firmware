@@ -245,6 +245,10 @@ no role in this interface. Off provides a reversible way to print flat.
 There is no operator command to erase one or all slots. Changing the
 reference geometry can still invalidate incompatible measured grids.
 
+M3904 services the heaters between rows of the active RAM grid. A report
+read from EEPROM services them while reading each grid word. If the
+service latches a machine fault, the grid report stops.
+
 ### Flat reference after homing
 
 The selected measured surface becomes effective once all required axes are

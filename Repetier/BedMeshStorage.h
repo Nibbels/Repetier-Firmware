@@ -5,8 +5,8 @@
 static void reportMeshWriteFailure() { printBedMeshMessage(PSTR("EEPROM write failed")); }
 
 static bool meshIOReady() {
-    // One complete TWI word has retired. Service heaters without dispatching
-    // G-code, UI, scans, or a second persistence transaction.
+    // Service heaters between mesh operations without dispatching G-code,
+    // UI, scans, or a second persistence transaction.
     EEPROM::serviceMeshIO();
     return !Printer::blockAll && !Printer::printJob.emergencyLocked();
 }

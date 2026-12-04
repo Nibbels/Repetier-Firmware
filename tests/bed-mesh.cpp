@@ -39,6 +39,7 @@ unsigned writes = 0;
 bool writeProtected = false;
 bool scanning = false;
 unsigned serviceCalls = 0;
+bool faultOnMeshService = false;
 struct SimulatedPowerCut {};
 int cutAfter = -1, tornByte = -1;
 bool cutWasInternal = false;
@@ -182,7 +183,11 @@ const ScanSettings& probeSettings() {
 }
 
 void EEPROM::meshTransferFault() { Printer::blockAll=true; }
-void EEPROM::serviceMeshIO() { ++serviceCalls; }
+void EEPROM::serviceMeshIO() {
+    ++serviceCalls;
+    if (faultOnMeshService)
+        Printer::blockAll = true;
+}
 bool EEPROM::clearManualZOffset() {
     ++offsetSaveAttempts;
     if (offsetSaveFails)
@@ -486,7 +491,16 @@ static void saveMeshOffsetTransfer() {
     bootMesh();
     Printer::compensation = true;
     const unsigned copied = writes;
+    const unsigned readsBeforeReport = payloadReads;
+    const unsigned servicesBeforeReport = serviceCalls;
+    const unsigned rows = workingMesh.maxIndex(Y_AXIS) + 1;
     assert(workingMesh.reportSlot(workingMesh.activeSlot(), true));
+    assert(serviceCalls == servicesBeforeReport + rows);
+    faultOnMeshService = true;
+    assert(!workingMesh.reportSlot(workingMesh.activeSlot(), false));
+    assert(Printer::blockAll && serviceCalls == servicesBeforeReport + rows + 1);
+    assert(payloadReads == readsBeforeReport && writes == copied);
+    faultOnMeshService = Printer::blockAll = false;
     GCode report=GCodeInput::command(3904,1024,2);
     reportBedMesh(&report);
     assert(writes==copied && Printer::compensation && workingMesh.entry(2,2)==before && workingMesh.activeSlot()==1);

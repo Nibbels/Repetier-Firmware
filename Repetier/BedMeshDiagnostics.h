@@ -39,6 +39,9 @@ bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) cons
                 Com::printF(Com::tSemiColon, value);
         }
         Com::printFLN(PSTR(" "));
+        // Stored cells already service heaters as they are read.
+        if (!stored && !meshIOReady())
+            return false;
         GCodeInput::keepAlive(Processing);
     }
     Com::printF(PSTR("offset = "), top);
