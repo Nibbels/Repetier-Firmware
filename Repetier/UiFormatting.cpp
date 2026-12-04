@@ -909,9 +909,6 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
             else if (c2 == 'x') // %Xx : XY Stepper Microsteps
             {
                 addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(X_AXIS)), 3);
-            } else if (c2 == 'z') // %Xz : Z Stepper Microsteps
-            {
-                addInt(drv8711ModeValue_2_MicroSteps(Drv8711::microstepMode(Z_AXIS)), 3);
             }
             break;
         }

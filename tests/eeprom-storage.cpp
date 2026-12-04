@@ -157,6 +157,20 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
+    // A stock-era Z32/E128 configuration must load with its calibrated steps/mm.
+    // Menu restrictions affect future edits only. Check the actual boot apply owner.
+    BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
+    geometry.u8(Field::F_RF_MICRO_STEPS_Z,5);
+    geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,2550.25f);
+    geometry.u16(Field::F_RF_MOD_Z_STEP_SIZE,127);
+    assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
+    assert(Drv8711::microstepMode(Z_AXIS)==5 && Printer::stepsPerMm(Z_AXIS)==2550.25f);
+    assert(Printer::manualMotion.steps(Z_AXIS)==127);
+    BlockEncoder tool(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion));
+    tool.u8(Field::F_RF_MICRO_STEPS_E0,7);
+    tool.f32(Field::F_E0_STEPS_PER_MM,1055.5f);
+    assert(live.applyBlock(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion),0));
+    assert(Drv8711::microstepMode(E_AXIS)==7 && extruder[0].stepsPerMM==1055.5f);
     // Preserve a deliberately tuned drive pair including the historic
     // 40/40 combination. Calibration identity and coefficients are exact.
     auto& c=extruder[0].tempControl;

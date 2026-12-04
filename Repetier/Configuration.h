@@ -114,19 +114,14 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 
 /**
  * \brief Define the to-be-used micro steps.
- * Note that high MICRO_STEPS limit your speed because of the limit in 8bit-CPU calculation power.
- * See "configuration of the speed vs. cpu usage" within RF1000.h / RF2000.h
- * 
- * Physical microsteps are retained. The executor temporarily groups high-rate steps with a fixed internal threshold.
- * High microstepping make your speed low. Dont use 256, avoid 128.
- * 256 Microsteps sound very bad and is slower 30mm/s in X and Y. Avoid it! 128 is not much better. 64 might be ok for XY.
- * Better dont rise Z because it is already slow with 2560steps/mm @32 Microsteps.
- * Change your EEPROMs Steps/mm accordingly if you change RF_MICRO_STEPS_ in this configuration. The Stepper menu adjusts steps/mm when you change the microstep setting there.
+ * Higher resolutions require more physical step pulses at the same speed.
+ * The panel edits XY and E in pairs (16, 32 or 64), rescaling calibrated
+ * steps/mm on a change. Existing EEPROM modes and calibrations load together.
  */
 
-#define RF_MICRO_STEPS_Z                    16                                                   // standard/best 32 or 16
-#define RF_MICRO_STEPS_XY                   32                                                   // standard/best 32 or 64
-#define RF_MICRO_STEPS_E                    32                                                   // standard/best 32 or 64 (or 128?? --> untested!)
+#define RF_MICRO_STEPS_Z                    16
+#define RF_MICRO_STEPS_XY                   32
+#define RF_MICRO_STEPS_E                    32
 
 // ##########################################################################################
 // ##   Feedrate and Movement settings

@@ -20,7 +20,6 @@ public:
 
     uint16_t steps(uint8_t axis) const { return steps_[axis]; }
     void setSteps(uint8_t axis, uint16_t steps) { steps_[axis] = steps; }
-    void rescaleSteps(uint8_t axis, float ratio) { steps_[axis] *= ratio; }
 
     char mode(uint8_t axis) const { return modes_[axis]; }
     void setMode(uint8_t axis, char mode) { modes_[axis] = mode; }

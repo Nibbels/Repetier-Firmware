@@ -264,7 +264,6 @@
 #define UI_TEXT_FLOW_DV "dFeed:   :%CE%%%"
 
 #define UI_TEXT_MICRO_STEPS_XY "MicroStepXY:%Xx"
-#define UI_TEXT_MICRO_STEPS_Z "MicroStepsZ:%Xz"
 #define UI_TEXT_MICRO_STEPS_E "MicroStepsE:%XE"
 
 

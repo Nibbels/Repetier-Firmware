@@ -54,15 +54,10 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     #define DEFAULT_MANUAL_MM_Y 0.1f
     #define DEFAULT_MANUAL_MM_E 0.25f
     #define SCRIPT_RETRACT_MM 1.0f
-    #define Z_ENDSTOP_DRIVE_OVER 1.3f
     #define ACCELERATION_MIN_XY 100
     #define ACCELERATION_MAX_XY 6000
-    #define ACCELERATION_MIN_Z 5
-    #define ACCELERATION_MAX_Z 100
-    #define NUM_ACCEPTABLE_STEP_SIZE_TABLE 7
-    #define ACCEPTABLE_STEP_SIZE_TABLE {5,13,26,51,64,128,256}
     #define NUM_EXTRUDER 1
-    enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_Z, UI_ACTION_MICROSTEPS_E };
+    enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E };
     struct Extruder { uint8_t id;float stepsPerMM,maxAcceleration;static Extruder* current;
         static void applyCurrentSettings() { assert(!cmpActive); } };
     Extruder extruder[1]={{0,100,1000}};
@@ -73,7 +68,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     struct Pause {bool blocksCalibration(){return false;}int32_t parkSteps(uint8_t){return 0;}
         void scaleParkSteps(uint8_t,float) {assert(driveDisabled && !cmpActive);} } pause;
     struct Manual {uint16_t z=100;uint16_t steps(uint8_t){return z;}
-        void rescaleSteps(uint8_t,float factor){z=uint16_t(z*factor);}
         void setSteps(uint8_t,uint16_t) {assert(driveDisabled && !cmpActive);} } manualMotion;
     PrintLayers layers{100};
     void setStepsPerMm(uint8_t axis,float value) {
@@ -151,12 +145,8 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         prepare();Drv8711::modes[X_AXIS]=Drv8711::modes[Y_AXIS]=6;
         ui.edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(Printer::stepsPerMm(X_AXIS)==40000 && saves==0 && !failed);
-        assert(workingMesh.available() && !cmpActive && !panelExcluded);
-        // Z keeps the existing calibrated layer reset and invalidation sequence.
-        prepare();ui.edit(UI_ACTION_MICROSTEPS_Z,-1);
-        assert(Printer::stepsPerMm(Z_AXIS)==50 && Printer::layers.fadeStartSteps()==50);
-        assert(!workingMesh.available() && !cmpActive && saves==1 && !failed);
-        puts("Complete UI + EEPROM persistence + actual mesh: XY success/failure/no-change and Z reset PASS");
+        assert(workingMesh.available() && cmpActive && !panelExcluded && !driveDisabled);
+        puts("Complete UI + EEPROM persistence + actual mesh: XY success/failure/no-change PASS");
     }
     '''
     path = OUT / 'calibration-transaction.cpp'
