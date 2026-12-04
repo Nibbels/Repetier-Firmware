@@ -150,7 +150,7 @@ def main():
         section(extruder, "bool Extruder::selectExtruderById(", "\nvoid Extruder::applyCurrentSettings("),
         section(printer, "void Printer::applyAdvanceSettings(", "\nvoid Printer::updateWobbleFixOffsets("),
         section(motion_commands, "static bool scanOwnsCoordinates()", "void selectAbsoluteExtrusion("),
-        section(motion_commands, "void configureStepperShutdown(", "// The admitted XYZ resolutions"),
+        section(motion_commands, "void configureStepperShutdown(", "\n}\n") + "\n}",
         section(printer, "void Printer::setOrigin(", "\nvoid Printer::setup() {"),
         section(motion_commands, "void setManualZOffset(", "void testHomingRepeatability("),
         section(motion_commands, "void configureAdvance(", "void finishMotion("),
