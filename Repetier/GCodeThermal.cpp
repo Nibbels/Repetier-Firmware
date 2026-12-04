@@ -290,13 +290,4 @@ void setMainsOutput(GCode* pCommand) {
 }
 #endif
 
-#ifdef X35_ADC_CHANNEL
-void readOptionalTemperature() {
-    //Com::printFLN( PSTR( "M3941 TempReader starting ..." ) );
-    const float chamberTemperature = readOptionalSensorTemperature();
-    Com::printFLN(PSTR("Opt Temp: "), chamberTemperature, 2);
-    //Com::printFLN( PSTR( "M3941 Ended!" ) );
-}
-#endif
-
 } // namespace GCodeCommands

@@ -55,7 +55,6 @@ void turnOnCaseFan();
 void scheduleCaseFanOff(GCode* pCommand);
 void setAccessoryFet(GCode* pCommand);
 void setMainsOutput(GCode* pCommand);
-void readOptionalTemperature();
 
 // Configuration, diagnostics and panel access.
 bool rejectLegacySimulation(GCode* com);

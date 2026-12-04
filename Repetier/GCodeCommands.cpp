@@ -76,9 +76,6 @@ void dispatchMachine(GCode* com) {
     case 3300: return setAccessoryFet(com);
     case 3301: return setMainsOutput(com);
 #endif
-#ifdef X35_ADC_CHANNEL
-    case 3941: return readOptionalTemperature();
-#endif
 
     // Bed compensation, mesh and calibration.
     case 3000: return Calibration::disableBedCompensation();
