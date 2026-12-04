@@ -1,0 +1,9 @@
+{
+  "source": "236a7e21a66b5ec96d0d29c254c1f22268b6a93b",
+  "sourceClassSha256": "49242bdc82aac955f8c596c2cc6e9547d7867299b556dc50f9417e8f2c009f20",
+  "signedManifestSha256": "c91d474b5a060729ea7a550d810d951150da1868f208087a416d0d4ac7556320",
+  "checkSha256": "c543eace0fbfd338f2205838057a5ca32a47bab16f6d320de188a27960b54f2b",
+  "localPythonControls": {"compressed": 9600, "actualWindows": 2012714, "eligiblePrefixes": 1299337, "huge": 3},
+  "releaseProof": false,
+  "candidateIntegrated": false
+}
