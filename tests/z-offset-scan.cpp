@@ -327,6 +327,7 @@ void reportMeshWriteFailure() { assert(failSave || thermalDuringSave); }
 #include "scan-home-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
+void Calibration::refreshScanSettings() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
 void Calibration::showAbortScanReason(const void* text, ScanAbort reason) {
     ::showAbortScanReason(static_cast<const char*>(text), reason);

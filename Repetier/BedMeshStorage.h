@@ -153,8 +153,8 @@ bool WorkingBedMesh::foldManualOffset(uint8_t target) {
         return false;
     const float stepsPerMm = Printer::stepsPerMm(Z_AXIS);
     const long delta = Printer::zOffset.manualSteps(stepsPerMm);
-    const auto& probe = ::Calibration::probeSettings();
-    if (!shiftFits(delta) || long(highestZSteps_) + delta > long(stepsPerMm * probe.startLiftMm) + probe.fastApproachSteps)
+    const long maximumHeight = long(stepsPerMm * scanStartLiftMm()) + ::Calibration::fastApproachStepsAt(stepsPerMm);
+    if (!shiftFits(delta) || long(highestZSteps_) + delta > maximumHeight)
         return false;
     if (target == slot_ && !Printer::zOffset.manualMicrometers())
         return true;
@@ -215,7 +215,6 @@ void WorkingBedMesh::prepareForUse(void (*progress)()) {
 void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
     slot_ = 0;
     clearWorking();
-    restoreDefaultScanParameters();
     uint8_t target;
     if (!readFoldTarget(target)) {
         EEPROM::meshTransferFault();

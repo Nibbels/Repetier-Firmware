@@ -40,8 +40,11 @@ void setScanStartLiftMm(float liftMm) { scanSettings.startLiftMm = liftMm; }
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 
-void restoreDefaultScanParameters(void) {
-    // we must restore the default scan parameters for the heat bed scan
+short Calibration::fastApproachStepsAt(float stepsPerMm) {
+    return short(stepsPerMm * heatBedScanUpFastMm);
+}
+
+void Calibration::refreshScanSettings() {
     scanSettings.x.startSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanXStartMm);
     scanSettings.x.strideSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanStepMm);
     scanSettings.x.maxPositionSteps = long((Printer::axisLengthMm(X_AXIS) - heatBedScanXEndMm) * Printer::stepsPerMm(X_AXIS));
@@ -50,14 +53,13 @@ void restoreDefaultScanParameters(void) {
     scanSettings.y.strideSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanStepMm);
     scanSettings.y.maxPositionSteps = long((Printer::axisLengthMm(Y_AXIS) - heatBedScanYEndMm) * Printer::stepsPerMm(Y_AXIS));
 
-    scanSettings.fastApproachSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanUpFastMm);
-    scanSettings.fastRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * HEAT_BED_SCAN_DOWN_FAST_MM);
-    scanSettings.slowRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanDownSlowMm);
-
-    /* Maximum number of steps to scan after the Z-min switch has been reached. If the probe cannot find the surface
-       within this travel, it retries before aborting.
-       Note that the head bed scan mesh consists of 16 bit signed values, thus more then 32767 steps will lead to an overflow! */
-    scanSettings.maxTravelSteps = short(Z_ENDSTOP_DRIVE_OVER * Printer::stepsPerMm(Z_AXIS));
+    const float zStepsPerMm = Printer::stepsPerMm(Z_AXIS);
+    scanSettings.fastApproachSteps = fastApproachStepsAt(zStepsPerMm);
+    scanSettings.fastRetreatSteps = short(zStepsPerMm * HEAT_BED_SCAN_DOWN_FAST_MM);
+    scanSettings.slowRetreatSteps = short(zStepsPerMm * heatBedScanDownSlowMm);
+    // The calibrated overtravel can exceed INT16_MAX. The probe also limits
+    // contact coordinates to the signed mesh domain before approaching.
+    scanSettings.maxTravelSteps = uint16_t(Z_ENDSTOP_DRIVE_OVER * zStepsPerMm);
 
     scanSettings.fastStepDelayMs = heatBedScanFastStepDelayMs;
     scanSettings.slowStepDelayMs = heatBedScanSlowStepDelayMs;
@@ -71,4 +73,4 @@ void restoreDefaultScanParameters(void) {
     scanSettings.pressureReadCount = heatBedScanPressureReads;
     scanSettings.pressureTolerance = heatBedScanPressureTolerance;
     scanSettings.pressureReadDelayMs = heatBedScanPressureReadDelayMs;
-} // restoreDefaultScanParameters
+}

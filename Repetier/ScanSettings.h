@@ -1,6 +1,8 @@
 #ifndef SCAN_SETTINGS_H
 #define SCAN_SETTINGS_H
 
+#include <stdint.h>
+
 struct ScanSettings {
     struct Axis {
         long startSteps = 0;
@@ -16,7 +18,7 @@ struct ScanSettings {
     short fastApproachSteps = 0;
     short fastRetreatSteps = 0;
     short slowRetreatSteps = 0;
-    short maxTravelSteps = 0;
+    uint16_t maxTravelSteps = 0;
     unsigned short fastStepDelayMs = 0;
     unsigned short slowStepDelayMs = 0;
     unsigned short idleDelayMs = 0;

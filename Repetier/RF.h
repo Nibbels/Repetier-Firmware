@@ -277,7 +277,6 @@ long bedMeshFadeEndSteps();
 
 extern short readAveragePressure(short* pnAveragePressure);
 
-extern void restoreDefaultScanParameters(void);
 
 extern void recalculateZCompensation(void);
 extern void loopFeatures(void);

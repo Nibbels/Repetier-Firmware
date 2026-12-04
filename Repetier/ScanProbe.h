@@ -13,6 +13,8 @@ using PressureResult = PressureMeasurement::Result;
 constexpr int heatBedScanRetries = 5;
 
 const ScanSettings& probeSettings();
+void refreshScanSettings();
+short fastApproachStepsAt(float stepsPerMm);
 extern ScanSession scanSession;
 
 bool moveZ(int32_t steps, bool emergencyRetreat = false);
