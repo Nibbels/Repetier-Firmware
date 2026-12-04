@@ -1,0 +1,21 @@
+{
+  "path": "ci-evidence.zip",
+  "bytes": 12366137,
+  "sha256": "9c93a99a64ae759d684c3f9d475127295b2cc7424dc9245ba4eef3f3eee4c914",
+  "git_blob": "bc86e2f85b5533081654b18f79f4611ba21a57bf",
+  "source_artifact_count": 4,
+  "original_member_count": 2320,
+  "selected_member_entries": 235,
+  "stored_members": 213,
+  "all_original_member_hashes": true,
+  "separately_retained_original_report": {
+    "filename": "linked-advance-debt.json.xz",
+    "format": "xz",
+    "compressed_bytes": 9376628,
+    "compressed_sha256": "474642a00bcf80e46f0f26466e1d6c2bc4b11960fcdf6f0d21a03cb80f0c8629",
+    "original_path": "task0032/linked-advance-debt.json",
+    "original_bytes": 304833562,
+    "original_sha256": "d40a288117ab88458e3154a0c440ce5992b91833daaadc9d88a832e194f3d7c3",
+    "source_artifact_id": 15836365615
+  }
+}

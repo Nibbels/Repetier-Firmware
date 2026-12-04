@@ -1,0 +1,7 @@
+{
+  "source": "e95a625a31f877a4cfff42867124443b9fb42235",
+  "production_tree": "9b447e235f8a798474594cc736bdb78c36cbd9c9",
+  "scope": "local actual-source regression reproduction on unmodified firmware, separate from CI; no proposed fix included",
+  "script_sha256": "497de5095c275b253d6e151ce87ae24f72cb473372c3d879faa70d05bb52f83b",
+  "output_sha256": "6fcb6c58daa726fa7b558013f98db9358a625fb46691de55d1981b7d8480e774"
+}
