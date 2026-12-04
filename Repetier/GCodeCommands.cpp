@@ -20,7 +20,6 @@
 #include "Repetier.h"
 #include "GCodeCommands.h"
 #include "DiagnosticHistory.h"
-#include "ScanProbe.h"
 
 namespace GCodeCommands {
 namespace {
@@ -124,12 +123,11 @@ __attribute__((noinline)) void Commands::executeGCode(GCode* com) {
     }
     if(!EEPROM::settingsReady()) {
         // Retain diagnostics and explicit settings recovery; no ordinary
-        // motion, heating or scan entry. An active Z-offset scan can be canceled.
+        // motion, heating or scan entry while settings are untrusted.
         if(com->hasG() || !com->hasM() ||
            (com->M!=105 && com->M!=112 && com->M!=114 &&
             com->M!=115 && com->M!=205 && com->M!=206 &&
-            com->M!=502 &&
-            !(com->M==3900 && ::Calibration::zOffsetScanRunning())
+            com->M!=502
             && com->M!=DiagnosticHistory::ReadCommand
             )) {
             Com::printErrorFLN(PSTR("EEPROM settings not acknowledged"));

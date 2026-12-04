@@ -101,10 +101,9 @@ private:
 ZOffsetScan zOffsetScan;
 
 void ZOffsetScan::startOrCancel(bool fromHost) {
-    if (phase_ == Phase::Aborting)
-        return;
     if (active()) {
-        Calibration::scanSession.requestAbort(ScanAbort::Canceled);
+        if (!fromHost && phase_ != Phase::Aborting)
+            Calibration::scanSession.requestAbort(ScanAbort::Canceled);
         return;
     }
     if (!EEPROM::settingsReady())
@@ -414,20 +413,13 @@ void configureZOffsetScan(GCode* pCommand) {
         Com::printFLN(PSTR("M3900/M3901: invalid settings"));
         return;
     }
-    const bool invalidRate = pCommand->hasS() && (pCommand->S < 0 || pCommand->S > 100);
     if (isAnyScanRunning()) {
-        if (pCommand->M == 3900 && ::Calibration::zOffsetScanRunning()) {
-            if (invalidRate)
-                Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
-            else
-                startZOScan(); // A valid repeated start requests cancellation.
-        } else {
-            Com::printFLN(PSTR("M3900/M3901: scan in progress"));
-        }
+        Com::printFLN(PSTR("M3900/M3901: scan in progress"));
         return;
     }
     if (!EEPROM::settingsReady())
         return;
+    const bool invalidRate = pCommand->hasS() && (pCommand->S < 0 || pCommand->S > 100);
     if (bedMeshAvailable()) {
         {
             auto settings = zOffsetScan.settings();

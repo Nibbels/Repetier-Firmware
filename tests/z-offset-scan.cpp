@@ -469,7 +469,6 @@ static void checkEepromScanAdmission() {
     startZOScan(); // A menu start leaves the host command loop free to dispatch.
     assert(zOffsetScan.active() && cmpDisables == 2);
     assert(!Calibration::zOffsetHostCommandPending());
-    EEPROM::outputsAdmitted = false;
     GCode repeated;
     repeated.X = 4;
     repeated.Y = 5;
@@ -482,6 +481,10 @@ static void checkEepromScanAdmission() {
     };
     rejectedRepeat();
     repeated.M = 3900;
+    rejectedRepeat();
+    EEPROM::outputsAdmitted = false;
+    rejectedRepeat();
+    EEPROM::outputsAdmitted = true;
     Printer::printJob.locked = true;
     rejectedRepeat();
     Printer::printJob.locked = false;
@@ -498,7 +501,9 @@ static void checkEepromScanAdmission() {
     rejectedRepeat();
 
     repeated.S = 25;
-    executeGCode(&repeated);
+    rejectedRepeat();
+    EEPROM::outputsAdmitted = false;
+    startZOScan();
     assert(Calibration::scanSession.takeAbort() == ScanAbort::Canceled);
     unchanged();
     Calibration::discardZOffsetScan();
@@ -510,8 +515,15 @@ static void checkEepromScanAdmission() {
     assert(settings.point.x == 2 && settings.point.y == 3 && settings.learningRate == 0.5f);
     assert(cmpDisables == 3 && EEPROM::pointWrites == 1);
 
+    executeGCode(&repeated);
+    assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
     EEPROM::outputsAdmitted = false;
     executeGCode(&repeated);
+    assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
+    assert(zOffsetScan.settings().point.x == settings.point.x);
+    assert(zOffsetScan.settings().point.y == settings.point.y);
+    assert(zOffsetScan.settings().learningRate == settings.learningRate);
+    startZOScan();
     assert(Calibration::scanSession.takeAbort() == ScanAbort::Canceled);
     assert(Calibration::zOffsetHostCommandPending() && EEPROM::pointWrites == 1);
     Printer::printJob.blocked = true;
@@ -573,8 +585,11 @@ int main(int argc, char** argv) {
         assert(zOffsetScan.settings().point.x == 2 && EEPROM::pointWrites == 1);
         code.M = 3900;
         GCodeCommands::Calibration::configureZOffsetScan(&code);
+        assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
+        assert(zOffsetScan.settings().point.x == 2 && EEPROM::pointWrites == 1);
+        startZOScan();
         assert(Calibration::scanSession.aborting() && EEPROM::pointWrites == 1);
-        std::puts("Former parameters rejected without side effects; single-point configuration retained");
+        std::puts("Z-offset configuration retained during a scan; only the panel action cancels it");
         return 0;
     }
     if (!std::strcmp(argv[1], "budget-math")) {

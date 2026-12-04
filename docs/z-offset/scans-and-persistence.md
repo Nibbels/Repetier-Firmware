@@ -182,15 +182,17 @@ automatically. At zero percent, or when the result rounds to zero steps, the
 scan still qualifies the contact and final retreat and leaves the slot intact.
 
 While a host-started scan advances, the firmware services the UART and
-holds ordinary host commands in queue order until the scan finishes.
-A settings request received during a running scan cannot change its point or
-learning rate. New scans from the panel and M3900 share the EEPROM settings
-confirmation gate. M3901 cannot change settings while confirmation is
-pending. The panel action or a dispatched valid M3900 requests cancellation
-of an active Z-offset scan even while EEPROM confirmation is pending.
-For a host-started scan, a repeated M3900 can cancel when it reaches the
-head of the queue. A running bed scan rejects both commands. Starting also
-requires an idle print job and admission by the pause and script states.
+holds queued commands in order until the scan ends. A queued M3900 can start
+a separate scan when its turn comes and start conditions are met, including
+after a panel cancellation. During a panel-started scan, the scan handler
+rejects M3900 and M3901 without changing settings.
+
+Select **Z-Offset-Scan** again on the printer to request a normal cancellation
+of an active Z-offset scan. The panel can cancel even while EEPROM settings
+confirmation is pending. New scans from either entry and changes through
+M3901 require confirmation. A running bed scan rejects both commands.
+Starting also requires an idle print job and admission by the pause and
+script states.
 
 ### Measurement and uniform shift
 

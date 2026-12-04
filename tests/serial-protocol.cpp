@@ -32,7 +32,7 @@ unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
 bool legacyRejected = false, settingsBlocked = false;
 bool hostZOffsetScan = false;
-unsigned scanStarts = 0, scanCancels = 0, calibratingVisits = 0;
+unsigned scanStarts = 0, calibratingVisits = 0;
 std::vector<int> internalEvents;
 unsigned stopAtPeriodicVisit=0;
 bool rejectInternalMotion=false;
@@ -198,13 +198,9 @@ void dispatchMachine(GCode* code) {
     if (code->M == 105 || code->M == 114 || code->M == 115) { ++statusCommands; return; }
     if (code->M == 3900) {
         if (code->hasR()) return;
-        if (hostZOffsetScan) {
-            ++scanCancels;
-        } else {
-            assert(!settingsBlocked);
-            hostZOffsetScan = true;
-            ++scanStarts;
-        }
+        assert(!hostZOffsetScan && !settingsBlocked);
+        hostZOffsetScan = true;
+        ++scanStarts;
         return;
     }
     ++dispatchedCommands;
@@ -217,7 +213,6 @@ void dispatchMachine(GCode* code) {
 namespace Extruder { void selectExtruderById(uint8_t, bool) { ++dispatchedCommands; } }
 namespace EEPROM { bool settingsReady(){return !settingsBlocked;} }
 namespace Calibration {
-bool zOffsetScanRunning() { return hostZOffsetScan; }
 bool zOffsetHostCommandPending() { return hostZOffsetScan; }
 }
 #include "legacy-dispatch.inc"
@@ -1150,36 +1145,36 @@ void zOffsetHostBarrier() {
     canonicalLoop();
     assert(hostZOffsetScan && scanStarts == 1 && calibratingVisits == 1);
 
-    settingsBlocked = true;
-    feed("M3900 R1\nM3900\n");
-    canonicalLoop();
-    assert(scanCancels == 0 && !GCodeInput::peekCurrentCommand());
-    canonicalLoop();
-    assert(scanCancels == 1 && scanStarts == 1 && hostZOffsetScan);
-
-    feed("M114\nM115\n");
+    feed("M3900\n");
     for (unsigned visit = 0; visit < 3; ++visit) {
         canonicalLoop();
-        const auto* head = GCodeInput::peekCurrentCommand();
-        assert(head && head->M == 114 && statusCommands == 0);
+        auto* head = GCodeInput::peekCurrentCommand();
+        assert(head && head->hasM() && head->M == 3900 && scanStarts == 1);
     }
-    assert(calibratingVisits == 6 && pendingOutputVisits == 0);
-    hostZOffsetScan = false; // The scan owner completed the cancellation.
+    assert(calibratingVisits == 4 && pendingOutputVisits == 0);
+    hostZOffsetScan = false; // The first scan completed.
     canonicalLoop();
-    const auto* head = GCodeInput::peekCurrentCommand();
-    assert(head && head->M == 115 && statusCommands == 1);
-    canonicalLoop();
-    assert(!GCodeInput::peekCurrentCommand() && statusCommands == 2);
+    assert(hostZOffsetScan && scanStarts == 2 && !GCodeInput::peekCurrentCommand());
 
-    settingsBlocked = false;
-    feed("M3900\nM114\n");
+    feed("G1 F600\nM3900\n");
+    for (unsigned visit = 0; visit < 3; ++visit) {
+        canonicalLoop();
+        auto* head = GCodeInput::peekCurrentCommand();
+        assert(head && head->hasG() && head->G == 1 && !dispatchedCommands && scanStarts == 2);
+    }
+    hostZOffsetScan = false; // The scan owner completed a panel cancellation.
     canonicalLoop();
-    assert(hostZOffsetScan && scanStarts == 2);
+    auto* head = GCodeInput::peekCurrentCommand();
+    assert(head && head->hasM() && head->M == 3900 && dispatchedCommands == 1 && scanStarts == 2);
+    canonicalLoop();
+    assert(hostZOffsetScan && scanStarts == 3 && !GCodeInput::peekCurrentCommand());
+
+    feed("M114\n");
     canonicalRead();
     assert(GCodeInput::peekCurrentCommand());
     stopped = true;
     canonicalLoop();
-    assert(!GCodeInput::peekCurrentCommand() && statusCommands == 2);
+    assert(!GCodeInput::peekCurrentCommand() && !statusCommands);
 }
 
 void internalProgramSerialBoundary() {
