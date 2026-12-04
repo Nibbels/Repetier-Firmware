@@ -48,7 +48,7 @@ class WarmPeripherals:
     twi = None
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
-                 foreground=False, timer_read_order='reject', twi_options=None):
+                 foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject'):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         assert foreground or timer_read_order=='reject'
@@ -66,7 +66,7 @@ class WarmPeripherals:
         self.timer_read_ties = []
         self.watchdog_resets = []
         self.deadline_writes = []
-        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 64))
+        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 64), old_equality=e_old_equality)
         self.t3 = NormalTimer(16, 256, timer_phase, timer3_counter, (0, 0, 0))
         self.t5 = NormalTimer(16, 256, timer_phase, 0, (12500, 0, 0))
         self.adc = WarmAdc(adc_phase, start_tie=adc_start_tie)
