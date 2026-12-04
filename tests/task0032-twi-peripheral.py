@@ -120,6 +120,20 @@ def status_frame_race():
             lambda:SingleShotAds(ready_cycle=100).byte(2, 50, 150, forbidden_observer))
 
 
+def status_bit_boundaries():
+    start, end = 1000, 2440
+    # Completion at the first bit or either transfer endpoint stays strict.
+    for ready in (start, start+1, start+159, start+160, end):
+        rejects('ADS completion overlaps', lambda:SingleShotAds(ready_cycle=ready).byte(2, start, end))
+    for ready in (start+161, start+704, end-1):
+        sensor = SingleShotAds(ready_cycle=ready)
+        status = sensor.byte(2, start, end)
+        assert status == dict(index=2, value=0x9c, resultId=0, busyConversionId=1,
+                              byteStart=start, byteComplete=end, busyBitCompleteBy=start+160,
+                              conversionReadyCycle=ready)
+        assert sensor.byte(2, end+1, end+1441)['value'] == 0x1c
+
+
 def faults_and_cancellation():
     m = WarmTwi(fault='start-stuck')
     m.write(TWCR, 0xa4, 1);m.advance(50000)
@@ -195,6 +209,6 @@ def boundaries_and_partition():
 
 
 if __name__ == '__main__':
-    for test in (ordinary_and_held, status_frame_race, faults_and_cancellation, boundaries_and_partition):
+    for test in (ordinary_and_held, status_frame_race, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; no hardware timing proof')

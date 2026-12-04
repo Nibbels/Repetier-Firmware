@@ -1,5 +1,7 @@
 #include "Repetier.h"
 #include "StepExecutor.h"
+#include "MotionPlanner.h"
+#include "MotionNumericDomain.h"
 
 MoveQueue PrintLine::queue;
 
@@ -39,9 +41,11 @@ MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
 
 float MoveQueue::estimateSeconds(const PrintLine& move, uint32_t total, uint32_t left) {
     const auto& ramp = move.stepProfile;
-    const uint32_t acceleration = ramp.accelSteps < total ? ramp.accelSteps : total;
-    const uint32_t unaccelerated = total - acceleration;
-    const uint32_t deceleration = ramp.decelSteps < unaccelerated ? ramp.decelSteps : unaccelerated;
+    // The queue executor uses endpoint energy. Reconstruct the ETA ramps
+    // from the complete segment; an active front has already consumed some of it.
+    uint32_t acceleration, deceleration;
+    MotionPlanner::unfittedRampSteps(move, acceleration, deceleration);
+    MotionNumericDomain::fitRamps(acceleration, deceleration, total);
 
     const uint32_t completed = total - left;
     const uint32_t accelerating = completed < acceleration ? acceleration - completed : 0;

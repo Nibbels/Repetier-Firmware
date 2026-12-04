@@ -6,7 +6,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 source=(ROOT/"Repetier/MotionPlanner.cpp").read_text()
-actual=source[source.index("void MotionPlanner::prepareStepProfile("):]
+actual=source[source.index("void MotionPlanner::unfittedRampSteps("):]
 # The fixture fabricates prepared slots, including the direction of material demand.
 motion=(ROOT/"Repetier/Motion.h").read_text()
 demand_flags="\n".join(line for line in motion.splitlines()
@@ -85,9 +85,10 @@ struct InterruptProtectedBlock {
 };
 class MotionPlanner {
 public:
+    static void unfittedRampSteps(const PrintLine&,uint32_t&,uint32_t&);
     static void prepareStepProfile(PrintLine&);
     static void updateLookahead(MoveQueue&);
-    static void limitJunction(PrintLine&,const PrintLine&);
+    static void limitJunction(PrintLine&,PrintLine&);
 };
 ''' + actual + r'''
 struct Geometry { int32_t steps[4]; };

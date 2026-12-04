@@ -31,13 +31,14 @@ public:
     // the single primary-step projection. Zero retains ordinary preparation.
     static bool prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries,
                                    bool ordinaryHost = false, uint16_t xyAccelerationLimit = 0, const float* requestedESteps = nullptr);
-    static void prepareStepProfile(PrintLine& move);
-    static void updateLookahead(MoveQueue& queue);
+    static __attribute__((noinline)) void prepareStepProfile(PrintLine& move);
+    static void unfittedRampSteps(const PrintLine& move, uint32_t& acceleration, uint32_t& deceleration);
+    static __attribute__((noinline)) void updateLookahead(MoveQueue& queue);
 
 private:
     static bool prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit);
     static float safeSpeed(PrintLine& move, int8_t drivingAxis);
-    static void limitJunction(PrintLine& previous, const PrintLine& next);
+    static void limitJunction(PrintLine& previous, PrintLine& next);
 };
 
 #endif

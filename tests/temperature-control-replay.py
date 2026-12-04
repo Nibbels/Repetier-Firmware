@@ -30,6 +30,7 @@ def macro(source, name):
 HARNESS = r'''
 #include <cassert>
 #include <cmath>
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -651,6 +652,12 @@ int main(int argc, char** argv) {
         assert(!TemperatureController::validPidGains(1, INFINITY, 1));
         assert(!TemperatureController::validPidGains(1, 1, -1));
         assert(!TemperatureController::validPidGains(0, 1, 0));
+        assert(TemperatureController::validPidGains(1000, 1000, 100000));
+        assert(TemperatureController::validPidGains(1, 1, -0.0f));
+        assert(!TemperatureController::validPidGains(-0.0f, 1, 0));
+        assert(!TemperatureController::validPidGains(1, -0.0f, 0));
+        assert(!TemperatureController::validPidGains(std::nextafter(1000.0f, INFINITY), 1, 0));
+        assert(!TemperatureController::validPidGains(1, 1, std::nextafter(100000.0f, INFINITY)));
         c.pidPGain = NAN;
         service();
         assert(!c.pidCalibrationValid() && HAL::outputDuty(c.pwmIndex) == 0);

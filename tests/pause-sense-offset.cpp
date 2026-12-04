@@ -3463,6 +3463,27 @@ void moveReserve() {
     assert(std::abs(reserve.xyzMm - 5) < 0.001f);
     assert(std::abs(reserve.filamentMm - 10) < 0.001f);
     assert(reserve.seconds >= 0.399f);
+
+    // Ten steps from rest to rest at 1000 steps/s² give two five-step
+    // ramps and a 100 steps/s peak. Mid-segment, all five braking steps
+    // remain; refitting a fresh triangle to those five would change the ETA.
+    queue.clear();
+    PrintLine& triangle=queue.writeSlot();
+    triangle=PrintLine{};
+    triangle.setAxisSteps(X_AXIS,10);
+    triangle.fullSpeed=triangle.lookahead.speedX=10.0f;
+    triangle.lookahead.distance=1.0f;
+    triangle.lookahead.accelerationPrim=1000;
+    triangle.stepProfile.vMax=1000;
+    triangle.stepProfile.vStart=triangle.stepProfile.vEnd=0;
+    triangle.stepProfile.accelSteps=triangle.stepProfile.decelSteps=UINT32_MAX;
+    queue.publish(true);
+    check(1.0f,0.0f,0.2f);
+    assert(queue.activateFront()==&triangle);
+    triangle.stepsRemaining=5;
+    check(0.5f,0.0f,0.1f);
+    triangle.stepsRemaining=1;
+    check(0.1f,0.0f,2.0f/std::sqrt(2000.0f));
 }
 
 void idleStatusTransitions() {
@@ -3672,7 +3693,9 @@ void lookaheadMoves() {
 
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
-            const auto& p = move.stepProfile;
+            auto p = move.stepProfile;
+            MotionPlanner::unfittedRampSteps(move,p.accelSteps,p.decelSteps);
+            MotionNumericDomain::fitRamps(p.accelSteps,p.decelSteps,uint32_t(move.stepsRemaining));
             const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
             const uint32_t vmax2 = uint32_t(p.vMax)*p.vMax;
             const uint32_t a = p.vStart==p.vMax ? 0 : (vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
@@ -3792,8 +3815,7 @@ void lookaheadMoves() {
                         assert(move.stepProfile.vStart == e.stepProfile.vStart);
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
-                        assert(move.stepProfile.accelSteps == e.stepProfile.accelSteps);
-                        assert(move.stepProfile.decelSteps == e.stepProfile.decelSteps);
+                        assert(move.lookahead.accelerationPrim == e.lookahead.accelerationPrim);
                         assert(move.stepProfile.fAcceleration == e.stepProfile.fAcceleration);
                         assert(move.stepProfile.advanceL == e.stepProfile.advanceL);
                     }
