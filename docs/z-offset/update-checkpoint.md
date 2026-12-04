@@ -54,6 +54,13 @@ nested IRQs, leaving at least 799 B during the numerical fit on RF2000v2.
 The broader contextual stack, IRQ and foreground bounds require the new
 linked image for the renderer change. [Post-fit, ADC and stack evidence](https://github.com/Nibbels/Repetier-Firmware/tree/557ddc189f167dbdfaf66e8802850a93f44efb7b/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service).
 
+The shared Z-offset entry requires EEPROM confirmation before starting
+from the panel or M3900. The panel action and a valid dispatched M3900
+can still request cancellation of an active Z-offset scan. The admission
+replay checks 100 service visits per rejected route with a valid mesh.
+The [previous witness](https://github.com/Nibbels/Repetier-Firmware/blob/2722a51a8/task0032/2026-12-04/state-ownership-audit-b168c1a5/witness/scan_admission.py)
+recorded 99 refused homing attempts and a disabled E motor after a panel start.
+
 ## Current behavior
 
 - The panel has one full **Scan Bed Mesh** action. It runs one acquisition

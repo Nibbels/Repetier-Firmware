@@ -104,6 +104,8 @@ void ZOffsetScan::startOrCancel() {
         Calibration::scanSession.requestAbort(ScanAbort::Canceled);
         return;
     }
+    if (!EEPROM::settingsReady())
+        return;
 
     // Like a mesh scan, Z-offset calibration must not begin inside a
     // print, filament program or the pending post-stop output phase.
@@ -399,20 +401,25 @@ namespace GCodeCommands {
 namespace Calibration {
 
 void configureZOffsetScan(GCode* pCommand) {
-    if(!EEPROM::settingsReady())return;
     // Reject unsupported parameters before changing settings or moving.
     if (pCommand->hasR() || pCommand->hasP()) {
         Com::printFLN(PSTR("M3900/M3901: invalid settings"));
         return;
     }
+    const bool invalidRate = pCommand->hasS() && (pCommand->S < 0 || pCommand->S > 100);
     if (isAnyScanRunning()) {
-        if (pCommand->M == 3900 && ::Calibration::zOffsetScanRunning())
-            startZOScan(); // Repeated start requests cancellation without changing scan settings.
-        else
+        if (pCommand->M == 3900 && ::Calibration::zOffsetScanRunning()) {
+            if (invalidRate)
+                Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
+            else
+                startZOScan(); // A valid repeated start requests cancellation.
+        } else {
             Com::printFLN(PSTR("M3900/M3901: scan in progress"));
+        }
         return;
     }
-    bool err3900r = false;
+    if (!EEPROM::settingsReady())
+        return;
     if (bedMeshAvailable()) {
         {
             auto settings = zOffsetScan.settings();
@@ -455,13 +462,10 @@ void configureZOffsetScan(GCode* pCommand) {
             }
 
             if (pCommand->hasS()) {
-                // M3900 S set learning rate to limit changes caused of z-Offset Scan. This might proof handy for multiple positions scans.
-                if (pCommand->S >= 0 && pCommand->S <= 100) {
-                    settings.learningRate = (float)pCommand->S * 0.01f;
-                } else {
+                if (invalidRate)
                     Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
-                    err3900r = true;
-                }
+                else
+                    settings.learningRate = (float)pCommand->S * 0.01f;
             }
 
             if(pCommand->hasX() || pCommand->hasY())
@@ -476,15 +480,14 @@ void configureZOffsetScan(GCode* pCommand) {
             Com::printFLN(PSTR(" S:"), settings.learningRate);
         }
         if (pCommand->M == 3900) {
-            if (err3900r) {
+            if (invalidRate) {
                 Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
-            } else {
-                startZOScan();
-                // Warte bis Z-Offset-Scan beendet wurde.
-                while (::Calibration::zOffsetScanRunning()) {
-                    Commands::checkForPeriodicalActions(Calibrating);
-                }
+                return;
             }
+            startZOScan();
+            // Wait for the one-point scan while servicing firmware work.
+            while (::Calibration::zOffsetScanRunning())
+                Commands::checkForPeriodicalActions(Calibrating);
         }
     } else {
         Com::printErrorFLN(PSTR(" Run a bed scan first"));

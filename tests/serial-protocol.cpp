@@ -202,6 +202,7 @@ void dispatchMachine(GCode* code) {
 }
 namespace Extruder { void selectExtruderById(uint8_t, bool) { ++dispatchedCommands; } }
 namespace EEPROM { bool settingsReady(){return !settingsBlocked;} }
+namespace Calibration { bool zOffsetScanRunning() { return false; } }
 #include "legacy-dispatch.inc"
 #include "gcode-receiver.inc"
 

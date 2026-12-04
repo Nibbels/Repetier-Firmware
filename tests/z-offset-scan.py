@@ -23,6 +23,15 @@ def main():
             source[end:source.index("bool Calibration::zOffsetScanRunning()", end)]
             + source[source.index("namespace GCodeCommands {", end):], encoding="utf-8",
         )
+        commands = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
+        scan_cases = commands[commands.index("    case 3900:"):commands.index("    case 3902:")]
+        (build / "zos-host-dispatch-firmware.inc").write_text(
+            "namespace GCodeCommands {\nvoid dispatchMachine(GCode* com) {\n    switch (com->M) {\n"
+            + scan_cases
+            + "    default: assert(false);\n    }\n}\n}\n"
+            + commands[commands.index("void Commands::executeGCode("):],
+            encoding="utf-8",
+        )
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
@@ -54,6 +63,12 @@ def main():
             + "\n} // namespace BedMesh\n",
             encoding="utf-8",
         )
+        hbs = (firmware / "HeatBedScan.cpp").read_text(encoding="utf-8")
+        hbs_start = hbs.index("void startHeatBedScan()")
+        (build / "hbs-admission-firmware.inc").write_text(
+            hbs[hbs_start:hbs.index("void Calibration::tickHeatBedScan()", hbs_start)],
+            encoding="utf-8",
+        )
         runtime = (firmware / "RF.cpp").read_text(encoding="utf-8")
         (build / "scan-dispatch-firmware.inc").write_text(
             runtime[runtime.index("bool isAnyScanRunning("):runtime.index("void handleStartStandby(")],
@@ -66,7 +81,8 @@ def main():
         ]
         subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
-            "gcode-admission", "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
+            "eeprom-admission", "gcode-admission", "budget-math",
+            "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
             *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
             "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",

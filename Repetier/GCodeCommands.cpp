@@ -123,11 +123,12 @@ __attribute__((noinline)) void Commands::executeGCode(GCode* com) {
     }
     if(!EEPROM::settingsReady()) {
         // Retain diagnostics and explicit settings recovery; no ordinary
-        // motion, heating, scan or script entry while settings are untrusted.
+        // motion, heating or scan entry. An active Z-offset scan can be canceled.
         if(com->hasG() || !com->hasM() ||
            (com->M!=105 && com->M!=112 && com->M!=114 &&
             com->M!=115 && com->M!=205 && com->M!=206 &&
-            com->M!=502
+            com->M!=502 &&
+            !(com->M==3900 && ::Calibration::zOffsetScanRunning())
             && com->M!=DiagnosticHistory::ReadCommand
             )) {
             Com::printErrorFLN(PSTR("EEPROM settings not acknowledged"));

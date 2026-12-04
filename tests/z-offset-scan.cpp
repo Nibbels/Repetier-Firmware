@@ -98,6 +98,9 @@ struct {
 } cartesianPlanner;
 int32_t xyMotor[2]={};
 bool areAxisHomed() { return homedZ != 0 && !lostHoming; }
+bool legacyJobRejected = false;
+bool legacySimulationRejected() { return legacyJobRejected; }
+void setFeedrate(float) { assert(false); }
 void disableCMPnow() { ++cmpDisables; }
 void disableCMPnow(bool wait) { assert(wait); }
 void enableCMPnow() { assert(areAxisHomed()); ++cmpEnables; }
@@ -184,6 +187,7 @@ using std::min;
 using std::max;
 }
 namespace Com {
+constexpr char tUnknownCommand[] = "unknown command";
 template<class... Args> void printF(Args...) {}
 template<class... Args> void printFLN(Args...) {}
 template<class... Args> void printErrorFLN(Args...) {}
@@ -264,7 +268,8 @@ void calculate() {
 } // namespace
 
 namespace EEPROM {
-bool settingsReady(){return true;}
+bool outputsAdmitted = true;
+bool settingsReady() { return outputsAdmitted && !Printer::blockAll; }
 unsigned pointWrites = 0;
 void storeScanPoint(uint8_t, uint8_t, bool, bool) { ++pointWrites; }
 }
@@ -350,34 +355,169 @@ bool waitForMotion(MotionWait motion, PauseWait pause) {
 }
 namespace Extruder {
 void disableAllExtruders() { assert(oldOutputsDrained); eMotorPowered = false; }
+void selectExtruderById(int, bool) { assert(false); }
 }
 #include "z-offset-scan-firmware.inc"
 
-bool heatBedScanRunning() { return false; }
+struct {
+    bool active = false;
+    unsigned requests = 0;
+    void startOrCancel() {
+        ++requests;
+        active = !active;
+    }
+} heatBedScan;
+bool heatBedScanRunning() { return heatBedScan.active; }
 bool Calibration::zOffsetScanRunning() { return zOffsetScan.active(); }
 void Calibration::tickHeatBedScan() { assert(false); }
 void Calibration::discardHeatBedScan() {}
 void Calibration::tickZOffsetScan() { zOffsetScan.tick(); }
 void Calibration::discardZOffsetScan() { zOffsetScan.discard(); }
 
+#include "hbs-admission-firmware.inc"
 #include "scan-dispatch-firmware.inc"
 
 // Exercise the real command handler with the decoded parameter interface.
 struct GCode {
     int M = 3900;
+    int T = 0;
     float X = 2, Y = 3;
+    float F = 0;
     long S = 50;
     bool r = false, p = false;
+    bool hasG() const { return false; }
+    bool hasM() const { return true; }
+    bool hasT() const { return false; }
+    bool hasF() const { return false; }
     bool hasR() const { return r; }
     bool hasP() const { return p; }
     bool hasX() const { return true; }
     bool hasY() const { return true; }
     bool hasS() const { return true; }
+    void printCommand() { assert(false); }
 };
 namespace Commands {
-void checkForPeriodicalActions(int) { assert(false); }
+void executeGCode(GCode* command);
+void (*periodicAction)() = nullptr;
+void checkForPeriodicalActions(int state) {
+    assert(state == Calibrating && periodicAction);
+    periodicAction();
+}
 }
 #include "zos-command-firmware.inc"
+
+namespace GCodeCommands {
+bool rejectLegacySimulation(GCode*) { return false; }
+void reportRejectedJob(const char*) {}
+void dispatchMotion(GCode*) { assert(false); }
+}
+#include "zos-host-dispatch-firmware.inc"
+
+static void checkEepromScanAdmission() {
+    using Commands::executeGCode;
+    assert(BedMesh::reloadActive() && bedMeshAvailable());
+    Printer::zMotion.cmp = true;
+    const auto initial = zOffsetScan.settings();
+
+    const auto unchanged = [&] {
+        assert(zOffsetScan.settings().point.x == initial.point.x);
+        assert(zOffsetScan.settings().point.y == initial.point.y);
+        assert(zOffsetScan.settings().learningRate == initial.learningRate);
+        assert(EEPROM::pointWrites == 0);
+    };
+    const auto checkPendingState = [&] {
+        for (unsigned tick = 0; tick < 100; ++tick) {
+            assert(!isAnyScanRunning());
+            handleScanWorkTasks(true);
+        }
+        assert(Printer::zMotion.cmp && cmpDisables == 0 && cmpEnables == 0 && eMotorPowered);
+        assert(!homedZ && !homedXY && !moved && !xyMoveCount && !shutdowns && !oldOutputsDrained);
+        unchanged();
+    };
+
+    EEPROM::outputsAdmitted = false;
+    startZOScan(); // Same entry used by the panel.
+    checkPendingState();
+    GCode command;
+    executeGCode(&command); // M3900 with valid parameters and mesh.
+    checkPendingState();
+    command.M = 3901;
+    executeGCode(&command);
+    checkPendingState();
+    assert(!EEPROM::settingsReady());
+
+    // Model successful confirmation from the EEPROM owner.
+    EEPROM::outputsAdmitted = true;
+    assert(EEPROM::settingsReady());
+    startHeatBedScan();
+    assert(heatBedScanRunning() && heatBedScan.requests == 1);
+    startZOScan();
+    command.M = 3900;
+    executeGCode(&command);
+    assert(!zOffsetScan.active() && heatBedScanRunning() && cmpDisables == 0);
+    unchanged();
+    startHeatBedScan();
+    assert(!heatBedScanRunning() && heatBedScan.requests == 2);
+
+    startZOScan();
+    assert(zOffsetScan.active() && cmpDisables == 1);
+    startHeatBedScan();
+    assert(!heatBedScanRunning() && heatBedScan.requests == 2);
+    EEPROM::outputsAdmitted = false;
+    startZOScan();
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::Canceled);
+    Calibration::discardZOffsetScan();
+
+    EEPROM::outputsAdmitted = true;
+    startZOScan(); // A menu start leaves the host command loop free to dispatch.
+    assert(zOffsetScan.active() && cmpDisables == 2);
+    EEPROM::outputsAdmitted = false;
+    GCode repeated;
+    repeated.X = 4;
+    repeated.Y = 5;
+    repeated.S = 25;
+    repeated.M = 3901;
+    const auto rejectedRepeat = [&] {
+        executeGCode(&repeated);
+        assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
+        unchanged();
+    };
+    rejectedRepeat();
+    repeated.M = 3900;
+    Printer::printJob.locked = true;
+    rejectedRepeat();
+    Printer::printJob.locked = false;
+    Printer::legacyJobRejected = true;
+    rejectedRepeat();
+    Printer::legacyJobRejected = false;
+    repeated.r = true;
+    rejectedRepeat();
+    repeated.r = false;
+    repeated.p = true;
+    rejectedRepeat();
+    repeated.p = false;
+    repeated.S = 101;
+    rejectedRepeat();
+
+    repeated.S = 25;
+    executeGCode(&repeated);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::Canceled);
+    unchanged();
+    Calibration::discardZOffsetScan();
+
+    EEPROM::outputsAdmitted = true;
+    Commands::periodicAction = [] {
+        assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
+        const auto settings = zOffsetScan.settings();
+        assert(settings.point.x == 2 && settings.point.y == 3 && settings.learningRate == 0.5f);
+        // End the synchronous test wait after verifying normal admission.
+        Calibration::discardZOffsetScan();
+    };
+    executeGCode(&command);
+    assert(!isAnyScanRunning() && cmpDisables == 3 && EEPROM::pointWrites == 1);
+    assert(!homedZ && !homedXY && !moved && eMotorPowered);
+    std::puts("Pending EEPROM confirmation blocks both Z-offset start routes; confirmation, cancellation and bed-scan exclusion passed.");
+}
 
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -394,6 +534,10 @@ int main(int argc, char** argv) {
         return 0;
     }
     workingMesh.selectSlot(1);
+    if (!std::strcmp(argv[1], "eeprom-admission")) {
+        checkEepromScanAdmission();
+        return 0;
+    }
     if (!std::strcmp(argv[1], "gcode-admission")) {
         const auto initial = zOffsetScan.settings();
         for (int command : {3900, 3901}) {

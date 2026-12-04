@@ -172,9 +172,9 @@ The minimum requested X index is 1 with two configured extruders and 2
 with one. The minimum Y index is 2. Use whole indices. The handler narrows
 X and Y to a byte before clamping. In-range positive fractions truncate,
 so a value between zero and one invokes the zero-index selection.
-Other parsed fields such as Z, E and F have no scan option. An out-of-range
-S keeps the previous rate and suppresses M3900's start, but any valid
-accompanying X/Y settings can still be stored.
+Other parsed fields such as Z, E and F have no scan option. With no scan
+running, an out-of-range S keeps the previous rate and suppresses M3900's
+start, while valid accompanying X/Y settings can still be stored.
 
 The scan measures near the selected anchor against the measured grid in the
 active EEPROM slot. A successful nonzero step correction is saved
@@ -182,12 +182,14 @@ automatically. At zero percent, or when the result rounds to zero steps, the
 scan still qualifies the contact and final retreat and leaves the slot intact.
 
 The host M3900 call waits while periodic firmware services advance the scan.
-A settings request received during a running scan cannot change its point or learning rate.
-Calling the start action when a Z-offset scan is already running requests
-cancellation. An ordinary later command in the same host queue has to wait
-for the current foreground command to return. A running bed scan rejects
-both commands. Starting also requires an idle print job and admission by
-the pause and script states.
+A settings request received during a running scan cannot change its point or
+learning rate. New scans from the panel and M3900 share the EEPROM settings
+confirmation gate. M3901 cannot change settings while confirmation is
+pending. The panel action or a dispatched valid M3900 requests cancellation
+of an active Z-offset scan even while EEPROM confirmation is pending. A
+later command in the same host queue has to wait for the current foreground
+command to return. A running bed scan rejects both commands. Starting also
+requires an idle print job and admission by the pause and script states.
 
 ### Measurement and uniform shift
 
