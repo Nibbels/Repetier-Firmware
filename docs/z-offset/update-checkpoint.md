@@ -37,7 +37,7 @@ The RF2000v2 full-clearance thermal replay consumes three eligible
 conversions and renews Timer3 and Timer5 across the first fit. Each
 successful grant-to-grant interval is about 102 ms in this case.
 
-The branch incorporates `e8d5f4d65f8536201630191dd2701c8bb6e4417d`
+The branch incorporates `3ad81bd882bd82740c5161e6fe2ee7cb18bc4041`
 from `ai-firmware-review`. Task0032/0039 owns the integration target.
 
 On Canonical #1883 at `73423f51`, a naturally due RF2000v2 LCD redraw
@@ -63,6 +63,13 @@ The host-started scan advances in the ordinary command loop and holds queued
 commands in order until it ends. M3900 always requests a start when dispatched.
 The serial replay checks adjacent and interleaved commands with the real
 parser and command loop.
+
+At tested merge `7c6532541560c493e7c4300816da1765b0c649e6`, the
+[Native/CMake/pair #344](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360660)
+and [Supplemental #864](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360673)
+checks passed. [Canonical #1908](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360667)
+hit the same ADS1100 received-byte assumption as integration #1907. The
+integration update above adds the linked witness for the unused status byte.
 
 ## Current behavior
 
