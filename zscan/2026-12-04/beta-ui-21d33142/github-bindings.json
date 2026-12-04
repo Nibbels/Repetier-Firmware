@@ -1,0 +1,125 @@
+{
+  "head": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+  "tested_merge": {
+    "sha": "08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+    "tree_sha": "e30b367ba946cc7a04c54a6890580d22dbc703bc",
+    "parents": [
+      "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+      "21d331423a92ba1138f5a78c5c8dad93dafda684"
+    ],
+    "message": "Merge 21d331423a92ba1138f5a78c5c8dad93dafda684 into 58d3cee774b2fbb86f8279124ae70f1d27a68e18"
+  },
+  "production_tree": "566e8f9714ceae988e14a0b263d9fb6211dae2eb",
+  "canonical": {
+    "run": {
+      "run_id": 47303139274,
+      "number": 1859,
+      "name": "RFx000 firmware",
+      "head_sha": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "failure",
+      "event": "pull_request",
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139274"
+    },
+    "jobs": {
+      "jobs": [
+        {
+          "id": 144939565384,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ],
+      "skipped": 0
+    },
+    "artifacts": [
+      {
+        "artifact_id": 15826100022,
+        "name": "firmware-evidence-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+        "bytes": 17004133,
+        "sha256": "40f147424954408060b7aea17e7f0a9b109c32bb91fee16a50e103815637559b",
+        "created_at": "2026-12-04T09:08:53Z"
+      }
+    ]
+  },
+  "native": {
+    "run": {
+      "run_id": 47303139195,
+      "number": 295,
+      "name": "RFx000 native AVR candidate",
+      "head_sha": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "failure",
+      "event": "pull_request",
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139195"
+    },
+    "jobs": {
+      "jobs": [
+        {
+          "id": 144939532142,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ],
+      "skipped": 0
+    },
+    "artifacts": [
+      {
+        "artifact_id": 15825602438,
+        "name": "native-evidence-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+        "bytes": 13748259,
+        "sha256": "4feb46843d249c87cab7b81b8acc0395d619d61b57dbdb5dabb627bf27ee0f17",
+        "created_at": "2026-12-04T09:06:14Z"
+      }
+    ]
+  },
+  "supp": {
+    "run": {
+      "run_id": 47303139228,
+      "number": 815,
+      "name": "Task0032 simulation checks",
+      "head_sha": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "success",
+      "event": "pull_request",
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139228"
+    },
+    "jobs": {
+      "jobs": [
+        {
+          "id": 144939413929,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 144939414333,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "skipped": 46
+    },
+    "artifacts": [
+      {
+        "artifact_id": 15825288067,
+        "name": "task0032-compare-phase-clock-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+        "bytes": 10550,
+        "sha256": "4bcfa882bf7f5f1d2290cc08d7365a6afc857e862b40df2f7a63f10241f56ff0",
+        "created_at": "2026-12-04T09:04:45Z"
+      },
+      {
+        "artifact_id": 15825232643,
+        "name": "task0032-linked-costs-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+        "bytes": 43438,
+        "sha256": "bb7d457a4decc3041fcf54d00f203252c5a5c6f8c0383f67bc80113b8b3dc4c3",
+        "created_at": "2026-12-04T09:04:50Z"
+      }
+    ]
+  }
+}
