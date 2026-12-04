@@ -1,0 +1,7 @@
+# Exact scan arithmetic evidence
+
+This append-only checkpoint retains the two complete RF2000v2 diagnostic ELFs, maps, source hashes and compile-command records used for the controlled numerical comparison. The old and new probes differ only in PressureMeasurement.h and ScanProbe.cpp on source 2721595; selected code checkpoint 3c859c2f reproduces that production source. Both RF2000v2 images fail their raw Flash gate. Do not flash them.
+
+The synchronized PR candidate 7fdea0ae also preserves target 46db48. These controlled ELFs are deliberately NOT relabeled as its hosted images. Its hosted result will be appended when available. Production/test inputs are identical between b749a018 and 7fdea0ae.
+
+Source and numerical evidence are retained in the candidate's docs/z-offset/beta-integer-math.md and linked JSON/gzip/research archives. The pinned AVR toolchain can regenerate HEX, symbols and disassembly from the archived ELF for the recorded replay. The full 177-file manifest and compile commands bind the source; exact interpreter and tool hashes are recorded in beta-fit-integer-local.json.gz. All 73 numerical outputs and phase traces match; the observed savings are 216 Flash bytes on each of four controlled board probes, zero global SRAM change, 23.734% less largest observed total fit demand, 18.100% less largest observed slice and 2 fewer numerical stack bytes. This establishes no whole-firmware or hardware qualification.

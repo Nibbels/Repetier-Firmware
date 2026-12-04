@@ -1,0 +1,17 @@
+{
+  "candidate_head": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+  "synchronized_target": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "production_tree": "4d56d8d65a72a1adbca0da427ad006708711103b",
+  "controlled_code_checkpoint": "3c859c2f66955235e5b74f04a79b46bbc6eba63b",
+  "controlled_baseline": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+  "scope": "Controlled local numerical/source comparison, before target46 synchronization. Not hosted final candidate images, deployable firmware, all-input timing bound, global stack proof or hardware evidence.",
+  "archives": {
+    "controlled-elf-pair.zip": {
+      "sha256": "16c77950ea332b8c093d256722bbf5ad801a68ac6727a26eb7246ebda138ac6b",
+      "bytes": 1638927
+    }
+  },
+  "baseline_elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768",
+  "candidate_elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+  "candidate_source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a"
+}
