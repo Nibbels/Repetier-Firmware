@@ -34,7 +34,6 @@ HARNESS = r'''
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
 #include "ThermalEmergency.h"
 #include "BedTemperatureLimit.h"
 // Test transport for actual report calls; no blocking dependency.
@@ -47,7 +46,6 @@ struct UsbSerial {
         ++diagnosticLines;return true;
     }
 };
-#endif
 using millis_t = uint32_t;
 #define PROGMEM
 #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
@@ -123,11 +121,7 @@ static const int16_t* pgm_read_word(const int16_t* const* p) { return *p; }
 struct HAL {
     static millis_t timeInMilliseconds() { return now; }
     static uint16_t temperatureAdcSample(uint8_t);
-    static bool temperatureAdcSample(uint8_t, uint16_t&
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
-                                     ,uint32_t* publication=nullptr
-#endif
-    );
+    static bool temperatureAdcSample(uint8_t, uint16_t&, uint32_t* publication=nullptr);
     #include "ticket-decl.inc"
     static bool heaterLeaseFault();
     static void completeThermalWatchdogPass(bool);
@@ -156,11 +150,7 @@ static Extruder extruder[] = {
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
 static TemperatureController bed{NUM_EXTRUDER, 13, NUM_EXTRUDER, TemperatureController::BedAbsoluteCeilingC};
-#else
-static TemperatureController bed{NUM_EXTRUDER, 13, NUM_EXTRUDER, BED_MEASURED_CUTOFF};
-#endif
 static TemperatureController& heatedBedController = bed;
 static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS] = {
     &extruder[0].tempControl,
@@ -189,12 +179,10 @@ namespace Printer {
         bool busy = false;
         bool isBusy() const { return busy; }
         bool isIdle() const { return !busy; }
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
         bool nonThermalEmergency() const { return false; }
         bool motionEmergencyPending() const { return false; }
-#endif
     } printJob;
     #include "printer-safety.inc"
     void clearHeaterTargets();
@@ -302,10 +290,7 @@ namespace GCodeInput {
         }
         if (injection == Injection::High || injection == Injection::TransientHigh)
             temperatureAdcValues[tuned->sensorPin] =
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
-                tuned==&bed?476:
-#endif
-                820; // relative overshoot; bed fixture ~108..116 C below absolute 120 C
+                tuned == &bed ? 476 : 820; // relative overshoot; bed fixture ~108..116 C below absolute 120 C
         if (injection == Injection::Cutoff)
             temperatureAdcValues[tuned->sensorPin] = 1195; // valid converted range, above 280 C cutoff
         if (injection == Injection::Cancel) {
@@ -390,7 +375,6 @@ int main(int argc, char** argv) {
         t->decoupleTestPeriod = EXT0_DECOUPLE_TEST_PERIOD;
     }
     publishAdc();
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
     if (!std::strcmp(name,"bed-limit")) {
         assert(bed.heaterCutoffC==150&&bed.effectiveCutoffC()==120&&bed.maximumTargetC()==110);
         bed.setTargetTemperature(110);
@@ -544,9 +528,7 @@ int main(int argc, char** argv) {
         assert(faultLedger().first().cause==Cause::InterruptedHeating);
         assert(faultLedger().level()==Severity::ThermalError);
         for(auto* t:tempController)assert(t->targetTemperatureC==0&&HAL::outputDuty(t->pwmIndex)==0);
-    } else
-#endif
-    if (!std::strcmp(name, "pid-components")) {
+    } else if (!std::strcmp(name, "pid-components")) {
         for (auto* t : tempController) t->setTargetTemperature(0);
         temperatureAdcValues[c.sensorPin] = 330;
         assert(c.updateCurrentTemperature());
@@ -769,7 +751,6 @@ int main(int argc, char** argv) {
         service();
         assert(c.isSensorDecoupled());
         allOff();
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         {
             using namespace ThermalEmergency;
             const auto& first=faultLedger().first();
@@ -777,7 +758,6 @@ int main(int argc, char** argv) {
             assert(first.evidence.targetC==100&&first.evidence.threshold==DECOUPLING_TEST_MAX_HOLD_VARIANCE);
             assert(first.evidence.deltaC<-DECOUPLING_TEST_MAX_HOLD_VARIANCE);
         }
-#endif
     } else if (!std::strcmp(name, "unsupported")) {
         c.sensorType = 255;
         seedDuty(0, 255);
@@ -800,7 +780,6 @@ int main(int argc, char** argv) {
         service();
         assert(c.isSensorDecoupled());
         allOff();
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         {
             using namespace ThermalEmergency;
             const auto& first=faultLedger().first();
@@ -810,7 +789,6 @@ int main(int argc, char** argv) {
             assert(first.evidence.rawAdc==102&&(first.evidence.valid&Evidence::Raw));
             assert(first.evidence.windowMs>EXT0_DECOUPLE_TEST_PERIOD);
         }
-#endif
     } else if (!std::strcmp(name, "pwm")) {
         for (auto* t : tempController) seedDuty(t->pwmIndex, 255);
         pwmSlice();
@@ -866,9 +844,7 @@ int main(int argc, char** argv) {
         t.sensorType = 60;
         temperatureAdcValues[t.sensorPin] = 330;
         float target = 100;
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         if(!std::strcmp(name,"autotune-bed-high"))target=90;
-#endif
         bool store = false;
         const float oldP = t.pidPGain, oldI = t.pidIGain, oldD = t.pidDGain;
         const bool entry = std::strstr(name, "entry") != nullptr;
@@ -964,11 +940,7 @@ int main(int argc, char** argv) {
         else assert(visits > 0);
         if(!postTemperature) assert(watchdogFeeds==feedsBefore);
         if(expectSuccess) assert(watchdogFeeds>feedsBefore);
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         assert(relayReports==unsigned(expectSuccess)&&relayUnavailable==0);
-#else
-        assert(relayReports==0&&relayUnavailable==0);
-#endif
         if (expectSuccess) {
             assert(visits == 19 && !Printer::isAnyTempsensorDefect());
             assert(stores == unsigned(store));
@@ -993,17 +965,14 @@ int main(int argc, char** argv) {
         if (!expectSuccess || !store) assert(t.pidPGain == oldP && t.pidIGain == oldI && t.pidDGain == oldD);
         if (std::strstr(name, "-no-rise")) {
             assert(t.isSensorDecoupled()); allOff();
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
             using namespace ThermalEmergency;
             const auto& first=faultLedger().first();
             assert(first.cause==Cause::NoRise&&first.channel==t.pwmIndex);
             assert(first.evidence.targetC==target&&first.evidence.admittedDuty>0);
             assert(first.evidence.valid&Evidence::Profile);
             assert(first.evidence.windowMs>=uint32_t(t.pwmIndex==NUM_EXTRUDER?60000:20000));
-#endif
         }
         if (injection == Injection::OtherFault) allOff();
-#ifdef RF_THERMAL_EMERGENCY_EXPERIMENT
         if(injection==Injection::Cutoff||!std::strcmp(name,"autotune-entry-absolute")) {
             using namespace ThermalEmergency;
             allOff();
@@ -1014,7 +983,6 @@ int main(int argc, char** argv) {
         }
         if(injection==Injection::High||injection==Injection::TransientHigh)
             assert(ThermalEmergency::faultLedger().level()!=ThermalEmergency::Severity::FireWarning);
-#endif
         // One subsequent normal service must not re-enable the old target.
         service();
         assert(HAL::outputDuty(t.pwmIndex) == 0);
@@ -1082,6 +1050,9 @@ def main():
         *(f"autotune-bed-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-success-store-j{j}" for j in range(6)),
         *(f"autotune-bed-success-store-j{j}" for j in range(6)),
+        "emergency-invalid-episode", "emergency-stale-episode", "emergency-recovery", "emergency-scheduler",
+        "absolute-hotend", "absolute-bed", "absolute-idle", "absolute-escalation", "bed-limit",
+        "autotune-entry-absolute", "autotune-cutoff-periodic",
     )
     with TemporaryDirectory(prefix="rfx-temperature-control-") as tmp:
         work = Path(tmp)
@@ -1100,20 +1071,14 @@ def main():
             defines["ANALOG_REDUCE_BITS"] = macro((FW / "HAL.h").read_text(), "ANALOG_REDUCE_BITS")
             defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
-            for emergency in (True,):
-                exe = work / "replay"
-                extra = ["-DRF_THERMAL_EMERGENCY_EXPERIMENT=1"] if emergency else []
-                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", *extra,
-                                *[f"-D{k}={v}" for k, v in defines.items()],
-                                "-I", str(FW), str(work / "replay.cpp"), "-o", str(exe)], check=True)
-                selected = scenarios + (("dual-invalid",) if tools > 1 else ())
-                if emergency:
-                    selected += ("emergency-invalid-episode", "emergency-stale-episode", "emergency-recovery", "emergency-scheduler",
-                                 "absolute-hotend", "absolute-bed", "absolute-idle", "absolute-escalation", "bed-limit",
-                                 "autotune-entry-absolute", "autotune-cutoff-periodic")
-                for scenario in selected:
-                    subprocess.run([str(exe), scenario], check=True, timeout=10)
-                print(f"{board} / {tools} hotend(s) / emergency={emergency}: {len(selected)} cases passed", flush=True)
+            exe = work / "replay"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                            *[f"-D{k}={v}" for k, v in defines.items()],
+                            "-I", str(FW), str(work / "replay.cpp"), "-o", str(exe)], check=True)
+            selected = scenarios + (("dual-invalid",) if tools > 1 else ())
+            for scenario in selected:
+                subprocess.run([str(exe), scenario], check=True, timeout=10)
+            print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)
 
 
 if __name__ == "__main__":

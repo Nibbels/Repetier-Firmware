@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as d:
             (["-DEXT0_EXTRUDER_COOLER_PIN=67"],cooler_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=20"],cooler_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=WATCHDOG_PIN"],cooler_error),
-            (["-DRF_THERMAL_EMERGENCY_EXPERIMENT","-DFAN_BOARD_PIN=THERMAL_ALARM_PIN"],board_error),
+            (["-DFAN_BOARD_PIN=THERMAL_ALARM_PIN"],board_error),
             (["-DFAN_BOARD_PIN=CASE_LIGHT_PIN"],board_error),
             (["-DFAN_BOARD_PIN=RESERVE_DIGITAL_PIN_PD3"],None),
             (["-DEXT0_EXTRUDER_COOLER_PIN=X19_PIN"],None),
