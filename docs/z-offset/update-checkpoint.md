@@ -11,6 +11,15 @@ The final tested merge includes target
 no production firmware and is preserved during task-branch synchronization.
 No target merge, printer execution or flashing is performed here.
 
+Current owner steering assigns this worker strictly to zScan and the shared
+measurement/contact code; another chat owns common UI/general Flash work.
+The [exact integer arithmetic candidate](beta-integer-math.md) is now locally
+verified: first-pass integer sums in ProbeTrace/Drift and one stable-window
+mean calculation save 216 B on the pinned RF2000v2 baseline, with unchanged
+6172 B globals. All 376 numerical rows and 46 dynamic observation rows remain
+byte-identical. Fresh linked replay and one synchronized hosted round are
+being completed; the prior hosted result below remains the last CI evidence.
+
 The selected scan has one shared point probe for HBS, its thermal correction,
 and ZOS: unloaded drift admission, fresh local zero, one compression/unloading
 trace, a continuous plateau/line fit, and physical clearance before publication.
@@ -107,9 +116,11 @@ and deleted source blobs. No branch deletion is implied.
 1. Resolve the measured Flash deficit without changing force/contact criteria,
    compiler flags or either recovery reserve. Scan-only sharing/presentation
    saves 614 B on RF2000v2; another 6554 B is still required at minimum.
-2. The owner prioritizes a [bounded common UI resource investigation](ui-resource-handover.md)
-   over further scan-message micro-cuts. Start with shared live field formatting
-   and simpler menu data. Measured occupied bytes are not promised savings.
+2. Keep this worker on scan-local arithmetic and shared measurement costs.
+   Complete the [selected exact integer candidate](beta-integer-math.md);
+   common UI/general Flash investigation belongs to the separate owner-assigned
+   chat. The earlier [UI handover](ui-resource-handover.md) is retained evidence,
+   not an active implementation assignment for this worker.
 3. Once a candidate fits, finish canonical/native/CMake/pair and exact four-image
    cooperative slice/caller/IRQ stack and foreground-service qualification.
    The current complete local RF2000v2 fit replay passes but its oversized image

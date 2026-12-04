@@ -1,0 +1,177 @@
+{
+  "scope": "Controlled local scan-only comparison; failed raw size guard, not qualified firmware",
+  "baseline_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+  "changed_production_files": [
+    "Repetier/PressureMeasurement.h",
+    "Repetier/ScanProbe.cpp"
+  ],
+  "production_sha256": {
+    "Repetier/PressureMeasurement.h": "765b67e3d094687a257334993e9e864b38c04a0a92fea82cc012290b7ebf485e",
+    "Repetier/ScanProbe.cpp": "5c70a0e341a577b76a1050595c9f19b0dc5a09601fbaff0107c7aa844333d941"
+  },
+  "baseline_build": {
+    "base_commit": "d3af35b5a0c2ac555b307623922154e764ad18b2",
+    "changed_production_files": [
+      "Repetier/HeatBedScan.cpp",
+      "Repetier/ZOffsetScan.cpp"
+    ],
+    "source_files": 177,
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 259130,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641138,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135286,
+        ".debug_frame": 24860,
+        ".debug_str": 125080,
+        ".debug_loc": 276407,
+        ".debug_ranges": 34640
+      },
+      "flash_bytes": 259994,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768"
+  },
+  "integer_only_build": {
+    "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "source_files": 177,
+    "changed_production_files": [
+      "Repetier/PressureMeasurement.h"
+    ],
+    "source_manifest_sha256": "2f7748f10f21997820e7ec191cd4953a9bf11d9d3b05eb663979dfb8dd5c11bb",
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 258948,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641143,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135382,
+        ".debug_frame": 24856,
+        ".debug_str": 125091,
+        ".debug_loc": 276363,
+        ".debug_ranges": 34568
+      },
+      "flash_bytes": 259812,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "8817b3bcfcfdd79e8a4c3eb72c379b84d61a0f622677522c6527309662e566c4",
+    "map_sha256": "1f296c57a04797ebe8888c00e2bade3e87f75c4881372b49c8a5a1e3124600c5"
+  },
+  "combined_build": {
+    "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "source_files": 177,
+    "changed_production_files": [
+      "Repetier/PressureMeasurement.h",
+      "Repetier/ScanProbe.cpp"
+    ],
+    "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 258914,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641118,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135370,
+        ".debug_frame": 24868,
+        ".debug_str": 125091,
+        ".debug_loc": 276371,
+        ".debug_ranges": 34568
+      },
+      "flash_bytes": 259778,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+    "map_sha256": "00b20daa260a1ebd6066e3818f9a3806811c50a4a6ad6f44acb00175ef19d2c2"
+  },
+  "probe": {
+    "baseline": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "cases": 376,
+    "all_complete_numeric_rows_byte_identical": true,
+    "input_sha256": "8fa57e5719012682d67f6f910a9a56be93eaf377b1598744b0caacc4df70d745",
+    "rows_sha256": {
+      "before": "5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a",
+      "after": "5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a"
+    }
+  },
+  "drift": {
+    "scope": "Supplemental host comparison only; no repository mutation and no AVR or hardware qualification",
+    "before_header_sha256": "797aae09bb7dbd13b68dd250444934976cfc268743a04b8f296064a5d6dcb2f5",
+    "after_header_sha256": "765b67e3d094687a257334993e9e864b38c04a0a92fea82cc012290b7ebf485e",
+    "fixture_sha256": "b078dcb69ae0a3ff35ea5c5cc9650105e20dcc3a2b5d3b3ebeb37113ac7e9a8b",
+    "compile_flags": [
+      "-std=c++11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-ffp-contract=off",
+      "-fsanitize=undefined,float-cast-overflow",
+      "-fno-sanitize-recover=all"
+    ],
+    "direct_evaluations": 2524314,
+    "public_records": 526034,
+    "bitwise_regression_traces": 2086664,
+    "states": {
+      "Collecting": 1279874,
+      "Drifting": 468227,
+      "Stable": 1301315,
+      "Invalid": 932
+    },
+    "result": "PASS: direct_evaluations=2524314 public_records=526034 bitwise_regression_traces=2086664 states=1279874,468227,1301315,932"
+  },
+  "dynamics": {
+    "baseline": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "cases": 46,
+    "complete_observation_rows_byte_identical": true,
+    "baseline_rows_sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e",
+    "candidate_files_sha256": {
+      "observations.jsonl": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e",
+      "summary.json": "d8cb91da1ea6b1c9595291e7d4a2ec174ffcfc509af0005c66c52fb11bfbdd18",
+      "manifest.json": "bdf14f86ce95b7dd393265531d0b572c3b33f1da99550c6a50bc160efc758697"
+    }
+  },
+  "research_archive_sha256": "55e97b52158f163ee8842f77e5ea039c73101ce3d84cbe171295f135e1f56ed5",
+  "linked_replay_status": "pending fresh actual-image ABI/replay",
+  "host_tests": {
+    "pressure_oracle": 376,
+    "probe": 21,
+    "probe_landing_controls": 96,
+    "HBS": 32,
+    "HBS_traverse": 11,
+    "ZOS": 28,
+    "ZOS_reuse_runs": 2,
+    "ZOS_reuse_points_per_run": 100,
+    "cadence_pairs": 144,
+    "dynamics": 46
+  },
+  "reference_linked_dependency_audit": {
+    "path": "beta-math-dependencies.json.gz",
+    "sha256": "8d41d35e71494c8debecbdbe2eda871a2393f42785a6f2ffb6b6c6f1256a2760",
+    "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768"
+  }
+}

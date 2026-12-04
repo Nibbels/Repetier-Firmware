@@ -1,0 +1,131 @@
+# Exact integer arithmetic in the shared scan measurement
+
+## Scope and selected change
+
+The owner assigns this worker to zScan, the bed-mesh scan and their shared
+measurement/contact implementation. Common UI and general Flash work belong
+to a separate worker. This change touches only `PressureMeasurement.h` and
+the successful-window branch of `ScanProbe.cpp`.
+
+The selected beta already uses a shared point probe for HBS, its thermal
+correction and ZOS. It contains no square root or trigonometric operation.
+The retained RF2000v2 reference ELF has one 140-byte `sqrt`/`sqrtf` section,
+required by geometry/settings callers outside the scan. Its soft-float
+arithmetic sections likewise have other live callers. Removing a scan call
+therefore saves its callsite/work, not an entire mathematics library.
+
+Three exact changes are selected:
+
+1. `ProbeTrace` retains coordinate differences, measured knots, pressure
+   differences and the first regression sums as integers. It converts each
+   completed sum once, while preserving the original division and
+   normalization order. Both regression passes clamp the measured-knot hinge
+   in integer arithmetic. Setup chooses the pressure scale as an integer.
+2. `Drift` accumulates eight relative times and raw bin means as integers.
+   Their means are converted once. The pressure anchor is unnecessary;
+   the centered second pass, slope calculation and threshold stay unchanged.
+3. `ScanPressure::measure` obtains the stable window once and reuses its
+   stored mean. It previously computed the same integer division twice.
+
+No alternate fitter, persistent cache, state field, approximation or new
+acceptance threshold is introduced. Loss evaluation, continuous interior
+knots, candidate order, ambiguity rejection, support, physical clearance,
+cooperative yields and fault/cancellation handling retain their contracts.
+
+## Why the arithmetic is exact
+
+An admitted trace contains at most 24 strictly ordered signed-16 Z positions.
+The reversed coordinate differences and measured-knot hinge values lie in
+`[0, 65535]`; pressure differences lie in `[-65535, 65535]`. Every first-pass
+partial sum is therefore bounded by `24 * 65535 = 1572840 < 2^21`.
+Those integers and all original integer-valued binary32 additions are exact.
+Converting the completed integer sum gives the same floating-point value.
+The existing separate mean divisions and pressure normalization retain their
+order. The signed-32 coordinate subtraction precedes the unsigned-16 cast;
+`depth > knot` guards the unsigned subtraction on AVR. Continuous interior
+knots remain floating-point in the candidate/loss path.
+
+For Drift, eight unsigned-16 relative times sum to at most 524280. Eight raw
+signed-16 bin means sum to `[-262144, 262136]`. Both are exact in binary32,
+as are the previous anchor-relative sums. Division by eight produces exact
+multiples of one eighth. Thus `(y - anchor) - (mean - anchor)` and `y - mean`
+give the same centered values throughout the complete signed-16 domain.
+The original published `anchor + centeredMean` is the same raw mean before
+the unchanged signed-16 truncation. Timestamp modulo arithmetic, second-pass
+products/accumulation, final division and floating slope threshold retain
+their order and values. This proof covers arbitrary unsigned-16 offsets;
+it does not assume every bin offset passes the newest-span guard.
+
+## Controlled comparison on the prior integrated scan source
+
+Baseline source is `272159530a4e9060f2f0b7e3ae3b37b8f595136c`, whose
+production tree is identical to tested candidate `fc5517e0` / merge `9dab26e8`.
+The local candidate changes only the two scan files above. Both builds use
+the pinned AVR GCC 7.3.0, unchanged native build/link settings, 16 recovery
+LTO partitions and a fixed source epoch. The raw size guard still fails;
+these are diagnostic links, not qualified recovery images.
+
+| RF2000v2 measurement | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Raw Flash bytes | 259994 | 259778 | -216 |
+| Global SRAM bytes | 6172 | 6172 | 0 |
+| SRAM before stack bytes | 2020 | 2020 | 0 |
+
+The integer-sum changes alone save 182 Flash bytes. Reusing the stable-window
+mean saves a further 34 bytes in this comparison. The candidate still needs
+at least 6338 bytes below its raw size to admit both required 256-byte
+recovery margins; actual partition placement can need more. This number
+belongs to the pinned comparison baseline, before later target changes.
+
+Reference ELF SHA256:
+`38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768`.
+Candidate ELF SHA256:
+`efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575`.
+The candidate's 177-file production manifest SHA256 is
+`29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a`.
+
+## Numerical and caller evidence
+
+The 376 complete numerical oracle rows are byte-identical to the pinned
+baseline: SHA256
+`5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a`.
+The cases already include full coordinate spans, signed pressure deltas
+above 65000, capacity 24 and clustered suffixes with small variance.
+
+The supplemental actual-header Drift comparison passes 2524314 direct
+evaluations and 526034 public record calls. All 2086664 reached regression
+traces have bit-identical timestamp mean, centered coordinates/pressures,
+running covariance/variance, raw mean and float slope. It covers all signed
+bin anchors, ring positions, full extrema, wrapping, stale/gapped/invalid
+chronology and the inclusive +/-500 threshold. A value just above 500 is
+still rejected even if the exposed integer slope truncates to 500. Undefined
+behavior and float-cast-overflow sanitizers report no fault. This is finite
+host evidence supporting the domain proof, not an AVR or hardware claim.
+
+The normal pressure suite, 21 beta probe cases plus 96 landing/preload
+controls, HBS 32 cases plus 11 traverse controls, ZOS 28 cases plus two
+100-point reuse runs, and 144 cadence pairs pass. All 46 complete dynamic
+observation rows match the retained cooperative run byte for byte:
+`ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e`.
+They retain 696 accepted of 1436 requested diagnostic points, 15 completed
+runs, zero force-free accepted points and 1.171875 micrometres maximum
+accepted geometric error. These selected synthetic cases establish no
+printer-population reliability or hardware accuracy claim.
+
+The [compact comparison record](evidence/beta-integer-math-local.json) and
+[reproducible Drift comparison archive](../../research/scan-integer-equivalence.zip)
+retain hashes and the independent checks. The archive is research evidence;
+it does not add another shipping implementation or a mandatory CI matrix.
+
+## Qualification still required
+
+Refresh the actual linked fitter ABI and compare all 73 finite AVR replay
+fixtures before attributing cycle/stack changes. Preserve source/ELF binding;
+the old one-image conditional bound is not a bound for this image.
+
+Synchronize the sole production integrator's current target without altering
+its work, then run the normal four-board canonical/native/supplemental gates
+once for the coherent candidate. Record actual tested merge and artifacts.
+The Flash deficit and final-image service/IRQ/stack qualification remain open
+until those gates pass. No target merge or printer execution is authorized
+by this diagnostic.

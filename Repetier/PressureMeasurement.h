@@ -224,12 +224,14 @@ private:
             return;
         }
         const uint16_t origin = bins_[next_].time;
-        const int16_t anchor = bins_[next_].mean;
-        float sx = 0, sy = 0;
+        // Eight uint16 times and int16 means fit exactly in these sums.
+        // Convert once per sum; the centered float values stay unchanged.
+        uint32_t sx = 0;
+        int32_t sy = 0;
         int16_t lo = INT16_MAX, hi = INT16_MIN;
         for (uint8_t i = 0; i < capacity; ++i) {
             sx += uint16_t(bins_[i].time - origin);
-            sy += int32_t(bins_[i].mean) - anchor;
+            sy += bins_[i].mean;
             if (bins_[i].minimum < lo) lo = bins_[i].minimum;
             if (bins_[i].maximum > hi) hi = bins_[i].maximum;
         }
@@ -240,11 +242,11 @@ private:
             state_ = DriftState::Collecting;
             return;
         }
-        const float xm = sx / capacity, ym = sy / capacity;
+        const float xm = float(sx) / capacity, ym = float(sy) / capacity;
         float xx = 0, xy = 0;
         for (uint8_t i = 0; i < capacity; ++i) {
             const float dx = uint16_t(bins_[i].time - origin) - xm;
-            const float dy = (int32_t(bins_[i].mean) - anchor) - ym;
+            const float dy = float(bins_[i].mean) - ym;
             xx += dx * dx;
             xy += dx * dy;
         }
@@ -254,7 +256,7 @@ private:
         }
         const float milliSlope = xy * 1000000.0f / xx;
         slope_ = milliSlope > 32767 ? 32767 : milliSlope < -32768 ? -32768 : int16_t(milliSlope);
-        mean_ = int16_t(anchor + ym);
+        mean_ = int16_t(ym);
         const float magnitude = milliSlope < 0 ? -milliSlope : milliSlope;
         if (magnitude <= maximumSlopeMilliDigitsPerSecond && int32_t(hi) - lo <= maximumRangeDigits) {
             if (stableWindows_ < requiredStableWindows)
@@ -358,11 +360,13 @@ public:
         if (work_.phase == FitPhase::Setup) {
             // x grows into compression; y is signed idle-minus-digits. Use a
             // free-end origin to avoid large coordinate/baseline cancellation.
-            work_.scale = 1;
+            uint16_t scale = 1;
             for (uint8_t i = 0; i < count_; ++i) {
-                const float value = rawY(i);
-                if (absf(value) > work_.scale) work_.scale = absf(value);
+                const int32_t value = rawY(i);
+                const uint16_t magnitude = uint16_t(value < 0 ? -value : value);
+                if (magnitude > scale) scale = magnitude;
             }
+            work_.scale = scale;
             // scale is in [1, 65535], so its reciprocal is positive and finite.
             work_.inverseScale = 1.0f / work_.scale;
             const float span = x(count_ - 1);
@@ -400,8 +404,9 @@ public:
         if (work_.phase == FitPhase::Boundary) {
             // Refitted boundary models complete the constrained continuous-
             // knot search; clamping an independent intersection is incorrect.
-            const float c = x(work_.index);
-            if (regression(0, c, work_.inverseScale, line) && line.slope > 0)
+            const uint16_t knot = x(work_.index);
+            const float c = knot;
+            if (regression(0, knot, work_.inverseScale, line) && line.slope > 0)
                 consider({c, line.meanY - line.slope * line.meanX, line.slope,
                           loss(c, line, work_.inverseScale)}, work_.best,
                           work_.ambiguous, work_.coordinateTolerance);
@@ -443,22 +448,28 @@ private:
     bool fail(FitStatus status) { status_ = status; return false; }
     static float absf(float value) { return value < 0 ? -value : value; }
     static float hinge(float value) { return value > 0 ? value : 0; }
-    __attribute__((noinline)) float x(uint8_t i) const { return int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z; }
-    __attribute__((noinline)) float rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
+    __attribute__((noinline)) uint16_t x(uint8_t i) const { return uint16_t(int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z); }
+    __attribute__((noinline)) int32_t rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
     // One centered two-pass regression serves the affine competitor, loaded
     // suffix and fixed-knot hinge. Never subtract large raw second moments.
-    __attribute__((noinline)) bool regression(uint8_t first, float c, float inverseScale, Line& line) const {
+    __attribute__((noinline)) bool regression(uint8_t first, uint16_t knot, float inverseScale, Line& line) const {
         line = {0, 0, 0};
         const uint8_t count = count_ - first;
+        // Knots and raw differences are integers. Their sums are bounded by
+        // 24 * 65535 < 2^21, so converting after summing preserves every bit.
+        uint32_t sumX = 0;
+        int32_t sumY = 0;
         for (uint8_t i = first; i < count_; ++i) {
-            line.meanX += hinge(x(i) - c);
-            line.meanY += rawY(i);
+            const uint16_t depth = x(i);
+            sumX += depth > knot ? depth - knot : 0;
+            sumY += rawY(i);
         }
-        line.meanX /= count;
-        line.meanY = (line.meanY / count) * inverseScale;
+        line.meanX = float(sumX) / count;
+        line.meanY = (float(sumY) / count) * inverseScale;
         float xx = 0, xy = 0;
         for (uint8_t i = first; i < count_; ++i) {
-            const float dx = hinge(x(i) - c) - line.meanX;
+            const uint16_t depth = x(i);
+            const float dx = float(depth > knot ? depth - knot : 0) - line.meanX;
             xx += dx * dx;
             xy += dx * (rawY(i) * inverseScale - line.meanY);
         }

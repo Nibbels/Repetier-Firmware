@@ -227,8 +227,8 @@ PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureM
         return result;
 
     if (result == PressureResult::Stable) {
-        digits = measurement_.average();
         lastWindow_ = measurement_.window();
+        digits = lastWindow_.mean;
         lastMinimum_ = measurement_.allMinimum();
         lastMaximum_ = measurement_.allMaximum();
         haveWindow_ = true;
