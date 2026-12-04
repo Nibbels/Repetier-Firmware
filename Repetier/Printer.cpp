@@ -18,6 +18,7 @@
 // Machine setup, axis calibration and foreground motion admission; see MotionPlanner and StepExecutor for planning and execution.
 
 #include "Repetier.h"
+#include "HotendCoolers.h"
 #include "MotionNumericDomain.h"
 #include "GCodeInput.h"
 #include "TwiTransfer.h"
@@ -620,15 +621,7 @@ void Printer::setup() {
     WRITE(EXT1_HEATER_PIN, LOW);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
-#if EXT0_EXTRUDER_COOLER_PIN > -1
-    SET_OUTPUT(EXT0_EXTRUDER_COOLER_PIN);
-    WRITE(EXT0_EXTRUDER_COOLER_PIN, LOW);
-#endif // EXT0_EXTRUDER_COOLER_PIN >- 1
-
-#if defined(EXT1_EXTRUDER_COOLER_PIN) && EXT1_EXTRUDER_COOLER_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(EXT1_EXTRUDER_COOLER_PIN);
-    WRITE(EXT1_EXTRUDER_COOLER_PIN, LOW);
-#endif // defined(EXT1_EXTRUDER_COOLER_PIN) && EXT1_EXTRUDER_COOLER_PIN >- 1 && NUM_EXTRUDER > 1
+    HotendCoolers::initialize();
 
     extrusionOutput.clearSteps();
 

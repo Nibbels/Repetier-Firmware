@@ -222,8 +222,6 @@ public:
     float advanceL;
 
     TemperatureController tempControl;
-    uint8_t coolerSpeed; ///< Speed to use when enabled
-    uint8_t coolerPWM;   ///< current PWM setting
 
 
     // Select the tool before either edge of the sole timed physical E pulse.

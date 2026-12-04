@@ -19,6 +19,7 @@
 
 #include "CaseFan.h"
 #include "Repetier.h"
+#include "HotendCoolers.h"
 #include "GCodeInput.h"
 #include "ThermalEmergencyReport.h"
 #include "ThermalRelayProfile.h"
@@ -55,6 +56,7 @@ void Printer::latchOutputInhibit(bool thermalFault) {
         InterruptProtectedBlock lock;
         flag0 |= thermalFault ? PRINTER_FLAG0_TEMPSENSOR_DEFECT : PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED;
         revokeHeaterOutputsLocked();
+        if (thermalFault) HotendCoolers::forceFull();
     }
     stopAllHeaters();
 }
@@ -277,6 +279,7 @@ static void finishAutotune(TemperatureController& controller) {
     // Revoke the duty request and normal setpoint before reporting or storing results.
     controller.clearTargetTemperature();
     autotuneIndex = 255;
+    HotendCoolers::refresh(autotuneIndex);
 #if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
     CaseFan::updateFromHotendTargets();
 #endif
@@ -330,22 +333,6 @@ void Extruder::manageTemperatures() {
                 autotuneAbortRequested = true;
             }
             continue; // Autotune owns this heater's duty request.
-        }
-
-        if (controller < NUM_EXTRUDER) {
-#if NUM_EXTRUDER >= 2 && EXT0_EXTRUDER_COOLER_PIN == EXT1_EXTRUDER_COOLER_PIN && EXT0_EXTRUDER_COOLER_PIN >= 0
-            if (controller == 1 && autotuneIndex != 0 && autotuneIndex != 1)
-                if (tempController[0]->currentTemperatureC < EXTRUDER_FAN_COOL_TEMP && tempController[0]->targetTemperatureC < EXTRUDER_FAN_COOL_TEMP && tempController[1]->currentTemperatureC < EXTRUDER_FAN_COOL_TEMP && tempController[1]->targetTemperatureC < EXTRUDER_FAN_COOL_TEMP)
-                    extruder[0].coolerPWM = 0;
-                else
-                    extruder[0].coolerPWM = extruder[0].coolerSpeed;
-            if (controller > 1)
-#endif // NUM_EXTRUDER >= 2 && EXT0_EXTRUDER_COOLER_PIN == EXT1_EXTRUDER_COOLER_PIN && EXT0_EXTRUDER_COOLER_PIN >= 0
-
-                if (act->currentTemperatureC < EXTRUDER_FAN_COOL_TEMP && act->targetTemperatureC < EXTRUDER_FAN_COOL_TEMP)
-                    extruder[controller].coolerPWM = 0;
-                else
-                    extruder[controller].coolerPWM = extruder[controller].coolerSpeed;
         }
 
         if (!act->isSensorDefect() && !sampleValid) // Count faults separately from immediate duty inhibition.
@@ -481,6 +468,7 @@ void Extruder::manageTemperatures() {
             WRITE(LED_PIN, on);
 #endif // LED_PIN>-1
     }  // for controller
+    HotendCoolers::refresh(autotuneIndex);
 
     if (errorDetected == 0 && extruderTempErrors > 0)
         extruderTempErrors--;
@@ -494,9 +482,6 @@ void Extruder::manageTemperatures() {
         // transducers may need a different carrier; verify the fitted driver.
         WRITE(THERMAL_ALARM_PIN, (HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
-        // Do not use an invalid sensor's apparent cold value to stop
-        // heatsink cooling. Keep named cooler outputs on in this state.
-        for(uint8_t h=0;h<NUM_EXTRUDER;++h)extruder[h].coolerPWM=255;
 #if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
         CaseFan::turnOn();
 #endif
@@ -580,6 +565,7 @@ void TemperatureController::setTargetTemperature(float target) {
     if (target < targetTemperatureC)
         HAL::setHeaterDuty(pwmIndex, 0);
     targetTemperatureC = target;
+    if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
     stopDecouple();
 
     // Do not set back temperatures to "not idle temperatures" after pause, if they have been changed manually within the pause.
@@ -668,6 +654,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     autotuneTargetC=temp;
     autotuneMethod=uint8_t(method);
     autotuneIndex = controllerId;
+    HotendCoolers::refresh(autotuneIndex);
     stopDecouple();
     // Admission diagnostics can take time. Do not use the earlier sample
     // to authorize the first positive power request.
@@ -710,13 +697,9 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     ThermalRelayProfile::PublicationTracker relayPublication(firstObservation.publishedAt);
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
-    if (!bed) {
 #if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
-        CaseFan::turnOn();
+    if (!bed) CaseFan::turnOn();
 #endif
-        extruder[controllerId].coolerPWM = extruder[controllerId].coolerSpeed;
-        extruder[0].coolerPWM = extruder[0].coolerSpeed;
-    }
 
     for (;;) {
         Commands::checkForPeriodicalActions(WaitHeater);

@@ -86,7 +86,12 @@ struct Controller {
     int16_t maximumTargetC()const{return 140;}
 } heatedBedController;
 using TemperatureController=Controller;
-struct Extruder {float stepsPerMM=0,maxFeedrate=0,maxEJerk=0,maxAcceleration=0,offsetMM[2]{},advanceL=0; uint8_t coolerSpeed=0; Controller tempControl; static Extruder* current; static void applyCurrentSettings(){} static void initHeatedBed(){} } extruder[2]; Extruder* Extruder::current=extruder;
+namespace HotendCoolers {
+static uint8_t configured[NUM_EXTRUDER];
+uint8_t speed(uint8_t tool) { return configured[tool]; }
+void restoreSpeed(uint8_t tool, uint8_t value) { configured[tool] = value; }
+}
+struct Extruder {float stepsPerMM=0,maxFeedrate=0,maxEJerk=0,maxAcceleration=0,offsetMM[2]{},advanceL=0; Controller tempControl; static Extruder* current; static void applyCurrentSettings(){} static void initHeatedBed(){} } extruder[2]; Extruder* Extruder::current=extruder;
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
 #if NUM_EXTRUDER>1

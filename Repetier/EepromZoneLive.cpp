@@ -1,4 +1,5 @@
 #include "Repetier.h"
+#include "HotendCoolers.h"
 #include "EepromZoneLive.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneValidation.h"
@@ -79,7 +80,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
             encodeThermal(w,e.tempControl,at(Field::F_E0_PID_PGAIN,delta),at(Field::F_E0_PID_IGAIN,delta),
                 at(Field::F_E0_PID_DGAIN,delta),at(Field::F_E0_DRIVE_MIN,delta),at(Field::F_E0_DRIVE_MAX,delta),
                 at(Field::F_E0_PID_MAX,delta),at(Field::F_E0_SENSOR_TYPE,delta),at(Field::F_PID_CALIBRATION_SLOT_0,delta));
-            w.u8(at(Field::F_E0_COOLER_SPEED,delta),e.coolerSpeed);
+            w.u8(at(Field::F_E0_COOLER_SPEED,delta),HotendCoolers::speed(tool));
         } else {
             const uint8_t zeros[20]={};w.bytes(at(Field::F_E0_PID_PGAIN,delta),zeros,20);
         }break;
@@ -194,7 +195,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             applyThermal(d,e.tempControl,at(Field::F_E0_PID_PGAIN,delta),at(Field::F_E0_PID_IGAIN,delta),
                 at(Field::F_E0_PID_DGAIN,delta),at(Field::F_E0_DRIVE_MIN,delta),at(Field::F_E0_DRIVE_MAX,delta),
                 at(Field::F_E0_PID_MAX,delta),at(Field::F_E0_SENSOR_TYPE,delta),at(Field::F_PID_CALIBRATION_SLOT_0,delta));
-            e.coolerSpeed=d.u8(at(Field::F_E0_COOLER_SPEED,delta));
+            HotendCoolers::restoreSpeed(tool,d.u8(at(Field::F_E0_COOLER_SPEED,delta)));
         }break;
     }
     case BedPid:

@@ -171,9 +171,6 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     temperatureInCelsius = tc->targetTemperatureC;
     tc->updateTempControlVars();
 
-    if (temperatureInCelsius >= EXTRUDER_FAN_COOL_TEMP)
-        extruder[extr].coolerPWM = extruder[extr].coolerSpeed;
-
     Com::printF(Com::tTargetExtr, extr, 0);
     Com::printFLN(Com::tColon, temperatureInCelsius, 0);
 
@@ -259,9 +256,7 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           EXT0_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
-      },
-      EXT0_EXTRUDER_COOLER_SPEED,
-      0
+      }
     }
 
 #if NUM_EXTRUDER > 1
@@ -292,9 +287,7 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           EXT1_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
-      },
-      EXT1_EXTRUDER_COOLER_SPEED,
-      0
+      }
     }
 #endif // NUM_EXTRUDER>1
 };
