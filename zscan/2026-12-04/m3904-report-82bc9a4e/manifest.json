@@ -1,0 +1,107 @@
+{
+  "worker_head": "82bc9a4e900aa804575f0efc46e34491284ecf1f",
+  "target": "236a7e21a66b5ec96d0d29c254c1f22268b6a93b",
+  "tested_merge": "fe2515613c5afb22e7752d1dff7460df5fd69812",
+  "workflows": {
+    "canonical": 47350089990,
+    "native": 47350090012,
+    "supplemental": 47350089992
+  },
+  "original_artifacts": {
+    "canonical": {
+      "run_id": 47350089990,
+      "artifact_id": 15848949986,
+      "sha256": "c6147e9c40ad78db0c0359124fe5ccddb2a0ed9397b8213d8e61340218c75c31",
+      "bytes": 58896300
+    },
+    "native": {
+      "run_id": 47350090012,
+      "artifact_id": 15852270580,
+      "sha256": "cf12799210e4e4c6107122994a3fc22a13570e3779c3a53a68857dff13214217",
+      "bytes": 27434613
+    }
+  },
+  "host_reports": 116,
+  "boards": {
+    "RF1000": {
+      "raw_flash": 246648,
+      "global_sram": 6050,
+      "recovery_padding": 256,
+      "bootloader_gap": 7048,
+      "fit_cases": 73,
+      "same_numeric_results_as_predecessor": true,
+      "max_slice_cycles": 100224,
+      "max_total_cycles": 1934116,
+      "max_fit_stack": 124,
+      "elf_sha256": "61b693566de88c77c71cd77ee2ed93bfd9c531e4dedc8c28747b10146196d2c2",
+      "hex_sha256": "47c05df65049235d6fcfaa1f317621c24a2fe379ebd97049a8718335da8960af"
+    },
+    "RF2000": {
+      "raw_flash": 253292,
+      "global_sram": 6018,
+      "recovery_padding": 256,
+      "bootloader_gap": 404,
+      "fit_cases": 73,
+      "same_numeric_results_as_predecessor": true,
+      "max_slice_cycles": 100224,
+      "max_total_cycles": 1934116,
+      "max_fit_stack": 124,
+      "elf_sha256": "30a2fc556e780976de2d956a8b59670544a28deec327d6bc7270f34c84c34c83",
+      "hex_sha256": "cf91bc38ff7a1c5dee1e3be71c6abbeeae59c78bb4310804e2d86247a40cbed1"
+    },
+    "RF2000v2": {
+      "raw_flash": 253296,
+      "global_sram": 6136,
+      "recovery_padding": 256,
+      "bootloader_gap": 400,
+      "fit_cases": 73,
+      "same_numeric_results_as_predecessor": true,
+      "max_slice_cycles": 100224,
+      "max_total_cycles": 1934116,
+      "max_fit_stack": 124,
+      "elf_sha256": "5e8d1bae79c0b6184050a89b89aee145f9fda9d55a598b5afd454fac8902f741",
+      "hex_sha256": "1e42fb7e48131c27dcb5a3947eb604c8bc4f3c8228b8b7e9104d120f66761acc"
+    },
+    "RF2000-X44": {
+      "raw_flash": 249156,
+      "global_sram": 6033,
+      "recovery_padding": 256,
+      "bootloader_gap": 4540,
+      "fit_cases": 73,
+      "same_numeric_results_as_predecessor": true,
+      "max_slice_cycles": 100224,
+      "max_total_cycles": 1934116,
+      "max_fit_stack": 124,
+      "elf_sha256": "c925c315f01935b9df1dc3d87ee57478fb3defb05ccace9fe8f36679c7f5f922",
+      "hex_sha256": "c71ed20d2cff547f8403ce74d2cd874deb1573176ec58f9818f9d4cd7c482498"
+    }
+  },
+  "bundles": {
+    "RF1000.zip": {
+      "bytes": 2445186,
+      "sha256": "e899f5f5f9038e8de5810018d5d1ab51a4e2d61c3f297bd1e2aaa7911303e433",
+      "git_blob": "c7d2f06ee9141dcf399fd63e3eb331e251b55cb5"
+    },
+    "RF2000.zip": {
+      "bytes": 2509736,
+      "sha256": "bc2a01c94c174a77b2d4c0abc0d977cdc981008b9e270f92ca5850cf68da08a5",
+      "git_blob": "4cd538c1e952ad58a4f02417590e5525c1594b3c"
+    },
+    "RF2000v2.zip": {
+      "bytes": 2510906,
+      "sha256": "b5353c9ac760c7e964119830a7e99d622f65d757c56f920aaf1b23ad354b4798",
+      "git_blob": "e86f84ea2271a7b172260375327e6f2923873139"
+    },
+    "RF2000-X44.zip": {
+      "bytes": 2474475,
+      "sha256": "9a60d58db688d3a854af05ca001d9eda3cc1e030f701b50fd5637209bc2593df",
+      "git_blob": "d78c5eb021d19de067d45736fb2127b41278efa2"
+    },
+    "replays.zip": {
+      "bytes": 117599,
+      "sha256": "1f03518701e988159d308f5fa0470b9548c920d6204863a13edc7a7c64f3b3c4",
+      "git_blob": "c7b8b06c6a1cd22c15ea53e457a6cd7a2c2155db"
+    }
+  },
+  "release_proof": false
+}
