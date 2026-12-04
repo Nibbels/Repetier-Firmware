@@ -44,6 +44,7 @@ class NestedE:
         self.foreground_sph=None
         self.tx=tx;self.tx_bounds=tx_bounds;self.tx_active=None;self.tx_records=[]
         self.tx_history=[];self.tx_masks=[];self.nested_tx_count=0
+        self.rx_status_ties=[]
         assert (tx is None)==(tx_bounds is None)
         if tx is not None:
             self.tx_base=c.img.addr('UsbSerial::tx_')
@@ -80,6 +81,38 @@ class NestedE:
     def due(self):
         return self.peripherals.e_due if self.peripherals is not None else self._due
 
+    def rx_tx_flags(self, cycle):
+        """TX bits sampled by the RX vector's two-cycle UCSR0A load."""
+        if self.tx is None:
+            return 0x20
+        tx = self.tx
+        end = cycle + 1
+        tx.advance(cycle)
+        event = cycle if tx.last_event == cycle else tx.next_event
+        if event is None or event > end:
+            return tx.flags(cycle, end)
+
+        # Both TX sampling orders converge at ANDI. The intervening loads
+        # neither use r24 nor enable interrupts. Check the executed image.
+        c = self.c
+        pc = self.instruction_pc
+        assert self.rx_active is not None and not c.flag(7)
+        assert self.active is self.peripheral_active is self.tx_active is None
+        assert pc == c.img.symbols['__vector_25'] + 0x18
+        assert c.img.code[pc][:3] == (4, 'lds', ('r24', '0x00C0'))
+        assert c.img.code[pc+4][:3] == (4, 'lds', ('r18', '0x00C6'))
+        assert c.img.code[pc+8][:3] == (4, 'lds', ('r25', '0x%04X' % c.img.addr('UsbSerial::lossFlags_')))
+        assert c.img.code[pc+12][:3] == (2, 'andi', ('r24', '0x1C')), 'RX status mask changed'
+        assert self.rx.pending and self.rx.pending_read is None
+        assert not any(cycle <= f[k] <= end for f in self.rx.frames for k in ('start', 'complete')), 'overlapping RX event'
+        assert not any(cycle <= t <= end for t, _, _ in self.rx.transfers)
+        # Use the state at the first endpoint. The outer clock owns subsequent
+        # TX progress, including an event at the last endpoint of this load.
+        flags = tx.status_bits
+        self.rx_status_ties.append(dict(readPc=pc, accessCycle=cycle, endCycle=end,
+                                        txEventCycle=event, sampledTxBits=flags))
+        return flags
+
     def read(self,addr):
         if addr in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6):
             if self.tx is not None and addr==0xc1:
@@ -92,7 +125,7 @@ class NestedE:
             _,op,args,_=self.instruction
             assert op=='lds' and int(args[1],0)==addr
             if addr==0xc0:
-                flags=0x20 if self.tx is None else self.tx.flags(self.now(),self.now()+1)
+                flags=self.rx_tx_flags(self.now())
                 return self.rx.status(self.now(),tx_status=flags)
             # The pinned CPU calls read after LDS's first charged cycle.
             # Record/release at its end; test both equal-cycle event orders.
@@ -1027,6 +1060,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if dms:result['actualDms']=fg.dms.report(primary_rises,rises)
     if tx is not None:
         out=tx.report();ring=c.img.addr('UsbSerial::tx_')
+        if clock.rx_status_ties:
+            out['rxStatusReadTies'] = clock.rx_status_ties
+            out['mmioEventTies'] += ' except RX status reads with linked FE/DOR/UPE-only mask'
         if commands:
             from command_foreground import acknowledgements
             expected=acknowledgements(commands)

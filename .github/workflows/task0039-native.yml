@@ -80,14 +80,26 @@ jobs:
         run: |
           # Reuse the canonical job's real artifact, never rebuild it here.
           # The event SHA in its name and both summaries is mandatory.
+          # GitHub can list an artifact just before the download is available.
+          # A failed request can also leave a partial ZIP on stdout.
+          fetch_artifact_api() {
+            local output="$1" attempt
+            shift
+            for attempt in 1 2 3; do
+              if gh api "$@" > "$output"; then return 0; fi
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
+            return 1
+          }
           id=""
           # Canonical includes linked replays and can be queued independently.
           # Allow its 45-minute execution budget plus queue skew; still fail
           # closed if no exact-SHA artifact arrives within 50 minutes.
           for attempt in $(seq 1 300); do
-            rows=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+            fetch_artifact_api "$RUNNER_TEMP/pair-artifacts.json" -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
-              --jq '[.artifacts[] | select(.expired == false)]')
+              --jq '[.artifacts[] | select(.expired == false)]'
+            rows=$(<"$RUNNER_TEMP/pair-artifacts.json")
             count=$(jq length <<< "$rows")
             if [ "$count" -gt 0 ]; then
               id=$(jq -r 'sort_by(.created_at) | last | .id' <<< "$rows")
@@ -100,7 +112,7 @@ jobs:
             echo "Timed out waiting for canonical evidence of exact SHA $GITHUB_SHA" >&2
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/canonical.zip"
+          fetch_artifact_api "$RUNNER_TEMP/canonical.zip" "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
           actual=$(sha256sum "$RUNNER_TEMP/canonical.zip" | cut -d' ' -f1)
           test "sha256:$actual" = "$digest"
           python3 -c 'import os, shutil; t=os.environ["RUNNER_TEMP"]; shutil.make_archive(t+"/native-pair", "zip", t+"/native-evidence")'

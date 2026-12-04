@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent prescribed TX histories; no firmware or IRQ service emulator."""
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 
 sys.dont_write_bytecode = True
@@ -122,6 +123,45 @@ def empty_completion_store_orders():
         rejects('overlaps MMIO', lambda: replay_store_orders(unsupported))
 
 
+def linked_rx_status_endpoints():
+    from nested_e_linked import NestedE
+
+    # ADDR values model a relocated RX handler and lossFlags_ in SRAM.
+    pc = 0x3018
+    code = {
+        pc: (4, 'lds', ('r24', '0x00C0')),
+        pc+4: (4, 'lds', ('r18', '0x00C6')),
+        pc+8: (4, 'lds', ('r25', '0x0400')),
+        pc+12: (2, 'andi', ('r24', '0x1C')),
+    }
+    image = SimpleNamespace(code=code, symbols={'__vector_25': pc-0x18}, addr=lambda name: 0x400)
+    for cycle, sampled in ((63, 0), (64, 0x20)):
+        tx = UsartTx()
+        tx.write(1, 7)
+        rx = UsartRx([(5, 62, 0xab)])
+        rx.advance(62)
+        owner = SimpleNamespace(c=SimpleNamespace(img=image, flag=lambda bit: 0),
+                                rx=rx, tx=tx, rx_active={}, active=None, tx_active=None,
+                                peripheral_active=None, instruction_pc=pc, rx_status_ties=[])
+        assert NestedE.rx_tx_flags(owner, cycle) == sampled
+        assert tx.last_cycle == cycle and owner.rx_status_ties[0]['txEventCycle'] == 64
+        assert rx.begin_read(65, 66) == 0xab
+        rx.advance(66)
+        tx.advance(704)
+        assert tx.report()['wireBytes'] == [7] and rx.report()['udrReads'] == 1
+
+    tx = UsartTx()
+    tx.write(1, 7)
+    owner.tx = tx
+    owner.rx = UsartRx([(4, 61, 0xab), (64, 680, 0xcd)])
+    owner.rx.advance(63)
+    rejects('overlapping RX event', lambda: NestedE.rx_tx_flags(owner, 63))
+    owner.rx = UsartRx([(5, 62, 0xab)])
+    owner.rx.advance(62)
+    code[pc+12] = (2, 'andi', ('r24', '0x3C'))  # consumes UDRE
+    rejects('RX status mask changed', lambda: NestedE.rx_tx_flags(owner, 63))
+
+
 def partition_and_phase():
     for phase in range(64):
         one = UsartTx(bit_phase=phase, initial_txc=True)
@@ -162,6 +202,6 @@ def receive_independence():
 
 if __name__ == '__main__':
     for test in (two_slots_and_wire_completion, sticky_txc_and_level_udre,
-                 strict_boundaries, empty_completion_store_orders, partition_and_phase, receive_independence):
+                 strict_boundaries, empty_completion_store_orders, linked_rx_status_endpoints, partition_and_phase, receive_independence):
         test()
         print(test.__name__, 'PASS', flush=True)
