@@ -258,7 +258,7 @@ extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();
 extern void handleScanWorkTasks(bool tickDue);
-extern void startZOScan();
+void startZOScan(bool fromHost = false);
 ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 

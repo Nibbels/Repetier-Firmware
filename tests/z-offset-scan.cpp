@@ -368,7 +368,6 @@ struct {
     }
 } heatBedScan;
 bool heatBedScanRunning() { return heatBedScan.active; }
-bool Calibration::zOffsetScanRunning() { return zOffsetScan.active(); }
 void Calibration::tickHeatBedScan() { assert(false); }
 void Calibration::discardHeatBedScan() {}
 void Calibration::tickZOffsetScan() { zOffsetScan.tick(); }
@@ -398,12 +397,9 @@ struct GCode {
 };
 namespace Commands {
 void executeGCode(GCode* command);
-void (*periodicAction)() = nullptr;
-void checkForPeriodicalActions(int state) {
-    assert(state == Calibrating && periodicAction);
-    periodicAction();
+void checkForPeriodicalActions(int) { assert(false); }
 }
-}
+void startZOScan(bool fromHost = false);
 #include "zos-command-firmware.inc"
 
 namespace GCodeCommands {
@@ -427,7 +423,7 @@ static void checkEepromScanAdmission() {
     };
     const auto checkPendingState = [&] {
         for (unsigned tick = 0; tick < 100; ++tick) {
-            assert(!isAnyScanRunning());
+            assert(!isAnyScanRunning() && !Calibration::zOffsetHostCommandPending());
             handleScanWorkTasks(true);
         }
         assert(Printer::zMotion.cmp && cmpDisables == 0 && cmpEnables == 0 && eMotorPowered);
@@ -461,6 +457,7 @@ static void checkEepromScanAdmission() {
 
     startZOScan();
     assert(zOffsetScan.active() && cmpDisables == 1);
+    assert(!Calibration::zOffsetHostCommandPending());
     startHeatBedScan();
     assert(!heatBedScanRunning() && heatBedScan.requests == 2);
     EEPROM::outputsAdmitted = false;
@@ -471,6 +468,7 @@ static void checkEepromScanAdmission() {
     EEPROM::outputsAdmitted = true;
     startZOScan(); // A menu start leaves the host command loop free to dispatch.
     assert(zOffsetScan.active() && cmpDisables == 2);
+    assert(!Calibration::zOffsetHostCommandPending());
     EEPROM::outputsAdmitted = false;
     GCode repeated;
     repeated.X = 4;
@@ -506,15 +504,19 @@ static void checkEepromScanAdmission() {
     Calibration::discardZOffsetScan();
 
     EEPROM::outputsAdmitted = true;
-    Commands::periodicAction = [] {
-        assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
-        const auto settings = zOffsetScan.settings();
-        assert(settings.point.x == 2 && settings.point.y == 3 && settings.learningRate == 0.5f);
-        // End the synchronous test wait after verifying normal admission.
-        Calibration::discardZOffsetScan();
-    };
     executeGCode(&command);
-    assert(!isAnyScanRunning() && cmpDisables == 3 && EEPROM::pointWrites == 1);
+    assert(zOffsetScan.active() && Calibration::zOffsetHostCommandPending());
+    const auto settings = zOffsetScan.settings();
+    assert(settings.point.x == 2 && settings.point.y == 3 && settings.learningRate == 0.5f);
+    assert(cmpDisables == 3 && EEPROM::pointWrites == 1);
+
+    EEPROM::outputsAdmitted = false;
+    executeGCode(&repeated);
+    assert(Calibration::scanSession.takeAbort() == ScanAbort::Canceled);
+    assert(Calibration::zOffsetHostCommandPending() && EEPROM::pointWrites == 1);
+    Printer::printJob.blocked = true;
+    handleScanWorkTasks(true);
+    assert(!isAnyScanRunning() && !Calibration::zOffsetHostCommandPending());
     assert(!homedZ && !homedXY && !moved && eMotorPowered);
     std::puts("Pending EEPROM confirmation blocks both Z-offset start routes; confirmation, cancellation and bed-scan exclusion passed.");
 }
@@ -621,34 +623,34 @@ int main(int argc, char** argv) {
     }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::printJob.busy=false;
         Printer::printJob.blocked=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::printJob.blocked=false;
         Printer::pause.paused=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.paused=false;
         Printer::pause.servicing=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
         GCodeInput::scriptActive=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         GCodeInput::scriptActive=false;
         injectPauseAtAdmission=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(!injectPauseAtAdmission && Printer::pause.paused);
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.paused=false;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(zOffsetScan.active());
         Printer::printJob.busy=true;
-        zOffsetScan.startOrCancel();
+        startZOScan();
         assert(Calibration::scanSession.aborting());
         return 0;
     }
@@ -687,7 +689,7 @@ int main(int argc, char** argv) {
     if (cancel) {
         onHome = [] {
             onHome = nullptr;
-            zOffsetScan.startOrCancel();
+            startZOScan();
             assert(zOffsetScan.active() && abortedWith == ScanAbort::None);
         };
     }
@@ -721,7 +723,7 @@ int main(int argc, char** argv) {
     HAL::now = retry ? UINT32_MAX - 900 : 0;
     drift.configure(argv[1], HAL::now);
     zOffsetScan.restorePoint({3, 4});
-    zOffsetScan.startOrCancel();
+    startZOScan();
     while (zOffsetScan.active()) {
         assert(++tickCount <= 100000);
         Printer::strainGauge.service(HAL::now, probeDigits(), synchronized ? Calibration::scanPressure.conversionMode(HAL::now) : StrainGauge::TriggerMode::Free);
@@ -729,13 +731,13 @@ int main(int argc, char** argv) {
         if (zOffsetScan.active() && (stopFinish || cancelFinish || motorOff) && homedXY == 1 && !saveAttempts &&
             !Calibration::scanSession.aborting() && !lostHoming) {
             assert(storedMesh.entry(4, 4) == seedDepth && workingMesh.entry(4, 4) == seedDepth);
-            if (cancelFinish) zOffsetScan.startOrCancel();
+            if (cancelFinish) startZOScan();
             if (stopFinish) { Printer::blockAll = true; discardScans(); }
             if (motorOff) lostHoming = true;
         }
         drift.waitingObserved |= Calibration::scanPressure.driftWaiting();
         if (drift.cancelDue(HAL::now) && !Calibration::scanSession.aborting())
-            zOffsetScan.startOrCancel();
+            startZOScan();
         assert(serviced == tickCount);
         HAL::now += 10;
     }

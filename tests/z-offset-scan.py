@@ -20,7 +20,7 @@ def main():
         build = Path(temp)
         (build / "z-offset-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
         (build / "zos-command-firmware.inc").write_text(
-            source[end:source.index("bool Calibration::zOffsetScanRunning()", end)]
+            source[end:source.index("ZOffsetScanPoint zOffsetScanPoint()", end)]
             + source[source.index("namespace GCodeCommands {", end):], encoding="utf-8",
         )
         commands = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")

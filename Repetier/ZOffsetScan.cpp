@@ -50,10 +50,12 @@ public:
     void restorePoint(ZOffsetScanPoint point) { settings_.point = point; }
 
     bool active() const { return phase_ != Phase::Idle; }
-    void startOrCancel();
+    bool hostCommandPending() const { return hostCommandPending_; }
+    void startOrCancel(bool fromHost);
     void tick();
     void discard() {
         phase_ = Phase::Idle;
+        hostCommandPending_ = false;
         Calibration::scanProbe.reset();
         Calibration::scanProbe.forgetPreviousPoint();
         Calibration::scanSession.reset();
@@ -89,6 +91,7 @@ private:
 
 
     volatile Phase phase_ = Phase::Idle;
+    bool hostCommandPending_ = false;
     Settings settings_;
     void retryProbe(ScanAbort failure);
     long probeZSteps_ = 0;
@@ -97,7 +100,7 @@ private:
 
 ZOffsetScan zOffsetScan;
 
-void ZOffsetScan::startOrCancel() {
+void ZOffsetScan::startOrCancel(bool fromHost) {
     if (phase_ == Phase::Aborting)
         return;
     if (active()) {
@@ -123,6 +126,7 @@ void ZOffsetScan::startOrCancel() {
             return;
         Printer::disableCMPnow();
         Calibration::scanSession.reset();
+        hostCommandPending_ = fromHost;
         phase_ = Phase::Initialize;
     }
 }
@@ -377,13 +381,17 @@ void ZOffsetScan::abort() {
 
 } // namespace
 
-void startZOScan() {
+void startZOScan(bool fromHost) {
     if (!heatBedScanRunning())
-        zOffsetScan.startOrCancel();
+        zOffsetScan.startOrCancel(fromHost);
 }
 
 bool Calibration::zOffsetScanRunning() {
     return zOffsetScan.active();
+}
+
+bool Calibration::zOffsetHostCommandPending() {
+    return zOffsetScan.hostCommandPending();
 }
 
 ZOffsetScanPoint zOffsetScanPoint() {
@@ -484,10 +492,7 @@ void configureZOffsetScan(GCode* pCommand) {
                 Com::printFLN(PSTR("M3900: invalid settings; scan skipped"));
                 return;
             }
-            startZOScan();
-            // Wait for the one-point scan while servicing firmware work.
-            while (::Calibration::zOffsetScanRunning())
-                Commands::checkForPeriodicalActions(Calibrating);
+            startZOScan(true);
         }
     } else {
         Com::printErrorFLN(PSTR(" Run a bed scan first"));

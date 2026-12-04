@@ -181,14 +181,15 @@ active EEPROM slot. A successful nonzero step correction is saved
 automatically. At zero percent, or when the result rounds to zero steps, the
 scan still qualifies the contact and final retreat and leaves the slot intact.
 
-The host M3900 call waits while periodic firmware services advance the scan.
+While a host-started scan advances, the firmware services the UART and
+holds ordinary host commands in queue order until the scan finishes.
 A settings request received during a running scan cannot change its point or
 learning rate. New scans from the panel and M3900 share the EEPROM settings
 confirmation gate. M3901 cannot change settings while confirmation is
 pending. The panel action or a dispatched valid M3900 requests cancellation
-of an active Z-offset scan even while EEPROM confirmation is pending. A
-later command in the same host queue has to wait for the current foreground
-command to return. A running bed scan rejects both commands. Starting also
+of an active Z-offset scan even while EEPROM confirmation is pending.
+For a host-started scan, a repeated M3900 can cancel when it reaches the
+head of the queue. A running bed scan rejects both commands. Starting also
 requires an idle print job and admission by the pause and script states.
 
 ### Measurement and uniform shift

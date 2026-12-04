@@ -24,6 +24,7 @@ bool moveXYSteps(int32_t dx, int32_t dy, float feedrate);
 void showAbortScanReason(const void* scanName, ScanAbort reason);
 
 bool zOffsetScanRunning();
+bool zOffsetHostCommandPending();
 void tickHeatBedScan();
 void tickZOffsetScan();
 void discardHeatBedScan();

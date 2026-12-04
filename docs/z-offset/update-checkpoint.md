@@ -60,6 +60,10 @@ can still request cancellation of an active Z-offset scan. The admission
 replay checks 100 service visits per rejected route with a valid mesh.
 The [previous witness](https://github.com/Nibbels/Repetier-Firmware/blob/2722a51a8/task0032/2026-12-04/state-ownership-audit-b168c1a5/witness/scan_admission.py)
 recorded 99 refused homing attempts and a disabled E motor after a panel start.
+The host-started scan advances in the ordinary command loop. The scan
+holds ordinary queued commands until it ends, and a repeated M3900 at
+the head can cancel it. The serial replay checks both the repeat and FIFO
+with the real parser and command loop.
 
 ## Current behavior
 

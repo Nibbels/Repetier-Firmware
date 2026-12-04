@@ -31,6 +31,8 @@ unsigned liveRequests=0,replayRequests=0,historyRequests=0;
 unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
 bool legacyRejected = false, settingsBlocked = false;
+bool hostZOffsetScan = false;
+unsigned scanStarts = 0, scanCancels = 0, calibratingVisits = 0;
 std::vector<int> internalEvents;
 unsigned stopAtPeriodicVisit=0;
 bool rejectInternalMotion=false;
@@ -131,8 +133,9 @@ namespace Commands {
 void commandLoop();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);
-void checkForPeriodicalActions(FirmwareState) {
+void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
+    if (state == Calibrating) ++calibratingVisits;
     if (GCodeInput::flashScriptActive()) internalEvents.push_back(3);
     if (stopAtPeriodicVisit && periodicVisits==stopAtPeriodicVisit) stopped=true;
     if (injectNestedScript) {
@@ -193,6 +196,17 @@ void dispatchMotion(GCode* code) {
 void dispatchMachine(GCode* code) {
     if (code->M == 111) return; // retired command, no state
     if (code->M == 105 || code->M == 114 || code->M == 115) { ++statusCommands; return; }
+    if (code->M == 3900) {
+        if (code->hasR()) return;
+        if (hostZOffsetScan) {
+            ++scanCancels;
+        } else {
+            assert(!settingsBlocked);
+            hostZOffsetScan = true;
+            ++scanStarts;
+        }
+        return;
+    }
     ++dispatchedCommands;
     if (code->M == 104 || code->M == 109 || code->M == 140 || code->M == 190 || code->M == 303)
         ++heaterRequests;
@@ -202,7 +216,10 @@ void dispatchMachine(GCode* code) {
 }
 namespace Extruder { void selectExtruderById(uint8_t, bool) { ++dispatchedCommands; } }
 namespace EEPROM { bool settingsReady(){return !settingsBlocked;} }
-namespace Calibration { bool zOffsetScanRunning() { return false; } }
+namespace Calibration {
+bool zOffsetScanRunning() { return hostZOffsetScan; }
+bool zOffsetHostCommandPending() { return hostZOffsetScan; }
+}
 #include "legacy-dispatch.inc"
 #include "gcode-receiver.inc"
 
@@ -1128,6 +1145,43 @@ void postStopOutputBoundary() {
     assert(pendingOutputVisits == 1);
 }
 
+void zOffsetHostBarrier() {
+    feed("M3900\n");
+    canonicalLoop();
+    assert(hostZOffsetScan && scanStarts == 1 && calibratingVisits == 1);
+
+    settingsBlocked = true;
+    feed("M3900 R1\nM3900\n");
+    canonicalLoop();
+    assert(scanCancels == 0 && !GCodeInput::peekCurrentCommand());
+    canonicalLoop();
+    assert(scanCancels == 1 && scanStarts == 1 && hostZOffsetScan);
+
+    feed("M114\nM115\n");
+    for (unsigned visit = 0; visit < 3; ++visit) {
+        canonicalLoop();
+        const auto* head = GCodeInput::peekCurrentCommand();
+        assert(head && head->M == 114 && statusCommands == 0);
+    }
+    assert(calibratingVisits == 6 && pendingOutputVisits == 0);
+    hostZOffsetScan = false; // The scan owner completed the cancellation.
+    canonicalLoop();
+    const auto* head = GCodeInput::peekCurrentCommand();
+    assert(head && head->M == 115 && statusCommands == 1);
+    canonicalLoop();
+    assert(!GCodeInput::peekCurrentCommand() && statusCommands == 2);
+
+    settingsBlocked = false;
+    feed("M3900\nM114\n");
+    canonicalLoop();
+    assert(hostZOffsetScan && scanStarts == 2);
+    canonicalRead();
+    assert(GCodeInput::peekCurrentCommand());
+    stopped = true;
+    canonicalLoop();
+    assert(!GCodeInput::peekCurrentCommand() && statusCommands == 2);
+}
+
 void internalProgramSerialBoundary() {
     injectNestedScript = true;
     assert(GCodeInput::executeOutputProgram());
@@ -1193,6 +1247,7 @@ legacy:
     else if (scenario == "decimal32-wire") integerWire();
     else if (scenario == "numbered") numberedLines();
     else if (scenario == "queue") queueBackpressure();
+    else if (scenario == "z-offset-host-barrier") zOffsetHostBarrier();
     else if (scenario == "display") displayText();
     else if (scenario == "idle") idleAndPartialLine();
     else if (scenario == "binary") binaryFrames();
