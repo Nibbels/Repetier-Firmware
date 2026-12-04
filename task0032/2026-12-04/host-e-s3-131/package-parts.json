@@ -1,0 +1,24 @@
+{
+  "fileName": "host-e-s3-131.zip",
+  "sha256": "7c92a07373f64cb4355aebabf0b855156a3b44f428f1f02100e526877c9b7dda",
+  "bytes": 24326663,
+  "parts": [
+    {
+      "name": "host-e-s3-131.zip.part01",
+      "bytes": 8388576,
+      "sha256": "bd850bfc51b555873c0e881dc0360311718af8fbe23e72950a04d1bd4332afd8"
+    },
+    {
+      "name": "host-e-s3-131.zip.part02",
+      "bytes": 8388576,
+      "sha256": "90d9fd1779d1da12bc299958788feb410e401642a98c2c0a5544ea090c94b6f9"
+    },
+    {
+      "name": "host-e-s3-131.zip.part03",
+      "bytes": 7549511,
+      "sha256": "0f4ca758c9a7dfe2f4816473e10cdd3ea6053642ca87d8e283d5b49cf23287c8"
+    }
+  ],
+  "status": "EXACT_S131_CI_FULL_CASE_COMPARISON_AND_MATERIALIZATION_PASS",
+  "releaseProof": false
+}
