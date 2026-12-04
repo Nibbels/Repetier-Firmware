@@ -749,8 +749,6 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
-    if planner_e_steps and img.board == 'RF2000v2':
-        peripherals.twi.discarded_status_data = fg.dms.discarded_status_byte
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
