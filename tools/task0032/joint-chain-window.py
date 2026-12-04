@@ -335,8 +335,12 @@ def review_prepared_queue_source(root):
     arbitrary concurrent admission or correctness of changed owners.
     """
     spans=(
+        # Fractional host demand changed the gain/rate comment. Both admitted
+        # products still yield at most 16383 lead steps, with identical publication.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
-         "\nvoid StepExecutor::stepSlowedZCompensation","ac440562c21aa8af0961f062d3fa81e4aedb7080c1e4b3bc25bdd31fc9241c7a"),
+         "\nvoid StepExecutor::stepSlowedZCompensation",
+         ("ac440562c21aa8af0961f062d3fa81e4aedb7080c1e4b3bc25bdd31fc9241c7a",
+          "bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310")),
         ("StepExecutor.cpp","        // Lookahead holds a block",
          "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
