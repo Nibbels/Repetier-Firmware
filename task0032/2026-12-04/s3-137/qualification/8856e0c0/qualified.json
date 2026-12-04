@@ -1,0 +1,180 @@
+{
+  "revision": "8856e0c0a04dd9232a4519c90f4b56cef8be0269",
+  "parent": "0e1a03652da9dbe7bb32b25b1279633965450bc7",
+  "releaseProof": false,
+  "jointReleaseProof": false,
+  "boards": {
+    "RF1000": {
+      "previous": {
+        "flash": 246802,
+        "rawFlash": 246546,
+        "recoveryPad": 256,
+        "appFree": 7150,
+        "staticRAM": 6050
+      },
+      "current": {
+        "flash": 246826,
+        "rawFlash": 246570,
+        "recoveryPad": 256,
+        "appFree": 7126,
+        "staticRAM": 6050
+      },
+      "delta": {
+        "flash": 24,
+        "rawFlash": 24,
+        "recoveryPad": 0,
+        "appFree": -24,
+        "staticRAM": 0
+      },
+      "canonicalELF": "573098fd6bfe9c55d74284171acc5a6ef37d494eba088e1fc8342cd81c42ec6f",
+      "nativeELF": "1f3c3958a4a60025b86a59292d75c9228d447de7bf79c38374871ffc118f4a1f",
+      "a73ConditionalFreeBytes": 464,
+      "ackOnlySourceSpans": 8,
+      "canonicalImages": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "2dd5aa88d24f89dc8f4d0ba42455f67faf0d78646816a66f0fcd03688eaf5d9e",
+        "Repetier.ino.with_bootloader.bin": "a712b05b04fda5cc2c943e7cae9847a602e5b7c1ba947e928e89abe4c1c3d036",
+        "Repetier.ino.with_bootloader.hex": "d45952f8a2bd8c6d31743966429b8d82e01dbc25ef9c36b996e9eefd9af55dc8"
+      },
+      "nativeImages": {
+        "Repetier.ino.hex": "9139b419813906a9e989871a2b6cdcf4052bee2bc440a9e2700836f0a062c868",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "cmakeNativeImagesIdentical": true,
+      "pair": {
+        "changedBytes": 685,
+        "allDifferencesResolved": true,
+        "byteIdentical": false
+      }
+    },
+    "RF2000": {
+      "previous": {
+        "flash": 253446,
+        "rawFlash": 253190,
+        "recoveryPad": 256,
+        "appFree": 506,
+        "staticRAM": 6018
+      },
+      "current": {
+        "flash": 253472,
+        "rawFlash": 253216,
+        "recoveryPad": 256,
+        "appFree": 480,
+        "staticRAM": 6018
+      },
+      "delta": {
+        "flash": 26,
+        "rawFlash": 26,
+        "recoveryPad": 0,
+        "appFree": -26,
+        "staticRAM": 0
+      },
+      "canonicalELF": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+      "nativeELF": "ac13b736a3b3547bbd95f62ed45edc7bdb1db78ff4409487e46b8d8bb7f5602a",
+      "a73ConditionalFreeBytes": 498,
+      "ackOnlySourceSpans": 8,
+      "canonicalImages": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "a16012b53e96eaa61b6d7f82c050cc35e4abd4aaa21ab277e4a4b0b91669f349",
+        "Repetier.ino.with_bootloader.bin": "c5a19ebe04769bc130204e61c934fd431036fd1a8f096aee336f4405a77f893e",
+        "Repetier.ino.with_bootloader.hex": "f1aad429d957e424a1e875ef10e9560378edd21c272c7ca4dbe033b560266b09"
+      },
+      "nativeImages": {
+        "Repetier.ino.hex": "0907141dda486be102ee7abe3f561e1b579a66974e733c8a7097f4f4e8822720",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "cmakeNativeImagesIdentical": true,
+      "pair": {
+        "changedBytes": 621,
+        "allDifferencesResolved": true,
+        "byteIdentical": false
+      }
+    },
+    "RF2000v2": {
+      "previous": {
+        "flash": 253450,
+        "rawFlash": 253194,
+        "recoveryPad": 256,
+        "appFree": 502,
+        "staticRAM": 6136
+      },
+      "current": {
+        "flash": 253476,
+        "rawFlash": 253220,
+        "recoveryPad": 256,
+        "appFree": 476,
+        "staticRAM": 6136
+      },
+      "delta": {
+        "flash": 26,
+        "rawFlash": 26,
+        "recoveryPad": 0,
+        "appFree": -26,
+        "staticRAM": 0
+      },
+      "canonicalELF": "59f9428ad5014f6d697344a6d28e1616a7fbb2fb60a90189d632fe1aca615464",
+      "nativeELF": "7ea5bd318eb6649bcd3592350e5c25f60b98addfa2d5b8f628429ad7d0c82725",
+      "a73ConditionalFreeBytes": 380,
+      "ackOnlySourceSpans": 8,
+      "canonicalImages": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "b1de5095baf1854bc3cf7115f3d4cdaa87e3e189aae87c24a5a90abbc8bd6a15",
+        "Repetier.ino.with_bootloader.bin": "5f9a7d08b9c368d2e93476e64189c462c4cf4d86bb2a3c5b7a4a887c4a7db8e3",
+        "Repetier.ino.with_bootloader.hex": "bac925d2aff109b3a728d8d080ecdbf51f983d8cac339f40a2aecd87ff09546b"
+      },
+      "nativeImages": {
+        "Repetier.ino.hex": "4111ae101f78852fa2c175f948d0f1fc735c23ccdd32d1ca96b16bca5c6396f9",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "cmakeNativeImagesIdentical": true,
+      "pair": {
+        "changedBytes": 625,
+        "allDifferencesResolved": true,
+        "byteIdentical": false
+      }
+    },
+    "RF2000-X44": {
+      "previous": {
+        "flash": 249310,
+        "rawFlash": 249054,
+        "recoveryPad": 256,
+        "appFree": 4642,
+        "staticRAM": 6033
+      },
+      "current": {
+        "flash": 249336,
+        "rawFlash": 249078,
+        "recoveryPad": 258,
+        "appFree": 4616,
+        "staticRAM": 6033
+      },
+      "delta": {
+        "flash": 26,
+        "rawFlash": 24,
+        "recoveryPad": 2,
+        "appFree": -26,
+        "staticRAM": 0
+      },
+      "canonicalELF": "0af9e290590666a4116d46d6019ef259986944c13e7ff290b2c4743aff591d65",
+      "nativeELF": "8a233f2c449b8df39d8e468ccd92b1b1d28d391a2da864ee6dc109454001868a",
+      "a73ConditionalFreeBytes": 489,
+      "ackOnlySourceSpans": 8,
+      "canonicalImages": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "f4f01b3c056ee73720cfe348c3c89a0b92cd33a8482663e1dd4538cd5b0afd2f",
+        "Repetier.ino.with_bootloader.bin": "da313dc757028936c090ed667dd27ceef2edb34da14ff7c23c341d15a34ee076",
+        "Repetier.ino.with_bootloader.hex": "a8da2214bbb7f6e78a0a996eea505e0ae58afe8a5526c8b15f102ca702113edb"
+      },
+      "nativeImages": {
+        "Repetier.ino.hex": "26ebadaaba4d2b3da2f73aa4fb4bc9821290b93e9e8b985c30f4d5b3f037845a",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "cmakeNativeImagesIdentical": true,
+      "pair": {
+        "changedBytes": 509,
+        "allDifferencesResolved": true,
+        "byteIdentical": false
+      }
+    }
+  }
+}
