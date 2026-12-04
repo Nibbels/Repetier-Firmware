@@ -423,7 +423,7 @@ void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }
 #include "scan-home-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
-void Calibration::refreshScanSettings() {}
+void Calibration::refreshScanGeometry() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
 void Calibration::showAbortScanReason(const void* text, ScanAbort reason) { ::showAbortScanReason(text, reason); }
 

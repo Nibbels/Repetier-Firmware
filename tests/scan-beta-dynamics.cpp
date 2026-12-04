@@ -233,14 +233,6 @@ int main(int argc, char** argv) {
     settings.slowRetreatSteps = short(calibration * heatBedScanDownSlowMm);
     settings.fastRetreatSteps = short(calibration * .2f);
     settings.maxTravelSteps = short(calibration * .8f);
-    settings.fastStepDelayMs = heatBedScanFastStepDelayMs;
-    settings.slowStepDelayMs = heatBedScanSlowStepDelayMs;
-    settings.idleDelayMs = heatBedScanIdleDelayMs;
-    settings.pressureReadCount = heatBedScanPressureReads;
-    settings.pressureReadDelayMs = heatBedScanPressureReadDelayMs;
-    settings.pressureTolerance = heatBedScanPressureTolerance;
-    settings.idlePressureMin = heatBedScanIdlePressureMin;
-    settings.idlePressureMax = heatBedScanIdlePressureMax;
     Printer::zMotion.position = std::lround(calibration);
     plant = ScanDynamic::Plant(config, toUm(Printer::zMotion.position), -499.609375);
     advanceUs(uint64_t(std::llround(preludeMs * 1000)));
@@ -275,7 +267,7 @@ int main(int argc, char** argv) {
         pointPeak = plant.force();
         Calibration::scanSession.armRetries(5);
         if (run([] { return Calibration::scanProbe.preparePoint(
-                heatBedScanContactPressureDelta, heatBedScanRetryPressureDelta, settings.idleDelayMs); }) != P::Done) {
+                settings.contactPressureDelta, settings.retryPressureDelta, settings.idleDelayMs); }) != P::Done) {
             status = "prepare-failed"; break;
         }
         if (run([] { return Calibration::scanProbe.measurePoint(); }) != P::Done) {

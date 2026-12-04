@@ -17,6 +17,7 @@ STUB = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include "PressureMeasurement.h"
 #include "ScanSettings.h"
 enum { X_AXIS, Y_AXIS, Z_AXIS };
 struct Printer {
@@ -44,7 +45,7 @@ static int invalid = 0;
 void showInvalidSyntax(int) { ++invalid; }
 namespace Calibration {
 const ScanSettings& probeSettings();
-void refreshScanSettings();
+void refreshScanGeometry();
 short fastApproachStepsAt(float stepsPerMm);
 }
 '''
@@ -53,7 +54,11 @@ CHECKS = r'''
 int main() {
     const ScanSettings& s = ::Calibration::probeSettings();
     assert(scanStartLiftMm() == 1.0f);
-    ::Calibration::refreshScanSettings();
+    assert(s.pressureReadCount == 3 && s.pressureReadDelayMs == 15 && s.pressureTolerance == 15);
+    PressureMeasurement digitHome;
+    digitHome.begin({uint8_t(s.pressureReadCount), s.pressureReadDelayMs, uint16_t(s.pressureTolerance)}, 0);
+    assert(digitHome.result() == PressureMeasurement::Result::Pending);
+    ::Calibration::refreshScanGeometry();
     const float xy = Printer::stepsPerMm(X_AXIS);
     const float z = Printer::stepsPerMm(Z_AXIS);
     assert(s.x.startSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 15)));
@@ -71,7 +76,7 @@ int main() {
 
     for (float lift : {0.3f, 6.0f}) {
         setScanStartLiftMm(lift);
-        ::Calibration::refreshScanSettings();
+        ::Calibration::refreshScanGeometry();
         assert(scanStartLiftMm() == lift && s.startLiftMm == lift);
         assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
         assert(s.fastApproachSteps == -25 && s.contactPressureDelta == 10);
@@ -81,7 +86,7 @@ int main() {
     Printer::axisSteps[Y_AXIS] = xy * 2;
     Printer::axisSteps[Z_AXIS] = 40000.0f / Z_ENDSTOP_DRIVE_OVER;
     Printer::axisLength[Y_AXIS] -= 10;
-    ::Calibration::refreshScanSettings();
+    ::Calibration::refreshScanGeometry();
     assert(s.x.strideSteps == long(20 * Printer::axisSteps[X_AXIS]));
     assert(s.y.startSteps == long(30 * Printer::axisSteps[Y_AXIS]));
     assert(s.y.strideSteps == long(20 * Printer::axisSteps[Y_AXIS]));

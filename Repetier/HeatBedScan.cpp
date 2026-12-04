@@ -238,7 +238,7 @@ void HeatBedScan::initialize() {
     if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
         Calibration::scanSession.aborting())
         return;
-    Calibration::refreshScanSettings();
+    Calibration::refreshScanGeometry();
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();

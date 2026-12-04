@@ -169,7 +169,7 @@ void ZOffsetScan::initialize() {
         discard();
         return;
     }
-    Calibration::refreshScanSettings();
+    Calibration::refreshScanGeometry();
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();

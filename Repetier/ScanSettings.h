@@ -19,16 +19,17 @@ struct ScanSettings {
     short fastRetreatSteps = 0;
     short slowRetreatSteps = 0;
     uint16_t maxTravelSteps = 0;
-    unsigned short fastStepDelayMs = 0;
-    unsigned short slowStepDelayMs = 0;
-    unsigned short idleDelayMs = 0;
-    unsigned short contactPressureDelta = 0;
-    unsigned short retryPressureDelta = 0;
-    short idlePressureMin = 0;
-    short idlePressureMax = 0;
-    char pressureReadCount = 0;
-    unsigned short pressureReadDelayMs = 0;
-    short pressureTolerance = 0;
+    unsigned short fastStepDelayMs = 1;
+    unsigned short slowStepDelayMs = 100;
+    unsigned short idleDelayMs = 250;
+    unsigned short contactPressureDelta = 10;
+    unsigned short retryPressureDelta = 5;
+    short idlePressureMin = -7500;
+    short idlePressureMax = 7500;
+    // Digit Homing also uses these before any scan refreshes the geometry.
+    char pressureReadCount = 3;
+    unsigned short pressureReadDelayMs = 15;
+    short pressureTolerance = 15;
 };
 
 #endif
