@@ -1,0 +1,11 @@
+{
+  "path": "ci-evidence.zip",
+  "bytes": 4059553,
+  "sha256": "88df3a26bb84471675c54d7fe5ac508cbfd57ee3661843f0d3865b6ded90bb08",
+  "git_blob": "68ae5c5156ddf0eca033bc5f7537b581f26749d3",
+  "source_artifact_count": 4,
+  "original_member_count": 1219,
+  "selected_member_entries": 183,
+  "stored_members": 164,
+  "all_original_member_hashes": true
+}
