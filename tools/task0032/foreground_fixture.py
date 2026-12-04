@@ -52,17 +52,104 @@ def required_layout(board):
         'UIDisplay':ui_layout(board)}
 
 
+def main_successors(code,pc):
+    size,op,args,_=code[pc]
+    after=pc+size
+    if op=='jmp': return (int(args[0],0),)
+    if op=='rjmp': return (after+int(args[0][1:]),)
+    if op.startswith('br'): return after,after+int(args[-1][1:])
+    if op in ('cpse','sbrc','sbrs','sbic','sbis'): return after,after+code[after][0]
+    assert op not in ('ret','reti','ijmp','eijmp'),(hex(pc),op)
+    return (after,)
+
+
 def main_entry(img):
     main=img.symbols['main'];end=main+img.sizes['main']
     code={pc:ins for pc,ins in img.code.items() if main<=pc<end}
     head=min(pc for pc,ins in code.items()
              if ins[1]=='call' and '<serviceTransportFailure()' in ins[3])
-    assert code[head-2][:3]==(2,'ldi',('r17','0x56'))
-    assert not any(ins[1] in ('push','pop') for ins in code.values())
-    assert not any(ins[1]=='out' and ins[2][0] in ('0x3d','0x3e') for ins in code.values())
-    assert not any(ins[1]=='sts' and int(ins[2][0],0) in (0x5d,0x5e) for ins in code.values())
+    queue=ram_symbol(img,'commandQueue')
+    stride=86
+    assert img.sizes[queue]==2*stride+3
+    read_index=img.addr(queue)+2*stride
+    last=code[head-2][:3]
+    if last==(2,'ldi',('r17','0x56')):
+        prelude,reg=head-2,'r17'
+    else:
+        assert last==(2,'mov',('r15','r24')) and code[head-4][:3]==(2,'ldi',('r24','0x56')),last
+        prelude,reg=head-4,'r15'
+
+    reachable=set();todo=[head]
+    while todo:
+        pc=todo.pop()
+        if pc in reachable: continue
+        assert head<=pc<end,(hex(pc),'unreviewed loop exit')
+        reachable.add(pc)
+        todo.extend(main_successors(code,pc))
+    # Only a previous loop iteration may branch past the stride initializer.
+    # A boot branch to the MOV would likewise bypass the LDI.
+    for pc in set(code)-reachable:
+        if pc in range(prelude,head) or code[pc][1] in ('ret','reti','ijmp','eijmp'): continue
+        for dest in main_successors(code,pc):
+            assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
+
+    uses=[]
+    for pc in sorted(reachable):
+        _,op,args,_=code[pc]
+        if op=='movw':
+            assert int(args[0][1:])+1!=int(reg[1:]),(hex(pc),'overwritten stride pair')
+        if reg in args:
+            assert op=='mul' and args[1]==reg and code[pc-4][:2]==(4,'lds'),(hex(pc),op,args)
+            loads=code[pc-4][2]
+            assert loads[0]==args[0] and int(loads[1],0)==read_index,(hex(pc),loads)
+            assert not any(src!=pc-4 and pc in main_successors(code,src) for src in reachable)
+            uses.append(pc)
+    assert len(uses)==2,uses
+    # GCC's framed main saves Y then allocates three local bytes via RCALL .+0.
+    # Reproduce these instructions; the warm fixture skips the remaining setup.
+    framed=code[main][1]=='push'
+    frame_end=main
+    if framed:
+        expected=[('push',('r28',)),('push',('r29',)),('rcall',('.+0',)),
+                  ('in',('r28','0x3d')),('in',('r29','0x3e'))]
+        for i,pattern in enumerate(expected):
+            assert code.get(main+2*i,())[1:3]==pattern,(hex(main+2*i),pattern)
+        frame_end+=10
+    for pc,(_,op,args,_) in code.items():
+        if pc<frame_end: continue
+        assert op not in ('push','pop') and not (op=='rcall' and args==('.+0',))
+        assert not (op=='out' and args[0] in ('0x3d','0x3e'))
+        assert not (op=='sts' and int(args[0],0) in (0x5d,0x5e))
     caller,=[pc for pc,ins in img.code.items() if ins[1]=='call' and int(ins[2][0],0)==main]
-    return head-2,head,caller+img.code[caller][0]
+    return prelude,head,caller+img.code[caller][0],frame_end,reg,uses
+
+
+def enter_main_frame(c,end,crt,stack_read=None):
+    class FrameEntered(Exception): pass
+    def stop(pc):
+        if pc==end: raise FrameEntered
+    main=c.img.symbols['main'];previous=c.boundary
+    assert c.sp==0x21ff and not c.return_stack
+    # The prologue's only IN operands are the architectural SPL/SPH. It
+    # precedes the timed peripheral schedule, which has no current opcode yet.
+    original_read=c.read
+    def read_sp(address):
+        assert address in (0x5d,0x5e)
+        return (stack_read or original_read)(address)
+    c.boundary=stop
+    c.read=read_sp
+    try:
+        c.run(main,limit=6,return_pc=crt)
+        raise AssertionError('main prologue did not reach its reviewed boundary')
+    except FrameEntered:
+        pass
+    finally:
+        c.boundary=previous
+        c.read=original_read
+    expected=0x21fc-(5 if end!=main else 0)
+    assert c.sp==expected and c.return_stack==[crt]
+    if end!=main: assert c.pair(28)==expected
+    return expected
 
 
 def prepare_image(mod,img):
@@ -139,7 +226,8 @@ class Foreground:
 
     def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii',planner_initial=None):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
-        self.prelude,self.head,self.crt_return=main_entry(c.img)
+        self.prelude,self.head,self.crt_return,frame_end,self.stride_reg,self.stride_uses=main_entry(c.img)
+        self.main_sp=enter_main_frame(c,frame_end,self.crt_return,clock.original_read)
         self.started=False;self.finished=False;self.t1_due=0;self.may_finish=lambda:False
         self.rounds=0;self.slices=[];self.interruptions=[];self.executed=0
         self.mask_start=None;self.masked_intervals=[]
@@ -211,7 +299,7 @@ class Foreground:
             if self.planner is not None:self.planner.returned(row)
             self.calls[row.pop('function')]['completed'].append(row)
         if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
-            assert c.sp==0x21fc and c.return_stack==[self.crt_return]
+            assert c.sp==self.main_sp and c.return_stack==[self.crt_return]
             assert self.peripherals.select() is None and self.t1_due>now and not clock.rx.pending
             assert c.mem[self.rx_base+128]==c.mem[self.rx_base+129]
             self.finished=True
@@ -226,6 +314,8 @@ class Foreground:
                 raise InterruptReady(vector)
         # These observations belong to the instruction that will really run.
         # A boundary suspended by a pending IRQ is not counted twice.
+        if pc==self.head or pc in self.stride_uses:
+            assert c.r[c.reg(self.stride_reg)]==86
         if pc==self.head:self.rounds+=1
         if pc in self.calls:
             assert c.return_stack
@@ -247,7 +337,7 @@ class Foreground:
         c.cy=0;c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         self.peripherals.foreground_active=True
         try:
-            c.run(c.pc,limit=200000,resume=self.started,return_pc=self.crt_return)
+            c.run(c.pc,limit=200000,resume=True,return_pc=self.crt_return)
             raise AssertionError('main unexpectedly returned')
         except InterruptReady as ready:
             end=clock.now()
@@ -263,7 +353,7 @@ class Foreground:
     def report(self):
         assert self.finished and not self.active
         c=self.c
-        assert c.r[1]==0 and c.mem[0x5c]==0 and c.sp==0x21fc
+        assert c.r[1]==0 and c.mem[0x5c]==0 and c.sp==self.main_sp
         assert c.symget('UsbSerial::lossFlags_')==0
         assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
         assert not c.symget('Printer::flag0')&4, 'temperature sensor defect'
@@ -304,7 +394,8 @@ class Foreground:
                  for i in range(c.img.sizes['extruder']//102)]
         assert all(v==255 for v in coolers)
         return dict(initialState=c.img.foreground_initial,mainEntry=hex(self.prelude),
-            loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),completedMainRounds=self.rounds,
+            loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),mainStackBytes=0x21ff-self.main_sp,
+            queueStrideRegister=self.stride_reg,queueStrideUses=[hex(pc) for pc in self.stride_uses],completedMainRounds=self.rounds,
             executedInstructions=self.executed,ownCycles=sum(b-a for a,b in self.slices),
             completedCalls={v['name']:v['completed'] for v in self.calls.values()},
             interruptAdmissions=self.interruptions,foregroundSlices=self.slices,
