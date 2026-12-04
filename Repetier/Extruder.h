@@ -24,6 +24,8 @@
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
+#include <float.h>
+#include <string.h>
 
 #define CELSIUS_EXTRA_BITS 3
 
@@ -94,7 +96,18 @@ public:
     uint8_t tunedPowerLimit;
 
     static bool validPidGains(float p, float i, float d) {
-        return p > 0 && p <= 1000 && i > 0 && i <= 1000 && d >= 0 && d <= 100000;
+        // Nonnegative IEEE binary32 values are ordered by their unsigned bit pattern.
+        // P and I require positive gains. D also accepts either encoding of zero.
+        static_assert(sizeof(float) == sizeof(uint32_t) && FLT_RADIX == 2 &&
+                      FLT_MANT_DIG == 24 && FLT_MAX_EXP == 128, "binary32 PID gains required");
+        auto bits = [](float gain) {
+            uint32_t raw;
+            memcpy(&raw, &gain, sizeof(raw));
+            return raw;
+        };
+        const uint32_t pBits = bits(p), iBits = bits(i), dBits = bits(d);
+        return pBits - 1U < bits(1000.0f) && iBits - 1U < bits(1000.0f) &&
+               (dBits <= bits(100000.0f) || dBits == 0x80000000UL);
     }
     bool pidCalibrationValid() const {
         return sensorType != 0 && tunedSensorType == sensorType && tunedPowerLimit == pidMax
