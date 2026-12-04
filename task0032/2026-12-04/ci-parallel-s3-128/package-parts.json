@@ -1,0 +1,49 @@
+{
+  "fileName": "ci-parallel-s3-128.zip",
+  "sha256": "df866fffafbe38490e94f2b0c10d2da5a8d9aef30becd9a18fe41d2f59b84152",
+  "bytes": 60979730,
+  "parts": [
+    {
+      "name": "ci-parallel-s3-128.zip.part01",
+      "bytes": 8388576,
+      "sha256": "574acea98968aaab89bf09199b2770d1694ba07a6ed9987b9881e3fa3f7f4d52"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part02",
+      "bytes": 8388576,
+      "sha256": "b1c48fb772edd43b740181748ce6db0fe2d4297e6f6ba9054deb981e8e846d6e"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part03",
+      "bytes": 8388576,
+      "sha256": "bf1f0a26c9184d932397350190f0ab5a4e104be3d8ff5c83668b7b998e898ab6"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part04",
+      "bytes": 8388576,
+      "sha256": "30debab489d3ab41f976c9869b145fe3fb8d040d41ab20c41dca1f0b20cbb26f"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part05",
+      "bytes": 8388576,
+      "sha256": "55356614e83237a3fb4fefbbc15376453fe5cfd9877165f155d02600513bb8c3"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part06",
+      "bytes": 8388576,
+      "sha256": "47fcd65f9dd5a6ade0435145bdbd6724f6b64f60ae065f9990706b37e4fe1971"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part07",
+      "bytes": 8388576,
+      "sha256": "6d56873237daca15d587d10b538ad61580a44a473aa637884b3d9872ceb7124f"
+    },
+    {
+      "name": "ci-parallel-s3-128.zip.part08",
+      "bytes": 2259698,
+      "sha256": "5d39821596db580fe049b1ef1a0c2d9e28a117e80954e38a24dc185b50f4ab17"
+    }
+  ],
+  "status": "ALL_40_IMAGES_AND_COMPLETE_FOUR_BOARD_OBJECTS_EXACT",
+  "releaseProof": false
+}

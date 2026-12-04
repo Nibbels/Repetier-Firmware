@@ -1,0 +1,39 @@
+{
+  "fileName": "tool-motion-s3-129.zip",
+  "sha256": "b04caecb2c12472fedaebd0cd18eab78ed3ad7d4f1f029f146ef4366adcc3df7",
+  "bytes": 44686199,
+  "parts": [
+    {
+      "name": "tool-motion-s3-129.zip.part01",
+      "bytes": 8388576,
+      "sha256": "88cf42060dd000d7c1f9a5039476d449948bbecce675232e2acb938c4e0cfad2"
+    },
+    {
+      "name": "tool-motion-s3-129.zip.part02",
+      "bytes": 8388576,
+      "sha256": "dc6284cd8c656eda49478db14d606e5dc205ff691c12793b5dff07cb9f2ff872"
+    },
+    {
+      "name": "tool-motion-s3-129.zip.part03",
+      "bytes": 8388576,
+      "sha256": "ae23d8cd0d31e128ada56266bc8d33b3ce485f3e7abd9aec31757d4c02b25143"
+    },
+    {
+      "name": "tool-motion-s3-129.zip.part04",
+      "bytes": 8388576,
+      "sha256": "ab3bcdadde928f96795fdc5eb26e9b943e6c26ed8ad786a807caa54a1aee42c6"
+    },
+    {
+      "name": "tool-motion-s3-129.zip.part05",
+      "bytes": 8388576,
+      "sha256": "e1ab6ec4762f266911d17460141565809a12c4b672f07a069944fa71fadc1343"
+    },
+    {
+      "name": "tool-motion-s3-129.zip.part06",
+      "bytes": 2743319,
+      "sha256": "40e2d450c193256bdd8698ac21b8ff1a29e9155e86913c28e5b917a134dd3af1"
+    }
+  ],
+  "status": "EXACT_CI_AND_DIRECT_CACHE_REPRODUCTION_PASS",
+  "releaseProof": false
+}

@@ -1,0 +1,1544 @@
+{
+  "source": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+  "baseline": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+  "releaseProof": false,
+  "originalZips": {
+    "old_canonical": {
+      "fileName": "predecessor-canonical-1841.zip",
+      "bytes": 52614397,
+      "sha256": "929a700b389b9b70542909612f32e65fb53d83ae2e43a9afa5bcd74ff4a7d730"
+    },
+    "new_canonical": {
+      "fileName": "baseline-canonical-1844.zip",
+      "bytes": 52614676,
+      "sha256": "033b0da8e602d8a22868b84428630e7c6c8458451b17f5424b84923997794233"
+    },
+    "old_native": {
+      "fileName": "predecessor-native-277.zip",
+      "bytes": 26808692,
+      "sha256": "300b797378530a0869414cfc73a5eae72effbec72c66aae7cb2bea436e5e7dae"
+    },
+    "new_native": {
+      "fileName": "baseline-native-280.zip",
+      "bytes": 26808714,
+      "sha256": "7fd95814eab66f33e26529e930764be429b653445596b05857be0316ccd1a86b"
+    }
+  },
+  "runs": {
+    "old": {
+      "canonical": {
+        "id": 47224528650,
+        "run_number": 1841,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47224528650",
+        "head_sha": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144675207937,
+            "name": "Host replays and four AVR builds",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:08:42Z",
+            "completed_at": "2026-12-03T23:31:59Z"
+          }
+        ]
+      },
+      "native": {
+        "id": 47224528594,
+        "run_number": 277,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47224528594",
+        "head_sha": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144675205891,
+            "name": "native",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:08:42Z",
+            "completed_at": "2026-12-03T23:32:35Z"
+          }
+        ]
+      },
+      "supplemental": {
+        "id": 47224528626,
+        "run_number": 797,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47224528626",
+        "head_sha": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144675206953,
+            "name": "archived-linked-costs",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:08:42Z",
+            "completed_at": "2026-12-03T23:08:56Z"
+          },
+          {
+            "id": 144675209095,
+            "name": "current-compare-phase-clock",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:08:42Z",
+            "completed_at": "2026-12-03T23:08:54Z"
+          },
+          {
+            "id": 144675209301,
+            "name": "planner-linked-window",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209395,
+            "name": "current-direct-energy-fast-measure",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209403,
+            "name": "simulation",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209439,
+            "name": "distributed-queue-counterfactual",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209462,
+            "name": "transport-terminal-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209499,
+            "name": "current-compact-printline",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209575,
+            "name": "combined-core-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209765,
+            "name": "current-z-direction-barriers",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209893,
+            "name": "current-stop-tail-qualified",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675209927,
+            "name": "current-resend-envelope",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210002,
+            "name": "current-direct-energy",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210003,
+            "name": "current-prepared-plateau",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210020,
+            "name": "current-direct-energy-measure",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210061,
+            "name": "transport-terminal-link",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210100,
+            "name": "current-z-owner-reference",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210257,
+            "name": "current-direct-energy-fast",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210267,
+            "name": "resend-isr-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210399,
+            "name": "integer-parser-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210552,
+            "name": "current-brake-reference",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210640,
+            "name": "lcd-row-stream-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210780,
+            "name": "current-drive-wake-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210801,
+            "name": "resend-ring-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210813,
+            "name": "lcd-integrated-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210907,
+            "name": "current-z-plateau-combined",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210914,
+            "name": "current-combined-queue-pack-cost",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675210935,
+            "name": "current-drive-core-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675211007,
+            "name": "current-joint-timing",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          },
+          {
+            "id": 144675211021,
+            "name": "current-p0-forward-reconcile",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:08:40Z",
+            "completed_at": "2026-12-03T23:08:40Z"
+          }
+        ]
+      }
+    },
+    "new": {
+      "canonical": {
+        "id": 47230882896,
+        "run_number": 1844,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230882896",
+        "head_sha": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144697350026,
+            "name": "Host replays and four AVR builds",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:49:49Z",
+            "completed_at": "2026-12-04T00:07:18Z"
+          }
+        ]
+      },
+      "native": {
+        "id": 47230883626,
+        "run_number": 280,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230883626",
+        "head_sha": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144697354432,
+            "name": "native",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:49:50Z",
+            "completed_at": "2026-12-04T00:07:55Z"
+          }
+        ]
+      },
+      "supplemental": {
+        "id": 47230882886,
+        "run_number": 800,
+        "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230882886",
+        "head_sha": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+        "event": "push",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "jobs": [
+          {
+            "id": 144697351342,
+            "name": "archived-linked-costs",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:49:49Z",
+            "completed_at": "2026-12-03T23:50:02Z"
+          },
+          {
+            "id": 144697352012,
+            "name": "current-compare-phase-clock",
+            "conclusion": "success",
+            "started_at": "2026-12-03T23:49:49Z",
+            "completed_at": "2026-12-03T23:49:57Z"
+          },
+          {
+            "id": 144697352827,
+            "name": "lcd-service-replay",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353262,
+            "name": "current-resend-fast",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353297,
+            "name": "resend-isr-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353375,
+            "name": "p0-small-cleanup-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353493,
+            "name": "current-prepared-plateau",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353547,
+            "name": "current-stop-tail-qualified",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353561,
+            "name": "current-joint-timing",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353562,
+            "name": "current-p0-forward-reconcile",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353601,
+            "name": "current-z-owner-reference",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353627,
+            "name": "current-brake-reference",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353640,
+            "name": "distributed-queue-counterfactual",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353714,
+            "name": "current-period-owner",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353737,
+            "name": "current-energy-z-compose",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353759,
+            "name": "planner-linked-window",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353791,
+            "name": "current-direct-energy",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353795,
+            "name": "current-direct-energy-fast-measure",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353852,
+            "name": "current-combined-queue-pack-cost",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353883,
+            "name": "transport-terminal-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353899,
+            "name": "current-direct-energy-fast",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353947,
+            "name": "current-direct-energy-measure",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353963,
+            "name": "lcd-integrated-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697353977,
+            "name": "transport-terminal-link",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354010,
+            "name": "simulation",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354043,
+            "name": "current-z-single-slot",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354070,
+            "name": "current-primary-edge-anchor",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354092,
+            "name": "integer-parser-preflight",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354116,
+            "name": "current-resend-envelope",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          },
+          {
+            "id": 144697354155,
+            "name": "current-compact-planner-cost",
+            "conclusion": "skipped",
+            "started_at": "2026-12-03T23:49:47Z",
+            "completed_at": "2026-12-03T23:49:47Z"
+          }
+        ]
+      }
+    }
+  },
+  "images": {
+    "canonical": [
+      {
+        "member": "RF1000/build/Repetier.ino.elf",
+        "sha256": "205e7340d29d1e7bfdff86b42e318eab5ca6925ab73784243c0f8cd98b5f53c4",
+        "bytes": 1575036,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.hex",
+        "sha256": "64e4d794d43c7c9c5984549032e6afce2e741141c4d537122397796d17b76f2f",
+        "bytes": 686413,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/recovery-text.bin",
+        "sha256": "37938a3da9aec9f71137f3dc4ec90147904a6d28b331e5314d69022a1bc60bf8",
+        "bytes": 243260,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.with_bootloader.bin",
+        "sha256": "97f134ec2f4f1eafb1553353e896b2d57b0fa68f89cbfc620ae32bce90eac4f9",
+        "bytes": 261406,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.with_bootloader.hex",
+        "sha256": "051f4b2def7b4b7b79de8522ffd893871340a081d8b919b8b21cf134bab4485c",
+        "bytes": 691660,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.elf",
+        "sha256": "bcecd5231fdde814fe315b7d4a98b7b8cbb98e226637e57ee243097b21fc4949",
+        "bytes": 1613504,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.hex",
+        "sha256": "8938d88a615301415fd88ac274656a5e058176f6fc14a19c0c7be8e5e0748ecc",
+        "bytes": 704343,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/recovery-text.bin",
+        "sha256": "538bd7760f11a4aafbc217dc951794dc3817954039da904ef9c373efd2040ec1",
+        "bytes": 249530,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.with_bootloader.bin",
+        "sha256": "4387f8ab5edf987edc310a30592135b6c76609b423d604646747026a33f93455",
+        "bytes": 261406,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.with_bootloader.hex",
+        "sha256": "8c7bcdfedfff8c5eb024d1fcfc2e1746cc2ec03abf5e9ab90ef80c6760061929",
+        "bytes": 709204,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.elf",
+        "sha256": "ef8fc1559732db4a4660d448ffd672b9003bcc0204bb62f23d29790824829374",
+        "bytes": 1613528,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.hex",
+        "sha256": "5849cad2363ece70f6139aab92cb9e236f747e7de35fe1ffab4d21828fbb2c2f",
+        "bytes": 704351,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/recovery-text.bin",
+        "sha256": "96deca45229239542e13708e9c567e8efabe97ed051851135d4e64784e232c3b",
+        "bytes": 249534,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.with_bootloader.bin",
+        "sha256": "596f358989c7663aec5e7e6f702aa56044a0e7c3ec1d0c0f084365b44acbb33c",
+        "bytes": 261406,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.with_bootloader.hex",
+        "sha256": "2d394c7fd0ea1805050f4ad6eb06f7265977eccbb26a1e4be5a832a4685c6df9",
+        "bytes": 709212,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.elf",
+        "sha256": "95347be10a5d13b78c11004f5015ce9c9372a304bb8fdc0ab8b361fa1dbbb4e1",
+        "bytes": 1593796,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.hex",
+        "sha256": "6a603ae8165cd455d1dcc3421dcd1d6afda016c2ea1bf670d72ad8c60586d2d0",
+        "bytes": 692934,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/recovery-text.bin",
+        "sha256": "82ff9af4600b69f50ceeaa9e027d74f8a075cbc99e844cc8896e1f4948a23ff1",
+        "bytes": 245574,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.with_bootloader.bin",
+        "sha256": "1f5469aca3a24bff44e381d09b17f2a8730a3b569203a280889bbf0a3ab63bab",
+        "bytes": 261406,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.with_bootloader.hex",
+        "sha256": "6e251fb1d86bd33946d54b3293f46ac71d534540261db9a558d915dd95733db1",
+        "bytes": 698036,
+        "bytesReadBoth": true
+      }
+    ],
+    "native": [
+      {
+        "member": "RF1000/build/Repetier.ino.elf",
+        "sha256": "e9051c22089656778cf68319498ad55102346f62d1c09183cbdc252c479cc0b3",
+        "bytes": 1574092,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/build/Repetier.ino.hex",
+        "sha256": "2a462ed457ea7f8696b78c00778a6f9aa56176f96c24a851c276eb1adb730055",
+        "bytes": 686413,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF1000/recovery-text.bin",
+        "sha256": "4eb1bf258d2321737e219c764adac629c7ee0d08e20ff306ca6a6436e6726583",
+        "bytes": 243260,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.elf",
+        "sha256": "53c79159b1d3beecfac3d5da7d29e53f05324c9c8f9c928bcf55f0c53472e192",
+        "bytes": 1612556,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/build/Repetier.ino.hex",
+        "sha256": "8812231718cc1f588ec1358fbc164744a62ee64d7957d00d4a580d685d4eeb43",
+        "bytes": 704343,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000/recovery-text.bin",
+        "sha256": "74610e7d44d4a6b4a948350c5df1a4645fd33c3730e6cdd6bb4e250b859c3b9b",
+        "bytes": 249530,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.elf",
+        "sha256": "a8589f5812903b95e1f3b2cf027fa0c38de2c8ae624f21018a30d97b402bbf98",
+        "bytes": 1612580,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/build/Repetier.ino.hex",
+        "sha256": "757104780aec444b6e45e5fdb6e6fdf94174ed05cff2803f9d331cec3993a3f5",
+        "bytes": 704351,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000v2/recovery-text.bin",
+        "sha256": "7e711787d0d39108d7a2a7fbe2ac67d8d9ca98fc0a622bdc9e5db35ea9fbcade",
+        "bytes": 249534,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.elf",
+        "sha256": "a69557090aba8481daa308a7e8fab05e09e3a8ee27995328f11b3d155e92d9c6",
+        "bytes": 1592848,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.eep",
+        "sha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "bytes": 13,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/build/Repetier.ino.hex",
+        "sha256": "03953733d0f454528f157c6c9c5995606a60a82cee97a7d39d5d2fef584fdaf8",
+        "bytes": 692934,
+        "bytesReadBoth": true
+      },
+      {
+        "member": "RF2000-X44/recovery-text.bin",
+        "sha256": "b594140ad881e294939e7dc021446425cf146554d4fdf38c5f5e084a5e930968",
+        "bytes": 245574,
+        "bytesReadBoth": true
+      }
+    ]
+  },
+  "reports": {
+    "canonical/a73-linked.json": {
+      "beforeSha256": "f0186f4924bb9ca6682c0d5188c4b115d1ffc452f0578401dadccc0d6276f344",
+      "afterSha256": "57ff84ddfeb4e17e4cdf3cf1cbebb907c1817816c8301007364d0e23a9be8240",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/boards/RF1000/hashes/build/firmware.map",
+          "before": "d4942f192cd5291610d3d649ba61cecd03ec4f05d01bb54adf15277f175a3c2c",
+          "after": "0a268d2c9462d7300a8dd33b1d8c157fdb9d1089dfcb1d90dce0700efb2dd7a2"
+        },
+        {
+          "path": "/boards/RF1000/hashes/disassembly.txt",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/boards/RF2000/hashes/build/firmware.map",
+          "before": "52173fe26421bf7cf2e0aa3a4a7f774c9d74b6158d881c8ecea6f24c7e92b57e",
+          "after": "a8876eeba908622f650af7b047ea39f79593f0acf3b4cbbb2dbffd4035e77cec"
+        },
+        {
+          "path": "/boards/RF2000/hashes/disassembly.txt",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/boards/RF2000-X44/hashes/build/firmware.map",
+          "before": "a21aeaca52e06aba1528df7294a48810136a6d53f170e82016a9492f1ded7287",
+          "after": "f3318bc30ada3ee51cdb9169a539b16ccb5c20e474d79340c542f1203cf5e898"
+        },
+        {
+          "path": "/boards/RF2000-X44/hashes/disassembly.txt",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/boards/RF2000v2/hashes/build/firmware.map",
+          "before": "9a01a4df71ac8a1e7b3a38ccb36093008586bd062774f7cab4ade0213ca18875",
+          "after": "26ac47a7c24fde99ee591ce20c480187d41abe2a5da7e10b19cba2c5cafe95d4"
+        },
+        {
+          "path": "/boards/RF2000v2/hashes/disassembly.txt",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        },
+        {
+          "path": "/merge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/summary.json": {
+      "beforeSha256": "1235276cc21fed706ca4571c09e2858fd89d399f3697b446fe3b755c5438ff60",
+      "afterSha256": "c8356a0c6fcca19585d175d7af43242b09e61eb5dbb741c66bef85d7f55ae63f",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF1000/map_sha256",
+          "before": "d4942f192cd5291610d3d649ba61cecd03ec4f05d01bb54adf15277f175a3c2c",
+          "after": "0a268d2c9462d7300a8dd33b1d8c157fdb9d1089dfcb1d90dce0700efb2dd7a2"
+        },
+        {
+          "path": "/targets/RF2000/map_sha256",
+          "before": "52173fe26421bf7cf2e0aa3a4a7f774c9d74b6158d881c8ecea6f24c7e92b57e",
+          "after": "a8876eeba908622f650af7b047ea39f79593f0acf3b4cbbb2dbffd4035e77cec"
+        },
+        {
+          "path": "/targets/RF2000-X44/map_sha256",
+          "before": "a21aeaca52e06aba1528df7294a48810136a6d53f170e82016a9492f1ded7287",
+          "after": "f3318bc30ada3ee51cdb9169a539b16ccb5c20e474d79340c542f1203cf5e898"
+        },
+        {
+          "path": "/targets/RF2000v2/map_sha256",
+          "before": "9a01a4df71ac8a1e7b3a38ccb36093008586bd062774f7cab4ade0213ca18875",
+          "after": "26ac47a7c24fde99ee591ce20c480187d41abe2a5da7e10b19cba2c5cafe95d4"
+        }
+      ]
+    },
+    "canonical/task0032/advance-service.json": {
+      "beforeSha256": "7103388f4aeb1f8ec2a681af3863e1eeb11cf6b9f044746e0454f77320e06e42",
+      "afterSha256": "132f62993c398ce30493600d2a68b855f6a775c5a790a1ac56db99715fa46beb",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/compare-tail.json": {
+      "beforeSha256": "8be8849f2a72733d3e372eb0632b4f65f25ce0d6803f77a0b1874ec7e271821e",
+      "afterSha256": "e97d50d4c4cf57bf326e2c63c0c1533ea60f9ca1140f1e0f3746e3815eb1c1f0",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/e-demand-window.json": {
+      "beforeSha256": "57266da433b63a2eb885675bf13622c3ea707b6cb84bc262572c02727c8079bc",
+      "afterSha256": "6f2ca1ec0b085f486deb1756aba5293a5e5060f399126c399e9e71f29efff728",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/e-service-admission.json": {
+      "beforeSha256": "1aa4d0bd0ad250199ca0f1e5f8e1494b5a709e333f23ca68a6aa0ece2af248ae",
+      "afterSha256": "22584bf086e286fb91320d832c3bc366ff39ab779ee71ac33da59c0e07ff4a5a",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/finite-window-demand.json": {
+      "beforeSha256": "817577d497a5af5abd37bdeb00f0d27c204e7162084d7059cccfbb26c8c81b84",
+      "afterSha256": "ebfc548da3debadb1c0849871a0b5f1d48c0838dab0cbca2017490198b8e24f5",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/finite-window-advance-example.json": {
+      "beforeSha256": "92042cdaf2cc0dc5c29c59aead994041461101d83985021ecd08122eb2ab0a56",
+      "afterSha256": "20bb81bf65d970f21d8770934f7912ced7bc8bba617d01e801f35e45b3d5bdc4",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/irq-cpu.json": {
+      "beforeSha256": "962f2267669f54ffbe53015c2e9988940014d8425241c6e4d72a37252cabf00b",
+      "afterSha256": "0444c41cbd53010d9b17af11eb0ad034812e3345fe6f92a366b0dd81a05bc703",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/joint-chain-window.json": {
+      "beforeSha256": "c4acd0c7ee7ccc38787987f48c654307ca6418743961912ce5d472fc2cf2f8f0",
+      "afterSha256": "8699b5a663fcb92a2d11e3f4243bc8852606c343a80032aa94ffda63aa7b7c6b",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/linked-advance-debt.json": {
+      "beforeSha256": "e471aa30c034b01eed40209e8a4ffe4bcc7a18335cb110f0e72c9ed2443cd835",
+      "afterSha256": "445c7309617c75c4ff573994de2f3c0e0a42209ab02f9192090cb0603ab00723",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/linked-cmp.json": {
+      "beforeSha256": "b15ea8c99c65d03119a0993df5ed6795f0828099a5d73c70fa8d18071c988736",
+      "afterSha256": "1168039e66ee35190c38c18f7b859cc5477b04dd2d58227c0f48e035fab07fb6",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/linked-decimal32.json": {
+      "beforeSha256": "1217d85d8c2761678a2edc8f3ade869a6deead65eb30a518c8d76829b86b61b1",
+      "afterSha256": "8f3165a81a6cb5538baa0d81c46f76f80fd32b86b80d645590204e32f63debb8",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/linked-digitflow.json": {
+      "beforeSha256": "f989ffcce451e48d4ebae9aca37b47503cdaab85c0540e571609425e31a84ad1",
+      "afterSha256": "f0954b3db7fbfad462c15528c520d92dd0ec5fb2a314ec48f258e72585fc1f41",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/linked-energy.json": {
+      "beforeSha256": "7567fca89853e4ad3df46b5a0362b1fd98a1ad6993cb128119d1d2fcc79890ae",
+      "afterSha256": "c67b4951f0cdc9e8655b78c9eeb5f9d42e58efa7e9f213ef257e63c14683427a",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/boards/RF1000/metadata/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/boards/RF2000/metadata/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/boards/RF2000-X44/metadata/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/boards/RF2000v2/metadata/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        },
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/linked-fastroot98.json": {
+      "beforeSha256": "266d11cb585d04036dc48f21fd64a1388935d500afd94ce29f07817ff1a3f017",
+      "afterSha256": "7cb5bd774a92c5dd41844020e58b8dc59afb8ae134f0e37821a2d23d01ccb7cd",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/linked-queue-packs.json": {
+      "beforeSha256": "edd692da22f19a69504ba951d5427b30a2a3fa498c141b0cae0bef9a4dba250f",
+      "afterSha256": "1409f716513404b3152020aee369daef374828bf54f9f4f8f85fb5cfd3ec2105",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/linked-ramp.json": {
+      "beforeSha256": "aa9eda71907e9e8c664711dbbfe7d41ee46d784d9d353e5fb8a72334219b62d0",
+      "afterSha256": "6339d7a86ac780007788b568e0b2c212393a3f10b81a73093c6ddd101fde7b16",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/linked-transport.json": {
+      "beforeSha256": "8960e31c96ab245ac5581b70ea94fae230843d980cbc09bf3a770de3e290fc54",
+      "afterSha256": "512e1aac1613bf5ac85df53a5986095e93e71e07f48730625618ea1457432810",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/boards/RF1000/disassembly_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/boards/RF2000/disassembly_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/boards/RF2000-X44/disassembly_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/boards/RF2000v2/disassembly_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        },
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "canonical/task0032/linked-z-chain.json": {
+      "beforeSha256": "df6c89b11c65dc5c13af4f4cafe3254eafb33ee3d1add35be966282bdd2af93d",
+      "afterSha256": "03ca674fac33b97a3e5ce55b01ce9885388878ff4e926d7c97c39ce0f6770a37",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/candidate_sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/metadata/RF1000/disassembly.txt_sha256",
+          "before": "f8a90107781c383878ba68b8c90b116b73185221188a5d1fc0503cadf5297a35",
+          "after": "2d1ce0bf0046be5a6b89543f4582bc77303ac62b571ffeacd22c08fc27382c9b"
+        },
+        {
+          "path": "/metadata/RF2000/disassembly.txt_sha256",
+          "before": "0ea1d9e604d2f47fb6f9331f9540ff955a6b40e0455dd0cdd7e455fd8a2cce74",
+          "after": "3d8c452e29831066eb8732e7dea600cd6f53684f2d70041a83338de7ffde0b3e"
+        },
+        {
+          "path": "/metadata/RF2000-X44/disassembly.txt_sha256",
+          "before": "1d331659274e11a166c082f622e1c1b0627ceb521b513efc2e506aa25896ddd7",
+          "after": "3e5fedffecf89f07cd9bd174024b1ef8bb5032aa5cc0cbf237d8120c77b9900c"
+        },
+        {
+          "path": "/metadata/RF2000v2/disassembly.txt_sha256",
+          "before": "7f28525658a6546671af9229fc5c83e497238b9ea0a08ba74242a17a5f7f31b3",
+          "after": "c842b860d58366b0728676f43b1d1b33b2a69e91140770dfb00738fb7eb8ec51"
+        }
+      ]
+    },
+    "canonical/task0032/planner-window.json": {
+      "beforeSha256": "2b2a5ab1ca8d4aa7171c7309935c5e7a129e0ea8023d8a86a22abc025b33cd4f",
+      "afterSha256": "2b2a5ab1ca8d4aa7171c7309935c5e7a129e0ea8023d8a86a22abc025b33cd4f",
+      "completeEqual": true,
+      "allDifferences": []
+    },
+    "canonical/task0032/uart-wire-bound.json": {
+      "beforeSha256": "e0dfac940725a526b0ce8f4d5be3b74cef9a88f3f7aea38eeffa4d3cf0e2e3ca",
+      "afterSha256": "54b15895ad20ac3aa23aaa2ee3a4f5da3aec50b20faaa98e78b26b34462f4e6f",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "b3e86c43bb636932b0842bdaac8f24dbcff6a5b31daa6bda4b231e77ca67c2f3",
+          "after": "5cb8777b16b957a784563c7b4e81513b9a7d66b80721a845aa4c6c0be99b32f7"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "native/canonical-library-inventory.json": {
+      "beforeSha256": "be6516c549c7b804c8048bbdd0cc1650006fe4d7e975e13cba7a45a662fa82db",
+      "afterSha256": "584f07c98b340dda560f10bbc679d5437a2de7127beb725b0295dc6fed521de4",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "929a700b389b9b70542909612f32e65fb53d83ae2e43a9afa5bcd74ff4a7d730",
+          "after": "033b0da8e602d8a22868b84428630e7c6c8458451b17f5424b84923997794233"
+        },
+        {
+          "path": "/merge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "native/build-comparison.json": {
+      "beforeSha256": "e6f58d59096d5f819581bea4cb270d9d7bda736b1af70917fb5ae8e13719b44a",
+      "afterSha256": "db5428858c3730e2b02b986804f72437e7a48ae6cb5637c40eaabeaeb6c11515",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/arduinoSha256",
+          "before": "929a700b389b9b70542909612f32e65fb53d83ae2e43a9afa5bcd74ff4a7d730",
+          "after": "033b0da8e602d8a22868b84428630e7c6c8458451b17f5424b84923997794233"
+        },
+        {
+          "path": "/nativeSha256",
+          "before": "ced5c0f8e0d0c2f68a06012504becb65299ea355ad0992de9fe5b82d3012b5ee",
+          "after": "494f437fe371613ae0ee92b26e63f5c227a02a23021495690749071499daa606"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "native/cmake-reports/RF1000.json": {
+      "beforeSha256": "e4bb3544214f60e3b85fda2e11335a85433395a85ed2af906447b635aaa5a2f0",
+      "afterSha256": "1fd4e5227dbe7c9cb470100cee591221ec6832edf5c3e35f4f6e897e2fd1d545",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF1000/map_sha256",
+          "before": "2502c99f8284a79a73989e4f84ac912f84c7d53b5882338211bcd7977d3fa74d",
+          "after": "b2b4d28511a7d24590e364a625d41b426226be432f7aa5125b62d93c94968775"
+        },
+        {
+          "path": "/targets/RF1000/native_input_audit_sha256",
+          "before": "d50f2607067a1aabcb5b80bf887471c0799a0e312cb0c679d0aefc3a4d74149b",
+          "after": "36ad11519abac2642600fb8eeedac9521c305b535712e39ffa9730f6946e2a7b"
+        }
+      ]
+    },
+    "native/cmake-reports/RF2000-X44.json": {
+      "beforeSha256": "39bcf7a70db82830d272d23adcb24acc3975029061ba46e552ba1abd5063ff18",
+      "afterSha256": "b07ee2cfc0d2fa08e85da8fa5806de8d5b3b6523321991382ee53dbfde8a66e3",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF2000-X44/map_sha256",
+          "before": "7454c948afc55fa5e720e0e69c74957c69d962d9c147023d099618f4bfd80562",
+          "after": "857bcd1a2744f1c807c81bf04df1a3ba96b945e77f29dab0b3ec1aac37d048d7"
+        },
+        {
+          "path": "/targets/RF2000-X44/native_input_audit_sha256",
+          "before": "e255f0dedfeb1e242b8aa0a6f4c68d462f418a547799f807d25809560f3d082f",
+          "after": "691e48d53bbdc38f8f1e9798c9f15d70151509a35b13fbfac67d84be45d866ef"
+        }
+      ]
+    },
+    "native/cmake-reports/RF2000.json": {
+      "beforeSha256": "dc9d4fa41350916a15874c72ec72616c9fd7568b5da69690e7b682cc31f6b4b3",
+      "afterSha256": "518137dad2dd1568e6d7cc97a592adef1fae2e95ae8827dabad475e708938e3d",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF2000/map_sha256",
+          "before": "dcf7acfd8a3234da0f2ef4ddaa2a23dbbf1753dc82e23018ef10501e161fe3c9",
+          "after": "33f8c219889985032c8c9a2fd57e02ce3d98e39aa7aa43aea908901fb77f7ec4"
+        },
+        {
+          "path": "/targets/RF2000/native_input_audit_sha256",
+          "before": "413b90d162f83f113d1176340ca17383dc928fafe99aa7843d79255ceafa004c",
+          "after": "791f1428ef208a8d83e7624f1edba00708e46349fbad4aa2706549dfa2719c3e"
+        }
+      ]
+    },
+    "native/cmake-reports/RF2000v2.json": {
+      "beforeSha256": "15d892d7a81318cc64edab249d6c7a5672472bafaebd2747d13bd31eaa426ef4",
+      "afterSha256": "200a19bd3025b571617e0702cc3a2a0db1f2069e0befdcb084b3d949f538efc8",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF2000v2/map_sha256",
+          "before": "fab2a8245897e503289f18d0c644ba9c83223e2cc38910532fe84f5f44956a5f",
+          "after": "1e5bcffe79567b46d65907d22b0184a303334cb25b2b54e1d087de24458624ba"
+        },
+        {
+          "path": "/targets/RF2000v2/native_input_audit_sha256",
+          "before": "d683941c36aa35aa4f017a333807a577ab71babf5b91f84a1a822fa93568c687",
+          "after": "ccf33de209c6e9a69c6cdea4ab9bff541caa4fd22d483c8851299697f23e19f7"
+        }
+      ]
+    },
+    "native/native-library-inventory.json": {
+      "beforeSha256": "0228520b46d6a29318b61ebd43040dec89aacb422cef07761826c02e6a97d699",
+      "afterSha256": "e8095b29afd152e6a140084ed7bf075dd6c60b51853ae011b97ddbd6807fc22f",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/archiveSha256",
+          "before": "ced5c0f8e0d0c2f68a06012504becb65299ea355ad0992de9fe5b82d3012b5ee",
+          "after": "494f437fe371613ae0ee92b26e63f5c227a02a23021495690749071499daa606"
+        },
+        {
+          "path": "/merge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "native/overflow-readiness.json": {
+      "beforeSha256": "907776589c4579f7f99910e9f908f87cb8cb7eff8b8168ad3d898dab31e04b33",
+      "afterSha256": "73905b140db5459b4242ac6ae19a3cc75648941bef9291b87ddaf46e3b89198d",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha256",
+          "before": "929a700b389b9b70542909612f32e65fb53d83ae2e43a9afa5bcd74ff4a7d730",
+          "after": "033b0da8e602d8a22868b84428630e7c6c8458451b17f5424b84923997794233"
+        },
+        {
+          "path": "/testedMerge",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        }
+      ]
+    },
+    "native/summary.json": {
+      "beforeSha256": "8eb65fc341ca0b7ba55e2eb6bee830bfdc629a88c2ccde86e997f4581dd692c3",
+      "afterSha256": "5ffe33d84c25e1cd714439d7d3848248ba3cb0dc96dc7fd0cd8b22ef269370da",
+      "completeEqual": false,
+      "allDifferences": [
+        {
+          "path": "/sha",
+          "before": "2b028d46959d7bb91225b1bfb8d568a9c2476af3",
+          "after": "18f79ad84a78be750eadb2295366026fb4eeb90d"
+        },
+        {
+          "path": "/targets/RF1000/map_sha256",
+          "before": "322f6e0435b310c1b0eb19a61fddd8c7cabc7e97d7718b6878ab242bf1a10af3",
+          "after": "54ea6df1e6b55d860f8b274ec9a0e1d6e11d1411df584777299426a537ff728e"
+        },
+        {
+          "path": "/targets/RF1000/native_input_audit_sha256",
+          "before": "fdaeff4a5be7cd2ad54e4fdd8ea1954282bb532b51b2fd97e8d91582482483a9",
+          "after": "981261dd89e86e6a933330a1f4b7d10047114584d518ce0b9d892d2f2b96314a"
+        },
+        {
+          "path": "/targets/RF2000/map_sha256",
+          "before": "b6b208a2a03f76aa0259f138c92ea8c06e1e96422150576bfaddf1dcdba01347",
+          "after": "e6fc4eca1bba88f4c502aee8e7dc130938cd7a628659dda33405eae49563d991"
+        },
+        {
+          "path": "/targets/RF2000/native_input_audit_sha256",
+          "before": "419e42cf9e7ad96bde530942b862e34b7a28330b9151db2b72b0c2220e0f2da7",
+          "after": "e4ca620f34b394ab37123a26566ab057a429da835fd03e9d0e6014276af63c14"
+        },
+        {
+          "path": "/targets/RF2000-X44/map_sha256",
+          "before": "b5b481761bec8374adf47c7c8a202b5e9298b1d70331a2b2c1c0b9da02d3803e",
+          "after": "d44fefaa9ce6048a5684035da9eabbddc5bf0546516e9a4827838d9db78c6423"
+        },
+        {
+          "path": "/targets/RF2000-X44/native_input_audit_sha256",
+          "before": "9696b91598b2115fb608f36ba2c0d3ff0060a1926d9c1b58ca41ad0895484e84",
+          "after": "7ed508bde3e242fee12b86bf694455d61406ea0a93d37e63208b116469009114"
+        },
+        {
+          "path": "/targets/RF2000v2/map_sha256",
+          "before": "594cb40465880891e905f63cbea670de402e8ad756f404acd670295acfec266e",
+          "after": "aea8b47aa97af4ea5c2b053e9f22bcf3d3aaabf8a89103b4a1e9711b119e30a9"
+        },
+        {
+          "path": "/targets/RF2000v2/native_input_audit_sha256",
+          "before": "318df0b81ffbf25ba7416409aa1984faae96ef9d5049880ccf43cbb34fe888ec",
+          "after": "2f2688c681edd64e6b740a6665ce2a3f03448eda64fc6177a8eda694413e6156"
+        }
+      ]
+    }
+  },
+  "completeBoardObjectsExactlyEqual": true,
+  "jointPlannerCases": 8,
+  "status": "ALL_40_IMAGES_AND_COMPLETE_FOUR_BOARD_OBJECTS_EXACT"
+}

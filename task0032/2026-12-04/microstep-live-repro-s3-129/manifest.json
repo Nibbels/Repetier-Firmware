@@ -1,0 +1,36 @@
+{
+  "sourceHead": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "releaseProof": false,
+  "scope": "28 finite component controls on four configured host profiles using actual runtime storeMicrostepConfiguration, saveLive, exact E-motion case of LiveSettings, actual Session/Storage/validation, and C1 fixture. The post-UI microstep state is seeded; no physical driver, actual UI prefix, AVR execution, timing or joint-service claim.",
+  "compiler": "c++ (Debian 14.2.0-19) 14.2.0",
+  "sourcePins": {
+    "Repetier/UiSettings.cpp": "cf6c564c0313e7fa1700fd45c86e485ae035b7c42317ef16abf576a2a4b8ef39",
+    "Repetier/EepromZoneRuntime.cpp": "3ac081330ce99a9d2d9e266af82e140d516a4b808cf8d0b5392595c9d79252e1",
+    "Repetier/EepromZoneLive.cpp": "e795c8b7d81b3a440988582d52912359f00eb2ac43e775ff4161d4621db2830f",
+    "Repetier/EepromZoneSession.h": "d922b8d01c034ff4c1bc41dcba7355f40f671d02d7cf1b9ea8fa4beb91fcd47b",
+    "Repetier/EepromZoneStorage.h": "a09ebc6e3095c44e4899b71289f6c410cd9c063276643ccaeaf207237ffd0bd8",
+    "Repetier/EepromZoneValidation.h": "e29e66459f7f0552ca5dbe31b0ed6c3b27d11c3ed300095a30b3e5f7d51b5226",
+    "Repetier/EepromZoneByteIO.h": "49776a5df3f63a0ba76c96b6fc3538682ffac9fb6272ed2bbc779fd8de136464",
+    "Repetier/GCodeMotion.cpp": "979ef6f8d261e12a8b54b6229a8383d794327a91c9f8412598a9ab47cf057acf",
+    "tests/task0032-tool-motion.cpp": "558ff72ad072e4745b136e8ce5886a5b4d0e841799ed33e4e677f4c4736cc7b6",
+    "tests/task0032-tool-motion.py": "3b6fc9477ccb26e6979ad8c785d23d40c0dbcd2529a498382b870460bb8f93b3"
+  },
+  "filePins": {
+    "RF1000": "ec0262e3ac012f1bf9290bf5504657727e6e3534fc8bd9cd1ff3900dfe8fb153",
+    "RF2000": "a32924a2e23d8485a1ee6923efdf295b8574a91891094849bd05d33c0580b37e",
+    "RF2000-X44": "534eead7aa85d492787a6b590ccf3fece99ce2e417c0a0c1318fb96b8ecf3b32",
+    "RF2000v2": "64c86fd2d5f8ca488c8ca1053cde9f7e2cd40947df7d8dd9fca90c229e2e50ca",
+    "apply-advance.inc": "ca114604ddcd31f7593aa0756d3059bed9e42fad7db13a82225c87fcbca2cb0e",
+    "apply-current.inc": "2385763596aa60e838ec3d3aa487494c67df1f990803507cea423d3155c1f0fc",
+    "apply-tool.inc": "fa3ec215071031c6855f5f06587362ae7e738b3de4fe374d9697f8aa846a54ac",
+    "clamps.inc": "0f78a7acefae5699e43ab7325ffef4c1ef96f7714bdbabc7cc2211065d0fbaef",
+    "motion-jerk-getter.inc": "ec0a93243a7ee5fab0c52041038c44cf7ef8a9bcb942f197ae204848e969f4f0",
+    "motion-jerk-storage.inc": "7066867ecb7e20271b8cd407ba654087c4f416988cf1c5a0ad466b2b5a7386a3",
+    "persist-owner.inc": "67012fa61c64d42c545ca4fc5a9cf2e8e9a104b1b0d3e166627c9996ff83774e",
+    "repro.cpp": "e0404f68d6aa956dc34ff846fbfc61aa31154ee704ba46958201960f759021c3",
+    "results.json": "88848b4a038e63925946a95baf3d67545b9068b7dc400bc6de95677a5398e86c",
+    "select-tool.inc": "e4c374c7d5390ece98988033c15d3e3d8a18b58b084865c02d550a34278ad07b",
+    "store-tool.inc": "daf43c6dbf6959df13d24a8b0887d344c456d4aa84c24e782ff2a5b9e35cc98c",
+    "ui-tool.inc": "45d254c6235213087d09d5547b38fc5816bc1d8ca864dc9ba001fef1ccaedb4a"
+  }
+}

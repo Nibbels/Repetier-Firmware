@@ -1,0 +1,5056 @@
+{
+  "baseline": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+  "boards": {
+    "RF1000": {
+      "beforeStackFree": 2413,
+      "bootBoundaryFree": 9394,
+      "foregroundDiagnosticBytes": {
+        "after": 1427,
+        "before": 1427
+      },
+      "irqNumericLeafChangesExcludingLists": {
+        "/22/sampleStateDiagnostic/edgeAudit/sbrs:skip-2-byte:False:1-cycles": {
+          "after": 98,
+          "before": 122
+        },
+        "/22/sampleStateDiagnostic/edgeAudit/sbrs:skip-2-byte:True:2-cycles": {
+          "after": 86,
+          "before": 104
+        },
+        "/22/sampleStateDiagnostic/originalGraph/edges": {
+          "after": 11241,
+          "before": 11583
+        },
+        "/22/sampleStateDiagnostic/originalGraph/nodes": {
+          "after": 10315,
+          "before": 10639
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c706": {
+          "after": null,
+          "before": 32
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c70c": {
+          "after": null,
+          "before": 32
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c71a": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c720": {
+          "after": null,
+          "before": 12
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c740": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c748": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c750": {
+          "after": null,
+          "before": 8
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2c758": {
+          "after": null,
+          "before": 6
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cf7e": {
+          "after": 32,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cf84": {
+          "after": 32,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cf92": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cf98": {
+          "after": 12,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cfb8": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cfc0": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cfc8": {
+          "after": 8,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2cfd0": {
+          "after": 6,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/sampleCoherentFullGraph/productEdgeAdmissions": {
+          "after": 15354,
+          "before": 15696
+        },
+        "/22/sampleStateDiagnostic/sampleCoherentFullGraph/productEdgeAttempts": {
+          "after": 15492,
+          "before": 15834
+        },
+        "/22/sampleStateDiagnostic/sampleCoherentFullGraph/productStates": {
+          "after": 13956,
+          "before": 14280
+        },
+        "/22/sampleStateDiagnostic/sampleCoherentFullGraph/reachableBaseNodes": {
+          "after": 10315,
+          "before": 10639
+        },
+        "/22/states": {
+          "after": 3382,
+          "before": 3413
+        }
+      },
+      "p0Conditional": {
+        "conditionalFreeBytes": {
+          "after": 855,
+          "before": 859
+        },
+        "conditionalInterruptBytes": {
+          "after": 131,
+          "before": 131
+        },
+        "reviewedConditionalFreeBytes": {
+          "after": null,
+          "before": null
+        },
+        "staticFree": {
+          "after": 2413,
+          "before": 2417
+        }
+      },
+      "paddedFlashBytes": 244558,
+      "paddingBytes": 256,
+      "pair": {
+        "allDifferencesResolved": true,
+        "applicationBytes": 244558,
+        "arduinoCoreExtractedMembers": 0,
+        "byteIdentical": false,
+        "changedBytes": 820,
+        "firmwareTranslationUnits": 50,
+        "flashBytes": 244558,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x3646a",
+          "mainAddress": "0x36378",
+          "mainToFirstAdmissionCycles": 126,
+          "peripheralInitEnd": "0x36442",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "uartDisableAddress": "0x36438",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "startupCallbackRelocations": 0,
+        "startupNative": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x3646a",
+          "mainAddress": "0x36378",
+          "mainToFirstAdmissionCycles": 126,
+          "peripheralInitEnd": "0x36442",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "uartDisableAddress": "0x36438",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "staticSramBytes": 5779,
+        "stubCount": 232,
+        "switchTables": 14
+      },
+      "rawFlashAfter": 244302,
+      "rawFlashBefore": 243774,
+      "rawFlashDelta": 528,
+      "recoveryBootCases": 36,
+      "staticSramAfter": 5779,
+      "staticSramBefore": 5775,
+      "staticSramDelta": 4
+    },
+    "RF2000": {
+      "beforeStackFree": 2449,
+      "bootBoundaryFree": 3000,
+      "foregroundDiagnosticBytes": {
+        "after": 1501,
+        "before": 1501
+      },
+      "irqNumericLeafChangesExcludingLists": {
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b82a": {
+          "after": 512,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b830": {
+          "after": 512,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b83e": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b844": {
+          "after": 192,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b852": {
+          "after": 64,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b858": {
+          "after": 48,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b866": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b86c": {
+          "after": 12,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b88c": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b894": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b89c": {
+          "after": 128,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b8a4": {
+          "after": 96,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b8ac": {
+          "after": 32,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b8b4": {
+          "after": 24,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b8bc": {
+          "after": 8,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b8c4": {
+          "after": 6,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e3e2": {
+          "after": null,
+          "before": 512
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e3e8": {
+          "after": null,
+          "before": 512
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e3f6": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e3fc": {
+          "after": null,
+          "before": 192
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e40a": {
+          "after": null,
+          "before": 64
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e410": {
+          "after": null,
+          "before": 48
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e41e": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e424": {
+          "after": null,
+          "before": 12
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e444": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e44c": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e454": {
+          "after": null,
+          "before": 128
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e45c": {
+          "after": null,
+          "before": 96
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e464": {
+          "after": null,
+          "before": 32
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e46c": {
+          "after": null,
+          "before": 24
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e474": {
+          "after": null,
+          "before": 8
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2e47c": {
+          "after": null,
+          "before": 6
+        }
+      },
+      "p0Conditional": {
+        "conditionalFreeBytes": {
+          "after": 817,
+          "before": 821
+        },
+        "conditionalInterruptBytes": {
+          "after": 131,
+          "before": 131
+        },
+        "reviewedConditionalFreeBytes": {
+          "after": null,
+          "before": null
+        },
+        "staticFree": {
+          "after": 2449,
+          "before": 2453
+        }
+      },
+      "paddedFlashBytes": 250952,
+      "paddingBytes": 256,
+      "pair": {
+        "allDifferencesResolved": true,
+        "applicationBytes": 250952,
+        "arduinoCoreExtractedMembers": 0,
+        "byteIdentical": false,
+        "changedBytes": 804,
+        "firmwareTranslationUnits": 50,
+        "flashBytes": 250952,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x371d8",
+          "mainAddress": "0x370e2",
+          "mainToFirstAdmissionCycles": 128,
+          "peripheralInitEnd": "0x371ac",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "uartDisableAddress": "0x371a2",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "startupCallbackRelocations": 1,
+        "startupNative": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x371d8",
+          "mainAddress": "0x370e2",
+          "mainToFirstAdmissionCycles": 128,
+          "peripheralInitEnd": "0x371ac",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "uartDisableAddress": "0x371a2",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "staticSramBytes": 5743,
+        "stubCount": 232,
+        "switchTables": 14
+      },
+      "rawFlashAfter": 250696,
+      "rawFlashBefore": 250152,
+      "rawFlashDelta": 544,
+      "recoveryBootCases": 36,
+      "staticSramAfter": 5743,
+      "staticSramBefore": 5739,
+      "staticSramDelta": 4
+    },
+    "RF2000-X44": {
+      "beforeStackFree": 2434,
+      "bootBoundaryFree": 7074,
+      "foregroundDiagnosticBytes": {
+        "after": 1495,
+        "before": 1495
+      },
+      "irqNumericLeafChangesExcludingLists": {
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2646a": {
+          "after": null,
+          "before": 128
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x26470": {
+          "after": null,
+          "before": 128
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2647e": {
+          "after": null,
+          "before": 64
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x26484": {
+          "after": null,
+          "before": 48
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x26492": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x26498": {
+          "after": null,
+          "before": 12
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264b8": {
+          "after": null,
+          "before": 64
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264c0": {
+          "after": null,
+          "before": 64
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264c8": {
+          "after": null,
+          "before": 32
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264d0": {
+          "after": null,
+          "before": 24
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264d8": {
+          "after": null,
+          "before": 8
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x264e0": {
+          "after": null,
+          "before": 6
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1aa": {
+          "after": 128,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1b0": {
+          "after": 128,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1be": {
+          "after": 64,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1c4": {
+          "after": 48,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1d2": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1d8": {
+          "after": 12,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b1f8": {
+          "after": 64,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b200": {
+          "after": 64,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b208": {
+          "after": 32,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b210": {
+          "after": 24,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b218": {
+          "after": 8,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x2b220": {
+          "after": 6,
+          "before": null
+        }
+      },
+      "p0Conditional": {
+        "conditionalFreeBytes": {
+          "after": 808,
+          "before": 812
+        },
+        "conditionalInterruptBytes": {
+          "after": 131,
+          "before": 131
+        },
+        "reviewedConditionalFreeBytes": {
+          "after": null,
+          "before": null
+        },
+        "staticFree": {
+          "after": 2434,
+          "before": 2438
+        }
+      },
+      "paddedFlashBytes": 246878,
+      "paddingBytes": 256,
+      "pair": {
+        "allDifferencesResolved": true,
+        "applicationBytes": 246878,
+        "arduinoCoreExtractedMembers": 0,
+        "byteIdentical": false,
+        "changedBytes": 709,
+        "firmwareTranslationUnits": 50,
+        "flashBytes": 246878,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x36d44",
+          "mainAddress": "0x36c52",
+          "mainToFirstAdmissionCycles": 126,
+          "peripheralInitEnd": "0x36d1c",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "uartDisableAddress": "0x36d12",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "startupCallbackRelocations": 1,
+        "startupNative": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x36d44",
+          "mainAddress": "0x36c52",
+          "mainToFirstAdmissionCycles": 126,
+          "peripheralInitEnd": "0x36d1c",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "uartDisableAddress": "0x36d12",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "staticSramBytes": 5758,
+        "stubCount": 232,
+        "switchTables": 14
+      },
+      "rawFlashAfter": 246622,
+      "rawFlashBefore": 246092,
+      "rawFlashDelta": 530,
+      "recoveryBootCases": 36,
+      "staticSramAfter": 5758,
+      "staticSramBefore": 5754,
+      "staticSramDelta": 4
+    },
+    "RF2000v2": {
+      "beforeStackFree": 2331,
+      "bootBoundaryFree": 2996,
+      "foregroundDiagnosticBytes": {
+        "after": 1501,
+        "before": 1501
+      },
+      "irqNumericLeafChangesExcludingLists": {
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x1506c": {
+          "after": null,
+          "before": 512
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15072": {
+          "after": null,
+          "before": 512
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15080": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15086": {
+          "after": null,
+          "before": 192
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15094": {
+          "after": null,
+          "before": 64
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x1509a": {
+          "after": null,
+          "before": 48
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150a8": {
+          "after": null,
+          "before": 16
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150ae": {
+          "after": null,
+          "before": 12
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150ce": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150d6": {
+          "after": null,
+          "before": 256
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150de": {
+          "after": null,
+          "before": 128
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150e6": {
+          "after": null,
+          "before": 96
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150ee": {
+          "after": null,
+          "before": 32
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150f6": {
+          "after": null,
+          "before": 24
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x150fe": {
+          "after": null,
+          "before": 8
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15106": {
+          "after": null,
+          "before": 6
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15836": {
+          "after": 512,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x1583c": {
+          "after": 512,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x1584a": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15850": {
+          "after": 192,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x1585e": {
+          "after": 64,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15864": {
+          "after": 48,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15872": {
+          "after": 16,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15878": {
+          "after": 12,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x15898": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158a0": {
+          "after": 256,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158a8": {
+          "after": 128,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158b0": {
+          "after": 96,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158b8": {
+          "after": 32,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158c0": {
+          "after": 24,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158c8": {
+          "after": 8,
+          "before": null
+        },
+        "/22/sampleStateDiagnostic/prunedBranchCounts/0x158d0": {
+          "after": 6,
+          "before": null
+        }
+      },
+      "p0Conditional": {
+        "conditionalFreeBytes": {
+          "after": 699,
+          "before": 703
+        },
+        "conditionalInterruptBytes": {
+          "after": 131,
+          "before": 131
+        },
+        "reviewedConditionalFreeBytes": {
+          "after": null,
+          "before": null
+        },
+        "staticFree": {
+          "after": 2331,
+          "before": 2335
+        }
+      },
+      "paddedFlashBytes": 250956,
+      "paddingBytes": 256,
+      "pair": {
+        "allDifferencesResolved": true,
+        "applicationBytes": 250956,
+        "arduinoCoreExtractedMembers": 0,
+        "byteIdentical": false,
+        "changedBytes": 795,
+        "firmwareTranslationUnits": 50,
+        "flashBytes": 250956,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x371dc",
+          "mainAddress": "0x370e6",
+          "mainToFirstAdmissionCycles": 128,
+          "peripheralInitEnd": "0x371b0",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "uartDisableAddress": "0x371a6",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "startupCallbackRelocations": 0,
+        "startupNative": {
+          "applicationZeroToWdtDisableCycles": 23,
+          "firstSeiAddress": "0x371dc",
+          "mainAddress": "0x370e6",
+          "mainToFirstAdmissionCycles": 128,
+          "peripheralInitEnd": "0x371b0",
+          "recoveryEntryToWdtDisableCycles": 39,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound",
+          "soleTimerIrqAtAdmission": 23,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "uartDisableAddress": "0x371a6",
+          "wdtTimedWriteCompletionSeparationCycles": 2
+        },
+        "staticSramBytes": 5861,
+        "stubCount": 232,
+        "switchTables": 14
+      },
+      "rawFlashAfter": 250700,
+      "rawFlashBefore": 250156,
+      "rawFlashDelta": 544,
+      "recoveryBootCases": 36,
+      "staticSramAfter": 5861,
+      "staticSramBefore": 5857,
+      "staticSramDelta": 4
+    }
+  },
+  "candidate": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "directCases": [
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x2fb4e",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF1000",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9554,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8331,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8363,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x35cba",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1103,
+        "entry": "0x2e372",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 351,
+            "value": 2
+          },
+          {
+            "address": "0x5f",
+            "cycle": 392,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 1004,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1006,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1040,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1091,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1094,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2e372",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2e372",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x12820",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x2fb4e",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF1000",
+      "configuredJerk": 0.1,
+      "effectiveJerk": 141.0,
+      "feed": 0.75,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4715,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3527,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9557,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8337,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8369,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 166667,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x35cba",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10214,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10215,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10216,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1103,
+        "entry": "0x2e372",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 351,
+            "value": 2
+          },
+          {
+            "address": "0x5f",
+            "cycle": 392,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 1004,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1006,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1040,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1091,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1094,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2e372",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2e372",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x12820",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x31290",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9574,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x3800c",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1109,
+        "entry": "0x2ce7c",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 357,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 398,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1010,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1012,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1046,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1097,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1100,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0xf56e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x31290",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000",
+      "configuredJerk": 0.1,
+      "effectiveJerk": 141.0,
+      "feed": 0.75,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4715,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3527,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9577,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8344,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8389,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 166667,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x3800c",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10214,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10215,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10216,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1109,
+        "entry": "0x2ce7c",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 357,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 398,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1010,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1012,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1046,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1097,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1100,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0xf56e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x31290",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9574,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x3800c",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 1,
+      "startup": {
+        "cycles": 1106,
+        "entry": "0x2ce7c",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 354,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 395,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1007,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1009,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1043,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1094,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1097,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2ce7c",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0xf56e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x1c7b0",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000v2",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9574,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x38010",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1109,
+        "entry": "0x16e88",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 357,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 398,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1010,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1012,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1046,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1097,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1100,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x2a92e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x1c7b0",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000v2",
+      "configuredJerk": 0.1,
+      "effectiveJerk": 141.0,
+      "feed": 0.75,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4715,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3527,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9577,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8344,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8389,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 166667,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x38010",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10214,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10215,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10216,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1109,
+        "entry": "0x16e88",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 357,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 398,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1010,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1012,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1046,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1097,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1100,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x2a92e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x1c7b0",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000v2",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9574,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x38010",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 1,
+      "startup": {
+        "cycles": 1106,
+        "entry": "0x16e88",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 354,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 395,
+            "value": 33
+          },
+          {
+            "address": "0x89",
+            "cycle": 1007,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1009,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1043,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1094,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1097,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x16e88",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x2a92e",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x1dfaa",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000-X44",
+      "configuredJerk": 1.0,
+      "effectiveJerk": 141.0,
+      "feed": 1.0,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4712,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3521,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9554,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8331,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8363,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 125001,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x36594",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10178,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10179,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10180,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1103,
+        "entry": "0x2c5d2",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 351,
+            "value": 2
+          },
+          {
+            "address": "0x5f",
+            "cycle": 392,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 1004,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1006,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1040,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1091,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1094,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2c5d2",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2c5d2",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x156f4",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    },
+    {
+      "arm": {
+        "cycles": 256,
+        "entry": "0x1dfaa",
+        "mmioWrites": [],
+        "stackBytes": 143,
+        "storeCount": 6
+      },
+      "board": "RF2000-X44",
+      "configuredJerk": 0.1,
+      "effectiveJerk": 141.0,
+      "feed": 0.75,
+      "firstArmedDelay": 16000000,
+      "idempotentInitializer": {
+        "cycles": 4715,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3527,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initializer": {
+        "cycles": 9557,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8337,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8369,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "physicalInterval": 166667,
+      "prepare": {
+        "cycles": 13015,
+        "entry": "0x36594",
+        "mmioWrites": [
+          {
+            "address": "0x5e",
+            "cycle": 43,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 44,
+            "value": 0
+          },
+          {
+            "address": "0x5d",
+            "cycle": 45,
+            "value": 206
+          },
+          {
+            "address": "0x5e",
+            "cycle": 1559,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1560,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 1561,
+            "value": 123
+          },
+          {
+            "address": "0x5e",
+            "cycle": 10214,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 10215,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 10216,
+            "value": 185
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12965,
+            "value": 35
+          },
+          {
+            "address": "0x5e",
+            "cycle": 12972,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 12973,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 12974,
+            "value": 234
+          }
+        ],
+        "stackBytes": 143,
+        "storeCount": 334
+      },
+      "profile": {
+        "vEnd": 1,
+        "vMax": 1,
+        "vStart": 1
+      },
+      "selectedTool": 0,
+      "startup": {
+        "cycles": 1103,
+        "entry": "0x2c5d2",
+        "mmioWrites": [
+          {
+            "address": "0x6f",
+            "cycle": 119,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 123,
+            "value": 238
+          },
+          {
+            "address": "0x88",
+            "cycle": 125,
+            "value": 72
+          },
+          {
+            "address": "0x5f",
+            "cycle": 199,
+            "value": 53
+          },
+          {
+            "address": "0x5f",
+            "cycle": 351,
+            "value": 2
+          },
+          {
+            "address": "0x5f",
+            "cycle": 392,
+            "value": 0
+          },
+          {
+            "address": "0x89",
+            "cycle": 1004,
+            "value": 128
+          },
+          {
+            "address": "0x88",
+            "cycle": 1006,
+            "value": 0
+          },
+          {
+            "address": "0x6f",
+            "cycle": 1040,
+            "value": 2
+          },
+          {
+            "address": "0x5b",
+            "cycle": 1091,
+            "value": 0
+          },
+          {
+            "address": "0x5f",
+            "cycle": 1094,
+            "value": 0
+          }
+        ],
+        "ocr1a": 32768,
+        "remainingWait": 15967232,
+        "stackBytes": 143,
+        "storeCount": 63
+      },
+      "stopBeforeFirstStep": {
+        "finalDirectTarget": 0,
+        "finalPhase": 0,
+        "firstService": {
+          "cycles": 452,
+          "entry": "0x2c5d2",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 166,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 170,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 172,
+              "value": 72
+            },
+            {
+              "address": "0x89",
+              "cycle": 353,
+              "value": 128
+            },
+            {
+              "address": "0x88",
+              "cycle": 355,
+              "value": 0
+            },
+            {
+              "address": "0x6f",
+              "cycle": 389,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 440,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 443,
+              "value": 0
+            }
+          ],
+          "ocr1a": 32768,
+          "remainingWait": 15934463,
+          "stackBytes": 143,
+          "storeCount": 12
+        },
+        "initialDirectTarget": 8,
+        "lastService": {
+          "cycles": 694,
+          "entry": "0x2c5d2",
+          "mmioWrites": [
+            {
+              "address": "0x6f",
+              "cycle": 119,
+              "value": 0
+            },
+            {
+              "address": "0x89",
+              "cycle": 123,
+              "value": 238
+            },
+            {
+              "address": "0x88",
+              "cycle": 125,
+              "value": 72
+            },
+            {
+              "address": "0x5f",
+              "cycle": 199,
+              "value": 53
+            },
+            {
+              "address": "0x5f",
+              "cycle": 373,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 504,
+              "value": 161
+            },
+            {
+              "address": "0x5f",
+              "cycle": 530,
+              "value": 161
+            },
+            {
+              "address": "0x89",
+              "cycle": 616,
+              "value": 3
+            },
+            {
+              "address": "0x88",
+              "cycle": 618,
+              "value": 232
+            },
+            {
+              "address": "0x6f",
+              "cycle": 631,
+              "value": 2
+            },
+            {
+              "address": "0x5b",
+              "cycle": 682,
+              "value": 0
+            },
+            {
+              "address": "0x5f",
+              "cycle": 685,
+              "value": 0
+            }
+          ],
+          "ocr1a": 1000,
+          "remainingWait": 0,
+          "stackBytes": 143,
+          "storeCount": 43
+        },
+        "logicalSteps": 0,
+        "maximumVectorCycles": 694,
+        "physicalEdges": 0,
+        "request": {
+          "cycles": 23,
+          "entry": "0x156f4",
+          "mmioWrites": [],
+          "stackBytes": 143,
+          "storeCount": 1
+        },
+        "scope": "Real stop after actual initial arming; actual Timer1 service-only wait countdown then retirement before first logical step, serial vectors; no moving-stop or wall-time latency claim",
+        "serviceVectors": 488
+      }
+    }
+  ],
+  "hostCases": {
+    "executed": 174,
+    "explicitAbsentToolCases": 34,
+    "rawLogSha256": "f9781ad674c9cf77c711ddc2ec23a168953eb5f39ca154c3879d19e9b8060d88"
+  },
+  "p0SoftwareGate": {
+    "boardChecks": {
+      "RF1000": {
+        "allForegroundAdmissionComponentsClosed": true,
+        "allIrqAdmissionComponentsClosed": true,
+        "conservativeStackAndSram": false,
+        "crtAndSwitchTargets": false,
+        "exactReviewedSourceElfMmio": false,
+        "physicalGpioCutAndComposedResponse": false,
+        "progressCheckToPublication": false,
+        "recoveryAndWatchdog": true,
+        "renewalGuard": true,
+        "separateThroughputEvidence": false,
+        "terminalOffDominance": true
+      },
+      "RF2000": {
+        "allForegroundAdmissionComponentsClosed": true,
+        "allIrqAdmissionComponentsClosed": true,
+        "conservativeStackAndSram": false,
+        "crtAndSwitchTargets": false,
+        "exactReviewedSourceElfMmio": false,
+        "physicalGpioCutAndComposedResponse": false,
+        "progressCheckToPublication": false,
+        "recoveryAndWatchdog": true,
+        "renewalGuard": true,
+        "separateThroughputEvidence": false,
+        "terminalOffDominance": true
+      },
+      "RF2000-X44": {
+        "allForegroundAdmissionComponentsClosed": true,
+        "allIrqAdmissionComponentsClosed": true,
+        "conservativeStackAndSram": false,
+        "crtAndSwitchTargets": false,
+        "exactReviewedSourceElfMmio": false,
+        "physicalGpioCutAndComposedResponse": false,
+        "progressCheckToPublication": false,
+        "recoveryAndWatchdog": true,
+        "renewalGuard": true,
+        "separateThroughputEvidence": false,
+        "terminalOffDominance": true
+      },
+      "RF2000v2": {
+        "allForegroundAdmissionComponentsClosed": true,
+        "allIrqAdmissionComponentsClosed": true,
+        "conservativeStackAndSram": false,
+        "crtAndSwitchTargets": false,
+        "exactReviewedSourceElfMmio": false,
+        "physicalGpioCutAndComposedResponse": false,
+        "progressCheckToPublication": false,
+        "recoveryAndWatchdog": true,
+        "renewalGuard": true,
+        "separateThroughputEvidence": false,
+        "terminalOffDominance": true
+      }
+    },
+    "clockAndExecutionPremises": [
+      "correct fitted board, supported reset/bootloader contract, awake intact ATmega2560 at nominal 16MHz",
+      "intact clock, CPU, memories, valid object/ABI accesses and functioning GPIO/timer peripherals",
+      "no guarantee against arbitrary corruption, failed-closed power switch, bad reset bias or faulty wiring"
+    ],
+    "negativeMutationCases": 0,
+    "physicalAcceptance": false,
+    "releaseProof": false,
+    "scope": "Task0034 P0 software integration only; not Task0036 or hardware acceptance",
+    "sharedChecks": {
+      "canonicalAllHostAndAvr": true,
+      "completeBoardSet": true,
+      "noAdditionalLifetimeExclusions": true,
+      "reviewedHostInventory": false
+    },
+    "task0036StillMandatory": true,
+    "timer1FullInvocationWcet": null
+  },
+  "releaseProof": false,
+  "resetCases": [
+    {
+      "afterResolutionAccelerationChange": 1.0,
+      "board": "RF1000",
+      "configuredJerk": 1.0,
+      "firstEffective": 141.0,
+      "idempotent": {
+        "cycles": 4657,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3488,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initial": {
+        "cycles": 9554,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8331,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8363,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "legacyRatchetRemoved": true,
+      "releaseProof": false,
+      "transition": {
+        "cycles": 4700,
+        "entry": "0x2655a",
+        "mmioWrites": [
+          {
+            "address": "0x6e",
+            "cycle": 3499,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 3531,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 64
+      }
+    },
+    {
+      "afterResolutionAccelerationChange": 1.0,
+      "board": "RF2000",
+      "configuredJerk": 1.0,
+      "firstEffective": 141.0,
+      "idempotent": {
+        "cycles": 4657,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3488,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initial": {
+        "cycles": 9574,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "legacyRatchetRemoved": true,
+      "releaseProof": false,
+      "transition": {
+        "cycles": 4720,
+        "entry": "0x11b42",
+        "mmioWrites": [
+          {
+            "address": "0x6e",
+            "cycle": 3506,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 3551,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 64
+      }
+    },
+    {
+      "afterResolutionAccelerationChange": 1.0,
+      "board": "RF2000v2",
+      "configuredJerk": 1.0,
+      "firstEffective": 141.0,
+      "idempotent": {
+        "cycles": 4657,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3488,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initial": {
+        "cycles": 9574,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8338,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8383,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "legacyRatchetRemoved": true,
+      "releaseProof": false,
+      "transition": {
+        "cycles": 4720,
+        "entry": "0x2cf04",
+        "mmioWrites": [
+          {
+            "address": "0x6e",
+            "cycle": 3506,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 3551,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 64
+      }
+    },
+    {
+      "afterResolutionAccelerationChange": 1.0,
+      "board": "RF2000-X44",
+      "configuredJerk": 1.0,
+      "firstEffective": 141.0,
+      "idempotent": {
+        "cycles": 4657,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0x5f",
+            "cycle": 3488,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 55
+      },
+      "initial": {
+        "cycles": 9554,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0xc1",
+            "cycle": 2341,
+            "value": 32
+          },
+          {
+            "address": "0x5e",
+            "cycle": 5052,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 5053,
+            "value": 32
+          },
+          {
+            "address": "0x5d",
+            "cycle": 5054,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6008,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6009,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6010,
+            "value": 204
+          },
+          {
+            "address": "0x5e",
+            "cycle": 6761,
+            "value": 33
+          },
+          {
+            "address": "0x5f",
+            "cycle": 6762,
+            "value": 96
+          },
+          {
+            "address": "0x5d",
+            "cycle": 6763,
+            "value": 204
+          },
+          {
+            "address": "0x6e",
+            "cycle": 8331,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 8363,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 186
+      },
+      "legacyRatchetRemoved": true,
+      "releaseProof": false,
+      "transition": {
+        "cycles": 4700,
+        "entry": "0x17a84",
+        "mmioWrites": [
+          {
+            "address": "0x6e",
+            "cycle": 3499,
+            "value": 5
+          },
+          {
+            "address": "0x5f",
+            "cycle": 3531,
+            "value": 2
+          }
+        ],
+        "stackBytes": 70,
+        "storeCount": 64
+      }
+    }
+  ],
+  "scope": "Exact linked finite software regression; no new final release, global mechanical/service/arrival or hardware claim. Numeric IRQ deltas are an inventory, not a proof of all-path equivalence; full raw reports retained."
+}
