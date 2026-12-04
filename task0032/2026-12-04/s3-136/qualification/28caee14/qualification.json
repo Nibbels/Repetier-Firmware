@@ -1,0 +1,131 @@
+{
+  "commit": "28caee14df690d09f87afebafa87893c3a98e1d6",
+  "previous": "08f0646f5ef908519e28084682b695f7d5085530",
+  "runs": [
+    {
+      "number": 1887,
+      "id": 47408699115,
+      "job": 145306096572,
+      "type": "canonical",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699115"
+    },
+    {
+      "number": 323,
+      "id": 47408699065,
+      "job": 145306096875,
+      "type": "native",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699065"
+    },
+    {
+      "number": 843,
+      "id": 47408699142,
+      "job": 145306098011,
+      "type": "supplemental",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699142"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15883147699,
+      "bytes": 58275928,
+      "sha256": "788b6f8bf74b19b5dd27c21bca507ab9ead07ddf364510560bb4ed2b210b79fb",
+      "expiresAt": "2026-12-11T19:55:43Z",
+      "name": "firmware-evidence-28caee14df690d09f87afebafa87893c3a98e1d6",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699115/artifacts/15883147699"
+    },
+    {
+      "id": 15883525670,
+      "bytes": 27448359,
+      "sha256": "a2ccbf55ae703ed52d34bfd9829c88f08707a3e74454bff3c33faa1d713a3656",
+      "expiresAt": "2026-12-11T19:56:19Z",
+      "name": "native-evidence-28caee14df690d09f87afebafa87893c3a98e1d6",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699065/artifacts/15883525670"
+    },
+    {
+      "id": 15881040792,
+      "bytes": 43438,
+      "sha256": "8538ca97e46e8e94749c79f44283f07c5485b41f4c4b6320089456e8f1bf45a3",
+      "expiresAt": "2026-12-11T19:29:03Z",
+      "name": "task0032-linked-costs-28caee14df690d09f87afebafa87893c3a98e1d6",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699142/artifacts/15881040792"
+    },
+    {
+      "id": 15879554891,
+      "bytes": 10550,
+      "sha256": "73f2497629637f4e606d0cbd8422a75cfec2bcdcf6536647c121eaef29b6b285",
+      "expiresAt": "2026-12-11T19:28:51Z",
+      "name": "task0032-compare-phase-clock-28caee14df690d09f87afebafa87893c3a98e1d6",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699142/artifacts/15879554891"
+    }
+  ],
+  "transferBases": {
+    "canonical": {
+      "run": 1885,
+      "sha256": "95716b1dc26639025da622d540b982e57d25bf64004a0af564e6699f64277025"
+    },
+    "native": {
+      "run": 321,
+      "sha256": "26901c593adce03dc6abc0f22547576efe5218bba766ee02241df53eeb4a3cd7"
+    }
+  },
+  "supplemental": {
+    "costs": {
+      "differentMembers": [
+        "checkout-sha.txt"
+      ],
+      "head": "28caee14df690d09f87afebafa87893c3a98e1d6",
+      "zipRecordOrderChanged": true
+    },
+    "phase": {
+      "differentMembers": [
+        "checkout-sha.txt"
+      ],
+      "head": "28caee14df690d09f87afebafa87893c3a98e1d6",
+      "zipRecordOrderChanged": false
+    }
+  },
+  "retained": {
+    "canonical-delta.tar.xz": {
+      "bytes": 4264876,
+      "sha256": "6ab78a212205d9d9296a1864c84c5a3b0ab02dd9756c6d259ad03cf43f5fd5e1"
+    },
+    "costs.zip": {
+      "bytes": 43438,
+      "sha256": "8538ca97e46e8e94749c79f44283f07c5485b41f4c4b6320089456e8f1bf45a3"
+    },
+    "exact-transfer.json": {
+      "bytes": 13002,
+      "sha256": "8dbb40922c6fb30ceb29e35ac935a58af9068d2354741db48bef3528be8559c4"
+    },
+    "hosted-pair.json": {
+      "bytes": 8327,
+      "sha256": "4df32119fc6c727aabaa2a66c7c4b9d71f7bbb72059c779dfe14b9fdb64d5952"
+    },
+    "linked-transfer.json": {
+      "bytes": 465,
+      "sha256": "1abebe4bfe8227c635c433f731e8964b23f19fa900d0c0669cd665f7f60a309e"
+    },
+    "linked_transfer.py": {
+      "bytes": 2250,
+      "sha256": "ebe9f5bbd12f19b168cd038bcddfa616d455934d04d2236aef52e6841f227db1"
+    },
+    "native-delta.tar.xz": {
+      "bytes": 183540,
+      "sha256": "2411e8c8847280bf71447aea1f3a76fa8670bd9318e4a47ad22301eee54491d4"
+    },
+    "phase.zip": {
+      "bytes": 10550,
+      "sha256": "73f2497629637f4e606d0cbd8422a75cfec2bcdcf6536647c121eaef29b6b285"
+    },
+    "transfer.py": {
+      "bytes": 5555,
+      "sha256": "37c685b23d9793d82e91ba2a8c7e455eb38bc415ea55016d46c2dc58a74a146f"
+    }
+  }
+}

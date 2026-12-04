@@ -2,6 +2,8 @@
 
 [08f0646f](08f0646f) contains the exact hosted qualification for Canonical #1885, Native/CMake/pair #321 and Supplemental #841, including lossless return to the original archive bytes. The board images transfer unchanged from #1884.
 
+The checkpoint [28caee14](28caee14) passed [Canonical #1887](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699115), [Native/CMake/pair #323](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699065) and [Supplemental #843](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47408699142). Both application and recovery images for all four boards match #1885. The directory retains the hosted workflow results, negative controls and losslessly verified ZIP differences.
+
 ## Historical RF2000 comparison
 
 Under the same unit-flow and initial E remainder assumption as the linked review trace, 60 consecutive positive-deposition G1s include 19 without a whole E motor step. Firmware 1.45.01 retains material demand and positive Advance gain in all 19 and triggers its extrusion-presence change on zero of the 59 internal pairs. The review firmware schedules zero exit speed on 37 of those pairs. This comparison exercises the old source and the new linked executable at different levels. The physical installation's timing is unmeasured. [Historical-source calculation, original code and reproduction](../historical-14501-planner.tar.xz).
