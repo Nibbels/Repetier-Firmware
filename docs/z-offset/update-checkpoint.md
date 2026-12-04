@@ -60,6 +60,14 @@ retain their previous hash. The [CI record](evidence/beta-ui-retirements-ci.json
 and [archived outputs, maps and original artifact hashes](https://github.com/Nibbels/Repetier-Firmware/tree/869d3b560aaf1b132232ea069443b1c047cd822b/zscan/2026-12-04/beta-ui-21d33142)
 bind these results to this merge.
 
+The subsequent [source transfer review](beta-motion-policy.md#delayed-refill-e-arrival-proof-on-the-scan-branch)
+covers the four motion files for the previously declared ordinary host
+moves. With those four pins updated, all eleven source checks, 160 manifests,
+20,480 windows, 20,480 terminal-prefix windows and three counterexamples
+pass locally. The acceleration test also passes 4,657 cases, including 960
+checks against the uncapped ordinary path. This test change does not alter
+firmware, expand the proof to scan moves or qualify the final images.
+
 ## Completed scan work and exact arithmetic evidence
 
 HBS, its thermal correction and ZOS share one point probe: unloaded drift

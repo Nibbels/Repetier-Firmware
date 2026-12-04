@@ -91,3 +91,43 @@ The final Printer.cpp delta is checked against the scan branch predecessor
 (f2c70a17), not only the target baseline: all pre-wait/post-wait extrusion
 rejection guards during calibration and existing operator messages are
 preserved. They must survive the optional-argument integration.
+
+## Delayed-refill E-arrival proof on the scan branch
+
+The Task0032 source proof at `46db48fa` bounds nominal E arrivals for a
+declared, ordered chain of ordinary queued host moves. Before execution the
+manifest specifies each record’s primary slot count N, absolute E count and
+sign, and integer primary-rate ceiling V. The proof includes E-free records and permits arbitrary
+publication delays. A terminal prefix ends the entire epoch. It grants no
+permission to truncate a record and then resume with its successor.
+[Original proof and premises](../../coordination/tasks/Task0032-refill-arrival.md).
+
+At `21d33142`, four of the eleven source pins in
+`tests/task0032-refill-arrival.py` change. Their transfer rests on the following
+properties of the published records.
+
+- `Printer.cpp` and `Motion.h` retain the ordinary `publishGCodeMove` call
+  with endstop abortion disabled. The new trailing acceleration limit defaults
+  to zero. The internal scan XY call supplies a nonzero limit, zero Z/E
+  displacement and enables endstop abortion. It falls outside the declared
+  ordinary host chain. The extrusion guards around the queue-space wait may
+  reject a request before publication.
+- `Motion.cpp` prepares the same integer deltas with the same extrusion
+  quantizer. The new check rejects nonzero caps on ordinary host moves or on
+  actual quantized Z/E motion, before any modal or queue publication. A
+  successful ordinary move still commits its prepared E state, updates
+  lookahead and publishes in ring order. An undeclared intervening scan move
+  is outside the proof, even if it carries zero E.
+- `MotionPlanner.cpp` computes the same V from the requested and per-axis
+  intervals before calling the extracted acceleration helper. With the
+  default-zero limit, each moving axis retains its calibrated limit and the
+  same integer projection onto the primary axis. The helper writes only the
+  two acceleration fields on success. It cannot change N, E, direction or V.
+  The bound permits every ramp whose boundary rates stay within V. Each
+  completed logical slot still takes at least ceil(16,000,000 / V) ticks.
+
+The seven other pins retain exact byte identity, including the ring,
+step executor, profile representation and extrusion quantizer. The manifest,
+subwindow, terminal-prefix and counterexample controls and the eleven-file
+digest gate remain in force. Timer service, real host admission and whole-image
+replay retain their separate evidence requirements.
