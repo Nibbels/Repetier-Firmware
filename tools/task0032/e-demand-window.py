@@ -44,7 +44,9 @@ def ecmp_upper(n,ratio):
 
 def lead(rate,gain):
     assert type(rate) is int and 0<=rate<=65535
-    assert type(gain) is int and 0<=gain<=16384
+    assert type(gain) is int and 0<=gain<=32768
+    # Only ordinary queued motion can have a fractional gain above 16384.
+    assert gain<=16384 or rate<=31250
     return rate*gain//Q16
 
 def maximum_rate_jump(acceleration,maximum):
@@ -116,7 +118,7 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
     extra=ecmp_upper(base,ratio)
     rate_jump=maximum_rate_jump(acceleration,maximum)
     max_lead_jump=ceildiv(gain*rate_jump,Q16)
-    assert 0<=gain<=16384
+    assert 0<=gain<=32768
     ordinary_lead=slots*max_lead_jump
     positive_lead_mutations=negative_lead_mutations=min(slots,ordinary_lead)
     if monotone_runs is not None:
@@ -292,7 +294,7 @@ def self_test():
         a=rng.randint(1,1023999999)
         x=rng.randint(0,vmax*vmax)
         y=rng.randint(max(0,x-2*a),min(vmax*vmax,x+2*a))
-        gain=rng.randint(0,16384)
+        gain=rng.randint(0,32768)
         rate_jump=maximum_rate_jump(a,vmax)
         assert abs(isqrt(y)-isqrt(x))<=rate_jump
         assert abs(lead(isqrt(y),gain)-lead(isqrt(x),gain))<=ceildiv(gain*rate_jump,Q16)
@@ -302,7 +304,7 @@ def self_test():
     for _ in range(16000):
         vmax=rng.randint(1,31250);ceiling=vmax*vmax
         a=rng.randint(1,1023999999);drop=2*a
-        gain=rng.randint(0,16384)
+        gain=rng.randint(0,32768)
         start=rng.randint(0,ceiling);energy=start;cap=ceiling
         target=rng.randint(0,ceiling);n=rng.randint(1,64)
         positive=negative=pm=nm=0;descending=False;peak=isqrt(start)
@@ -332,6 +334,11 @@ def self_test():
     assert fragment(100,23,1,ECMP_UNIT,301,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==4
     assert fragment(100,100,1,ECMP_UNIT,16384,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==170
     assert lead_boundary_upper(1310,1000,1000,301,0,5000)==19
+    assert lead(31250,32768)==15625 and lead(65535,16384)==16383
+    # 0.75 requested steps can round to zero with carry-in. At 250 ms
+    # this segment has a pressure gain of 12288 despite no nominal pulses.
+    assert fragment(1,0,1,0,12288,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==127
+    assert lead(5000,28672)==2187
     f1=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(7,))
     f2=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(11,))
     for group in (1,2,3,4,8):
@@ -378,7 +385,10 @@ def source_anchors(z,root):
         "ExtrusionCompensation.h":("unitsPerStep = INT32_C(8388608)",
             "remainder_ += ratio;", "remainder_ -= ratio;",
             "remainder_ += forward ? -unitsPerStep : unitsPerStep;"),
-        "MotionPlanner.cpp":("Extruder::current->advanceL * 65.536f","gain <= 16384.0f"),
+        "MotionPlanner.cpp":("Extruder::current->advanceL * 65.536f","scale <= 16384.0f",
+            "(eSteps / float(primarySteps)) * scale","RMath::max(requestedInterval, int32_t(512))"),
+        "ExtrusionPlanner.h":("const float requestedSteps = requestedMM * flow * stepsPerMm;",
+            "result = {target, steps, remainder, requestedSteps};"),
         "PreparedQueuedProfile.h":("return diff<=drop?target:before+drop;",
             "const uint32_t end=diff<=drop?target:before-drop;"),
         "Configuration.h":("#define RF_MICRO_STEPS_E                    32",),

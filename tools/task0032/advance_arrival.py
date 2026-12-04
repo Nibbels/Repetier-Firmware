@@ -914,7 +914,7 @@ class PreparedQueueEnvelope:
         assert type(acceleration) is int and 0<acceleration<1024000000
         assert type(advance) is bool
         assert segments and all(len(seg)==4 for seg in segments)
-        assert all(type(g) is int and 0<=g<=16384 and (advance or not g)
+        assert all(type(g) is int and 0<=g<=32768 and (advance or not g)
                    for _,_,_,g in segments)
         self.period=(16000000+maximum-1)//maximum
         self.primary=NominalChainEnvelope([(n,n,1,self.period) for n,_,_,_ in segments])
@@ -1083,7 +1083,7 @@ def prepared_queue_rare_work_self_test():
         drop=2*accel
         horizon=(maximum**2+drop-1)//drop
         n=rng.randint(1,200)
-        gain=rng.randint(0,16384)
+        gain=rng.randint(0,32768)
         entry=rng.randrange(maximum+1)
         exit_rate=rng.randrange(maximum+1)
         energy=entry**2
@@ -1138,7 +1138,7 @@ def prepared_queue_envelope_self_test():
     for _ in range(12000):
         maximum=rng.randint(1,31250)
         accel=rng.randint(1,1023999999)
-        gain=rng.randint(0,16384)
+        gain=rng.randint(0,32768)
         c=PreparedQueueEnvelope([(1,1,1,gain)],maximum,accel,True)
         x=rng.randint(0,maximum**2)
         y=rng.randint(max(0,x-2*accel),min(maximum**2,x+2*accel))

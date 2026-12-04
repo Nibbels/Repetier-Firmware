@@ -72,7 +72,7 @@ bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAcceleration
         return false;
 
     const uint32_t primarySteps = move.stepsRemaining;
-    const uint32_t* axisAcceleration = Printer::accelerationSteps(move.isEPositiveMove());
+    const uint32_t* axisAcceleration = Printer::accelerationSteps(move.joinFlags & FLAG_JOIN_EXTRUDING);
     uint32_t primaryAcceleration = axisAcceleration[move.primaryAxis];
     for (uint8_t axis = 0; axis < 4; ++axis) {
         const uint32_t axisSteps = move.delta[axis];
@@ -119,7 +119,7 @@ bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAcceleration
 }
 
 __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost,
-                                                               uint16_t xyAccelerationLimit) {
+                                                               uint16_t xyAccelerationLimit, const float* requestedESteps) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
     if (xyAccelerationLimit && ordinaryHost)
@@ -220,6 +220,13 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         !finite(lookahead.speedZ) || !finite(lookahead.speedE) ||
         (move.isZMove() && !lookahead.speedZ) || (move.isEMove() && !lookahead.speedE))
         return false;
+    // Retain the post-flow deposition direction across integer base-step rounding.
+    // Internal and direct moves supply their already quantized geometry.
+    const float eSteps = requestedESteps ? *requestedESteps :
+        (move.isENegativeMove() ? -float(move.delta[E_AXIS]) : float(move.delta[E_AXIS]));
+    move.joinFlags &= ~(FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING);
+    if (eSteps != 0)
+        move.joinFlags |= signbit(eSteps) ? FLAG_JOIN_RETRACTING : FLAG_JOIN_EXTRUDING;
     // Both calibrated and optional scan limits use this one checked projection
     // and fixed-point scaling. Bresenham phase belongs to the executor.
     if (!prepareAcceleration(move, xyAccelerationLimit)) return false;
@@ -236,16 +243,15 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
     }
 
-    if (!move.isXYZMove() || !move.isEPositiveMove()) { // No head move or E move only or sucking filament back
+    if (!move.isXYZMove() || !(move.joinFlags & FLAG_JOIN_EXTRUDING)) {
         stepProfile.advanceL = 0;
     } else {
-        // Q16 lead per primary step/s = E-step fraction * lead time in seconds.
-        // Derive from the frozen physical geometry, not a rounded (possibly
-        // zero) vMax. With 0..250 ms and E <= primary, gain <= 16384;
-        // every uint16_t execution rate then yields at most 16383 lead steps.
-        const float gain = (float(move.delta[E_AXIS]) / float(primarySteps))
-            * (Extruder::current->advanceL * 65.536f);
-        if (!(gain >= 0.0f && gain <= 16384.0f)) return false;
+        // With fractional carry a positive host request is below primary+1.
+        // Gain <= 32768 at the host rate ceiling 31250 gives <= 15625 steps.
+        // Direct/integer geometry has ratio <= 1, including at uint16_t rates.
+        const float scale = Extruder::current->advanceL * 65.536f;
+        if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
+        const float gain = (eSteps / float(primarySteps)) * scale;
         stepProfile.advanceL = uint16_t(gain);
     }
     return true;
@@ -353,10 +359,10 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
         // E-only/retract and Advance print/travel ownership changes
         // remain deliberate stationary barriers, not mismatched floors.
         if (previous->isEOnlyMove()==newest.isEOnlyMove()
-            && !(previous->isEMove() && newest.isEMove()
-                && previous->isEPositiveMove()!=newest.isEPositiveMove())
-            && !(Printer::extrusionOutput.advanceEnabled()
-                && previous->isEMove()!=newest.isEMove())) {
+            && (Printer::extrusionOutput.advanceEnabled()
+                ? !((previous->joinFlags ^ newest.joinFlags) & (FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING))
+                : !(previous->isEMove() && newest.isEMove()
+                    && previous->isEPositiveMove()!=newest.isEPositiveMove()))) {
             limitJunction(*previous,newest);
             const float join=previous->lookahead.maxJunctionSpeed;
             previous->lookahead.endSpeed=join;

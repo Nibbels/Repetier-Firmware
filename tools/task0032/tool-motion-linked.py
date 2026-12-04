@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finite actual-AVR C1 initializer and Direct-start regression.
+"""Finite actual-AVR tool initialization, Direct-start and pressure-only wake regression.
 
 Declared admitted warm configuration and selected tool; real compiled Apply,
 prepareDirectMove and armDirectStep instructions. No boot/EEPROM/UI admission,
@@ -109,6 +109,40 @@ def fresh(mod, img, snap, prepare_chain):
     assert c.symget('Printer::extrusionOutput',2) == 0
     assert c.symget('Printer::extrusionOutput',2,2) == 0
     return c, init
+
+
+def pressure_only_wake(mod, img, snap, prepare_chain, tool):
+    c, _ = fresh(mod, img, snap, prepare_chain)
+    move = img.addr('PrintLine::queue')
+    output = 'Printer::extrusionOutput'
+    clock = '(anonymous namespace)::elapsedMs'
+    assert img.sizes['motorWake'] == 6 and img.sizes[output] == 17
+    c.symput('Extruder::current', img.addr('extruder') + 102 * tool, 2)
+    assert c.get(selected(c)) == tool
+    c.put(move + 3, 0x11)  # a positive X move with zero base E
+    c.symput('motorWake', 1, 1, 4)
+    c.symput('motorWake', 1, 1, 5)
+    c.symput(output, 4 | 8, 1, 16)  # disabled driver and independent pressure inhibit
+    c.symput(clock, 0, 4)
+
+    def enable():
+        c.setpair(24, move)
+        snap.run_call(c, 'StepExecutor::enableSteppers(PrintLine&)')
+        return c.r[24]
+
+    assert enable() == 1  # genuine travel needs only X
+    assert c.symget(output, 1, 16) == 12 and c.symget('motorWake', 1, 4) == 1
+    c.put(move + 86, 143, 2)
+    assert enable() == 0
+    active = 1 | (8 << tool)
+    assert c.symget('motorWake', 1, 4) == active and c.symget('motorWake', 1, 5) == 1
+    c.symput(clock, 26, 4)
+    assert enable() == 0 and c.symget(output, 1, 16) == 12
+    c.symput(clock, 27, 4)
+    assert enable() == 1 and c.symget('motorWake', 1, 5) == active
+    assert c.symget(output, 1, 16) == 8 and c.symget(output, 2) == 0
+    return dict(board=img.board, tool=tool, settledAtMs=27, readyMask=active,
+                remainingInhibit=c.symget(output, 1, 16))
 
 
 def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
@@ -244,6 +278,7 @@ def main():
     candidate=summary['sha']
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()==candidate
     rows=[];reset=[];images={}
+    wake=[]
     with tempfile.TemporaryDirectory(prefix='tool-motion-avr-') as td:
         archive=Path(td)/'firmware.zip'
         with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED) as z:
@@ -270,12 +305,14 @@ def main():
                 rows.append(run_direct(mod,img,snap,prepare_chain,0,feed,jerk))
             if img.sizes['extruder']==204:
                 rows.append(run_direct(mod,img,snap,prepare_chain,1,1.,1.))
+            for tool in range(img.sizes['extruder']//102):
+                wake.append(pressure_only_wake(mod,img,snap,prepare_chain,tool))
             reset.append(run_reset(mod,img,snap,prepare_chain))
             print(board,len([r for r in rows if r['board']==board]),
                   'real tool/Direct starts, first-step cancellations and reset PASS',flush=True)
     assert inputs=={str(path.relative_to(root)):sha(path.read_bytes()) for path in input_files}
     result=dict(scope=__doc__,candidate_sha=candidate,sourceSha256=inputs,
-                images=images,directCases=rows,resetCases=reset,releaseProof=False)
+                images=images,directCases=rows,resetCases=reset,pressureOnlyWakeCases=wake,releaseProof=False)
     a.out.write_text(json.dumps(result,indent=2)+'\n')
     print('Tool-motion linked regression: elapsed_seconds=%.3f' % (time.perf_counter()-started),flush=True)
 
