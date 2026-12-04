@@ -24,7 +24,6 @@ void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps);
 uint8_t maxIndex(uint8_t axis);
 short entry(uint8_t x, uint8_t y);
 char prepareWorking();
-void updateExtents();
 bool saveScannedGrid();
 
 struct ZOffsetResult {

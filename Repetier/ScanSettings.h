@@ -4,9 +4,7 @@
 struct ScanSettings {
     struct Axis {
         long startSteps = 0;
-        long strideMm = 0;
         long strideSteps = 0;
-        long endMarginSteps = 0;
         long maxPositionSteps = 0;
     };
 

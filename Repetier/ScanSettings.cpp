@@ -37,22 +37,17 @@ static ScanSettings scanSettings(defaultHeatBedScanLiftMm);
 
 float scanStartLiftMm() { return scanSettings.startLiftMm; }
 void setScanStartLiftMm(float liftMm) { scanSettings.startLiftMm = liftMm; }
-long scanStrideMm(uint8_t axis) { return axis == X_AXIS ? scanSettings.x.strideMm : scanSettings.y.strideMm; }
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 
 void restoreDefaultScanParameters(void) {
     // we must restore the default scan parameters for the heat bed scan
     scanSettings.x.startSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanXStartMm);
-    scanSettings.x.strideMm = heatBedScanStepMm;
     scanSettings.x.strideSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanStepMm);
-    scanSettings.x.endMarginSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanXEndMm);
     scanSettings.x.maxPositionSteps = long((Printer::axisLengthMm(X_AXIS) - heatBedScanXEndMm) * Printer::stepsPerMm(X_AXIS));
 
     scanSettings.y.startSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanYStartMm);
-    scanSettings.y.strideMm = heatBedScanStepMm;
     scanSettings.y.strideSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanStepMm);
-    scanSettings.y.endMarginSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanYEndMm);
     scanSettings.y.maxPositionSteps = long((Printer::axisLengthMm(Y_AXIS) - heatBedScanYEndMm) * Printer::stepsPerMm(Y_AXIS));
 
     scanSettings.fastApproachSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanUpFastMm);

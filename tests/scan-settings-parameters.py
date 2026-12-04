@@ -51,12 +51,9 @@ int main() {
     const float xy = Printer::stepsPerMm(X_AXIS);
     const float z = Printer::stepsPerMm(Z_AXIS);
     assert(s.x.startSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 15)));
-    assert(s.x.endMarginSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 5)));
     assert(s.x.maxPositionSteps == long(xy * (X_LENGTH - (NUM_EXTRUDER == 2 ? 0 : 5))));
     assert(s.y.startSteps == long(xy * 30));
-    assert(s.y.endMarginSteps == long(xy * 5));
     assert(s.y.maxPositionSteps == long(xy * (Y_LENGTH - 5)));
-    assert(s.x.strideMm == 20 && s.y.strideMm == 20);
     assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
     assert(s.fastApproachSteps == -25);
     assert(s.fastRetreatSteps == short(z * HEAT_BED_SCAN_DOWN_FAST_MM));
@@ -70,10 +67,10 @@ int main() {
         setScanStartLiftMm(lift);
         restoreDefaultScanParameters();
         assert(scanStartLiftMm() == lift && s.startLiftMm == lift);
-        assert(scanStrideMm(X_AXIS) == 20 && scanStrideMm(Y_AXIS) == 20);
+        assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
         assert(s.fastApproachSteps == -25 && s.contactPressureDelta == 10);
     }
-    std::puts("ScanSettings defaults, LCD stride and lift retention: PASS");
+    std::puts("ScanSettings defaults, grid geometry and lift retention: PASS");
 }
 '''
 

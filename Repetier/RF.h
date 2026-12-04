@@ -251,7 +251,6 @@ constexpr int32_t maxManualZOffsetMicrometers = 10000;
 
 float scanStartLiftMm();
 void setScanStartLiftMm(float liftMm);
-long scanStrideMm(uint8_t axis);
 
 extern void initRF(void);
 
