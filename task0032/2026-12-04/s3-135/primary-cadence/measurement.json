@@ -1,0 +1,50 @@
+{
+  "sha": "b168c1a5604b3b05fe3c98d2b9ed087341d03975",
+  "elf": "adc7ca37eaed45834c98e83f6608fa9f634d363c62874690392f7de299cb893c",
+  "rawSha256": "b376a9a1f9c9bb89aa32c0d1ef6a944f365072b7599b2bd9d78df84392b50b93",
+  "mostFrequentArmedTicks": 2101,
+  "groups": {
+    "all": {
+      "pairs": 18225,
+      "actualCycles": 51940270,
+      "armedCycles": 39755076,
+      "aboveArmedCycles": 12185194,
+      "precedingEdgeToCompareMinusArmed": 642808,
+      "compareToEntry": 285886,
+      "entryToRise": 11256500,
+      "meanArmedRate": 7334.912402129479,
+      "observedMeanRate": 5614.141012359004,
+      "observedRateChangePercent": -23.460012818570252,
+      "minExcess": 613,
+      "maxExcess": 1729
+    },
+    "plateau": {
+      "pairs": 17466,
+      "actualCycles": 48338171,
+      "armedCycles": 36696066,
+      "aboveArmedCycles": 11642105,
+      "precedingEdgeToCompareMinusArmed": 617012,
+      "compareToEntry": 271570,
+      "entryToRise": 10753523,
+      "meanArmedRate": 7615.421227986673,
+      "observedMeanRate": 5781.269630578286,
+      "observedRateChangePercent": -24.08470316346889,
+      "minExcess": 613,
+      "maxExcess": 1638
+    },
+    "other": {
+      "pairs": 759,
+      "actualCycles": 3602099,
+      "armedCycles": 3059010,
+      "aboveArmedCycles": 543089,
+      "precedingEdgeToCompareMinusArmed": 25796,
+      "compareToEntry": 14316,
+      "entryToRise": 502977,
+      "meanArmedRate": 3969.9118342208753,
+      "observedMeanRate": 3371.367638701768,
+      "observedRateChangePercent": -15.077014818304546,
+      "minExcess": 613,
+      "maxExcess": 1729
+    }
+  }
+}
