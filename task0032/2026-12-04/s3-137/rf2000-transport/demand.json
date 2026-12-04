@@ -1,0 +1,64 @@
+{
+  "inputSha256": "6b78cdcd48d4af3a3ea9d71225803a91c906d0b6210e2a3584748e5af95fa326",
+  "baseScriptSha256": "cf4c5df1dd841a4fb7f02842a4511a712289d7a2d311f48048a21ccd3aaff57b",
+  "timedSourceLines": [
+    221,
+    104367
+  ],
+  "serviceBytesPerSecond": 20000,
+  "timedGroupCount": 92014,
+  "commandedSeconds": 7327.065443318841,
+  "binaryBytesInCore": 2046547,
+  "rollingPeaks": [
+    {
+      "ms": 1,
+      "bytes": 87.38304864929523,
+      "bytesPerSecond": 87383.04864929523
+    },
+    {
+      "ms": 5,
+      "bytes": 116.6759660053649,
+      "bytesPerSecond": 23335.19320107298
+    },
+    {
+      "ms": 10,
+      "bytes": 170.61292171649984,
+      "bytesPerSecond": 17061.292171649984
+    },
+    {
+      "ms": 20,
+      "bytes": 228.21482011856278,
+      "bytesPerSecond": 11410.74100592814
+    },
+    {
+      "ms": 50,
+      "bytes": 531.9664201518754,
+      "bytesPerSecond": 10639.328403037507
+    },
+    {
+      "ms": 100,
+      "bytes": 776.0987720097182,
+      "bytesPerSecond": 7760.987720097182
+    },
+    {
+      "ms": 1000,
+      "bytes": 4246.0268739466555,
+      "bytesPerSecond": 4246.0268739466555
+    }
+  ],
+  "fluidExcessBytes": 67.85978377610445,
+  "fluidExtremal": {
+    "firstLine": 40980,
+    "lastLine": 40983,
+    "seconds": 0.0010070108106736485,
+    "bytes": 88
+  },
+  "wholeGroupExcessBytes": 89.85978378652703,
+  "groupedExtremal": {
+    "firstLine": 40980,
+    "lastLine": 40984,
+    "seconds": 0.0010070108106736485,
+    "bytes": 110
+  },
+  "releaseProof": false
+}

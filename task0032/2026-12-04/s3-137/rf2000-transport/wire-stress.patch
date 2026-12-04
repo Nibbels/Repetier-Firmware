@@ -1,0 +1,141 @@
+--- a/replay.py
++++ b/replay.py
+@@ -117,7 +117,7 @@
+     from credit_sender import CreditSender
+     rx=UsartRx([])
+     tx=UsartTx(tied_store=TIED_STORE)
+-    sender=CreditSender(frames,rx,tx,offset,credit,stride)
++    sender=CreditSender(frames,rx,tx,offset,credit,stride,STRESS_AFTER,BARRIER)
+     per=WarmPeripherals(c,foreground=True,adc_start_tie='write-before-edge',timer_read_order='early-before-clock',
+         twi_options=dict(sensor=dict(ready_cycle=2064000,next_conversion_cycles=1600000)))
+     clock=NestedE(c,False,rx=rx,rx_bounds=receiver_bounds(transport),tx=tx,tx_bounds=transmitter_bounds(transport),peripherals=per)
+@@ -189,7 +189,48 @@
+         fg.initial_tune[i]=tuned
+     queue_writes=[]
+     old_write=c.write
++    loss_addr=image.addr('UsbSerial::lossFlags_')
++    loss=[]
+     def write(addr,value):
++        if addr == loss_addr and value and not c.get(addr):
++            assert STRESS_AFTER is not None and not loss and value==1 and not rx.dropped
++            failed=rx.reads[-1]['id']
++            released=len(fg.rx_tails)
++            cap=127
++            assert (c.get(fg.rx_base+128)-c.get(fg.rx_base+129))&cap==cap
++            assert cap==127 and failed-released==cap
++            tail_cycle=fg.rx_tails[-1]['cycle']
++            prior_udr=sum(row['readComplete']<=tail_cycle for row in rx.reads)
++            start_used=prior_udr-released
++            arrivals=failed+1-prior_udr
++            assert 0<=start_used<=cap and start_used+arrivals==cap+1
++            assert failed>=sender.stress_first_byte
++            for i in range(sender.stress_first_byte,failed+1):
++                assert rx.frames[i]['start']==sender.stress_offset+(i-sender.stress_first_byte)*sender.stride
++            from bisect import bisect_right
++            ordinal=bisect_right(sender.ends,failed)
++            tail0=sender.ends[ordinal-1] if ordinal else 0
++            stack=[fg.calls[r['function']]['name'] for r in fg.active]
++            completed_wire_cycles=rx.frames[failed]['start']+640-sender.stress_offset
++            loss.append(dict(board=BOARD,sha=meta['sha'],elfSha256=image_digest,
++                sourceSha256=hashlib.sha256(SLICE.read_bytes()).hexdigest(),
++                wireSha256=hashlib.sha256(wire).hexdigest(),format=mode,
++                firstLine=FIRST,moves=count,offset=offset,advanceMs=ADVANCE,carry=CARRY,
++                offerAfterAcks=STRESS_AFTER,creditStride=stride,uartStartInterval=sender.stride,clockHz=CLOCK,
++                scheduledBytes=len(wire),firstUnpacedByte=sender.stress_first_byte,
++                firstUnpacedStart=sender.stress_offset,firstLossStore=clock.now(),
++                prefixStartsSha256=hashlib.sha256(json.dumps([x["start"] for x in rx.frames[:sender.stress_first_byte]]).encode()).hexdigest(),
++                prefixAcksSha256=hashlib.sha256(json.dumps(sender.acks[:STRESS_AFTER]).encode()).hexdigest(),
++                firstLossByte=failed,frameOrdinal=ordinal+1,byteIndexInFrame=failed-tail0,
++                failedFrameLength=len(frames[ordinal]),serializedThroughFailedByte=completed_wire_cycles,
++                steadyOfferBps=CLOCK//sender.stride,
++                flags=value,hardwareDrops=len(rx.dropped),ringCapacity=cap,lastTailCycle=tail_cycle,
++                foregroundBytesReleased=released,hardwareBytesRead=failed+1,ringUsedAfterLastTail=start_used,
++                udrReadsSinceLastTail=arrivals,tailGapClocks=clock.now()-tail_cycle,
++                activeForeground=stack,acks=len(sender.acks),motionDepth=c.get(q+4),physicalX=len(x_rises),
++                physicalY=len(y_rises),thermalPasses=len(per.watchdog_resets),heaterRises=len(high_edges),
++                leaseGrants=len(grants),pwm=len(per.services[22]),timer0OVF=len(per.services[23]),
++                nominalCommitted=nominal,netPhysicalE=net,releaseProof=False))
+         before=c.get(q+4)
+         old_write(addr,value)
+         if addr==q+4:
+@@ -225,6 +266,8 @@
+         except Exception:
+             print('stopped',clock.now(),'latest queue events',queue_writes[-4:],'RX',len(fg.rx_reads),'TX',len(tx.completed),'X',len(x_rises),'E',net,'pending',c.symget(OUTPUT,2,signed=True),'thermal',len(per.watchdog_resets))
+             raise
++        if loss:
++            break
+         if vector is None:break
+         before=c.symget(OUTPUT,2,signed=True)
+         elapsed=now-t1due if vector==17 else 0
+@@ -245,6 +288,8 @@
+             assert 0<=elapsed<=prior_top and c.mem[0x6f]&2
+             c.mem[0x36]=0
+         now=clock.run(vector,entry,elapsed,interrupted=True)
++        if loss:
++            break
+         irq_spans.append((vector,entry,now))
+         if vector==17:
+             for rows,code in ((clock.records,21),(clock.rx_records,25),(clock.tx_records,26)):
+@@ -297,6 +342,10 @@
+         issued+=sum(d for t,d in clock.base_stores)
+         assert before==c.symget(OUTPUT,2,signed=True)==issued-net
+         vectors[vector]+=1
++    if loss:
++        assert len(loss)==1
++        out.write_text(json.dumps(loss[0],indent=2)+'\n')
++        return
+     if powered:
+         assert grants and high_edges and per.get('requestedDuty') and c.mem[0x71]==2
+         assert not per.t0.coalesced[1] and not per.t0.coalesced[4]
+@@ -406,7 +455,12 @@
+     p.add_argument('--store-cycle', type=int)
+     p.add_argument('--store-value', type=int)
+     p.add_argument('--store-order',choices=('complete-before-store','store-before-complete'))
++    p.add_argument('--stress-after-acks',type=int)
++    p.add_argument('--credit-barrier',type=int)
+     a=p.parse_args()
++    BARRIER=a.credit_barrier
++    STRESS_AFTER=a.stress_after_acks
++    assert STRESS_AFTER is None or 0<=STRESS_AFTER<a.count
+     supplied=(a.store_cycle is not None,a.store_value is not None,a.store_order is not None)
+     assert all(supplied) or not any(supplied)
+     TIED_STORE=(a.store_cycle,a.store_value,a.store_order) if all(supplied) else None
+--- a/credit_sender.py
++++ b/credit_sender.py
+@@ -3,7 +3,7 @@
+ 
+ 
+ class CreditSender:
+-    def __init__(self, frames, rx, tx, offset, credit, stride):
++    def __init__(self, frames, rx, tx, offset, credit, stride, stress_after=None, barrier=None):
+         assert 1 <= credit <= 127 and stride >= 640 and frames
+         self.frames = frames
+         self.ends = []
+@@ -20,6 +20,10 @@
+         self.line = bytearray()
+         self.acks = []
+         self.granted = 0
++        self.barrier = barrier
++        self.stress_after = stress_after
++        self.stress_offset = None
++        self.stress_first_byte = None
+         self.send(offset)
+         advance = tx.advance
+         def observe(cycle):
+@@ -45,6 +49,16 @@
+         start = max(earliest, self.next_start)
+         eligible_frames = bisect_right(self.ends, self.granted + self.credit)
+         end_byte = self.ends[eligible_frames - 1] if eligible_frames else 0
++        if self.barrier is not None and len(self.acks) < self.barrier:
++            end_byte = min(end_byte,self.ends[self.barrier-1])
++        if self.stress_after is not None and len(self.acks) >= self.stress_after:
++            end_byte = len(self.wire)
++            if self.stress_offset is None:
++                self.stride = 800
++                start = max(start, self.rx.frames[-1]["start"]+self.stride) if self.rx.frames else start
++                self.stress_offset = start
++                self.stress_first_byte = len(self.rx.frames)
++                assert self.stress_first_byte in ([0] + self.ends)
+         for i in range(len(self.rx.frames), end_byte):
+             assert start > self.rx.last_cycle
+             assert not self.rx.frames or self.rx.frames[-1]['start'] + self.stride <= start

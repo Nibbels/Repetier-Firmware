@@ -1,0 +1,66 @@
+{
+  "trace-32": {
+    "maximumObservedEligibleIntervalClocks": 5471,
+    "targetLagSteps": [
+      -2,
+      2
+    ],
+    "signedPulses": [
+      10,
+      2
+    ],
+    "net": 8,
+    "physicalStepsPerMM": 280.0,
+    "targetPublications": 32,
+    "conditionalDirectionalBoundsAtObservedGap": [
+      -2,
+      3
+    ],
+    "sufficientMaximumServiceGapClocks": {
+      "2": {
+        "positive": 481,
+        "negative": 80693
+      },
+      "3": {
+        "positive": 234294,
+        "negative": null
+      },
+      "4": {
+        "positive": 306013,
+        "negative": null
+      }
+    }
+  },
+  "trace-60": {
+    "maximumObservedEligibleIntervalClocks": 5375,
+    "targetLagSteps": [
+      -2,
+      2
+    ],
+    "signedPulses": [
+      87,
+      30
+    ],
+    "net": 57,
+    "physicalStepsPerMM": 280.0,
+    "targetPublications": 203,
+    "conditionalDirectionalBoundsAtObservedGap": [
+      -2,
+      2
+    ],
+    "sufficientMaximumServiceGapClocks": {
+      "2": {
+        "positive": 15107,
+        "negative": 123316
+      },
+      "3": {
+        "positive": 124250,
+        "negative": null
+      },
+      "4": {
+        "positive": 248501,
+        "negative": null
+      }
+    }
+  }
+}
