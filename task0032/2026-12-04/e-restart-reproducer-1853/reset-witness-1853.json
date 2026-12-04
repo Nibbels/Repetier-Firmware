@@ -1,0 +1,522 @@
+{
+  "candidate": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "board": "RF2000v2",
+  "elfSha256": "acda3f1dde38d620db4574709bb6012658c1b0e9eabefbfc40a720b600ce928c",
+  "cases": [
+    {
+      "mode": "cancel-old-match",
+      "intervalTicks": 5,
+      "calibratedMinimumCycles": 320,
+      "feedStepsPerSecond": 51250,
+      "effectiveStepsPerSecond": 50000,
+      "oldOcr": 237,
+      "phase": 32,
+      "applyCycles": 4733,
+      "mainInstructions": 20500,
+      "publications": [
+        [
+          47849,
+          1
+        ],
+        [
+          48006,
+          1
+        ],
+        [
+          48685,
+          13
+        ]
+      ],
+      "nonServiceSignedPublications": 15,
+      "signedPulses": 5,
+      "finalPending": 10,
+      "gaps": [
+        640,
+        640,
+        640,
+        858
+      ],
+      "eServices": [
+        {
+          "start": 48352,
+          "end": 48592,
+          "due": 48352,
+          "pending": 2,
+          "direction": 1,
+          "rise": 48476,
+          "fall": 48507
+        },
+        {
+          "start": 48992,
+          "end": 49232,
+          "due": 48992,
+          "pending": 14,
+          "direction": 1,
+          "rise": 49116,
+          "fall": 49147
+        },
+        {
+          "start": 49632,
+          "end": 49872,
+          "due": 49632,
+          "pending": 13,
+          "direction": 1,
+          "rise": 49756,
+          "fall": 49787
+        },
+        {
+          "start": 50272,
+          "end": 50512,
+          "due": 50272,
+          "pending": 12,
+          "direction": 1,
+          "rise": 50396,
+          "fall": 50427
+        },
+        {
+          "start": 51130,
+          "end": 51370,
+          "due": 50912,
+          "pending": 11,
+          "direction": 1,
+          "rise": 51254,
+          "fall": 51285
+        }
+      ],
+      "writes": [
+        {
+          "cycle": 47935,
+          "pc": "0x1d91c",
+          "address": "0x47",
+          "value": 243,
+          "counter": 237,
+          "oldOcr": 237,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 47937,
+          "pc": "0x1d920",
+          "address": "0x35",
+          "value": 2,
+          "counter": 237,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 47940,
+          "pc": "0x1d924",
+          "address": "0x6e",
+          "value": 7,
+          "counter": 237,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 48549,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 253,
+          "counter": 247,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 48551,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 247,
+          "oldOcr": 253,
+          "pending": 1,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49189,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 7,
+          "counter": 1,
+          "oldOcr": 253,
+          "pending": 13,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49191,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 1,
+          "oldOcr": 7,
+          "pending": 13,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49829,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 17,
+          "counter": 11,
+          "oldOcr": 7,
+          "pending": 12,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49831,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 11,
+          "oldOcr": 17,
+          "pending": 12,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 50469,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 27,
+          "counter": 21,
+          "oldOcr": 17,
+          "pending": 11,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 50471,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 21,
+          "oldOcr": 27,
+          "pending": 11,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 51327,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 40,
+          "counter": 34,
+          "oldOcr": 27,
+          "pending": 10,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 51329,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 34,
+          "oldOcr": 40,
+          "pending": 10,
+          "remaining": 0,
+          "inE": true
+        }
+      ],
+      "retargets": [
+        {
+          "cycle": 47935,
+          "oldOcr": 237,
+          "newOcr": 243,
+          "counter": 237,
+          "possibleOldFlagCycle": 47968,
+          "outcome": "cancel-old-match"
+        }
+      ],
+      "releaseProof": false
+    },
+    {
+      "mode": "retain-old-match",
+      "intervalTicks": 5,
+      "calibratedMinimumCycles": 320,
+      "feedStepsPerSecond": 51250,
+      "effectiveStepsPerSecond": 50000,
+      "oldOcr": 237,
+      "phase": 32,
+      "applyCycles": 4733,
+      "mainInstructions": 20499,
+      "publications": [
+        [
+          47849,
+          1
+        ],
+        [
+          48006,
+          1
+        ],
+        [
+          48925,
+          13
+        ]
+      ],
+      "nonServiceSignedPublications": 15,
+      "signedPulses": 6,
+      "finalPending": 9,
+      "gaps": [
+        261,
+        639,
+        641,
+        639,
+        640
+      ],
+      "eServices": [
+        {
+          "start": 48092,
+          "end": 48332,
+          "due": 47968,
+          "pending": 2,
+          "direction": 1,
+          "rise": 48216,
+          "fall": 48247
+        },
+        {
+          "start": 48353,
+          "end": 48593,
+          "due": 48352,
+          "pending": 1,
+          "direction": 1,
+          "rise": 48477,
+          "fall": 48508
+        },
+        {
+          "start": 48992,
+          "end": 49232,
+          "due": 48992,
+          "pending": 13,
+          "direction": 1,
+          "rise": 49116,
+          "fall": 49147
+        },
+        {
+          "start": 49633,
+          "end": 49873,
+          "due": 49632,
+          "pending": 12,
+          "direction": 1,
+          "rise": 49757,
+          "fall": 49788
+        },
+        {
+          "start": 50272,
+          "end": 50512,
+          "due": 50272,
+          "pending": 11,
+          "direction": 1,
+          "rise": 50396,
+          "fall": 50427
+        },
+        {
+          "start": 50912,
+          "end": 51152,
+          "due": 50912,
+          "pending": 10,
+          "direction": 1,
+          "rise": 51036,
+          "fall": 51067
+        }
+      ],
+      "writes": [
+        {
+          "cycle": 47935,
+          "pc": "0x1d91c",
+          "address": "0x47",
+          "value": 243,
+          "counter": 237,
+          "oldOcr": 237,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 47937,
+          "pc": "0x1d920",
+          "address": "0x35",
+          "value": 2,
+          "counter": 237,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 47940,
+          "pc": "0x1d924",
+          "address": "0x6e",
+          "value": 7,
+          "counter": 237,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": false
+        },
+        {
+          "cycle": 48289,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 248,
+          "counter": 243,
+          "oldOcr": 243,
+          "pending": 1,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 48291,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 243,
+          "oldOcr": 248,
+          "pending": 1,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 48550,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 253,
+          "counter": 247,
+          "oldOcr": 248,
+          "pending": 0,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 48552,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 247,
+          "oldOcr": 253,
+          "pending": 0,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49189,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 7,
+          "counter": 1,
+          "oldOcr": 253,
+          "pending": 12,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49191,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 1,
+          "oldOcr": 7,
+          "pending": 12,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49830,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 17,
+          "counter": 11,
+          "oldOcr": 7,
+          "pending": 11,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 49832,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 11,
+          "oldOcr": 17,
+          "pending": 11,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 50469,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 27,
+          "counter": 21,
+          "oldOcr": 17,
+          "pending": 10,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 50471,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 21,
+          "oldOcr": 27,
+          "pending": 10,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 51109,
+          "pc": "0x2aa98",
+          "address": "0x47",
+          "value": 37,
+          "counter": 31,
+          "oldOcr": 27,
+          "pending": 9,
+          "remaining": 0,
+          "inE": true
+        },
+        {
+          "cycle": 51111,
+          "pc": "0x2aa9c",
+          "address": "0x35",
+          "value": 2,
+          "counter": 31,
+          "oldOcr": 37,
+          "pending": 9,
+          "remaining": 0,
+          "inE": true
+        }
+      ],
+      "retargets": [
+        {
+          "cycle": 47935,
+          "oldOcr": 237,
+          "newOcr": 243,
+          "counter": 237,
+          "possibleOldFlagCycle": 47968,
+          "outcome": "retain-old-match"
+        },
+        {
+          "cycle": 48289,
+          "oldOcr": 243,
+          "newOcr": 248,
+          "counter": 243,
+          "possibleOldFlagCycle": 48352,
+          "outcome": "retain-old-match"
+        }
+      ],
+      "releaseProof": false
+    }
+  ],
+  "releaseProof": false
+}

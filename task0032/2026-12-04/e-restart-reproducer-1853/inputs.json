@@ -1,0 +1,31 @@
+{
+  "candidate": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "canonicalRun": 47246711800,
+  "canonicalArtifact": 15800690527,
+  "bytes": 57752368,
+  "sha256": "82472f2015514be41fe0b898fbbc77903ddfd0d44393d56e239184eeb9a9bae5",
+  "errors": [],
+  "boards": {
+    "RF1000": "fd36ad5638de3d7e3d57980d63ee24f4a166ae3edebdf144afa75828e00cf367",
+    "RF2000": "315f67e54ac8179a0d9ccc5a1d26322f2ee776da9e1d59e590b3121bc07159b6",
+    "RF2000v2": "acda3f1dde38d620db4574709bb6012658c1b0e9eabefbfc40a720b600ce928c",
+    "RF2000-X44": "12b169bfcc87ef697d8f2e300d1d974508acb2b375ecd5c489b99fb4ce8337d3"
+  },
+  "releaseProof": false,
+  "linkedZipMembers": [
+    "RF2000v2/disassembly.txt",
+    "RF2000v2/symbols.txt",
+    "RF2000v2/build/Repetier.ino.hex"
+  ],
+  "usedCanonicalMembers": {
+    "RF1000/build/sketch/ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+    "RF2000-X44/build/sketch/ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+    "RF2000/build/sketch/ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+    "RF2000v2/build/Repetier.ino.elf": "acda3f1dde38d620db4574709bb6012658c1b0e9eabefbfc40a720b600ce928c",
+    "RF2000v2/build/Repetier.ino.hex": "9c03b5d571a2153bc7e9a5fbda347e8f8eaf6e57a1093849588185056c48fe55",
+    "RF2000v2/build/sketch/ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5",
+    "RF2000v2/disassembly.txt": "44eadf3fec58f27df333eea95a350050d24d9abe40eba74728d84dc78b1d1166",
+    "RF2000v2/symbols.txt": "11f6d95e2001ec3daf6b4d3988f5c006fcdd9393b731d716dfd6529e8aff554c",
+    "summary.json": "3cddba46cdb4c18c49b44a33048862007ac8d0672fafbbf863babf8f358d11a6"
+  }
+}
