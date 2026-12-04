@@ -1,0 +1,72 @@
+{
+  "revision": "d259b0805b3c1554ae595702d1fc867f0a850eca",
+  "canonicalSha256": "52a74f6c2796c3989655a37cbeedf9abe3545aa4adf75a9040183b356c65960a",
+  "nativeSha256": "d99a42fa1faa2622518c2c6592d53d1fe3f586311d7f5a7b276e51470578454a",
+  "canonicalFailures": [
+    "host/task0032-refill-arrival: Command '['/usr/bin/python3', '/home/runner/work/Repetier-Firmware/Repetier-Firmware/tests/task0032-refill-arrival.py']' returned non-zero exit status 1."
+  ],
+  "nativeFailures": [],
+  "diagnosisOnly": true,
+  "boards": {
+    "RF1000": {
+      "applicationBytes": 246826,
+      "changedBytes": 685,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 0,
+      "allDifferencesResolved": true,
+      "byteIdentical": false,
+      "flash": 246826,
+      "SRAM": 6050,
+      "canonicalELF": "573098fd6bfe9c55d74284171acc5a6ef37d494eba088e1fc8342cd81c42ec6f",
+      "nativeELF": "1f3c3958a4a60025b86a59292d75c9228d447de7bf79c38374871ffc118f4a1f"
+    },
+    "RF2000": {
+      "applicationBytes": 253472,
+      "changedBytes": 621,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 2,
+      "allDifferencesResolved": true,
+      "byteIdentical": false,
+      "flash": 253472,
+      "SRAM": 6018,
+      "canonicalELF": "0f6720ebcea7c6f3ba77964a831a730637cef71dc9145aeb1301d3db6a45da6c",
+      "nativeELF": "ac13b736a3b3547bbd95f62ed45edc7bdb1db78ff4409487e46b8d8bb7f5602a"
+    },
+    "RF2000v2": {
+      "applicationBytes": 253476,
+      "changedBytes": 625,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 0,
+      "allDifferencesResolved": true,
+      "byteIdentical": false,
+      "flash": 253476,
+      "SRAM": 6136,
+      "canonicalELF": "59f9428ad5014f6d697344a6d28e1616a7fbb2fb60a90189d632fe1aca615464",
+      "nativeELF": "7ea5bd318eb6649bcd3592350e5c25f60b98addfa2d5b8f628429ad7d0c82725"
+    },
+    "RF2000-X44": {
+      "applicationBytes": 249336,
+      "changedBytes": 509,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 0,
+      "allDifferencesResolved": true,
+      "byteIdentical": false,
+      "flash": 249336,
+      "SRAM": 6033,
+      "canonicalELF": "0af9e290590666a4116d46d6019ef259986944c13e7ff290b2c4743aff591d65",
+      "nativeELF": "8a233f2c449b8df39d8e468ccd92b1b1d28d391a2da864ee6dc109454001868a"
+    }
+  },
+  "negativeControls": [
+    "core archive member even with recomputed map digest",
+    "native Arduino header dependency",
+    "native object hash mismatch",
+    "unexpected executable byte",
+    "changed far-jump destination multiset",
+    "changed constructor destination"
+  ]
+}

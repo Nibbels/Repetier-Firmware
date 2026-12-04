@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/runner/work/Repetier-Firmware/Repetier-Firmware/tests/task0032-refill-arrival.py", line 174, in <module>
+    main()
+  File "/home/runner/work/Repetier-Firmware/Repetier-Firmware/tests/task0032-refill-arrival.py", line 170, in main
+    print(json.dumps(controls(args.root.resolve()), indent=2))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Repetier-Firmware/Repetier-Firmware/tests/task0032-refill-arrival.py", line 51, in controls
+    assert digests == PINS, 'review changed source before transferring the lemma'
+           ^^^^^^^^^^^^^^^
+AssertionError: review changed source before transferring the lemma
