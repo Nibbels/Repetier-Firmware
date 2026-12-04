@@ -18,8 +18,6 @@ actions = ("RF_RESET_ACK", "STOP_ACK", "RESTORE_DEFAULTS", "BED_CUTOFF",
            "CHOOSE_PID_ROBUST", "CHOOSE_PID_DYNAMIC")
 defs = "\n".join(re.search(r"^#define UI_ACTION_" + a + r"\s+\d+", hdr, re.M)[0]
                  for a in actions)
-defs += "\n" + "\n".join(re.search(r"^constexpr int " + n + r"\s*=[^;]+;", hdr, re.M)[0]
-                        for n in ("heatBedScanPlaBedC", "heatBedScanPlaNozzleC"))
 start = src.index("__attribute__((noinline)) void UIDisplay::finishBedCutoff()")
 end = src.index("} // finishAction", start) + len("} // finishAction")
 body = src[start:end]
@@ -140,7 +138,7 @@ int main() {
                 expect({Exit,Tune});
                 const bool bed=heater==NUM_EXTRUDER;
                 assert(chosenHeater==heater && chosenStore);
-                assert(chosenTemp==(bed?heatBedScanPlaBedC:heatBedScanPlaNozzleC));
+                assert(chosenTemp==(bed?60:210));
                 assert(chosenCycles==(bed?16:10));
                 assert(chosenMethod==(bed?2:0)+(action==UI_ACTION_CHOOSE_PID_ROBUST?1:0));
                 assert(ui.menuPos[0]==3);

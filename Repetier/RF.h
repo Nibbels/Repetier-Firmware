@@ -52,8 +52,6 @@
 #define UI_ACTION_RF_PAUSE 1518
 #define UI_ACTION_RF_CONTINUE 1519
 #define UI_ACTION_RF_SCAN_HEAT_BED 1520
-#define UI_ACTION_RF_SCAN_HEAT_BED_PLA 1521
-#define UI_ACTION_RF_SCAN_HEAT_BED_ABS 1522
 #define UI_ACTION_RF_RESET 1524
 #define UI_ACTION_RF_RESET_ACK 1525
 #define UI_ACTION_RF_OUTPUT_OBJECT 1526
@@ -269,8 +267,6 @@ constexpr int heatBedScanYEndMm = 5;
 constexpr int heatBedScanMinStepMm = 10;
 constexpr float defaultHeatBedScanLiftMm = 1.0f;
 constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based mesh index, for both X and Y.
-constexpr int heatBedScanPlaBedC = 60;
-constexpr int heatBedScanPlaNozzleC = 210;
 
 constexpr int32_t maxManualZOffsetMicrometers = 10000;
 
@@ -286,7 +282,7 @@ long scanStrideMm(uint8_t axis);
 
 extern void initRF(void);
 
-extern void startHeatBedScan(HeatBedScanMode mode);
+extern void startHeatBedScan();
 extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();

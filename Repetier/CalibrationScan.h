@@ -3,8 +3,6 @@
 
 #include <stdint.h>
 
-enum class HeatBedScanMode : uint8_t { Standard = 0, Pla = 1, Abs = 2 };
-
 struct ZOffsetScanPoint {
     uint8_t x;
     uint8_t y;

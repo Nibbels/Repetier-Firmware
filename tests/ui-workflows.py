@@ -84,6 +84,7 @@ def main():
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + ok
+        + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
         + section(ui, "void UIDisplay::adjustMenuPos()", "} // adjustMenuPos") + "}\n"
         + section(ui, "void UIDisplay::navigateMenuItems(", "} // nextPreviousAction") + "}\n"
         + section(ui, "void UIDisplay::refreshPage()", "} // refreshPage") + "}\n"
@@ -92,6 +93,7 @@ def main():
         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
         + section(act, "    case UI_ACTION_RF_HEAT_BED_UP:", "    case UI_ACTION_RF_EXTRUDER_OUTPUT:")
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
+        + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
         + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
@@ -298,10 +300,13 @@ struct UIDisplay {
     void adjustMenuPos();
     int executed=0, finished=0;
     void executeAction(int action) { assert(false && "direct menu must not enter key dispatch"); (void)action; }
-    void executeMenuCommand(int action) { executed=action; }
+    void executeMenuCommand(int action) {
+        executed=action;
+        if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
+    }
     void finishAction(int action) { finished=action; }
     void pushMenu(void*,bool);
-    void menuEsc(); void okAction(); void acknowledgeRecoveryDialog();
+    void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
     bool normalCharacters_=true;
     void loadNormalCharacters() { normalCharacters_=true; }
     static constexpr int LCD_CLEAR = 1;
@@ -312,6 +317,12 @@ struct UIDisplay {
     void zOffsetPlusAction(); void zOffsetMinusAction();
     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
 } uid;
+unsigned bedScanRequests=0;
+bool denyBedScan=false;
+void startHeatBedScan() {
+    ++bedScanRequests;
+    if(denyBedScan)uid.pushMenu((void*)&ui_menu_message,false);
+}
 #include "firmware.inc"
 void unchangedExcept(const std::array<uint8_t,4096>& before,unsigned start,unsigned end) {
     for(unsigned i=0;i<before.size();i++)
@@ -515,6 +526,23 @@ void visibility() {
     auditMenus(&ui_menu_main,seen);
     assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
+    Printer::activeModes=0;
+    assert(menuEntry(&ui_menu_z,0)==&ui_menu_heat_bed_scan);
+    assert(menuEntry(&ui_menu_z,1)==&ui_menu_mhier_z_scan);
+    const auto bed=Extruder::bed, hotend=Extruder::hotend;
+    show(&ui_menu_z,0);
+    uid.okAction();
+    assert(bedScanRequests==1 && uid.menuLevel==0);
+    // Admission can open an error page; exiting the menu after launch would hide it.
+    denyBedScan=true;
+    show(&ui_menu_z,0);
+    uid.okAction();
+    assert(bedScanRequests==2 && uid.menuLevel==1 && uid.menu[1]==&ui_menu_message);
+    assert(Extruder::bed==bed && Extruder::hotend==hotend);
+    for(uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED}) {
+        Printer::activeModes=mode;
+        assert(!ui_menu_heat_bed_scan.showEntry());
+    }
     Printer::activeModes=0;
     uid.executed=uid.finished=0;
     // Main: Position disappears before OK, which must not enter Quick Settings.

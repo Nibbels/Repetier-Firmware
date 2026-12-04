@@ -105,7 +105,8 @@ def run(source, out, extract_only):
               "cache-transition", "reject-invalid", "corrupt-stored", "transport-fault", "write-fault",
               "terminal-before-publish", "preflight-terminal", "thermal-during-apply", "unrepresentable-period",
               "ui-wait-rejected", "ui-steps-busy", "ui-feed-busy-warm", "preexisting-terminal",
-              "invalid-cache", "uninitialized-cache", "tool-switch", "tool-switch-wait-rejected"]
+              "invalid-cache", "uninitialized-cache", "tool-switch", "tool-switch-wait-rejected",
+              "tool-switch-hbs", "tool-switch-hbs-during-wait", "tool-switch-zos"]
     for board in ("RF1000", "RF2000", "RF2000v2", "RF2000-X44"):
         binary = out / board
         flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + board.split("-")[0]]

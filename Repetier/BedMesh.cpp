@@ -134,7 +134,6 @@ short entry(uint8_t x, uint8_t y) { return workingMesh.entry(x, y); }
 char prepareWorking() { return workingMesh.prepareGrid(); }
 void updateExtents() { workingMesh.updateExtents(); }
 void report(char format) { workingMesh.report(format); }
-bool applyThermalOffset(long zSteps) { return workingMesh.alignThermalDepth(zSteps); }
 bool saveScannedGrid() { return workingMesh.saveScannedGrid(); }
 ZOffsetResult applyZOffset(long offset, long maximumHeight) {
     return workingMesh.applyZOffset(offset, maximumHeight);

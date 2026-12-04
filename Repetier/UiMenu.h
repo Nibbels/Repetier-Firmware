@@ -369,9 +369,6 @@ UI_MENU(ui_menu_pause_positions, UI_MENU_PAUSE_POSITIONS)
 UI_MENU_ACTIONCOMMAND(ui_menu_z_mode,UI_TEXT_Z_MODE,UI_ACTION_ZMODE)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan_pla,UI_TEXT_HEAT_BED_SCAN_PLA,UI_ACTION_RF_SCAN_HEAT_BED_PLA,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan_abs,UI_TEXT_HEAT_BED_SCAN_ABS,UI_ACTION_RF_SCAN_HEAT_BED_ABS,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_z_scan,UI_TEXT_DO_MHIER_BED_SCAN,UI_ACTION_RF_DO_MHIER_BED_SCAN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_save_active_zMesh,UI_TEXT_DO_SAVE_ACTIVE_ZMESH,UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -385,8 +382,7 @@ UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_scan_start_lift,UI_TEXT_SCAN_START_HEI
 
 /** \brief Z calibration menu */
 
-#define UI_MENU_Z {&ui_menu_heat_bed_scan, &ui_menu_heat_bed_scan_pla, &ui_menu_heat_bed_scan_abs, \
-    &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
+#define UI_MENU_Z {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
     &ui_menu_z_mode, &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift, &ui_menu_save_active_zMesh}
 UI_MENU(ui_menu_z,UI_MENU_Z)
 /** \brief Extruder menu */

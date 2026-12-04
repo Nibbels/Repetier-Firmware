@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 #include "ScanSettings.h"
 #include <algorithm>
@@ -5,7 +6,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <vector>
 #include <string>
 #include "CalibrationScan.h"
 #include "BedMesh.h"
@@ -22,25 +22,15 @@ enum { EEPROM_SECTOR_SIZE = 1536 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
-constexpr int heatBedScanDelayMs = 1000, heatBedScanCalibrationPointMm = 100;
-constexpr int heatBedScanPlaBedC = 60, heatBedScanPlaNozzleC = 210, heatBedScanAbsBedC = 100,
-              heatBedScanAbsNozzleC = 240, heatBedScanProbeNozzleC = 100;
-#include "heat-bed-soak-settings.inc"
-static_assert(preciseBedScanWarmupSeconds == 600 && preciseBedScanCalibrationSeconds == 600,
-              "Both heated scan soaks retain their 600-second duration");
 #define PSTR(text) text
 #define pgm_read_byte(address) (*(address))
 ScanDriftPlant drift;
-#define UI_STATUS(text) checkScanStatus(text)
-#define UI_STATUS_UPD(text) checkScanStatus(text)
+#define UI_STATUS(text) drift.status(text)
+#define UI_STATUS_UPD(text) drift.status(text)
 constexpr char UI_TEXT_HEAT_BED_SCAN[] = "Scan",
                UI_TEXT_HEAT_BED_SCAN_DONE[] = "Done", UI_TEXT_OK[] = "OK";
 constexpr char ui_text_heat_bed_scan[] = "Scan", ui_text_operation_denied[] = "Busy", ui_text_saving_success[] = "Saved";
 constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
-
-std::vector<millis_t> thermalReadyAt, thermalSoakCompletedAt;
-unsigned thermalSoakMessages[2]{};
-void checkScanStatus(const char* text);
 
 ScanSettings scanSettings = [] {
     ScanSettings settings(1.0f);
@@ -70,7 +60,7 @@ ScanSettings scanSettings = [] {
 bool clearanceOverload = false, withdrewFromContact = false;
 unsigned xyAtClearanceFault = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
-bool meshPrepared = false, meshSaved = false, saveFailed = false, thermalOverflow = false;
+bool meshPrepared = false, meshSaved = false, saveFailed = false;
 bool finalNoise = false, finalRetryObserved = false;
 bool deferNoise = false, persistentDeferNoise = false;
 unsigned deferredVisits = 0, negativeMovesAtDeferred = 0;
@@ -83,14 +73,14 @@ bool largeGrid = false;
 uint8_t gridVisits[10][10]{};
 unsigned finalNoiseStart = 0;
 unsigned keepAlives = 0, homedXY = 0, homedZ = 0, pressureReads = 0, negativeMoves = 0,
-         disabled = 0, loaded = 0, thermalOffsets = 0, completed = 0, errors = 0;
+         disabled = 0, loaded = 0, completed = 0, errors = 0;
 ScanAbort aborted = ScanAbort::None;
 uint32_t lastMoveAt = 0, acceptedAt = 0;
 bool moved = false;
-int bedTarget = 0, bedCap = 140;
-bool rejectBedTarget=false;
-struct {int& targetTemperatureC;int maximumTargetC()const{return bedCap;}} heatedBedController{bedTarget};
-std::vector<int> nozzleTargets;
+// Bed, tool 0 and tool 1 are independent settings. Record even redundant writes.
+std::array<int, 3> heaterTargets, expectedTargets;
+unsigned heaterWrites = 0;
+void checkHeaterTargets() { assert(heaterTargets == expectedTargets && heaterWrites == 0); }
 
 bool injectPauseAtAdmission = false;
 struct InterruptProtectedBlock { InterruptProtectedBlock(); };
@@ -98,21 +88,6 @@ struct InterruptProtectedBlock { InterruptProtectedBlock(); };
 namespace HAL {
 millis_t now = 0;
 millis_t timeInMilliseconds() { return now; }
-}
-
-void checkScanStatus(const char* text) {
-    const bool previouslyPreflight = drift.showingPreflight;
-    drift.status(text);
-    // The second soak hands off to a fresh thermal preflight, before any
-    // subsequent probing. Observe that handoff, not message volume.
-    if (!previouslyPreflight && drift.showingPreflight && thermalReadyAt.size() == 2 &&
-        thermalSoakCompletedAt.size() == 1)
-        thermalSoakCompletedAt.push_back(HAL::now);
-    if (!std::strcmp(text, "Heat soak; wait")) {
-        assert(!thermalReadyAt.empty() && thermalReadyAt.size() <= 2);
-        assert(thermalSoakCompletedAt.size() + 1 == thermalReadyAt.size());
-        ++thermalSoakMessages[thermalReadyAt.size() - 1];
-    }
 }
 
 unsigned xyMoveCount=0, failXYAt=0;
@@ -140,9 +115,6 @@ struct {
 void disableCMPnow(bool wait) { assert(!wait); }
 void homeAxis(bool x, bool y, bool z) {
     assert(x || y || z);
-    // The first physical homing follows the initial heated soak.
-    if (thermalReadyAt.size() == 1 && thermalSoakCompletedAt.empty())
-        thermalSoakCompletedAt.push_back(HAL::now);
     if (y)
         ++homedXY;
     if (x) cartesianPlanner.steps[X_AXIS] = xyMotor[X_AXIS] = 0;
@@ -155,8 +127,6 @@ void homeAxis(bool x, bool y, bool z) {
 void disableAllSteppersNow() { ++disabled; }
 bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
     assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
-    if (x==heatBedScanCalibrationPointMm || y==heatBedScanCalibrationPointMm)
-        assert((x == heatBedScanCalibrationPointMm || !x) && y == heatBedScanCalibrationPointMm);
     assert(!z && !e && wait && endstop);
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
@@ -218,12 +188,18 @@ InterruptProtectedBlock::InterruptProtectedBlock() {
 }
 
 namespace Extruder {
+struct Tool { uint8_t id; };
+Tool tools[] = {{0}, {1}};
+Tool* current = &tools[0];
 void disableAllExtruders() { assert(oldOutputsDrained); eMotorPowered = false; }
-bool calibrated = true;
-bool allHeatersCalibrated() { return calibrated; }
-bool selectExtruderById(unsigned int tool) { assert(!eMotorPowered); return tool == 0; }
-void setHeatedBedTemperature(int target) { bedTarget = target && rejectBedTarget ? 0 : target; }
-void setTemperatureForAllExtruders(int target) { nozzleTargets.push_back(target); }
+inline void setHeatedBedTemperature(int target) {
+    ++heaterWrites;
+    heaterTargets[0] = target;
+}
+inline void setTemperatureForAllExtruders(int target) {
+    ++heaterWrites;
+    heaterTargets[1] = heaterTargets[2] = target;
+}
 }
 namespace Com {
 const char* tPrintingIsInProcessError = "Busy";
@@ -239,19 +215,13 @@ void keepAlive(int state) { assert(state == Calibrating); ++keepAlives; }
 }
 namespace RMath { using std::min; using std::max; }
 
-void showError(const void*, const void*) { ++errors; }
+const char* lastError = nullptr;
+void showError(const void*, const void* reason) {
+    lastError = static_cast<const char*>(reason);
+    ++errors;
+}
 void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
 void showInformation(const void*, const void*, const void*) { ++completed; }
-int testHeatBedTemperature() { return 0; }
-int testExtruderTemperature() {
-    // The existing fixture reaches each target immediately. The actual
-    // caller must still wait the full soak after this readiness check.
-    if (!nozzleTargets.empty() && nozzleTargets.back() > 0) {
-        assert(thermalReadyAt.size() < 2);
-        thermalReadyAt.push_back(HAL::now);
-    }
-    return 0;
-}
 unsigned unpublishedRetreats = 0, clearedPublications = 0;
 bool publishedCells[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]{};
 void assertCellNotPublishedBeforeRetreat(long distance);
@@ -279,7 +249,7 @@ bool moveZ(long distance) {
         if (injectDisconnection)
             Printer::strainGauge.disconnected = true;
     } else if (Printer::strainGauge.disconnected || (injectOverload && negativeMoves)) {
-        assert(bedTarget == 0 && !nozzleTargets.empty() && nozzleTargets.back() == 0);
+        checkHeaterTargets();
     }
     lastMoveAt = HAL::now;
     moved = true;
@@ -327,7 +297,9 @@ int16_t probeDigits() {
 }
 } // namespace
 
-namespace EEPROM { bool settingsReady(){return true;} }
+namespace EEPROM { bool ready = true; bool settingsReady() { return ready; } }
+bool offsetScanActive = false;
+bool Calibration::zOffsetScanRunning() { return offsetScanActive; }
 namespace PrintLine {
 bool hasLines() { return false; }
 bool directMoveActive() { return false; }
@@ -337,7 +309,7 @@ int32_t guardedAxisPosition(uint8_t axis) { return Printer::xyMotor[axis]; }
 #include "BedMeshState.h"
 
 namespace {
-WorkingBedMesh workingMesh{};
+WorkingBedMesh workingMesh{}, storedMesh{};
 void discardMeshOffsetTransfer() {}
 void assertCellNotPublishedBeforeRetreat(long distance) {
     const double contact = traverse.enabled ? traverse.height(traverse.lattice(Printer::xyMotor[X_AXIS]),
@@ -387,14 +359,14 @@ char WorkingBedMesh::prepareGrid() {
 }
 void WorkingBedMesh::updateExtents() {}
 void WorkingBedMesh::report(char) const {}
-bool WorkingBedMesh::alignThermalDepth(long target) {
-    assert(meshPrepared && target == -123);
-    ++thermalOffsets;
-    return !thermalOverflow;
-}
 char WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     assert(address == EEPROM_SECTOR_SIZE * 2);
     ++loaded;
+    if (!storedMesh.available()) {
+        clearWorking();
+        return -1;
+    }
+    *this = storedMesh;
     return 0;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
@@ -403,6 +375,7 @@ bool WorkingBedMesh::saveSector(unsigned int address) {
         return false;
     meshSaved = true;
     dirty_ = 0;
+    storedMesh = *this;
     return true;
 }
 bool WorkingBedMesh::selectSlot(char slot) {
@@ -426,74 +399,73 @@ void recordScan(ScanAbort,ScanKind){}
 int main(int argc, char** argv) {
     assert(workingMesh.selectSlot(2));
     assert(argc == 2 || (argc == 3 && !std::strcmp(argv[2], "timed")));
-    const bool timed = argc == 3;
+    const bool cold = !std::strcmp(argv[1], "cold");
+    const bool changeTargets = !std::strcmp(argv[1], "targets-changed");
+    expectedTargets = cold ? std::array<int, 3>{{0, 0, 0}} : std::array<int, 3>{{61, 207, 183}};
+    heaterTargets = expectedTargets;
     drift.configure(argv[1], HAL::now);
     unsupportedCoarseZ = !std::strcmp(argv[1], "coarse-z-refused");
+    if (!std::strcmp(argv[1], "wrong-tool")) {
+        // Declining the scan must preserve the selected tool and the working mesh.
+        Extruder::current = &Extruder::tools[1];
+        workingMesh.beginScanGrid();
+        workingMesh.recordScanPoint(2, 2, 12, -47);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && errors == 1 && !std::strcmp(lastError, "Select T0 first"));
+        assert(Extruder::current == &Extruder::tools[1]);
+        assert(workingMesh.format() == BedMesh::scanGridMarker && workingMesh.entry(2, 2) == -47);
+        assert(!oldOutputsDrained && eMotorPowered && !homedZ && !xyMoveCount && !negativeMoves);
+        assert(!loaded && !meshSaved && !completed);
+        checkHeaterTargets();
+        return 0;
+    }
     if (!std::strcmp(argv[1], "busy-admission")) {
+        EEPROM::ready = false;
+        startHeatBedScan();
+        assert(!heatBedScanRunning());
+        EEPROM::ready = true;
+        offsetScanActive = true;
+        startHeatBedScan();
+        assert(!heatBedScanRunning());
+        offsetScanActive = false;
         Printer::printJob.busy=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::printJob.busy=false;
         Printer::printJob.blocked=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::printJob.blocked=false;
         Printer::pause.paused=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::pause.paused=false;
         Printer::pause.servicing=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
         GCodeInput::scriptActive=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         GCodeInput::scriptActive=false;
         injectPauseAtAdmission=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
+        startHeatBedScan();
         assert(!injectPauseAtAdmission && Printer::pause.paused);
-        assert(!heatBedScan.active() && !homedZ && !homedXY);
+        assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::pause.paused=false;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
-        assert(heatBedScan.active());
+        startHeatBedScan();
+        assert(heatBedScanRunning());
         Printer::printJob.busy=true;
-        heatBedScan.startOrCancel(HeatBedScanMode::Standard);
+        startHeatBedScan();
         assert(Calibration::scanSession.aborting()); // cancel remains allowed
+        checkHeaterTargets();
         return 0;
     }
-    if (!std::strcmp(argv[1], "bed-cutoff")) {
-        bedCap=59;
-        heatBedScan.startOrCancel(HeatBedScanMode::Pla);
-        heatBedScan.startOrCancel(HeatBedScanMode::Abs);
-        assert(!heatBedScan.active() && !homedZ && !negativeMoves && !bedTarget);
-        return 0;
-    }
-    const bool targetRejected=!std::strcmp(argv[1],"bed-target-rejected");
-    const bool targetChanged=!std::strcmp(argv[1],"bed-target-changed");
-    if(targetRejected||targetChanged) {
-        rejectBedTarget=targetRejected;
-        heatBedScan.startOrCancel(HeatBedScanMode::Pla);
-        assert(heatBedScan.active());
-        heatBedScan.tick(); // initialize
-        heatBedScan.tick(); // prepare
-        if(targetChanged){assert(bedTarget==60);bedTarget=0;heatBedScan.tick();}
-        assert(Calibration::scanSession.aborting()&&!negativeMoves);
-        heatBedScan.tick();
-        assert(!heatBedScan.active()&&!negativeMoves&&!meshSaved&&!bedTarget);
-        assert(aborted==(targetRejected?ScanAbort::HeaterTargetRejected:ScanAbort::HeaterTargetChanged));
-        return 0;
-    }
-    HeatBedScanMode mode = HeatBedScanMode::Standard;
-    thermalOverflow = !std::strcmp(argv[1], "thermal-overflow");
-    if (!std::strcmp(argv[1], "pla") || thermalOverflow)
-        mode = HeatBedScanMode::Pla;
-    if (!std::strcmp(argv[1], "abs"))
-        mode = HeatBedScanMode::Abs;
     const bool retry = !std::strcmp(argv[1], "retry");
     if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
     if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=3; truncateXY=true; }
-    const bool cancel = !std::strcmp(argv[1], "cancel");
+    const bool withPriorMesh = std::strstr(argv[1], "-with-mesh") != nullptr;
+    const bool cancel = !std::strcmp(argv[1], "cancel") || !std::strcmp(argv[1], "cancel-with-mesh");
     const bool cancelOnOverload = !std::strcmp(argv[1], "overload-and-cancel");
     const bool stop = !std::strcmp(argv[1], "stop-mid-grid");
     injectNoise = retry;
@@ -530,41 +502,57 @@ int main(int argc, char** argv) {
     clearanceOverload = !std::strcmp(argv[1], "clearance-overload");
     injectDisconnection = !std::strcmp(argv[1], "disconnected");
     injectOverload = cancelOnOverload || !std::strcmp(argv[1], "overload");
-    invalidGrid = !std::strcmp(argv[1], "invalid-grid");
-    saveFailed = !std::strcmp(argv[1], "save-failed");
+    invalidGrid = !std::strcmp(argv[1], "invalid-grid") || !std::strcmp(argv[1], "invalid-grid-with-mesh");
+    saveFailed = !std::strcmp(argv[1], "save-failed") || !std::strcmp(argv[1], "save-failed-with-mesh");
 
-    Extruder::calibrated = false;
-    heatBedScan.startOrCancel(HeatBedScanMode::Pla);
-    assert(!heatBedScan.active());
-    heatBedScan.startOrCancel(HeatBedScanMode::Abs);
-    assert(!heatBedScan.active());
-    Extruder::calibrated = true;
-    assert(!timed || mode == HeatBedScanMode::Standard);
-    heatBedScan.startOrCancel(mode);
+    if (withPriorMesh) {
+        const bool injectInvalidGrid = invalidGrid;
+        invalidGrid = false;
+        workingMesh.beginScanGrid();
+        workingMesh.recordScanColumn(2, 10);
+        workingMesh.recordScanPoint(2, 2, 12, -47);
+        assert(!workingMesh.prepareGrid());
+        storedMesh = workingMesh;
+        meshPrepared = false;
+        invalidGrid = injectInvalidGrid;
+    }
+    startHeatBedScan();
+    checkHeaterTargets();
+    bool externalTargetChange = false;
     unsigned ticks = 0;
-    while (heatBedScan.active()) {
+    while (heatBedScanRunning()) {
         assert(++ticks <= 1000000u);
         Printer::strainGauge.service(HAL::now, probeDigits(),
             Calibration::scanPressure.conversionMode(HAL::now));
         if (!Calibration::scanSession.aborting())
             Calibration::scanPressure.service(HAL::now);
         if (cancelOnOverload && Calibration::scanSession.aborting())
-            heatBedScan.startOrCancel(HeatBedScanMode::Abs);
-        heatBedScan.tick();
+            startHeatBedScan();
+        if (changeTargets && !externalTargetChange && clearedPublications) {
+            // A different owner edits the targets between completed grid points.
+            expectedTargets = {{0, 184, 222}};
+            heaterTargets = expectedTargets;
+            externalTargetChange = true;
+        }
+        Calibration::tickHeatBedScan();
+        checkHeaterTargets();
+        assert(Extruder::current == &Extruder::tools[0]);
         assertGridPublication();
         drift.waitingObserved |= Calibration::scanPressure.driftWaiting();
         if (drift.cancelDue(HAL::now) && !Calibration::scanSession.aborting())
-            heatBedScan.startOrCancel(mode);
+            startHeatBedScan();
         if (finalNoise && meshPrepared && Calibration::scanSession.retriesRemaining() == Calibration::heatBedScanRetries - 1)
             finalRetryObserved = true;
         if (cancel && ticks == 3)
-            heatBedScan.startOrCancel(HeatBedScanMode::Abs);
+            startHeatBedScan();
         if (stop && negativeMoves) {
             assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker);
-            heatBedScan.discard();
+            Calibration::discardHeatBedScan();
         }
         HAL::now += 10;
     }
+    checkHeaterTargets();
+    assert(externalTargetChange == changeTargets);
     if (clearanceOverload) {
         assert(aborted == ScanAbort::DmsOverload && xyAtClearanceFault == xyMoveCount);
         assert(!clearedPublications && !meshSaved && !completed && loaded == 1 && disabled == 1);
@@ -582,7 +570,7 @@ int main(int argc, char** argv) {
         const ScanAbort expected = drift.mode == ScanDriftPlant::Mode::RawSpike ? ScanAbort::DmsOverload
             : drift.mode == ScanDriftPlant::Mode::Cancel ? ScanAbort::Canceled : ScanAbort::Drift;
         assert(aborted == expected && !negativeMoves && !meshSaved && !completed);
-        assert(loaded == 1 && disabled == 1 && bedTarget == 0);
+        assert(loaded == 1 && disabled == 1);
         if (drift.mode == ScanDriftPlant::Mode::Sustained)
             assert(drift.elapsed(HAL::now) >= 600000 && drift.elapsed(HAL::now) < 615000);
         if (drift.mode != ScanDriftPlant::Mode::RawSpike)
@@ -655,18 +643,20 @@ int main(int argc, char** argv) {
     } else if (invalidGrid) {
         assert(aborted == ScanAbort::MeshDimensions && loaded == 1 && disabled == 1);
         assert(!meshPrepared && !meshSaved && !completed);
-    } else if (thermalOverflow) {
-        assert(aborted == ScanAbort::MeshOverflow && thermalOffsets == 1);
-        assert(meshPrepared && !meshSaved && !completed && loaded == 1 && disabled == 1);
-        assert(bedTarget == 0 && !nozzleTargets.empty() && nozzleTargets.back() == 0);
+        assert(workingMesh.available() == withPriorMesh);
+        if (withPriorMesh) assert(workingMesh.entry(2, 2) == -47);
     } else if (saveFailed) {
         assert(aborted == ScanAbort::None && errors == 1 && disabled == 1);
         assert(meshPrepared && !meshSaved && !completed && !loaded && workingMesh.hasUnsavedChanges());
+        assert(storedMesh.available() == withPriorMesh);
+        if (withPriorMesh) assert(storedMesh.entry(2, 2) == -47 && workingMesh.entry(2, 2) == -123);
     } else if (stop) {
         assert(aborted == ScanAbort::None && !workingMesh.entry(0, 0) && !meshSaved);
     } else if (cancel) {
         assert(aborted == ScanAbort::Canceled && loaded == 1 && disabled == 1);
         assert(!meshSaved && !completed && ticks == 4 && keepAlives == 3);
+        assert(workingMesh.available() == withPriorMesh);
+        if (withPriorMesh) assert(workingMesh.entry(2, 2) == -47);
     } else {
         assert(aborted == ScanAbort::None && !errors && !loaded && meshSaved && completed == 1 && disabled == 1);
         const int last = largeGrid ? 11 : 4;
@@ -675,30 +665,15 @@ int main(int argc, char** argv) {
         assert(clearedPublications == unsigned((last - 1) * (last - 1)));
         for (int x = 2; x <= last; ++x) {
             assert(workingMesh.entry(x, 0) == (x - 1) * (traverse.enabled ? 20 : 1));
-            for (int y = 2; y <= last; ++y)
-                assert(workingMesh.entry(x, y) == (traverse.enabled ? std::lround(traverse.height(x - 2, y - 2) * traverseZScale) : -123));
-        }
-        assert(keepAlives == ticks && bedTarget == 0 && negativeMoves > 9);
-        if (mode != HeatBedScanMode::Standard) {
-            assert(nozzleTargets == std::vector<int>({100, mode == HeatBedScanMode::Pla ? 210 : 240, 0}));
-            assert(thermalOffsets == 1 && homedXY == 3 && homedZ == 3);
-            assert(thermalReadyAt.size() == 2 && thermalSoakCompletedAt.size() == 2);
-            for (unsigned i = 0; i < 2; ++i) {
-                const millis_t elapsed = thermalSoakCompletedAt[i] - thermalReadyAt[i];
-                // One 10-ms foreground tick may separate expiry from the
-                // displayed thermal-preflight handoff; neither wait is skipped.
-                assert(elapsed >= 600000 && elapsed <= 600010);
-                assert(thermalSoakMessages[i] > 0);
+            for (int y = 2; y <= last; ++y) {
+                const auto expected = traverse.enabled ? std::lround(traverse.height(x - 2, y - 2) * traverseZScale) : -123;
+                assert(workingMesh.entry(x, y) == expected && storedMesh.entry(x, y) == expected);
             }
-            assert(drift.preflightEpochs == 2); // Initial and changed nozzle temperature.
-        } else {
-            assert(nozzleTargets == std::vector<int>({0, 0}));
-            // Transient idle noise must not force another homing cycle.
-            assert(!thermalOffsets && thermalReadyAt.empty() && thermalSoakCompletedAt.empty());
-            assert(!thermalSoakMessages[0] && !thermalSoakMessages[1]);
-            assert(homedXY == 2 && homedZ == homedXY);
-            assert(drift.preflightEpochs == 1); // No long drift gate at every normal cell.
         }
+        assert(keepAlives == ticks && negativeMoves > 9);
+        assert(storedMesh.available() && !workingMesh.hasUnsavedChanges());
+        assert(homedXY == 2 && homedZ == homedXY);
+        assert(drift.preflightEpochs == 1); // No additional thermal probe or per-cell drift gate.
     }
     if (drift.mode == ScanDriftPlant::Mode::Relaxes) {
         assert(drift.approached && drift.waitingObserved && drift.relaxMessages && meshSaved);

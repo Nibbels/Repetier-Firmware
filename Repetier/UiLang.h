@@ -167,8 +167,6 @@
 #define UI_TEXT_DO_HEAT_BED_SCAN "Scan Bed Mesh"
 #define UI_TEXT_DO_SAVE_ACTIVE_ZMESH "Save Bed Mesh%SM"
 #define UI_TEXT_DO_MHIER_BED_SCAN "Z-Offset-Scan"
-#define UI_TEXT_HEAT_BED_SCAN_PLA "Scan Mesh PLA"
-#define UI_TEXT_HEAT_BED_SCAN_ABS "Scan Mesh ABS"
 #define UI_TEXT_HEAT_BED_SCAN "Heat Bed Scan"
 #define UI_TEXT_OUTPUT_OBJECT "Output Object"
 #define UI_TEXT_PAUSE "Pause"

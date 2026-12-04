@@ -32,7 +32,7 @@ def main():
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
-            ("void report(char format)", "bool applyThermalOffset("),
+            ("void report(char format)", "bool saveScannedGrid()"),
             ("ZOffsetResult applyZOffset(", "} // namespace BedMesh"),
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(

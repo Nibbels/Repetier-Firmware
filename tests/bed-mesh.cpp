@@ -142,9 +142,7 @@ bool EEPROM::storeManualZOffset(bool meshSaved) {
     return true;
 }
 
-long getZMeshDepth_CurrentXY();
 #include "bed-mesh-firmware.inc"
-long getZMeshDepth_CurrentXY() { return workingMesh.depthAt(0, 0); }
 
 void storeWord(unsigned offset, uint16_t value) {
     eeprom[offset] = value >> 8;
@@ -377,52 +375,38 @@ int main() {
     assert(workingMesh.depthAt(9999, 1500) == -27);
     assert(workingMesh.depthAt(9999, 9999) == -37);
 
-    assert(workingMesh.alignThermalDepth(-20));
-    assert(workingMesh.highestZSteps() == -20 && workingMesh.lowestZSteps() == -56);
-    assert(workingMesh.depthAt(1500, 1500) == -25 && !workingMesh.hasUnsavedChanges());
-
-    short beforeShift[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y];
-    const auto rememberCells = [&] {
-        for (uint8_t x = 0; x < COMPENSATION_MESH_MAX_X; ++x)
-            for (uint8_t y = 0; y < COMPENSATION_MESH_MAX_Y; ++y)
-                beforeShift[x][y] = workingMesh.entry(x, y);
-    };
-    const auto expectUnchangedCells = [&] {
-        for (uint8_t x = 0; x < COMPENSATION_MESH_MAX_X; ++x)
-            for (uint8_t y = 0; y < COMPENSATION_MESH_MAX_Y; ++y)
-                assert(beforeShift[x][y] == workingMesh.entry(x, y));
-    };
-    rememberCells();
-    for (long rejected : {-32769L, -32768L, 32767L, 32768L, 2147483647L, -2147483647L - 1}) {
-        assert(!workingMesh.alignThermalDepth(rejected));
-        expectUnchangedCells();
-        assert(workingMesh.highestZSteps() == -20 && workingMesh.lowestZSteps() == -56);
+    // The retained M3902 uniform shift rejects out-of-range cells before mutation.
+    const short originalDepth = workingMesh.entry(1, 1);
+    long newTop = 0;
+    for (long delta : {-32732L, 32768L, 2147483647L, -2147483647L - 1}) {
+        assert(workingMesh.shiftWorking(delta, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
+               WorkingBedMesh::ShiftResult::Overflow);
+        assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
+        assert(!workingMesh.hasUnsavedChanges());
+        for (uint8_t x = 1; x <= workingMesh.maxIndex(X_AXIS); ++x)
+            for (uint8_t y = 1; y <= workingMesh.maxIndex(Y_AXIS); ++y)
+                assert(workingMesh.entry(x, y) == -(1 + 6 * (x - 1) + 4 * (y - 1)));
     }
-    assert(workingMesh.alignThermalDepth(-32732));
-    assert(workingMesh.highestZSteps() == -32732 && workingMesh.lowestZSteps() == INT16_MIN);
-    // The difference between representable contacts can exceed INT16_MAX.
-    assert(workingMesh.alignThermalDepth(32766));
-    assert(workingMesh.highestZSteps() == 32766 && workingMesh.lowestZSteps() == 32730);
-    assert(workingMesh.alignThermalDepth(-20));
-    expectUnchangedCells();
 
-    // The measured contact may fit while a higher neighboring cell would overflow.
-    workingMesh.recordScanPoint(1, 1, workingMesh.entry(0, 1), -56);
-    workingMesh.recordScanPoint(2, 1, workingMesh.entry(0, 1), -20);
-    workingMesh.updateExtents();
-    rememberCells();
-    assert(!workingMesh.alignThermalDepth(32766));
-    expectUnchangedCells();
-    assert(workingMesh.highestZSteps() == -20 && workingMesh.lowestZSteps() == -56);
+    assert(workingMesh.shiftWorking(-32731L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
+           WorkingBedMesh::ShiftResult::Applied);
+    assert(newTop == -32732 && workingMesh.lowestZSteps() == INT16_MIN);
+    // A shift across the signed 16-bit span can yield representable depths.
+    assert(workingMesh.shiftWorking(33000L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
+           WorkingBedMesh::ShiftResult::Applied);
+    assert(newTop == 268 && workingMesh.lowestZSteps() == 232);
+    assert(workingMesh.shiftWorking(-269L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
+           WorkingBedMesh::ShiftResult::Applied);
+    assert(newTop == -1 && workingMesh.lowestZSteps() == -37);
 
     // Shifting and saving can still be combined in one command.
     GCode shiftAndSave{-0.1f, workingMesh.activeSlot(), true, false, false};
     GCodeCommands::Calibration::adjustBedMesh(&shiftAndSave);
     assert(Com::lastLine == "M3902: Save OK" && !workingMesh.hasUnsavedChanges());
     assert(workingMesh.reload());
-    assert(workingMesh.entry(1, 1) == beforeShift[1][1] - 10);
+    assert(workingMesh.entry(1, 1) == originalDepth - 10);
     assert(workingMesh.entry(1, 0) == 10 && workingMesh.entry(0, 1) == 10);
-    assert(workingMesh.highestZSteps() == -30 && workingMesh.lowestZSteps() == -66);
+    assert(workingMesh.highestZSteps() == -11 && workingMesh.lowestZSteps() == -47);
 
     storeMesh(COMPENSATION_MESH_MAX_X, 2);
     assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));

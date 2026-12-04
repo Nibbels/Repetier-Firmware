@@ -9,8 +9,9 @@ reference](scans-and-persistence.md#z-offset-scan-commands-m3900-and-m3901).
 
 ## Operator requirements and existing interfaces
 
-The full heat-bed mesh scan already starts exclusively from the panel.
-Three actions select Standard, PLA or ABS. The one-point offset scan has
+The full heat-bed mesh scan starts exclusively from the panel. The measured
+comparison used the former Standard, PLA and ABS actions. The current
+[full bed scan](scans-and-persistence.md#running-the-full-bed-scan) has a single start. The one-point offset scan has
 both a panel start and a blocking host start. The panel currently offers
 no X or Y anchor editor. The manual Z offset and scan lift shown on the
 panel have distinct purposes.

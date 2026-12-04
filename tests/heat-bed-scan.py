@@ -14,16 +14,10 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
-    start = source.index("static void showThermalWait(")
-    end = source.index("\nbool heatBedScanRunning(", start)
+    start = source.index("constexpr int heatBedScanDelayMs")
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
-        (build / "heat-bed-soak-settings.inc").write_text(
-            source[source.index("constexpr uint32_t preciseBedScanWarmupSeconds"):
-                   source.index("constexpr int heatBedScanProbeNozzleC")],
-            encoding="utf-8",
-        )
-        (build / "heat-bed-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
+        (build / "heat-bed-scan-firmware.inc").write_text(source[start:], encoding="utf-8")
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
@@ -47,10 +41,11 @@ def main():
             encoding="utf-8",
         )
         executable = build / "scan"
-        subprocess.run([
+        compiler = [
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"), "-o", str(executable),
-        ], check=True)
+            "-I", str(build), "-I", str(firmware), str(tests / "heat-bed-scan.cpp"),
+        ]
+        subprocess.run([*compiler, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
         def replay_traverse():
             for shape in ("flat", "rising", "falling", "saddle", "ridge"):
                 for lift in ("100um", "200um"):
@@ -61,13 +56,16 @@ def main():
             replay_traverse()
             return
         for scenario in (
-            "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
-            "cancel", "disconnected", "overload",
-            "overload-and-cancel", "stop-mid-grid", "invalid-grid", "save-failed", "busy-admission",
-            "bed-cutoff", "bed-target-rejected", "bed-target-changed", "thermal-overflow",
+            "xy-refused", "xy-truncated", "cold", "heated", "targets-changed", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
+            "cancel", "cancel-with-mesh", "disconnected", "overload",
+            "overload-and-cancel", "stop-mid-grid", "invalid-grid", "invalid-grid-with-mesh", "save-failed", "save-failed-with-mesh", "busy-admission", "wrong-tool",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+
+        single = build / "scan-single"
+        subprocess.run([*compiler, "-DNUM_EXTRUDER=1", "-o", str(single)], check=True)
+        subprocess.run([single, "heated"], check=True, timeout=10)
 
         # Canonical host discovery invokes this file without arguments.
         # Retain geometry/partial-clearance gates in that normal invocation.

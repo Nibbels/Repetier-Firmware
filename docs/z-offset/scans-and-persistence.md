@@ -2,8 +2,7 @@
 
 ## One point probe for both scan jobs
 
-The beta implements one shared probe for HBS mesh cells, the hot-nozzle
-calibration and ZOS. Its result is a fitted machine-Z contact mark, rounded to
+The full bed scan (HBS) and the one-point Z-offset scan (ZOS) use the same point probe. Its result is a fitted machine-Z contact mark, rounded to
 the nearest motor step. The actual motor position remains separate throughout.
 The [beta checkpoint](beta-scan-implementation.md) owns current qualification;
 the [previous implementation](https://github.com/Nibbels/Repetier-Firmware/blob/bc7f925f306b07f089607f56139d8043d3101ff7/Repetier/ScanProbe.cpp)
@@ -16,7 +15,7 @@ including after nested motion waits. Heaters and XYZ enables remain independent.
 Motor-off removes holding torque; it cannot remove passive filament tension or
 modification-dependent feeder contact. Prepare a mechanically free hotend.
 
-Before the initial approach, after a thermal change and after full recovery,
+Before the initial approach and after full recovery,
 `ScanPressure::waitForStability()` observes unloaded force at established
 clearance. Eight approximately one-second bins retain their means and raw
 extrema. A span of at least 6.5 s, range at most 8 digits and slope magnitude at
@@ -86,7 +85,7 @@ error already accumulated in the mesh.
 
 | Caller | Use of the measured point |
 | --- | --- |
-| HBS standard/PLA/ABS panel actions; M3010 remains retired | Fill a mesh cell; the hot-nozzle measurement determines the thermal length correction. |
+| HBS, started from the panel | Record each mesh cell under the conditions selected by the operator. |
 | ZOS, M3900 | Shift an existing mesh uniformly relative to the selected, slightly varied XY anchor. |
 
 Repeatability still depends on nozzle residue, surface compliance, filament,
@@ -133,13 +132,25 @@ The screw adjustment minimizes unnecessary approach distance. An early trigger p
 
 After ZOS updates the mesh, `ZScrewAdjustment::calculate()` uses its largest signed contact value, `bedMeshHighestZSteps()`, which represents the closest point to the nozzle at Z zero. It estimates further thermal expansion and aims for about 50 µm of clearance there under the projected warm conditions. It converts the suggested shift to screw turns assuming 0.5 mm per turn. Full-bed reach still depends on the most negative contact value and the switch assembly's configured overtravel. Both extrema matter when evaluating the adjustment. [Mesh extrema](../../Repetier/BedMesh.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
 
-## The HBS heating sequence
+## Running the full bed scan
 
-In heated scan modes, the firmware sets scan bed targets around **60 °C PLA** or **100 °C ABS** and initially brings the nozzle to a lower **100 °C** scanning temperature; a later step heats the nozzle to **210 °C PLA** or **240 °C ABS** and corrects the mesh for the hot nozzle's changed length (`BedMesh::applyThermalOffset()`). It waits for temperature tolerance, not an independently validated **10+ minute heat-soak** of the entire mechanism. These setpoints and temperature behavior are code defaults, not a general prescription for other hotends/filaments.
+Set the bed and nozzle temperatures for the intended measurement and allow
+the machine to settle as needed. A cold scan is supported. On dual-tool
+printers select T0, the reference nozzle, before starting. Select **Scan Bed Mesh** in the Z menu. Selecting it again during the scan requests cancellation.
 
-For repeatability, record bed and nozzle temperature, heating duration, material in the nozzle, sensor idle force and the mesh slot. A cold-state scan can be repeatable, as can a properly heat-soaked scan, but don't blend drifting mechanical states unknowingly. Heating conditions depend on machine build and the intended printing process.
+The scan starts the mechanical sequence at the current temperatures. It
+checks DMS stability before probing, measures the grid and saves the
+completed mesh to its active slot. The operator controls the heater targets
+throughout, including after completion or ordinary cancellation. Heater
+regulation and independent fault shutdown stay active. Thermal stability
+is the operator's decision. There is no automatic material profile, thermal
+soak or second measurement after changing the nozzle temperature.
 
-[Scan heating stages and temperature checks](../../Repetier/HeatBedScan.cpp) · [Mesh shift](../../Repetier/BedMesh.cpp).
+For repeatability record bed and nozzle temperatures, heating duration,
+filament condition and mesh slot. The separate one-point Z-offset scan
+can shift an existing mesh when the operator requests it.
+[Full bed scan](../../Repetier/HeatBedScan.cpp) ·
+[Temperature regulation and fault shutdown](../heater-safety.md).
 
 ## Z-offset scan commands M3900 and M3901
 

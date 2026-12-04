@@ -111,6 +111,7 @@ Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current=extruder;
 #include "motion-jerk-storage.inc"
 
+unsigned toolOffsetMoves = 0;
 struct Printer {
     static float axisStepsPerMM_[4],axisMMPerSteps_[4],maxFeedrate_[4];
     static float maxTravelAccelerationMMPerSquareSecond_[4],maxAccelerationMMPerSquareSecond_[4];
@@ -165,7 +166,7 @@ struct Printer {
     static void setAxisMaxFeedrate(unsigned a,float v){maxFeedrate_[a]=v;}
     static bool isMenuMode(unsigned){return menuPaused;}
     static bool isAxisHomed(unsigned){return false;}
-    static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);}
+    static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);++toolOffsetMoves;}
     static void applyAdvanceSettings();
 #include "apply-tool.inc"
 };
@@ -192,6 +193,8 @@ struct PrintLine {
 };
 bool PrintLine::queued=false,PrintLine::direct=false;
 bool scanActive=false;
+bool heatBedActive=false;
+bool heatBedScanRunning(){return heatBedActive;}
 bool isAnyScanRunning(){return scanActive;}
 unsigned exclusionDepth=0,waitCalls=0;
 bool waitAccepted=true;
@@ -651,21 +654,32 @@ int main(int argc,char** argv){
         extruder[0].maxEJerk=std::numeric_limits<float>::quiet_NaN();
         Extruder::applyCurrentSettings();
         assert(!MotionNumericDomain::positive(Extruder::motionJerk()));
-    }else if(name=="tool-switch" || name=="tool-switch-wait-rejected"){
+    }else if(name=="tool-switch" || name=="tool-switch-wait-rejected" ||
+             name=="tool-switch-hbs" || name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos"){
 #if NUM_EXTRUDER > 1
         assert(storeTool(1,Setting::Acceleration,200));
         assert(Extruder::motionJerk()==priorJerk);
         const auto oldCurrent=Extruder::current;
-        duringWait=[&]{assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk && Printer::extrusionOutput.interval==priorInterval);};
+        heatBedActive=name=="tool-switch-hbs";
+        scanActive=heatBedActive || name=="tool-switch-zos";
+        duringWait=[&]{
+            assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk &&
+                   Printer::extrusionOutput.interval==priorInterval);
+            if(name=="tool-switch-hbs-during-wait")heatBedActive=scanActive=true;
+        };
         waitAccepted=name!="tool-switch-wait-rejected";
         result=Extruder::selectExtruderById(1);
-        assert(result==waitAccepted && waitCalls==1 && exclusionDepth==0);
+        assert(result==(waitAccepted && !heatBedActive) && waitCalls==1 && exclusionDepth==0);
         duringWait=nullptr;
         if(result){
-            assert(Extruder::current==extruder+1 && Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
+            assert(toolOffsetMoves==1 && Extruder::current==extruder+1 &&
+                   Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
             assertEffectiveJerk();
             assert(Extruder::selectExtruderById(0));assert(Extruder::motionJerk()==priorJerk && Extruder::current==extruder);
-        }else assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk);
+        }else {
+            assert(!toolOffsetMoves && Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk &&
+                   Printer::extrusionOutput.interval==priorInterval);
+        }
 #else
         printf("{\"name\":\"%s\",\"skipped\":true,\"reason\":\"single tool\"}\n",name.c_str());return 0;
 #endif

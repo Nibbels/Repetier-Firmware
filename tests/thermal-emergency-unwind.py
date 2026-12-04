@@ -66,8 +66,8 @@ bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
 }
 }
 namespace Extruder{
-void setHeatedBedTemperature(int){}
-void setTemperatureForAllExtruders(int){}
+void setHeatedBedTemperature(int){assert(false);}
+void setTemperatureForAllExtruders(int){assert(false);}
 }
 struct ScanSession{
     int takeAbort(){return 1;}

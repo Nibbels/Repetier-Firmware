@@ -357,21 +357,8 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
     case UI_ACTION_RF_SCAN_HEAT_BED: {
-        startHeatBedScan(HeatBedScanMode::Standard);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
-        break;
-    }
-    case UI_ACTION_RF_SCAN_HEAT_BED_PLA: {
-        startHeatBedScan(HeatBedScanMode::Pla);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
-        break;
-    }
-    case UI_ACTION_RF_SCAN_HEAT_BED_ABS: {
-        startHeatBedScan(HeatBedScanMode::Abs);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
+        exitmenu();
+        startHeatBedScan();
         break;
     }
 

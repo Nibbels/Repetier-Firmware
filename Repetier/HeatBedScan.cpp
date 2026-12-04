@@ -21,79 +21,7 @@
 #include "ScanProbe.h"
 #include "GCodeInput.h"
 
-constexpr uint32_t preciseBedScanWarmupSeconds = 600;
-constexpr uint32_t preciseBedScanCalibrationSeconds = 600;
-constexpr int heatBedScanProbeNozzleC = 100;
-constexpr int heatBedScanAbsBedC = 100;
-constexpr int heatBedScanAbsNozzleC = 240;
-
-constexpr int heatBedScanCalibrationPointMm = 100;
 constexpr int heatBedScanDelayMs = 1000;
-
-static short testExtruderTemperature(void) // Funktion ist speziell für HBS Scan.
-{
-    if (Extruder::current->tempControl.targetTemperatureC > MAX_ROOM_TEMPERATURE) {
-        // we have to wait until the target temperature is reached
-        if ((Extruder::current->tempControl.currentTemperatureC + TEMP_TOLERANCE) < Extruder::current->tempControl.targetTemperatureC) {
-            // wait until the extruder has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-            return -1;
-        }
-        if ((Extruder::current->tempControl.currentTemperatureC - TEMP_TOLERANCE) > Extruder::current->tempControl.targetTemperatureC) {
-            // wait until the extruder has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            return -1;
-        }
-        /* else (inside temp_tolerance), return 0, dont wait anymore */
-    } else {
-        // we have to wait until the current temperatur is below something which would be too warm
-        if (Extruder::current->tempControl.currentTemperatureC > MAX_ROOM_TEMPERATURE + 20 /*orig: 65+*/) {
-            // wait until the extruder has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            return -1;
-        }
-    }
-
-    // at this point we have reached the proper temperature
-    return 0;
-
-} // testExtruderTemperature
-
-static short testHeatBedTemperature(void) // Funktion ist speziell für HBS Scan.
-{
-    if (heatedBedController.targetTemperatureC > (MAX_ROOM_TEMPERATURE >= heatBedScanPlaBedC - TEMP_TOLERANCE
-                                                      ? heatBedScanPlaBedC - TEMP_TOLERANCE
-                                                      : MAX_ROOM_TEMPERATURE))
-    /* Evtl. sollte man abfangen, fallst die MAX_ROOM_TEMPERATURE hier höher als die PLA-Scan-TEMP eingestellt ist. Darum der Ternary */
-    {
-        // we have to wait until the target temperature is reached
-        if ((Extruder::getHeatedBedTemperature() + TEMP_TOLERANCE) < heatedBedController.targetTemperatureC) {
-            // wait until the heat bed has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-            return -1;
-        }
-        if ((Extruder::getHeatedBedTemperature() - TEMP_TOLERANCE) > heatedBedController.targetTemperatureC) {
-            // wait until the heat bed has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            return -1;
-        }
-        /* else (inside temp_tolerance), return 0, dont wait anymore */
-    } else {
-        // we have to wait until the current temperatur is below something which would be too warm
-        if (Extruder::getHeatedBedTemperature() > MAX_ROOM_TEMPERATURE + 10 /*orig: 50+*/) {
-            // wait until the heat bed has reached its target temperature
-            UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            return -1;
-        }
-    }
-
-    // at this point we have reached the proper temperature
-    return 0;
-} // testHeatBedTemperature
-
-static void showThermalWait() {
-    UI_STATUS_UPD("Heat soak; wait");
-}
 
 namespace {
 
@@ -103,7 +31,7 @@ using Calibration::ProbeProgress;
 class HeatBedScan {
 public:
     bool active() const { return phase_ != Phase::Idle; }
-    void startOrCancel(HeatBedScanMode mode);
+    void startOrCancel();
     void tick();
     void discard();
 
@@ -111,10 +39,7 @@ private:
     enum class Phase : uint8_t {
         Idle,
         Initialize,
-        PrepareProbeTemperature,
-        WaitForBedTemperature,
-        WaitForProbeTemperature,
-        WarmupAndHome,
+        HomeForMesh,
         MoveToMeshStart,
         MeasureInitialPressure,
         InitializeGrid,
@@ -134,21 +59,6 @@ private:
         YieldBeforeMeshPreparation,
         PrepareMesh,
         CheckFinalPressure,
-        MoveToThermalProbe,
-        LiftForThermalProbe,
-        ExtendThermalClearance,
-        HeatNozzleForCalibration,
-        WaitForCalibrationTemperature,
-        StabilizeCalibrationTemperature,
-        ThermalRetryHomeY,
-        ThermalRetryHomeZ,
-        ThermalRetryReturnToPoint,
-        ThermalRetryMeasureBaseline,
-        CheckThermalProbePressure,
-        MeasureThermalProbe,
-        ApplyThermalOffset,
-        HomeAfterThermalProbe,
-        SwitchOffAfterScan,
         SaveMesh,
         Aborting,
     };
@@ -157,21 +67,18 @@ private:
     void finish();
     void showStatus();
     void initialize();
-    void prepareProbeTemperature();
-    void waitForBedTemperature();
-    void waitForProbeTemperature();
-    void warmupAndHome();
+    void homeForMesh();
     void moveToMeshStart();
     void measureInitialPressure();
     void initializeGrid();
     void advanceColumn();
     void startColumn();
-    void retryHomeY(Phase next);
-    void retryHomeZ(Phase next);
+    void retryHomeY();
+    void retryHomeZ();
     void retryReturnToPoint();
-    void retryMeasureBaseline(Phase next);
+    void retryMeasureBaseline();
     void armPointRetries();
-    void checkProbePressure(Phase next);
+    void checkProbePressure();
     void measureMeshPoint();
     void finishMeshPoint();
     void advanceGrid();
@@ -182,23 +89,9 @@ private:
     void updateMeshExtents();
     void prepareMesh();
     void checkFinalPressure();
-    void moveToThermalProbe();
-    void liftForThermalProbe(Phase next);
-    void heatNozzleForCalibration();
-    void waitForCalibrationTemperature();
-    void stabilizeCalibrationTemperature();
-    void thermalRetryReturnToPoint();
-    void measureThermalProbe();
-    void applyThermalOffset();
-    void homeAfterThermalProbe();
-    void switchOffAfterScan();
     void saveMesh();
 
-
-
     volatile Phase phase_ = Phase::Idle;
-    Phase retryPhase_ = Phase::Idle;
-    HeatBedScanMode mode_ = HeatBedScanMode::Standard;
     millis_t lastCheckMs_ = 0;
     long xSteps_ = 0;
     long ySteps_ = 0;
@@ -213,7 +106,7 @@ private:
 
 HeatBedScan heatBedScan;
 
-void HeatBedScan::startOrCancel(HeatBedScanMode mode) {
+void HeatBedScan::startOrCancel() {
     if (phase_ == Phase::Aborting)
         return;
     if (active()) {
@@ -227,24 +120,20 @@ void HeatBedScan::startOrCancel(HeatBedScanMode mode) {
         return;
     }
 
-    if (mode != HeatBedScanMode::Standard && !Extruder::allHeatersCalibrated()) {
-        Com::printFLN(PSTR("Error: PID tune required before heated scan"));
+#if NUM_EXTRUDER > 1
+    // Mesh headers use the reference nozzle's coordinates. A shared load
+    // cell cannot identify which nozzle made contact.
+    if (Extruder::current->id != 0) {
+        showError(ui_text_heat_bed_scan, PSTR("Select T0 first"));
         return;
     }
-    if(mode!=HeatBedScanMode::Standard) {
-        const int requested=mode==HeatBedScanMode::Pla?heatBedScanPlaBedC:heatBedScanAbsBedC;
-        if(requested>heatedBedController.maximumTargetC()) {
-            Com::printErrorFLN(PSTR("Bed safety limit too low for heated scan"));
-            return;
-        }
-    }
+#endif
     // Pause requests may be published by Timer1. Check and publish the
     // mutually exclusive scan phase with interrupts masked.
     InterruptProtectedBlock lock;
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
         return;
     Calibration::scanSession.reset();
-    mode_ = mode;
     phase_ = Phase::Initialize;
 }
 
@@ -261,7 +150,7 @@ void HeatBedScan::tick() {
     showStatus();
     if (Calibration::scanSession.takeRetryRequest()) {
         Calibration::scanProbe.reset();
-        phase_ = retryPhase_;
+        phase_ = Phase::RetryHomeY;
     }
 
     // A single phase runs before the foreground services the firmware again.
@@ -269,21 +158,18 @@ void HeatBedScan::tick() {
     case Phase::Idle:
     case Phase::Aborting: break;
     case Phase::Initialize: initialize(); break;
-    case Phase::PrepareProbeTemperature: prepareProbeTemperature(); break;
-    case Phase::WaitForBedTemperature: waitForBedTemperature(); break;
-    case Phase::WaitForProbeTemperature: waitForProbeTemperature(); break;
-    case Phase::WarmupAndHome: warmupAndHome(); break;
+    case Phase::HomeForMesh: homeForMesh(); break;
     case Phase::MoveToMeshStart: moveToMeshStart(); break;
     case Phase::MeasureInitialPressure: measureInitialPressure(); break;
     case Phase::InitializeGrid: initializeGrid(); break;
     case Phase::AdvanceColumn: advanceColumn(); break;
     case Phase::StartColumn: startColumn(); break;
-    case Phase::RetryHomeY: retryHomeY(Phase::RetryHomeZ); break;
-    case Phase::RetryHomeZ: retryHomeZ(Phase::RetryReturnToPoint); break;
+    case Phase::RetryHomeY: retryHomeY(); break;
+    case Phase::RetryHomeZ: retryHomeZ(); break;
     case Phase::RetryReturnToPoint: retryReturnToPoint(); break;
-    case Phase::RetryMeasureBaseline: retryMeasureBaseline(Phase::MeasureMeshPoint); break;
+    case Phase::RetryMeasureBaseline: retryMeasureBaseline(); break;
     case Phase::ArmPointRetries: armPointRetries(); break;
-    case Phase::CheckPointPressure: checkProbePressure(Phase::MeasureMeshPoint); break;
+    case Phase::CheckPointPressure: checkProbePressure(); break;
     case Phase::MeasureMeshPoint: measureMeshPoint(); break;
     case Phase::FinishMeshPoint: finishMeshPoint(); break;
     case Phase::RevisitMissing: revisitMissing(); break;
@@ -292,21 +178,6 @@ void HeatBedScan::tick() {
     case Phase::YieldBeforeMeshPreparation: phase_ = Phase::PrepareMesh; break;
     case Phase::PrepareMesh: prepareMesh(); break;
     case Phase::CheckFinalPressure: checkFinalPressure(); break;
-    case Phase::MoveToThermalProbe: moveToThermalProbe(); break;
-    case Phase::LiftForThermalProbe: liftForThermalProbe(Phase::ExtendThermalClearance); break;
-    case Phase::ExtendThermalClearance: liftForThermalProbe(Phase::HeatNozzleForCalibration); break;
-    case Phase::HeatNozzleForCalibration: heatNozzleForCalibration(); break;
-    case Phase::WaitForCalibrationTemperature: waitForCalibrationTemperature(); break;
-    case Phase::StabilizeCalibrationTemperature: stabilizeCalibrationTemperature(); break;
-    case Phase::ThermalRetryHomeY: retryHomeY(Phase::ThermalRetryHomeZ); break;
-    case Phase::ThermalRetryHomeZ: retryHomeZ(Phase::ThermalRetryReturnToPoint); break;
-    case Phase::ThermalRetryReturnToPoint: thermalRetryReturnToPoint(); break;
-    case Phase::ThermalRetryMeasureBaseline: retryMeasureBaseline(Phase::MeasureThermalProbe); break;
-    case Phase::CheckThermalProbePressure: checkProbePressure(Phase::MeasureThermalProbe); break;
-    case Phase::MeasureThermalProbe: measureThermalProbe(); break;
-    case Phase::ApplyThermalOffset: applyThermalOffset(); break;
-    case Phase::HomeAfterThermalProbe: homeAfterThermalProbe(); break;
-    case Phase::SwitchOffAfterScan: switchOffAfterScan(); break;
     case Phase::SaveMesh: saveMesh(); break;
     }
 }
@@ -320,24 +191,13 @@ void HeatBedScan::showStatus() {
         }
         return;
     }
-    switch (phase_) {
-    case Phase::WaitForBedTemperature:
-    case Phase::WaitForProbeTemperature:
-    case Phase::WarmupAndHome:
-    case Phase::WaitForCalibrationTemperature:
-    case Phase::StabilizeCalibrationTemperature:
-        return; // Keep the heater or thermal-soak message during these phases.
-    default:
-        UI_STATUS(UI_TEXT_HEAT_BED_SCAN);
-    }
+    UI_STATUS(UI_TEXT_HEAT_BED_SCAN);
 }
 
 void HeatBedScan::abort() {
     phase_ = Phase::Aborting;
     const auto reason = Calibration::scanSession.takeAbort();
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::HeatBed);
-    Extruder::setHeatedBedTemperature(0);
-    Extruder::setTemperatureForAllExtruders(0);
     Calibration::showAbortScanReason((void*)ui_text_heat_bed_scan, reason);
 
     const bool retreated = Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5));
@@ -347,7 +207,6 @@ void HeatBedScan::abort() {
     // outer scan dispatcher perform the deferred discard without releasing torque.
     if(Printer::printJob.emergencyLocked())return;
     Printer::disableAllSteppersNow();
-
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
     if (!BedMesh::reloadActive())
@@ -368,7 +227,6 @@ void HeatBedScan::finish() {
     Calibration::scanProbe.reset();
     Calibration::scanProbe.forgetPreviousPoint();
     Calibration::scanSession.reset();
-    retryPhase_ = Phase::Idle;
     stabilityRequired_ = false;
 }
 
@@ -384,91 +242,14 @@ void HeatBedScan::initialize() {
     stabilityRequired_ = false;
     Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
 
-
     // Suspend compensation before replacing its working mesh.
     Printer::disableCMPnow(false);
     BedMesh::clearWorking();
 
-
-    phase_ = Phase::PrepareProbeTemperature;
+    phase_ = Phase::HomeForMesh;
 }
 
-void HeatBedScan::prepareProbeTemperature() {
-    // the scan is performed with the left extruder
-    if (!Extruder::selectExtruderById(0))
-        return;
-
-    if (mode_ == HeatBedScanMode::Pla) {
-        Extruder::setHeatedBedTemperature(heatBedScanPlaBedC);
-        Extruder::setTemperatureForAllExtruders(heatBedScanProbeNozzleC);
-    } else if (mode_ == HeatBedScanMode::Abs) {
-        Extruder::setHeatedBedTemperature(heatBedScanAbsBedC);
-        Extruder::setTemperatureForAllExtruders(heatBedScanProbeNozzleC);
-    }
-
-    if(mode_!=HeatBedScanMode::Standard) {
-        const int requested=mode_==HeatBedScanMode::Pla?heatBedScanPlaBedC:heatBedScanAbsBedC;
-        if(heatedBedController.targetTemperatureC!=requested) {
-            Com::printErrorFLN(PSTR("Heated scan bed target not admitted"));
-            Calibration::scanSession.requestAbort(ScanAbort::HeaterTargetRejected);
-            return;
-        }
-    }
-    phase_ = Phase::WaitForBedTemperature;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
-
-void HeatBedScan::waitForBedTemperature() {
-    if(mode_!=HeatBedScanMode::Standard) {
-        const int requested=mode_==HeatBedScanMode::Pla?heatBedScanPlaBedC:heatBedScanAbsBedC;
-        if(heatedBedController.targetTemperatureC!=requested) {
-            Com::printErrorFLN(PSTR("Heated scan bed target changed"));
-            Calibration::scanSession.requestAbort(ScanAbort::HeaterTargetChanged);
-            return;
-        }
-    }
-    if ((HAL::timeInMilliseconds() - lastCheckMs_) < heatBedScanDelayMs) {
-        // do not check too often
-        return;
-    }
-
-    if (testHeatBedTemperature()) {
-        // we did not reach the proper temperature
-        lastCheckMs_ = HAL::timeInMilliseconds();
-        return;
-    }
-    phase_ = Phase::WaitForProbeTemperature;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
-
-void HeatBedScan::waitForProbeTemperature() {
-    if ((HAL::timeInMilliseconds() - lastCheckMs_) < heatBedScanDelayMs) {
-        // do not check too often
-        return;
-    }
-
-    if (testExtruderTemperature()) {
-        // we did not reach the proper temperature
-        lastCheckMs_ = HAL::timeInMilliseconds();
-        return;
-    }
-    phase_ = Phase::WarmupAndHome;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-
-}
-
-void HeatBedScan::warmupAndHome() {
-    if (mode_ != HeatBedScanMode::Standard) {
-        // wait some time so that the desired target temperature is reached in all parts of our components
-        unsigned long uRemainingSeconds;
-
-        uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
-        if (uRemainingSeconds < preciseBedScanWarmupSeconds) {
-            showThermalWait();
-            return;
-        }
-    }
-
+void HeatBedScan::homeForMesh() {
     // start at the home position
     Printer::homeAxis(true, true, true);
     if (Calibration::scanSession.aborting())
@@ -581,7 +362,7 @@ void HeatBedScan::startColumn() {
     phase_ = Phase::HomeAfterMesh;
 }
 
-__attribute__((noinline, noclone)) void HeatBedScan::retryHomeY(Phase next) {
+__attribute__((noinline, noclone)) void HeatBedScan::retryHomeY() {
     if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
         return;
     Printer::homeAxis(false, true, false);                             //Home Y
@@ -589,11 +370,11 @@ __attribute__((noinline, noclone)) void HeatBedScan::retryHomeY(Phase next) {
         return;
 
     Calibration::scanSession.consumeRetry();
-    phase_ = next;
+    phase_ = Phase::RetryHomeZ;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-__attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ(Phase next) {
+__attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ() {
     // home the z-axis in order to find the starting point again
     Printer::homeAxis(false, false, true);                             // Neben Bett: Home Z
     if (Calibration::scanSession.aborting())
@@ -602,7 +383,7 @@ __attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ(Phase next) {
         return;
     Calibration::scanProbe.forgetPreviousPoint();
 
-    phase_ = next;
+    phase_ = Phase::RetryReturnToPoint;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
@@ -616,23 +397,22 @@ void HeatBedScan::retryReturnToPoint() {
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
-__attribute__((noinline, noclone)) void HeatBedScan::retryMeasureBaseline(Phase next) {
+__attribute__((noinline, noclone)) void HeatBedScan::retryMeasureBaseline() {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
     // The full recovery has already restored clearance and waited 1 s.
     // Use the same fresh, retryable zero as for every other point.
-    checkProbePressure(next);
+    checkProbePressure();
 }
 
 void HeatBedScan::armPointRetries() {
     Calibration::scanSession.armRetries(Calibration::heatBedScanRetries);
-    retryPhase_ = Phase::RetryHomeY;
     phase_ = Phase::CheckPointPressure;
 }
 
-void HeatBedScan::checkProbePressure(Phase next) {
-    // Re-establish unloaded stability after thermal changes or recovery,
+void HeatBedScan::checkProbePressure() {
+    // Re-establish unloaded stability after recovery,
     // while keeping the ordinary per-node zero window short.
     if (stabilityRequired_) {
         const auto result = Calibration::scanPressure.waitForStability(baselineDigits_);
@@ -648,7 +428,7 @@ void HeatBedScan::checkProbePressure(Phase next) {
     const millis_t elapsed = HAL::timeInMilliseconds() - lastCheckMs_;
     const uint16_t remaining = elapsed < settings.idleDelayMs ? settings.idleDelayMs - elapsed : 0;
     const auto progress = Calibration::scanProbe.preparePoint(settings.contactPressureDelta, settings.retryPressureDelta, remaining,
-                                                              next == Phase::MeasureMeshPoint && !revisiting_);
+                                                              !revisiting_);
     if (progress == ProbeProgress::Deferred) {
         // No approach occurred. Return to the same clearance used for
         // the initial XY positioning before leaving this unknown point.
@@ -661,9 +441,7 @@ void HeatBedScan::checkProbePressure(Phase next) {
     }
     if (progress != ProbeProgress::Done)
         return;
-    if (next == Phase::MeasureThermalProbe)
-        Calibration::scanProbe.forgetPreviousPoint();
-    phase_ = next;
+    phase_ = Phase::MeasureMeshPoint;
 }
 
 void HeatBedScan::measureMeshPoint() {
@@ -768,12 +546,6 @@ void HeatBedScan::homeAfterMesh() {
     if (Calibration::scanSession.aborting())
         return;
 
-    if (mode_ == HeatBedScanMode::Standard) {
-        // disable all heaters
-        Extruder::setHeatedBedTemperature(0);
-        Extruder::setTemperatureForAllExtruders(0);
-    }
-
     phase_ = Phase::UpdateMeshExtents;
 }
 
@@ -785,13 +557,11 @@ void HeatBedScan::updateMeshExtents() {
 
 void HeatBedScan::prepareMesh() {
 
-
     // prepare the heat bed compensation mesh for fast usage during the actual printing
     if (BedMesh::prepareWorking()) {
         Calibration::scanSession.requestAbort(ScanAbort::MeshDimensions);
         return;
     }
-
 
     Calibration::scanSession.armRetries(Calibration::heatBedScanRetries);
     phase_ = Phase::CheckFinalPressure;
@@ -817,132 +587,7 @@ void HeatBedScan::checkFinalPressure() {
         return;
     }
 
-
-    if (mode_ != HeatBedScanMode::Standard) {
-        // we have to determine the z-offset which is caused by different extruder temperatures
-        phase_ = Phase::MoveToThermalProbe;
-
-    } else {
-        // we are done
-        phase_ = Phase::SwitchOffAfterScan;
-
-    }
-}
-
-void HeatBedScan::moveToThermalProbe() {
-    // we are homed at the moment - move to the position where we shall determine the length offset which is caused by the heated up extruder
-    if (!Calibration::moveXY(heatBedScanCalibrationPointMm, heatBedScanCalibrationPointMm, RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS))))
-        return;
-
-    lastCheckMs_ = HAL::timeInMilliseconds();
-    phase_ = Phase::LiftForThermalProbe;
-}
-
-__attribute__((noinline, noclone)) void HeatBedScan::liftForThermalProbe(Phase next) {
-    // move the heat bed 5mm down
-    if (!Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5)))
-        return;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-    phase_ = next;
-}
-
-
-void HeatBedScan::heatNozzleForCalibration() {
-    lastCheckMs_ = HAL::timeInMilliseconds();
-    // at this point we are homed and we are above the x/y position at which we shall perform the measurement of the z-offset with the hot extruder(s)
-    if (mode_ == HeatBedScanMode::Pla) {
-        Extruder::setTemperatureForAllExtruders(heatBedScanPlaNozzleC);
-    } else if (mode_ == HeatBedScanMode::Abs) {
-        Extruder::setTemperatureForAllExtruders(heatBedScanAbsNozzleC);
-    }
-
-    phase_ = Phase::WaitForCalibrationTemperature;
-}
-
-void HeatBedScan::waitForCalibrationTemperature() {
-    if ((HAL::timeInMilliseconds() - lastCheckMs_) < heatBedScanDelayMs) {
-        // do not check too often
-        return;
-    }
-
-    if (testExtruderTemperature()) {
-        // we did not reach the proper temperature
-        lastCheckMs_ = HAL::timeInMilliseconds();
-        return;
-    }
-
-    phase_ = Phase::StabilizeCalibrationTemperature;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-
-
-}
-
-void HeatBedScan::stabilizeCalibrationTemperature() {
-    if (mode_ != HeatBedScanMode::Standard) {
-        // wait some time so that the desired target temperature is reached in all parts of our components
-        unsigned long uRemainingSeconds;
-
-        uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
-        if (uRemainingSeconds < preciseBedScanCalibrationSeconds) {
-            showThermalWait();
-            return;
-        }
-    }
-
-    Calibration::scanSession.armRetries(Calibration::heatBedScanRetries);
-    retryPhase_ = Phase::ThermalRetryHomeY;
-    Calibration::scanPressure.resetStability();
-    stabilityRequired_ = true;
-    phase_ = Phase::CheckThermalProbePressure;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
-
-
-void HeatBedScan::thermalRetryReturnToPoint() {
-    if (!Calibration::moveXY(0, heatBedScanCalibrationPointMm, Printer::axisHomingFeedrate(Y_AXIS)))
-        return;
-
-    phase_ = Phase::ThermalRetryMeasureBaseline;
-    Calibration::scanPressure.resetStability();
-    stabilityRequired_ = true;
-    lastCheckMs_ = HAL::timeInMilliseconds();
-}
-
-
-void HeatBedScan::measureThermalProbe() {
-    if (Calibration::scanProbe.measurePoint() == ProbeProgress::Done)
-        phase_ = Phase::ApplyThermalOffset;
-}
-
-void HeatBedScan::applyThermalOffset() {
-    // Align the mesh to the contact measured with the hot nozzle.
-    if (!BedMesh::applyThermalOffset(Calibration::scanProbe.measuredZ())) {
-        Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
-        return;
-    }
-    phase_ = Phase::HomeAfterThermalProbe;
-}
-
-void HeatBedScan::homeAfterThermalProbe() {
-    // avoid to crash the extruder against the heat bed during the following homing
-    if (!Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5)))
-        return;
-
-    // move back to the home position
-    Printer::homeAxis(true, true, true);
-    if (Calibration::scanSession.aborting())
-        return;
-    phase_ = Phase::SwitchOffAfterScan;
-}
-
-void HeatBedScan::switchOffAfterScan() {
-    // turn off the engines
     Printer::disableAllSteppersNow();
-
-    // disable all heaters
-    Extruder::setHeatedBedTemperature(0);
-    Extruder::setTemperatureForAllExtruders(0);
-
     phase_ = Phase::SaveMesh;
 }
 
@@ -967,10 +612,10 @@ bool heatBedScanRunning() {
     return heatBedScan.active();
 }
 
-void startHeatBedScan(HeatBedScanMode mode) {
+void startHeatBedScan() {
     if(!EEPROM::settingsReady())return;
     if (!Calibration::zOffsetScanRunning())
-        heatBedScan.startOrCancel(mode);
+        heatBedScan.startOrCancel();
 }
 
 void Calibration::tickHeatBedScan() { heatBedScan.tick(); }

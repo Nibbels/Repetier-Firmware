@@ -193,17 +193,6 @@ __attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
     lowestZSteps_ = short(lowestZSteps_ + deltaZ);
 }
 
-bool WorkingBedMesh::alignThermalDepth(long target) {
-    // The prepared grid bounds the interpolated depth. Keep the difference in the wide domain.
-    if (!available() || target < INT16_MIN || target >= INT16_MAX)
-        return false;
-    const long deltaZ = target - getZMeshDepth_CurrentXY();
-    if (!shiftFits(deltaZ))
-        return false;
-    shiftDepths(deltaZ);
-    return true;
-}
-
 __attribute__((noinline)) bool WorkingBedMesh::ensureAvailable() {
     if (!available())
         prepareForUse();

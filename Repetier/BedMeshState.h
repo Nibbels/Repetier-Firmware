@@ -36,7 +36,6 @@ public:
 
     enum class ShiftResult : uint8_t { Applied, Overflow, Collision };
     ShiftResult shiftWorking(long deltaZ, float stepsPerMm, bool transfer, long& newTop);
-    bool alignThermalDepth(long target);
     BedMesh::ZOffsetResult applyZOffset(long offset, long maximumHeight);
     void finishZOffset();
 

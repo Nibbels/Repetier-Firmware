@@ -9,7 +9,37 @@ optimization. Continue `research/zscan-contact-witness` and `update/zscan` /
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
-The combined candidate is `21d331423a92ba1138f5a78c5c8dad93dafda684`.
+### Single full-bed scan under operator-selected conditions
+
+The Z menu now offers one full-bed action, **Scan Bed Mesh**. Set bed and nozzle
+temperatures and allow the printer to settle before starting. The scan never
+sets or waits for a heater target. It performs one grid acquisition, retains
+the final force check and saves the grid in the active slot. On a dual-tool
+printer select the T0 reference nozzle first. The scan does not switch tools.
+The former Standard/PLA/ABS selection and the material-specific final nozzle
+measurement have been retired. Normal completion and cancellation preserve
+the current heater setpoints, including edits made during the scan.
+
+The four-board controlled native build against target `765e372b` measured the
+following raw bytes. RF2000 and RF2000v2 still require additional Flash for the
+two mandatory 256-byte recovery reserves and whole-partition placement.
+
+| Board | Raw Flash before (B) | Raw Flash after (B) | Saved (B) | Globals after (B) | Recovery result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| RF1000 | 250156 | 247246 | 2910 | 6054 | 260 B internal, 6446 B to boot |
+| RF2000 | 256584 | 253708 | 2876 | 6022 | at least 268 B over budget |
+| RF2000v2 | 256586 | 253710 | 2876 | 6140 | at least 270 B over budget |
+| RF2000-X44 | 252378 | 249470 | 2908 | 6037 | 256 B internal, 4226 B to boot |
+
+Public scan replays cover cold and heated starts, independent tool setpoints,
+operator edits during acquisition, cancellation, pressure faults and failed
+persistence. The grid retains the measured values in all three successful
+temperature scenarios. A terminal heater fault still owns its independent
+emergency shutdown. See [operator instructions](scans-and-persistence.md).
+
+### Earlier combined candidate
+
+The combined candidate was `21d331423a92ba1138f5a78c5c8dad93dafda684`.
 It incorporates target `58d3cee774b2fbb86f8279124ae70f1d27a68e18` and
 [UI PR #131](https://github.com/Nibbels/Repetier-Firmware/pull/131) through
 merge `baeb9fdd`. The [UI report](../ui-flash-cleanup-20261204.md) lists
@@ -100,7 +130,7 @@ firmware, expand the proof to scan moves or qualify the final images.
 
 ## Completed scan work and exact arithmetic evidence
 
-HBS, its thermal correction and ZOS share one point probe: unloaded drift
+HBS and ZOS share one point probe: unloaded drift
 admission, fresh local zero, one compression/unloading trace, a continuous
 plateau/line fit, and physical clearance before publication. The old fine
 reapproach and seven-point/weighted correction are removed, including their
