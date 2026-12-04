@@ -195,6 +195,7 @@ def review_elapsed_arrival_source(z,root):
     assert sorted(writes)==sorted([
         ("FirmwareMain.cpp","TCNT0 = 0;"),
         ("FirmwareMain.cpp","TIFR0 = _BV(TOV0) | _BV(OCF0A) | _BV(OCF0B);"),
+        ("HAL.cpp","TIFR0 = _BV(OCF0B);"),
         ("HAL.cpp","EXTRUDER_OCR = TCNT0 + offset;"),
         ("HAL.cpp","EXTRUDER_OCR = counter + nextPhysicalEOffset(cooldownRemaining_);"),
         ("HAL.cpp","TIFR0 = _BV(OCF0A);"),

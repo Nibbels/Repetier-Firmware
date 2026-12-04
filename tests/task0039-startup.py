@@ -44,11 +44,12 @@ struct Register {
           CS##n##0=0, CS##n##1=1, CS##n##2=2, WGM##n##0=0}
 TREG(0); TREG(1); TREG(2); TREG(3); TREG(4); TREG(5);
 Register TCCR1C("TCCR1C"), TCCR3C("TCCR3C"), TCCR4C("TCCR4C"), TCCR5C("TCCR5C");
+Register OCR0B("OCR0B");
 Register ADCSRA("ADCSRA", 0x10), UCSR0B("UCSR0B");
 enum { TOIE0=0, ADEN=7, ADIF=4, ADPS2=2, ADPS1=1, ADPS0=0 };
 void cli() { irq=false; writes.emplace_back("CLI", 0); }
 std::vector<Register*> registers = {
-    &TIMSK0,&TCCR0A,&TCCR0B,&TCNT0,&TIFR0,
+    &TIMSK0,&TCCR0A,&TCCR0B,&TCNT0,&OCR0B,&TIFR0,
     &TIMSK1,&TCCR1A,&TCCR1B,&TCCR1C,&TCNT1,&TIFR1,
     &TIMSK2,&TCCR2A,&TCCR2B,&TCNT2,&TIFR2,
     &TIMSK3,&TCCR3A,&TCCR3B,&TCCR3C,&TCNT3,&TIFR3,
@@ -57,7 +58,7 @@ std::vector<Register*> registers = {
     &ADCSRA,&UCSR0B
 };
 const std::vector<Write> expected = {
-    {"CLI",0}, {"TIMSK0",0}, {"TCCR0B",0}, {"TCCR0A",0}, {"TCNT0",0}, {"TIFR0",7},
+    {"CLI",0}, {"TIMSK0",0}, {"TCCR0B",0}, {"TCCR0A",0}, {"TCNT0",0}, {"OCR0B",64}, {"TIFR0",7},
     {"TIMSK1",0}, {"TCCR1B",0}, {"TCCR1A",0}, {"TCCR1C",0}, {"TCNT1",0}, {"TIFR1",47}, {"TCCR1A",1}, {"TCCR1B",3},
     {"TIMSK2",0}, {"TCCR2B",0}, {"TCCR2A",0}, {"TCNT2",0}, {"TIFR2",7}, {"TCCR2A",1}, {"TCCR2B",4},
     {"TIMSK3",0}, {"TCCR3B",0}, {"TCCR3A",0}, {"TCCR3C",0}, {"TCNT3",0}, {"TIFR3",47}, {"TCCR3A",1}, {"TCCR3B",3},

@@ -359,7 +359,75 @@ def foreground_ownership():
     rejects('',lambda:p.write(0x129,0x12,1))
 
 
+def pwm_boot_phases():
+    """Fixed OCR0B before Timer0 runs; no retarget at foreground release.
+
+    Model only the compare hardware. The first flag may coincide with W1C
+    or arrive while still masked. CPU response to that flag is a separate
+    obligation. timer_oracle steps registers independently of next_flag().
+    """
+    first_target = 64
+    period = 256 * 64
+    next_target = 128
+    flags_after_clear = []
+    for counter in range(256):
+        # Independent register progression at divider phase zero. Shifting
+        # the divider moves every register edge by the same 0..63 clocks.
+        _, events, _ = timer_oracle(8, 64, 0, counter,
+                                    (first_target, next_target), 320)
+        for phase in range(64):
+            first = events[2][0] - phase
+            following = next(t - phase for t in events[4] if t - phase > first)
+            timer = NormalTimer(8, 64, phase, counter, (0, first_target))
+            assert timer.next_flag(4) == first
+            assert following - first == 4096
+            assert following - 64 - first == 4032  # first flag to next equality
+            flags_after_clear.append(first)
+    assert sorted(flags_after_clear) == list(range(1, period + 1))
+
+    # With masks held, first accumulate genuine sticky A/B/overflow flags.
+    # Only B is cleared. The next occurrence may fall inside the arm;
+    # enabling that bit leaves the freshly pending flag visible.
+    timer = NormalTimer(8, 64, ocr=(17, first_target))
+    flag = (2 * 256 + first_target + 1) * 64
+    timer.advance(flag - 1)
+    assert timer.flags == 7 and timer.pending[4] < flag - 1
+    old_a, old_overflow = timer.pending[2], timer.pending[1]
+    timer.clear(4, flag - 1, 'PWM admission')
+    assert timer.pending == {1: old_overflow, 2: old_a}
+    timer.advance(flag + 4)
+    assert timer.pending == {1: old_overflow, 2: old_a, 4: flag}
+
+    # If the clear coincides with the B event, model both orderings locally.
+    # NormalTimer intentionally rejects same-cycle W1C/event collisions.
+    # Event survives => a fresh match right now; clear wins => next wrap.
+    rejects('coincident same-bit event/clear',
+            lambda: timer.clear(4, flag + period, 'W1C collision'))
+    coincident = flag + period
+    assert timer.events[4][-1] == coincident
+    assert timer.next_flag(4) == coincident + period
+    assert timer.counter_at(coincident) == (first_target + 1) & 255
+    for accepted in (coincident, coincident + period):
+        assert timer.counter_at(accepted - 64) == first_target
+        assert timer.counter_at(accepted + 4032) == next_target
+
+    # Previous boot wrote OCR0B=64 while a masked historical flag was
+    # sticky and then enabled it. With this legal register phase the old
+    # event triggers an immediate vector. The write of 128 subsequently
+    # waits most of a wrap, invalidating a 4096-clock induction from enable.
+    timer = NormalTimer(8, 64, counter=200, ocr=(0, 0))
+    boot = 10 * period + 7
+    timer.write_ocr(1, first_target, boot)
+    stale = timer.pending[4]
+    assert stale < boot and timer.due(4) == stale
+    timer.clear(4, boot + 12, 'first vector ack')
+    timer.write_ocr(1, next_target, boot + 82)
+    assert timer.next_flag(4) - boot == 11833
+    return len(flags_after_clear)
+
+
 if __name__ == '__main__':
+    boot_phases = pwm_boot_phases()
     timers = timer_phases()
     timer_registers()
     equalities = timer_old_equality_sensitivity()
@@ -367,5 +435,5 @@ if __name__ == '__main__':
     adc_orders_and_guards()
     timer_read_adapter()
     foreground_ownership()
-    print(f'Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
+    print(f'{boot_phases} PWM start phases. Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
           '4096 TCNT endpoint/latch cases, foreground ownership and W1C/OCR/lock/channel/start-order guards PASS')

@@ -558,8 +558,13 @@ void HAL::setupTimer() {
     EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);   // Arm Compare A when Advance has work.
 
     PWM_TCCR = 0; // Setup PWM interrupt
-    PWM_OCR = 64;
-    PWM_TIMSK |= (1 << PWM_OCIE);
+    {
+        // Timer0 has been counting during setup. Discard the old match and
+        // enable delivery together. A new match after the clear stays pending.
+        InterruptProtectedBlock lock;
+        TIFR0 = _BV(OCF0B);
+        PWM_TIMSK |= (1 << PWM_OCIE);
+    }
 
     TCCR1A = 0; // Stepper timer 1 interrupt to no prescale CTC mode
     TCCR1C = 0;

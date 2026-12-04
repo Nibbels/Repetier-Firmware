@@ -17,7 +17,7 @@ import zipfile
 
 BOARDS=("RF1000","RF2000","RF2000v2","RF2000-X44")
 PERIOD=16384
-REGS={0x35:"TIFR0",0x44:"TCCR0A",0x45:"TCCR0B",0x46:"TCNT0",0x6e:"TIMSK0"}
+REGS={0x35:"TIFR0",0x44:"TCCR0A",0x45:"TCCR0B",0x46:"TCNT0",0x48:"OCR0B",0x6e:"TIMSK0"}
 HIGH=("motionTimer1","advance","pwm")
 # Each independent input is a bound on union of the named own-CPU intervals
 # in any 16384-cycle window after a wrap, including boundary overlap.
@@ -75,13 +75,13 @@ def direct_writes(dump,table_ranges=()):
 
 def audit_timer0_source(z,board):
     """Pin explicit source owners, including aliases and clock-domain controls."""
-    token=re.compile(r"\b(?:TIMSK0|TCCR0A|TCCR0B|TCNT0|TIFR0|EXTRUDER_TIMSK|EXTRUDER_TCCR|PWM_TCCR|PWM_TIMSK|TOIE0|TOV0|GTCCR|PRR0|PRTIM0|CLKPR|PSRSYNC|TSM)\b")
+    token=re.compile(r"\b(?:TIMSK0|TCCR0A|TCCR0B|TCNT0|TIFR0|OCR0B|OCF0B|PWM_OCR|EXTRUDER_TIMSK|EXTRUDER_TCCR|PWM_TCCR|PWM_TIMSK|TOIE0|TOV0|GTCCR|PRR0|PRTIM0|CLKPR|PSRSYNC|TSM)\b")
     expected={
         "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
         "ExtrusionOutput.h":{"EXTRUDER_TIMSK":2},
-        "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
-        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"TIFR0":4,"TCNT0":2},
-        "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1},
+        "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"OCR0B":1,"OCF0B":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"PWM_OCR":1,"OCF0B":1,"TIFR0":5,"TCNT0":2},
+        "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCR0B":1},
     }
     prefix=board+"/build/sketch/"
     found={}
@@ -114,13 +114,15 @@ def audit_timer0_source(z,board):
         assert h.count(stmt)==1,(board,stmt)
     assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
     assert h.count("TIFR0 = _BV(OCF0A);")==3
+    assert z.read(prefix+"FirmwareMain.cpp").decode().count("OCR0B = 64;")==1
+    assert h.count("TIFR0 = _BV(OCF0B);")==h.count("PWM_OCR += 64;")==1
     return found
 
 def audit_direct_values(board,dump,boot,decoded=None):
     """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
 
     Startup prefix is independently proved by cold_startup. The accepted
-    runtime writes preserve TOIE0, and W1C clears only OCF0A. startTimer's
+    runtime writes preserve TOIE0. Cold PWM admission clears only OCF0B. startTimer's
     mask argument is checked at every actual direct call/tail call; caller
     atomicity and absence of arbitrary indirect alias remain premises.
     """
@@ -145,7 +147,7 @@ def audit_direct_values(board,dump,boot,decoded=None):
     assert all(any(a<=int(r["address"],16)<b for a,b in table_ranges) for r in table_rows)
     cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
     assert [r["register"] for r in cold]==[
-        "TIMSK0","TCCR0B","TCCR0A","TCNT0","TIFR0","TCCR0B","TIMSK0"],(board,cold)
+        "TIMSK0","TCCR0B","TCCR0A","TCNT0","OCR0B","TIFR0","TCCR0B","TIMSK0"],(board,cold)
     start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
     start_end=min(a for a in labels if a>start)
     kinds=Counter()
@@ -178,10 +180,70 @@ def audit_direct_values(board,dump,boot,decoded=None):
             finally:
                 ins[address]=old
 
+    # The compiler may reuse a register loaded with 4 for Timer3 setup.
+    # Check its last definition, and reject alternate entries into the
+    # straight-line suffix from that definition through the SREG restore.
+    previous={pc+width:pc for pc,(width,_,_) in ins.items()}
+    def check_pwm_arm(clear):
+        flag=args(clear)[1]
+        mask=args(clear+2)[0]
+        saved=args(clear-4)[0]
+        assert op(clear-4,"in",(saved,"0x3f")) and ins[clear-2][1]=="cli"
+        assert op(clear,"out",("0x15",flag)) and op(clear+2,"lds",(mask,"0x006e"))
+        assert op(clear+6,"ori",(mask,"0x04")) and op(clear+8,"sts",("0x006e",mask))
+        assert saved!=mask and op(clear+12,"out",("0x3f",saved))
+        definition=previous[clear]
+        while not op(definition,"ldi",(flag,"0x04")):
+            mnemonic=ins[definition][1]
+            if mnemonic=="sts":
+                assert int(args(definition)[0],0)>=0x20  # no write to the AVR register file
+            elif mnemonic not in ("cli","out"):
+                assert mnemonic in ("ldi","lds","in","andi") and args(definition)[0]!=flag, (
+                    board,hex(definition),"unproved PWM clear value")
+            definition=previous[definition]
+        return definition
+
+    def no_alternate_entry(begin,end):
+        def check(dest):
+            assert not begin<dest<=end,(board,hex(dest),"alternate PWM arm entry")
+        for pc,(width,mnemonic,_) in ins.items():
+            if mnemonic in ("jmp","rjmp","call","rcall") or mnemonic.startswith("br"):
+                check(target(pc))
+            elif mnemonic in ("sbrc","sbrs","sbic","sbis","cpse") and pc+width in ins:
+                check(pc+width+ins[pc+width][0])
+        for table in table_proof["tables"]:
+            for dest in table["targets"]:
+                check(int(dest,16))
+
+    pwm_arm={}
     for row in rows:
         pc=int(row["address"],16);name=row["owner"];reg=row["operand"].lower();kind=row["register"]
         if row in cold:continue
-        if kind=="TIFR0":
+        if kind=="TIFR0" and name=="main":
+            assert not pwm_arm
+            definition=check_pwm_arm(pc)
+            no_alternate_entry(definition,pc+12)
+            # A multi-bit W1C or an earlier SREG restore must not pass.
+            for site,opcode,operand in ((definition,"ldi",reg+", 0x07"),(pc-2,"sei","")):
+                old=ins[site]
+                ins[site]=(old[0],opcode,operand)
+                try:
+                    try:
+                        check_pwm_arm(pc)
+                    except AssertionError:
+                        pass
+                    else:
+                        raise RuntimeError(("PWM arm mutation accepted",board,hex(site)))
+                finally:
+                    ins[site]=old
+            kinds["w1cCompareB"]+=1
+            pwm_arm=dict(flagMaskDefinition=hex(definition),clear=hex(pc),enable=hex(pc+8),
+                         restore=hex(pc+12),clearThroughRestoreCycles=7,negativeControls=2)
+        elif kind=="OCR0B":
+            assert name=="__vector_22" and op(pc-4,"in",(reg,"0x28"))
+            assert op(pc-2,"subi",(reg,"0xc0")) and op(pc,"out",("0x28",reg))
+            kinds["rearmPwm"]+=1
+        elif kind=="TIFR0":
             assert name=="__vector_21" or name.startswith("ExtrusionOutput::startTimer(")
             assert op(pc-2,"ldi",(reg,"0x02"))
             kinds["w1cCompareA"]+=1
@@ -225,7 +287,7 @@ def audit_direct_values(board,dump,boot,decoded=None):
                     assert name=="Commands::emergencyStop()" and op(pc-2,"andi",(reg,"0xfb"))
                     kinds["disarmPwm"]+=1
         else:raise AssertionError((board,row))
-    assert kinds==Counter(w1cCompareA=3,normalMode=2,sameClock=1,armAdvance=1,
+    assert kinds==Counter(w1cCompareA=3,w1cCompareB=1,rearmPwm=1,normalMode=2,sameClock=1,armAdvance=1,
                           disarmAdvance=4,armPwm=1,disarmPwm=1),(board,kinds)
     assert disarm_owners==Counter(main=1,__vector_21=2,resetClock=1),(board,disarm_owners)
     assert len(reset_queries)==2,(board,reset_queries)
@@ -247,7 +309,7 @@ def audit_direct_values(board,dump,boot,decoded=None):
         if opcode not in ("out","sts","sbi","cbi"):continue
         addr=int(args(pc)[0],0)+(0 if opcode=="sts" else 0x20)
         assert addr not in (0x43,0x61,0x64),(board,hex(pc),hex(addr))
-    return dict(coldWrites=cold,postStartKinds=dict(kinds),advanceMaskCallsites=sites,
+    return dict(coldWrites=cold,pwmColdAdmission=pwm_arm,postStartKinds=dict(kinds),advanceMaskCallsites=sites,
                 resetMaskQuerySites=reset_queries,disarmOwners=dict(disarm_owners),
                 resetMaskNegativeControls=2*len(reset_queries),
                 verifiedSwitchTables=table_proof["tables"],

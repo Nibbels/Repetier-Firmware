@@ -11,6 +11,7 @@ void initializeAvrPeripherals() {
     TCCR0B = 0;
     TCCR0A = 0;
     TCNT0 = 0;
+    OCR0B = 64; // Keep the first PWM target stable from before the clock starts.
     TIFR0 = _BV(TOV0) | _BV(OCF0A) | _BV(OCF0B);
 
     // Keep the historical initial phase-correct /64 timer configuration
