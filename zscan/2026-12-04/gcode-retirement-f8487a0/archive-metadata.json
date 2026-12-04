@@ -1,0 +1,22 @@
+{
+  "zip_bytes": 4282583,
+  "zip_sha256": "95e9c49316b27a4ccee23b080b3b5051d4d340e3ae973620b4a9ba98f5af1668",
+  "member_count": 91,
+  "payload_bytes_uncompressed": 17175386,
+  "member_manifest_sha256": "07bf5d9910b88f0bdfd874b05610b7533ab255860caad478b5e3dab87dd03f08",
+  "manifest_excludes_only_itself": true,
+  "original_elf_count": 5,
+  "private_patch_count": 4,
+  "all_image_guards_failed": true,
+  "qualified": false,
+  "missing_requested_original_artifacts": [],
+  "not_bundled_external_requirements": [
+    "Full pinned source repository",
+    "Pinned AVR toolchain distribution and host environment"
+  ],
+  "bootloader_replay_fixture_packaged": true,
+  "packaging_only_no_builds_or_firmware_tests": true,
+  "archive_member_checksums_verified": true,
+  "base_commit": "f8487a0b397c6981b037661c7bde835914862282",
+  "archive_file": "rf2000v2-gcode-counterfactuals-f8487a0.zip"
+}
