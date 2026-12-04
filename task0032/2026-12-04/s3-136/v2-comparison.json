@@ -1,0 +1,53 @@
+{
+  "assumptions": "Same source, seeded snapshot, test fixture and command lines as RF2000. Add --board RF2000v2 to each Binary V2 --advance 20 command in slice-linked.tar.xz.",
+  "results": [
+    {
+      "commands": 32,
+      "first": 30946,
+      "last": 31007,
+      "format": "Binary V2",
+      "board": "RF2000v2",
+      "image": "adc7ca37eaed45834c98e83f6608fa9f634d363c62874690392f7de299cb893c",
+      "sha": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "advanceMs": 20,
+      "stockEStepsPerMm": 256,
+      "receivedBytes": 704,
+      "acks": 32,
+      "wireDigest": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+      "rxBytesPerSecond": 7680.553348957186,
+      "physicalNetE": 7,
+      "physicalForward": 21,
+      "physicalReverse": 14,
+      "finalPendingE": 0,
+      "junctionsWithChangedE": 14,
+      "zeroExitAmongChangedE": 14,
+      "allZeroExits": 14,
+      "motionSeconds": 0.3240565625,
+      "preFinalQueueEmpties": 0
+    },
+    {
+      "commands": 60,
+      "first": 102255,
+      "last": 102314,
+      "format": "Binary V2",
+      "board": "RF2000v2",
+      "image": "adc7ca37eaed45834c98e83f6608fa9f634d363c62874690392f7de299cb893c",
+      "sha": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "advanceMs": 20,
+      "stockEStepsPerMm": 256,
+      "receivedBytes": 1320,
+      "acks": 60,
+      "wireDigest": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+      "rxBytesPerSecond": 1520.3868981522908,
+      "physicalNetE": 52,
+      "physicalForward": 96,
+      "physicalReverse": 44,
+      "finalPendingE": 0,
+      "junctionsWithChangedE": 35,
+      "zeroExitAmongChangedE": 35,
+      "allZeroExits": 35,
+      "motionSeconds": 1.5871064375,
+      "preFinalQueueEmpties": 0
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "board": "RF2000",
+    "sha": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+    "ELF": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+    "first": 30946,
+    "last": 31007,
+    "commands": 32,
+    "advanceMs": 20,
+    "initialERemainder": -0.22853979468345642,
+    "mixedJunctions": 16,
+    "zeroExitAtMixed": 16,
+    "changedIntegerEInSlots": 14,
+    "receivedBytes": 704,
+    "wireAcknowledgements": 32,
+    "maxQueue": 24,
+    "physicalXEdges": 346,
+    "physicalYEdges": 102,
+    "signedPhysicalE": 8,
+    "physicalForward": 25,
+    "physicalReverse": 17,
+    "finalDebt": 0,
+    "observedTargetLag": [
+      -2,
+      2
+    ],
+    "rxBytesPerSecond": 7805.911120443462,
+    "physicalMotionSeconds": 0.340946375
+  },
+  {
+    "board": "RF2000",
+    "sha": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+    "ELF": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+    "first": 102255,
+    "last": 102314,
+    "commands": 60,
+    "advanceMs": 20,
+    "initialERemainder": 0.03870713710784912,
+    "mixedJunctions": 37,
+    "zeroExitAtMixed": 37,
+    "changedIntegerEInSlots": 4,
+    "receivedBytes": 1320,
+    "wireAcknowledgements": 60,
+    "maxQueue": 24,
+    "physicalXEdges": 553,
+    "physicalYEdges": 2972,
+    "signedPhysicalE": 57,
+    "physicalForward": 111,
+    "physicalReverse": 54,
+    "finalDebt": 0,
+    "observedTargetLag": [
+      -2,
+      2
+    ],
+    "rxBytesPerSecond": 1550.314647074761,
+    "physicalMotionSeconds": 1.6093545
+  }
+]
