@@ -1,0 +1,62 @@
+[
+  {
+    "source_sha": "9ee13956b4201396780c388c25fc8d51ac3f39c4",
+    "sha_elf": "34dc95b667b2ea51e466ecc1a214c43d37155651614003d79bb60cbc944a9b37",
+    "sha_hex": "709d2b18ef628a0ed9717205af5337d7532e63b8d8bc8633cf7f6ba234b2bbe6",
+    "sha_disassembly": "bd4fe3bba504650adf2efd1abbc7dd4ccbf5ec2df6723bb6ae85b29e0808ee65",
+    "owner": "z-offset",
+    "initial_age_ms": 320,
+    "first_fit": {
+      "start": 8648941,
+      "returnPc": 217484,
+      "depth": 5,
+      "end": 8689854
+    },
+    "timer_counter": 215,
+    "heater_commit_to_fit_entry_cycles": 1479563,
+    "heater_commit_after_fit_return_cycles": 79602,
+    "heater_commit_interval_cycles": 1600078,
+    "progress_commit_interval_cycles": 1600903,
+    "lcd_strobe_rises": 136
+  },
+  {
+    "source_sha": "9ee13956b4201396780c388c25fc8d51ac3f39c4",
+    "sha_elf": "34dc95b667b2ea51e466ecc1a214c43d37155651614003d79bb60cbc944a9b37",
+    "sha_hex": "709d2b18ef628a0ed9717205af5337d7532e63b8d8bc8633cf7f6ba234b2bbe6",
+    "sha_disassembly": "bd4fe3bba504650adf2efd1abbc7dd4ccbf5ec2df6723bb6ae85b29e0808ee65",
+    "owner": "z-offset",
+    "initial_age_ms": 320,
+    "first_fit": {
+      "start": 8649275,
+      "returnPc": 217484,
+      "depth": 5,
+      "end": 8690198
+    },
+    "timer_counter": 225,
+    "heater_commit_to_fit_entry_cycles": 1522629,
+    "heater_commit_after_fit_return_cycles": 41814,
+    "heater_commit_interval_cycles": 1605366,
+    "progress_commit_interval_cycles": 1604994,
+    "lcd_strobe_rises": 132
+  },
+  {
+    "source_sha": "9ee13956b4201396780c388c25fc8d51ac3f39c4",
+    "sha_elf": "34dc95b667b2ea51e466ecc1a214c43d37155651614003d79bb60cbc944a9b37",
+    "sha_hex": "709d2b18ef628a0ed9717205af5337d7532e63b8d8bc8633cf7f6ba234b2bbe6",
+    "sha_disassembly": "bd4fe3bba504650adf2efd1abbc7dd4ccbf5ec2df6723bb6ae85b29e0808ee65",
+    "owner": "z-offset",
+    "initial_age_ms": 320,
+    "first_fit": {
+      "start": 8636424,
+      "returnPc": 217484,
+      "depth": 5,
+      "end": 8676824
+    },
+    "timer_counter": 235,
+    "heater_commit_to_fit_entry_cycles": 1545327,
+    "heater_commit_after_fit_return_cycles": 41778,
+    "heater_commit_interval_cycles": 1627505,
+    "progress_commit_interval_cycles": 1628063,
+    "lcd_strobe_rises": 130
+  }
+]

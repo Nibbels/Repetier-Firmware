@@ -1,0 +1,515 @@
+{
+  "sha": "09706d55f0f97658aef787842a023616da09556d",
+  "profile": "native-avr-recovery",
+  "toolchain_sha256": {
+    "avr-addr2line": "1d1d7411cb36d93d60fed097a0e609fe5a2ce930a40d6a794d23fe85e71a4949",
+    "avr-ar": "5b6c80ebaa68de5368dc30b384543dea8b7474726f271c400fdb3d1a6ef058d5",
+    "avr-as": "63819f3cfb9f79f1183b00230c43983beaf42813be5ce4f4c13aa3d13053071b",
+    "avr-c++": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+    "avr-c++filt": "36cea0fddca8ca420b3993c339b3095378900ee2e3d7b7a837d56fe18c000fa1",
+    "avr-cpp": "346863bf00cd654d5bde9251cdf8fd0496b6d1ddfd382c81e215476efd4f2fcc",
+    "avr-elfedit": "9eb2064aa33af37a81c0399e8aa459c22322f0e635bf8561b0f738b6cc9d7e6d",
+    "avr-g++": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+    "avr-gcc": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+    "avr-gcc-7.3.0": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+    "avr-gcc-ar": "cc04586757fd910e51f7816c07b8f0383ef2f86b1604798e4d81ee863854cb41",
+    "avr-gcc-nm": "246df5fa547427e5678f2fa35d8c3f4f6e88549e321eb9b314efddf03b18dd19",
+    "avr-gcc-ranlib": "5386faffaea264b2e7e9a211e6be671295970d4a36530f21be79834312e29098",
+    "avr-gcov": "54c0ad6362dfe012dfcecd4354a45dbf9fd7e78279a72e182aea8a968f30691d",
+    "avr-gcov-dump": "ba5ab30288a2b56d5df03653c538570bb7c39537f4c74621d85e2b0d1fd48ef0",
+    "avr-gcov-tool": "184d4662bc7716d5440ffcd6b46981a325803c15fb072a4c5d29f900e6c73fe5",
+    "avr-gprof": "951a048c3281b9cef5fbb5a3f22877152c1f542b7e0608b1741ca88ac397f7e0",
+    "avr-ld": "4471746d1b8abe1862ecd647ff418bf1cd3819da5da76dca454531b1fc196bdd",
+    "avr-ld.bfd": "4471746d1b8abe1862ecd647ff418bf1cd3819da5da76dca454531b1fc196bdd",
+    "avr-man": "3ac3d56c0133b5ec0a3f272503be951715fdb8d5e30a1d39a8510d7c697f0e24",
+    "avr-nm": "f9543d7711464389af3096cc5ed883ebf152460d95dd0b66a9030158f83876d0",
+    "avr-objcopy": "8863def21c72adc22e14241de6bb76b13e9c74734778114afd9c1a3154c3b552",
+    "avr-objdump": "13c4ffa412cee486da9b4a55293e5db5800f1f3984b277165de98e3120b977a2",
+    "avr-ranlib": "41c6dc0fb205f7692c2e077d895e632908511a7f8f838fa883dba5a44e7a309c",
+    "avr-readelf": "19b5b9966b1dcb7927f462b289c47c57b756f664bb39c244aea7bf26df731db7",
+    "avr-size": "36399ad9b7dcfd85f5a84f1ef22fb237a9379f14232b6e1af9b27d88d864da7b",
+    "avr-strings": "4fd123511b2217f6a88f14b8bff72a9507670f79dd12550af35d233aff96d1ac",
+    "avr-strip": "be5f2bd3ccad11c817bcdf6271a38f1cecd502755ae753d9af1b399ffda02fea"
+  },
+  "bootloader_fixture_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+  "targets": {
+    "RF1000": {
+      "sections": {
+        ".data": 718,
+        ".text": 246294,
+        ".bss": 5323,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1616,
+        ".debug_info": 619743,
+        ".debug_abbrev": 45814,
+        ".debug_line": 127767,
+        ".debug_frame": 24292,
+        ".debug_str": 119982,
+        ".debug_loc": 277440,
+        ".debug_ranges": 33264
+      },
+      "flash_bytes": 247012,
+      "global_sram_bytes": 6046,
+      "sram_remaining_before_stack_bytes": 2146,
+      "elf_sha256": "7f25c8d466e90bf821fe44a8520192188c4420472e6b85b990c30fd12f10d03c",
+      "map_sha256": "4d645603255ac680755d19f9b21015409bba33520c644615b9e76540061265c2",
+      "image_sha256": {
+        "Repetier.ino.hex": "6e995be6a334a4ff0d2a6ef94494948afb85b850cf2d933a3287237b4d9ec325",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "native_input_audit_sha256": "910ca674cfcc7ef3a6af8c5fa7ae3e424070eafdb8379224a7b57cceb89685ba",
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          1,
+          4,
+          5,
+          7,
+          12,
+          13
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 247012,
+        "probe_used": 246756,
+        "parser_end": 49222,
+        "blocks": {
+          "0": 25424,
+          "1": 13220,
+          "2": 14750,
+          "3": 14450,
+          "4": 12180,
+          "5": 7122,
+          "6": 13266,
+          "7": 9534,
+          "8": 6052,
+          "9": 9118,
+          "10": 11338,
+          "11": 9022,
+          "12": 6684,
+          "13": 7430,
+          "14": 7576,
+          "15": 4180
+        },
+        "named_text": 25432,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e5809399198ce680939a198ae980939b1983ed80939c190c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x1999",
+        "last_application_byte": "0x3c4e3",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0xb746",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x13bc2",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.577]"
+            },
+            {
+              "address": "0x37a76",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x801999",
+            "0x80199e"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0xb86e",
+              "0xb910"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000": {
+      "sections": {
+        ".data": 826,
+        ".text": 252724,
+        ".bss": 5188,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1624,
+        ".debug_info": 634491,
+        ".debug_abbrev": 46563,
+        ".debug_line": 131161,
+        ".debug_frame": 24996,
+        ".debug_str": 122328,
+        ".debug_loc": 286342,
+        ".debug_ranges": 34360
+      },
+      "flash_bytes": 253550,
+      "global_sram_bytes": 6019,
+      "sram_remaining_before_stack_bytes": 2173,
+      "elf_sha256": "a2a6b46da06761b8405c52ac667893ea90ba47ed03dae097406095b41da3015b",
+      "map_sha256": "5a196a3fc9e6a38b09b132fa031864e91c8fa0ae697d157558799c1ea127d05f",
+      "image_sha256": {
+        "Repetier.ino.hex": "ba54e4c926f014b4265a4ae8d0fe5b9508fe88ef8de9f487ffd995195ba48c41",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "native_input_audit_sha256": "a6ed948d33a1ab02cb49275939da427f43ee12aabe780ec9e0953a0c5a83fdb4",
+      "recovery_layout_retry": {
+        "partitions": [
+          1,
+          2,
+          4,
+          5,
+          8,
+          9
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 253550,
+        "probe_used": 253294,
+        "parser_end": 50290,
+        "blocks": {
+          "0": 18752,
+          "1": 12386,
+          "2": 15552,
+          "3": 13346,
+          "4": 15268,
+          "5": 15604,
+          "6": 10120,
+          "7": 6966,
+          "8": 9752,
+          "9": 11964,
+          "10": 9548,
+          "11": 11338,
+          "12": 8306,
+          "13": 5646,
+          "14": 7576,
+          "15": 3716
+        },
+        "named_text": 26300,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e580937f198ce6809380198ae98093811983ed809382190c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x197f",
+        "last_application_byte": "0x3de6d",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0xbb72",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x26072",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.565]"
+            },
+            {
+              "address": "0x381fa",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x80197e",
+            "0x801983"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0xbc9a",
+              "0xbd3c"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000v2": {
+      "sections": {
+        ".data": 826,
+        ".text": 252730,
+        ".bss": 5306,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1624,
+        ".debug_info": 634493,
+        ".debug_abbrev": 46563,
+        ".debug_line": 131161,
+        ".debug_frame": 24996,
+        ".debug_str": 122307,
+        ".debug_loc": 286346,
+        ".debug_ranges": 34360
+      },
+      "flash_bytes": 253556,
+      "global_sram_bytes": 6137,
+      "sram_remaining_before_stack_bytes": 2055,
+      "elf_sha256": "dcdd8e5a67cb3d321c3bd68d5dd13149f3118c892dd367883d0dc151a90d031a",
+      "map_sha256": "1a3d08ed8ccc6f490f4c5a6676adda995abb8a7bcef194dd3ac9071f6491725e",
+      "image_sha256": {
+        "Repetier.ino.hex": "303d7e06f83fe43432ce06c8fba0cfc36487bd9381c6cf54bfed630d8626a1b3",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "native_input_audit_sha256": "046073331a71d88b94cb1d28acf32b7aafd88c7b122d4e1c9e4f9487e6508ab6",
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          1,
+          3,
+          5,
+          7,
+          8,
+          15
+        ],
+        "fill_named_text": false,
+        "padding": 258,
+        "projected_used": 253556,
+        "probe_used": 253298,
+        "parser_end": 50294,
+        "blocks": {
+          "0": 18750,
+          "1": 12386,
+          "2": 15552,
+          "3": 13346,
+          "4": 15270,
+          "5": 15604,
+          "6": 10120,
+          "7": 6966,
+          "8": 9752,
+          "9": 11964,
+          "10": 9548,
+          "11": 11338,
+          "12": 8306,
+          "13": 5646,
+          "14": 7576,
+          "15": 3716
+        },
+        "named_text": 26300,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e58093f5198ce68093f6198ae98093f71983ed8093f8190c940000",
+        "padding_bytes": 258,
+        "cookie_sram_address": "0x19f5",
+        "last_application_byte": "0x3de73",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0xbb76",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x15526",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.565]"
+            },
+            {
+              "address": "0x38200",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x8019f4",
+            "0x8019f9"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0xbc9e",
+              "0xbd40"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000-X44": {
+      "sections": {
+        ".data": 722,
+        ".text": 248728,
+        ".bss": 5302,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1624,
+        ".debug_info": 626740,
+        ".debug_abbrev": 46220,
+        ".debug_line": 129396,
+        ".debug_frame": 24732,
+        ".debug_str": 121971,
+        ".debug_loc": 281528,
+        ".debug_ranges": 33696
+      },
+      "flash_bytes": 249450,
+      "global_sram_bytes": 6029,
+      "sram_remaining_before_stack_bytes": 2163,
+      "elf_sha256": "9439ae0fae97ff53f611977fc7989ce5d323e2ebf7402491d495e84874241902",
+      "map_sha256": "252fe366efad134285f8818e92f0baa637e816837e9901319d9f3a5c0ee440d4",
+      "image_sha256": {
+        "Repetier.ino.hex": "31e443baf9c98f22826b7b2dcc285e7c89ac0b6c4cab9feba6bb983df85ac2cc",
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+      },
+      "native_input_audit_sha256": "08f0c46fea60dc61ada6203cca29dfd9eff1093ef342369be9edbeb24ca4909c",
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          5,
+          8,
+          9,
+          11,
+          13,
+          14
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 249450,
+        "probe_used": 249194,
+        "parser_end": 49750,
+        "blocks": {
+          "0": 25950,
+          "1": 15042,
+          "2": 13206,
+          "3": 14750,
+          "4": 11944,
+          "5": 7130,
+          "6": 9926,
+          "7": 6052,
+          "8": 11852,
+          "9": 9220,
+          "10": 9656,
+          "11": 11338,
+          "12": 6684,
+          "13": 8000,
+          "14": 7576,
+          "15": 4180
+        },
+        "named_text": 26178,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e5809388198ce6809389198ae980938a1983ed80938b190c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x1988",
+        "last_application_byte": "0x3ce69",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0xb956",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x25340",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.571]"
+            },
+            {
+              "address": "0x383e6",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x801988",
+            "0x80198d"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0xba7e",
+              "0xbb20"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    }
+  },
+  "failures": [],
+  "toolchain_license_notice_sha256": {},
+  "toolchain_license_notice_scope": "present distribution notice files only; source package/per-file licenses and distribution obligations must be reviewed independently"
+}

@@ -1,0 +1,1563 @@
+diff --git a/Repetier/Commands.cpp b/Repetier/Commands.cpp
+index d818de8dd..93d8dd695 100644
+--- a/Repetier/Commands.cpp
++++ b/Repetier/Commands.cpp
+@@ -21,6 +21,7 @@
+ #include "GCodeInput.h"
+ #include "DiagnosticHistory.h"
+ #include "ScanProbe.h"
++#include "UsbSerial.h"
+ 
+ 
+ static bool serviceTransportFailure() {
+@@ -140,7 +141,10 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
+ 
+     if(serviceTransportFailure()){serviceThermalEmergency();return;}
+     handleScanWorkTasks(scanTickDue);
+-    serviceTransportFailure();
++    // Present the LCD only after regular services, when no received data or
++    // newly posted thermal work is waiting for the foreground.
++    if (!serviceTransportFailure() && !HAL::temperatureTickPending() && !UsbSerial::available())
++        uid.serviceDisplay();
+ } // checkForPeriodicalActions
+ 
+ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
+diff --git a/Repetier/Extruder.h b/Repetier/Extruder.h
+index 2b800f203..0b6936bb7 100644
+--- a/Repetier/Extruder.h
++++ b/Repetier/Extruder.h
+@@ -111,7 +111,8 @@ public:
+     bool updateCurrentTemperature(HAL::HeaterSample* sample = nullptr
+         , ThermalEmergency::SensorObservation* observation = nullptr
+     );
+-    // ///< False for an unsupported sensor type or stale/unpublished ADC sample.
++    // Foreground read of the Celsius value and its matching ADC publication.
++    bool readDisplayTemperature(uint32_t now, float& value) const;
+     void updateTempControlVars();
+     void waitForTargetTemperature(uint8_t plus_temp_tolerance = 0, bool resumingPause = false);
+     void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
+diff --git a/Repetier/TemperatureSensors.cpp b/Repetier/TemperatureSensors.cpp
+index 815339372..3e194b113 100644
+--- a/Repetier/TemperatureSensors.cpp
++++ b/Repetier/TemperatureSensors.cpp
+@@ -217,6 +217,14 @@ float calibratedSensorTemperature(float sensorCelsius) {
+ }
+ 
+ namespace {
++constexpr uint32_t displayTemperatureMaxAgeMs = 500;
++// One timestamp per configured controller. The Celsius value remains in its owner.
++struct DisplaySampleTime {
++    uint32_t publishedAt;
++    uint8_t sensorType;
++};
++DisplaySampleTime displaySampleTimes[NUM_TEMPERATURE_LOOPS];
++
+ // One conversion implementation for the heater controller and read-only
+ // chamber sensor. The latter never owns a heater, PID or target state.
+ template<class Sensor>
+@@ -353,7 +361,27 @@ struct OptionalSensorReading {
+ 
+ bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample* sample,
+     ThermalEmergency::SensorObservation* observation) {
+-    return updateSensorReading(*this, sample, observation);
++    const bool fresh = updateSensorReading(*this, sample, observation);
++    if (pwmIndex < NUM_TEMPERATURE_LOOPS) {
++        auto& displaySample = displaySampleTimes[pwmIndex];
++        displaySample.sensorType = fresh && observation && observation->rawKnown ? sensorType : 0;
++        if (displaySample.sensorType)
++            displaySample.publishedAt = observation->publishedAt;
++    }
++    return fresh;
++}
++
++bool TemperatureController::readDisplayTemperature(uint32_t now, float& value) const {
++    if (pwmIndex >= NUM_TEMPERATURE_LOOPS)
++        return false;
++    const auto& displaySample = displaySampleTimes[pwmIndex];
++    if (!displaySample.sensorType || displaySample.sensorType != sensorType ||
++        uint32_t(now - displaySample.publishedAt) > displayTemperatureMaxAgeMs)
++        return false;
++    if (!(currentTemperatureC >= MIN_DEFECT_TEMPERATURE && currentTemperatureC <= MAX_DEFECT_TEMPERATURE))
++        return false;
++    value = currentTemperatureC;
++    return true;
+ }
+ 
+ #ifdef X35_ADC_CHANNEL
+diff --git a/Repetier/Ui.cpp b/Repetier/Ui.cpp
+index 64d194a46..de0086198 100644
+--- a/Repetier/Ui.cpp
++++ b/Repetier/Ui.cpp
+@@ -18,7 +18,6 @@
+ // LCD transport, startup screen, key sampling and menu navigation; see UiFormatting, UiSettings and UiActions.
+ 
+ #include "Repetier.h"
+-#include "GCodeInput.h"
+ #include "UiMenus.h"
+ #include "UiMenu.h"
+ #include "ThermalEmergencyPanel.h"
+@@ -275,7 +274,7 @@ UIDisplay::UIDisplay() = default;
+         } \
+     } while (0)
+ 
+-void lcdWriteNibble(uint8_t value) {
++__attribute__((noinline)) void lcdWriteNibble(uint8_t value) {
+     LCD_WRITE(UI_DISPLAY_D4_PIN, value & 1);
+     LCD_WRITE(UI_DISPLAY_D5_PIN, value & 2);
+     LCD_WRITE(UI_DISPLAY_D6_PIN, value & 4);
+@@ -299,47 +298,10 @@ void lcdWriteNibble(uint8_t value) {
+ 
+ void lcdWriteByte(uint8_t c, uint8_t rs) {
+     HAL::delayMicroseconds(320); // The LCD R/W line is tied low.
+-
+     LCD_WRITE(UI_DISPLAY_RS_PIN, rs);
+-    LCD_WRITE(UI_DISPLAY_D4_PIN, c & 0x10);
+-    LCD_WRITE(UI_DISPLAY_D5_PIN, c & 0x20);
+-    LCD_WRITE(UI_DISPLAY_D6_PIN, c & 0x40);
+-    LCD_WRITE(UI_DISPLAY_D7_PIN, c & 0x80);
+-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, HIGH); // enable pulse must be >450ns
+-    __asm__("nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t");
+-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
+-    __asm__("nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t");
+-
+-    LCD_WRITE(UI_DISPLAY_D4_PIN, c & 0x01);
+-    LCD_WRITE(UI_DISPLAY_D5_PIN, c & 0x02);
+-    LCD_WRITE(UI_DISPLAY_D6_PIN, c & 0x04);
+-    LCD_WRITE(UI_DISPLAY_D7_PIN, c & 0x08);
+-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, HIGH); // enable pulse must be >450ns
+-    __asm__("nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t");
+-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
+-    __asm__("nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t"
+-            "nop\n\t");
+-
+-} // lcdWriteByte
++    lcdWriteNibble(c >> 4);
++    lcdWriteNibble(c);
++}
+ 
+ void UIDisplay::loadStartupCharacters() {
+     createChar(1, c1);
+@@ -606,8 +568,10 @@ void UIDisplay::finishBootEye() {
+     lcdCommand(LCD_CLEAR);
+     HAL::delayMilliseconds(2);
+     loadNormalCharacters();
+-    if (Printer::isUIErrorMessage() || menuLevel != 0) {
+-        refreshPage();
++    if (Printer::printJob.emergencyLocked()) {
++        refreshEmergencyPage();
++    } else if (Printer::isUIErrorMessage() || menuLevel != 0) {
++        refreshNormalPage();
+     } else {
+         // Static fallback if the remaining boot work outlasts the animation.
+         printRowP(0, PSTR(UI_PRINTER_NAME));
+@@ -644,31 +608,27 @@ constexpr uint8_t panelPageCount = sizeof(ui_pages) / sizeof(ui_pages[0]);
+ // Refresh current menu page. Do not retain the normal renderer's frame
+ // when the terminal thermal panel is the only permitted output.
+ void UIDisplay::refreshPage() {
+-    if (!Printer::printJob.emergencyLocked())
+-        refreshNormalPage();
+-    if (Printer::printJob.emergencyLocked())
++    if (Printer::printJob.emergencyLocked()) {
+         refreshEmergencyPage();
++    } else if (!normalCharacters_) {
++        refreshNormalPage();
++    } else {
++        displayByte_ = 0;
++    }
+ } // refreshPage
+ 
+ __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
++    displayByte_ = displayBytes;
+     if (!normalCharacters_) {
+         lcdCommand(LCD_CLEAR);
+         HAL::delayMilliseconds(2);
+         loadNormalCharacters();
+     }
+-    if(Printer::printJob.nonThermalEmergency()) {
+-        // Fixed four-row page. No synthetic thermal record, no menu actions.
+-        for(uint8_t row=0;row<UI_ROWS;++row) {
+-            char line[UI_COLS+1];
+-            ThermalEmergency::PanelLine<UI_COLS> out(line);
+-            switch(row) {
+-            case 0: out.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION"):PSTR("MOTION FAULT"));break;
+-            case 1: out.text(PSTR("PRINT STOPPED"));break;
+-            case 2: out.text(PSTR("CHECK SERIAL"));break;
+-            case 3: out.text(PSTR("RESTART PRINTER"));break;
+-            }
+-            printRow(row,line);
+-        }
++    if (Printer::printJob.nonThermalEmergency()) {
++        printRowP(0, Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT"));
++        printRowP(1, PSTR("PRINT STOPPED"));
++        printRowP(2, PSTR("CHECK SERIAL"));
++        printRowP(3, PSTR("RESTART PRINTER"));
+         return;
+     }
+     const auto& ledger=ThermalEmergency::faultLedger();
+@@ -689,88 +649,82 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
+         HAL::delayMilliseconds(2);
+         loadNormalCharacters();
+     }
+-    uint16_t r;
+-    adjustMenuPos();
++    displayByte_ = 0;
++    while (displayByte_ != displayBytes)
++        serviceDisplay();
++} // refreshNormalPage
+ 
+-    // A full LCD frame can outlast the remaining heating budget after a fit.
+-    // During a scan, service a posted thermal tick between complete rows.
+-    // Keep key, motion, scan and command dispatch outside the renderer.
+-    const bool scanning = isAnyScanRunning();
+-    const auto showRow = [this, scanning](uint8_t row) {
+-        printRow(row, printCols);
+-        if (!scanning)
+-            return true;
+-        if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())
+-            return false;
+-        if (HAL::takeTemperatureTick())
+-            Extruder::manageTemperatures();
+-        return !Printer::printJob.emergencyLocked();
+-    };
+-    UIMenu* men = menuLevel == 0
+-        ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
+-        : (UIMenu*)menu[menuLevel];
+-    const uint16_t nr = pgm_read_word(&(men->numEntries));
+-    const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
+-    if (pgm_read_byte(&(men->menuType)) != UI_MENU_TYPE_SUBMENU) {
+-        const char* const* rows = (const char* const*)pgm_read_word(&(men->entries));
+-        for (r = 0; r + first < nr && r < UI_ROWS; r++) {
+-            col = 0;
+-            parse((const char*)pgm_read_word(&(rows[r + first])));
+-            if (!showRow(r))
+-                return;
+-        }
++__attribute__((noinline)) void UIDisplay::serviceDisplay() {
++    if (displayByte_ == displayBytes)
++        return;
++    if (Printer::printJob.emergencyLocked()) {
++        refreshEmergencyPage();
++        return;
++    }
++    // Encode the row above the five bits needed for the LCD column.
++    const uint8_t row = displayByte_ >> 5;
++    const uint8_t column = displayByte_ & 31;
++    if (column == 0) {
++        if (row == 0)
++            adjustMenuPos();
++        formatNormalRow(row);
++        lcdWriteByte(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[row]), 0);
+     } else {
+-        uint8_t offset = first;
+-        UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
++        lcdPutChar(column <= col ? printCols[column - 1] : ' ');
++    }
++    if (column == UI_COLS) {
++        displayByte_ = (row + 1) << 5;
++        if (displayByte_ == displayBytes)
++            lastRefresh = HAL::timeInMilliseconds();
++    } else {
++        ++displayByte_;
++    }
++} // serviceDisplay
+ 
+-        for (r = 0; r + offset < nr && r < UI_ROWS;) {
+-            UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[r + offset]));
+-            if (!ent->showEntry()) {
+-                offset++;
+-                continue;
+-            }
++void UIDisplay::formatNormalRow(uint8_t row) {
++    const UIMenu* men = menuLevel == 0
++        ? (const UIMenu*)pgm_read_word(&ui_pages[menuPos[0]])
++        : (const UIMenu*)menu[menuLevel];
++    const uint8_t nr = pgm_read_byte(&men->numEntries);
++    const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
++    col = 0;
++    if (pgm_read_byte(&men->menuType) != UI_MENU_TYPE_SUBMENU) {
++        const char* const* rows = (const char* const*)pgm_read_word(&men->entries);
++        if (row + first < nr)
++            parse((const char*)pgm_read_word(&rows[row + first]));
++        return;
++    }
+ 
+-            unsigned char entType = pgm_read_byte(&(ent->menuType));
+-            int entAction = (int)pgm_read_word(&(ent->action));
+-
+-            printCols[0] = ' ';
+-            col = 1;
+-            parse((const char*)pgm_read_word(&(ent->text)));
+-
+-            if (entType >= 2 && entType <= 4) {
+-                // this is a menu item
+-                if (r + offset == menuPos[menuLevel] && activeAction != entAction) {
+-                    // the menu cursor is placed at this item at the moment
+-                    printCols[0] = (char)CHAR_SELECTOR;
+-                } else if (activeAction == entAction) {
+-                    // this menu item is selected (and can be changed) at the moment
+-                    printCols[0] = CHAR_SELECTED;
+-                } else {
+-                    // this menu item is above/below the current menu cursor item
+-                    printCols[0] = ' ';
+-                }
++    UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&men->entries);
++    uint8_t index = first;
++    uint8_t visible = 0;
++    for (; index < nr; ++index) {
++        const auto* entry = (const UIMenuEntry*)pgm_read_word(&entries[index]);
++        if (!entry->showEntry())
++            continue;
++        if (visible++ != row)
++            continue;
+ 
+-                if (entType == 2) {
+-                    // Reserve the last physical column, including on full rows.
+-                    while (col < UI_COLS - 1)
+-                        printCols[col++] = ' ';
+-                    printCols[UI_COLS - 1] = (char)CHAR_RIGHT;
+-                    printCols[UI_COLS] = 0;
+-                }
++        const uint8_t type = pgm_read_byte(&entry->menuType);
++        const int action = (int)pgm_read_word(&entry->action);
++        printCols[0] = ' ';
++        col = 1;
++        parse((const char*)pgm_read_word(&entry->text));
++        if (type >= 2 && type <= 4) {
++            if (index == menuPos[menuLevel] && activeAction != action)
++                printCols[0] = char(CHAR_SELECTOR);
++            else if (activeAction == action)
++                printCols[0] = CHAR_SELECTED;
++            if (type == 2) {
++                while (col < UI_COLS - 1)
++                    printCols[col++] = ' ';
++                printCols[UI_COLS - 1] = CHAR_RIGHT;
++                col = UI_COLS;
+             }
+-
+-            if (!showRow(r))
+-                return;
+-            r++;
+         }
++        break;
+     }
+-
+-
+-    printCols[0] = 0;
+-    while (r < UI_ROWS)
+-        if (!showRow(r++))
+-            return;
+-} // refreshNormalPage
++} // formatNormalRow
+ 
+ void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
+     messageLine1 = line1;
+@@ -940,7 +894,7 @@ void UIDisplay::adjustMenuPos() {
+             return;
+ 
+         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
+-        const uint8_t count = (uint8_t)pgm_read_word(&(men->numEntries));
++        const uint8_t count = pgm_read_byte(&men->numEntries);
+         uint8_t& position = menuPos[menuLevel];
+         const uint8_t previous = position;
+         if (count && position >= count)
+@@ -1029,7 +983,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
+         return;
+ 
+     UIMenu* men = (UIMenu*)menu[menuLevel];
+-    uint8_t nr = (uint8_t)pgm_read_word(&(men->numEntries));
++    uint8_t nr = pgm_read_byte(&men->numEntries);
+     uint8_t mtype = HAL::readFlashByte((const prog_char*)&(men->menuType));
+     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
+     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
+@@ -1086,6 +1040,21 @@ void UIDisplay::executeMenuCommand(int action) {
+     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
+ }
+ 
++bool UIDisplay::localKeyReady(int action, bool initial, millis_t buttonStart) const {
++    if (Printer::blockAll || (action == UI_ACTION_BACK && menuLevel))
++        return true;
++    if (action != UI_ACTION_OK && action != UI_ACTION_RIGHT && action != UI_ACTION_BACK &&
++        action != UI_ACTION_NEXT && action != UI_ACTION_PREVIOUS)
++        return true;
++    if (displayByte_ != displayBytes)
++        return false;
++    if (!initial)
++        return true;
++    // Reject a new press begun before the new selection was visible.
++    const millis_t sinceFrame = buttonStart - lastRefresh;
++    return sinceFrame != 0 && sinceFrame < 0x80000000UL;
++} // localKeyReady
++
+ void UIDisplay::slowAction() {
+     if(Printer::printJob.emergencyLocked()){refreshEmergencyPage();return;}
+     millis_t time = HAL::timeInMilliseconds();
+@@ -1098,7 +1067,8 @@ void UIDisplay::slowAction() {
+         flags |= UI_FLAG_SLOW_ACTION_RUNNING;
+ 
+         const int buttonAction = lastButtonAction;
+-        const millis_t buttonAge = HAL::timeInMilliseconds() - lastButtonStart;
++        const millis_t buttonStart = lastButtonStart;
++        const millis_t buttonAge = HAL::timeInMilliseconds() - buttonStart;
+         noInts.unprotect();
+         if (lastAction != buttonAction) {
+             // Bei beliebiger user interaktion oder Homing soll G1 etc. erlaubt werden. Dann ist der Drucker nicht abgestürzt, sondern bedient worden.
+@@ -1108,14 +1078,17 @@ void UIDisplay::slowAction() {
+             } else if (buttonAge > UI_KEY_BOUNCETIME) // New key pressed
+             {
+                 lastAction = buttonAction;
+-                executeAction(lastAction);
+-                nextRepeat = time + UI_KEY_FIRST_REPEAT;
+-                repeatDuration = UI_KEY_FIRST_REPEAT;
++                repeatDuration = 0;
++                if (localKeyReady(lastAction, true, buttonStart)) {
++                    executeAction(lastAction);
++                    nextRepeat = time + UI_KEY_FIRST_REPEAT;
++                    repeatDuration = UI_KEY_FIRST_REPEAT;
++                }
+                 // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
+             }
+-        } else if (lastAction < 1000 && lastAction) // Repeatable key
++        } else if (lastAction < 1000 && lastAction && repeatDuration) // Repeatable accepted key
+         {
+-            if (time - nextRepeat < 10000) {
++            if (time - nextRepeat < 10000 && localKeyReady(lastAction, false, buttonStart)) {
+                 // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
+                 executeAction(lastAction);
+                 repeatDuration -= UI_KEY_REDUCE_REPEAT;
+@@ -1135,6 +1108,7 @@ void UIDisplay::slowAction() {
+             exitmenu();
+             activeAction = 0;
+             autoReturnMessage_ = false;
++            refreshPage();
+         }
+         autoReturnTime_ = 0;
+     }
+@@ -1152,10 +1126,8 @@ void UIDisplay::slowAction() {
+         refresh = 1;
+     }
+ 
+-    if (refresh) {
++    if (refresh && displayByte_ == displayBytes)
+         refreshPage();
+-        lastRefresh = time;
+-    }
+ } // slowAction
+ 
+ millis_t UIDisplay::lastButtonTime() const {
+diff --git a/Repetier/Ui.h b/Repetier/Ui.h
+index ca7d13a43..046142ec1 100644
+--- a/Repetier/Ui.h
++++ b/Repetier/Ui.h
+@@ -212,7 +212,7 @@ typedef struct UIMenuData
+     // 3 = modification menu
+     unsigned char menuType;
+     int id; // Type of modification
+-    int numEntries;
++    uint8_t numEntries;
+ 
+     // Info/action pages store Flash text pointers; submenus store entry pointers.
+     // menuType selects the representation without per-row action/filter wrappers.
+@@ -281,6 +281,7 @@ public:
+     // Only shipped Flash templates expand fields; stored status text is literal.
+     void parse(const char* txt, bool allowMessageExpansion = true);
+     void refreshPage();
++    void serviceDisplay(); // Send at most one byte of a requested normal page.
+     void refreshEmergencyPage(); // callers have established the terminal lock
+     void executeAction(int action);
+     // Foreground-only ownership; keep the outer panel owner set across
+@@ -323,8 +324,10 @@ private:
+     volatile int lastButtonAction;
+     volatile millis_t lastButtonStart;
+ 
+-    // Private foreground rendering and edit/navigation helpers; no new state.
+-    void refreshNormalPage();
++    // Private foreground rendering and edit/navigation helpers.
++    void refreshNormalPage(); // Synchronous startup path.
++    void formatNormalRow(uint8_t row);
++    bool localKeyReady(int action, bool initial, millis_t buttonStart) const;
+     void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
+     void renderTemperatureField(char c1, char c2, float& fvalue);
+     void renderPositionField(char c1, char c2, float& fvalue);
+@@ -358,6 +361,8 @@ private:
+     bool autoReturnMessage_ = false;
+     char confirmation_ = 0;
+     uint8_t bedCutoffCandidate_ = 0;
++    static constexpr uint8_t displayBytes = UI_ROWS << 5;
++    uint8_t displayByte_ = displayBytes;
+ };
+ 
+ extern UIDisplay uid;
+diff --git a/Repetier/UiFormatting.cpp b/Repetier/UiFormatting.cpp
+index 42905cc08..eaf4d7ddf 100644
+--- a/Repetier/UiFormatting.cpp
++++ b/Repetier/UiFormatting.cpp
+@@ -467,62 +467,31 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
+ }
+ 
+ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
+-    switch (c1) {
+-        case 'e': // Extruder temperature
+-        {
+-            if (Printer::isAnyTempsensorDefect()) {
+-                uint8_t countDefect = 0;
+-                uint8_t countDecoupled = 0;
+-                for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; controller++) {
+-                    TemperatureController* act = tempController[controller];
+-                    if (act->isSensorDefect()) {
+-                        countDefect++;
+-                    }
+-                    if (act->isSensorDecoupled()) {
+-                        countDecoupled++;
+-                    }
+-                }
+-                if (countDecoupled > countDefect) {
+-                    addStringP(PSTR("dec"));
+-                } else {
+-                    addStringP(PSTR("def"));
+-                }
+-                break;
+-            }
+-
+-            if (!(Printer::temperatureReadingsAvailable())) {
+-                // avoid to show the current temperatures before we have measured them
+-                addStringP(PSTR(" ? "));
+-                break;
+-            }
+-
+-            if (c2 == 'c') {
+-                fvalue = Extruder::current->tempControl.currentTemperatureC; // %ec : Current extruder temperature
+-            } else if (c2 >= '0' && c2 <= '9') {
+-                uint8_t nr = c2 - '0';
+-                fvalue = extruder[nr].tempControl.currentTemperatureC; // %e0..9 : Temp. of extruder 0..9
+-            }
+-            else if (c2 == 'b') {
+-                fvalue = Extruder::getHeatedBedTemperature(); // %eb : Current heated bed temperature
+-            }
+-            addFloat(fvalue, 3, 0);
+-            break;
+-        }
+-        case 'E': // Target extruder temperature
+-        {
+-
+-            if (c2 == 'c') {
+-                fvalue = Extruder::current->tempControl.targetTemperatureC; // %Ec : Target temperature of current extruder
+-            } else if (c2 >= '0' && c2 <= '9') {
+-                fvalue = extruder[c2 - '0'].tempControl.targetTemperatureC; // %E0-9 : Target temperature of extruder 0..9
+-            }
+-            else if (c2 == 'b') {
+-                fvalue = heatedBedController.targetTemperatureC; // %Eb : Target temperature of heated bed
+-            }
+-            addFloat(fvalue, 3, 0);
+-            break;
+-        }
++    if (c1 == 'e' && Printer::isAnyTempsensorDefect()) {
++        int8_t causeBalance = 0;
++        for (auto* controller : tempController)
++            causeBalance += controller->isSensorDecoupled() - controller->isSensorDefect();
++        addStringP(causeBalance > 0 ? PSTR("dec") : PSTR("def"));
++        return;
++    }
+ 
++    const TemperatureController* controller = nullptr;
++    if (c2 == 'c')
++        controller = &Extruder::current->tempControl;
++    else if (c2 == 'b')
++        controller = &heatedBedController;
++    else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
++        controller = &extruder[c2 - '0'].tempControl;
++
++    if (!controller) {
++        addStringP(PSTR("  -"));
++    } else if (c1 == 'E') {
++        fvalue = controller->targetTemperatureC;
++        addFloat(fvalue, 3, 0);
++    } else if (controller->readDisplayTemperature(HAL::timeInMilliseconds(), fvalue)) {
++        addFloat(fvalue, 3, 0);
++    } else {
++        addStringP(PSTR("  -"));
+     }
+ }
+ 
+@@ -736,7 +705,11 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
+ 
+             if (c2 == '1') // %s1 : current value of the strain gauge
+             {
+-                addInt(Printer::strainGauge.lastKnownDigits(), 5);
++                int16_t digits;
++                if (Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), digits))
++                    addInt(digits, 5);
++                else
++                    addStringP(PSTR("    -"));
+             }
+ 
+             if (c2 == 'k') // %sk : Positioning coordinate system for XY (move by gode or directoffset)
+@@ -918,7 +891,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
+                 break;
+             } else if (c2 == 'P') // %wP : current wobblefix phase for YX-wobble (Bauchtanz)
+             {
+-                addInt(long(float(Printer::wobbleCorrection.profile().phase) * 1.8f), 4);
++                addInt(int16_t(Printer::wobbleCorrection.profile().phase) * 9 / 5, 4);
+                 break;
+             }
+ 
+diff --git a/tests/boot-eye.py b/tests/boot-eye.py
+index 9e9e3dc56..81199189e 100644
+--- a/tests/boot-eye.py
++++ b/tests/boot-eye.py
+@@ -31,6 +31,7 @@ void delayMilliseconds(unsigned n) { now += n; }
+ namespace Printer {
+ bool error = false;
+ bool isUIErrorMessage() { return error; }
++struct { bool emergencyLocked() const { return false; } } printJob;
+ }
+ uint8_t ddram[128], cgram[64];
+ uint8_t addr;
+@@ -60,7 +61,8 @@ public:
+     void drawBootEye(uint16_t,uint16_t,bool);
+     void createChar(uint8_t,const uint8_t*);
+     void loadNormalCharacters();
+-    void refreshPage() { ++refreshes; assert(normalCharacters_); }
++    void refreshNormalPage() { ++refreshes; assert(normalCharacters_); }
++    void refreshEmergencyPage() { assert(false && "unexpected terminal page in boot replay"); }
+     void printRowP(uint8_t row, const char* s) {
+         lcdCommand(128 + LCDLineOffsets[row]);
+         for (unsigned i=0;i<UI_COLS;++i) {
+diff --git a/tests/task0032-long-wait.py b/tests/task0032-long-wait.py
+index a01bc869c..1eddb375f 100644
+--- a/tests/task0032-long-wait.py
++++ b/tests/task0032-long-wait.py
+@@ -74,9 +74,11 @@ static bool irq=true,expire=false,retreat=false;
+ static uint64_t now=0,lastEdge=0;
+ static unsigned pulses=0,advances=0,cmpServices=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
+ static unsigned scans=0,dms=0,features=0,compensations=0,keepalives=0,uiCalls=0;
++static unsigned displaySlices=0;
+ static uint64_t tempAt=0,scanAt=0,featureAt=0,cmpAt=0;
+ static uint32_t correction=0;
+ static bool pumpVectors=false;
++static bool rxPending=false, postTickFromScan=false;
+ class InterruptProtectedBlock {bool saved=irq;public:InterruptProtectedBlock(){irq=false;}~InterruptProtectedBlock(){irq=saved;}};
+ struct HAL {
+     static void forbidInterrupts(){irq=false;} static void allowInterrupts(){irq=true;}
+@@ -158,11 +160,21 @@ void advanceOpportunity(){assert(!(TIMSK1&_BV(OCIE1A)));++advances;}
+ void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1);++cmpAdmissions;}
+ enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t;
+ struct GCodeInput{static void keepAlive(FirmwareState){++keepalives;}};
++struct UsbSerial{static bool available(){return rxPending;}};
+ struct Extruder{static void manageTemperatures(){++thermalCalls;}};
+-struct {uint32_t lastButtonTime(){return HAL::timeInMilliseconds();}void slowAction(){++uiCalls;}void refreshEmergencyPage(){}}uid;
++struct {
++    uint32_t lastButtonTime(){return HAL::timeInMilliseconds();}
++    void slowAction(){++uiCalls;}
++    void refreshEmergencyPage(){}
++    void serviceDisplay(){++displaySlices;}
++}uid;
+ struct Commands{static void checkForPeriodicalActions(FirmwareState);static void printTemperatures(){}};
+ void recalculateZCompensation(){++compensations;}void loopFeatures(){++features;}
+-void handleScanWorkTasks(bool due){scans+=due;}void serviceThermalEmergency(){}
++void handleScanWorkTasks(bool due){
++    scans+=due;
++    if(postTickFromScan)now+=1600000;
++}
++void serviceThermalEmergency(){}
+ static void tickVector();
+ bool serviceTransportFailure(){if(pumpVectors)tickVector();return Printer::printJob.emergencyLocked();}
+ #include "actual.inc"
+@@ -195,6 +207,7 @@ static void reset(uint16_t scale,uint8_t count=1){
+     irq=true;expire=retreat=false;now=lastEdge=0;OCR1A=3000;TCNT1=0;TIMSK1=2;TIFR1=0;
+     pulses=advances=cmpServices=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
+     tempAt=scanAt=featureAt=cmpAt=0;correction=0;sticky=false;pumpVectors=false;
++    displaySlices=0;rxPending=postTickFromScan=false;
+     Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();Printer::blockAll=false;Printer::pause.running=true;
+     Printer::digitCompensation.scale=scale;PrintLine::directRequested=false;
+     PrintLine::discardQueuedMoves();StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
+@@ -260,7 +273,23 @@ int main(){
+     reset(20480,MoveQueue::capacity);pumpVectors=true;
+     assert(PrintLine::waitForXFreeLines(1));pumpVectors=false;
+     assert(PrintLine::queue.count()<MoveQueue::capacity&&pulses>=3&&thermalCalls&&dms&&features&&scans&&compensations);
+-    std::printf("Actual Timer1 long-wait source + host event model: %u uninterrupted vectors; 40 s consecutive slots, pause/rearm, stationary and moving stop, thermal/mechanical fences, queue-full foreground services PASS\n",totalVectors);
++    // The full production periodic pump serves temperature before display.
++    // A tick posted while scan work ran or buffered RX defers the LCD slice.
++    reset(0);
++    const unsigned displayBefore=displaySlices;
++    rxPending=true;
++    Commands::checkForPeriodicalActions(Processing);
++    assert(displaySlices==displayBefore && !thermalCalls);
++    rxPending=false;postTickFromScan=true;
++    Commands::checkForPeriodicalActions(Processing);
++    assert(displaySlices==displayBefore && !thermalCalls && HAL::temperatureTickPending());
++    rxPending=true;postTickFromScan=false;
++    Commands::checkForPeriodicalActions(Processing);
++    assert(displaySlices==displayBefore && thermalCalls==1 && !HAL::temperatureTickPending());
++    rxPending=false;
++    Commands::checkForPeriodicalActions(Processing);
++    assert(displaySlices==displayBefore+1 && thermalCalls==1);
++    std::printf("Actual Timer1 long-wait source + host event model: %u uninterrupted vectors; 40 s consecutive slots, pause/rearm, stationary and moving stop, thermal/mechanical fences, queue-full foreground services, LCD scheduling priorities PASS\n",totalVectors);
+ }
+ '''
+ with tempfile.TemporaryDirectory() as d:
+diff --git a/tests/task0034-panel-dispatch.py b/tests/task0034-panel-dispatch.py
+index b39225403..f212e0026 100644
+--- a/tests/task0034-panel-dispatch.py
++++ b/tests/task0034-panel-dispatch.py
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env python3
+ """Exercise the actual local panel dispatch exclusion, no AVR hardware."""
+ from pathlib import Path
++import re
+ import subprocess
+ import tempfile
+ 
+@@ -14,7 +15,9 @@ def section(source, first, last):
+     return source[start:source.index(last, start + len(first))]
+ 
+ scope = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
+-slow = section(ui, "void UIDisplay::slowAction() {", "} // slowAction") + "}\n"
++cursor = section(header, "    static constexpr uint8_t display", "};")
++slow = section(ui, "bool UIDisplay::localKeyReady(", "} // slowAction") + "}\n"
++actions = "\n".join(re.findall(r"^#define UI_ACTION_(?:OK|RIGHT|NEXT|PREVIOUS|BACK)\s+\S+", header, re.M))
+ assert "accessPanel" not in system
+ assert "executeRemoteAction" not in header
+ 
+@@ -22,6 +25,7 @@ source = r'''
+ #include <cassert>
+ #include <cstdint>
+ #include <initializer_list>
++''' + actions + r'''
+ using millis_t = uint32_t;
+ constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING = 4;
+ constexpr uint8_t OTHER_TEST_FLAG = 8;
+@@ -31,6 +35,7 @@ constexpr unsigned UI_KEY_REDUCE_REPEAT = 20;
+ constexpr int UI_KEY_MIN_REPEAT = 20;
+ constexpr unsigned UI_PAGES_DURATION = 5000;
+ constexpr int UI_COLS=20;
++constexpr int UI_ROWS=4;
+ static bool irq = true;
+ struct InterruptProtectedBlock {
+     bool saved = irq;
+@@ -42,14 +47,16 @@ struct InterruptProtectedBlock {
+ namespace HAL { millis_t timeInMilliseconds() { return 100; } }
+ namespace Printer {
+     struct { bool locked=false; bool emergencyLocked() { return locked; } } printJob;
++    bool blockAll=false;
+     void allowMovement() {}
+ }
+ static int ui_menu_message;
+ struct UIDisplay {
+     volatile uint8_t flags=0x80;
+-    int lastButtonAction=1001,lastAction=0,repeatDuration=0,activeAction=0;
+-    millis_t lastButtonStart=0,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
++    int lastButtonAction=UI_ACTION_OK,lastAction=0,repeatDuration=0,activeAction=0;
++    millis_t lastButtonStart=1,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
+     uint8_t menuLevel=0;
++''' + cursor + r'''
+     void* menu[6]{};
+     bool autoReturnMessage_=false;
+     unsigned calls=0, refreshes=0;
+@@ -58,6 +65,7 @@ struct UIDisplay {
+     void exitmenu() { menuLevel=0; }
+     void refreshPage() { ++refreshes; }
+     void refreshEmergencyPage() { ++refreshes; }
++    bool localKeyReady(int action,bool initial,millis_t buttonStart) const;
+     void slowAction();
+     void executeAction(int action) {
+         assert(flags & UI_FLAG_SLOW_ACTION_RUNNING);
+@@ -80,9 +88,9 @@ int main() {
+         UIDisplay local;
+         local.expectedIrq=enabled;
+         local.slowAction();
+-        assert(local.calls==1 && local.lastDispatched==1001);
++        assert(local.calls==1 && local.lastDispatched==UI_ACTION_OK);
+         assert(local.flags==(0x80|OTHER_TEST_FLAG));
+-        assert(local.lastAction==1001 && irq==enabled);
++        assert(local.lastAction==UI_ACTION_OK && irq==enabled);
+         // A host/scan homing scope excludes local
+         // dispatch and restores only the bit that it acquired.
+         for (unsigned f=0; f<256; ++f) {
+diff --git a/tests/temperature-control-replay.py b/tests/temperature-control-replay.py
+index 4335976bd..9c313e2b0 100644
+--- a/tests/temperature-control-replay.py
++++ b/tests/temperature-control-replay.py
+@@ -40,6 +40,7 @@ HARNESS = r'''
+ static bool diagnosticTxBlocked=false;
+ static unsigned diagnosticLines=0;
+ struct UsbSerial {
++    static bool available() { return false; }
+     static bool tryWriteSpan(const char*,uint8_t count) {
+         assert(count<=63);
+         if(diagnosticTxBlocked)return false;
+@@ -321,6 +322,7 @@ static struct {
+     millis_t lastButtonTime() { return 0; }
+     void refreshPage() {++diagnosticRefreshes;}
+     void refreshEmergencyPage() {++diagnosticRefreshes;}
++    void serviceDisplay() { ++ordinaryServices; }
+     void slowAction() {
+         ++ordinaryServices;
+         if (injection == Injection::Transient || injection == Injection::TransientHigh) {
+diff --git a/tests/temperature-sensors-replay.py b/tests/temperature-sensors-replay.py
+index fd09dcdc8..bccb7e67d 100644
+--- a/tests/temperature-sensors-replay.py
++++ b/tests/temperature-sensors-replay.py
+@@ -27,6 +27,7 @@ HARNESS = r'''
+ #include <cstring>
+ #include "ThermalEmergency.h"
+ #define PROGMEM
++#define _BV(bit) (1U << (bit))
+ #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
+ // AVR reads 16-bit words from flash, and the flash table pointers are 16-bit.
+ // The host retains native pointer width but preserves signed 16-bit table data.
+@@ -37,10 +38,11 @@ static const int16_t* pgm_read_word(const int16_t* const* p) { return *p; }
+ static unsigned reads, ticketReads;
+ static uint16_t sample;
+ static bool fresh = true;
++static uint32_t samplePublishedAt = 123;
+ struct HAL {
+     static bool temperatureAdcSample(uint8_t index, uint16_t& value, uint32_t* publishedAt=nullptr) {
+         assert(index == 2); ++reads; value = sample;
+-        if(fresh && publishedAt)*publishedAt=123;
++        if(fresh && publishedAt)*publishedAt=samplePublishedAt;
+         return fresh;
+     }
+     struct HeaterSample {
+@@ -54,29 +56,80 @@ struct TemperatureController {
+     uint8_t sensorType, sensorPin;
+     int16_t currentTemperature;
+     float currentTemperatureC;
++    uint8_t pwmIndex;
+     bool updateCurrentTemperature(HAL::HeaterSample* = nullptr, ThermalEmergency::SensorObservation* = nullptr);
++    bool readDisplayTemperature(uint32_t now, float& value) const;
+ };
+ #ifdef X35_ADC_CHANNEL
+ constexpr uint8_t ChamberAdcIndex = 2;
+ #endif
+ #include "conversion.inc"
++static void checkDisplayFreshness() {
++    TemperatureController first{60, 2, -123, -999.f, 0};
++    TemperatureController second{60, 2, -123, -999.f, 1};
++    ThermalEmergency::SensorObservation observation;
++    float value = -999.f;
++    assert(!first.readDisplayTemperature(0, value) && value == -999.f);
++
++    sample = 900;
++    samplePublishedAt = 0;
++    assert(first.updateCurrentTemperature(nullptr, &observation));
++    const unsigned readsBeforeDisplay = reads;
++    assert(first.readDisplayTemperature(500, value));
++    assert(value == first.currentTemperatureC);
++    assert(!first.readDisplayTemperature(501, value));
++    assert(!second.readDisplayTemperature(500, value));
++    assert(reads == readsBeforeDisplay);
++
++    samplePublishedAt = UINT32_MAX - 249;
++    HAL::HeaterSample ticket;
++    assert(second.updateCurrentTemperature(&ticket, &observation));
++    assert(second.readDisplayTemperature(250, value));
++    assert(value == second.currentTemperatureC);
++    second.sensorType = 100;
++    assert(!second.readDisplayTemperature(250, value));
++    second.sensorType = 60;
++    assert(!second.readDisplayTemperature(251, value));
++
++    samplePublishedAt = 300;
++    assert(first.updateCurrentTemperature(nullptr, &observation));
++    assert(second.updateCurrentTemperature(nullptr, &observation));
++    fresh = false;
++    assert(!first.updateCurrentTemperature(nullptr, &observation));
++    assert(!first.readDisplayTemperature(301, value));
++    assert(second.readDisplayTemperature(301, value));
++    fresh = true;
++
++    sample = 4095;
++    assert(!second.updateCurrentTemperature(nullptr, &observation));
++    assert(observation.rawKnown && !second.readDisplayTemperature(300, value));
++    sample = 3000; // Plausible ADC code, out-of-range converted temperature.
++    assert(second.updateCurrentTemperature(nullptr, &observation));
++    assert(second.currentTemperatureC > MAX_DEFECT_TEMPERATURE);
++    assert(!second.readDisplayTemperature(300, value));
++    second.sensorType = 0;
++    assert(second.updateCurrentTemperature(nullptr, &observation));
++    assert(!second.readDisplayTemperature(300, value));
++    samplePublishedAt = 123;
++}
+ static void emit(uint32_t v, unsigned bytes) {
+     for (unsigned i = 0; i < bytes; ++i) std::putchar((v >> (8*i)) & 255);
+ }
+ int main() {
++    checkDisplayFreshness();
+     for (unsigned type = 0; type < 256; ++type) {
+         const bool ntc = (type >= 1 && type <= 4) || (type >= 8 && type <= 14);
+         const bool analog = ntc || type == 53 || type == 60 || type == 100;
+         for (unsigned raw = 0; raw < 4096; ++raw) {
+             sample = raw; reads = ticketReads = 0;
+-            TemperatureController c{uint8_t(type), 2, -123, -999.0f};
++            TemperatureController c{uint8_t(type), 2, -123, -999.0f, 0};
+             ThermalEmergency::SensorObservation observation;
+             const bool supported = c.updateCurrentTemperature(nullptr, &observation);
+             assert(observation.rawKnown==analog);
+             if(analog)assert(observation.publishedAt==123 && observation.raw==raw);
+             assert(supported == ((analog && raw > 0 && raw < 4092) || type == 0));
+             assert(reads == unsigned(analog) && ticketReads == 0);
+-            TemperatureController measured{uint8_t(type), 2, -123, -999.0f};
++            TemperatureController measured{uint8_t(type), 2, -123, -999.0f, 0};
+             HAL::HeaterSample ticket;
+             ThermalEmergency::SensorObservation measuredObservation;
+             assert(measured.updateCurrentTemperature(&ticket, &measuredObservation) == supported);
+@@ -107,7 +160,7 @@ int main() {
+         fresh = f != 0;
+         for (unsigned raw=0; raw<4096; ++raw) {
+             sample=raw; reads=ticketReads=0;
+-            TemperatureController reference{RESERVE_ANALOG_SENSOR_TYPE, ChamberAdcIndex, -123, -999.f};
++            TemperatureController reference{RESERVE_ANALOG_SENSOR_TYPE, ChamberAdcIndex, -123, -999.f, 0};
+             reference.updateCurrentTemperature();
+             const float expected=reference.currentTemperatureC;
+             const float actual=readOptionalSensorTemperature();
+@@ -120,7 +173,7 @@ int main() {
+     fresh = false;
+     sample = 102;
+     for (unsigned route=0; route<2; ++route) {
+-        TemperatureController c{60, 2, -123, -999.0f};
++        TemperatureController c{60, 2, -123, -999.0f, 0};
+         HAL::HeaterSample ticket;
+         ThermalEmergency::SensorObservation observation;
+         reads=ticketReads=0;
+@@ -154,6 +207,7 @@ def main():
+                 "SENSOR_TEMPERATURE_OFFSETS_C", "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")}
+             defines["ANALOG_REDUCE_BITS"] = macro((fw / "HAL.h").read_text(), "ANALOG_REDUCE_BITS")
+             defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
++            defines["NUM_TEMPERATURE_LOOPS"] = "2" if board == "RF1000" else "3"
+             assert defines["ANALOG_REDUCE_BITS"] == "0" and defines["CELSIUS_EXTRA_BITS"] == "3"
+             if board == "RF2000":
+                 defines["X35_ADC_CHANNEL"] = "12"
+diff --git a/tests/ui-formatter-fields.py b/tests/ui-formatter-fields.py
+index a80b3013b..9bab69790 100644
+--- a/tests/ui-formatter-fields.py
++++ b/tests/ui-formatter-fields.py
+@@ -60,6 +60,7 @@ def main():
+                           "void UIDisplay::renderCompensationField(")
+     generated += "void UIDisplay::renderCalibrationField(char c1, char c2) { switch (c1) {\n"
+     generated += section(calibration, "        case 's':", "            if (c2 == 'S')")
++    generated += section(calibration, "            if (c2 == '1')", "            if (c2 == 'k')")
+     generated += "break; }\n"
+     generated += calibration[calibration.index("        case 'p':"):]
+     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
+@@ -100,7 +101,12 @@ HARNESS = r'''
+ static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
+ float pgm_read_float(const float* p) { return *p; }
+ uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
+-namespace HAL { uint8_t readFlashByte(const char* p) { return uint8_t(*p); } }
++using millis_t = uint32_t;
++namespace HAL {
++uint32_t clockMs;
++uint32_t timeInMilliseconds() { return clockMs; }
++uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
++}
+ const char *ui_text_z_mode_min = UI_TEXT_Z_MODE_MIN, *ui_text_z_mode_gcode = UI_TEXT_Z_MODE_GCODE;
+ const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
+ const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
+@@ -111,8 +117,16 @@ struct TemperatureController {
+     uint8_t pidDriveMin = 0, pidDriveMax = 0, pidMax = 0, sensorType = 0;
+     float currentTemperatureC = 0, targetTemperatureC = 0;
+     bool defect = false, decoupled = false;
++    bool displayReady = false;
++    uint32_t publishedAt = 0;
+     bool isSensorDefect() const { return defect; }
+     bool isSensorDecoupled() const { return decoupled; }
++    bool readDisplayTemperature(uint32_t now, float& value) const {
++        if (!displayReady || uint32_t(now - publishedAt) > 500)
++            return false;
++        value = currentTemperatureC;
++        return true;
++    }
+ };
+ struct Extruder {
+     float maxFeedrate = 0, advanceL = 0, maxAcceleration = 0, maxEJerk = 0;
+@@ -162,8 +176,7 @@ bool isZMinEndstopHit() { return zMinHit; }
+ bool isZMaxEndstopHit() { return false; }
+ struct { float machineMM(uint8_t axis) const { assert(axis == E_AXIS); return 16.25; } } moveTarget;
+ struct { int16_t manualMicrometers() const { return 42; } } zOffset;
+-bool blockAll = false, temperaturesAvailable = true, temperatureDefect = false;
+-bool temperatureReadingsAvailable() { return temperaturesAvailable; }
++bool blockAll = false, temperatureDefect = false;
+ bool isAnyTempsensorDefect() { return temperatureDefect; }
+ int displayMode = Z_VALUE_MODE_Z_MIN;
+ int zDisplayMode() { return displayMode; }
+@@ -184,6 +197,17 @@ struct {
+     Limits pauseLimits() const { return {-12345,23456}; }
+     Limits stopLimits() const { return {-30000,30000}; }
+ } pressureProtection;
++struct {
++    bool available = false;
++    int16_t digits = 0;
++    bool readDigits(uint32_t now, int16_t& value) const {
++        assert(now == HAL::clockMs);
++        if (!available)
++            return false;
++        value = digits;
++        return true;
++    }
++} strainGauge;
+ }
+ 
+ struct UIDisplay {
+@@ -356,12 +380,34 @@ int main() {
+     Printer::temperatureDefect = true;
+     tempController[0]->defect = true; check("%ec", "def");
+     tempController[0]->defect = false; tempController[0]->decoupled = true; check("%ec", "dec");
+-    Printer::temperatureDefect = false; Printer::temperaturesAvailable = false; check("%ec", " ? ");
+-    Printer::temperaturesAvailable = true;
+-    Extruder::current->tempControl.currentTemperatureC = 203.25;
+-    Extruder::current->tempControl.targetTemperatureC = 215;
++    Printer::temperatureDefect = false;
++    auto& currentTemperature = Extruder::current->tempControl;
++    currentTemperature.currentTemperatureC = 203.25;
++    currentTemperature.targetTemperatureC = 215;
++    currentTemperature.publishedAt = 100;
++    HAL::clockMs = 600;
++    check("%ec/%Ec", "  -/215");
++    currentTemperature.displayReady = true;
+     check("%ec/%Ec", "203/215");
+-    check("%x0|%e?", UI_COLS <= 16 ? "1.00|  1" : "  1.00|  1"); // Existing per-template scratch semantics.
++    check(std::string("%e") + char('0' + NUM_EXTRUDER - 1), "203");
++    heatedBedController.currentTemperatureC = 61;
++    heatedBedController.displayReady = true;
++    heatedBedController.publishedAt = 101;
++    check("%eb", " 61");
++    HAL::clockMs = 601;
++    check("%ec/%Ec", "  -/215");
++    check("%eb", " 61");
++    HAL::clockMs = 602;
++    check("%eb", "  -");
++    check("%x0|%e?", UI_COLS <= 16 ? "1.00|  -" : "  1.00|  -");
++    check(std::string("%e") + char('0' + NUM_EXTRUDER), "  -");
++    check("%s1", "    -");
++    Printer::strainGauge.available = true;
++    check("%s1", "    0");
++    Printer::strainGauge.digits = -123;
++    check("%s1", integer(-123, 5));
++    Printer::strainGauge.available = false;
++    check("%s1", "    -");
+     for (unsigned prefix = 0; prefix <= UI_COLS+1; ++prefix) {
+         for (const char* field : {"%MX","%M0","%px","%pz","%x5","%Xm","%XS"})
+             ui.rendered(std::string(prefix, 'a') + field); // guard + terminator checks
+diff --git a/tests/ui-workflows.py b/tests/ui-workflows.py
+index c86a825c8..3f579d725 100644
+--- a/tests/ui-workflows.py
++++ b/tests/ui-workflows.py
+@@ -32,6 +32,8 @@ def main():
+     macros = "\n".join(re.findall(
+         r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+         defs, re.M))
++    macros += "\n" + "\n".join(re.findall(
++        r"^#define UI_(?:FLAG_SLOW_ACTION_RUNNING|KEY_\w+|PAGES_DURATION)\s+[^\n]+", defs, re.M))
+     # The full menu table needs all action IDs (the original focused replay
+     # extracted only the IDs it invoked). Preserve the actual masks and labels.
+     macros += "\n" + "\n".join(re.findall(r"^#define UI_ACTION_\w+\s+[^\n]+", header + "\n" + read("RF.h"), re.M))
+@@ -84,13 +86,14 @@ def main():
+         + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
+         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
+         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
++        + section(ui, "void UIDisplay::printRowP(", "} // printRowP") + "}\n"
+         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
+         + ok
+         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
+         + section(ui, "void UIDisplay::adjustMenuPos()", "} // adjustMenuPos") + "}\n"
+         + section(ui, "void UIDisplay::navigateMenuItems(", "} // nextPreviousAction") + "}\n"
+-        + section(ui, "void UIDisplay::refreshPage()", "} // refreshPage") + "}\n"
+-        + section(ui, "__attribute__((noinline)) void UIDisplay::refreshNormalPage()", "} // refreshNormalPage") + "}\n"
++        + section(ui, "void UIDisplay::refreshPage()", "void UIDisplay::showMessage(")
++        + section(ui, "bool UIDisplay::localKeyReady(", "millis_t UIDisplay::lastButtonTime()")
+         + section(act, "void UIDisplay::zOffsetPlusAction()", "void UIDisplay::pressPlay()")
+         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
+         + section(act, "    case UI_ACTION_RF_HEAT_BED_UP:", "    case UI_ACTION_RF_EXTRUDER_OUTPUT:")
+@@ -112,11 +115,14 @@ def main():
+         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
+     )
+     # Compile the complete real tree, not synthetic copies of the filtered lists.
+-    menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
++    menu_defs = section(header, "typedef struct UIMenuData", "// Key codes")
++    menu_defs += menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
+     menu_defs += "\n#define QUICK_WINDOW {&ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b}\nUI_MENU(quick_window, QUICK_WINDOW)\n"
++    cursor = section(header, "    static constexpr uint8_t display", "};")
+     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
+         build = Path(d)
+-        for name, text in (("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
++        for name, text in (("defs.inc", macros), ("firmware.inc", generated),
++                           ("menus.inc", menu_defs), ("display-cursor.inc", cursor)):
+             (build / name).write_text(text, encoding="utf-8")
+         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
+         # Match stock extruder counts and the X44 retrofit from the AVR build.
+@@ -157,10 +163,23 @@ using millis_t = uint32_t;
+ #include "PreheatProfiles.h"
+ #include "ZOffset.h"
+ #include "BedTemperatureLimit.h"
+-struct TemperatureController { static uint8_t commissionedBedCutoff(){return 0;} };
++#include "ThermalEmergencyPanel.h"
++struct TemperatureController {
++    float currentTemperatureC = 0;
++    static uint8_t commissionedBedCutoff(){return 0;}
++};
++TemperatureController* tempController[NUM_EXTRUDER+1] = {};
++namespace ThermalEmergency {
++const Ledger<NUM_EXTRUDER+1>& faultLedger() {
++    static Ledger<NUM_EXTRUDER+1> ledger;
++    return ledger;
++}
++bool liveTemperatureValid(uint8_t) { return false; }
++}
+ #define PROGMEM
+ #define PSTR(x) x
+ using prog_char = char;
++using PGM_P = const char*;
+ constexpr float scale = 80.0f * fixedZMicrosteps;
+ static_assert(UI_COLS == EXPECTED_COLS && UI_ROWS == 4, "panel geometry");
+ static_assert(Z_OFFSET_BUTTON_STEPS == 5, "transfer increment");
+@@ -170,15 +189,15 @@ constexpr unsigned sensePos=EepromZones::address(EepromZones::Field::F_RF_MOD_SE
+ constexpr unsigned preheatPos=EepromZones::address(EepromZones::Field::F_RF_PREHEAT_A_BED);
+ constexpr int bedMax=140;
+ struct BedFixture {int maximumTargetC()const{return bedMax;}} heatedBedController;
+-template<class T> T pgm_read_word(const T* p) { return *p; }
++template<class T> T pgm_read_word(const T* p) {
++    static_assert(sizeof(T) >= 2, "Flash word read requires at least two bytes");
++    return *p;
++}
+ template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
+ namespace RMath { template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
+ static bool scanActive;
+ bool isAnyScanRunning(){return scanActive;}
+-namespace GCodeInput {
+-bool failed;
+-bool transportFailed(){return failed;}
+-}
++struct InterruptProtectedBlock { void protect() {} void unprotect() {} };
+ namespace HAL {
+ bool temperatureDue;
+ bool takeTemperatureTick(){
+@@ -189,8 +208,9 @@ bool takeTemperatureTick(){
+ std::array<uint8_t,4096> eeprom;
+ std::vector<unsigned> writes;
+ uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
+-millis_t timeInMilliseconds() { return 5; }
+-void delayMilliseconds(unsigned) { assert(false && "unexpected LCD clear in normal UI replay"); }
++millis_t now=5;
++millis_t timeInMilliseconds() { return now; }
++void delayMilliseconds(unsigned delay) { assert(delay==2); }
+ uint8_t eprGetByte(unsigned p) { return eeprom.at(p); }
+ void eprSetByte(unsigned p, uint8_t v) { writes.push_back(p); eeprom.at(p) = v; }
+ int16_t eprGetInt16(unsigned p) { return int16_t(uint16_t(eeprom.at(p)) | uint16_t(eeprom.at(p+1))<<8); }
+@@ -212,7 +232,14 @@ unsigned disables=0, eOrigins=0;
+ void disableAllSteppersNow(){ ++disables; }
+ void setEPositionMM(float value){assert(value==0); ++eOrigins;}
+ PreheatProfiles preheatProfiles;
+-struct {bool terminal=false; bool emergencyLocked()const{return terminal;}} printJob;
++struct {
++    bool terminal=false, transportFault=true;
++    bool emergencyLocked() const { return terminal; }
++    bool nonThermalEmergency() const { return terminal; }
++    bool transportEmergency() const { return terminal && transportFault; }
++} printJob;
++bool blockAll=false;
++void allowMovement() {}
+ ZOffset zOffset;
+ unsigned offsetMoves=0;
+ bool isAxisHomed(int){return true;}
+@@ -237,11 +264,7 @@ namespace Extruder {
+ TestTool* current=extruder+1;
+ int bed=-1, hotend=-1;
+ unsigned thermalPasses;
+-bool latchThermalFault;
+-void manageTemperatures(){
+-    ++thermalPasses;
+-    if(latchThermalFault) Printer::printJob.terminal=true;
+-}
++void manageTemperatures(){ ++thermalPasses; }
+ void setTemperatureForAllExtruders(int v) { hotend=v; }
+ void setHeatedBedTemperature(int v) { bed=v; }
+ }
+@@ -294,7 +317,6 @@ std::string status;
+ #define UI_STATUS_UPD(x) status=x
+ typedef struct { const char* text; uint8_t menuType; uintptr_t action;
+     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
+-typedef struct { uint8_t menuType; int id,numEntries; const void* entries; } const UIMenu;
+ #include "menus.inc"
+ const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
+     assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
+@@ -306,12 +328,17 @@ static_assert(sizeof(compact_info_fixture_entries)==4*sizeof(const char*),"direc
+ static_assert(sizeof(compact_edit_fixture_entries)==2*sizeof(const char*),"direct action row pointers");
+ const UIMenu* const ui_pages[] = UI_PAGES;
+ constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
++constexpr unsigned frameBytes=UI_ROWS*(UI_COLS+1);
+ bool visibilityRendering=false;
+ const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
+ struct UIDisplay {
+     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
+     int activeAction=0;
+-    millis_t lastSwitch=0,autoReturnTime_=0;
++    millis_t lastSwitch=0,lastRefresh=0,autoReturnTime_=0;
++    millis_t lastButtonStart=0,nextRepeat=0;
++    int lastButtonAction=0,lastAction=0,repeatDuration=0;
++    uint8_t flags=0;
++    bool autoReturnMessage_=false;
+     char confirmation_=0;
+     uint8_t bedCutoffCandidate_=0;
+     const char* messageLine2=nullptr;
+@@ -319,15 +346,18 @@ struct UIDisplay {
+     char printCols[UI_COLS+1]={};
+     uint8_t rowGuard=0xa5;
+     std::string lcd[UI_ROWS];
++    std::vector<int> rowWrites;
++    unsigned lcdWrites=0;
+     int row=-1, jog=0, jogCalls=0;
+     void lcdWriteByte(int v,int mode) {
++        ++lcdWrites;
+         assert(mode==0); row=-1;
+         for(int i=0;i<UI_ROWS;i++) if(v==128+LCDLineOffsets[i]) row=i;
+-        assert(row>=0); lcd[row].clear();
++        assert(row>=0); lcd[row].clear(); rowWrites.push_back(row);
+     }
+     int postTemperatureAfterRow=-1;
+-    unsigned emergencyFrames=0;
+     void lcdPutChar(char c) {
++        ++lcdWrites;
+         assert(row>=0 && lcd[row].size()<UI_COLS);
+         lcd[row]+=c;
+         if (row==postTemperatureAfterRow && lcd[row].size()==UI_COLS) {
+@@ -347,9 +377,15 @@ struct UIDisplay {
+     void addLong(int32_t,char);
+     void addStringP(const char*);
+     void printRow(uint8_t,const char*);
++    void printRowP(uint8_t,PGM_P);
+     void adjustMenuPos();
+     int executed=0, finished=0;
+-    void executeAction(int action) { assert(false && "direct menu must not enter key dispatch"); (void)action; }
++    bool captureKeyDispatch=false;
++    std::vector<int> keyActions;
++    void executeAction(int action) {
++        assert(captureKeyDispatch && "direct menu must not enter key dispatch");
++        keyActions.push_back(action);
++    }
+     void executeMenuCommand(int action) {
+         executed=action;
+         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
+@@ -358,12 +394,17 @@ struct UIDisplay {
+     void pushMenu(void*,bool);
+     void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
+     bool normalCharacters_=true;
++#include "display-cursor.inc"
+     void loadNormalCharacters() { normalCharacters_=true; }
+     static constexpr int LCD_CLEAR = 1;
+-    void lcdCommand(int) { assert(false && "unexpected boot clear during normal UI replay"); }
++    void lcdCommand(int command) { assert(!normalCharacters_ && command==LCD_CLEAR); }
+     void refreshPage();
+     void refreshNormalPage();
+-    void refreshEmergencyPage(){assert(Printer::printJob.emergencyLocked()); ++emergencyFrames;}
++    void refreshEmergencyPage();
++    void serviceDisplay();
++    void formatNormalRow(uint8_t row);
++    bool localKeyReady(int action, bool initial, millis_t buttonAge) const;
++    void slowAction();
+     void zOffsetPlusAction(); void zOffsetMinusAction();
+     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
+ } uid;
+@@ -415,9 +456,14 @@ void rowIs(unsigned r, char marker, std::string text) {
+     expected.resize(UI_COLS,' ');
+     assert(uid.lcd[r]==expected);
+ }
++void refreshAndDrain(UIDisplay& display) {
++    display.refreshPage();
++    for (unsigned byte = 0; byte < frameBytes; ++byte)
++        display.serviceDisplay();
++}
+ void show(UIMenu* menu, int selected, int editing=0) {
+     uid.menuLevel=1; uid.menu[1]=menu; uid.menuPos[1]=selected;
+-    uid.menuTop[1]=0; uid.activeAction=editing; uid.refreshPage();
++    uid.menuTop[1]=0; uid.activeAction=editing; refreshAndDrain(uid);
+ }
+ void preheat() {
+     using P=PreheatProfiles::Profile;
+@@ -593,7 +639,7 @@ void navigation() {
+ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
+     if (!seen.insert(menu).second) return;
+     if (menu->menuType != UI_MENU_TYPE_SUBMENU) return;
+-    assert(menu->numEntries>0 && menu->numEntries<=255);
++    assert(menu->numEntries>0);
+     bool unconditional=false;
+     for(int i=0;i<menu->numEntries;++i) {
+         auto e=menuEntry(menu,i);
+@@ -650,14 +696,14 @@ void visibility() {
+     uid.okAction();
+     assert(uid.menuLevel==1 && uid.menuPos[1]==0 && uid.menuTop[1]==0);
+     assert(!uid.executed && !uid.finished);
+-    uid.refreshPage(); cursorAt(0);
++    refreshAndDrain(uid); cursorAt(0);
+     uid.okAction();
+     assert(uid.menuLevel==2 && uid.menu[2]==&ui_menu_quick);
+     // Main: Pause Position disappears on resume/idle.
+     Printer::activeModes=MENU_MODE_PRINTING|MENU_MODE_PAUSED;
+     show(&ui_menu_main,2); cursorAt(1);
+     Printer::activeModes=0;
+-    uid.refreshPage(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
++    refreshAndDrain(uid); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
+     uid.okAction(); assert(uid.menu[2]==&ui_menu_positions);
+     // Generic renderer regression: no retained production menu becomes
+     // empty now. A test-only parent/child still exercises the same filter
+@@ -676,17 +722,17 @@ void visibility() {
+             show(&parent,1); cursorAt(1);
+             uid.okAction();
+             assert(uid.menuLevel==2 && uid.menu[2]==&child);
+-            uid.nextPreviousAction(1); uid.refreshPage(); cursorAt(1);
++            uid.nextPreviousAction(1); refreshAndDrain(uid); cursorAt(1);
+             assert(uid.menuPos[2]==1 && uid.menuTop[2]==0);
+             Printer::activeModes=mode;
+-            if(event==0) uid.refreshPage();
++            if(event==0) refreshAndDrain(uid);
+             if(event==1) uid.okAction();
+             if(event==2) uid.nextPreviousAction(1);
+             if(event==3) uid.nextPreviousAction(-1);
+             assert(uid.menuLevel==1 && uid.menu[1]==&parent);
+             assert(uid.menuPos[1]==0 && uid.menuTop[1]==0 && uid.menuPos[2]==0 && uid.menuTop[2]==0);
+             assert(!uid.executed && !uid.finished && !uid.activeAction);
+-            uid.refreshPage(); cursorAt(0);
++            refreshAndDrain(uid); cursorAt(0);
+             uid.okAction(); assert(uid.executed==UI_ACTION_COOLDOWN);
+         }
+     }
+@@ -696,12 +742,12 @@ void visibility() {
+         show(&ui_menu_settings_fan,1);
+         uid.okAction(); assert(uid.activeAction==UI_ACTION_FAN_HZ);
+         Printer::activeModes=MENU_MODE_FAN_MODE_PDM;
+-        if(event==0) uid.refreshPage();
++        if(event==0) refreshAndDrain(uid);
+         if(event==1) uid.okAction();
+         if(event==2) uid.nextPreviousAction(1);
+         assert(!uid.activeAction && !uid.executed && !uid.finished);
+         assert(uid.menuPos[1]==0 && uid.menuTop[1]==0);
+-        uid.refreshPage(); cursorAt(0);
++        refreshAndDrain(uid); cursorAt(0);
+         uid.okAction(); assert(uid.executed==UI_ACTION_FAN_MODE);
+     }
+     Printer::activeModes=0; visibilityRendering=false;
+@@ -791,7 +837,7 @@ static void compactPages() {
+         assert(uid.lcd[0][0]==(UI_COLS<=16?"XYZ"[axis]:' '));
+         for(unsigned row=1;row<UI_ROWS;++row) assert(uid.lcd[row][0]==' ');
+     }
+-    uid.menuLevel=0; uid.menuPos[0]=0; uid.refreshPage();
++    uid.menuLevel=0; uid.menuPos[0]=0; refreshAndDrain(uid);
+     assert(uid.lcd[0][0]=='\005'); // Fixed thermometer glyph survives in both widths.
+     visibilityRendering=false;
+ }
+@@ -820,35 +866,141 @@ static void recoveryDialog() {
+     }
+     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
+ }
+-static void thermalBetweenScanRows() {
++static void passiveDisplayFrames() {
+     UIDisplay panel;
+     visibilityRendering=true;
+-    panel.postTemperatureAfterRow=0;
+-    panel.refreshPage();
+-    assert(HAL::temperatureDue && !Extruder::thermalPasses);
+-    HAL::temperatureDue=false;
+-
+     scanActive=true;
+     panel.postTemperatureAfterRow=0;
+     panel.refreshPage();
++    assert(panel.lcdWrites==0);
++    panel.serviceDisplay();
++    assert((panel.rowWrites==std::vector<int>{0}));
++    assert(panel.lcdWrites==1 && panel.lcd[0].empty());
++    for (uint8_t column=0; column<UI_COLS; ++column) {
++        panel.serviceDisplay();
++        assert(panel.lcdWrites==column+2u && panel.lcd[0].size()==column+1u);
++    }
++    assert(HAL::temperatureDue && !Extruder::thermalPasses);
++    assert(HAL::takeTemperatureTick());
++    Extruder::manageTemperatures();
++    for (unsigned byte=UI_COLS+1; byte<frameBytes; ++byte) {
++        panel.serviceDisplay();
++        assert(panel.lcdWrites==byte+1u);
++    }
++    panel.serviceDisplay();
++    assert(panel.lcdWrites==frameBytes);
++    assert((panel.rowWrites==std::vector<int>{0,1,2,3}));
+     assert(!HAL::temperatureDue && Extruder::thermalPasses==1);
+     for (const auto& line : panel.lcd) assert(line.size()==UI_COLS);
+ 
+-    GCodeInput::failed=true;
+-    panel.postTemperatureAfterRow=0;
+-    panel.lcd[1]="untouched";
++    panel.rowWrites.clear();
++    panel.refreshPage();
++    panel.serviceDisplay();
++    panel.menuLevel=1;
++    panel.menu[1]=&ui_menu_xpos;
+     panel.refreshPage();
+-    assert(HAL::temperatureDue && Extruder::thermalPasses==1 && panel.lcd[1]=="untouched");
+-    GCodeInput::failed=false;
+-    HAL::temperatureDue=false;
++    assert((panel.rowWrites==std::vector<int>{0}));
++    for (unsigned byte=0; byte<frameBytes; ++byte)
++        panel.serviceDisplay();
++    assert((panel.rowWrites==std::vector<int>{0,0,1,2,3}));
++    assert(panel.lcd[0][0]==(UI_COLS<=16?'X':' '));
+ 
+-    panel.postTemperatureAfterRow=0;
+-    Extruder::latchThermalFault=true;
++    panel.rowWrites.clear();
++    panel.refreshPage();
++    panel.serviceDisplay();
++    Printer::printJob.terminal=true;
++    const unsigned beforeTerminal=panel.lcdWrites;
++    panel.serviceDisplay();
++    panel.serviceDisplay();
++    assert(panel.lcdWrites==beforeTerminal+frameBytes);
++    assert((panel.rowWrites==std::vector<int>{0,0,1,2,3}));
++    assert(panel.lcd[0].compare(0,13,"COMMUNICATION")==0);
++    assert(panel.lcd[1].compare(0,13,"PRINT STOPPED")==0);
++    assert(panel.lcd[2].compare(0,12,"CHECK SERIAL")==0);
++    assert(panel.lcd[3].compare(0,15,"RESTART PRINTER")==0);
++    Printer::printJob.transportFault=false;
++    panel.refreshPage();
++    assert(panel.lcd[0].compare(0,12,"MOTION FAULT")==0);
++    Printer::printJob.transportFault=true;
++    Printer::printJob.terminal=false;
++    scanActive=false;
++
++    UIDisplay boot;
++    boot.normalCharacters_=false;
++    boot.refreshPage();
++    boot.serviceDisplay();
++    assert((boot.rowWrites==std::vector<int>{0,1,2,3}));
++}
++static void visibleKeyContext() {
++    UIDisplay panel;
++    panel.captureKeyDispatch=true;
++    panel.menuLevel=1;
++    panel.menu[1]=&ui_menu_main;
++    HAL::now=20;
+     panel.refreshPage();
+-    assert(!HAL::temperatureDue && Extruder::thermalPasses==2);
+-    assert(panel.emergencyFrames==1 && panel.lcd[1]=="untouched");
++    panel.serviceDisplay();
++    panel.lastButtonAction=UI_ACTION_OK;
++    panel.lastButtonStart=HAL::now;
++    HAL::now+=UI_KEY_BOUNCETIME+1;
++    panel.slowAction();
++    assert(panel.keyActions.empty());
++    HAL::now+=10;
++    for (unsigned byte=1; byte<frameBytes; ++byte)
++        panel.serviceDisplay();
++    HAL::now+=UI_KEY_FIRST_REPEAT;
++    panel.slowAction();
++    assert(panel.keyActions.empty());
++
++    // A held press cannot confirm a newly visible selection. A fresh press can.
++    panel.lastButtonAction=0;
++    panel.slowAction();
++    ++HAL::now;
++    panel.lastButtonAction=UI_ACTION_OK;
++    panel.lastButtonStart=HAL::now;
++    HAL::now+=UI_KEY_BOUNCETIME+1;
++    panel.slowAction();
++    assert((panel.keyActions==std::vector<int>{UI_ACTION_OK}));
++
++    panel.lastButtonAction=0;
++    panel.slowAction();
++    ++HAL::now;
++    panel.refreshPage();
++    panel.lastButtonAction=UI_ACTION_RIGHT;
++    panel.lastButtonStart=HAL::now;
++    HAL::now+=2;
++    for (unsigned byte=0; byte<frameBytes; ++byte)
++        panel.serviceDisplay();
++    HAL::now+=UI_KEY_BOUNCETIME+1;
++    panel.slowAction();
++    assert((panel.keyActions==std::vector<int>{UI_ACTION_OK}));
++    assert(!panel.localKeyReady(UI_ACTION_OK,true,panel.lastRefresh));
++    assert(!panel.localKeyReady(UI_ACTION_OK,true,panel.lastRefresh-1));
++
++    panel.refreshPage();
++    assert(panel.localKeyReady(UI_ACTION_BACK,true,20)); // Back from a menu.
++    assert(panel.localKeyReady(UI_ACTION_RF_HEAT_BED_UP,true,20)); // Dedicated adjustment.
++
++    // An automatic menu return replaces any partially written menu frame.
++    UIDisplay idle;
++    idle.menuLevel=1;
++    idle.menu[1]=&ui_menu_xpos;
++    idle.autoReturnTime_=700;
++    HAL::now=699;
++    idle.refreshPage();
++    idle.serviceDisplay();
++    idle.serviceDisplay();
++    HAL::now=701;
++    idle.slowAction();
++    assert(idle.menuLevel==0);
++    for (unsigned byte=0; byte<frameBytes; ++byte)
++        idle.serviceDisplay();
++    assert((idle.rowWrites==std::vector<int>{0,0,1,2,3}));
++    assert(idle.lcd[0][0]=='\005');
++
++    HAL::now=5;
++    visibilityRendering=false;
+ }
+-int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); thermalBetweenScanRows(); }
++int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); passiveDisplayFrames(); visibleKeyContext(); }
+ '''
+ 
+ 
+diff --git a/tools/task0032/foreground_fixture.py b/tools/task0032/foreground_fixture.py
+index c24df8988..9a0350fa1 100644
+--- a/tools/task0032/foreground_fixture.py
++++ b/tools/task0032/foreground_fixture.py
+@@ -20,7 +20,7 @@ def ui_layout(board):
+     """
+     assert board in ('RF1000','RF2000','RF2000v2','RF2000-X44'),board
+     columns=16 if board=='RF1000' else 20
+-    return (71+2*columns, {
++    return (72+2*columns, {
+         'flags':0,'col':1,'menuLevel':2,'menuPos':3,'menu':9,'menuTop':21,
+         'activeAction':27,'lastSwitch':29,'lastRefresh':33,'nextRepeat':37,
+         'repeatDuration':41,'printCols':43,'lastAction':44+columns,
+@@ -30,7 +30,7 @@ def ui_layout(board):
+         'messageLine2':58+2*columns,'messageLine3':60+2*columns,
+         'messageLine4':62+2*columns,'autoReturnTime_':64+2*columns,
+         'autoReturnMessage_':68+2*columns,'confirmation_':69+2*columns,
+-        'bedCutoffCandidate_':70+2*columns})
++        'bedCutoffCandidate_':70+2*columns,'displayByte_':71+2*columns})
+ 
+ 
+ def required_layout(board):
+diff --git a/tools/task0034/contextual-stack-diagnostic.py b/tools/task0034/contextual-stack-diagnostic.py
+index 0c18a1a76..05adb6925 100644
+--- a/tools/task0034/contextual-stack-diagnostic.py
++++ b/tools/task0034/contextual-stack-diagnostic.py
+@@ -173,9 +173,9 @@ def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
+             # against the actual instruction's containing linked symbol.
+             caller = site["physicalCaller"]
+             if names[b].startswith("UIDisplay::parse("):
+-                # The renderer may be inlined into parse by LTO. No other
+-                # entry or periodic-pump path belongs to the reviewed bound.
+-                assert caller.startswith(("UIDisplay::refreshNormalPage(",
++                # LTO may inline the row formatter into the display service.
++                assert caller.startswith(("UIDisplay::serviceDisplay(",
++                                          "UIDisplay::formatNormalRow(",
+                                           "UIDisplay::renderField(",
+                                           "UIDisplay::parse(")), ("unreviewed LCD caller", caller)
+             if names[b].startswith(HOST_DISPATCH):

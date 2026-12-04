@@ -1,0 +1,42 @@
+{
+  "sha": "925f5556e7c1164f0da8666ca7f8c82093364f41",
+  "failures": [],
+  "targets": [
+    {
+      "board": "RF1000",
+      "flash": 246756,
+      "staticSram": 6035,
+      "last": "0x3c3e3",
+      "raw": 246500,
+      "elf": "fe27d8acfe531c202ed987848fd7eaa71c2f256154f1cdc47b7184d4edfa5f20",
+      "hex": "d559c0144ef041ac4843f21bc39df7bc7b0f47dcba40c359148f6f213be5ad12"
+    },
+    {
+      "board": "RF2000",
+      "flash": 253348,
+      "staticSram": 6003,
+      "last": "0x3dda3",
+      "raw": 253092,
+      "elf": "d8408e46f2b2d3f384d0c08e4d886c2396ce6b5241c9164fd1e1ed1aeb428590",
+      "hex": "6c49c579160cc04cdb16521ec7869be1e6bf3c71421eb54f0a1edb8271b42772"
+    },
+    {
+      "board": "RF2000v2",
+      "flash": 253354,
+      "staticSram": 6121,
+      "last": "0x3dda9",
+      "raw": 253096,
+      "elf": "4789a1a00cea1220c4946265cf422114645539164b79ac197bee589d687b0c70",
+      "hex": "24f68f1ad6edb57e9ad0ac981b06b6ef5fbb071158d50d5b9aae2860e7567ebe"
+    },
+    {
+      "board": "RF2000-X44",
+      "flash": 249182,
+      "staticSram": 6018,
+      "last": "0x3cd5d",
+      "raw": 248926,
+      "elf": "93ca8a9eae1e7ed98730003d257b271d5a6241b478ddeba0e2dcc3e4e3db5c2a",
+      "hex": "c10dee5131a783114457c21a76faf443c174b7d07a72efa488a622163484faa4"
+    }
+  ]
+}
