@@ -227,9 +227,9 @@ bool meshAccepts=true,scriptActive=false;
 void Printer::updateDerivedParameter(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++derivedCalls;}
 namespace GCodeInput {bool flashScriptActive(){return scriptActive;}}
 namespace Drv8711 {
-    uint8_t modes[5]={5,5,5,5,5};
+    uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
-    void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
+    void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && a!=Z_AXIS && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
 }
 unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode){assert(mode<=8);return uint16_t(1U<<mode);}
 void invalidateBedMeshForReload(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++workingMeshInvalidations;}
@@ -319,6 +319,7 @@ std::array<std::array<float,5>,NUM_EXTRUDER> snapshot(){
 // End-to-end actual-source microstep UI/EEPROM cases. Hardware programming,
 // XYZ derived refresh and the external mesh store are explicit adapters.
 Field microModeField(uint8_t axis){
+    assert(axis!=Z_AXIS);
     return axis<E_AXIS?shifted(Field::F_RF_MICRO_STEPS_X,axis):shifted(Field::F_RF_MICRO_STEPS_E0,(axis-E_AXIS)*SlotSize);
 }
 Field microStepsField(uint8_t axis){
@@ -332,7 +333,7 @@ void prepareMicrostep(){
     for(uint8_t a=0;a<3;++a){
         Printer::axisStepsPerMM_[a]=geometry.f32(microStepsField(a));
         Printer::lengths[a]=geometry.f32(shifted(Field::F_X_LENGTH,4*a));
-        Drv8711::modes[a]=geometry.u8(microModeField(a));
+        if(a!=Z_AXIS)Drv8711::modes[a]=geometry.u8(microModeField(a));
         Printer::pause.values[a]=16*(a+1);
         Printer::manualMotion.values[a]=a==Z_AXIS?geometry.u16(Field::F_RF_MOD_Z_STEP_SIZE):uint16_t(lroundf(Printer::stepsPerMm(a)*(a==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y)));
     }
@@ -355,12 +356,12 @@ void setMicroMode(uint8_t axis,uint8_t mode){
     auto s=session();const Patch patch=Patch::byte(microModeField(axis),mode);
     assert(s.patch(&patch,1)==Result::Ok);Drv8711::modes[axis]=mode;
 }
-void prepareHigherZResolution(){
-    const float steps=Printer::axisStepsPerMM_[Z_AXIS]*2;
-    const uint16_t jog=uint16_t(Printer::manualMotion.values[Z_AXIS]*2);
-    const Patch edits[]={Patch::byte(microModeField(Z_AXIS),5),Patch::real(microStepsField(Z_AXIS),steps),Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,jog)};
-    auto s=session();assert(s.patch(edits,3)==Result::Ok);
-    Drv8711::modes[Z_AXIS]=5;Printer::axisStepsPerMM_[Z_AXIS]=steps;Printer::manualMotion.values[Z_AXIS]=jog;
+void setCustomZCalibration(){
+    const float steps=1249.75f;
+    const uint16_t jog=127;
+    const Patch edits[]={Patch::real(microStepsField(Z_AXIS),steps),Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,jog)};
+    auto s=session();assert(s.patch(edits,2)==Result::Ok);
+    Printer::axisStepsPerMM_[Z_AXIS]=steps;Printer::manualMotion.values[Z_AXIS]=jog;
 }
 void allowMicroField(std::array<bool,4096>& allowed,Field field,uint8_t width){
     for(uint8_t n=0;n<width;++n)allowed[address(field)+n]=true;
@@ -417,8 +418,8 @@ void runMicrostep(const std::string& name){
         Extruder::applyCurrentSettings();
     }else if(name=="micro-xy" || name=="micro-mesh-fault"){
         action=UI_ACTION_MICROSTEPS_XY;
-        // Previously persisted Z32 and live Z jog must survive editable XY settings.
-        prepareHigherZResolution();
+        // Stored Z calibration and a transient Z jog survive edits to XY.
+        setCustomZCalibration();
         Printer::manualMotion.values[Z_AXIS]-=1;
         if(name=="micro-mesh-fault"){meshAccepts=false;expectFault=true;}
     }
@@ -522,7 +523,7 @@ void runMicrostep(const std::string& name){
             assert(Printer::extrusionOutput.intervalPublications==oldIntervals+unsigned(activeChanged));
             assert(meshInvalidations==unsigned(first<E_AXIS && expectedDrivers));
             assert(!workingMeshInvalidations && !Printer::layers.resets && !Printer::zOffset.refreshes);
-            assert(Printer::stepsPerMm(Z_AXIS)==oldSteps[Z_AXIS] && Drv8711::modes[Z_AXIS]==oldModes[Z_AXIS]);
+            assert(Printer::stepsPerMm(Z_AXIS)==oldSteps[Z_AXIS] && Drv8711::modes[Z_AXIS]==4);
             assert(Printer::manualMotion.steps(Z_AXIS)==oldJog[Z_AXIS] && Printer::pause.parkSteps(Z_AXIS)==oldPark[Z_AXIS]);
             assert(derivedCalls==unsigned(first<E_AXIS && expectedDrivers));
             if(expectNoChange){

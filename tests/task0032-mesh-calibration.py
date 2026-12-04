@@ -35,17 +35,17 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         + commands[commands.index('void adjustBedMesh('):commands.index('#endif')])
 
     source = (REPO / 'tests/bed-mesh.cpp').read_text().split('static void wideGeometry()')[0]
-    source = source.replace('enum { X_AXIS, Y_AXIS, Z_AXIS };', 'enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };')
     source = source.replace('namespace HAL {', 'bool cmpActive=false, driveDisabled=false, panelExcluded=false;\nnamespace HAL {', 1)
     source = source.replace('void disableCMPnow(bool wait) { assert(wait); }', 'void disableCMPnow(bool wait) { assert(wait); cmpActive=false; }')
-    source = source.replace('namespace Drv8711 { uint8_t microstepMode(uint8_t) { return 5; } }', '''namespace Drv8711 {
-    uint8_t modes[5]={5,5,5,5,5};
+    source += r'''
+    namespace Drv8711 {
+    uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t axis) { return modes[axis]; }
     void setMicrostepMode(uint8_t axis,uint8_t mode) {
         assert(driveDisabled && panelExcluded && !cmpActive); modes[axis]=mode;
     }
-    }''')
-    source += r'''
+    }
+    unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1U << mode; }
     #include <algorithm>
     #include <cstdio>
     #include "MotionNumericDomain.h"
@@ -115,7 +115,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     static void prepare() {
         writeFailure=readFailure=-1;writeProtected=false;failed=false;saves=0;
         driveDisabled=panelExcluded=cmpActive=false;
-        std::fill(std::begin(Drv8711::modes),std::end(Drv8711::modes),5);
+        Drv8711::modes[X_AXIS]=Drv8711::modes[Y_AXIS]=5;
         Printer::axisStepsPerMM[X_AXIS]=40000.0f;
         Printer::axisStepsPerMM[Y_AXIS]=Printer::axisStepsPerMM[Z_AXIS]=100.0f;
         storeMesh(2,2);

@@ -94,11 +94,10 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
 #endif
     &heatedBedController};
 struct Point {uint8_t x,y;}; Point point{}; float lift=defaultHeatBedScanLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
-uint8_t drv8711Axis_2_InitMicrosteps(int){return 16;} uint8_t drv8711MicroSteps_2_ModeValue(int){return 4;}
 namespace Drv8711 {
-    uint8_t modes[5]{}, currents[5]{};
+    uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
     uint8_t microstepMode(uint8_t i){return modes[i];}
-    void setMicrostepMode(uint8_t i,uint8_t v){modes[i]=v;}
+    void setMicrostepMode(uint8_t i,uint8_t v){assert(i!=Z_AXIS);modes[i]=v;}
     uint8_t configuredCurrent(uint8_t i){return currents[i];}
     void stageCurrent(uint8_t i,uint8_t v){currents[i]=v;}
     void applyConfiguredCurrent(uint8_t){}
@@ -157,15 +156,20 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
-    // A stock-era Z32/E128 configuration must load with its calibrated steps/mm.
-    // Menu restrictions affect future edits only. Check the actual boot apply owner.
+    // Loading independently calibrated Z steps/mm and jog never programs the fixed Z16 driver.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
-    geometry.u8(Field::F_RF_MICRO_STEPS_Z,5);
-    geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,2550.25f);
+    geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);
     geometry.u16(Field::F_RF_MOD_Z_STEP_SIZE,127);
+    geometry.u8(Field::ReservedGeometry,0xa5);
     assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
-    assert(Drv8711::microstepMode(Z_AXIS)==5 && Printer::stepsPerMm(Z_AXIS)==2550.25f);
+    assert(Drv8711::microstepMode(Z_AXIS)==4 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
     assert(Printer::manualMotion.steps(Z_AXIS)==127);
+    uint8_t capturedGeometry[MaxPayload];
+    assert(live(Geometry,capturedGeometry,length(Geometry)));
+    BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
+    assert(captured.u8(Field::ReservedGeometry)==0);
+    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f && captured.u16(Field::F_RF_MOD_Z_STEP_SIZE)==127);
+    // The E menu ceiling is independent of the valid E128 storage calibration.
     BlockEncoder tool(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion));
     tool.u8(Field::F_RF_MICRO_STEPS_E0,7);
     tool.f32(Field::F_E0_STEPS_PER_MM,1055.5f);

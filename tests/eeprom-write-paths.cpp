@@ -67,7 +67,7 @@ struct InterruptProtectedBlock {
 namespace Drv8711 {
     uint8_t modes[5];
     uint8_t microstepMode(uint8_t i) { assert(i<5); return modes[i]; }
-    void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5); modes[i]=v; }
+    void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5 && i!=Z_AXIS); modes[i]=v; }
 }
 static unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
 struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
@@ -178,6 +178,7 @@ static void edit(int action, int8_t increment){display.edit(action,increment);}
 static void setup() {
     image.fill(0xff); writes=reads=saves=meshInvalidations=0; savedMask=0;
     for (auto& m:Drv8711::modes) m=5;
+    Drv8711::modes[Z_AXIS]=4;
     for (auto& s:Printer::steps) s=100;
     for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
@@ -210,8 +211,8 @@ int main() {
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
-    // Existing Z32 calibration and jog survive adjacent XY edits.
-    assert(Drv8711::modes[2]==5 && Printer::steps[2]==100 && Printer::manualMotion.z==100);
+    // Z16, Z steps/mm and the manual jog survive adjacent XY edits.
+    assert(Drv8711::modes[2]==4 && Printer::steps[2]==100 && Printer::manualMotion.z==100);
     assert(Printer::layers.start==100 && !Printer::layers.resets);
     assert(saves==2 && meshInvalidations==2 && savedMask==blockBit(Geometry));
     // E1 is a physical driver on one-tool configurations, not an Extruder object.

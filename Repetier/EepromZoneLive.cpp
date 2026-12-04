@@ -34,8 +34,10 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         for(uint8_t a=0;a<3;++a) {
             w.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a),Printer::stepsPerMm(a));
             w.f32(at(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
-            w.u8(at(Field::F_RF_MICRO_STEPS_X,a),Drv8711::microstepMode(a));
         }
+        for(uint8_t a=X_AXIS;a<=Y_AXIS;++a)
+            w.u8(at(Field::F_RF_MICRO_STEPS_X,a),Drv8711::microstepMode(a));
+        w.u8(Field::ReservedGeometry,0);
         w.u16(Field::F_RF_MOD_Z_STEP_SIZE,Printer::manualMotion.steps(Z_AXIS));break;
     case Feedrates:
         for(uint8_t a=0;a<3;++a) {
@@ -149,6 +151,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         for(uint8_t a=0;a<3;++a) {
             Printer::setStepsPerMm(a,d.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a)));
             Printer::setAxisLengthMm(a,d.f32(at(Field::F_X_LENGTH,4*a)));
+        }
+        for(uint8_t a=X_AXIS;a<=Y_AXIS;++a) {
             const uint8_t mode=d.u8(at(Field::F_RF_MICRO_STEPS_X,a));
             if(Drv8711::microstepMode(a)!=mode)Drv8711::setMicrostepMode(a,mode);
         }
