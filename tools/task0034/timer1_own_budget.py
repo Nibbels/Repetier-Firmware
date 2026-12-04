@@ -248,7 +248,7 @@ def bound(graph, instructions, costs, cuts, queue_group):
 def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
     # Anchors document the conditional source contracts. They are not a
     # substitute for exact final-image review or an object/ABI proof.
-    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedQueuedProfile.h','MotionPlanner.cpp')}
+    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','CmpCadence.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedQueuedProfile.h','MotionPlanner.cpp')}
     s={f:v.decode() for f,v in sources.items()}
     contracts={
         'StepExecutor.cpp':('const fast8_t max_loops = 1;',
@@ -262,6 +262,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
             'queuedExitEnergy=reserveQueuedExit(move);'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512',),
         'DigitCompensation.h':('minimumIntervalScale = 1024','maximumIntervalScale = 20480','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
+        'CmpCadence.h':('static constexpr uint8_t slow = 15;','void reset() { state_ = slow; }'),
         'HAL.h':('typedef int8_t fast8_t;',),
         'PreparedDirectProfile.h':('uint8_t rounds=16;',),
         'PreparedQueuedProfile.h':('inline uint32_t boundedReducedEnergy(',),
@@ -284,7 +285,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
         # The coarse SCC envelope and its witness checks remain intact.
         # Independently refine it using connected entry/exit paths only.
         from timer1_path_budget import analyze
-        path_budget=analyze(graph,ins,labels,name,dump,cuts,cost,by_group,admission_blocked)
+        path_budget=analyze(graph,ins,labels,name,dump,cuts,cost,by_group,admission_blocked,z.read(p+"symbols.txt").decode())
         assert path_budget['closedConditionalPaths']
         return {'closedConditionalGraph':True,'bodyUpperCyclesByAssumedMaxGroup':by_group,
                 'pathBudget':path_budget,

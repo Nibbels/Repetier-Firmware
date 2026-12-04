@@ -158,7 +158,70 @@ def self_test():
     assert result[node(6)][0] == 1+2*4+2+1
 
 
-def landmarks(graph, ins, labels, name, dump):
+    test_nominal_z_reset()
+
+
+def test_nominal_z_reset():
+    edges = [(10, 12), (12, 16)]
+    records = {
+        8: (2, "nop", ""),
+        10: (2, "ldi", "r24, 0x0F ; 15"),
+        12: (4, "sts", "0x03A5, r24 ; 0x8003a5 <ZMotion::correctionCadence_>"),
+        16: (2, "nop", ""),
+    }
+    symbol = "008003a5 00000001 D ZMotion::correctionCadence_"
+
+    def witness(edges, instructions, symbols):
+        graph = nx.DiGraph(((a, ()), (b, ())) for a, b in edges)
+        def queue_owner(pc):
+            return "long StepExecutor::performMove<(unsigned char)1>(...)"
+        return nominal_z_reset_site(graph, instructions, queue_owner, symbols)
+
+    assert witness(edges, records, symbol) == 12
+    for reason, links, code, nm in (
+        ("constant", edges, {**records, 10: (2, "ldi", "r24, 0x0E")}, symbol),
+        ("register", edges, {**records, 10: (2, "ldi", "r25, 0x0F")}, symbol),
+        ("alternate entry", edges + [(8, 12)], records, symbol),
+        ("extra writer", edges + [(16, 18)], {**records, 18: records[12]}, symbol),
+        ("symbol address", edges, records, symbol.replace("03a5", "03a6")),
+    ):
+        try:
+            witness(links, code, nm)
+        except AssertionError:
+            continue
+        raise AssertionError("invalid queued nominal Z reset accepted: " + reason)
+
+
+def nominal_z_reset_site(graph, ins, name, symbols):
+    # stepPath is inlined. The line table can associate its constant/store
+    # pair with the caller instead of CmpCadence::reset. Bind the sole
+    # reached queue executor write to the one-byte SRAM object in avr-nm.
+    rows = re.findall(r"^([0-9a-fA-F]+) ([0-9a-fA-F]+) (\w) ZMotion::correctionCadence_$",
+                      symbols, re.M)
+    assert len(rows) == 1, ("cadence symbol", rows)
+    absolute, size, kind = rows[0]
+    address = int(absolute, 16) - 0x800000
+    assert int(size, 16) == 1 and kind in "bBdD" and 0x200 <= address <= 0x21ff, rows
+    prefix = "long StepExecutor::performMove<(unsigned char)1>"
+    reached = {node[0] for node in graph}
+    sites = {pc for pc in reached if name(pc).startswith(prefix) and ins[pc][1] == "sts"
+             and int(ins[pc][2].split(",", 1)[0], 16) == address}
+    assert len(sites) == 1, ("queued cadence write", sites)
+    pc = sites.pop()
+    store = re.fullmatch(r"0x([0-9a-fA-F]+), (r\d+)\s*;\s*0x([0-9a-fA-F]+) <ZMotion::correctionCadence_>", ins[pc][2])
+    assert ins[pc][0] == 4 and store and int(store[3], 16) == int(absolute, 16), ("cadence store", pc)
+    before = pc - 2
+    assert before in reached and name(before).startswith(prefix) and ins[before][:2] == (2, "ldi"), ("cadence constant", pc)
+    load = re.fullmatch(r"(r\d+), 0x0[fF]", ins[before][2].split(";")[0].strip())
+    assert load and load[1] == store[2], ("cadence reset value/register", pc)
+    for state in graph:
+        if state[0] == pc:
+            inputs = {(parent[0], parent[1]) for parent in graph.predecessors(state)}
+            assert inputs == {(before, state[1])}, ("cadence reset bypass", pc, inputs)
+    return pc
+
+
+def landmarks(graph, ins, labels, name, dump, symbols):
     reached = {x[0] for x in graph}
     tags = {}
     sites = {}
@@ -216,22 +279,7 @@ def landmarks(graph, ins, labels, name, dump):
     def annotated(pattern):
         return [int(m[1],16) for m in re.finditer(
             pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
-    # stepPath is inlined into the queue executor. Bind the actual
-    # reset store (not the function entry of an unrelated CMP helper).
-    # All four linked images have one such LDI/STS pair; fail closed on
-    # a changed layout, annotation or target symbol.
-    nominal_z=set()
-    for pc in annotated(r"void reset\(\) \{ state_ = slow; \}"):
-        if pc not in reached or not name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>"):
-            continue
-        if ins[pc][1]!="ldi" or pc+2 not in reached or ins[pc+2][1]!="sts":
-            continue
-        load=re.fullmatch(r"(r\d+), 0x0[fF]",ins[pc][2].split(";")[0].strip())
-        store=re.fullmatch(r"0x([0-9a-fA-F]+), (r\d+)\s*;\s*0x([0-9a-fA-F]+) <ZMotion::correctionCadence_>",ins[pc+2][2])
-        if load and store and load[1]==store[2] and int(store[3],16)==0x800000+int(store[1],16):
-            nominal_z.add(pc+2)
-    assert len(nominal_z)==1,nominal_z
-    add("queueNominalZ",nominal_z)
+    add("queueNominalZ",[nominal_z_reset_site(graph,ins,name,symbols)])
     # Distinguish the optional Y-axis body from the X-only prepared
     # workload. Require the exact linked bit test and skip topology;
     # all general CFG branches are retained, including Y.
@@ -300,14 +348,14 @@ def landmarks(graph, ins, labels, name, dump):
     return tags,sites
 
 
-def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocked):
+def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocked, symbols):
     self_test()
     roots = [x for x in graph if graph.in_degree(x)==0]
     assert len(roots)==1 and roots[0][0]==labels["__vector_17"]
     root = roots[0]
     terminals = [x for x in graph if graph.out_degree(x)==0]
     assert terminals and all(ins[x[0]][1]=="reti" for x in terminals)
-    tags,sites = landmarks(graph,ins,labels,name,dump)
+    tags,sites = landmarks(graph,ins,labels,name,dump,symbols)
     charges = {x:cost(ins[x[0]][1]) for x in graph}
     assert set(admission_blocked)<=set(graph) and root in admission_blocked
     blocked_charges={x:charges[x] if x in admission_blocked else 0 for x in graph}
