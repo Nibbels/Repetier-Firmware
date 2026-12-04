@@ -39,7 +39,6 @@ private:
     static bool runOutputProgram();
     static bool parseAscii(GCode& command, char* line);
     static bool parseBinary(GCode& command, uint8_t* buffer, int8_t length);
-    static uint8_t computeBinarySize(char* frame);
     static void requestResend(bool replayable=false);
     static void readFrame();
     static void processFrame(GCode& command);

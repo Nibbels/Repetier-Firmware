@@ -365,9 +365,11 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     assert o==-10 and base==img.addr("PrintLine::queue")
     assert img.sizes["PrintLine::queue"]==2237 and img.sizes[OUTPUT]==17
     for i,(n,e,sign,gain) in enumerate(segments):
-        assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=16384
+        assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=32768
         assert advance or not gain
-        assert e or not gain
+        assert gain<=16384 or maximum<=31250
+        # Synthetic reverse-with-lead stress cases are retained. A real
+        # positive material request may also have no integer base steps.
         addr=base+93*i
         if i:
             d,_,a,_,_=seed(n,e)
@@ -698,6 +700,11 @@ def replay_chains(mod,img,irq):
                 (forward,1000,1,False,0),(forward,5000,1,False,0),
                 (reverse,5000,1,False,17000),(reverse,1000,0,False,0),
                 (lead,5000,1,True,0),(release,5000,1,True,17000))]
+    # Three 0.5-step material requests, each over eight primary slots.
+    # With -0.25 input carry their base counts are 0, 1, 0. At 35 ms
+    # all three request the same Q16 pressure gain, including both tails.
+    fractional=((8,0,1,143),(8,1,1,143),(8,0,1,143))
+    rows.append(run(fractional,5000,1000,0,True,0,interval))
     # Foreground publication is modeled at an IRQ boundary, not a
     # DMS/ADC foreground timing proof. Real executor reads the scale.
     # Return to unity before each nonzero reserved join.

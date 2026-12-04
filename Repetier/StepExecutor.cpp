@@ -85,7 +85,8 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
     // Only the two fitted extruder channels exist. Do not generate a
     // variable-count shift while entering from the closed Timer1 path.
     static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted motor wake channels");
-    if (move.isEMove()) {
+    const bool drivesExtruder = move.isEMove() || move.stepProfile.advanceL;
+    if (drivesExtruder) {
         const uint8_t id = Extruder::current->id;
         if (id >= NUM_EXTRUDER)
             return false;
@@ -93,7 +94,7 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
     }
     if (!ensureMotorsReady(requested))
         return false;
-    if (move.isEMove()) {
+    if (drivesExtruder) {
         InterruptProtectedBlock lock;
         if (Printer::blockAll)
             return false;
@@ -123,8 +124,8 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
     if (!Printer::extrusionOutput.advanceEnabled() || Printer::extrusionOutput.blocked())
         return;
 
-    // The planner publishes Q16 gain <= 16384; both operands fit uint16_t.
-    // The full product fits uint32_t and the extracted lead <= 16383.
+    // Host gain <= 32768 with speed <= 31250, integer/direct gain <= 16384.
+    // Both products fit uint32_t and the extracted lead is at most 16383.
     const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;
     HAL::forbidInterrupts();
     // A nested terminal or pressure IRQ may have inhibited E since the

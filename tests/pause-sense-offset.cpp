@@ -3487,6 +3487,79 @@ void idleStatusTransitions() {
     assert(status.poll(2000, delay) == Transition::Waiting && interruptsEnabled);
 }
 
+void substepExtrusionJunctions() {
+    auto& queue = PrintLine::queue;
+    queue.clear();
+    for (uint8_t axis = X_AXIS; axis <= E_AXIS; ++axis) {
+        Printer::moveTarget.setMachineMM(axis, 0);
+        if (axis < E_AXIS) Printer::cartesianPlanner.setAxisSteps(axis, 0);
+    }
+    Printer::extrusionPlanner.setLogicalPosition({0, 0});
+    Printer::extrusionPlanner.restoreStepRemainder(0);
+    Printer::setStepsPerMm(X_AXIS, 128.0f);
+    Printer::axisMMPerSteps_[X_AXIS] = 1.0f / 128;
+    Printer::setStepsPerMm(E_AXIS, 256.0f);
+    Printer::axisMMPerSteps_[E_AXIS] = 1.0f / 256;
+    // 0.5 raw E step per XY segment at 50% flow means 0.25 material steps.
+    // Four segments must deliver one base step and the same gain on all four.
+    Printer::menuExtrusionFactor = 0.5f;
+    Extruder::current->advanceL = 35;
+    Printer::extrusionOutput.setAdvanceEnabled(true);
+    const auto publish = [&](int xSteps, float rawESteps) -> const PrintLine& {
+        MoveTarget draft = Printer::moveTarget;
+        draft.setMachineMM(X_AXIS, draft.machineMM(X_AXIS) + xSteps / 128.0f);
+        draft.setMachineMM(E_AXIS, draft.machineMM(E_AXIS) + rawESteps / 256.0f);
+        assert(PrintLine::prepareQueueMoveActual(draft, false, true, 20, false, 0, true)
+               == QueueMoveResult::Published);
+        uint8_t index = queue.writeIndex();
+        MoveQueue::previousIndex(index);
+        return queue.slot(index);
+    };
+    const auto joined = [](const PrintLine& from, const PrintLine& to) {
+        assert(from.stepProfile.vEnd && to.stepProfile.vStart);
+    };
+    const auto stopped = [](const PrintLine& from, const PrintLine& to) {
+        assert(from.stepProfile.vEnd == 0 && to.stepProfile.vStart == 0);
+    };
+    const PrintLine* previous = nullptr;
+    int baseSteps = 0;
+    for (int index = 0; index < 4; ++index) {
+        const auto& segment = publish(4, 0.5f);
+        baseSteps += segment.delta[E_AXIS];
+        assert(segment.stepProfile.advanceL == 143);  // floor(0.25 / 4 * 0.035 * 65536)
+        if (previous) joined(*previous, segment);
+        previous = &segment;
+    }
+    assert(baseSteps == 1 && Printer::extrusionPlanner.stepRemainder() == 0);
+    const auto& coast = publish(4, 0);
+    stopped(*previous, coast);
+    assert(!coast.stepProfile.advanceL);
+    const auto& moreTravel = publish(4, 0);
+    joined(coast, moreTravel);
+    const auto& print = publish(4, 0.5f);
+    stopped(moreTravel, print);
+    const auto& retract = publish(4, -0.5f);
+    stopped(print, retract);
+    assert(!retract.delta[E_AXIS] && !retract.stepProfile.advanceL);
+    const auto& resume = publish(4, 0.5f);
+    stopped(retract, resume);
+    const auto& primeOnly = publish(0, 4);
+    stopped(resume, primeOnly);
+    assert(primeOnly.isEOnlyMove() && !primeOnly.stepProfile.advanceL);
+
+    // After a drain, the ordinary queue can ask for more material than
+    // its rounded primary step count. Exercise reachable carry at 250 ms.
+    queue.clear();
+    Printer::extrusionPlanner.restoreStepRemainder(0);
+    Extruder::current->advanceL = 250;
+    publish(1, 1.25f);
+    assert(Printer::extrusionPlanner.stepRemainder() == -0.375f);
+    const auto& dense = publish(1, 3.5f);
+    assert(dense.stepsRemaining == 1 && dense.delta[E_AXIS] == 1);
+    assert(dense.stepProfile.advanceL == 28672);  // 1.75 * 0.250 * 65536
+    assert(Printer::extrusionPlanner.stepRemainder() == 0.375f);
+}
+
 void advanceProfileReport() {
     PrintLine move;
     move.setAxisSteps(X_AXIS, 16000);
@@ -3534,6 +3607,7 @@ void lookaheadMoves() {
         PrintLine& move = queue.writeSlot();
         move = PrintLine{};
         move.dir = axes;
+        if (axes & 128) move.joinFlags |= axes == retract ? FLAG_JOIN_RETRACTING : FLAG_JOIN_EXTRUDING;
         move.lookahead.speedX = (axes & 16) ? 32.0f : 0.0f;
         move.lookahead.speedY = (axes & 32) ? 32.0f : 0.0f;
         move.lookahead.speedE = axes == retract ? -32.0f : (axes & 128) ? 2.0f : 0.0f;
@@ -4652,6 +4726,8 @@ int main(int argc, char** argv) {
         idleStatusTransitions();
     else if (!std::strcmp(argv[1], "print-job"))
         printJob();
+    else if (!std::strcmp(argv[1], "substep-extrusion"))
+        substepExtrusionJunctions();
     else if (!std::strcmp(argv[1], "advance-profile"))
         advanceProfileReport();
     else if (!std::strcmp(argv[1], "ecmp-stepping"))

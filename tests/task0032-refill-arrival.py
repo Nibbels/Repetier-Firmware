@@ -20,6 +20,13 @@ UNIT = 1 << 23
 
 # Source proof at 46db48fa, reviewed for the scan-owned homing revision in
 # docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
+# At 9c2a842d only Printer::setup's fixed XYZ pin guards changed in Printer.cpp.
+# All four profiles preprocess identically to 943a7625, including move publication.
+# At d259b080 the extra E preview carries pre-rounding pressure intent. The
+# manifest still describes committed integer primary/E counts, direction and
+# vMax. Acceleration and join changes select rates in [0,vMax]. Driver wake
+# can delay activation. Neither path adds nominal Bresenham or ECMP stores.
+# Lead publications and compare response are outside this base-arrival lemma.
 # Foreground snapshots observe XY coordinates, while the executor checks motor
 # limits under its existing lock. The queue retains its publication and retirement
 # transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
@@ -28,12 +35,12 @@ UNIT = 1 << 23
 PINS = {
     'Repetier/Printer.cpp': '8be0bfddbcc895f86422d885f227e666f36c6c4953c262c140aeec16e9a67144',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': '14c58617e5519730d19b29d86394b1c7b4cfa5d6c148fef5d146279dc53df2f4',
-    'Repetier/ExtrusionPlanner.h': 'abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43',
-    'Repetier/Motion.cpp': 'b510bd9499aaa5d6645147e323b7667962e38ed01d565c61b601ee7d4246a1d3',
-    'Repetier/MotionPlanner.cpp': '3d2183dd38264acb3c41e6a812b1ab845368979a900795e49ebfb84b218652eb',
+    'Repetier/Motion.h': '39c96a49356a534136657283e1ad700fd20ab8b515fea81e41df22a8e2aef74a',
+    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
+    'Repetier/Motion.cpp': '7966117e474908f4b5e92ac51600da50e2b0296df898699263ddd601b2ef502d',
+    'Repetier/MotionPlanner.cpp': 'e1c4c032940f771aeaab4fd02111444a9ac5d17bafc24c2384d6b4bb38f6f3c7',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '345f26d51e73087b0a13858cfadc43fb240cb627830a61acdfcc28f54f387133',
+    'Repetier/StepExecutor.cpp': '597d67611206462121786b1479158537458055ab99756e60561db91733c54634',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

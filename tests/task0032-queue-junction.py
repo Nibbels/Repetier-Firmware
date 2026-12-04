@@ -7,7 +7,11 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 source=(ROOT/"Repetier/MotionPlanner.cpp").read_text()
 actual=source[source.index("void MotionPlanner::prepareStepProfile("):]
-cpp=r'''
+# The fixture fabricates prepared slots, including the direction of material demand.
+motion=(ROOT/"Repetier/Motion.h").read_text()
+demand_flags="\n".join(line for line in motion.splitlines()
+                       if line.startswith(("#define FLAG_JOIN_EXTRUDING ", "#define FLAG_JOIN_RETRACTING ")))
+cpp=demand_flags+r'''
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -33,7 +37,7 @@ struct Extruder { float maxEJerk=eJerk; static Extruder* current;
 Extruder tool; Extruder* Extruder::current=&tool;
 enum class QueueTask:uint8_t {None,Pause};
 struct PrintLine {
-    uint8_t dir=0;
+    uint8_t dir=0,joinFlags=0;
     bool warm=false,blocked=false,ready=false,startFixed=false,endFixed=false;
     QueueTask task=QueueTask::None;
     int32_t stepsRemaining=0;
@@ -96,6 +100,8 @@ static PrintLine make(const Geometry& g,uint16_t maximum,uint32_t accel) {
         if(g.steps[a])p.dir|=16<<a;
         if(g.steps[a]>0)p.dir|=1<<a;
     }
+    if(g.steps[3]>0)p.joinFlags=FLAG_JOIN_EXTRUDING;
+    if(g.steps[3]<0)p.joinFlags=FLAG_JOIN_RETRACTING;
     assert(p.stepsRemaining>0);
     const float d=std::max(float(std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2])),fabs(v[3]));
     const float t=float(maximum)/p.stepsRemaining;

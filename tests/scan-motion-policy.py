@@ -101,13 +101,15 @@ def main():
     queue = (ROOT/'Repetier/Motion.cpp').read_text()
     assert 'xyAccelerationLimit && ordinaryHost' in prepare
     assert prepare.count('prepareAcceleration(move, xyAccelerationLimit)') == 1
-    assert 'prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit)' in queue
+    assert 'prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit,' in queue
     assert 'limitXYAcceleration' not in source + queue
+    motion = (ROOT/'Repetier/Motion.h').read_text()
+    extrusion_flag = next(line for line in motion.splitlines() if line.startswith('#define FLAG_JOIN_EXTRUDING '))
     fixture = r'''
 #include <cstdint>
 #include <iostream>
 #include "MotionNumericDomain.h"
-''' + planner_header + r'''
+''' + planner_header + '\n' + extrusion_flag + r'''
 enum {X_AXIS=0,Y_AXIS=1};
 #define ACCELERATION_MIN_XY 100
 class PrintLine {
@@ -119,7 +121,7 @@ private:
     struct {uint32_t fAcceleration;} stepProfile;
     int32_t delta[4]{};
     int32_t stepsRemaining=0;
-    uint8_t primaryAxis=0, flags=0;
+    uint8_t primaryAxis=0, flags=0, joinFlags=0;
 public:
     bool isXOrYMove()const{return flags&3;}
     bool isZMove()const{return flags&4;}
