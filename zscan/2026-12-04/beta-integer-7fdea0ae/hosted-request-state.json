@@ -1,0 +1,30 @@
+{
+  "observed_at_utc": "2026-12-04 01:04:55 UTC",
+  "current_head": "f8487a0b397c6981b037661c7bde835914862282",
+  "current_target": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "generated_merge": "9c5f23cd603193350962782979e24016fbfb18f2",
+  "complete_tree": "fd054faa77423aad755a0d69bedcf7c39a390c8a",
+  "production_tree": "4d56d8d65a72a1adbca0da427ad006708711103b",
+  "status": "REQUESTED_WITHOUT_CREATED_RUN; measured local resource deficit remains",
+  "workflow_runs": [],
+  "checked": {
+    "standard_workflows_active": true,
+    "matching_target_and_path_filters": true,
+    "draft_exclusion": false,
+    "mergeable": true,
+    "head_skip_annotation": false,
+    "prior_heads_without_created_run": [
+      "b749a01836efde734b1e6a0da8bc33f1a05dfd0e",
+      "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+      "73d05cc4fcf6ff98ed34f7db65f3a3b469fd54e4"
+    ]
+  },
+  "retry": "Same draft PR briefly closed/reopened00:56:41/43UTC; later useful checkpoint update through contents API. Git-protocol attempt lacked a local credential; normal connected API writes succeeded. No workflow/gate/target mutation.",
+  "interpretation": "No current hosted pass or failure is inferred from absence. Underlying event creation cause is not established; no all-system outage claim.",
+  "prior_completed_pr_runs": {
+    "head": "fc5517e0cb3985889b7158346133e6713cd7b1a2",
+    "canonical": 47233861684,
+    "native": 47233861463,
+    "supplemental": 47233861472
+  }
+}

@@ -13,5 +13,10 @@
   },
   "baseline_elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768",
   "candidate_elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
-  "candidate_source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a"
+  "candidate_source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+  "latest_checkpoint": "f8487a0b397c6981b037661c7bde835914862282",
+  "current_merge": "9c5f23cd603193350962782979e24016fbfb18f2",
+  "hosted_status": "REQUESTED_WITHOUT_CREATED_RUN; measured local resource deficit remains",
+  "integrated_probes_record": "integrated-local-probes.json",
+  "request_record": "hosted-request-state.json"
 }
