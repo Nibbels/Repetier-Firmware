@@ -1,0 +1,23 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "archiveCommit": "9436d1a14f8945ed1bfce6667856c09220a84606",
+  "path": "task0032/2026-12-04/tool-motion-s3-129",
+  "url": "https://github.com/Nibbels/Repetier-Firmware/tree/9436d1a14f8945ed1bfce6667856c09220a84606/task0032/2026-12-04/tool-motion-s3-129",
+  "sourceSha": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "package": {
+    "fileName": "tool-motion-s3-129.zip",
+    "sha256": "b04caecb2c12472fedaebd0cd18eab78ed3ad7d4f1f029f146ef4366adcc3df7",
+    "bytes": 44686199
+  },
+  "partsManifestSha256": "0debc41f552cf5877460984d1fadb80a13599844577566bbe8de6ecd428e2703",
+  "contentsRequired": [
+    "source/",
+    "source-pins.json",
+    "provenance/git-objects/",
+    "original-artifacts/canonical/",
+    "manifest.json",
+    "verify_retained.py"
+  ],
+  "resolve": "Retrieve all files from the exact immutable commit/path, run its reassemble.py, then pass the resulting ZIP to this package verifier/reproducer. No Actions artifact URL or mutable branch is required.",
+  "releaseProof": false
+}

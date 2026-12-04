@@ -1,0 +1,159 @@
+{
+  "baseSourceSha": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "members": {
+    "README.md": {
+      "bytes": 6438,
+      "sha256": "0be6f562e76fdc39075b15a6a509cfb2c05b86d455cb99b707867685ff29acb6"
+    },
+    "base-image-identities.json": {
+      "bytes": 5263,
+      "sha256": "e475e2dcfb6016c0c985f1c2eb1f627d572a3be62a4b8f42b65d8c66de096218"
+    },
+    "base-source-pins.json": {
+      "bytes": 196125,
+      "sha256": "7b1efd8f695482063f00a47cc7a65897ae433ffdcace4228ad2cfebcc18f1c6d"
+    },
+    "candidate/coordination/tasks/Task0032-refill-arrival.md": {
+      "bytes": 12106,
+      "sha256": "b5e57b6f105a376caacae4ccfa40ed24f2471ef32a3655ffb07010cf23464ebb"
+    },
+    "candidate/file-manifest.json": {
+      "bytes": 2587,
+      "sha256": "f09aa1bbe1ee35f16cc686ad4ad06a28df2313177af4f8b50d6ca828602ee07e"
+    },
+    "candidate/tests/task0032-avr-peripherals.py": {
+      "bytes": 17567,
+      "sha256": "663d09e3b16e7a08f96abcf92844e0824f7efa40952b00cb7903cca4cc901131"
+    },
+    "candidate/tests/task0032-refill-arrival.py": {
+      "bytes": 8844,
+      "sha256": "4eb5f0d1965b9f06e628a1603642c72180b8118bf8fedab378ff98ab78012d9f"
+    },
+    "candidate/tools/task0032/advance-debt-linked.py": {
+      "bytes": 35736,
+      "sha256": "07533311f359675d2ef288e4baa23e487a0801a2a754d516c5a4aa44a959d439"
+    },
+    "candidate/tools/task0032/advance_arrival.py": {
+      "bytes": 61350,
+      "sha256": "269fefad51e0a047534737fa254b83367c9c8f3d9e3e39fb7509aa67859c984e"
+    },
+    "candidate/tools/task0032/avr_peripherals.py": {
+      "bytes": 12387,
+      "sha256": "0d6a4b4e75202b2992f03582204937db8ab29214bd3ffc2d5a69c6be5a953555"
+    },
+    "candidate/tools/task0032/command_foreground.py": {
+      "bytes": 13785,
+      "sha256": "11cb14f55dd287d248d387c5b953c909d1e5f86786a65e7f3ccd2c7c4161bea7"
+    },
+    "candidate/tools/task0032/foreground_fixture.py": {
+      "bytes": 17523,
+      "sha256": "408151b8fde2bb0e6932ff53f5d0ce895216f4b7d2829414462715ac6328e38f"
+    },
+    "candidate/tools/task0032/nested_e_linked.py": {
+      "bytes": 78417,
+      "sha256": "4672dae9b2532e611f834c4817f94cd0182969e4ff0bfdbad4613feb8429e763"
+    },
+    "candidate/tools/task0032/peripheral_fixture.py": {
+      "bytes": 21243,
+      "sha256": "d37be10eba9faff556ca67c653cf6fe6cb878255542016763274cb01217b0ecb"
+    },
+    "candidate/tools/task0032/planner_foreground.py": {
+      "bytes": 20794,
+      "sha256": "52604062b4c801dbdf799295a9ef45733caa34287f834095061d779e4b56139c"
+    },
+    "dependency-parts.json": {
+      "bytes": 1247,
+      "sha256": "0debc41f552cf5877460984d1fadb80a13599844577566bbe8de6ecd428e2703"
+    },
+    "dependency.json": {
+      "bytes": 1046,
+      "sha256": "7cc9b34296d74a3830b40c3298e968c1cabe7474f85d3e9eafccee802bb5c7cd"
+    },
+    "logs/control-environment.json": {
+      "bytes": 489,
+      "sha256": "e3f4f4c9b5f939424e6dac3180008d2b449fc87145ea70d5298d2b9436c0e180"
+    },
+    "logs/numerical.log": {
+      "bytes": 1655,
+      "sha256": "99bc1365f0062e07f95046cc06b8ef77e25035588435cfeb1c8e0e1f3f9458c5"
+    },
+    "logs/offline-control-reproduction.json": {
+      "bytes": 765,
+      "sha256": "34c7c68dedd1131d72b1fe7769a6ae2689dc5d1bf67da7ef1274c0eab288fda5"
+    },
+    "logs/offline-package-verification.json": {
+      "bytes": 621,
+      "sha256": "a40e289bb2c4a58d95caf9cd70eef8559c48c7e6b1ba3f6e4ce801223d8c964e"
+    },
+    "logs/peripheral.log": {
+      "bytes": 193,
+      "sha256": "f4a080afd5d4f522630adef438a1575e94fed4b5a13f65a907dd4dcb4a0e180e"
+    },
+    "reproduce.py": {
+      "bytes": 4656,
+      "sha256": "2692edeacb79fa47da0aa3269be3d884f98d8562455ef4a67f13f82a29269782"
+    },
+    "results/1846-RF1000-final-old.json": {
+      "bytes": 7127661,
+      "sha256": "d6800ab5b9b9f9d3ff18f82ac068653f1696acbc2afde0b7d1364382171645d8"
+    },
+    "results/1846-RF1000-final-sensitivities.json": {
+      "bytes": 14367579,
+      "sha256": "1d2ea2ee65194e6554e059e2fc0b9aaca01c0020fa2ca94138f48d6eab12c5b8"
+    },
+    "results/1846-RF2000-X44-final-old.json": {
+      "bytes": 7121255,
+      "sha256": "2c16ac683c9e77196a59bcf23f1e01590a0b2e80fee319f1b583e92dd415a07b"
+    },
+    "results/1846-RF2000-X44-final-sensitivities.json": {
+      "bytes": 14367711,
+      "sha256": "a77efbea1787235be7f4aca2174897778a9af43b4fb2ef765507bce0d0d503e1"
+    },
+    "results/1846-RF2000-final-old.json": {
+      "bytes": 7128567,
+      "sha256": "7d078fc217727b82df321fa80c132df8af3f7d385ae0732f1312768d9620716b"
+    },
+    "results/1846-RF2000-final-sensitivities.json": {
+      "bytes": 14363425,
+      "sha256": "68207484b031e4adf14f660aba4620fdaeb7f03fcc17b3bf1b7789a8df4f1ce3"
+    },
+    "results/1846-RF2000v2-final-old.json": {
+      "bytes": 7119586,
+      "sha256": "9d185dfaa27868d97809d852d3471cc9d76cc05cc3824a5322dd0cdf49940c29"
+    },
+    "results/1846-RF2000v2-final-sensitivities.json": {
+      "bytes": 14362667,
+      "sha256": "bc6209b5475412cb3b12499423c7b9a1cd3f58bb0271d2f86c696374f492c07e"
+    },
+    "results/1846-RF2000v2-rejected-half.json": {
+      "bytes": 1604,
+      "sha256": "13257de9ec164f40d9ba9116ea65bee75275b721b3d026c8a43187a31e549289"
+    },
+    "results/1846-RF2000v2-rejected-zero.json": {
+      "bytes": 1623,
+      "sha256": "b2ec7b6afc84c2b5ba40e1fb8c6fd96dc42cb1c7245b4df239a3a3ffa1e0eec3"
+    },
+    "results/final-dataset-review.json": {
+      "bytes": 27114,
+      "sha256": "9c69bb2b1db3882bfa37699052d8d8646b17fe489cacf6cfc060885fcb985f91"
+    },
+    "results/refill-numerical.json": {
+      "bytes": 1655,
+      "sha256": "99bc1365f0062e07f95046cc06b8ef77e25035588435cfeb1c8e0e1f3f9458c5"
+    },
+    "runners/review_dataset.py": {
+      "bytes": 5164,
+      "sha256": "2cf86b7b63244f4292865a23071c26f2328d102fd05ce782b80157a02e6c0be0"
+    },
+    "runners/run_planner_cases.py": {
+      "bytes": 4141,
+      "sha256": "cf557e27aca0a735b87287c3d3a324a481c1a47ec3131993c15d676a8da05b38"
+    },
+    "verify_retained.py": {
+      "bytes": 4371,
+      "sha256": "9d196c15c644b93a5b415a38ce86e28570559f6db772aac3a88cc3270c1faec7"
+    }
+  },
+  "releaseProof": false,
+  "status": "PREPARED_NOT_INTEGRATED_NOT_NEW_IMAGE_QUALIFIED"
+}

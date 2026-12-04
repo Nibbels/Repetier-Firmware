@@ -1,0 +1,24 @@
+{
+  "verification": {
+    "status": "PREPARED_NOT_INTEGRATED_NOT_NEW_IMAGE_QUALIFIED",
+    "releaseProof": false,
+    "candidateFiles": 11,
+    "newSensitivityCases": 16,
+    "unchangedCompleteOldPlannerObjects": 8,
+    "pinnedStrictRejections": 2,
+    "datasetReviewSha256": "9c69bb2b1db3882bfa37699052d8d8646b17fe489cacf6cfc060885fcb985f91",
+    "dependency": {
+      "status": "EXACT_CI_AND_DIRECT_CACHE_REPRODUCTION_PASS",
+      "memberCount": 1417,
+      "sourceFiles": 806,
+      "sourceSha": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+      "manifestSha256": "8cf69f1b07382c09101bf9539763a744aaf1eaf573b315291c7b94ed0b0f4751",
+      "releaseProof": false
+    }
+  },
+  "reproduced": [
+    "numerical.log",
+    "peripheral.log"
+  ],
+  "releaseProof": false
+}

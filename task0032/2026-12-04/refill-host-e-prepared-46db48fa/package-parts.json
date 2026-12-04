@@ -1,0 +1,14 @@
+{
+  "fileName": "refill-host-e-prepared-46db48fa.zip",
+  "sha256": "35f935d47ec73c4f83ebf29cc20aac4ef25ac1aaf69bad2812698a38aaf8b3e2",
+  "bytes": 7030633,
+  "parts": [
+    {
+      "name": "refill-host-e-prepared-46db48fa.zip.part01",
+      "bytes": 7030633,
+      "sha256": "35f935d47ec73c4f83ebf29cc20aac4ef25ac1aaf69bad2812698a38aaf8b3e2"
+    }
+  ],
+  "status": "PREPARED_NOT_INTEGRATED_NOT_NEW_IMAGE_QUALIFIED",
+  "releaseProof": false
+}
