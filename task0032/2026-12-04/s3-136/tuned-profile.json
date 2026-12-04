@@ -1,0 +1,327 @@
+{
+  "releaseProof": false,
+  "results": [
+    {
+      "file": "r-32-complete-before-store.json",
+      "board": "RF2000",
+      "source": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+      "first": 30946,
+      "last": 31007,
+      "commands": 32,
+      "protocol": "binary-v2",
+      "initialCarry": -0.22853979468345642,
+      "advanceMs": 35,
+      "inputJerkXY_Z_E": [
+        17.7,
+        0.28,
+        12.0
+      ],
+      "effectiveJerkXY_Z_E": [
+        17.700000762939453,
+        0.3952847421169281,
+        12.0
+      ],
+      "calibration": [
+        152.3800048828125,
+        152.3800048828125,
+        1280.0,
+        280.0
+      ],
+      "printAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "travelAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "mixedPairs": 16,
+      "zeroExitSpeeds": 16,
+      "netE": 8,
+      "forwardE": 40,
+      "reverseE": 32,
+      "finalPendingE": 0,
+      "targetErrorRange": [
+        -3,
+        3
+      ],
+      "XEdges": 346,
+      "YEdges": 102,
+      "wireBytes": 704,
+      "wireHash": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+      "rxBytesPerSecond": 7803.142455149596,
+      "throughLastACK": 6188.902173148604,
+      "acks": 32,
+      "thermalPasses": 3,
+      "queueDepthAtLastACK": 24,
+      "timeFirstLastPrimary": 0.340946125,
+      "completeSeconds": 0.373938375,
+      "txStoreTie": {
+        "cycle": 393856,
+        "value": 107,
+        "order": "complete-before-store",
+        "completedFrameId": 42,
+        "priorTxc": true
+      }
+    },
+    {
+      "file": "r-32-store-before-complete.json",
+      "board": "RF2000",
+      "source": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+      "first": 30946,
+      "last": 31007,
+      "commands": 32,
+      "protocol": "binary-v2",
+      "initialCarry": -0.22853979468345642,
+      "advanceMs": 35,
+      "inputJerkXY_Z_E": [
+        17.7,
+        0.28,
+        12.0
+      ],
+      "effectiveJerkXY_Z_E": [
+        17.700000762939453,
+        0.3952847421169281,
+        12.0
+      ],
+      "calibration": [
+        152.3800048828125,
+        152.3800048828125,
+        1280.0,
+        280.0
+      ],
+      "printAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "travelAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "mixedPairs": 16,
+      "zeroExitSpeeds": 16,
+      "netE": 8,
+      "forwardE": 40,
+      "reverseE": 32,
+      "finalPendingE": 0,
+      "targetErrorRange": [
+        -3,
+        3
+      ],
+      "XEdges": 346,
+      "YEdges": 102,
+      "wireBytes": 704,
+      "wireHash": "6a22609b57f0eb3be2e83464ee1256278a9cd3d6f502c8a5ad01cfeeb5de8125",
+      "rxBytesPerSecond": 7803.142455149596,
+      "throughLastACK": 6188.902173148604,
+      "acks": 32,
+      "thermalPasses": 3,
+      "queueDepthAtLastACK": 24,
+      "timeFirstLastPrimary": 0.3409463125,
+      "completeSeconds": 0.37393875,
+      "txStoreTie": {
+        "cycle": 393856,
+        "value": 107,
+        "order": "store-before-complete",
+        "completedFrameId": 42,
+        "priorTxc": true
+      }
+    },
+    {
+      "file": "r-60-ascii-35.json",
+      "board": "RF2000",
+      "source": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+      "first": 102255,
+      "last": 102314,
+      "commands": 60,
+      "protocol": "ascii",
+      "initialCarry": 0.03870713710784912,
+      "advanceMs": 35,
+      "inputJerkXY_Z_E": [
+        17.7,
+        0.28,
+        12.0
+      ],
+      "effectiveJerkXY_Z_E": [
+        17.700000762939453,
+        0.3952847421169281,
+        12.0
+      ],
+      "calibration": [
+        152.3800048828125,
+        152.3800048828125,
+        1280.0,
+        280.0
+      ],
+      "printAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "travelAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "mixedPairs": 37,
+      "zeroExitSpeeds": 37,
+      "netE": 57,
+      "forwardE": 152,
+      "reverseE": 95,
+      "finalPendingE": 0,
+      "targetErrorRange": [
+        -2,
+        3
+      ],
+      "XEdges": 553,
+      "YEdges": 2972,
+      "wireBytes": 2185,
+      "wireHash": "eb56431534509c7fd219d1ec90a786c2d5d8f47b1d7c0047a07b1ba77e0038ed",
+      "rxBytesPerSecond": 2480.7667840087333,
+      "throughLastACK": 2234.2792634343073,
+      "acks": 60,
+      "thermalPasses": 15,
+      "queueDepthAtLastACK": 24,
+      "timeFirstLastPrimary": 1.5630495625,
+      "completeSeconds": 1.5976765,
+      "txStoreTie": null
+    },
+    {
+      "file": "r-60-binary-v2-0.json",
+      "board": "RF2000",
+      "source": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+      "first": 102255,
+      "last": 102314,
+      "commands": 60,
+      "protocol": "binary-v2",
+      "initialCarry": 0.03870713710784912,
+      "advanceMs": 0,
+      "inputJerkXY_Z_E": [
+        17.7,
+        0.28,
+        12.0
+      ],
+      "effectiveJerkXY_Z_E": [
+        17.700000762939453,
+        0.3952847421169281,
+        12.0
+      ],
+      "calibration": [
+        152.3800048828125,
+        152.3800048828125,
+        1280.0,
+        280.0
+      ],
+      "printAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "travelAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "mixedPairs": 37,
+      "zeroExitSpeeds": 0,
+      "netE": 57,
+      "forwardE": 57,
+      "reverseE": 0,
+      "finalPendingE": 0,
+      "targetErrorRange": [
+        0,
+        1
+      ],
+      "XEdges": 553,
+      "YEdges": 2972,
+      "wireBytes": 1320,
+      "wireHash": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+      "rxBytesPerSecond": 2105.6525105070764,
+      "throughLastACK": 1801.3395415863797,
+      "acks": 60,
+      "thermalPasses": 12,
+      "queueDepthAtLastACK": 24,
+      "timeFirstLastPrimary": 1.18769275,
+      "completeSeconds": 1.2209178125,
+      "txStoreTie": null
+    },
+    {
+      "file": "r-60-binary-v2-35.json",
+      "board": "RF2000",
+      "source": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+      "first": 102255,
+      "last": 102314,
+      "commands": 60,
+      "protocol": "binary-v2",
+      "initialCarry": 0.03870713710784912,
+      "advanceMs": 35,
+      "inputJerkXY_Z_E": [
+        17.7,
+        0.28,
+        12.0
+      ],
+      "effectiveJerkXY_Z_E": [
+        17.700000762939453,
+        0.3952847421169281,
+        12.0
+      ],
+      "calibration": [
+        152.3800048828125,
+        152.3800048828125,
+        1280.0,
+        280.0
+      ],
+      "printAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "travelAccelerationSteps": [
+        228570,
+        228570,
+        128000,
+        1680000
+      ],
+      "mixedPairs": 37,
+      "zeroExitSpeeds": 37,
+      "netE": 57,
+      "forwardE": 152,
+      "reverseE": 95,
+      "finalPendingE": 0,
+      "targetErrorRange": [
+        -2,
+        3
+      ],
+      "XEdges": 553,
+      "YEdges": 2972,
+      "wireBytes": 1320,
+      "wireHash": "5222c2f805bbd6103fcf40fdbb099d1385d469ccd81598403c4b0cb1b9f0a8bc",
+      "rxBytesPerSecond": 1546.9063082355842,
+      "throughLastACK": 1353.7184183646261,
+      "acks": 60,
+      "thermalPasses": 15,
+      "queueDepthAtLastACK": 24,
+      "timeFirstLastPrimary": 1.5627535625,
+      "completeSeconds": 1.595867875,
+      "txStoreTie": null
+    }
+  ]
+}

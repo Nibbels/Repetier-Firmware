@@ -1,0 +1,20 @@
+{
+  "task0032/linked-advance-debt.json": {
+    "scopeAndFourBoardCasesBytes": 304416850,
+    "previousSha256": "8a62d6b9dd0e31d61af6c44a71a7a9b545ac1e7631f914eeb3fb77a54f5e0888",
+    "currentSha256": "8a62d6b9dd0e31d61af6c44a71a7a9b545ac1e7631f914eeb3fb77a54f5e0888",
+    "identical": true
+  },
+  "task0032/joint-chain-window.json": {
+    "wholeBoardObjectsEqual": true
+  },
+  "task0032/linked-transport.json": {
+    "wholeBoardObjectsEqual": false,
+    "onlyDifferentFieldsForEachBoard": [
+      "disassembly_sha256"
+    ]
+  },
+  "task0032/irq-cpu.json": {
+    "wholeBoardObjectsEqual": true
+  }
+}

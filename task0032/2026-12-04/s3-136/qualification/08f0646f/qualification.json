@@ -1,0 +1,119 @@
+{
+  "commit": "08f0646f5ef908519e28084682b695f7d5085530",
+  "previous": "32208bbfc59bc8bbe969f8cae9f54385cf233ce6",
+  "runs": [
+    {
+      "id": 47402181264,
+      "number": 321,
+      "job": 145283199671,
+      "name": "RFx000 native AVR candidate",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181264"
+    },
+    {
+      "id": 47402181361,
+      "number": 1885,
+      "job": 145283200104,
+      "name": "RFx000 firmware",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181361"
+    },
+    {
+      "id": 47402181310,
+      "number": 841,
+      "job": 145283201403,
+      "name": "Task0032 simulation checks",
+      "attempt": 1,
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181310"
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "canonical",
+      "name": "firmware-evidence-08f0646f5ef908519e28084682b695f7d5085530",
+      "id": 15880223890,
+      "bytes": 58275903,
+      "sha256": "95716b1dc26639025da622d540b982e57d25bf64004a0af564e6699f64277025",
+      "expiresAt": "2026-12-11T19:21:24Z",
+      "retrieval": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181361/artifacts/15880223890"
+    },
+    {
+      "kind": "native",
+      "name": "native-evidence-08f0646f5ef908519e28084682b695f7d5085530",
+      "id": 15878299930,
+      "bytes": 27448198,
+      "sha256": "26901c593adce03dc6abc0f22547576efe5218bba766ee02241df53eeb4a3cd7",
+      "expiresAt": "2026-12-11T19:22:08Z",
+      "retrieval": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181264/artifacts/15878299930"
+    },
+    {
+      "kind": "costs",
+      "name": "task0032-linked-costs-08f0646f5ef908519e28084682b695f7d5085530",
+      "id": 15877832488,
+      "bytes": 43436,
+      "sha256": "1e2ae54dcf57249e59b5a6203be2c20143f36a3ac715950796f29a0364f0798f",
+      "expiresAt": "2026-12-11T18:51:46Z",
+      "retrieval": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181310/artifacts/15877832488"
+    },
+    {
+      "kind": "phase",
+      "name": "task0032-compare-phase-clock-08f0646f5ef908519e28084682b695f7d5085530",
+      "id": 15876274565,
+      "bytes": 10548,
+      "sha256": "acd7989c53973f07dcaa8e208ebd1aa112a57c14bc68b2b9264e8180dbf66d03",
+      "expiresAt": "2026-12-11T18:51:43Z",
+      "retrieval": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47402181310/artifacts/15876274565"
+    }
+  ],
+  "retained": {
+    "canonical-delta.tar.xz": {
+      "bytes": 4363248,
+      "sha256": "3f51a91a9b0be036bce950bc55b25ecc8734cd82c1a912e4736fccf29509a670"
+    },
+    "costs.zip": {
+      "bytes": 43436,
+      "sha256": "1e2ae54dcf57249e59b5a6203be2c20143f36a3ac715950796f29a0364f0798f"
+    },
+    "exact-transfer.json": {
+      "bytes": 13002,
+      "sha256": "11d053865eb964b71971800b17672cbb098a92a4578f70999bfa581362b12615"
+    },
+    "hosted-pair.json": {
+      "bytes": 8327,
+      "sha256": "a9017df240ad15b13d72fc3e238f800c9d23760a0866bd61093f77ec2e0f016a"
+    },
+    "linked-transfer.json": {
+      "bytes": 599,
+      "sha256": "cc73ee2bbdb002dfd0f58b77f2fc7042cd4f0d1ccc7a1cb7177042fc77c95554"
+    },
+    "native-delta.tar.xz": {
+      "bytes": 183008,
+      "sha256": "8a4c32ae00aa43c39e6e775a17e72f6ba667666e22511ab002c6276071e97769"
+    },
+    "phase.zip": {
+      "bytes": 10548,
+      "sha256": "acd7989c53973f07dcaa8e208ebd1aa112a57c14bc68b2b9264e8180dbf66d03"
+    },
+    "transfer.py": {
+      "bytes": 5555,
+      "sha256": "7cf045d45c51c5b07db7d098013d8287c78277c6a74a2e0f2f56ce6cdb3eb1e3"
+    }
+  },
+  "supplementalMemberComparison": {
+    "phase": {
+      "differentMembers": [
+        "checkout-sha.txt"
+      ],
+      "head": "08f0646f5ef908519e28084682b695f7d5085530"
+    },
+    "costs": {
+      "differentMembers": [
+        "checkout-sha.txt"
+      ],
+      "head": "08f0646f5ef908519e28084682b695f7d5085530"
+    }
+  }
+}

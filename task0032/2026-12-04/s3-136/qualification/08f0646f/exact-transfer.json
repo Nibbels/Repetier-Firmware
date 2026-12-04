@@ -1,0 +1,313 @@
+{
+  "oldCanonicalSha256": "e0c2993176c2b31d7e8c17f7be0a9ee9f2b89c542829c35a9931e9c731f1a2d6",
+  "newCanonicalSha256": "95716b1dc26639025da622d540b982e57d25bf64004a0af564e6699f64277025",
+  "nativePairManifestSha256": "a9017df240ad15b13d72fc3e238f800c9d23760a0866bd61093f77ec2e0f016a",
+  "boards": {
+    "RF1000": {
+      "members": {
+        "build/Repetier.ino.elf": {
+          "old": "8e90d57b2f110638bfc47166868a133a5680cb98b992304a6815c55656a0d89f",
+          "new": "8e90d57b2f110638bfc47166868a133a5680cb98b992304a6815c55656a0d89f",
+          "identical": true,
+          "bytes": 1616128
+        },
+        "build/Repetier.ino.hex": {
+          "old": "699d3db49f704951cdd61f4133fa66acaac527141a826a3a3dd9b25a257639ed",
+          "new": "699d3db49f704951cdd61f4133fa66acaac527141a826a3a3dd9b25a257639ed",
+          "identical": true,
+          "bytes": 694721
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "old": "c7110017ac6ce5c3ad347905851ad7642ecc3eb448b25848d15115e47795ac76",
+          "new": "c7110017ac6ce5c3ad347905851ad7642ecc3eb448b25848d15115e47795ac76",
+          "identical": true,
+          "bytes": 699796
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "old": "b96f87572ace335e33d7d57453c42b1e2136a5eba02eaf746409e2f1d3b1eb99",
+          "new": "b96f87572ace335e33d7d57453c42b1e2136a5eba02eaf746409e2f1d3b1eb99",
+          "identical": true,
+          "bytes": 261406
+        },
+        "recovery-text.bin": {
+          "old": "274c57b22a01c8731395dc14d5f9a8080d1a10e17ed32b11df8c2478d15fc762",
+          "new": "274c57b22a01c8731395dc14d5f9a8080d1a10e17ed32b11df8c2478d15fc762",
+          "identical": true,
+          "bytes": 246256
+        },
+        "symbols.txt": {
+          "old": "fe8463a14665d36bf8c85fd26d04f46ec0df35e5e1234665d801c35b8735f4d6",
+          "new": "fe8463a14665d36bf8c85fd26d04f46ec0df35e5e1234665d801c35b8735f4d6",
+          "identical": true,
+          "bytes": 138318
+        },
+        "disassembly.txt": {
+          "old": "83fbe518ae2ce725fa1735ce9ee8938bbc594696898f71015171a603cf322984",
+          "new": "76a0378be99163ae9651c42ceaf17047566107e05fd8bfbafa3ae62057f022a0",
+          "identical": false,
+          "bytes": 7161570,
+          "differentLines": [
+            2
+          ]
+        }
+      },
+      "layout": {
+        "flash_bytes": 246988,
+        "global_sram_bytes": 6050,
+        "sram_remaining_before_stack_bytes": 2142
+      }
+    },
+    "RF2000": {
+      "members": {
+        "build/Repetier.ino.elf": {
+          "old": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+          "new": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
+          "identical": true,
+          "bytes": 1656824
+        },
+        "build/Repetier.ino.hex": {
+          "old": "b4e10780bbb9136b604356e09563abc102139ed84d765c70599b5276c612cf14",
+          "new": "b4e10780bbb9136b604356e09563abc102139ed84d765c70599b5276c612cf14",
+          "identical": true,
+          "bytes": 713417
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "old": "4a8d402fd5bc59f2c8e5cfec154b0ab8ef5561a53223aaf703853c01ea80677b",
+          "new": "4a8d402fd5bc59f2c8e5cfec154b0ab8ef5561a53223aaf703853c01ea80677b",
+          "identical": true,
+          "bytes": 718064
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "old": "71edce00fc1a100483354bc74e04b0be9d94294f905594b71d1ca6ca64500f65",
+          "new": "71edce00fc1a100483354bc74e04b0be9d94294f905594b71d1ca6ca64500f65",
+          "identical": true,
+          "bytes": 261406
+        },
+        "recovery-text.bin": {
+          "old": "915cabd08e3a463ff004b93e440aee7c72d10a4a099263553495f4089fde6c49",
+          "new": "915cabd08e3a463ff004b93e440aee7c72d10a4a099263553495f4089fde6c49",
+          "identical": true,
+          "bytes": 252792
+        },
+        "symbols.txt": {
+          "old": "1707c071cb0b342cf4d1ddb0ed5e12a764e0f739800dee1146f0a0e7fddae302",
+          "new": "1707c071cb0b342cf4d1ddb0ed5e12a764e0f739800dee1146f0a0e7fddae302",
+          "identical": true,
+          "bytes": 142928
+        },
+        "disassembly.txt": {
+          "old": "db5b93520edc4a8078b8b8f735462d77cd29e8aca6c6e290104e70987b9e7b2e",
+          "new": "234f4578229543ce1d86b572805497c2b158eeaecdbaf788255bad95e14c394d",
+          "identical": false,
+          "bytes": 7342071,
+          "differentLines": [
+            2
+          ]
+        }
+      },
+      "layout": {
+        "flash_bytes": 253632,
+        "global_sram_bytes": 6018,
+        "sram_remaining_before_stack_bytes": 2174
+      }
+    },
+    "RF2000v2": {
+      "members": {
+        "build/Repetier.ino.elf": {
+          "old": "adc7ca37eaed45834c98e83f6608fa9f634d363c62874690392f7de299cb893c",
+          "new": "adc7ca37eaed45834c98e83f6608fa9f634d363c62874690392f7de299cb893c",
+          "identical": true,
+          "bytes": 1656820
+        },
+        "build/Repetier.ino.hex": {
+          "old": "5ace96d60ea70fd1fa2d1bf713bbfd335818cef323d4355d53c7c36d90300b9d",
+          "new": "5ace96d60ea70fd1fa2d1bf713bbfd335818cef323d4355d53c7c36d90300b9d",
+          "identical": true,
+          "bytes": 713425
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "old": "3c75a7634c68732500a8118ea480dd9586582d10bde373355b1eb7d34129cc08",
+          "new": "3c75a7634c68732500a8118ea480dd9586582d10bde373355b1eb7d34129cc08",
+          "identical": true,
+          "bytes": 718084
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "old": "7110044fc3dc281bf0334479a023ba5a67550763b95bc445dc8bed90558ad7b9",
+          "new": "7110044fc3dc281bf0334479a023ba5a67550763b95bc445dc8bed90558ad7b9",
+          "identical": true,
+          "bytes": 261406
+        },
+        "recovery-text.bin": {
+          "old": "601f3fd5fd8dfcb01a8a7fbbaecc0a084f670767c25b777abdf25e1e4728ac71",
+          "new": "601f3fd5fd8dfcb01a8a7fbbaecc0a084f670767c25b777abdf25e1e4728ac71",
+          "identical": true,
+          "bytes": 252796
+        },
+        "symbols.txt": {
+          "old": "7505f036b844801a1574b01a3482f1d446eae8a841053011a1467cef356bb5a5",
+          "new": "7505f036b844801a1574b01a3482f1d446eae8a841053011a1467cef356bb5a5",
+          "identical": true,
+          "bytes": 142928
+        },
+        "disassembly.txt": {
+          "old": "153f345cbf1b829b15a70aa7cd5da0d8e166663db75169391a2e9e765ca63833",
+          "new": "36ffeb1e2724347cb296cd68fa98291222ec83944b6fd60db02caac12aeb114d",
+          "identical": false,
+          "bytes": 7336844,
+          "differentLines": [
+            2
+          ]
+        }
+      },
+      "layout": {
+        "flash_bytes": 253636,
+        "global_sram_bytes": 6136,
+        "sram_remaining_before_stack_bytes": 2056
+      }
+    },
+    "RF2000-X44": {
+      "members": {
+        "build/Repetier.ino.elf": {
+          "old": "eec90b76b3b06365e76586e0306a39cfcd7ce17736e60e37d7532cb6b60f743d",
+          "new": "eec90b76b3b06365e76586e0306a39cfcd7ce17736e60e37d7532cb6b60f743d",
+          "identical": true,
+          "bytes": 1636012
+        },
+        "build/Repetier.ino.hex": {
+          "old": "5ecbeebb43c13f8d879799940040b04124dfd2d953fb82efb7af10f9faccb212",
+          "new": "5ecbeebb43c13f8d879799940040b04124dfd2d953fb82efb7af10f9faccb212",
+          "identical": true,
+          "bytes": 701778
+        },
+        "build/Repetier.ino.with_bootloader.hex": {
+          "old": "3ab33535ef53e9818ce5976ddef7961557030ed3e01a0886019d1f8f16e70d51",
+          "new": "3ab33535ef53e9818ce5976ddef7961557030ed3e01a0886019d1f8f16e70d51",
+          "identical": true,
+          "bytes": 706696
+        },
+        "build/Repetier.ino.with_bootloader.bin": {
+          "old": "86350f478eaf256c04c709777547a320089948b78fe7e5704c733f88e1a9c603",
+          "new": "86350f478eaf256c04c709777547a320089948b78fe7e5704c733f88e1a9c603",
+          "identical": true,
+          "bytes": 261406
+        },
+        "recovery-text.bin": {
+          "old": "309586b5ba331e763ca32e8a7320227b6eab95bb885e9f1375c3258221aeea80",
+          "new": "309586b5ba331e763ca32e8a7320227b6eab95bb885e9f1375c3258221aeea80",
+          "identical": true,
+          "bytes": 248760
+        },
+        "symbols.txt": {
+          "old": "a32fe652a5039e03e7a8b4f2c3aa4e901cc601d746b9d855dd1699ca4afbee84",
+          "new": "a32fe652a5039e03e7a8b4f2c3aa4e901cc601d746b9d855dd1699ca4afbee84",
+          "identical": true,
+          "bytes": 141004
+        },
+        "disassembly.txt": {
+          "old": "81561c1a01d0b41aa07021d102db154310933f3b2dc8f0432977f8a8879602f0",
+          "new": "26b021dc71b9f52a109755ec96834a2ce8d92b761230508f257ef1b14e47c65f",
+          "identical": false,
+          "bytes": 7231939,
+          "differentLines": [
+            2
+          ]
+        }
+      },
+      "layout": {
+        "flash_bytes": 249496,
+        "global_sram_bytes": 6033,
+        "sram_remaining_before_stack_bytes": 2159
+      }
+    }
+  },
+  "pair": {
+    "RF1000": {
+      "changedBytes": 677,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 0,
+      "allDifferencesResolved": true,
+      "byteIdentical": false
+    },
+    "RF2000": {
+      "changedBytes": 580,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 2,
+      "allDifferencesResolved": true,
+      "byteIdentical": false
+    },
+    "RF2000v2": {
+      "changedBytes": 731,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 2,
+      "allDifferencesResolved": true,
+      "byteIdentical": false
+    },
+    "RF2000-X44": {
+      "changedBytes": 720,
+      "stubCount": 205,
+      "switchTables": 13,
+      "startupCallbackRelocations": 2,
+      "allDifferencesResolved": true,
+      "byteIdentical": false
+    }
+  },
+  "nativeTransfer": {
+    "oldZipSha256": "a982d89439aa171b4439ca7b21e85a7b036a0cdc8c995e7e183a87caa9ce601e",
+    "newZipSha256": "26901c593adce03dc6abc0f22547576efe5218bba766ee02241df53eeb4a3cd7",
+    "wholeBoardManifestsIdentical": true,
+    "negativeControlsIdentical": true,
+    "boards": {
+      "RF1000": {
+        "identicalMemberSha256": {
+          "build/Repetier.ino.elf": "03ccd692f1d166ac526de03729cae53ac6be3a2cd7ed5b0aa82205797e835b56",
+          "build/Repetier.ino.hex": "9bb08e4d9737107cf3182b4ab8dab17a67e615a1b3724dfa1e5d68af5bcf88ba",
+          "recovery-text.bin": "652325f56d6984c8f49c93f097405edb442441adecfa599b99bb1940b12a78c4",
+          "symbols.txt": "fe8463a14665d36bf8c85fd26d04f46ec0df35e5e1234665d801c35b8735f4d6"
+        },
+        "disassemblyOnlyChangedLine": 2,
+        "cmakeHexAndElfMatchNativeOnBothCommits": true,
+        "cmakeRecoveryReportsMatch": true,
+        "cmakeBootloaderFixtureSha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+      },
+      "RF2000": {
+        "identicalMemberSha256": {
+          "build/Repetier.ino.elf": "e3bb194f1e1bb7c607e3c94d1ce4e73e6aa58bdfd1af1ccd5cd6e95605ad557a",
+          "build/Repetier.ino.hex": "7a7ffaaf340274a1645fb654c157aad863156cdf0182a9e854b5756db784f2cd",
+          "recovery-text.bin": "74ea0c8ff046d8f3fcd6a9ac5ab4d63a2d18f801f2eda7f8a10a8c523f96d983",
+          "symbols.txt": "1707c071cb0b342cf4d1ddb0ed5e12a764e0f739800dee1146f0a0e7fddae302"
+        },
+        "disassemblyOnlyChangedLine": 2,
+        "cmakeHexAndElfMatchNativeOnBothCommits": true,
+        "cmakeRecoveryReportsMatch": true,
+        "cmakeBootloaderFixtureSha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+      },
+      "RF2000v2": {
+        "identicalMemberSha256": {
+          "build/Repetier.ino.elf": "4f52e87090dc8720af7ec9de9da60101171056b861ebcd6b2548c735812a7738",
+          "build/Repetier.ino.hex": "c91d39f8fb9f5ca664fbefbabc8f9aad6b47d351c1c629b6cddff062c94bea5d",
+          "recovery-text.bin": "38d870e053c593c8c2ce584b2cc82cd0cbb9a446143ae6dd21f4cd3d98b6bab3",
+          "symbols.txt": "7505f036b844801a1574b01a3482f1d446eae8a841053011a1467cef356bb5a5"
+        },
+        "disassemblyOnlyChangedLine": 2,
+        "cmakeHexAndElfMatchNativeOnBothCommits": true,
+        "cmakeRecoveryReportsMatch": true,
+        "cmakeBootloaderFixtureSha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+      },
+      "RF2000-X44": {
+        "identicalMemberSha256": {
+          "build/Repetier.ino.elf": "343ee32af7e967b08099a8487d8b5b8af1f144d02016002e44355fe538990834",
+          "build/Repetier.ino.hex": "052d80c4a1a3e3f1417de2fe74c6780af9465a61342267657bb1676d2501240f",
+          "recovery-text.bin": "a5b61a8c797d07d15c88b21241958f6d4cdc74da892a0e0455acb82c479263d9",
+          "symbols.txt": "a32fe652a5039e03e7a8b4f2c3aa4e901cc601d746b9d855dd1699ca4afbee84"
+        },
+        "disassemblyOnlyChangedLine": 2,
+        "cmakeHexAndElfMatchNativeOnBothCommits": true,
+        "cmakeRecoveryReportsMatch": true,
+        "cmakeBootloaderFixtureSha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+      }
+    }
+  }
+}
