@@ -233,9 +233,10 @@ int main() {
         const int32_t expected=old.planSteps({logical,carry},flow,282.7f);
         assert(next.steps==expected && next.remainder==old.stepRemainder());
         const float previous=staged.stepRemainder();
-        ExtrusionPlanner::Prepared invalid{{1,2},3,4};
+        ExtrusionPlanner::Prepared invalid{{1,2},3,4,5};
         assert(!staged.prepareSteps({INFINITY,0},flow,282.7f,invalid));
-        assert(invalid.target.mm==1 && invalid.target.remainderMM==2 && invalid.steps==3 && invalid.remainder==4);
+        assert(invalid.target.mm==1 && invalid.target.remainderMM==2 && invalid.steps==3 &&
+               invalid.remainder==4 && invalid.requestedSteps==5);
         assert(staged.stepRemainder()==previous);
         staged.commitPrepared(next);
         assert(staged.stepRemainder()==old.stepRemainder());
