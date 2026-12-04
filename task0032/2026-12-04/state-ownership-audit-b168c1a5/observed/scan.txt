@@ -1,0 +1,1 @@
+G-code refused; panel active after 100 service ticks; home calls 99; completed Z homes 0; negative moves 0; extruder enable fixture off.

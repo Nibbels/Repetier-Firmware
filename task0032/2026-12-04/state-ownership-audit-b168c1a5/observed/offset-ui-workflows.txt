@@ -1,0 +1,4 @@
+UI workflow replay: model RF1000, 16 columns, X44=False PASS
+UI workflow replay: model RF2000, 20 columns, X44=False PASS
+UI workflow replay: model RF2000v2, 20 columns, X44=False PASS
+UI workflow replay: model RF2000, 20 columns, X44=True PASS

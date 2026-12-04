@@ -1,0 +1,263 @@
+{
+  "baseline_commit": "b168c1a5604b3b05fe3c98d2b9ed087341d03975",
+  "build": "tools/task0039-native-build.py; four native ATmega2560 links with project recovery layout and verification",
+  "avr_gcc": "7.3.0-atmel3.6.1-arduino7",
+  "source_date_epoch": 1796406246,
+  "board_order": [
+    "RF1000",
+    "RF2000",
+    "RF2000v2",
+    "RF2000-X44"
+  ],
+  "units": "bytes",
+  "flash_unpadded_definition": "recovery_layout_retry.probe_used",
+  "flash_linked_definition": "summary.flash_bytes including recovery padding",
+  "global_sram_definition": "data + bss + noinit",
+  "bootloader_gap_definition": "0x3e000 minus (last application byte + 1)",
+  "build_location": "local, with project-native verifier; no GitHub CI on prototypes",
+  "variants": {
+    "baseline": {
+      "stats": {
+        "RF1000": {
+          "flash_unpadded": 246732,
+          "flash_linked": 246988,
+          "global_sram": 6050,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 6964
+        },
+        "RF2000": {
+          "flash_unpadded": 253376,
+          "flash_linked": 253632,
+          "global_sram": 6018,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 320
+        },
+        "RF2000v2": {
+          "flash_unpadded": 253380,
+          "flash_linked": 253636,
+          "global_sram": 6136,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 316
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 249240,
+          "flash_linked": 249496,
+          "global_sram": 6033,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 4456
+        }
+      }
+    },
+    "tool_offsets": {
+      "stats": {
+        "RF1000": {
+          "flash_unpadded": 246736,
+          "flash_linked": 246992,
+          "global_sram": 6050,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 6960
+        },
+        "RF2000": {
+          "flash_unpadded": 253366,
+          "flash_linked": 253622,
+          "global_sram": 6018,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 330
+        },
+        "RF2000v2": {
+          "flash_unpadded": 253370,
+          "flash_linked": 253626,
+          "global_sram": 6136,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 326
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 249244,
+          "flash_linked": 249500,
+          "global_sram": 6033,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 4452
+        }
+      },
+      "changed_firmware_files": [
+        "Repetier/Eeprom.h",
+        "Repetier/EepromZoneLive.cpp",
+        "Repetier/EepromZoneRuntime.cpp",
+        "Repetier/Extruder.cpp",
+        "Repetier/Extruder.h",
+        "Repetier/UiSettings.cpp"
+      ],
+      "firmware_git_tree_sha1": "a763df7da082e47a679856d946c4810a23e0a800",
+      "delta_vs_baseline": {
+        "RF1000": {
+          "flash_unpadded": 4,
+          "flash_linked": 4,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": -4
+        },
+        "RF2000": {
+          "flash_unpadded": -10,
+          "flash_linked": -10,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 10
+        },
+        "RF2000v2": {
+          "flash_unpadded": -10,
+          "flash_linked": -10,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 10
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 4,
+          "flash_linked": 4,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": -4
+        }
+      }
+    },
+    "tool_offsets_ordered_eeprom_restore": {
+      "stats": {
+        "RF1000": {
+          "flash_unpadded": 246732,
+          "flash_linked": 246988,
+          "global_sram": 6050,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 6964
+        },
+        "RF2000": {
+          "flash_unpadded": 253364,
+          "flash_linked": 253620,
+          "global_sram": 6018,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 332
+        },
+        "RF2000v2": {
+          "flash_unpadded": 253368,
+          "flash_linked": 253624,
+          "global_sram": 6136,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 328
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 249240,
+          "flash_linked": 249496,
+          "global_sram": 6033,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 4456
+        }
+      },
+      "changed_firmware_files": [
+        "Repetier/Eeprom.h",
+        "Repetier/EepromZoneLive.cpp",
+        "Repetier/EepromZoneRuntime.cpp",
+        "Repetier/Extruder.cpp",
+        "Repetier/Extruder.h",
+        "Repetier/UiSettings.cpp"
+      ],
+      "firmware_git_tree_sha1": "74bf91a9c6f481c5b0d096c08161c25f43c3a91b",
+      "delta_vs_baseline": {
+        "RF1000": {
+          "flash_unpadded": 0,
+          "flash_linked": 0,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 0
+        },
+        "RF2000": {
+          "flash_unpadded": -12,
+          "flash_linked": -12,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 12
+        },
+        "RF2000v2": {
+          "flash_unpadded": -12,
+          "flash_linked": -12,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 12
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 0,
+          "flash_linked": 0,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 0
+        }
+      }
+    },
+    "gcode_acceleration_update": {
+      "stats": {
+        "RF1000": {
+          "flash_unpadded": 246502,
+          "flash_linked": 246758,
+          "global_sram": 6050,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 7194
+        },
+        "RF2000": {
+          "flash_unpadded": 253128,
+          "flash_linked": 253384,
+          "global_sram": 6018,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 568
+        },
+        "RF2000v2": {
+          "flash_unpadded": 253132,
+          "flash_linked": 253388,
+          "global_sram": 6136,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 564
+        },
+        "RF2000-X44": {
+          "flash_unpadded": 249002,
+          "flash_linked": 249258,
+          "global_sram": 6033,
+          "padding_before_recovery": 256,
+          "gap_to_bootloader": 4694
+        }
+      },
+      "changed_firmware_files": [
+        "Repetier/GCodeCommands.cpp",
+        "Repetier/GCodeCommands.h",
+        "Repetier/GCodeMotion.cpp",
+        "Repetier/Printer.h"
+      ],
+      "firmware_git_tree_sha1": "9d35b453339bddffb78867e7ece9d5ad8eaa56ed",
+      "delta_vs_baseline": {
+        "RF1000": {
+          "flash_unpadded": -230,
+          "flash_linked": -230,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 230
+        },
+        "RF2000": {
+          "flash_unpadded": -248,
+          "flash_linked": -248,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 248
+        },
+        "RF2000v2": {
+          "flash_unpadded": -248,
+          "flash_linked": -248,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 248
+        },
+        "RF2000-X44": {
+          "flash_unpadded": -238,
+          "flash_linked": -238,
+          "global_sram": 0,
+          "padding_before_recovery": 0,
+          "gap_to_bootloader": 238
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,222 @@
+{
+  "sha": "b168c1a5604b3b05fe3c98d2b9ed087341d03975",
+  "kind": "enumerated legal counter updates between verified AVR byte loads; not a hardware observation",
+  "cases": [
+    {
+      "model": "RF2000-X44",
+      "axis": "X",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x24620",
+      "nextReadPC": "0x24622",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000-X44",
+      "axis": "X",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x24620",
+      "nextReadPC": "0x24622",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000-X44",
+      "axis": "X",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x24620",
+      "nextReadPC": "0x24622",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF2000-X44",
+      "axis": "Y",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x24642",
+      "nextReadPC": "0x24644",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000-X44",
+      "axis": "Y",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x24642",
+      "nextReadPC": "0x24644",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000-X44",
+      "axis": "Y",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x24642",
+      "nextReadPC": "0x24644",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "X",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x22f88",
+      "nextReadPC": "0x22f8a",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "X",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x22f88",
+      "nextReadPC": "0x22f8a",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "X",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x22f88",
+      "nextReadPC": "0x22f8a",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "Y",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x22faa",
+      "nextReadPC": "0x22fac",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "Y",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x22faa",
+      "nextReadPC": "0x22fac",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000v2",
+      "axis": "Y",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x22faa",
+      "nextReadPC": "0x22fac",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF2000",
+      "axis": "X",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0xf3e2",
+      "nextReadPC": "0xf3e4",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000",
+      "axis": "X",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0xf3e2",
+      "nextReadPC": "0xf3e4",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000",
+      "axis": "X",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0xf3e2",
+      "nextReadPC": "0xf3e4",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF2000",
+      "axis": "Y",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0xf404",
+      "nextReadPC": "0xf406",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF2000",
+      "axis": "Y",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0xf404",
+      "nextReadPC": "0xf406",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF2000",
+      "axis": "Y",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0xf404",
+      "nextReadPC": "0xf406",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF1000",
+      "axis": "X",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x2461e",
+      "nextReadPC": "0x24620",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF1000",
+      "axis": "X",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x2461e",
+      "nextReadPC": "0x24620",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF1000",
+      "axis": "X",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x2461e",
+      "nextReadPC": "0x24620",
+      "reportedCounter": 255
+    },
+    {
+      "model": "RF1000",
+      "axis": "Y",
+      "before": 255,
+      "after": 256,
+      "interruptionAfterLoadPC": "0x24640",
+      "nextReadPC": "0x24642",
+      "reportedCounter": 511
+    },
+    {
+      "model": "RF1000",
+      "axis": "Y",
+      "before": 65535,
+      "after": 65536,
+      "interruptionAfterLoadPC": "0x24640",
+      "nextReadPC": "0x24642",
+      "reportedCounter": 65791
+    },
+    {
+      "model": "RF1000",
+      "axis": "Y",
+      "before": -1,
+      "after": 0,
+      "interruptionAfterLoadPC": "0x24640",
+      "nextReadPC": "0x24642",
+      "reportedCounter": 255
+    }
+  ]
+}

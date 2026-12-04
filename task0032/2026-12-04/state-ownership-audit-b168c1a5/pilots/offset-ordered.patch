@@ -1,0 +1,290 @@
+diff --git a/Repetier/Eeprom.h b/Repetier/Eeprom.h
+--- a/Repetier/Eeprom.h
++++ b/Repetier/Eeprom.h
+@@ -53,7 +53,9 @@
+     static void storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY);
+     static void storeFanDivisor(uint8_t divisor);
+     static void storeFanDuty(bool maximum,uint8_t duty);
+-    static void storeToolOffsets(uint8_t tool,float x,float y,bool saveX,bool saveY);
++    #if NUM_EXTRUDER > 1
++    static void storeSecondaryToolOffset(bool yAxis, float value);
++#endif
+     static void storeInactivity(bool stepper,uint32_t duration);
+     static void storeScanLift(float lift);
+     static void storeWobblePhase(int8_t phase);
+diff --git a/Repetier/EepromZoneLive.cpp b/Repetier/EepromZoneLive.cpp
+--- a/Repetier/EepromZoneLive.cpp
++++ b/Repetier/EepromZoneLive.cpp
+@@ -183,8 +183,9 @@
+             auto& e=extruder[tool];
+             e.stepsPerMM=d.f32(at(Field::F_E0_STEPS_PER_MM,delta));e.maxFeedrate=d.f32(at(Field::F_E0_MAX_FEEDRATE,delta));
+             e.maxEJerk=d.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta));e.maxAcceleration=d.f32(at(Field::F_E0_MAX_ACCELERATION,delta));
+-            e.advanceL=d.f32(at(Field::F_E0_ADVANCE_L,delta));e.offsetMM[X_AXIS]=d.f32(at(Field::F_E0_X_OFFSET,delta));
+-            e.offsetMM[Y_AXIS]=d.f32(at(Field::F_E0_Y_OFFSET,delta));
++            e.advanceL=d.f32(at(Field::F_E0_ADVANCE_L,delta));
++            e.offsetMM.restoreAxis(X_AXIS, d.f32(at(Field::F_E0_X_OFFSET,delta)));
++            e.offsetMM.restoreAxis(Y_AXIS, d.f32(at(Field::F_E0_Y_OFFSET,delta)));
+         }break;
+     }
+     case Hotend0: case Hotend1: {
+diff --git a/Repetier/EepromZoneRuntime.cpp b/Repetier/EepromZoneRuntime.cpp
+--- a/Repetier/EepromZoneRuntime.cpp
++++ b/Repetier/EepromZoneRuntime.cpp
+@@ -400,13 +400,11 @@
+ }
+ void EEPROM::storeFanDivisor(uint8_t divisor){persist(Patch::byte(Field::F_RF_PART_FAN_SPEED,divisor));}
+ void EEPROM::storeFanDuty(bool maximum,uint8_t duty){persist(Patch::byte(maximum?Field::F_RF_PART_FAN_PWM_MAX:Field::F_RF_PART_FAN_PWM_MIN,duty));}
+-void EEPROM::storeToolOffsets(uint8_t tool,float x,float y,bool saveX,bool saveY) {
+-    if(tool>=NUM_EXTRUDER)return;
+-    Patch p[2];uint8_t n=0;
+-    if(saveX)p[n++]=Patch::real(at(Field::F_E0_X_OFFSET,tool*SlotSize),x);
+-    if(saveY)p[n++]=Patch::real(at(Field::F_E0_Y_OFFSET,tool*SlotSize),y);
+-    if(n)persist(p,n);
+-}
++#if NUM_EXTRUDER > 1
++void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
++    persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));
++}
++#endif
+ void EEPROM::storeInactivity(bool stepper,uint32_t duration){persist(Patch::dword(stepper?Field::F_STEPPER_INACTIVE_TIME:Field::F_MAX_INACTIVE_TIME,duration));}
+ void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_MM,lift));}
+ void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
+diff --git a/Repetier/Extruder.cpp b/Repetier/Extruder.cpp
+--- a/Repetier/Extruder.cpp
++++ b/Repetier/Extruder.cpp
+@@ -26,6 +26,23 @@
+ // Absolute ceiling is independent of the sensor conversion range.
+ // The separately commissioned bed limit can only lower this ceiling.
+ constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
++
++#if NUM_EXTRUDER > 1
++void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
++    if (isAnyScanRunning()) return;
++    const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
++    float& value = extruder[1].offsetMM.mm_[axis];
++    const float previous = value;
++    const float proposed = previous + increment * 0.25f;
++    value = constrain(proposed, yAxis ? -2.0f : 32.0f, yAxis ? 2.0f : 36.0f);
++
++    if (Printer::isAxisHomed(axis) && Extruder::current->id == extruder[1].id) {
++        const int32_t steps = (value - previous) * Printer::stepsPerMm(axis);
++        Printer::offsetRelativeStepsCoordinates(yAxis ? 0 : -steps, yAxis ? -steps : 0, 0, 0);
++    }
++    EEPROM::storeSecondaryToolOffset(yAxis, value);
++}
++#endif
+ 
+ void Extruder::initHeatedBed() {
+     heatedBedController.updateTempControlVars();
+diff --git a/Repetier/Extruder.h b/Repetier/Extruder.h
+--- a/Repetier/Extruder.h
++++ b/Repetier/Extruder.h
+@@ -193,6 +193,17 @@
+     }
+ }; // TemperatureController
+ 
++class ToolOffsets {
++    float mm_[2];
++public:
++    constexpr ToolOffsets(float x, float y) : mm_{x, y} {}
++    float operator[](uint8_t axis) const { return mm_[axis]; }
++    void restoreAxis(uint8_t axis, float value) { mm_[axis] = value; }
++#if NUM_EXTRUDER > 1
++    static void adjustSecondary(bool yAxis, int8_t increment);
++#endif
++};
++
+ class Extruder;
+ extern Extruder extruder[];
+ 
+@@ -211,7 +222,7 @@
+     static inline float motionJerk() { return motionJerk_; }
+ 
+     uint8_t id;
+-    float offsetMM[2]; ///< X/Y tool offsets in mm.
++    ToolOffsets offsetMM; ///< X/Y tool offsets in mm.
+     float stepsPerMM; ///< Steps per mm.
+     float maxFeedrate;              ///< Maximum feedrate in mm/s.
+     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
+diff --git a/Repetier/UiSettings.cpp b/Repetier/UiSettings.cpp
+--- a/Repetier/UiSettings.cpp
++++ b/Repetier/UiSettings.cpp
+@@ -287,34 +287,10 @@
+     }
+ 
+ #if NUM_EXTRUDER > 1
+-    case UI_ACTION_EXTRUDER_OFFSET_X: {
+-        if (isAnyScanRunning()) break;
+-        float oldXOffset = extruder[1].offsetMM[X_AXIS];
+-        INCREMENT_MIN_MAX(extruder[1].offsetMM[X_AXIS], 0.25, 32, 36);
+-
+-        if (Printer::isAxisHomed(X_AXIS) && Extruder::current->id == extruder[1].id) {
+-            // Shift the extruder-offset negatively to stay at the same point after switch
+-            int32_t dx = (extruder[1].offsetMM[X_AXIS] - oldXOffset) * Printer::stepsPerMm(X_AXIS);
+-            Printer::offsetRelativeStepsCoordinates(-dx, 0, 0, 0);
+-        }
+-
+-        EEPROM::storeToolOffsets(1,extruder[1].offsetMM[X_AXIS],0,true,false);
+-        break;
+-    }
+-    case UI_ACTION_EXTRUDER_OFFSET_Y: {
+-        if (isAnyScanRunning()) break;
+-        float oldYOffset = extruder[1].offsetMM[Y_AXIS];
+-        INCREMENT_MIN_MAX(extruder[1].offsetMM[Y_AXIS], 0.25, -2, 2);
+-
+-        if (Printer::isAxisHomed(Y_AXIS) && Extruder::current->id == extruder[1].id) {
+-            int32_t dy = (extruder[1].offsetMM[Y_AXIS] - oldYOffset) * Printer::stepsPerMm(Y_AXIS);
+-            // Shift the extruder-offset negatively to stay at the same point after switch
+-            Printer::offsetRelativeStepsCoordinates(0, -dy, 0, 0);
+-        }
+-
+-        EEPROM::storeToolOffsets(1,0,extruder[1].offsetMM[Y_AXIS],false,true);
+-        break;
+-    }
++    case UI_ACTION_EXTRUDER_OFFSET_X:
++    case UI_ACTION_EXTRUDER_OFFSET_Y:
++        ToolOffsets::adjustSecondary(action == UI_ACTION_EXTRUDER_OFFSET_Y, increment);
++        break;
+ #endif // NUM_EXTRUDER>1
+ 
+     case UI_ACTION_FEEDRATE_MULTIPLY: {
+diff --git a/tests/eeprom-storage.cpp b/tests/eeprom-storage.cpp
+--- a/tests/eeprom-storage.cpp
++++ b/tests/eeprom-storage.cpp
+@@ -86,7 +86,8 @@
+     int16_t maximumTargetC()const{return 140;}
+ } heatedBedController;
+ using TemperatureController=Controller;
+-struct Extruder {float stepsPerMM=0,maxFeedrate=0,maxEJerk=0,maxAcceleration=0,offsetMM[2]{},advanceL=0; uint8_t coolerSpeed=0; Controller tempControl; static Extruder* current; static void applyCurrentSettings(){} static void initHeatedBed(){} } extruder[2]; Extruder* Extruder::current=extruder;
++#include "tool-offsets.inc"
++struct Extruder {float stepsPerMM=0,maxFeedrate=0,maxEJerk=0,maxAcceleration=0,advanceL=0; ToolOffsets offsetMM{0,0}; uint8_t coolerSpeed=0; Controller tempControl; static Extruder* current; static void applyCurrentSettings(){} static void initHeatedBed(){} } extruder[2]; Extruder* Extruder::current=extruder;
+ #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
+ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
+ #if NUM_EXTRUDER>1
+diff --git a/tests/eeprom-storage.py b/tests/eeprom-storage.py
+--- a/tests/eeprom-storage.py
++++ b/tests/eeprom-storage.py
+@@ -14,6 +14,9 @@
+     ui = (FW / "UiSettings.cpp").read_text(encoding="utf-8")
+     with tempfile.TemporaryDirectory(prefix="eeprom-storage-") as temp:
+         work = pathlib.Path(temp)
++        extruder = (FW / "Extruder.h").read_text(encoding="utf-8")
++        (work / "tool-offsets.inc").write_text(
++            extruder[extruder.index("class ToolOffsets {"):extruder.index("class Extruder;")], encoding="utf-8")
+         owner = preheat[preheat.index("namespace {"):]
+         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
+         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
+diff --git a/tests/ui-workflows.py b/tests/ui-workflows.py
+--- a/tests/ui-workflows.py
++++ b/tests/ui-workflows.py
+@@ -36,6 +36,7 @@
+     # extracted only the IDs it invoked). Preserve the actual masks and labels.
+     macros += "\n" + "\n".join(re.findall(r"^#define UI_ACTION_\w+\s+[^\n]+", header + "\n" + read("RF.h"), re.M))
+     macros += "\n#include \"DisplayModes.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
++    macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
+     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
+     # Both character ROMs (only the cursor glyphs are relevant).
+     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
+@@ -108,6 +109,10 @@
+         + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
+         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_FANSPEED:")
+         + "default: assert(false); } }\n"
++        + "#if NUM_EXTRUDER > 1\n"
++        + section(read("Extruder.cpp"), "void ToolOffsets::adjustSecondary(", "\n#endif")
++        + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
++        + "\n#endif\n"
+         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
+         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
+     )
+@@ -205,9 +210,13 @@
+ struct {bool emergencyLocked()const{return false;}} printJob;
+ ZOffset zOffset;
+ unsigned offsetMoves=0;
+-bool isAxisHomed(int){return true;}
+-void offsetRelativeStepsCoordinates(int32_t,int32_t,int32_t,int32_t){++offsetMoves;}
+-float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : 80.0f; }
++bool homed[2] = {true, true};
++int32_t lastX = 0, lastY = 0;
++bool isAxisHomed(int axis){return homed[axis];}
++void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){
++    assert(!z && !e); ++offsetMoves; lastX=x; lastY=y;
++}
++float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : axis==X_AXIS ? 83.0f : 79.0f; }
+ uint8_t activeModes=0;
+ uint8_t activeMenuModes() { return activeModes; }
+ bool uiError=false;
+@@ -221,7 +230,7 @@
+ struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
+ struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
+ }
+-struct TestTool {unsigned id; float offsetMM[2];};
++struct TestTool {unsigned id; ToolOffsets offsetMM;};
+ static TestTool extruder[]={{0,{0,0}},{1,{34,0}}};
+ namespace Extruder {
+ TestTool* current=extruder+1;
+@@ -237,7 +246,7 @@
+ void storeScanLift(float value){assert(value==scanLift);++liftStores;}
+ void storePreheatProfiles(); bool storeManualZOffset();
+ unsigned toolStores=0;
+-void storeToolOffsets(int,float,float,bool,bool){ ++toolStores; }
++void storeSecondaryToolOffset(bool, float);
+ const char* recoveryDialogTag(){return "EEPROM recovery";}
+ bool pending=false, ackOK=false;
+ unsigned ackCalls=0;
+@@ -252,6 +261,7 @@
+ // Checked storage, metadata and power cuts are separately exercised.
+ static bool persist(Patch p) {
+     assert(EepromZones::patchMask(&p,1));
++    if(p.pos==EepromZones::address(Field::F_E1_X_OFFSET) || p.pos==EepromZones::address(Field::F_E1_Y_OFFSET)) ++EEPROM::toolStores;
+     if(p.width==2) {
+         if(HAL::eprGetInt16(p.pos)!=int16_t(p.bits))HAL::eprSetInt16(p.pos,int16_t(p.bits));
+     } else {
+@@ -466,7 +476,7 @@
+     auto press=[&](int action) { uid.mainSwitchCase(action); };
+     uid.menuLevel=0; uid.menuPos[0]=1;
+     set(0,200);
+-    const auto before=HAL::eeprom; const auto total=z.effectiveSteps();
++    auto before=HAL::eeprom; const auto total=z.effectiveSteps();
+     scanActive=true;
+     press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
+     uid.changeSwitchCase(UI_ACTION_ZOFFSET,1);
+@@ -487,9 +497,36 @@
+     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
+     assert(scanLift>1.09f && scanLift<1.11f && EEPROM::liftStores==1);
+ #if NUM_EXTRUDER>1
+-    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_X,1);
+-    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_Y,1);
+-    assert(Printer::offsetMoves==2 && EEPROM::toolStores==2);
++    constexpr auto xField=Field::F_E1_X_OFFSET, yField=Field::F_E1_Y_OFFSET;
++    const auto toolStart=HAL::eeprom;
++    auto edit=[&](bool y,int8_t by,float expected) {
++        const auto field=y?yField:xField;
++        const auto pos=EepromZones::address(field);
++        const auto saved=HAL::eeprom;
++        const auto calls=EEPROM::toolStores;
++        uid.changeSwitchCase(y?UI_ACTION_EXTRUDER_OFFSET_Y:UI_ACTION_EXTRUDER_OFFSET_X,by);
++        assert(extruder[1].offsetMM[y?Y_AXIS:X_AXIS]==expected && EEPROM::toolStores==calls+1);
++        assert(uint32_t(HAL::eprGetInt32(pos))==Patch::real(field,expected).bits);
++        unchangedExcept(saved,pos,pos+4);
++    };
++    edit(false,1,34.25f); assert(Printer::lastX==-20 && Printer::lastY==0);
++    edit(true,-1,-0.25f); assert(Printer::lastX==0 && Printer::lastY==19);
++    assert(Printer::offsetMoves==2);
++    Extruder::current=extruder;
++    edit(false,127,36); edit(true,-127,-2);
++    assert(Printer::offsetMoves==2);
++    Extruder::current=extruder+1;
++    Printer::homed[Y_AXIS]=false;
++    edit(true,127,2); assert(Printer::offsetMoves==2);
++    edit(false,-127,32); assert(Printer::offsetMoves==3 && Printer::lastX==332 && Printer::lastY==0);
++    Printer::homed[Y_AXIS]=true;
++    edit(false,-1,32); edit(true,1,2);
++    assert(Printer::offsetMoves==5 && Printer::lastX==0 && Printer::lastY==0);
++    unchangedExcept(toolStart,EepromZones::address(xField),EepromZones::address(yField)+4);
++    extruder[1].offsetMM.restoreAxis(X_AXIS,34);
++    extruder[1].offsetMM.restoreAxis(Y_AXIS,0);
++    assert(Printer::offsetMoves==5 && EEPROM::toolStores==8);
++    before=HAL::eeprom;
+ #endif
+     for(int i=1;i<=40;i++) {
+         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);

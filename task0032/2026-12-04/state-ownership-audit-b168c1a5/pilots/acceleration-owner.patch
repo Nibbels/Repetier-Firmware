@@ -1,0 +1,116 @@
+--- a/Repetier/GCodeCommands.cpp
++++ b/Repetier/GCodeCommands.cpp
+@@ -44,8 +44,8 @@
+     case 82: return selectAbsoluteExtrusion();
+     case 83: return selectRelativeExtrusion();
+     case 84: return configureStepperShutdown(com);
+-    case 201: return setPrintAcceleration(com);
+-    case 202: return setTravelAcceleration(com);
++    case 201:
++    case 202: return Printer::setAccelerationFromGCode(com);
+     case 220: return setFeedrateMultiplier(com);
+     case 221: return setFlowMultiplier(com);
+     case 233: return configureAdvance(com);
+--- a/Repetier/GCodeCommands.h
++++ b/Repetier/GCodeCommands.h
+@@ -25,8 +25,6 @@
+ void selectAbsoluteExtrusion();
+ void selectRelativeExtrusion();
+ void configureStepperShutdown(GCode* com);
+-void setPrintAcceleration(GCode* com);
+-void setTravelAcceleration(GCode* com);
+ void setFeedrateMultiplier(GCode* com);
+ void setFlowMultiplier(GCode* com);
+ void configureAdvance(GCode* com);
+--- a/Repetier/GCodeMotion.cpp
++++ b/Repetier/GCodeMotion.cpp
+@@ -21,6 +21,29 @@
+ #include "GCodeCommands.h"
+ #include "MotionPlanner.h"
+ #include "MotionNumericDomain.h"
++
++// A command changes any subset of the four axes, then refreshes derived
++// limits once. Validate every supplied value before publishing the first.
++void Printer::setAccelerationFromGCode(GCode* com) {
++    const bool printing = com->M == 201;
++    if ((com->hasX() && !MotionNumericDomain::finite(com->X)) ||
++        (com->hasY() && !MotionNumericDomain::finite(com->Y)) ||
++        (com->hasZ() && !MotionNumericDomain::finite(com->Z)) ||
++        (com->hasE() && !MotionNumericDomain::acceleration(com->E, stepsPerMm(E_AXIS)))) {
++        Com::printErrorFLN(printing ? PSTR("M201: invalid acceleration") : PSTR("M202: invalid acceleration"));
++        return;
++    }
++    float* limits = printing ? maxAccelerationMMPerSquareSecond_ : maxTravelAccelerationMMPerSquareSecond_;
++    if (com->hasX())
++        limits[X_AXIS] = constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
++    if (com->hasY())
++        limits[Y_AXIS] = constrain(com->Y, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
++    if (com->hasZ())
++        limits[Z_AXIS] = constrain(com->Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
++    if (com->hasE())
++        limits[E_AXIS] = com->E;
++    updateDerivedParameter();
++}
+ 
+ namespace GCodeCommands {
+ 
+@@ -135,49 +158,6 @@
+         if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
+             Printer::disableAllSteppersNow();
+     }
+-}
+-
+-// The admitted XYZ resolutions guarantee every value within the
+-// existing clamp ranges. Reject nonfinite commands before any mutation;
+-// E is not clamped to those ranges and still needs its actual product.
+-static bool validAccelerationCommand(GCode* com) {
+-    using namespace MotionNumericDomain;
+-    return (!com->hasX() || finite(com->X)) &&
+-           (!com->hasY() || finite(com->Y)) &&
+-           (!com->hasZ() || finite(com->Z)) &&
+-           (!com->hasE() || acceleration(com->E, Printer::stepsPerMm(E_AXIS)));
+-}
+-
+-void setPrintAcceleration(GCode* com) {
+-    if (!validAccelerationCommand(com)) {
+-        Com::printErrorFLN(PSTR("M201: invalid acceleration"));
+-        return;
+-    }
+-    if (com->hasX())
+-        Printer::setPrintAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
+-    if (com->hasY())
+-        Printer::setPrintAcceleration(Y_AXIS, constrain(com->Y, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
+-    if (com->hasZ())
+-        Printer::setPrintAcceleration(Z_AXIS, constrain(com->Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z));
+-    if (com->hasE())
+-        Printer::setPrintAcceleration(E_AXIS, com->E);
+-    Printer::updateDerivedParameter();
+-}
+-
+-void setTravelAcceleration(GCode* com) {
+-    if (!validAccelerationCommand(com)) {
+-        Com::printErrorFLN(PSTR("M202: invalid acceleration"));
+-        return;
+-    }
+-    if (com->hasX())
+-        Printer::setTravelAcceleration(X_AXIS, constrain(com->X, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
+-    if (com->hasY())
+-        Printer::setTravelAcceleration(Y_AXIS, constrain(com->Y, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
+-    if (com->hasZ())
+-        Printer::setTravelAcceleration(Z_AXIS, constrain(com->Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z));
+-    if (com->hasE())
+-        Printer::setTravelAcceleration(E_AXIS, com->E);
+-    Printer::updateDerivedParameter();
+ }
+ 
+ void setFeedrateMultiplier(GCode* com) {
+--- a/Repetier/Printer.h
++++ b/Repetier/Printer.h
+@@ -113,6 +113,7 @@
+     static float axisLengthMm(uint8_t axis) { return axisLengthMM_[axis]; }
+     static void setAxisLengthMm(uint8_t axis, float value) { axisLengthMM_[axis] = value; }
+     static float printAcceleration(uint8_t axis) { return maxAccelerationMMPerSquareSecond_[axis]; }
++    static void setAccelerationFromGCode(GCode* com);
+     static void setPrintAcceleration(uint8_t axis, float value) { maxAccelerationMMPerSquareSecond_[axis] = value; }
+     static float travelAcceleration(uint8_t axis) { return maxTravelAccelerationMMPerSquareSecond_[axis]; }
+     static void setTravelAcceleration(uint8_t axis, float value) { maxTravelAccelerationMMPerSquareSecond_[axis] = value; }

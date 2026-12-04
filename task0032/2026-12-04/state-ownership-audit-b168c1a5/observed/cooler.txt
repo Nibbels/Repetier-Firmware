@@ -1,0 +1,2 @@
+shared: T1 setpoint [0,0]; after periodic [99,0]; fault frame samples 255,0,255
+separate: T1 setpoint [0,99]; after periodic [0,99]; fault frame samples 255,0,255

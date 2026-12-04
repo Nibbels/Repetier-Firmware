@@ -1,0 +1,128 @@
+SHA b168c1a5604b3b05fe3c98d2b9ed087341d03975, local native recovery image, RF2000v2
+00022f62 00000104 T Commands::printCurrentPosition()
+00800780 00000024 B Printer::xyMotion
+
+Repetier.ino.elf:     file format elf32-avr
+
+
+Disassembly of section .text:
+
+00022f62 <Commands::printCurrentPosition()>:
+   22f62:	4f 92       	push	r4
+   22f64:	5f 92       	push	r5
+   22f66:	6f 92       	push	r6
+   22f68:	7f 92       	push	r7
+   22f6a:	8f 92       	push	r8
+   22f6c:	9f 92       	push	r9
+   22f6e:	af 92       	push	r10
+   22f70:	bf 92       	push	r11
+   22f72:	cf 92       	push	r12
+   22f74:	df 92       	push	r13
+   22f76:	ef 92       	push	r14
+   22f78:	ff 92       	push	r15
+   22f7a:	0f 93       	push	r16
+   22f7c:	1f 93       	push	r17
+   22f7e:	cf 93       	push	r28
+   22f80:	df 93       	push	r29
+   22f82:	00 e8       	ldi	r16, 0x80	; 128
+   22f84:	17 e0       	ldi	r17, 0x07	; 7
+   22f86:	f8 01       	movw	r30, r16
+   22f88:	60 81       	ld	r22, Z
+   22f8a:	71 81       	ldd	r23, Z+1	; 0x01
+   22f8c:	82 81       	ldd	r24, Z+2	; 0x02
+   22f8e:	93 81       	ldd	r25, Z+3	; 0x03
+   22f90:	c9 e8       	ldi	r28, 0x89	; 137
+   22f92:	d2 e0       	ldi	r29, 0x02	; 2
+   22f94:	0e 94 b4 90 	call	0x12168	; 0x12168 <__floatsisf>
+   22f98:	28 81       	ld	r18, Y
+   22f9a:	39 81       	ldd	r19, Y+1	; 0x01
+   22f9c:	4a 81       	ldd	r20, Y+2	; 0x02
+   22f9e:	5b 81       	ldd	r21, Y+3	; 0x03
+   22fa0:	0e 94 13 91 	call	0x12226	; 0x12226 <__mulsf3>
+   22fa4:	4b 01       	movw	r8, r22
+   22fa6:	5c 01       	movw	r10, r24
+   22fa8:	f8 01       	movw	r30, r16
+   22faa:	64 81       	ldd	r22, Z+4	; 0x04
+   22fac:	75 81       	ldd	r23, Z+5	; 0x05
+   22fae:	86 81       	ldd	r24, Z+6	; 0x06
+   22fb0:	97 81       	ldd	r25, Z+7	; 0x07
+   22fb2:	0e 94 b4 90 	call	0x12168	; 0x12168 <__floatsisf>
+   22fb6:	2c 81       	ldd	r18, Y+4	; 0x04
+   22fb8:	3d 81       	ldd	r19, Y+5	; 0x05
+   22fba:	4e 81       	ldd	r20, Y+6	; 0x06
+   22fbc:	5f 81       	ldd	r21, Y+7	; 0x07
+   22fbe:	0e 94 13 91 	call	0x12226	; 0x12226 <__mulsf3>
+   22fc2:	2b 01       	movw	r4, r22
+   22fc4:	3c 01       	movw	r6, r24
+   22fc6:	0f 94 8b 17 	call	0x22f16	; 0x22f16 <Printer::currentZPositionMM()>
+   22fca:	6b 01       	movw	r12, r22
+   22fcc:	7c 01       	movw	r14, r24
+   22fce:	c4 e5       	ldi	r28, 0x54	; 84
+   22fd0:	d7 e0       	ldi	r29, 0x07	; 7
+   22fd2:	2c a1       	ldd	r18, Y+36	; 0x24
+   22fd4:	3d a1       	ldd	r19, Y+37	; 0x25
+   22fd6:	4e a1       	ldd	r20, Y+38	; 0x26
+   22fd8:	5f a1       	ldd	r21, Y+39	; 0x27
+   22fda:	c3 01       	movw	r24, r6
+   22fdc:	b2 01       	movw	r22, r4
+   22fde:	0e 94 09 92 	call	0x12412	; 0x12412 <__addsf3>
+   22fe2:	2b 01       	movw	r4, r22
+   22fe4:	3c 01       	movw	r6, r24
+   22fe6:	28 a5       	ldd	r18, Y+40	; 0x28
+   22fe8:	39 a5       	ldd	r19, Y+41	; 0x29
+   22fea:	4a a5       	ldd	r20, Y+42	; 0x2a
+   22fec:	5b a5       	ldd	r21, Y+43	; 0x2b
+   22fee:	c7 01       	movw	r24, r14
+   22ff0:	b6 01       	movw	r22, r12
+   22ff2:	0e 94 09 92 	call	0x12412	; 0x12412 <__addsf3>
+   22ff6:	6b 01       	movw	r12, r22
+   22ff8:	7c 01       	movw	r14, r24
+   22ffa:	28 a1       	ldd	r18, Y+32	; 0x20
+   22ffc:	39 a1       	ldd	r19, Y+33	; 0x21
+   22ffe:	4a a1       	ldd	r20, Y+34	; 0x22
+   23000:	5b a1       	ldd	r21, Y+35	; 0x23
+   23002:	c5 01       	movw	r24, r10
+   23004:	b4 01       	movw	r22, r8
+   23006:	0e 94 09 92 	call	0x12412	; 0x12412 <__addsf3>
+   2300a:	ab 01       	movw	r20, r22
+   2300c:	bc 01       	movw	r22, r24
+   2300e:	22 e0       	ldi	r18, 0x02	; 2
+   23010:	87 ec       	ldi	r24, 0xC7	; 199
+   23012:	94 e0       	ldi	r25, 0x04	; 4
+   23014:	0f 94 b5 e7 	call	0x3cf6a	; 0x3cf6a <Com::printF(char const*, float, unsigned char, bool) [clone .constprop.468]>
+   23018:	22 e0       	ldi	r18, 0x02	; 2
+   2301a:	b3 01       	movw	r22, r6
+   2301c:	a2 01       	movw	r20, r4
+   2301e:	83 ec       	ldi	r24, 0xC3	; 195
+   23020:	94 e0       	ldi	r25, 0x04	; 4
+   23022:	0f 94 b5 e7 	call	0x3cf6a	; 0x3cf6a <Com::printF(char const*, float, unsigned char, bool) [clone .constprop.468]>
+   23026:	22 e0       	ldi	r18, 0x02	; 2
+   23028:	b7 01       	movw	r22, r14
+   2302a:	a6 01       	movw	r20, r12
+   2302c:	8f eb       	ldi	r24, 0xBF	; 191
+   2302e:	94 e0       	ldi	r25, 0x04	; 4
+   23030:	0f 94 b5 e7 	call	0x3cf6a	; 0x3cf6a <Com::printF(char const*, float, unsigned char, bool) [clone .constprop.468]>
+   23034:	4c 85       	ldd	r20, Y+12	; 0x0c
+   23036:	5d 85       	ldd	r21, Y+13	; 0x0d
+   23038:	6e 85       	ldd	r22, Y+14	; 0x0e
+   2303a:	7f 85       	ldd	r23, Y+15	; 0x0f
+   2303c:	22 e0       	ldi	r18, 0x02	; 2
+   2303e:	8b eb       	ldi	r24, 0xBB	; 187
+   23040:	94 e0       	ldi	r25, 0x04	; 4
+   23042:	df 91       	pop	r29
+   23044:	cf 91       	pop	r28
+   23046:	1f 91       	pop	r17
+   23048:	0f 91       	pop	r16
+   2304a:	ff 90       	pop	r15
+   2304c:	ef 90       	pop	r14
+   2304e:	df 90       	pop	r13
+   23050:	cf 90       	pop	r12
+   23052:	bf 90       	pop	r11
+   23054:	af 90       	pop	r10
+   23056:	9f 90       	pop	r9
+   23058:	8f 90       	pop	r8
+   2305a:	7f 90       	pop	r7
+   2305c:	6f 90       	pop	r6
+   2305e:	5f 90       	pop	r5
+   23060:	4f 90       	pop	r4
+   23062:	0c 94 d4 d5 	jmp	0x1aba8	; 0x1aba8 <Com::printFLN(char const*, float, unsigned char, bool) [clone .constprop.401]>

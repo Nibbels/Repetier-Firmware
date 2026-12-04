@@ -1,0 +1,32 @@
+EEPROM internal field widths: all 65536 addresses match schema; PASS
+EEPROM zones: 164024 cut/torn-byte/bit-flip cases, 102 no-op reads; PASS
+EEPROM byte updates / new-schema microstep IRQ boundary, 1 tool(s): PASS
+EEPROM byte updates / new-schema microstep IRQ boundary, 2 tool(s): PASS
+EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS
+Factory payload baseline: 6624 bytes match; PASS
+Integral settings bounds: 199168 cases match historical float comparison; PASS
+EEPROM ready wait / checked session: 2188 services, recursion blocked; PASS\nActual menu recovery, pressure validation and thermal-fault publication: PASS
+New EEPROM host whitelist: 72 fields, 20480 address/type cases; PASS\nEEPROM zone factory profile 0d10: all 21 blocks initialized; PASS
+New EEPROM live settings owner roundtrip PASS
+RF1000: zoned factory, session and actual owner roundtrip PASS
+EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS
+Factory payload baseline: 6624 bytes match; PASS
+Integral settings bounds: 199168 cases match historical float comparison; PASS
+EEPROM ready wait / checked session: 2340 services, recursion blocked; PASS\nActual menu recovery, pressure validation and thermal-fault publication: PASS
+New EEPROM host whitelist: 91 fields, 20480 address/type cases; PASS\nEEPROM zone factory profile 0e20: all 21 blocks initialized; PASS
+New EEPROM live settings owner roundtrip PASS
+RF2000: zoned factory, session and actual owner roundtrip PASS
+EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS
+Factory payload baseline: 6624 bytes match; PASS
+Integral settings bounds: 199168 cases match historical float comparison; PASS
+EEPROM ready wait / checked session: 2460 services, recursion blocked; PASS\nActual menu recovery, pressure validation and thermal-fault publication: PASS
+New EEPROM host whitelist: 91 fields, 20480 address/type cases; PASS\nEEPROM zone factory profile 0f20: all 21 blocks initialized; PASS
+New EEPROM live settings owner roundtrip PASS
+RF2000v2: zoned factory, session and actual owner roundtrip PASS
+EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS
+Factory payload baseline: 6624 bytes match; PASS
+Integral settings bounds: 199168 cases match historical float comparison; PASS
+EEPROM ready wait / checked session: 2188 services, recursion blocked; PASS\nActual menu recovery, pressure validation and thermal-fault publication: PASS
+New EEPROM host whitelist: 75 fields, 20480 address/type cases; PASS\nEEPROM zone factory profile 0e11: all 21 blocks initialized; PASS
+New EEPROM live settings owner roundtrip PASS
+RF2000-X44: zoned factory, session and actual owner roundtrip PASS

@@ -1,0 +1,28 @@
+RF1000 heater=0 41->40 fault=0 locked=0 outputAdmission=1
+heater=0 40->39 fault=1 locked=1 outputAdmission=0
+heater=0 0->1 fault=1 locked=1 outputAdmission=0
+heater=1 41->40 fault=0 locked=0 outputAdmission=1
+heater=1 40->39 fault=1 locked=1 outputAdmission=0
+heater=1 0->1 fault=1 locked=1 outputAdmission=0
+
+RF2000 heater=0 41->40 fault=0 locked=0 outputAdmission=1
+heater=0 40->39 fault=1 locked=1 outputAdmission=0
+heater=0 0->1 fault=1 locked=1 outputAdmission=0
+heater=2 41->40 fault=0 locked=0 outputAdmission=1
+heater=2 40->39 fault=1 locked=1 outputAdmission=0
+heater=2 0->1 fault=1 locked=1 outputAdmission=0
+
+RF2000v2 heater=0 41->40 fault=0 locked=0 outputAdmission=1
+heater=0 40->39 fault=1 locked=1 outputAdmission=0
+heater=0 0->1 fault=1 locked=1 outputAdmission=0
+heater=2 41->40 fault=0 locked=0 outputAdmission=1
+heater=2 40->39 fault=1 locked=1 outputAdmission=0
+heater=2 0->1 fault=1 locked=1 outputAdmission=0
+
+RF2000-X44 heater=0 41->40 fault=0 locked=0 outputAdmission=1
+heater=0 40->39 fault=1 locked=1 outputAdmission=0
+heater=0 0->1 fault=1 locked=1 outputAdmission=0
+heater=1 41->40 fault=0 locked=0 outputAdmission=1
+heater=1 40->39 fault=1 locked=1 outputAdmission=0
+heater=1 0->1 fault=1 locked=1 outputAdmission=0
+
