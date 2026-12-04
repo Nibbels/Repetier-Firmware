@@ -86,9 +86,13 @@ class UsartTx:
         assert self.last_event != cycle, 'TX event overlaps MMIO'
         assert self.next_event is None or self.next_event > end, 'TX event overlaps MMIO'
 
+    @property
+    def status_bits(self):
+        return (0x20 if self.udre else 0) | (0x40 if self.txc else 0)
+
     def flags(self, cycle, end=None):
         self.access(cycle, cycle if end is None else end)
-        return (0x20 if self.udre else 0) | (0x40 if self.txc else 0)
+        return self.status_bits
 
     def write(self, cycle, value):
         assert type(value) is int and 0 <= value <= 255
