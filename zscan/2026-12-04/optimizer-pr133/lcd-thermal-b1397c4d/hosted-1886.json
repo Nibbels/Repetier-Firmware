@@ -1,0 +1,1247 @@
+{
+  "testedMerge": "b1397c4df76048382b400435ec729c663ae0475e",
+  "canonicalArtifactSha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "verifiedArtifactInputSha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "artifactInputScope": "full Canonical artifact",
+  "a73LinkedReportSha256": "fc2106ee6ff298904ee9671f2a10daea2a6e95c0685488eab4e948c35b1ca5dd",
+  "a73InputArchiveSha256": "03806a42b33adea9bd1de54f11d7e680f66596ea97e03f0084a14f8cca24d1a8",
+  "releaseProof": false,
+  "hardwareAcceptance": false,
+  "globalTask0036StillMandatory": true,
+  "boards": {
+    "RF1000": {
+      "elfSha256": "1a611d751385d9f7083d96482435d6d10cd73041d3b9385e9f27f4bbac9f3867",
+      "disassemblySha256": "074fc0e2bc65b649ac9f5bbbe640e4f1c2758c3d32bb1e0bd72d015362b8989c",
+      "sourceOwnershipFingerprint": "d499170cd7ad4fcab66d5612f4d72028c4b1e885961198abaaa59e47a3655cba",
+      "newLcdThermalCallSites": [
+        {
+          "logicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.532]",
+          "pc": "0x2dd68",
+          "callerBytes": 5,
+          "physicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.532]"
+        }
+      ],
+      "flashBytes": 246746,
+      "rawFlashBytes": 246490,
+      "recoveryPaddingBytes": 256,
+      "externalBootloaderGapBytes": 7206,
+      "staticFreeBytes": 2159,
+      "foregroundStackBytes": 1648,
+      "nestedIrqStackBytes": 129,
+      "foregroundAndIrqStackBytes": 1777,
+      "conditionalSramHeadroomBytes": 382,
+      "irqStackBytes": {
+        "17": 93,
+        "21": 19,
+        "22": 36,
+        "23": 12,
+        "25": 12,
+        "26": 11,
+        "32": 22
+      },
+      "foregroundMaskCycles": 924,
+      "foregroundMaskContexts": 552,
+      "foregroundMaskUnresolvedContexts": 0,
+      "foregroundMaskChangedReturnIContexts": 0,
+      "verifiedSwitchTables": 13,
+      "renewBound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      },
+      "progressGrantDiagnostic": {
+        "verified": true,
+        "pwmProgressToLastHighCycles": 189,
+        "pwmHighSites": [
+          "0x12bde",
+          "0x12bf4"
+        ],
+        "guardCycles": 1024,
+        "coarseGrantCycles": 806,
+        "successfulSnapshotCycles": 333,
+        "unrestrictedSnapshotCycles": 479,
+        "progressCheckToGrantCycles": 660,
+        "progressCheckToWdiCycles": 41,
+        "progressCallSite": "0x1268c",
+        "grantCommitSite": "0x127ac",
+        "snapshotCallSite": "0x126bc",
+        "wdiEdgeSites": [
+          "0x12b22",
+          "0x12b26"
+        ],
+        "guardSatisfied": true
+      },
+      "conditionalLeaseResponseCycles": 23245,
+      "reviewedImageOwnershipMatched": false,
+      "reviewedForegroundApplied": false,
+      "historicalP0ChecksStillOpen": [
+        "exactReviewedSourceElfMmio",
+        "crtAndSwitchTargets",
+        "progressCheckToPublication",
+        "physicalGpioCutAndComposedResponse",
+        "conservativeStackAndSram",
+        "separateThroughputEvidence"
+      ],
+      "foregroundStackWitness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x37c42"
+        },
+        {
+          "function": "Commands::executeGCode(GCode*)",
+          "bytes": 71,
+          "site": "0x1fe76"
+        },
+        {
+          "function": "GCodeCommands::(anonymous namespace)::dispatchMachine(GCode*) [clone .lto_priv.657]",
+          "bytes": 142,
+          "site": "0x24a08"
+        },
+        {
+          "function": "StartLine::runPrepared(GCode&) [clone .constprop.102]",
+          "bytes": 103,
+          "site": "0x382fa"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x1224e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x1211c"
+        },
+        {
+          "function": "UIDisplay::slowAction() [clone .part.16] [clone .constprop.114]",
+          "bytes": 18,
+          "site": "0x28ee6"
+        },
+        {
+          "function": "UIDisplay::executeAction(int) [clone .constprop.115]",
+          "bytes": 18,
+          "site": "0x28b52"
+        },
+        {
+          "function": "UIDisplay::finishAction(int) [clone .constprop.147]",
+          "bytes": 12,
+          "site": "0x3acda"
+        },
+        {
+          "function": "TemperatureController::autotunePIDPrepared(float, unsigned char, int, bool, int) [clone .constprop.150]",
+          "bytes": 281,
+          "site": "0x38ece"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x121ac"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x32ed8"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.620]",
+          "bytes": 54,
+          "site": "0x17e24"
+        },
+        {
+          "function": "(anonymous namespace)::HeatBedScan::retryHomeZ() [clone .lto_priv.626]",
+          "bytes": 5,
+          "site": "0x22784"
+        },
+        {
+          "function": "Calibration::homeAndLiftForScan(bool)",
+          "bytes": 3,
+          "site": "0x334d4"
+        },
+        {
+          "function": "Printer::homeAxis(bool, bool, bool)",
+          "bytes": 58,
+          "site": "0x22bf2"
+        },
+        {
+          "function": "Printer::homeYAxis()",
+          "bytes": 19,
+          "site": "0x2117c"
+        },
+        {
+          "function": "Printer::queueRelativeStepsCoordinates(long, long, long, long, float, bool, bool) [clone .constprop.124]",
+          "bytes": 46,
+          "site": "0x26d66"
+        },
+        {
+          "function": "Printer::queueRelativeMMCoordinates(float, float, float, float, float, bool, bool, unsigned int) [clone .part.18] [clone .constprop.123]",
+          "bytes": 71,
+          "site": "0x26bfc"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x1224e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x1219e"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33ec4"
+        },
+        {
+          "function": "PrintPause::dispatchPendingMotion() [clone .constprop.155]",
+          "bytes": 14,
+          "site": "0x1ee4c"
+        },
+        {
+          "function": "PrintPause::moveWhile(PrintPause::Phase, long, long, long, long) [clone .constprop.136]",
+          "bytes": 20,
+          "site": "0x26a38"
+        },
+        {
+          "function": "Printer::offsetRelativeStepsCoordinates(long, long, long, long, DirectMoveMode)",
+          "bytes": 42,
+          "site": "0x15a5e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x1219e"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33e80"
+        },
+        {
+          "function": "servicePrintFeatures()",
+          "bytes": 34,
+          "site": "0x3371e"
+        },
+        {
+          "function": "GCodeInput::readFromSerial()",
+          "bytes": 41,
+          "site": "0x150ea"
+        },
+        {
+          "function": "GCodeInput::readFrame()",
+          "bytes": 76,
+          "site": "0x14f5a"
+        },
+        {
+          "function": "GCodeInput::processFrame(GCode&)",
+          "bytes": 99,
+          "site": "0x149a8"
+        },
+        {
+          "function": "GCodeCommands::rejectLegacySimulation(GCode*)",
+          "bytes": 5,
+          "site": "0x1381e"
+        },
+        {
+          "function": "Printer::stopPrint()",
+          "bytes": 4,
+          "site": "0x168da"
+        },
+        {
+          "function": "Printer::finishPrintStop()",
+          "bytes": 12,
+          "site": "0x1682a"
+        },
+        {
+          "function": "UIDisplay::refreshPage() [clone .constprop.425]",
+          "bytes": 3,
+          "site": "0x2fc0c"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage() [clone .constprop.426]",
+          "bytes": 24,
+          "site": "0x2faba"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.532]",
+          "bytes": 5,
+          "site": "0x2dd68"
+        },
+        {
+          "function": "Extruder::manageTemperatures()",
+          "bytes": 165,
+          "site": "0x2a06a"
+        },
+        {
+          "function": "ThermalEmergency::checkAbsoluteCutoff(unsigned char, TemperatureController&, bool, ThermalEmergency::SensorObservation const&) [clone .lto_priv.569]",
+          "bytes": 44,
+          "site": "0x29c48"
+        },
+        {
+          "function": "ThermalEmergency::confirm(unsigned char, ThermalEmergency::Cause, ThermalEmergency::Evidence const&) [clone .lto_priv.572]",
+          "bytes": 44,
+          "site": "0x29890"
+        },
+        {
+          "function": "stopAllHeaters() [clone .lto_priv.570]",
+          "bytes": 3,
+          "site": "0x29840"
+        },
+        {
+          "function": "TemperatureController::clearTargetTemperature()",
+          "bytes": 5,
+          "site": "0x2e2c2"
+        },
+        {
+          "function": "HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)",
+          "bytes": 16,
+          "site": "0x12652"
+        },
+        {
+          "function": "revokeHeaterLocked(unsigned char)",
+          "bytes": 7,
+          "site": "0x125c0"
+        },
+        {
+          "function": "(anonymous namespace)::checkHeaterLeases()",
+          "bytes": 3,
+          "site": "0x12598"
+        },
+        {
+          "function": "(anonymous namespace)::failHeaterLease() [clone .lto_priv.692]",
+          "bytes": 3,
+          "site": null
+        }
+      ]
+    },
+    "RF2000": {
+      "elfSha256": "a49c1e48be815aa90ead122b854fb9d4608dd4ba7bd9419cfdb86fc49198550b",
+      "disassemblySha256": "57dac80566bea7d635709491a4c73ab58b036a68c8782d468b84407b9417ada2",
+      "sourceOwnershipFingerprint": "d499170cd7ad4fcab66d5612f4d72028c4b1e885961198abaaa59e47a3655cba",
+      "newLcdThermalCallSites": [
+        {
+          "logicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]",
+          "pc": "0x18b68",
+          "callerBytes": 5,
+          "physicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]"
+        }
+      ],
+      "flashBytes": 253398,
+      "rawFlashBytes": 253142,
+      "recoveryPaddingBytes": 256,
+      "externalBootloaderGapBytes": 554,
+      "staticFreeBytes": 2191,
+      "foregroundStackBytes": 1659,
+      "nestedIrqStackBytes": 129,
+      "foregroundAndIrqStackBytes": 1788,
+      "conditionalSramHeadroomBytes": 403,
+      "irqStackBytes": {
+        "17": 93,
+        "21": 19,
+        "22": 36,
+        "23": 12,
+        "25": 12,
+        "26": 11,
+        "32": 22
+      },
+      "foregroundMaskCycles": 1197,
+      "foregroundMaskContexts": 563,
+      "foregroundMaskUnresolvedContexts": 0,
+      "foregroundMaskChangedReturnIContexts": 0,
+      "verifiedSwitchTables": 13,
+      "renewBound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      },
+      "progressGrantDiagnostic": {
+        "verified": true,
+        "pwmProgressToLastHighCycles": 227,
+        "pwmHighSites": [
+          "0x253d0",
+          "0x253e6",
+          "0x253f6"
+        ],
+        "guardCycles": 1024,
+        "coarseGrantCycles": 1051,
+        "successfulSnapshotCycles": 487,
+        "unrestrictedSnapshotCycles": 710,
+        "progressCheckToGrantCycles": 828,
+        "progressCheckToWdiCycles": 41,
+        "progressCallSite": "0x24f3a",
+        "grantCommitSite": "0x25064",
+        "snapshotCallSite": "0x24f6a",
+        "wdiEdgeSites": [
+          "0x25314",
+          "0x25318"
+        ],
+        "guardSatisfied": true
+      },
+      "conditionalLeaseResponseCycles": 24085,
+      "reviewedImageOwnershipMatched": false,
+      "reviewedForegroundApplied": false,
+      "historicalP0ChecksStillOpen": [
+        "exactReviewedSourceElfMmio",
+        "crtAndSwitchTargets",
+        "progressCheckToPublication",
+        "physicalGpioCutAndComposedResponse",
+        "conservativeStackAndSram",
+        "separateThroughputEvidence"
+      ],
+      "foregroundStackWitness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x384d2"
+        },
+        {
+          "function": "Commands::executeGCode(GCode*)",
+          "bytes": 71,
+          "site": "0x1fe6e"
+        },
+        {
+          "function": "GCodeCommands::(anonymous namespace)::dispatchMachine(GCode*) [clone .lto_priv.648]",
+          "bytes": 142,
+          "site": "0xdb56"
+        },
+        {
+          "function": "StartLine::runPrepared(GCode&) [clone .constprop.101]",
+          "bytes": 107,
+          "site": "0x39a20"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x24760"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x2462e"
+        },
+        {
+          "function": "UIDisplay::slowAction() [clone .part.16] [clone .constprop.112]",
+          "bytes": 18,
+          "site": "0x2d80c"
+        },
+        {
+          "function": "UIDisplay::executeAction(int) [clone .constprop.113]",
+          "bytes": 18,
+          "site": "0x2d464"
+        },
+        {
+          "function": "UIDisplay::finishAction(int) [clone .constprop.144]",
+          "bytes": 12,
+          "site": "0x3c402"
+        },
+        {
+          "function": "TemperatureController::autotunePIDPrepared(float, unsigned char, int, bool, int) [clone .constprop.147]",
+          "bytes": 281,
+          "site": "0x3a60c"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246be"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x32fa2"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.608]",
+          "bytes": 54,
+          "site": "0x15e40"
+        },
+        {
+          "function": "(anonymous namespace)::HeatBedScan::retryHomeZ() [clone .lto_priv.614]",
+          "bytes": 5,
+          "site": "0x2a588"
+        },
+        {
+          "function": "Calibration::homeAndLiftForScan(bool)",
+          "bytes": 3,
+          "site": "0x3359e"
+        },
+        {
+          "function": "Printer::homeAxis(bool, bool, bool)",
+          "bytes": 63,
+          "site": "0x2ae52"
+        },
+        {
+          "function": "Printer::homeYAxis()",
+          "bytes": 27,
+          "site": "0x28f28"
+        },
+        {
+          "function": "Printer::queueRelativeStepsCoordinates(long, long, long, long, float, bool, bool) [clone .constprop.121]",
+          "bytes": 46,
+          "site": "0x2c884"
+        },
+        {
+          "function": "Printer::queueRelativeMMCoordinates(float, float, float, float, float, bool, bool, unsigned int) [clone .part.18] [clone .constprop.120]",
+          "bytes": 71,
+          "site": "0x2c71a"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x24760"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246b0"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33fea"
+        },
+        {
+          "function": "PrintPause::dispatchPendingMotion() [clone .constprop.152]",
+          "bytes": 14,
+          "site": "0x1ee44"
+        },
+        {
+          "function": "PrintPause::moveWhile(PrintPause::Phase, long, long, long, long) [clone .constprop.133]",
+          "bytes": 20,
+          "site": "0x2b8bc"
+        },
+        {
+          "function": "Printer::offsetRelativeStepsCoordinates(long, long, long, long, DirectMoveMode)",
+          "bytes": 42,
+          "site": "0x13992"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246b0"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33fa6"
+        },
+        {
+          "function": "servicePrintFeatures()",
+          "bytes": 34,
+          "site": "0x3372a"
+        },
+        {
+          "function": "GCodeInput::readFromSerial()",
+          "bytes": 41,
+          "site": "0x2792a"
+        },
+        {
+          "function": "GCodeInput::readFrame()",
+          "bytes": 76,
+          "site": "0x2779a"
+        },
+        {
+          "function": "GCodeInput::processFrame(GCode&)",
+          "bytes": 99,
+          "site": "0x271e8"
+        },
+        {
+          "function": "GCodeCommands::rejectLegacySimulation(GCode*)",
+          "bytes": 5,
+          "site": "0x2609c"
+        },
+        {
+          "function": "Printer::stopPrint()",
+          "bytes": 4,
+          "site": "0x148ee"
+        },
+        {
+          "function": "Printer::finishPrintStop()",
+          "bytes": 12,
+          "site": "0x1483e"
+        },
+        {
+          "function": "UIDisplay::refreshPage() [clone .constprop.416]",
+          "bytes": 3,
+          "site": "0x31582"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage() [clone .constprop.417]",
+          "bytes": 24,
+          "site": "0x31430"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]",
+          "bytes": 5,
+          "site": "0x18b68"
+        },
+        {
+          "function": "Extruder::manageTemperatures()",
+          "bytes": 159,
+          "site": "0x1a468"
+        },
+        {
+          "function": "ThermalEmergency::checkAbsoluteCutoff(unsigned char, TemperatureController&, bool, ThermalEmergency::SensorObservation const&) [clone .lto_priv.557]",
+          "bytes": 44,
+          "site": "0x19ff0"
+        },
+        {
+          "function": "ThermalEmergency::confirm(unsigned char, ThermalEmergency::Cause, ThermalEmergency::Evidence const&) [clone .lto_priv.560]",
+          "bytes": 44,
+          "site": "0x19c38"
+        },
+        {
+          "function": "stopAllHeaters() [clone .lto_priv.558]",
+          "bytes": 3,
+          "site": "0x19be0"
+        },
+        {
+          "function": "TemperatureController::clearTargetTemperature()",
+          "bytes": 5,
+          "site": "0x191d2"
+        },
+        {
+          "function": "HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)",
+          "bytes": 16,
+          "site": "0x24ef8"
+        },
+        {
+          "function": "revokeHeaterLocked(unsigned char)",
+          "bytes": 7,
+          "site": "0x24e60"
+        },
+        {
+          "function": "(anonymous namespace)::checkHeaterLeases()",
+          "bytes": 3,
+          "site": "0x24e32"
+        },
+        {
+          "function": "(anonymous namespace)::failHeaterLease() [clone .lto_priv.700]",
+          "bytes": 3,
+          "site": null
+        }
+      ]
+    },
+    "RF2000v2": {
+      "elfSha256": "f6b7df349a8400579644be89e387a1fb4759b7b50b03b8789bc1e8fc59151689",
+      "disassemblySha256": "3a0b78a954d92baf04f7f700a527b2d19492425aad3d6502cc34de041e902e62",
+      "sourceOwnershipFingerprint": "d499170cd7ad4fcab66d5612f4d72028c4b1e885961198abaaa59e47a3655cba",
+      "newLcdThermalCallSites": [
+        {
+          "logicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]",
+          "pc": "0x2d582",
+          "callerBytes": 5,
+          "physicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]"
+        }
+      ],
+      "flashBytes": 253402,
+      "rawFlashBytes": 253146,
+      "recoveryPaddingBytes": 256,
+      "externalBootloaderGapBytes": 550,
+      "staticFreeBytes": 2073,
+      "foregroundStackBytes": 1659,
+      "nestedIrqStackBytes": 129,
+      "foregroundAndIrqStackBytes": 1788,
+      "conditionalSramHeadroomBytes": 285,
+      "irqStackBytes": {
+        "17": 93,
+        "21": 19,
+        "22": 36,
+        "23": 12,
+        "25": 12,
+        "26": 11,
+        "32": 22
+      },
+      "foregroundMaskCycles": 1197,
+      "foregroundMaskContexts": 563,
+      "foregroundMaskUnresolvedContexts": 0,
+      "foregroundMaskChangedReturnIContexts": 0,
+      "verifiedSwitchTables": 13,
+      "renewBound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      },
+      "progressGrantDiagnostic": {
+        "verified": true,
+        "pwmProgressToLastHighCycles": 227,
+        "pwmHighSites": [
+          "0x253ce",
+          "0x253e4",
+          "0x253f4"
+        ],
+        "guardCycles": 1024,
+        "coarseGrantCycles": 1051,
+        "successfulSnapshotCycles": 487,
+        "unrestrictedSnapshotCycles": 710,
+        "progressCheckToGrantCycles": 828,
+        "progressCheckToWdiCycles": 41,
+        "progressCallSite": "0x24f38",
+        "grantCommitSite": "0x25062",
+        "snapshotCallSite": "0x24f68",
+        "wdiEdgeSites": [
+          "0x25312",
+          "0x25316"
+        ],
+        "guardSatisfied": true
+      },
+      "conditionalLeaseResponseCycles": 24085,
+      "reviewedImageOwnershipMatched": false,
+      "reviewedForegroundApplied": false,
+      "historicalP0ChecksStillOpen": [
+        "exactReviewedSourceElfMmio",
+        "crtAndSwitchTargets",
+        "progressCheckToPublication",
+        "physicalGpioCutAndComposedResponse",
+        "conservativeStackAndSram",
+        "separateThroughputEvidence"
+      ],
+      "foregroundStackWitness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x384d6"
+        },
+        {
+          "function": "Commands::executeGCode(GCode*)",
+          "bytes": 71,
+          "site": "0x37452"
+        },
+        {
+          "function": "GCodeCommands::(anonymous namespace)::dispatchMachine(GCode*) [clone .lto_priv.648]",
+          "bytes": 142,
+          "site": "0xdb5a"
+        },
+        {
+          "function": "StartLine::runPrepared(GCode&) [clone .constprop.101]",
+          "bytes": 107,
+          "site": "0x39a24"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x2475e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x2462c"
+        },
+        {
+          "function": "UIDisplay::slowAction() [clone .part.16] [clone .constprop.112]",
+          "bytes": 18,
+          "site": "0x18df6"
+        },
+        {
+          "function": "UIDisplay::executeAction(int) [clone .constprop.113]",
+          "bytes": 18,
+          "site": "0x18a4e"
+        },
+        {
+          "function": "UIDisplay::finishAction(int) [clone .constprop.144]",
+          "bytes": 12,
+          "site": "0x3c406"
+        },
+        {
+          "function": "TemperatureController::autotunePIDPrepared(float, unsigned char, int, bool, int) [clone .constprop.147]",
+          "bytes": 281,
+          "site": "0x3a610"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246bc"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x1eeae"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.608]",
+          "bytes": 54,
+          "site": "0x2a85a"
+        },
+        {
+          "function": "(anonymous namespace)::HeatBedScan::retryHomeZ() [clone .lto_priv.614]",
+          "bytes": 5,
+          "site": "0x15b70"
+        },
+        {
+          "function": "Calibration::homeAndLiftForScan(bool)",
+          "bytes": 3,
+          "site": "0x1f4aa"
+        },
+        {
+          "function": "Printer::homeAxis(bool, bool, bool)",
+          "bytes": 63,
+          "site": "0x1643c"
+        },
+        {
+          "function": "Printer::homeYAxis()",
+          "bytes": 27,
+          "site": "0x14510"
+        },
+        {
+          "function": "Printer::queueRelativeStepsCoordinates(long, long, long, long, float, bool, bool) [clone .constprop.121]",
+          "bytes": 46,
+          "site": "0x17e6e"
+        },
+        {
+          "function": "Printer::queueRelativeMMCoordinates(float, float, float, float, float, bool, bool, unsigned int) [clone .part.18] [clone .constprop.120]",
+          "bytes": 71,
+          "site": "0x17d04"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x2475e"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246ae"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x1fef6"
+        },
+        {
+          "function": "PrintPause::dispatchPendingMotion() [clone .constprop.152]",
+          "bytes": 14,
+          "site": "0x1de30"
+        },
+        {
+          "function": "PrintPause::moveWhile(PrintPause::Phase, long, long, long, long) [clone .constprop.133]",
+          "bytes": 20,
+          "site": "0x16ea6"
+        },
+        {
+          "function": "Printer::offsetRelativeStepsCoordinates(long, long, long, long, DirectMoveMode)",
+          "bytes": 42,
+          "site": "0x283ac"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x246ae"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x1feb2"
+        },
+        {
+          "function": "servicePrintFeatures()",
+          "bytes": 34,
+          "site": "0x1f636"
+        },
+        {
+          "function": "GCodeInput::readFromSerial()",
+          "bytes": 41,
+          "site": "0x27928"
+        },
+        {
+          "function": "GCodeInput::readFrame()",
+          "bytes": 76,
+          "site": "0x27798"
+        },
+        {
+          "function": "GCodeInput::processFrame(GCode&)",
+          "bytes": 99,
+          "site": "0x271e6"
+        },
+        {
+          "function": "GCodeCommands::rejectLegacySimulation(GCode*)",
+          "bytes": 5,
+          "site": "0x2609a"
+        },
+        {
+          "function": "Printer::stopPrint()",
+          "bytes": 4,
+          "site": "0x29308"
+        },
+        {
+          "function": "Printer::finishPrintStop()",
+          "bytes": 12,
+          "site": "0x29258"
+        },
+        {
+          "function": "UIDisplay::refreshPage() [clone .constprop.416]",
+          "bytes": 3,
+          "site": "0x3259a"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage() [clone .constprop.417]",
+          "bytes": 24,
+          "site": "0x32448"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.523]",
+          "bytes": 5,
+          "site": "0x2d582"
+        },
+        {
+          "function": "Extruder::manageTemperatures()",
+          "bytes": 159,
+          "site": "0x2ee82"
+        },
+        {
+          "function": "ThermalEmergency::checkAbsoluteCutoff(unsigned char, TemperatureController&, bool, ThermalEmergency::SensorObservation const&) [clone .lto_priv.557]",
+          "bytes": 44,
+          "site": "0x2ea0a"
+        },
+        {
+          "function": "ThermalEmergency::confirm(unsigned char, ThermalEmergency::Cause, ThermalEmergency::Evidence const&) [clone .lto_priv.560]",
+          "bytes": 44,
+          "site": "0x2e652"
+        },
+        {
+          "function": "stopAllHeaters() [clone .lto_priv.558]",
+          "bytes": 3,
+          "site": "0x2e5fa"
+        },
+        {
+          "function": "TemperatureController::clearTargetTemperature()",
+          "bytes": 5,
+          "site": "0x2dbec"
+        },
+        {
+          "function": "HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)",
+          "bytes": 16,
+          "site": "0x24ef6"
+        },
+        {
+          "function": "revokeHeaterLocked(unsigned char)",
+          "bytes": 7,
+          "site": "0x24e5e"
+        },
+        {
+          "function": "(anonymous namespace)::checkHeaterLeases()",
+          "bytes": 3,
+          "site": "0x24e30"
+        },
+        {
+          "function": "(anonymous namespace)::failHeaterLease() [clone .lto_priv.700]",
+          "bytes": 3,
+          "site": null
+        }
+      ]
+    },
+    "RF2000-X44": {
+      "elfSha256": "b4705e33ea743805ad2191daf37d33c703c72ef61405595ae210a4170d6b53bc",
+      "disassemblySha256": "2ecc877d5516609dfef59f804e4589d9da780d2ac93e2d8517a8c96a4b1948f1",
+      "sourceOwnershipFingerprint": "d499170cd7ad4fcab66d5612f4d72028c4b1e885961198abaaa59e47a3655cba",
+      "newLcdThermalCallSites": [
+        {
+          "logicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.526]",
+          "pc": "0x19952",
+          "callerBytes": 5,
+          "physicalCaller": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.526]"
+        }
+      ],
+      "flashBytes": 249254,
+      "rawFlashBytes": 248998,
+      "recoveryPaddingBytes": 256,
+      "externalBootloaderGapBytes": 4698,
+      "staticFreeBytes": 2176,
+      "foregroundStackBytes": 1640,
+      "nestedIrqStackBytes": 129,
+      "foregroundAndIrqStackBytes": 1769,
+      "conditionalSramHeadroomBytes": 407,
+      "irqStackBytes": {
+        "17": 93,
+        "21": 19,
+        "22": 36,
+        "23": 12,
+        "25": 12,
+        "26": 11,
+        "32": 22
+      },
+      "foregroundMaskCycles": 998,
+      "foregroundMaskContexts": 561,
+      "foregroundMaskUnresolvedContexts": 0,
+      "foregroundMaskChangedReturnIContexts": 0,
+      "verifiedSwitchTables": 13,
+      "renewBound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      },
+      "progressGrantDiagnostic": {
+        "verified": true,
+        "pwmProgressToLastHighCycles": 176,
+        "pwmHighSites": [
+          "0x20c38",
+          "0x20c46"
+        ],
+        "guardCycles": 1024,
+        "coarseGrantCycles": 890,
+        "successfulSnapshotCycles": 385,
+        "unrestrictedSnapshotCycles": 557,
+        "progressCheckToGrantCycles": 718,
+        "progressCheckToWdiCycles": 41,
+        "progressCallSite": "0x207a8",
+        "grantCommitSite": "0x208d2",
+        "snapshotCallSite": "0x207d8",
+        "wdiEdgeSites": [
+          "0x20b7c",
+          "0x20b80"
+        ],
+        "guardSatisfied": true
+      },
+      "conditionalLeaseResponseCycles": 23472,
+      "reviewedImageOwnershipMatched": false,
+      "reviewedForegroundApplied": false,
+      "historicalP0ChecksStillOpen": [
+        "exactReviewedSourceElfMmio",
+        "crtAndSwitchTargets",
+        "progressCheckToPublication",
+        "physicalGpioCutAndComposedResponse",
+        "conservativeStackAndSram",
+        "separateThroughputEvidence"
+      ],
+      "foregroundStackWitness": [
+        {
+          "function": "main",
+          "bytes": 8,
+          "site": "0x383a2"
+        },
+        {
+          "function": "Commands::executeGCode(GCode*)",
+          "bytes": 71,
+          "site": "0x364fa"
+        },
+        {
+          "function": "GCodeCommands::(anonymous namespace)::dispatchMachine(GCode*) [clone .lto_priv.644]",
+          "bytes": 142,
+          "site": "0x283d0"
+        },
+        {
+          "function": "StartLine::runPrepared(GCode&) [clone .constprop.102]",
+          "bytes": 103,
+          "site": "0x38a5a"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x125c8"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x12496"
+        },
+        {
+          "function": "UIDisplay::slowAction() [clone .part.16] [clone .constprop.113]",
+          "bytes": 18,
+          "site": "0x2c3aa"
+        },
+        {
+          "function": "UIDisplay::executeAction(int) [clone .constprop.114]",
+          "bytes": 18,
+          "site": "0x2c022"
+        },
+        {
+          "function": "UIDisplay::finishAction(int) [clone .constprop.146]",
+          "bytes": 12,
+          "site": "0x3b6b8"
+        },
+        {
+          "function": "TemperatureController::autotunePIDPrepared(float, unsigned char, int, bool, int) [clone .constprop.149]",
+          "bytes": 281,
+          "site": "0x398ac"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x12526"
+        },
+        {
+          "function": "handleScanWorkTasks(bool)",
+          "bytes": 4,
+          "site": "0x3241e"
+        },
+        {
+          "function": "dispatchScanWork(bool) [clone .lto_priv.614]",
+          "bytes": 54,
+          "site": "0x13544"
+        },
+        {
+          "function": "(anonymous namespace)::HeatBedScan::retryHomeZ() [clone .lto_priv.620]",
+          "bytes": 5,
+          "site": "0x25f02"
+        },
+        {
+          "function": "Calibration::homeAndLiftForScan(bool)",
+          "bytes": 3,
+          "site": "0x32a1a"
+        },
+        {
+          "function": "Printer::homeAxis(bool, bool, bool)",
+          "bytes": 58,
+          "site": "0x2604e"
+        },
+        {
+          "function": "Printer::homeYAxis()",
+          "bytes": 19,
+          "site": "0x2450a"
+        },
+        {
+          "function": "Printer::queueRelativeStepsCoordinates(long, long, long, long, float, bool, bool) [clone .constprop.123]",
+          "bytes": 46,
+          "site": "0x2a1a6"
+        },
+        {
+          "function": "Printer::queueRelativeMMCoordinates(float, float, float, float, float, bool, bool, unsigned int) [clone .part.18] [clone .constprop.122]",
+          "bytes": 71,
+          "site": "0x2a03c"
+        },
+        {
+          "function": "Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)",
+          "bytes": 10,
+          "site": "0x125c8"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x12518"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33456"
+        },
+        {
+          "function": "PrintPause::dispatchPendingMotion() [clone .constprop.154]",
+          "bytes": 14,
+          "site": "0x1e516"
+        },
+        {
+          "function": "PrintPause::moveWhile(PrintPause::Phase, long, long, long, long) [clone .constprop.135]",
+          "bytes": 20,
+          "site": "0x29e78"
+        },
+        {
+          "function": "Printer::offsetRelativeStepsCoordinates(long, long, long, long, DirectMoveMode)",
+          "bytes": 42,
+          "site": "0x14728"
+        },
+        {
+          "function": "Commands::checkForPeriodicalActions(FirmwareState)",
+          "bytes": 10,
+          "site": "0x12518"
+        },
+        {
+          "function": "loopFeatures()",
+          "bytes": 3,
+          "site": "0x33412"
+        },
+        {
+          "function": "servicePrintFeatures()",
+          "bytes": 34,
+          "site": "0x32cb0"
+        },
+        {
+          "function": "GCodeInput::readFromSerial()",
+          "bytes": 41,
+          "site": "0x23080"
+        },
+        {
+          "function": "GCodeInput::readFrame()",
+          "bytes": 76,
+          "site": "0x22ef0"
+        },
+        {
+          "function": "GCodeInput::processFrame(GCode&)",
+          "bytes": 99,
+          "site": "0x2293e"
+        },
+        {
+          "function": "GCodeCommands::rejectLegacySimulation(GCode*)",
+          "bytes": 5,
+          "site": "0x2192e"
+        },
+        {
+          "function": "Printer::stopPrint()",
+          "bytes": 4,
+          "site": "0x155a4"
+        },
+        {
+          "function": "Printer::finishPrintStop()",
+          "bytes": 12,
+          "site": "0x154f4"
+        },
+        {
+          "function": "UIDisplay::refreshPage() [clone .constprop.419]",
+          "bytes": 3,
+          "site": "0x30aea"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage() [clone .constprop.420]",
+          "bytes": 24,
+          "site": "0x30998"
+        },
+        {
+          "function": "UIDisplay::refreshNormalPage()::{lambda(unsigned char)#1}::operator()(unsigned char) const [clone .lto_priv.526]",
+          "bytes": 5,
+          "site": "0x19952"
+        },
+        {
+          "function": "Extruder::manageTemperatures()",
+          "bytes": 157,
+          "site": "0x2d532"
+        },
+        {
+          "function": "ThermalEmergency::checkAbsoluteCutoff(unsigned char, TemperatureController&, bool, ThermalEmergency::SensorObservation const&) [clone .lto_priv.563]",
+          "bytes": 44,
+          "site": "0x2d10c"
+        },
+        {
+          "function": "ThermalEmergency::confirm(unsigned char, ThermalEmergency::Cause, ThermalEmergency::Evidence const&) [clone .lto_priv.566]",
+          "bytes": 44,
+          "site": "0x2cd54"
+        },
+        {
+          "function": "stopAllHeaters() [clone .lto_priv.564]",
+          "bytes": 3,
+          "site": "0x2cd04"
+        },
+        {
+          "function": "TemperatureController::clearTargetTemperature()",
+          "bytes": 5,
+          "site": "0x19fb8"
+        },
+        {
+          "function": "HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)",
+          "bytes": 16,
+          "site": "0x2076e"
+        },
+        {
+          "function": "revokeHeaterLocked(unsigned char)",
+          "bytes": 7,
+          "site": "0x206e4"
+        },
+        {
+          "function": "(anonymous namespace)::checkHeaterLeases()",
+          "bytes": 3,
+          "site": "0x206bc"
+        },
+        {
+          "function": "(anonymous namespace)::failHeaterLease() [clone .lto_priv.704]",
+          "bytes": 3,
+          "site": null
+        }
+      ]
+    }
+  }
+}

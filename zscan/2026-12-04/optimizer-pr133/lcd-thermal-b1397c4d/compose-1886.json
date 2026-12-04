@@ -1,0 +1,87 @@
+{
+  "tested_commit": "b1397c4df76048382b400435ec729c663ae0475e",
+  "archive_sha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "provenance": "canonical CI",
+  "images": {
+    "RF1000": {
+      "build/Repetier.ino.elf": "1a611d751385d9f7083d96482435d6d10cd73041d3b9385e9f27f4bbac9f3867",
+      "build/Repetier.ino.hex": "3ca233f6a09f660b357b56cd25f16899d66982605059fdfd35855530c0d0236e",
+      "symbols.txt": "0f55a90d5bfdc0da590f20d33be97d77c090a164ecd63e2d5444f127165f2933",
+      "disassembly.txt": "074fc0e2bc65b649ac9f5bbbe640e4f1c2758c3d32bb1e0bd72d015362b8989c"
+    },
+    "RF2000": {
+      "build/Repetier.ino.elf": "a49c1e48be815aa90ead122b854fb9d4608dd4ba7bd9419cfdb86fc49198550b",
+      "build/Repetier.ino.hex": "bd3bd6b29a24136f68daaa76c5529796f4cac0808bcc32676d1b00919f9ff763",
+      "symbols.txt": "e8b76cdbfd03f522f19a3132e164ba9227f9637bc2d44550e9c6497a7733db55",
+      "disassembly.txt": "57dac80566bea7d635709491a4c73ab58b036a68c8782d468b84407b9417ada2"
+    },
+    "RF2000v2": {
+      "build/Repetier.ino.elf": "f6b7df349a8400579644be89e387a1fb4759b7b50b03b8789bc1e8fc59151689",
+      "build/Repetier.ino.hex": "1119518ee3a3cd45716c1a3c6c5d02df2386b4fcb49d4bcc04991a8b7e83f24e",
+      "symbols.txt": "8f0644efff41799d9b73cba874f73fa494beb6e2ffdb1400e86ad9db31178a18",
+      "disassembly.txt": "3a0b78a954d92baf04f7f700a527b2d19492425aad3d6502cc34de041e902e62"
+    },
+    "RF2000-X44": {
+      "build/Repetier.ino.elf": "b4705e33ea743805ad2191daf37d33c703c72ef61405595ae210a4170d6b53bc",
+      "build/Repetier.ino.hex": "65601d0ad63961cba2035a396349a31d126aacf38b4eb52c098d4a923e02a66b",
+      "symbols.txt": "88e454faad491f0d961bd00f6b164c6bc66986abfb805247f620c0054fcdae02",
+      "disassembly.txt": "2ecc877d5516609dfef59f804e4589d9da780d2ac93e2d8517a8c96a4b1948f1"
+    }
+  },
+  "custom_rate_domain_steps_per_second": [
+    1,
+    5000
+  ],
+  "minimum_guarded_top": 3200,
+  "minimum_split_remainder": 4152,
+  "minimum_postsplit_requested_top": 4151,
+  "earliest_eligible_pressure_conversion_firmware_ms_after_arming": 115,
+  "scope": "Healthy scan, empty queue, physical E inhibited, cleared compensation, no other motion owner.",
+  "release_proof": false,
+  "boards": {
+    "RF1000": {
+      "equality_to_flag_guard_cycles": 2,
+      "returning_foreground_mask_cycles": 924,
+      "general_lower_carry_cycles": 1341,
+      "nonstoppable_lower_carry_cycles": 1308,
+      "final_validation_flag_to_temporary_top_cycles": 2447,
+      "clean_idle_flag_to_temporary_top_cycles": 2464,
+      "sticky_idle_successor_tcnt_at_temporary_top_cycles": 2038,
+      "postvalidation_recovery_cycles": 72902,
+      "postvalidation_recovery_ms": 4.556375
+    },
+    "RF2000": {
+      "equality_to_flag_guard_cycles": 2,
+      "returning_foreground_mask_cycles": 1197,
+      "general_lower_carry_cycles": 1592,
+      "nonstoppable_lower_carry_cycles": 1559,
+      "final_validation_flag_to_temporary_top_cycles": 2971,
+      "clean_idle_flag_to_temporary_top_cycles": 2988,
+      "sticky_idle_successor_tcnt_at_temporary_top_cycles": 2311,
+      "postvalidation_recovery_cycles": 74201,
+      "postvalidation_recovery_ms": 4.6375625
+    },
+    "RF2000v2": {
+      "equality_to_flag_guard_cycles": 2,
+      "returning_foreground_mask_cycles": 1197,
+      "general_lower_carry_cycles": 1592,
+      "nonstoppable_lower_carry_cycles": 1559,
+      "final_validation_flag_to_temporary_top_cycles": 2971,
+      "clean_idle_flag_to_temporary_top_cycles": 2988,
+      "sticky_idle_successor_tcnt_at_temporary_top_cycles": 2311,
+      "postvalidation_recovery_cycles": 74201,
+      "postvalidation_recovery_ms": 4.6375625
+    },
+    "RF2000-X44": {
+      "equality_to_flag_guard_cycles": 2,
+      "returning_foreground_mask_cycles": 998,
+      "general_lower_carry_cycles": 1441,
+      "nonstoppable_lower_carry_cycles": 1408,
+      "final_validation_flag_to_temporary_top_cycles": 2621,
+      "clean_idle_flag_to_temporary_top_cycles": 2638,
+      "sticky_idle_successor_tcnt_at_temporary_top_cycles": 2112,
+      "postvalidation_recovery_cycles": 73350,
+      "postvalidation_recovery_ms": 4.584375
+    }
+  }
+}

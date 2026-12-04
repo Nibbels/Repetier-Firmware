@@ -1,0 +1,548 @@
+{
+  "tested_commit": "b1397c4df76048382b400435ec729c663ae0475e",
+  "analysis_input_sha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "composition_script_sha256": "19b0d1bec51cb9462c32f0c6be9e4f570b8cc257269ab84ec4646b9a8d8dac82",
+  "boards": {
+    "RF1000": {
+      "first_setup": {
+        "own_cycles": 364518,
+        "timer1_response_upper_cycles": 2074,
+        "compb_write_cover_cycles": 3617,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 776002,
+        "fit_ms_at_16mhz": 48.500125,
+        "fixed_point_trace_cycles": [
+          364518,
+          563137,
+          666055,
+          719040,
+          746613,
+          760648,
+          768074,
+          771638,
+          773997,
+          774365,
+          775726,
+          776002
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2422718,
+        "end_demand": {
+          "timer1_cycles": 184080,
+          "compb_invocations": 191,
+          "compb_cycles": 104783,
+          "overflow_cycles": 4600,
+          "rx_cycles": 111872,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2422488,
+        "from_previous_timer5_write_cycles": 2422638
+      },
+      "any_advance": {
+        "own_cycles": 373424,
+        "timer1_response_upper_cycles": 2074,
+        "compb_write_cover_cycles": 3617,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 795117,
+        "fit_ms_at_16mhz": 49.6948125,
+        "fixed_point_trace_cycles": [
+          373424,
+          576499,
+          681960,
+          736674,
+          764523,
+          778631,
+          786375,
+          791277,
+          793466,
+          794450,
+          794634,
+          795025,
+          795117
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2403603,
+        "end_demand": {
+          "timer1_cycles": 188328,
+          "compb_invocations": 196,
+          "compb_cycles": 107892,
+          "overflow_cycles": 4692,
+          "rx_cycles": 114632,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2403373,
+        "from_previous_timer5_write_cycles": 2403523
+      },
+      "up_to_nine_points_first_setup": {
+        "own_cycles": 154533,
+        "timer1_response_upper_cycles": 2074,
+        "compb_write_cover_cycles": 3617,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 340768,
+        "fit_ms_at_16mhz": 21.298,
+        "fixed_point_trace_cycles": [
+          154533,
+          244373,
+          290437,
+          314271,
+          326747,
+          333024,
+          336496,
+          338763,
+          339131,
+          339839,
+          339931,
+          340676,
+          340768
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2857952,
+        "end_demand": {
+          "timer1_cycles": 81420,
+          "compb_invocations": 85,
+          "compb_cycles": 47238,
+          "overflow_cycles": 2116,
+          "rx_cycles": 49312,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2857722,
+        "from_previous_timer5_write_cycles": 2857872
+      },
+      "up_to_nine_points_any_advance": {
+        "own_cycles": 164624,
+        "timer1_response_upper_cycles": 2074,
+        "compb_write_cover_cycles": 3617,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 360047,
+        "fit_ms_at_16mhz": 22.5029375,
+        "fixed_point_trace_cycles": [
+          164624,
+          259587,
+          309159,
+          334911,
+          347571,
+          353770,
+          357058,
+          358879,
+          359863,
+          360047
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2838673,
+        "end_demand": {
+          "timer1_cycles": 85668,
+          "compb_invocations": 89,
+          "compb_cycles": 49326,
+          "overflow_cycles": 2208,
+          "rx_cycles": 52072,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2838443,
+        "from_previous_timer5_write_cycles": 2838593
+      },
+      "fixed_trace_first_observed_own_cycles": 29460
+    },
+    "RF2000": {
+      "first_setup": {
+        "own_cycles": 364518,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 786065,
+        "fit_ms_at_16mhz": 49.1290625,
+        "fixed_point_trace_cycles": [
+          364518,
+          565328,
+          670997,
+          725955,
+          754511,
+          769458,
+          777024,
+          780712,
+          782995,
+          784897,
+          785881,
+          785973,
+          786065
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2412655,
+        "end_demand": {
+          "timer1_cycles": 186204,
+          "compb_invocations": 193,
+          "compb_cycles": 111250,
+          "overflow_cycles": 4600,
+          "rx_cycles": 113344,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2412410,
+        "from_previous_timer5_write_cycles": 2412575
+      },
+      "any_advance": {
+        "own_cycles": 373424,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 805430,
+        "fit_ms_at_16mhz": 50.339375,
+        "fixed_point_trace_cycles": [
+          373424,
+          578722,
+          686504,
+          742853,
+          772301,
+          787505,
+          796362,
+          800850,
+          802871,
+          804354,
+          805246,
+          805430
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2393290,
+        "end_demand": {
+          "timer1_cycles": 191160,
+          "compb_invocations": 198,
+          "compb_cycles": 113809,
+          "overflow_cycles": 4784,
+          "rx_cycles": 116104,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2393045,
+        "from_previous_timer5_write_cycles": 2393210
+      },
+      "up_to_nine_points_first_setup": {
+        "own_cycles": 154533,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 344622,
+        "fit_ms_at_16mhz": 21.538875,
+        "fixed_point_trace_cycles": [
+          154533,
+          245497,
+          292097,
+          317811,
+          330567,
+          337522,
+          341026,
+          342863,
+          343847,
+          344031,
+          344438,
+          344622
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2854098,
+        "end_demand": {
+          "timer1_cycles": 82128,
+          "compb_invocations": 86,
+          "compb_cycles": 49740,
+          "overflow_cycles": 2208,
+          "rx_cycles": 49864,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2853853,
+        "from_previous_timer5_write_cycles": 2854018
+      },
+      "up_to_nine_points_any_advance": {
+        "own_cycles": 164624,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 365618,
+        "fit_ms_at_16mhz": 22.851125,
+        "fixed_point_trace_cycles": [
+          164624,
+          260759,
+          311118,
+          337154,
+          351025,
+          357718,
+          361838,
+          363689,
+          364673,
+          365434,
+          365526,
+          365618
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2833102,
+        "end_demand": {
+          "timer1_cycles": 87084,
+          "compb_invocations": 91,
+          "compb_cycles": 52561,
+          "overflow_cycles": 2300,
+          "rx_cycles": 52900,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2832857,
+        "from_previous_timer5_write_cycles": 2833022
+      },
+      "fixed_trace_first_observed_own_cycles": 29460
+    },
+    "RF2000v2": {
+      "first_setup": {
+        "own_cycles": 364518,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 786065,
+        "fit_ms_at_16mhz": 49.1290625,
+        "fixed_point_trace_cycles": [
+          364518,
+          565328,
+          670997,
+          725955,
+          754511,
+          769458,
+          777024,
+          780712,
+          782995,
+          784897,
+          785881,
+          785973,
+          786065
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2412655,
+        "end_demand": {
+          "timer1_cycles": 186204,
+          "compb_invocations": 193,
+          "compb_cycles": 111250,
+          "overflow_cycles": 4600,
+          "rx_cycles": 113344,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2412410,
+        "from_previous_timer5_write_cycles": 2412575
+      },
+      "any_advance": {
+        "own_cycles": 373424,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 805430,
+        "fit_ms_at_16mhz": 50.339375,
+        "fixed_point_trace_cycles": [
+          373424,
+          578722,
+          686504,
+          742853,
+          772301,
+          787505,
+          796362,
+          800850,
+          802871,
+          804354,
+          805246,
+          805430
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2393290,
+        "end_demand": {
+          "timer1_cycles": 191160,
+          "compb_invocations": 198,
+          "compb_cycles": 113809,
+          "overflow_cycles": 4784,
+          "rx_cycles": 116104,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2393045,
+        "from_previous_timer5_write_cycles": 2393210
+      },
+      "up_to_nine_points_first_setup": {
+        "own_cycles": 154533,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 344622,
+        "fit_ms_at_16mhz": 21.538875,
+        "fixed_point_trace_cycles": [
+          154533,
+          245497,
+          292097,
+          317811,
+          330567,
+          337522,
+          341026,
+          342863,
+          343847,
+          344031,
+          344438,
+          344622
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2854098,
+        "end_demand": {
+          "timer1_cycles": 82128,
+          "compb_invocations": 86,
+          "compb_cycles": 49740,
+          "overflow_cycles": 2208,
+          "rx_cycles": 49864,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2853853,
+        "from_previous_timer5_write_cycles": 2854018
+      },
+      "up_to_nine_points_any_advance": {
+        "own_cycles": 164624,
+        "timer1_response_upper_cycles": 2325,
+        "compb_write_cover_cycles": 3872,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 365618,
+        "fit_ms_at_16mhz": 22.851125,
+        "fixed_point_trace_cycles": [
+          164624,
+          260759,
+          311118,
+          337154,
+          351025,
+          357718,
+          361838,
+          363689,
+          364673,
+          365434,
+          365526,
+          365618
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2833102,
+        "end_demand": {
+          "timer1_cycles": 87084,
+          "compb_invocations": 91,
+          "compb_cycles": 52561,
+          "overflow_cycles": 2300,
+          "rx_cycles": 52900,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2832857,
+        "from_previous_timer5_write_cycles": 2833022
+      },
+      "fixed_trace_first_observed_own_cycles": 29460
+    },
+    "RF2000-X44": {
+      "first_setup": {
+        "own_cycles": 364518,
+        "timer1_response_upper_cycles": 2174,
+        "compb_write_cover_cycles": 3712,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 785116,
+        "fit_ms_at_16mhz": 49.06975,
+        "fixed_point_trace_cycles": [
+          364518,
+          565011,
+          669931,
+          725103,
+          753687,
+          768740,
+          776312,
+          779912,
+          781581,
+          782565,
+          784040,
+          785024,
+          785116
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2413604,
+        "end_demand": {
+          "timer1_cycles": 186204,
+          "compb_invocations": 193,
+          "compb_cycles": 110485,
+          "overflow_cycles": 4600,
+          "rx_cycles": 113160,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2413374,
+        "from_previous_timer5_write_cycles": 2413524
+      },
+      "any_advance": {
+        "own_cycles": 373424,
+        "timer1_response_upper_cycles": 2174,
+        "compb_write_cover_cycles": 3712,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 803691,
+        "fit_ms_at_16mhz": 50.2306875,
+        "fixed_point_trace_cycles": [
+          373424,
+          578409,
+          685853,
+          742101,
+          771577,
+          786795,
+          795507,
+          799907,
+          801930,
+          803006,
+          803599,
+          803691
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2395029,
+        "end_demand": {
+          "timer1_cycles": 190452,
+          "compb_invocations": 198,
+          "compb_cycles": 113054,
+          "overflow_cycles": 4784,
+          "rx_cycles": 115828,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2394799,
+        "from_previous_timer5_write_cycles": 2394949
+      },
+      "up_to_nine_points_first_setup": {
+        "own_cycles": 154533,
+        "timer1_response_upper_cycles": 2174,
+        "compb_write_cover_cycles": 3712,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 343610,
+        "fit_ms_at_16mhz": 21.475625,
+        "fixed_point_trace_cycles": [
+          154533,
+          245229,
+          291873,
+          317458,
+          330226,
+          337095,
+          340603,
+          342534,
+          343518,
+          343610
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2855110,
+        "end_demand": {
+          "timer1_cycles": 82128,
+          "compb_invocations": 85,
+          "compb_cycles": 49004,
+          "overflow_cycles": 2116,
+          "rx_cycles": 49680,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2854880,
+        "from_previous_timer5_write_cycles": 2855030
+      },
+      "up_to_nine_points_any_advance": {
+        "own_cycles": 164624,
+        "timer1_response_upper_cycles": 2174,
+        "compb_write_cover_cycles": 3712,
+        "compb_write_deadline_cycles": 4031,
+        "arbitrary_initial_compb_phase_fit_cycles": 364446,
+        "fit_ms_at_16mhz": 22.777875,
+        "fixed_point_trace_cycles": [
+          164624,
+          260497,
+          310749,
+          336717,
+          350694,
+          357301,
+          361517,
+          363278,
+          364262,
+          364446
+        ],
+        "grant_age_plus_post_fit_budget_cycles": 2834274,
+        "end_demand": {
+          "timer1_cycles": 87084,
+          "compb_invocations": 90,
+          "compb_cycles": 51573,
+          "overflow_cycles": 2300,
+          "rx_cycles": 52716,
+          "tx_cycles": 6149
+        },
+        "from_previous_timer3_write_cycles": 2834044,
+        "from_previous_timer5_write_cycles": 2834194
+      },
+      "fixed_trace_first_observed_own_cycles": 29460
+    }
+  },
+  "scope": "Healthy stationary fit, arbitrary inherited COMPB phase, no TX publisher within the fit. The nine-point bounds constrain only capture size. The observed value labels a specific trace. Heater proof needs the measured or bounded caller and successful fresh-sample renewals.",
+  "release_proof": false
+}

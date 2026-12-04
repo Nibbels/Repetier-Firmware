@@ -1,0 +1,101 @@
+{
+  "tested_commit": "b1397c4df76048382b400435ec729c663ae0475e",
+  "canonical_artifact_sha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "boards": {
+    "RF1000": {
+      "sha256": {
+        "build/Repetier.ino.elf": "1a611d751385d9f7083d96482435d6d10cd73041d3b9385e9f27f4bbac9f3867",
+        "build/Repetier.ino.hex": "3ca233f6a09f660b357b56cd25f16899d66982605059fdfd35855530c0d0236e",
+        "symbols.txt": "0f55a90d5bfdc0da590f20d33be97d77c090a164ecd63e2d5444f127165f2933",
+        "disassembly.txt": "074fc0e2bc65b649ac9f5bbbe640e4f1c2758c3d32bb1e0bd72d015362b8989c"
+      },
+      "listing_banner": "/tmp/rfx000-p0-xwhxkpbe/RF1000/build/Repetier.ino.elf:     file format elf32-avr"
+    },
+    "RF2000": {
+      "sha256": {
+        "build/Repetier.ino.elf": "a49c1e48be815aa90ead122b854fb9d4608dd4ba7bd9419cfdb86fc49198550b",
+        "build/Repetier.ino.hex": "bd3bd6b29a24136f68daaa76c5529796f4cac0808bcc32676d1b00919f9ff763",
+        "symbols.txt": "e8b76cdbfd03f522f19a3132e164ba9227f9637bc2d44550e9c6497a7733db55",
+        "disassembly.txt": "57dac80566bea7d635709491a4c73ab58b036a68c8782d468b84407b9417ada2"
+      },
+      "listing_banner": "/tmp/rfx000-p0-nkygyqda/RF2000/build/Repetier.ino.elf:     file format elf32-avr"
+    },
+    "RF2000v2": {
+      "sha256": {
+        "build/Repetier.ino.elf": "f6b7df349a8400579644be89e387a1fb4759b7b50b03b8789bc1e8fc59151689",
+        "build/Repetier.ino.hex": "1119518ee3a3cd45716c1a3c6c5d02df2386b4fcb49d4bcc04991a8b7e83f24e",
+        "symbols.txt": "8f0644efff41799d9b73cba874f73fa494beb6e2ffdb1400e86ad9db31178a18",
+        "disassembly.txt": "3a0b78a954d92baf04f7f700a527b2d19492425aad3d6502cc34de041e902e62"
+      },
+      "listing_banner": "/tmp/rfx000-p0-5q0pft_5/RF2000v2/build/Repetier.ino.elf:     file format elf32-avr"
+    },
+    "RF2000-X44": {
+      "sha256": {
+        "build/Repetier.ino.elf": "b4705e33ea743805ad2191daf37d33c703c72ef61405595ae210a4170d6b53bc",
+        "build/Repetier.ino.hex": "65601d0ad63961cba2035a396349a31d126aacf38b4eb52c098d4a923e02a66b",
+        "symbols.txt": "88e454faad491f0d961bd00f6b164c6bc66986abfb805247f620c0054fcdae02",
+        "disassembly.txt": "2ecc877d5516609dfef59f804e4589d9da780d2ac93e2d8517a8c96a4b1948f1"
+      },
+      "listing_banner": "/tmp/rfx000-p0-pmn5d_t_/RF2000-X44/build/Repetier.ino.elf:     file format elf32-avr"
+    }
+  },
+  "tools_sha256": {
+    "avr-objcopy": "8863def21c72adc22e14241de6bb76b13e9c74734778114afd9c1a3154c3b552",
+    "avr-nm": "f9543d7711464389af3096cc5ed883ebf152460d95dd0b66a9030158f83876d0",
+    "avr-objdump": "13c4ffa412cee486da9b4a55293e5db5800f1f3984b277165de98e3120b977a2"
+  },
+  "reports_sha256": {
+    "summary.json": "5d8873356ae77e87e370ff27d9e58443431abea69c72bb416c559182934fb8b4",
+    "a73-linked.json": "fc2106ee6ff298904ee9671f2a10daea2a6e95c0685488eab4e948c35b1ca5dd",
+    "task0032/irq-cpu.json": "c2c10d37bcd1210ab4fb4af12b393708412162a596d54c07e5c20af6aef76640",
+    "task0032/uart-wire-bound.json": "d57675526973176eb98061a6e197873a6215687e1476fb7e1dbbc3f3c6ed881a",
+    "listing/RF1000.patch": "cb06270835105211f5d7be3e23abb2bd83fbe013e8eba325a65a535e3c02d85b",
+    "RF1000/verification.json": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+    "RF1000/build/sketch/HAL.cpp": "0b9ced899317641fc49903caf93f3c15d9ad39e972a9c809a72a044857b81f42",
+    "RF1000/build/sketch/Ui.cpp": "a1acbbf5f7b15830db8e27b3062c9a4dee940892449f47cf810a95c44ed7ae8b",
+    "RF1000/build/sketch/Motion.h": "112285e8342cc0f2c4593fd892b8d9c394e1f016a1c585124c167d120319e3e0",
+    "RF1000/build/sketch/Motion.cpp": "0a906ac2c3e038e711d51b876e240b9e2749e74c56e6b7af43807e93f2b77e51",
+    "RF1000/build/sketch/StepExecutor.cpp": "334c1befc3df51a00160a8b4ec94a3487ed37b773c88b5cf3a808ebf29dcc7a9",
+    "RF1000/build/sketch/CompareDeadline.h": "fc3336baae24c46a17ffbb992fec3a63300b70848d5d5b16d4c48b18380c173b",
+    "RF1000/build/sketch/ScanProbe.cpp": "f2f577c0942814e1b62f454af761605cd6f9ab60b647bcfdfb18fc78c72c4cfa",
+    "RF1000/build/sketch/ScanSettings.cpp": "2a88a3e2642d1c27a771a364ed9ec9dea99fee4c0bf35997a37227f864340f00",
+    "RF1000/build/sketch/ScanSettings.h": "c6b887c4e138aa69fb0a727f12272012a850138c9667140753c90a060e00ff6c",
+    "RF1000/build/sketch/PressureMeasurement.h": "1b6d8e7535f7eeeff2d2d0858d6f40aada4e3141097e7be62f1531cf33a7dcf9",
+    "listing/RF2000.patch": "683471ad2acd2467659583257d9fff89d42ad8ba6b8715f0092187a803aeb2b4",
+    "RF2000/verification.json": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+    "RF2000/build/sketch/HAL.cpp": "0b9ced899317641fc49903caf93f3c15d9ad39e972a9c809a72a044857b81f42",
+    "RF2000/build/sketch/Ui.cpp": "a1acbbf5f7b15830db8e27b3062c9a4dee940892449f47cf810a95c44ed7ae8b",
+    "RF2000/build/sketch/Motion.h": "112285e8342cc0f2c4593fd892b8d9c394e1f016a1c585124c167d120319e3e0",
+    "RF2000/build/sketch/Motion.cpp": "0a906ac2c3e038e711d51b876e240b9e2749e74c56e6b7af43807e93f2b77e51",
+    "RF2000/build/sketch/StepExecutor.cpp": "334c1befc3df51a00160a8b4ec94a3487ed37b773c88b5cf3a808ebf29dcc7a9",
+    "RF2000/build/sketch/CompareDeadline.h": "fc3336baae24c46a17ffbb992fec3a63300b70848d5d5b16d4c48b18380c173b",
+    "RF2000/build/sketch/ScanProbe.cpp": "f2f577c0942814e1b62f454af761605cd6f9ab60b647bcfdfb18fc78c72c4cfa",
+    "RF2000/build/sketch/ScanSettings.cpp": "2a88a3e2642d1c27a771a364ed9ec9dea99fee4c0bf35997a37227f864340f00",
+    "RF2000/build/sketch/ScanSettings.h": "c6b887c4e138aa69fb0a727f12272012a850138c9667140753c90a060e00ff6c",
+    "RF2000/build/sketch/PressureMeasurement.h": "1b6d8e7535f7eeeff2d2d0858d6f40aada4e3141097e7be62f1531cf33a7dcf9",
+    "listing/RF2000v2.patch": "98b37913c42a12f65a52a682eda240612c75dbe5542b1bf91bcff69507f3644b",
+    "RF2000v2/verification.json": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+    "RF2000v2/build/sketch/HAL.cpp": "0b9ced899317641fc49903caf93f3c15d9ad39e972a9c809a72a044857b81f42",
+    "RF2000v2/build/sketch/Ui.cpp": "a1acbbf5f7b15830db8e27b3062c9a4dee940892449f47cf810a95c44ed7ae8b",
+    "RF2000v2/build/sketch/Motion.h": "112285e8342cc0f2c4593fd892b8d9c394e1f016a1c585124c167d120319e3e0",
+    "RF2000v2/build/sketch/Motion.cpp": "0a906ac2c3e038e711d51b876e240b9e2749e74c56e6b7af43807e93f2b77e51",
+    "RF2000v2/build/sketch/StepExecutor.cpp": "334c1befc3df51a00160a8b4ec94a3487ed37b773c88b5cf3a808ebf29dcc7a9",
+    "RF2000v2/build/sketch/CompareDeadline.h": "fc3336baae24c46a17ffbb992fec3a63300b70848d5d5b16d4c48b18380c173b",
+    "RF2000v2/build/sketch/ScanProbe.cpp": "f2f577c0942814e1b62f454af761605cd6f9ab60b647bcfdfb18fc78c72c4cfa",
+    "RF2000v2/build/sketch/ScanSettings.cpp": "2a88a3e2642d1c27a771a364ed9ec9dea99fee4c0bf35997a37227f864340f00",
+    "RF2000v2/build/sketch/ScanSettings.h": "c6b887c4e138aa69fb0a727f12272012a850138c9667140753c90a060e00ff6c",
+    "RF2000v2/build/sketch/PressureMeasurement.h": "1b6d8e7535f7eeeff2d2d0858d6f40aada4e3141097e7be62f1531cf33a7dcf9",
+    "listing/RF2000-X44.patch": "949410519798ca6120b21024c8c7d29eb7b986308d9b57994556096b22b46a4c",
+    "RF2000-X44/verification.json": "2be8ffe9415240f67d06b15e27f0e7b317e251159c87066667d2de441ad51804",
+    "RF2000-X44/build/sketch/HAL.cpp": "0b9ced899317641fc49903caf93f3c15d9ad39e972a9c809a72a044857b81f42",
+    "RF2000-X44/build/sketch/Ui.cpp": "a1acbbf5f7b15830db8e27b3062c9a4dee940892449f47cf810a95c44ed7ae8b",
+    "RF2000-X44/build/sketch/Motion.h": "112285e8342cc0f2c4593fd892b8d9c394e1f016a1c585124c167d120319e3e0",
+    "RF2000-X44/build/sketch/Motion.cpp": "0a906ac2c3e038e711d51b876e240b9e2749e74c56e6b7af43807e93f2b77e51",
+    "RF2000-X44/build/sketch/StepExecutor.cpp": "334c1befc3df51a00160a8b4ec94a3487ed37b773c88b5cf3a808ebf29dcc7a9",
+    "RF2000-X44/build/sketch/CompareDeadline.h": "fc3336baae24c46a17ffbb992fec3a63300b70848d5d5b16d4c48b18380c173b",
+    "RF2000-X44/build/sketch/ScanProbe.cpp": "f2f577c0942814e1b62f454af761605cd6f9ab60b647bcfdfb18fc78c72c4cfa",
+    "RF2000-X44/build/sketch/ScanSettings.cpp": "2a88a3e2642d1c27a771a364ed9ec9dea99fee4c0bf35997a37227f864340f00",
+    "RF2000-X44/build/sketch/ScanSettings.h": "c6b887c4e138aa69fb0a727f12272012a850138c9667140753c90a060e00ff6c",
+    "RF2000-X44/build/sketch/PressureMeasurement.h": "1b6d8e7535f7eeeff2d2d0858d6f40aada4e3141097e7be62f1531cf33a7dcf9"
+  }
+}

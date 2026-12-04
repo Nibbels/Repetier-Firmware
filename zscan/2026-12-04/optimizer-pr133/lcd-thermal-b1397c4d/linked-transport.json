@@ -1,0 +1,689 @@
+{
+  "schema": 1,
+  "candidate_sha": "b1397c4df76048382b400435ec729c663ae0475e",
+  "clock_hz": 16000000,
+  "uart_baud": 250000,
+  "character_cycles": 640,
+  "boards": {
+    "RF1000": {
+      "elf_sha256": "1a611d751385d9f7083d96482435d6d10cd73041d3b9385e9f27f4bbac9f3867",
+      "disassembly_sha256": "074fc0e2bc65b649ac9f5bbbe640e4f1c2758c3d32bb1e0bd72d015362b8989c",
+      "rx": [
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            66,
+            80
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        },
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 1,
+          "paths": 1,
+          "cycles": [
+            83
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        }
+      ],
+      "udre": [
+        {
+          "reads": 0,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 1,
+          "cycles": [
+            61
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        },
+        {
+          "reads": 0,
+          "writes": 1,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            74,
+            78,
+            84
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [
+            42
+          ],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        }
+      ],
+      "rx_max_cycles": 83,
+      "udre_max_cycles": 84,
+      "writer": {
+        "address": "0x2d88c",
+        "loop": "0x2d8a8",
+        "budget": 4096,
+        "repeated_poll_cycles": 11,
+        "no_progress_active_cycles": 45077,
+        "masked_full_ring_entry_to_ret_cycles": 30,
+        "scope": "function entry through RET; caller CALL and IRQs excluded; no wall-time proof",
+        "loop_instructions": [
+          [
+            "0x2d8a8",
+            4,
+            "lds",
+            "r20, 0x066F\t; 0x80066f <UsbSerial::tx_+0x41>"
+          ],
+          [
+            "0x2d8ac",
+            2,
+            "cpse",
+            "r25, r20"
+          ],
+          [
+            "0x2d8ae",
+            2,
+            "rjmp",
+            ".+20     \t; 0x2d8c4 <UsbSerial::write(unsigned char)+0x38>"
+          ],
+          [
+            "0x2d8b0",
+            2,
+            "in",
+            "r0, 0x3f\t; 63"
+          ],
+          [
+            "0x2d8b2",
+            2,
+            "sbrs",
+            "r0, 7"
+          ],
+          [
+            "0x2d8b4",
+            2,
+            "rjmp",
+            ".+6      \t; 0x2d8bc <UsbSerial::write(unsigned char)+0x30>"
+          ],
+          [
+            "0x2d8b6",
+            2,
+            "subi",
+            "r18, 0x01\t; 1"
+          ],
+          [
+            "0x2d8b8",
+            2,
+            "sbc",
+            "r19, r1"
+          ],
+          [
+            "0x2d8ba",
+            2,
+            "brne",
+            ".-20     \t; 0x2d8a8 <UsbSerial::write(unsigned char)+0x1c>"
+          ],
+          [
+            "0x2d8bc",
+            2,
+            "ldi",
+            "r24, 0x01\t; 1"
+          ],
+          [
+            "0x2d8be",
+            4,
+            "sts",
+            "0x05A7, r24\t; 0x8005a7 <UsbSerial::blockingTxFailed_>"
+          ],
+          [
+            "0x2d8c2",
+            2,
+            "ret",
+            ""
+          ]
+        ]
+      }
+    },
+    "RF2000": {
+      "elf_sha256": "a49c1e48be815aa90ead122b854fb9d4608dd4ba7bd9419cfdb86fc49198550b",
+      "disassembly_sha256": "57dac80566bea7d635709491a4c73ab58b036a68c8782d468b84407b9417ada2",
+      "rx": [
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            66,
+            80
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        },
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 1,
+          "paths": 1,
+          "cycles": [
+            83
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        }
+      ],
+      "udre": [
+        {
+          "reads": 0,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 1,
+          "cycles": [
+            61
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        },
+        {
+          "reads": 0,
+          "writes": 1,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            74,
+            78,
+            84
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [
+            42
+          ],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        }
+      ],
+      "rx_max_cycles": 83,
+      "udre_max_cycles": 84,
+      "writer": {
+        "address": "0x186b4",
+        "loop": "0x186d0",
+        "budget": 4096,
+        "repeated_poll_cycles": 11,
+        "no_progress_active_cycles": 45077,
+        "masked_full_ring_entry_to_ret_cycles": 30,
+        "scope": "function entry through RET; caller CALL and IRQs excluded; no wall-time proof",
+        "loop_instructions": [
+          [
+            "0x186d0",
+            4,
+            "lds",
+            "r20, 0x06CC\t; 0x8006cc <UsbSerial::tx_+0x41>"
+          ],
+          [
+            "0x186d4",
+            2,
+            "cpse",
+            "r25, r20"
+          ],
+          [
+            "0x186d6",
+            2,
+            "rjmp",
+            ".+20     \t; 0x186ec <UsbSerial::write(unsigned char)+0x38>"
+          ],
+          [
+            "0x186d8",
+            2,
+            "in",
+            "r0, 0x3f\t; 63"
+          ],
+          [
+            "0x186da",
+            2,
+            "sbrs",
+            "r0, 7"
+          ],
+          [
+            "0x186dc",
+            2,
+            "rjmp",
+            ".+6      \t; 0x186e4 <UsbSerial::write(unsigned char)+0x30>"
+          ],
+          [
+            "0x186de",
+            2,
+            "subi",
+            "r18, 0x01\t; 1"
+          ],
+          [
+            "0x186e0",
+            2,
+            "sbc",
+            "r19, r1"
+          ],
+          [
+            "0x186e2",
+            2,
+            "brne",
+            ".-20     \t; 0x186d0 <UsbSerial::write(unsigned char)+0x1c>"
+          ],
+          [
+            "0x186e4",
+            2,
+            "ldi",
+            "r24, 0x01\t; 1"
+          ],
+          [
+            "0x186e6",
+            4,
+            "sts",
+            "0x0604, r24\t; 0x800604 <UsbSerial::blockingTxFailed_>"
+          ],
+          [
+            "0x186ea",
+            2,
+            "ret",
+            ""
+          ]
+        ]
+      }
+    },
+    "RF2000v2": {
+      "elf_sha256": "f6b7df349a8400579644be89e387a1fb4759b7b50b03b8789bc1e8fc59151689",
+      "disassembly_sha256": "3a0b78a954d92baf04f7f700a527b2d19492425aad3d6502cc34de041e902e62",
+      "rx": [
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            66,
+            80
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        },
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 1,
+          "paths": 1,
+          "cycles": [
+            83
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        }
+      ],
+      "udre": [
+        {
+          "reads": 0,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 1,
+          "cycles": [
+            61
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        },
+        {
+          "reads": 0,
+          "writes": 1,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            74,
+            78,
+            84
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [
+            42
+          ],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        }
+      ],
+      "rx_max_cycles": 83,
+      "udre_max_cycles": 84,
+      "writer": {
+        "address": "0x2d0ce",
+        "loop": "0x2d0ea",
+        "budget": 4096,
+        "repeated_poll_cycles": 11,
+        "no_progress_active_cycles": 45077,
+        "masked_full_ring_entry_to_ret_cycles": 30,
+        "scope": "function entry through RET; caller CALL and IRQs excluded; no wall-time proof",
+        "loop_instructions": [
+          [
+            "0x2d0ea",
+            4,
+            "lds",
+            "r20, 0x06CC\t; 0x8006cc <UsbSerial::tx_+0x41>"
+          ],
+          [
+            "0x2d0ee",
+            2,
+            "cpse",
+            "r25, r20"
+          ],
+          [
+            "0x2d0f0",
+            2,
+            "rjmp",
+            ".+20     \t; 0x2d106 <UsbSerial::write(unsigned char)+0x38>"
+          ],
+          [
+            "0x2d0f2",
+            2,
+            "in",
+            "r0, 0x3f\t; 63"
+          ],
+          [
+            "0x2d0f4",
+            2,
+            "sbrs",
+            "r0, 7"
+          ],
+          [
+            "0x2d0f6",
+            2,
+            "rjmp",
+            ".+6      \t; 0x2d0fe <UsbSerial::write(unsigned char)+0x30>"
+          ],
+          [
+            "0x2d0f8",
+            2,
+            "subi",
+            "r18, 0x01\t; 1"
+          ],
+          [
+            "0x2d0fa",
+            2,
+            "sbc",
+            "r19, r1"
+          ],
+          [
+            "0x2d0fc",
+            2,
+            "brne",
+            ".-20     \t; 0x2d0ea <UsbSerial::write(unsigned char)+0x1c>"
+          ],
+          [
+            "0x2d0fe",
+            2,
+            "ldi",
+            "r24, 0x01\t; 1"
+          ],
+          [
+            "0x2d100",
+            4,
+            "sts",
+            "0x0604, r24\t; 0x800604 <UsbSerial::blockingTxFailed_>"
+          ],
+          [
+            "0x2d104",
+            2,
+            "ret",
+            ""
+          ]
+        ]
+      }
+    },
+    "RF2000-X44": {
+      "elf_sha256": "b4705e33ea743805ad2191daf37d33c703c72ef61405595ae210a4170d6b53bc",
+      "disassembly_sha256": "2ecc877d5516609dfef59f804e4589d9da780d2ac93e2d8517a8c96a4b1948f1",
+      "rx": [
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            66,
+            80
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        },
+        {
+          "reads": 1,
+          "writes": 0,
+          "indirect_stores": 1,
+          "paths": 1,
+          "cycles": [
+            83
+          ],
+          "first_read": [
+            33
+          ],
+          "last_read": [
+            33
+          ],
+          "first_write": [],
+          "max_stack": 12,
+          "overhead_cycles": [
+            49
+          ]
+        }
+      ],
+      "udre": [
+        {
+          "reads": 0,
+          "writes": 0,
+          "indirect_stores": 0,
+          "paths": 1,
+          "cycles": [
+            61
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        },
+        {
+          "reads": 0,
+          "writes": 1,
+          "indirect_stores": 0,
+          "paths": 3,
+          "cycles": [
+            74,
+            78,
+            84
+          ],
+          "first_read": [],
+          "last_read": [],
+          "first_write": [
+            42
+          ],
+          "max_stack": 11,
+          "overhead_cycles": [
+            45
+          ]
+        }
+      ],
+      "rx_max_cycles": 83,
+      "udre_max_cycles": 84,
+      "writer": {
+        "address": "0x1949e",
+        "loop": "0x194ba",
+        "budget": 4096,
+        "repeated_poll_cycles": 11,
+        "no_progress_active_cycles": 45077,
+        "masked_full_ring_entry_to_ret_cycles": 30,
+        "scope": "function entry through RET; caller CALL and IRQs excluded; no wall-time proof",
+        "loop_instructions": [
+          [
+            "0x194ba",
+            4,
+            "lds",
+            "r20, 0x062B\t; 0x80062b <UsbSerial::tx_+0x41>"
+          ],
+          [
+            "0x194be",
+            2,
+            "cpse",
+            "r25, r20"
+          ],
+          [
+            "0x194c0",
+            2,
+            "rjmp",
+            ".+20     \t; 0x194d6 <UsbSerial::write(unsigned char)+0x38>"
+          ],
+          [
+            "0x194c2",
+            2,
+            "in",
+            "r0, 0x3f\t; 63"
+          ],
+          [
+            "0x194c4",
+            2,
+            "sbrs",
+            "r0, 7"
+          ],
+          [
+            "0x194c6",
+            2,
+            "rjmp",
+            ".+6      \t; 0x194ce <UsbSerial::write(unsigned char)+0x30>"
+          ],
+          [
+            "0x194c8",
+            2,
+            "subi",
+            "r18, 0x01\t; 1"
+          ],
+          [
+            "0x194ca",
+            2,
+            "sbc",
+            "r19, r1"
+          ],
+          [
+            "0x194cc",
+            2,
+            "brne",
+            ".-20     \t; 0x194ba <UsbSerial::write(unsigned char)+0x1c>"
+          ],
+          [
+            "0x194ce",
+            2,
+            "ldi",
+            "r24, 0x01\t; 1"
+          ],
+          [
+            "0x194d0",
+            4,
+            "sts",
+            "0x0563, r24\t; 0x800563 <UsbSerial::blockingTxFailed_>"
+          ],
+          [
+            "0x194d4",
+            2,
+            "ret",
+            ""
+          ]
+        ]
+      }
+    }
+  }
+}

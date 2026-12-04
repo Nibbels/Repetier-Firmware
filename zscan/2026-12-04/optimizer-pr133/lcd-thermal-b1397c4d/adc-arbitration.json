@@ -1,0 +1,73 @@
+{
+  "tested_sha": "b1397c4df76048382b400435ec729c663ae0475e",
+  "canonical_archive_sha256": "7b165e715da6fe3678b4f7468ca9da2d79b3eab41600f8bd597649cbe2dd3895",
+  "analysis": "Independent linked IRQ inventory, stationary carry composition and ADC publication only.",
+  "scope": "Exact Hosted Canonical, healthy settled Timer1 and uninterrupted steady COMPB epoch, no missed rearm and fit-domain interrupt admission and foreground masks throughout the interval. Warm intact ADC clock. Publication does not establish a successful thermal grant without callers and reservations.",
+  "release_proof": false,
+  "boards": {
+    "RF1000": {
+      "adc_channels": 2,
+      "equality_to_compb_end_cycles": 4925,
+      "two_period_minimum_start_to_check_cycles": 3267,
+      "warm_conversion_and_phase_cycles": 1792,
+      "same_channel_publication_gap_cycles": 529213,
+      "sample_batch_age_upper_cycles": 791357,
+      "reserve_consume_allowance_cycles": 808387,
+      "max_previous_read_lateness_cycles": 1072322,
+      "max_previous_read_lateness_ms": 67.020125,
+      "max_tick_equality_to_commit_cycles": 1597184,
+      "elf_sha256": "1a611d751385d9f7083d96482435d6d10cd73041d3b9385e9f27f4bbac9f3867",
+      "timer1_response_upper_cycles": 2074,
+      "compb_write_cover_cycles": 3617,
+      "compb_write_deadline_cycles": 4031
+    },
+    "RF2000": {
+      "adc_channels": 4,
+      "equality_to_compb_end_cycles": 5427,
+      "two_period_minimum_start_to_check_cycles": 2765,
+      "warm_conversion_and_phase_cycles": 1792,
+      "same_channel_publication_gap_cycles": 1054003,
+      "sample_batch_age_upper_cycles": 1316147,
+      "reserve_consume_allowance_cycles": 283597,
+      "max_previous_read_lateness_cycles": 547532,
+      "max_previous_read_lateness_ms": 34.22075,
+      "max_tick_equality_to_commit_cycles": 1597184,
+      "elf_sha256": "a49c1e48be815aa90ead122b854fb9d4608dd4ba7bd9419cfdb86fc49198550b",
+      "timer1_response_upper_cycles": 2325,
+      "compb_write_cover_cycles": 3872,
+      "compb_write_deadline_cycles": 4031
+    },
+    "RF2000v2": {
+      "adc_channels": 4,
+      "equality_to_compb_end_cycles": 5427,
+      "two_period_minimum_start_to_check_cycles": 2765,
+      "warm_conversion_and_phase_cycles": 1792,
+      "same_channel_publication_gap_cycles": 1054003,
+      "sample_batch_age_upper_cycles": 1316147,
+      "reserve_consume_allowance_cycles": 283597,
+      "max_previous_read_lateness_cycles": 547532,
+      "max_previous_read_lateness_ms": 34.22075,
+      "max_tick_equality_to_commit_cycles": 1597184,
+      "elf_sha256": "f6b7df349a8400579644be89e387a1fb4759b7b50b03b8789bc1e8fc59151689",
+      "timer1_response_upper_cycles": 2325,
+      "compb_write_cover_cycles": 3872,
+      "compb_write_deadline_cycles": 4031
+    },
+    "RF2000-X44": {
+      "adc_channels": 3,
+      "equality_to_compb_end_cycles": 5125,
+      "two_period_minimum_start_to_check_cycles": 3067,
+      "warm_conversion_and_phase_cycles": 1792,
+      "same_channel_publication_gap_cycles": 791557,
+      "sample_batch_age_upper_cycles": 1053701,
+      "reserve_consume_allowance_cycles": 546043,
+      "max_previous_read_lateness_cycles": 809978,
+      "max_previous_read_lateness_ms": 50.623625,
+      "max_tick_equality_to_commit_cycles": 1597184,
+      "elf_sha256": "b4705e33ea743805ad2191daf37d33c703c72ef61405595ae210a4170d6b53bc",
+      "timer1_response_upper_cycles": 2174,
+      "compb_write_cover_cycles": 3712,
+      "compb_write_deadline_cycles": 4031
+    }
+  }
+}
