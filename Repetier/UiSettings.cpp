@@ -287,34 +287,10 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
 
 #if NUM_EXTRUDER > 1
-    case UI_ACTION_EXTRUDER_OFFSET_X: {
-        if (isAnyScanRunning()) break;
-        float oldXOffset = extruder[1].offsetMM[X_AXIS];
-        INCREMENT_MIN_MAX(extruder[1].offsetMM[X_AXIS], 0.25, 32, 36);
-
-        if (Printer::isAxisHomed(X_AXIS) && Extruder::current->id == extruder[1].id) {
-            // Shift the extruder-offset negatively to stay at the same point after switch
-            int32_t dx = (extruder[1].offsetMM[X_AXIS] - oldXOffset) * Printer::stepsPerMm(X_AXIS);
-            Printer::offsetRelativeStepsCoordinates(-dx, 0, 0, 0);
-        }
-
-        EEPROM::storeToolOffsets(1,extruder[1].offsetMM[X_AXIS],0,true,false);
+    case UI_ACTION_EXTRUDER_OFFSET_X:
+    case UI_ACTION_EXTRUDER_OFFSET_Y:
+        ToolOffsets::adjustSecondary(action == UI_ACTION_EXTRUDER_OFFSET_Y, increment);
         break;
-    }
-    case UI_ACTION_EXTRUDER_OFFSET_Y: {
-        if (isAnyScanRunning()) break;
-        float oldYOffset = extruder[1].offsetMM[Y_AXIS];
-        INCREMENT_MIN_MAX(extruder[1].offsetMM[Y_AXIS], 0.25, -2, 2);
-
-        if (Printer::isAxisHomed(Y_AXIS) && Extruder::current->id == extruder[1].id) {
-            int32_t dy = (extruder[1].offsetMM[Y_AXIS] - oldYOffset) * Printer::stepsPerMm(Y_AXIS);
-            // Shift the extruder-offset negatively to stay at the same point after switch
-            Printer::offsetRelativeStepsCoordinates(0, -dy, 0, 0);
-        }
-
-        EEPROM::storeToolOffsets(1,0,extruder[1].offsetMM[Y_AXIS],false,true);
-        break;
-    }
 #endif // NUM_EXTRUDER>1
 
     case UI_ACTION_FEEDRATE_MULTIPLY: {

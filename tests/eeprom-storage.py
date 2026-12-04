@@ -14,6 +14,9 @@ def main():
     ui = (FW / "UiSettings.cpp").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="eeprom-storage-") as temp:
         work = pathlib.Path(temp)
+        extruder = (FW / "Extruder.h").read_text(encoding="utf-8")
+        (work / "tool-offsets.inc").write_text(
+            extruder[extruder.index("class ToolOffsets {"):extruder.index("class Extruder;")], encoding="utf-8")
         owner = preheat[preheat.index("namespace {"):]
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")

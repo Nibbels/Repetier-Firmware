@@ -184,8 +184,9 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             auto& e=extruder[tool];
             e.stepsPerMM=d.f32(at(Field::F_E0_STEPS_PER_MM,delta));e.maxFeedrate=d.f32(at(Field::F_E0_MAX_FEEDRATE,delta));
             e.maxEJerk=d.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta));e.maxAcceleration=d.f32(at(Field::F_E0_MAX_ACCELERATION,delta));
-            e.advanceL=d.f32(at(Field::F_E0_ADVANCE_L,delta));e.offsetMM[X_AXIS]=d.f32(at(Field::F_E0_X_OFFSET,delta));
-            e.offsetMM[Y_AXIS]=d.f32(at(Field::F_E0_Y_OFFSET,delta));
+            e.advanceL=d.f32(at(Field::F_E0_ADVANCE_L,delta));
+            e.offsetMM.restoreAxis(X_AXIS, d.f32(at(Field::F_E0_X_OFFSET,delta)));
+            e.offsetMM.restoreAxis(Y_AXIS, d.f32(at(Field::F_E0_Y_OFFSET,delta)));
         }break;
     }
     case Hotend0: case Hotend1: {

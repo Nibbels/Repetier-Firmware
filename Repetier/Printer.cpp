@@ -97,20 +97,20 @@ bool Printer::movementUnlocked_ = false;
 
 
 
+void Printer::updateXYTravelLimits() {
+    // The configured width is reachable with either nozzle. Allow the
+    // carriage to travel the additional distance between their centers.
+    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        float travel = axisLengthMM_[axis];
+#if NUM_EXTRUDER > 1
+        travel += getMaxExtruderOffsetMM(axis);
+#endif
+        maxSoftEndstopSteps_[axis] = long(axisStepsPerMM_[axis] * travel);
+    }
+}
+
 void Printer::updateDerivedParameter() {
-    // das extruder offset dürfen wir zur achslänge addieren, weil in dem Axis-Length von z.b. 180 mm schon angenommen wird, dass der extruder mit beiden nozzles jeden punkt erreicht.
-    // Offset von links ist gesetzt, aber überfahren rechts muss aber noch möglich werden.
-    // Darum 1x das Offset mehr zulassen und die Achsenlänge immer als reine Druckbreite definieren.
-    maxSoftEndstopSteps_[X_AXIS] = (long)(axisStepsPerMM_[X_AXIS] * (axisLengthMM_[X_AXIS]
-#if NUM_EXTRUDER > 1
-                                                                   + getMaxExtruderOffsetMM(X_AXIS)
-#endif
-                                                                       ));
-    maxSoftEndstopSteps_[Y_AXIS] = (long)(axisStepsPerMM_[Y_AXIS] * (axisLengthMM_[Y_AXIS]
-#if NUM_EXTRUDER > 1
-                                                                   + getMaxExtruderOffsetMM(Y_AXIS)
-#endif
-                                                                       ));
+    updateXYTravelLimits();
     zMotion.configureTravel(axisStepsPerMM_[Z_AXIS], axisLengthMM_[Z_AXIS]);
 
     for (uint8_t axis = 0; axis < 4; axis++) {

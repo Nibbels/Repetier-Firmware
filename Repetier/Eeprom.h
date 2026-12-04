@@ -53,7 +53,9 @@ public:
     static void storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY);
     static void storeFanDivisor(uint8_t divisor);
     static void storeFanDuty(bool maximum,uint8_t duty);
-    static void storeToolOffsets(uint8_t tool,float x,float y,bool saveX,bool saveY);
+#if NUM_EXTRUDER > 1
+    static void storeSecondaryToolOffset(bool yAxis, float value);
+#endif
     static void storeInactivity(bool stepper,uint32_t duration);
     static void storeScanLift(float lift);
     static void storeWobblePhase(int8_t phase);

@@ -559,6 +559,7 @@ public:
     }
 #endif
 
+    static void updateXYTravelLimits();
     static void updateDerivedParameter();
     static void switchEverythingOff();
     static void applyAdvanceSettings();

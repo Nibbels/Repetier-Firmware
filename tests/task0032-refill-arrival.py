@@ -20,12 +20,13 @@ UNIT = 1 << 23
 
 # Source proof at 46db48fa, reviewed for the scan-owned homing revision in
 # docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
-# XY snapshot changes affect observation of coordinates. The step executor
-# retains its single-writer motor limit check and unchanged queue slot/retirement
-# transitions. Guarded position reads and terminal snapshots preserve their values.
+# Foreground snapshots observe XY coordinates, while the executor checks motor
+# limits under its existing lock. The queue retains its publication and retirement
+# transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
+# recompute the existing travel limits outside the queued publication path.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': 'de323434d6b908cf34e905f6e6904dbe98d39413b9c4f4f4181e9f3a66c05a3f',
+    'Repetier/Printer.cpp': '8be0bfddbcc895f86422d885f227e666f36c6c4953c262c140aeec16e9a67144',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '14c58617e5519730d19b29d86394b1c7b4cfa5d6c148fef5d146279dc53df2f4',
     'Repetier/ExtrusionPlanner.h': 'abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43',

@@ -195,6 +195,17 @@ public:
     }
 }; // TemperatureController
 
+class ToolOffsets {
+    float mm_[2];
+public:
+    constexpr ToolOffsets(float x, float y) : mm_{x, y} {}
+    float operator[](uint8_t axis) const { return mm_[axis]; }
+    void restoreAxis(uint8_t axis, float value) { mm_[axis] = value; }
+#if NUM_EXTRUDER > 1
+    static void adjustSecondary(bool yAxis, int8_t increment);
+#endif
+};
+
 class Extruder;
 extern Extruder extruder[];
 
@@ -213,7 +224,7 @@ public:
     static inline float motionJerk() { return motionJerk_; }
 
     uint8_t id;
-    float offsetMM[2]; ///< X/Y tool offsets in mm.
+    ToolOffsets offsetMM; ///< X/Y tool offsets in mm.
     float stepsPerMM; ///< Steps per mm.
     float maxFeedrate;              ///< Maximum feedrate in mm/s.
     float maxAcceleration;          ///< Maximum acceleration in mm/s^2.
