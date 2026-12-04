@@ -3,7 +3,7 @@
   "releaseProof": false,
   "variants": {
     "base": {
-      "elfSha256": "a349aef65750ede723679d3886456eafd053152ebba0e3e40a9631ef210c22d8",
+      "elfSha256": "02e2da0d79671c8ed4a281a572a39a1d79bc1c08896a3ccd80666f55da821a4d",
       "measurements": {
         "v1-XYE": {
           "allBuffered": {
@@ -256,7 +256,7 @@
       }
     },
     "candidate": {
-      "elfSha256": "3c7a133c0ce3db990ea048f3cf408b0cd5767f3770209619f283e14edd5db05a",
+      "elfSha256": "ae5f85178cfde12a4d76fbf376f2a6c63ad251d523b552e13dd982a11e8d4400",
       "measurements": {
         "v1-XYE": {
           "allBuffered": {
