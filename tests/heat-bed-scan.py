@@ -14,10 +14,15 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
-    start = source.index("static void showHeatingCountdown(")
+    start = source.index("static void showThermalWait(")
     end = source.index("\nbool heatBedScanRunning(", start)
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
+        (build / "heat-bed-soak-settings.inc").write_text(
+            source[source.index("constexpr uint32_t preciseBedScanWarmupSeconds"):
+                   source.index("constexpr int heatBedScanProbeNozzleC")],
+            encoding="utf-8",
+        )
         (build / "heat-bed-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
@@ -59,7 +64,7 @@ def main():
             "xy-refused", "xy-truncated", "standard", "pla", "abs", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
             "cancel", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "save-failed", "busy-admission",
-            "bed-cutoff", "bed-target-rejected", "bed-target-changed", "countdown", "thermal-overflow",
+            "bed-cutoff", "bed-target-rejected", "bed-target-changed", "thermal-overflow",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)

@@ -91,28 +91,8 @@ static short testHeatBedTemperature(void) // Funktion ist speziell für HBS Scan
     return 0;
 } // testHeatBedTemperature
 
-// The only caller prints a 1..600 second countdown. No general
-// string concatenation, signed decimal conversion, or reverse buffer.
-static void showHeatingCountdown(uint16_t seconds) {
-    static_assert(preciseBedScanWarmupSeconds <= 999 && preciseBedScanCalibrationSeconds <= 999,
-                  "Heating countdown has three decimal columns");
-    constexpr uint8_t prefixLength = sizeof(UI_TEXT_HEATING) - 1;
-    char status[prefixLength + 7];
-    const char* prefix = PSTR(UI_TEXT_HEATING);
-    for (uint8_t i = 0; i < prefixLength; ++i)
-        status[i] = pgm_read_byte(prefix + i);
-    char* out = status + prefixLength;
-    uint8_t hundreds = 0, tens = 0;
-    while (seconds >= 100) { seconds -= 100; ++hundreds; }
-    while (seconds >= 10) { seconds -= 10; ++tens; }
-    *out++ = hundreds ? '0' + hundreds : ' ';
-    *out++ = hundreds || tens ? '0' + tens : ' ';
-    *out++ = '0' + seconds;
-    *out++ = '[';
-    *out++ = 's';
-    *out++ = ']';
-    *out = 0;
-    UI_STATUS_UPD_RAM(status);
+static void showThermalWait() {
+    UI_STATUS_UPD("Heat soak; wait");
 }
 
 namespace {
@@ -346,7 +326,7 @@ void HeatBedScan::showStatus() {
     case Phase::WarmupAndHome:
     case Phase::WaitForCalibrationTemperature:
     case Phase::StabilizeCalibrationTemperature:
-        return; // Keep the heater or countdown message during these phases.
+        return; // Keep the heater or thermal-soak message during these phases.
     default:
         UI_STATUS(UI_TEXT_HEAT_BED_SCAN);
     }
@@ -484,7 +464,7 @@ void HeatBedScan::warmupAndHome() {
 
         uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
         if (uRemainingSeconds < preciseBedScanWarmupSeconds) {
-            showHeatingCountdown(uint16_t(preciseBedScanWarmupSeconds - uRemainingSeconds));
+            showThermalWait();
             return;
         }
     }
@@ -904,7 +884,7 @@ void HeatBedScan::stabilizeCalibrationTemperature() {
 
         uRemainingSeconds = (HAL::timeInMilliseconds() - lastCheckMs_) / 1000;
         if (uRemainingSeconds < preciseBedScanCalibrationSeconds) {
-            showHeatingCountdown(uint16_t(preciseBedScanCalibrationSeconds - uRemainingSeconds));
+            showThermalWait();
             return;
         }
     }

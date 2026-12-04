@@ -127,7 +127,6 @@ void ZOffsetScan::startOrCancel() {
         Calibration::scanSession.reset();
         phase_ = Phase::Initialize;
     }
-    Com::printFLN(PSTR("Z-offset scan started"));
 }
 
 void ZOffsetScan::tick() {

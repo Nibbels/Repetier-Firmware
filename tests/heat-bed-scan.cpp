@@ -25,38 +25,22 @@ T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, min
 constexpr int heatBedScanDelayMs = 1000, heatBedScanCalibrationPointMm = 100;
 constexpr int heatBedScanPlaBedC = 60, heatBedScanPlaNozzleC = 210, heatBedScanAbsBedC = 100,
               heatBedScanAbsNozzleC = 240, heatBedScanProbeNozzleC = 100;
-constexpr millis_t preciseBedScanWarmupSeconds = 600, preciseBedScanCalibrationSeconds = 600;
+#include "heat-bed-soak-settings.inc"
+static_assert(preciseBedScanWarmupSeconds == 600 && preciseBedScanCalibrationSeconds == 600,
+              "Both heated scan soaks retain their 600-second duration");
 #define PSTR(text) text
 #define pgm_read_byte(address) (*(address))
 ScanDriftPlant drift;
-#define UI_STATUS(text) drift.status(text)
-#define UI_STATUS_UPD(text) drift.status(text)
-#define UI_STATUS_UPD_RAM(text) checkHeatingStatus(text)
-constexpr char UI_TEXT_HEATING[] = "Heating...", UI_TEXT_HEAT_BED_SCAN[] = "Scan",
+#define UI_STATUS(text) checkScanStatus(text)
+#define UI_STATUS_UPD(text) checkScanStatus(text)
+constexpr char UI_TEXT_HEAT_BED_SCAN[] = "Scan",
                UI_TEXT_HEAT_BED_SCAN_DONE[] = "Done", UI_TEXT_OK[] = "OK";
 constexpr char ui_text_heat_bed_scan[] = "Scan", ui_text_operation_denied[] = "Busy", ui_text_saving_success[] = "Saved";
 constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
 
-unsigned warmupMessages = 0;
-void checkHeatingStatus(const char* text) {
-    ++warmupMessages;
-    const auto prefix = std::strlen(UI_TEXT_HEATING);
-    assert(std::strncmp(text, UI_TEXT_HEATING, prefix) == 0);
-    const char* end = text + std::strlen(text) - 3;
-    assert(end == text + prefix + 3 && std::strcmp(end, "[s]") == 0);
-    unsigned seconds = 0;
-    bool started = false;
-    for (auto p = text + prefix; p < end; ++p) {
-        if (*p == ' ' && !started) continue;
-        assert(*p >= '0' && *p <= '9');
-        started = true;
-        seconds = seconds * 10 + unsigned(*p - '0');
-    }
-    assert(started && seconds <= 999);
-    char reference[32];
-    std::snprintf(reference, sizeof(reference), "%s%3u[s]", UI_TEXT_HEATING, seconds);
-    assert(std::strcmp(text, reference) == 0);
-}
+std::vector<millis_t> thermalReadyAt, thermalSoakCompletedAt;
+unsigned thermalSoakMessages[2]{};
+void checkScanStatus(const char* text);
 
 ScanSettings scanSettings = [] {
     ScanSettings settings(1.0f);
@@ -116,6 +100,21 @@ millis_t now = 0;
 millis_t timeInMilliseconds() { return now; }
 }
 
+void checkScanStatus(const char* text) {
+    const bool previouslyPreflight = drift.showingPreflight;
+    drift.status(text);
+    // The second soak hands off to a fresh thermal preflight, before any
+    // subsequent probing. Observe that handoff, not message volume.
+    if (!previouslyPreflight && drift.showingPreflight && thermalReadyAt.size() == 2 &&
+        thermalSoakCompletedAt.size() == 1)
+        thermalSoakCompletedAt.push_back(HAL::now);
+    if (!std::strcmp(text, "Heat soak; wait")) {
+        assert(!thermalReadyAt.empty() && thermalReadyAt.size() <= 2);
+        assert(thermalSoakCompletedAt.size() + 1 == thermalReadyAt.size());
+        ++thermalSoakMessages[thermalReadyAt.size() - 1];
+    }
+}
+
 unsigned xyMoveCount=0, failXYAt=0;
 bool truncateXY=false;
 namespace Printer {
@@ -141,6 +140,9 @@ struct {
 void disableCMPnow(bool wait) { assert(!wait); }
 void homeAxis(bool x, bool y, bool z) {
     assert(x || y || z);
+    // The first physical homing follows the initial heated soak.
+    if (thermalReadyAt.size() == 1 && thermalSoakCompletedAt.empty())
+        thermalSoakCompletedAt.push_back(HAL::now);
     if (y)
         ++homedXY;
     if (x) cartesianPlanner.steps[X_AXIS] = xyMotor[X_AXIS] = 0;
@@ -241,7 +243,15 @@ void showError(const void*, const void*) { ++errors; }
 void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
 void showInformation(const void*, const void*, const void*) { ++completed; }
 int testHeatBedTemperature() { return 0; }
-int testExtruderTemperature() { return 0; }
+int testExtruderTemperature() {
+    // The existing fixture reaches each target immediately. The actual
+    // caller must still wait the full soak after this readiness check.
+    if (!nozzleTargets.empty() && nozzleTargets.back() > 0) {
+        assert(thermalReadyAt.size() < 2);
+        thermalReadyAt.push_back(HAL::now);
+    }
+    return 0;
+}
 unsigned unpublishedRetreats = 0, clearedPublications = 0;
 bool publishedCells[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]{};
 void assertCellNotPublishedBeforeRetreat(long distance);
@@ -419,12 +429,6 @@ int main(int argc, char** argv) {
     const bool timed = argc == 3;
     drift.configure(argv[1], HAL::now);
     unsupportedCoarseZ = !std::strcmp(argv[1], "coarse-z-refused");
-    if (!std::strcmp(argv[1], "countdown")) {
-        for (unsigned seconds = 0; seconds <= 999; ++seconds)
-            showHeatingCountdown(seconds);
-        assert(warmupMessages == 1000);
-        return 0;
-    }
     if (!std::strcmp(argv[1], "busy-admission")) {
         Printer::printJob.busy=true;
         heatBedScan.startOrCancel(HeatBedScanMode::Standard);
@@ -677,12 +681,22 @@ int main(int argc, char** argv) {
         assert(keepAlives == ticks && bedTarget == 0 && negativeMoves > 9);
         if (mode != HeatBedScanMode::Standard) {
             assert(nozzleTargets == std::vector<int>({100, mode == HeatBedScanMode::Pla ? 210 : 240, 0}));
-            assert(thermalOffsets == 1 && warmupMessages >= 1200 && homedXY == 3 && homedZ == 3);
+            assert(thermalOffsets == 1 && homedXY == 3 && homedZ == 3);
+            assert(thermalReadyAt.size() == 2 && thermalSoakCompletedAt.size() == 2);
+            for (unsigned i = 0; i < 2; ++i) {
+                const millis_t elapsed = thermalSoakCompletedAt[i] - thermalReadyAt[i];
+                // One 10-ms foreground tick may separate expiry from the
+                // displayed thermal-preflight handoff; neither wait is skipped.
+                assert(elapsed >= 600000 && elapsed <= 600010);
+                assert(thermalSoakMessages[i] > 0);
+            }
             assert(drift.preflightEpochs == 2); // Initial and changed nozzle temperature.
         } else {
             assert(nozzleTargets == std::vector<int>({0, 0}));
             // Transient idle noise must not force another homing cycle.
-            assert(!thermalOffsets && !warmupMessages && homedXY == 2 && homedZ == homedXY);
+            assert(!thermalOffsets && thermalReadyAt.empty() && thermalSoakCompletedAt.empty());
+            assert(!thermalSoakMessages[0] && !thermalSoakMessages[1]);
+            assert(homedXY == 2 && homedZ == homedXY);
             assert(drift.preflightEpochs == 1); // No long drift gate at every normal cell.
         }
     }
