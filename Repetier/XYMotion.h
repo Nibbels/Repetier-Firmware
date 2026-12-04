@@ -15,8 +15,7 @@ public:
         return {nominalStepsLocked(0), nominalStepsLocked(1)};
     }
     int32_t nominalSteps(uint8_t axis) const {
-        InterruptProtectedBlock lock;
-        return nominalStepsLocked(axis);
+        return snapshotSteps(nominalSteps_[axis]);
     }
     // Called by Timer1 or as part of a larger locked snapshot.
     int32_t nominalStepsLocked(uint8_t axis) const { return nominalSteps_[axis]; }
@@ -24,8 +23,7 @@ public:
     void advanceNominal(uint8_t axis, int8_t direction) { nominalSteps_[axis] += direction; }
 
     int32_t motorSteps(uint8_t axis) const {
-        InterruptProtectedBlock lock;
-        return motorStepsLocked(axis);
+        return snapshotSteps(motorSteps_[axis]);
     }
     int32_t motorStepsLocked(uint8_t axis) const { return motorSteps_[axis]; }
     void setMotorSteps(uint8_t axis, int32_t steps) { motorSteps_[axis] = steps; }
@@ -51,6 +49,11 @@ public:
     }
 
 private:
+    static __attribute__((noinline, noclone)) int32_t snapshotSteps(const volatile int32_t& position) {
+        InterruptProtectedBlock lock;
+        return position;
+    }
+
     volatile int32_t nominalSteps_[2] = {};
     volatile int32_t motorSteps_[2] = {};
     DirectPosition direct_[2];
