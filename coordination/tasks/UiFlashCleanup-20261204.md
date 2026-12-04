@@ -2,18 +2,13 @@
 
 ## Current checkpoint
 
-IN PROGRESS. Owner-authorized UI side task on `task/ui-flash-cleanup-20261204`.
-Initial baseline: `46db48fa8dfacd26385158a315ecdb6a93f34361`; exact push Canonical
-[#1846](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47234699787),
-Native/CMake/pair #282 and Supplemental #802 passed. No integration-target
-write, hardware experiment, flashing or release authorization. Task0032/0039
-retains production integration ownership.
-
-During implementation the target advanced to
-`ac939aee967ff36c433a3123f443fc5f7c7930bf` (firmware from `65118364`).
-Compose the UI candidate on that target, retaining the independent microstep
-field-persistence repair and its new replays unchanged. The final UI resource
-delta must use that matching target image, not mix in the persistence repair.
+**Software qualification complete; ready for the designated integration owner.**
+The owner-authorized side task is implemented in [PR #131](https://github.com/Nibbels/Repetier-Firmware/pull/131)
+on `task/ui-flash-cleanup-20261204`. The qualified code is
+`2e3c9b2dc202211f52132e3a39612c922e0d0a3a`, and the exact tested PR merge is
+`b9a8832d3b3c13336c20958748b9a6a11ad848a3` against
+`58d3cee774b2fbb86f8279124ae70f1d27a68e18`. No integration-target write or
+hardware test. Task0032/0039 retains production integration ownership.
 
 ## Owner decisions and bounded scope
 
@@ -46,19 +41,30 @@ behavioral assertions. No workflow replacement or compiler change.
 
 ## Qualification and resources
 
-Pending candidate qualification: affected actual-source UI replays, four AVR
-and recovery images, native/CMake/pair and existing supplemental/linked gates.
-Record exact candidate/tested merge, runs, artifact hashes and raw versus
-recovery-padded Flash separately. Source deletion is not a measured saving.
+Canonical [#1856](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253283010),
+native/CMake/pair [#292](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253283094)
+and supplemental [#812](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47253282976)
+succeeded for the qualified code above. Both active supplemental jobs passed.
+Four linked images, actual-source UI replays and the existing linked checks passed.
+The unchanged build and test inputs qualify for documentation-only evidence reuse.
 
-The guarded foreground diagnostic follows the simpler renderer contract:
-Flash page -> one Flash message, with statuses copied literally. Its reviewed
-maximum is two simultaneous parser frames (previously three); changed source
-anchors and linked caller admission are checked, not waived. This remains a
-diagnostic, not global stack or release proof.
+Measured against the matching canonical artifact for
+`ac939aee967ff36c433a3123f443fc5f7c7930bf` (same firmware as the composed
+target; independent microstep persistence fix already present):
 
-Baseline artifact: `firmware-evidence-46db48fa8dfacd26385158a315ecdb6a93f34361`,
-ID 15789713098, archive SHA256
-`77e423b09e34ef1ada4132e605c123cb1e6e6d65208e96d72ff354370a3c1d62`.
-The earlier zScan UI inventory remains historical evidence and is not the
-current before/after resource comparison.
+| Board | Flash saved (raw and recovery-padded) | Static SRAM saved |
+| --- | ---: | ---: |
+| RF1000 | 3,366 B | 38 B |
+| RF2000 | 3,280 B | 34 B |
+| RF2000v2 | 3,282 B | 34 B |
+| RF2000-X44 | 3,344 B | 34 B |
+
+The guarded parser has at most two simultaneous frames; this is a contextual
+diagnostic, not global stack proof. Both recovery margins and all live
+navigation, safety and admission checks remain. No hardware or release
+qualification is claimed. Link and measure the combined zScan candidate before
+applying the savings to the earlier deficit.
+
+See the [complete report and visible text changes](../../docs/ui-flash-cleanup-20261204.md)
+and [the permanent evidence archive](https://github.com/Nibbels/Repetier-Firmware/tree/3bdb52aeddecfae72064bfd1f557406c7b4c5f52/ui-flash-cleanup/2026-12-04-b9a8832d) for artifact IDs, hashes, failures, retained exact
+images and the reproducible comparison.
