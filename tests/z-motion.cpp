@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 
 #include "Constants.h"
 
@@ -75,7 +76,7 @@ ZMotion zMotion(100.0f);
 ExtrusionCompensation extrusionCompensation;
 PrintLayers layers(100.0f);
 struct { int32_t nominalSteps(int) const { return 0; } } xyMotion;
-struct { int32_t effectiveSteps() const { return 0; } } zOffset;
+struct { int32_t steps=0; int32_t effectiveSteps() const { return steps; } } zOffset;
 struct {
     bool digitZEnabled() const { return false; }
     float filteredDigits() const { return 0; }
@@ -87,11 +88,13 @@ bool blockAll = false;
 bool allAxesHomed = true;
 bool meshAvailable = true;
 bool scanRunning = false;
+bool unlocked = true;
+bool movementUnlocked() { return unlocked; }
 bool areAxisHomed() { return allAxesHomed && zMotion.isHomed(); }
 bool bedMeshAvailable() { return meshAvailable; }
 bool isAnyScanRunning() { return scanRunning; }
 void enableCMPnow();
-struct { bool commandsBlocked() const { return false; } } printJob;
+struct { bool blocked=false; bool commandsBlocked() const { return blocked; } } printJob;
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
 void disableCMPnow(bool wait);
@@ -174,9 +177,11 @@ void reset(int32_t position, bool homed = true) {
     minContact = 0;
     maxContact = 1000;
     pulseCount = waitedMs = lastServicePulse = cancelAtPulses = 0;
-    Printer::blockAll = false;
+    Printer::blockAll = Printer::printJob.blocked = false;
+    Printer::zOffset.steps=0;
     Printer::allAxesHomed = Printer::meshAvailable = true;
     Printer::scanRunning = false;
+    Printer::unlocked = true;
     zMotion.enableCompensation();
     scanSession.reset();
     scanSession.armRetries(2);
@@ -350,13 +355,16 @@ void opposingCorrection() {
 void compensationAdmission() {
     reset(500);
     Printer::disableCMPnow();
-    for (unsigned flags = 0; flags < 8; ++flags) {
+    for (unsigned flags = 0; flags < 64; ++flags) {
         Printer::disableCMPnow();
         Printer::allAxesHomed = flags & 1;
         Printer::meshAvailable = flags & 2;
         Printer::scanRunning = flags & 4;
+        Printer::unlocked = !(flags & 32);
+        Printer::blockAll = flags & 8;
+        Printer::printJob.blocked = flags & 16;
         Printer::enableCMPnow();
-        assert(zMotion.compensationEnabled() == (flags == 3));
+        assert(bool(zMotion.compensationEnabled()) == bool((flags & 1) && !(flags & 60)));
         assert(zMotion.correctionCleared());
     }
     reset(500, false);
@@ -555,6 +563,21 @@ int main() {
     opposingCorrection();
     compensationAdmission();
     compensationPublication();
+    for (int32_t z : {-1, 0, 1, 100, 500, 3000}) {
+        reset(z);
+        Printer::meshAvailable = false;
+        Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.5f));
+        recalculateZCompensation();
+        assert(zMotion.correctionTarget() == 0 && Printer::extrusionCompensation.ratio() == 0);
+        Printer::zOffset.steps = -7;
+        recalculateZCompensation();
+        assert(zMotion.correctionTarget() == -7 && Printer::extrusionCompensation.ratio() == 0);
+        Printer::disableCMPnow();
+        Printer::scanRunning = true;
+        Printer::enableCMPnow();
+        recalculateZCompensation();
+        assert(!zMotion.compensationEnabled() && zMotion.correctionTarget() == 0);
+    }
     correctionWaits();
     scanTravel();
 }

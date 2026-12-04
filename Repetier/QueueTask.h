@@ -6,8 +6,6 @@
 // Commands in a buffered PrintLine; these values are part of the executor dispatch.
 enum class QueueTask : uint8_t {
     None = 0,
-    EnableZCompensation = 1,
-    DisableZCompensation = 2,
     Pause = 4,
     PauseAndPark = 5,
     EnableSenseOffset = 100,

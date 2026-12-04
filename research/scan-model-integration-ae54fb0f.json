@@ -1,0 +1,259 @@
+{
+  "artifacts": [
+    {
+      "actual_sha256": "94608ecf153faff6878d5ff9e175a23b7237aabd65abffbbb44156d9abb2c0e3",
+      "actual_size": 18491,
+      "id": 15713240677,
+      "input_count": 181,
+      "input_manifest_matches_research27": true,
+      "kind": "research",
+      "name": "scan-scaled-caller-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "outcomes": {
+        "ok": 375
+      },
+      "raw_file": "scaled-caller.csv",
+      "raw_matches_research27": true,
+      "raw_sha256": "0073365cf2425d82d1436fa246765774d23c0e4f38d9fc2090ff6ba7946ecf8b",
+      "rows": 375,
+      "run": 47094678256,
+      "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "fc324ad1e0a3231199c27524c108fd764474d9e8fcbae7082424633322274ddf",
+      "actual_size": 83595,
+      "id": 15711523862,
+      "input_count": 25,
+      "input_manifest_matches_research27": true,
+      "kind": "research",
+      "name": "scan-dynamic-caller-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "outcomes": {
+        "aborted": 17,
+        "saved": 46
+      },
+      "raw_file": "scan-caller-evidence/caller-results.jsonl",
+      "raw_matches_research27": true,
+      "raw_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+      "rows": 63,
+      "run": 47094678256,
+      "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "3993c47952964b59f06735226ef38cf4a9d466c0776d90f5e719c8b548c99939",
+      "actual_size": 41207,
+      "id": 15711429210,
+      "input_count": 14,
+      "input_manifest_matches_research27": true,
+      "kind": "research",
+      "name": "scan-dynamic-model-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "outcomes": {
+        "done": 785,
+        "measure-failed": 275,
+        "prepare-failed": 10
+      },
+      "raw_file": "scan-model-evidence/dynamic-results.jsonl",
+      "raw_matches_research27": true,
+      "raw_sha256": "41085682cfa9ee9d657010d13e26a84e5fc7c218e0abf723d4d9e6edb8034942",
+      "rows": 1070,
+      "run": 47094678256,
+      "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "8f686a899fa983bf97ad0d6edfc46d29d30a938eef2ae04a5c4586f22cba39c5",
+      "actual_size": 43437,
+      "checkout_sha": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "id": 15713295429,
+      "kind": "supplemental",
+      "name": "task0032-linked-costs-760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "run": 47094688856,
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "412c3bf1efdfa0a15a523c9ad55d49891b06a034411b5e6365ed89ca6469bded",
+      "actual_size": 10549,
+      "checkout_sha": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "id": 15712249909,
+      "kind": "supplemental",
+      "name": "task0032-compare-phase-clock-760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "run": 47094688856,
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "6b66dfab0cfe13c530a3691a4817bf2f51178f60c3ecbc7f1dbd04845458402a",
+      "actual_size": 35541991,
+      "id": 15713697784,
+      "kind": "canonical",
+      "name": "firmware-evidence-760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "run": 47094688851,
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    },
+    {
+      "actual_sha256": "62eeac4ea509c9e589ba5b9f58eba79e15407bfc0572aed98073695d4d3673cd",
+      "actual_size": 27025765,
+      "id": 15714855857,
+      "kind": "native",
+      "name": "native-evidence-760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "run": 47094689042,
+      "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "zip_integrity_ok": true
+    }
+  ],
+  "baseline": {
+    "base": "15881e46e751ba50418fb6ab8f011dffbcec97a4",
+    "head": "e070b17bd653f1c827a76c30ed4c1a538e8a026a",
+    "tested_merge": "04efc52833fced5bc1ce11d9b4c478a679ea780b"
+  },
+  "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+  "limits": [
+    "Green qualification covers ae54 against f132 via merge760be4; live target75b8538 has a production HAL.cpp admission change and is not qualified by these runs.",
+    "SRAM remaining before stack is not proved stack reserve.",
+    "Research harness success retains scientific negative results; these are synthetic uncalibrated host scenarios, not physical measurements.",
+    "Canonical/native pair resolves permitted differences; images across toolchains are not byte-identical.",
+    "No flashing, hardware qualification or release/production merge authorization."
+  ],
+  "pair_canonical_zip_sha256": "6b66dfab0cfe13c530a3691a4817bf2f51178f60c3ecbc7f1dbd04845458402a",
+  "pair_native_prepair_zip_sha256": "8c7ea7e8efd90552c85bb2b3eb9b04bedf1bf738b768f5decc689c4f7dbea9f4",
+  "pair_negative_checks": [
+    "core archive member even with recomputed map digest",
+    "native Arduino header dependency",
+    "native object hash mismatch",
+    "unexpected executable byte",
+    "changed far-jump destination multiset",
+    "changed constructor destination"
+  ],
+  "resources": {
+    "RF1000": {
+      "canonical_all_image_hashes_match_baseline": true,
+      "canonical_hex_sha256": "bd1fb76bcba1b650b2a03dcaa15afa634dd05c7e4426a7b68532ed557b7454c7",
+      "cmake_failures": [],
+      "cmake_images_equal_native": true,
+      "cmake_source": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "flash_bytes": 245608,
+      "flash_bytes_delta": 0,
+      "global_sram_bytes": 5781,
+      "global_sram_bytes_delta": 0,
+      "native_all_image_hashes_match_baseline": true,
+      "native_hex_sha256": "5799180bb67e73b7ac1dd3ad607f785fbb13849f3329780fd0b6e5fdc209eefd",
+      "pair_all_differences_resolved": true,
+      "pair_byte_identical": false,
+      "recovery_padding_bytes": 256,
+      "sram_remaining_before_stack_bytes": 2411,
+      "sram_remaining_before_stack_bytes_delta": 0
+    },
+    "RF2000": {
+      "canonical_all_image_hashes_match_baseline": true,
+      "canonical_hex_sha256": "f3ac9b5fb94ac9b08bdf1ad8228f8a99bcafac1dcacfb8b0580f1b81a8447720",
+      "cmake_failures": [],
+      "cmake_images_equal_native": true,
+      "cmake_source": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "flash_bytes": 251978,
+      "flash_bytes_delta": 0,
+      "global_sram_bytes": 5745,
+      "global_sram_bytes_delta": 0,
+      "native_all_image_hashes_match_baseline": true,
+      "native_hex_sha256": "d06a5a60ad50a43ef2cb46d8a623ab9a8298ce49e2b347467bd6ba02834fb5a4",
+      "pair_all_differences_resolved": true,
+      "pair_byte_identical": false,
+      "recovery_padding_bytes": 256,
+      "sram_remaining_before_stack_bytes": 2447,
+      "sram_remaining_before_stack_bytes_delta": 0
+    },
+    "RF2000-X44": {
+      "canonical_all_image_hashes_match_baseline": true,
+      "canonical_hex_sha256": "e36fd1a765ef9df27ceee3968600d6300663a75efe6e656875f123cc32682141",
+      "cmake_failures": [],
+      "cmake_images_equal_native": true,
+      "cmake_source": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "flash_bytes": 247912,
+      "flash_bytes_delta": 0,
+      "global_sram_bytes": 5760,
+      "global_sram_bytes_delta": 0,
+      "native_all_image_hashes_match_baseline": true,
+      "native_hex_sha256": "c4fd372adbcd3b8c6b3dd9b5ed9d01210472d0f75144f6f56493b88fb2f26588",
+      "pair_all_differences_resolved": true,
+      "pair_byte_identical": false,
+      "recovery_padding_bytes": 256,
+      "sram_remaining_before_stack_bytes": 2432,
+      "sram_remaining_before_stack_bytes_delta": 0
+    },
+    "RF2000v2": {
+      "canonical_all_image_hashes_match_baseline": true,
+      "canonical_hex_sha256": "a86ba88a9945b4f4e5e05c027e1ae999916ea163c905ba1ea41984294b4c18f4",
+      "cmake_failures": [],
+      "cmake_images_equal_native": true,
+      "cmake_source": "760be4cd7d00034720b97ccfbfab6c31b7a5789e",
+      "flash_bytes": 251982,
+      "flash_bytes_delta": 0,
+      "global_sram_bytes": 5863,
+      "global_sram_bytes_delta": 0,
+      "native_all_image_hashes_match_baseline": true,
+      "native_hex_sha256": "fa4bf236f4c39ea9d84891a46aaa655091c42f846ab56ad53eb5e433882d7019",
+      "pair_all_differences_resolved": true,
+      "pair_byte_identical": false,
+      "recovery_padding_bytes": 256,
+      "sram_remaining_before_stack_bytes": 2329,
+      "sram_remaining_before_stack_bytes_delta": 0
+    }
+  },
+  "role": "fully_green_model_research_predecessor; not qualification of later target75b8538",
+  "runs": [
+    {
+      "completed_at": "2026-12-03T11:19:00Z",
+      "conclusion": "success",
+      "event": "pull_request",
+      "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "id": 47094688856,
+      "name": "Task0032 simulation checks",
+      "number": 779,
+      "status": "completed",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47094688856"
+    },
+    {
+      "completed_at": "2026-12-03T11:41:31Z",
+      "conclusion": "success",
+      "event": "pull_request",
+      "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "id": 47094688851,
+      "name": "RFx000 firmware",
+      "number": 1823,
+      "status": "completed",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47094688851"
+    },
+    {
+      "completed_at": "2026-12-03T11:42:00Z",
+      "conclusion": "success",
+      "event": "pull_request",
+      "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "id": 47094689042,
+      "name": "RFx000 native AVR candidate",
+      "number": 259,
+      "status": "completed",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47094689042"
+    },
+    {
+      "completed_at": "2026-12-03T11:18:55Z",
+      "conclusion": "success",
+      "event": "push",
+      "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+      "id": 47094678256,
+      "name": "Scan model research",
+      "number": 28,
+      "status": "completed",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47094678256"
+    }
+  ],
+  "summary_failures": {
+    "canonical": [],
+    "native": []
+  },
+  "tested_base": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+  "tested_merge": "760be4cd7d00034720b97ccfbfab6c31b7a5789e"
+}

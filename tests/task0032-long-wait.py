@@ -96,6 +96,7 @@ struct ZMotion {
     static void observeTopWrite(){clock.afterTopWrite(TIFR1&_BV(OCF1A));}
 };
 ComparePhaseClock ZMotion::clock;
+namespace Calibration { struct { unsigned conversionMode(uint32_t) const {return 0;} } scanPressure; }
 namespace Printer {
     PrintJob printJob;
     bool blockAll=false;
@@ -104,7 +105,7 @@ namespace Printer {
     struct {void cancel(){}}idleStatus;
     struct {void onIdleTick(){}bool nominalDebtLocked()const{return false;}bool blocked()const{return false;}}extrusionOutput;
     struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;
-    struct {void service(uint32_t){++dms;}}strainGauge;
+    struct {void service(uint32_t,unsigned mode){assert(mode==0);++dms;}}strainGauge;
     void enableCMPnow(){}void disableCMPnow(){}void enableSenseOffsetnow(){}
     void latchMotionFault(){assert(false);}
 }

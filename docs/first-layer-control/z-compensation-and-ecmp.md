@@ -2,6 +2,12 @@
 
 **Coordinate frames and physical geometry:** [how nominal slicer coordinates become the compensated Z surface, why valleys require additional height/material](coordinate-frames-and-extrusion.md).
 
+After successful homing all axes use the selected bed reference. Off and
+unmeasured slots have zero geometric correction at every Z, including Z0,
+and zero geometric E correction. The fade end equals the fade start.
+During either scan, homing and all scan-owned moves run with compensation
+suspended. [Mesh lifecycle and operator commands](../z-offset/scans-and-persistence.md#flat-reference-after-homing)
+
 ## Bed-scan profile vs absolute offset
 
 `BedCompensation::calculate()` takes the executing nominal Z, the planned layer and fade bounds, the mesh maximum and a reader for the local XY bed depth. It returns a Z correction in steps and the geometric extra extrusion per queued E step. Define `B(x,y)` as the local mesh correction and `O=bedMeshHighestZSteps()` as the common bed-profile offset.
@@ -35,7 +41,7 @@ fade start = calibrated 1mm in steps until recognized first near-bed model layer
 fade end = fade start + (maximum mesh value - minimum mesh value) * 20
 ```
 
-The multiplier **20 is a fixed design constant**, not a runtime, EEPROM, menu or G-code setting ([owner clarification](https://github.com/Nibbels/Repetier-Firmware/pull/117#issuecomment-7316482737); [current PrintLayers source](../../Repetier/PrintLayers.h)). Keep 20 unless a separately measured improvement justifies a deliberate fixed replacement. For a valid mesh of nonzero relief R, ordered representable coordinates and interpolated depth within its extrema, both the provisional and learned fade span are 20R. Exact ECMP is `(O-B)/(20R)` times a fraction in [0,1] at a layer crossing; hence nominally at most +5%. A flat mesh has zero geometric ECMP. The widened integer products and calibrated coordinate admission are integrated and qualified on the development branch (see [Task0032 checkpoint](../../coordination/tasks/Task0032.md)). Uniform mesh shifts, including the hot-nozzle thermal probe, must preflight both signed16 extrema in wide arithmetic before mutating any cell; an unrepresentable thermal shift aborts the scan and restores the prior mesh through the existing abort path. **The numerical admission proof is not yet closed:** host arithmetic indicates maximum 419430 Q23 units, subject to linked AVR rounding and all geometry/calibration premises. Do not use this as a certified admission bound yet. The general ECMP owner still permits a 100% stress ratio. The stress case does not justify blanket-halving E feed. Preserve boundary and abnormal-case behavior.
+The multiplier **20 is a fixed design constant**, not a runtime, EEPROM, menu or G-code setting ([owner clarification](https://github.com/Nibbels/Repetier-Firmware/pull/117#issuecomment-7316482737); [current PrintLayers source](../../Repetier/PrintLayers.h)). Keep 20 unless a separately measured improvement justifies a deliberate fixed replacement. For a valid mesh of nonzero relief R, ordered representable coordinates and interpolated depth within its extrema, both the provisional and learned fade span are 20R. Exact ECMP is `(O-B)/(20R)` times a fraction in [0,1] at a layer crossing; hence nominally at most +5%. A flat mesh has zero geometric ECMP. The widened integer products and calibrated coordinate admission are integrated and qualified on the development branch (see [Task0032 checkpoint](../../coordination/tasks/Task0032.md)). Manual mesh shifts must fit the signed 16-bit cell range. The full bed scan saves its measured grid directly. The separate Z-offset scan checks the shifted mesh bounds and reloads the stored mesh if its shift overflows. **The numerical admission proof is not yet closed:** host arithmetic indicates maximum 419430 Q23 units, subject to linked AVR rounding and all geometry/calibration premises. Do not use this as a certified admission bound yet. The general ECMP owner still permits a 100% stress ratio. The stress case does not justify blanket-halving E feed. Preserve boundary and abnormal-case behavior.
 
 **Crucial:** this detector runs during **queue planning**. The pressure controller uses **current executed Z steps**. Resetting/changing shared boundaries at an inappropriate time can affect already executing segments.
 
@@ -49,7 +55,7 @@ The foreground rounds the ratio to integer units of 2⁻²³ and limits it to on
 
 ## Interaction with M3912 and lifecycle
 
-`M3912` resets layer tracking at entry and exit. Its phase flag bypasses the layer detector while queuing generated priming moves. Z homing also resets the provisional start and tracking after disabling bed compensation. EEPROM motion finalization and Z microstep changes reset tracking using the new calibration; the latter invalidates the old mesh. Disabling the Z stepper clears the confirmed current and previous layers and restores the provisional start, but retains the pending candidate.
+`M3912` resets layer tracking at entry and exit. Its phase flag bypasses the layer detector while queuing generated priming moves. Z homing also resets the provisional start and tracking after disabling bed compensation. EEPROM motion finalization resets tracking using the loaded Z calibration. Disabling the Z stepper clears the confirmed current and previous layers and restores the provisional start, but retains the pending candidate.
 
 An untested fork's RF2000v2-only reset-after-M3912 is not backed by model-specific differences in this shared algorithm. The *when* of resetting boundaries (particularly **before** priming) matters more than the model name.
 

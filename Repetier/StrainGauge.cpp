@@ -7,6 +7,7 @@ constexpr uint8_t startOrBusy = 0x80;
 constexpr uint8_t startConversion = singleShot16BitGain1 | startOrBusy;
 constexpr uint16_t firstStatusCheckMs = 120;
 constexpr uint16_t statusPollMs = 5;
+constexpr uint16_t maximumProbeTriggerDelayMs = 20;
 constexpr uint16_t conversionTimeoutMs = 200;
 constexpr uint16_t retryDelayMs = 100;
 }
@@ -26,20 +27,33 @@ void StrainGauge::setSampleRateHz(uint8_t hz) {
     sampleIntervalMs_ = interval;
 }
 
-void StrainGauge::service(uint32_t now) {
+void StrainGauge::service(uint32_t now, TriggerMode trigger) {
     if (awaitingTransfer_) {
         transfer_.service(now);
         if (transfer_.busy())
             return;
         awaitingTransfer_ = false;
-        if (transfer_.succeeded())
+        if (transfer_.succeeded()) {
+            const bool reading = phase_ == Phase::ReadResult;
             completeTransfer(now);
-        else
+            // The caller has not yet consumed the freshly published value.
+            // Yield once even if the OLD pending request allowed a trigger.
+            if (reading && phase_ == Phase::Trigger && trigger != TriggerMode::Free)
+                return;
+        } else
             retry(now);
     }
 
-    if (phase_ != Phase::Off && static_cast<int32_t>(now - nextAt_) >= 0)
-        startTransfer(now);
+    if (phase_ == Phase::Off || static_cast<int32_t>(now - nextAt_) < 0)
+        return;
+    // After publishing a sample, give the coarse probe time to consume it,
+    // execute its bounded increment and arm the next settled measurement.
+    // Always resume background acquisition after a bounded delay, even
+    // when the consumer has not progressed. No ADC timeout/age changes.
+    if (phase_ == Phase::Trigger && trigger == TriggerMode::Hold &&
+        now - nextAt_ < maximumProbeTriggerDelayMs)
+        return;
+    startTransfer(now);
 }
 
 void StrainGauge::startTransfer(uint32_t now) {
@@ -154,6 +168,15 @@ StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) cons
     const uint16_t maxAgeMs = sampleIntervalMs_ + conversionTimeoutMs;
     return now - sample.startedAtMs <= maxAgeMs
         ? Availability::Ready : Availability::Fault;
+}
+
+StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
+    const auto status = latest(now, sample);
+    if (status == Availability::Fault && availability_ == Availability::Ready &&
+        (phase_ == Phase::CheckConversion || phase_ == Phase::ReadResult) &&
+        static_cast<int32_t>(now - busyUntil_) < 0)
+        return Availability::Waiting;
+    return status;
 }
 
 int16_t StrainGauge::correctedDigits(const Sample& sample) const {

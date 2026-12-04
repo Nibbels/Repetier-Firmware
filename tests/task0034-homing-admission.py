@@ -29,6 +29,7 @@ struct ZMotion {
 };
 struct GCode {
     unsigned mask;
+    bool hasNoXYZ(){return !mask;}
     bool hasX(){return mask&1;}
     bool hasY(){return mask&2;}
     bool hasZ(){return mask&4;}
@@ -44,7 +45,9 @@ namespace Printer {
     struct Pause {bool blocksCalibration(){return paused;}} pause;
     ZMotion zMotion;
     bool blockAll=false;
-    void checkHome(int axis){axes|=1u<<axis;}
+    void disableCMPnow(bool wait){assert(wait);comp=false;zMotion.correctionTarget_=0;}
+    void enableCMPnow(){comp=true;}
+    void checkHome(int axis){assert(!comp&&zMotion.correctionCleared());axes|=1u<<axis;}
 }
 ''' + worker + r'''
 int main(){
@@ -62,8 +65,11 @@ int main(){
                         error=axes=0;
                         GCode c{mask};
                         testHomingRepeatability(&c);
-                        bool ready=allowed&&idle&&!paused&&!queued&&!direct&&!blocked&&!comp&&target==0&&applied==0;
-                        assert(axes==(ready?mask:0) && error==unsigned(allowed&&!ready));
+                        bool ready=idle&&!paused&&!queued&&!direct&&!blocked;
+                        bool cleared=(applied==0);
+                        assert(axes==(allowed&&ready&&cleared?mask:0));
+                        assert(error==unsigned(allowed&&(!ready||(mask&&!cleared))));
+                        assert(comp==(allowed&&ready&&mask ? true : bool(state&64)));
                         assert(irq==enabled);
                         ++count;
                     }

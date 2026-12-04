@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual-source UI status storage replay; two physical widths, four profiles."""
+"""Actual-source literal status and bounded flash templates at both LCD widths."""
 import os
 from pathlib import Path
 import re
@@ -15,11 +15,11 @@ def section(s, first, last):
     return s[start:s.index(last, start + len(first))]
 
 geometry = section(h, "#define UI_ROWS 4", "//mtype usw.")
-max_cols = re.search(r"^#define MAX_COLS \d+", h, re.M)[0]
 storage = re.search(r"^\s*char statusMsg\[[^\n;]+\];", h, re.M)[0]
 parser = section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
 percent = section(fmt, "        case '%': {", "        case 'V': {")
 status = section(fmt, "        case 'o': {", "            if (c2 == 'f')")
+messages = section(fmt, "        case 'm': {", "        case 'M': {")
 setters = section(fmt, "void UIDisplay::setStatusP(", "} // setStatus\n") + "}\n"
 
 harness = r'''
@@ -38,17 +38,22 @@ bool error = false;
 bool isUIErrorMessage() { return error; }
 void setUIErrorMessage(bool v) { error = v; }
 }
+#define CHAR_SELECTED '*'
 #include "geometry.inc"
 static_assert(UI_ROWS == 4 && UI_COLS == EXPECTED_COLS, "physical geometry");
 struct UIDisplay {
     uint8_t left = 0xa5;
 #include "storage.inc"
     uint8_t right = 0x5a;
-    bool statusIsTemplate_ = false;
     uint8_t col = 0;
-    char printCols[MAX_COLS+1] = {};
-    void parse(char*, bool, bool = true);
-    void renderField(char, char, bool, bool, int&, float&);
+    char printCols[UI_COLS+1] = {};
+    const void* messageLine1 = nullptr;
+    const void* messageLine2 = nullptr;
+    const void* messageLine3 = nullptr;
+    const void* messageLine4 = nullptr;
+    char confirmation_ = 0;
+    void parse(const char*, bool = true);
+    void renderField(char, char, bool, int&, float&);
     void setStatusP(PGM_P, bool = false);
     void setStatus(char*, bool = false);
     void checkGuards() const {
@@ -57,7 +62,7 @@ struct UIDisplay {
     std::string rendered() {
         char field[] = "%os";
         col = 0;
-        parse(field, false);
+        parse(field);
         checkGuards();
         return printCols;
     }
@@ -65,8 +70,8 @@ struct UIDisplay {
 static_assert(sizeof(UIDisplay::statusMsg) == UI_COLS+1, "status capacity");
 #include "firmware.inc"
 
-// Only the percent escape and status expansion are exercised here.
-// Other dynamic fields are covered by the existing firmware replays.
+// Independent expectation for percent escapes and incomplete flash fields.
+// RAM status text never reaches this parser.
 std::string templateExpected(const std::string& clipped) {
     std::string out;
     for (size_t i = 0; i < clipped.size();) {
@@ -77,7 +82,7 @@ std::string templateExpected(const std::string& clipped) {
         if (i == clipped.size()) { out += '%'; out += first; break; }
         char second = clipped[i++];
         if (first == '%' && second == '%') out += '%';
-        else assert(first == 'o' && second == 's');
+        else assert(false && "unsupported oracle token");
     }
     return out;
 }
@@ -87,15 +92,13 @@ int main() {
     unsigned cases = 0;
     auto check = [&](std::string input) {
         const auto clipped = input.substr(0, UI_COLS);
-        const auto expected = templateExpected(clipped);
         for (bool flash : {false,true}) {
             Printer::error = false;
             std::memset(ui.statusMsg, 0x7e, sizeof(ui.statusMsg));
             if (flash) ui.setStatusP(input.c_str());
             else ui.setStatus(&input[0]);
-            assert(ui.statusIsTemplate_ == flash);
             assert(std::string(ui.statusMsg) == clipped);
-            assert(ui.rendered() == (flash ? expected : clipped));
+            assert(ui.rendered() == clipped);
             // An error freezes ordinary updates, regardless of source type.
             ui.setStatusP("FAULT", true);
             assert(Printer::error);
@@ -104,7 +107,6 @@ int main() {
             assert(ui.rendered() == "FAULT");
             // Another explicit error may replace it.
             ui.setStatus(&input[0], true);
-            assert(!ui.statusIsTemplate_);
             assert(ui.rendered() == clipped);
             ui.checkGuards();
             ++cases;
@@ -121,15 +123,52 @@ int main() {
         check(std::string(prefix,'X') + "%o");
     }
     check("%%%foo%osbar%%%baz");
+    // Flash templates retain percent escaping and printable incomplete tails.
+    for (unsigned prefix = 0; prefix <= UI_COLS + 2; ++prefix) {
+        for (const char* ending : {"%%%", "%", "%o"}) {
+            const std::string input = std::string(prefix, 'X') + ending;
+            const auto expected = templateExpected(input).substr(0, UI_COLS);
+            ui.col = 0;
+            ui.parse(input.c_str());
+            assert(std::string(ui.printCols) == expected);
+            ui.checkGuards();
+            ++cases;
+        }
+    }
+    // One message expansion, including self-reference and cross-reference.
+    ui.messageLine1 = "%m1tail";
+    ui.messageLine2 = "%m1tail";
+    ui.messageLine3 = "%m4tail";
+    ui.messageLine4 = "%m3tail";
+    for (const char* field : {"%m1", "%m2", "%m3", "%m4"}) {
+        ui.col = 0;
+        ui.parse(field);
+        assert(std::string(ui.printCols) == "tail");
+        ui.col = 0;
+        ui.parse(field, false);
+        assert(std::string(ui.printCols).empty());
+        ui.checkGuards();
+        ++cases;
+    }
+    ui.setStatusP("%m1 %os %%%", true);
+    ui.messageLine1 = "%os";
+    ui.col = 0;
+    ui.parse("%m1");
+    assert(std::string(ui.printCols) == "%m1 %os %%%");
+    ui.messageLine1 = nullptr;
+    ui.col = 0;
+    ui.parse("x%m1y");
+    assert(std::string(ui.printCols) == "xy");
+    ui.checkGuards();
     std::cout << "UI status: " << UI_COLS << " cols, " << cases
               << " storage/render/error cases PASS\n";
 }
 '''
 
-render = """void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMessageExpansion, int& ivalue, float& fvalue) {
+render = """void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
     (void)allowMessageExpansion; (void)ivalue; (void)fvalue;
     switch(c1) {
-""" + percent + status + """
+""" + percent + messages + status + """
             break;
         }
         default: assert(false && "unexpected fixture field");
@@ -139,7 +178,7 @@ render = """void UIDisplay::renderField(char c1, char c2, bool ram, bool allowMe
 
 with TemporaryDirectory(prefix="rfx-ui-status-") as tmp:
     p = Path(tmp)
-    (p / "geometry.inc").write_text(geometry + "\n" + max_cols + "\n")
+    (p / "geometry.inc").write_text(geometry + "\n")
     (p / "storage.inc").write_text(storage + "\n")
     (p / "firmware.inc").write_text(parser + render + setters)
     (p / "test.cpp").write_text(harness)
@@ -153,3 +192,4 @@ with TemporaryDirectory(prefix="rfx-ui-status-") as tmp:
                         "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True, timeout=10,
                        env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"})
+

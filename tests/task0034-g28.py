@@ -10,7 +10,11 @@ import tempfile
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/Homing.cpp").read_text()
 axes=src[src.index("void Printer::homeXAxis()"):src.index("void Printer::homeDigits()")]
-g28=src[src.index("__attribute__((noinline)) void Printer::homeAxis("):]
+printer=(root/"Repetier/Printer.cpp").read_text()
+enable=printer[printer.index("void Printer::enableCMPnow("):printer.index("void Printer::admitPrintMotion()")]
+homing=src[src.index("__attribute__((noinline)) bool Printer::homeAxis("):]
+motion=(root/"Repetier/GCodeMotion.cpp").read_text()
+g28=motion[motion.index("void homeAxes("):motion.index("void selectAbsolutePositioningWithSource(")]
 prelude=r"""
 #include <cassert>
 #include <algorithm>
@@ -30,9 +34,12 @@ constexpr float ENDSTOP_X_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Y_RETEST_REDUCTION_
 enum Fault { None, NoSeekContact, StuckClosed, NoRetestContact, QueueReject,
              DriverLost, MechanicalStop, JobBlocked, OffsetShort };
 static Fault fault;
-static int faultAxis, moves[3], refs[3], offsetMoves, digits, reports;
+static int faultAxis, moves[3], refs[3], offsetMoves, digits, reports, eResets;
 static bool contacts[3], homed[3], masked, panel, drain, zSafe, scan, scanAbort, settings;
 static int32_t motor[3], nominal[3];
+static bool mode,modeDuringDrain,scanAdmittedDuringWait,externalScan,stopDuringDigits;
+static int32_t targetCmp,appliedCmp,directZ,scanZ;
+bool isAnyScanRunning(){return scan||externalScan;}
 struct InterruptProtectedBlock {
     bool old=masked;
     InterruptProtectedBlock(){masked=true;}
@@ -80,11 +87,16 @@ bool isZMinEndstopHit(){return contacts[Z_AXIS];}
 bool zStepperEnabled(){return motorWake.readyFor(4);}
 bool isAxisHomed(int a){return homed[a];}
 bool isZHomeSafe(){return zSafe;}
+bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
+void enableCMPnow();
+void disableCMPnow(){mode=false;targetCmp=0;}
+bool movementUnlocked(){return !movementLocked;}
 void setHomed(int x,int y,int z) {
     assert(!masked);
     int val[]={x,y,z};
     for(int a=0;a<3;++a)if(val[a]!=-1)
         homed[a]=val[a]&&!printJob.commandsBlocked();
+    if(!areAxisHomed()){mode=false;targetCmp=0;}
 }
 void allowMovement(){movementLocked=false;}
 void lockMovement(){movementLocked=true;}
@@ -92,12 +104,14 @@ void setAxis(int a,int32_t s,float mm){assert(masked&&mm==s*0.01f);nominal[a]=s;
 void setXAxisSteps(int32_t s,float mm){setAxis(X_AXIS,s,mm);}
 void setYAxisSteps(int32_t s,float mm){setAxis(Y_AXIS,s,mm);}
 void setZAxisSteps(int32_t s,float mm){setAxis(Z_AXIS,s,mm);}
+void setEPositionMM(float value){assert(value==0);++eResets;}
 struct { void setMotorSteps(int a,int32_t s){assert(masked);motor[a]=s;} } xyMotion;
 struct {
     int32_t maxSteps(){return 10000;}
     uint16_t minOvertravel(){return 25;}
-    void resetDirectPosition(){assert(masked);}
-    void clearScanAndCorrection(){assert(masked);}
+    void resetDirectPosition(){assert(masked);directZ=0;}
+    void clearScanAndCorrection(){assert(masked);scanZ=targetCmp=appliedCmp=0;}
+    void enableCompensation(){mode=true;}
     void setMotorReference(int32_t s){assert(masked);motor[Z_AXIS]=s;}
     void setHomed(bool value){assert(masked);homed[Z_AXIS]=value;}
 } zMotion;
@@ -106,7 +120,7 @@ struct { void clearSenseOffset(float){} } zOffset;
 struct { void setThresholdDigits(int){} void resetWindow(){} } senseOffsetControl;
 struct { void reset(){assert(masked);} } extrusionCompensation;
 bool move(int axis,float distance,bool seek) {
-    assert(panel&&!masked&&!homed[axis]);
+    assert(panel&&!masked&&!homed[axis]&&!mode&&!targetCmp);
     ++moves[axis];
     const Fault f=axis==faultAxis?fault:None;
     if(f==QueueReject)return false;
@@ -142,20 +156,47 @@ void offsetRelativeStepsCoordinates(long x,long y,long z,long e) {
     motor[axis]+=x?x:y;
     if(axis==faultAxis&&fault==OffsetShort)--motor[axis];
 }
-void homeXAxis();void homeYAxis();void homeZAxis();void homeAxis(bool,bool,bool);
-void homeDigits(){++digits;}
+void homeXAxis();void homeYAxis();void homeZAxis();bool homeAxis(bool,bool,bool);
+void homeAxesAndEnableCompensation(bool,bool,bool);
+void homeDigits(){
+    ++digits;
+    if(stopDuringDigits)printJob.blocked=true;
+    if(scan){
+        // Reentrant periodic work at the end of full G28 sees the verified
+        // switch reference with all non-scan ledgers still neutral.
+        assert(!mode && !motor[Z_AXIS] && !nominal[Z_AXIS]);
+        enableCMPnow();
+        assert(!mode && !targetCmp && !appliedCmp && !directZ && !scanZ);
+    }
+}
 }
 struct PrintLine { static int32_t guardedAxisPosition(uint8_t a){return motor[a];} };
 namespace Commands {
 enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
-bool waitForMotion(MotionWait,PauseWait){assert(panel&&!masked);return drain;}
+bool waitForMotion(MotionWait,PauseWait){
+    assert(panel&&!masked);
+    modeDuringDrain=mode;
+    if(scanAdmittedDuringWait)externalScan=true;
+    return drain;
+}
 void printCurrentPosition(){assert(!masked);++reports;}
 }
+struct GCode {
+    unsigned fields=0;
+    bool hasNoXYZ() const { return !(fields&7); }
+    bool hasX() const { return fields&1; }
+    bool hasY() const { return fields&2; }
+    bool hasZ() const { return fields&4; }
+    bool hasE() const { return fields&8; }
+};
+bool isHomingAllowed(GCode*){return settings&&!isAnyScanRunning();}
 """
 main=r"""
 void reset(int axis,Fault f) {
-    faultAxis=axis;fault=f;offsetMoves=digits=reports=0;
+    faultAxis=axis;fault=f;offsetMoves=digits=reports=eResets=0;
+    mode=true;targetCmp=21;appliedCmp=13;directZ=7;scanZ=8;
+    modeDuringDrain=externalScan=scanAdmittedDuringWait=stopDuringDigits=false;
     motorWake.reset();
     motorWake.afterAsserted(7,0);
     motorWake.service(27);
@@ -170,13 +211,13 @@ void reset(int axis,Fault f) {
 int main(){
     unsigned count=0;
     for(int a=0;a<3;++a) {
-        reset(a,None);Printer::homeAxis(a==0,a==1,a==2);
+        reset(a,None);assert(Printer::homeAxis(a==0,a==1,a==2));
         assert(homed[a]&&refs[a]==1&&nominal[a]==0&&contacts[a]);
-        assert(!Printer::movementLocked&&!panel&&!masked&&reports==1);
+        assert(!Printer::movementLocked&&!panel&&!masked&&reports==1&&modeDuringDrain&&!mode);
         assert(moves[a]==(a==Z_AXIS?4:3));
         ++count;
         for(Fault f:{NoSeekContact,StuckClosed,NoRetestContact,QueueReject,DriverLost,MechanicalStop,JobBlocked}) {
-            reset(a,f);scan=true;Printer::homeAxis(a==0,a==1,a==2);
+            reset(a,f);scan=true;assert(!Printer::homeAxis(a==0,a==1,a==2));
             assert(!homed[a]&&refs[a]==0&&Printer::movementLocked&&scanAbort&&!masked&&!panel);
             if(f==NoSeekContact||f==QueueReject)assert(moves[a]==1);
             if(f==StuckClosed)assert(moves[a]==(a==Z_AXIS?11:2));
@@ -185,22 +226,47 @@ int main(){
     }
 #if NUM_EXTRUDER > 1
     for(int a:{X_AXIS,Y_AXIS}) {
-        reset(a,OffsetShort);Printer::homeAxis(a==0,a==1,false);
+        reset(a,OffsetShort);assert(!Printer::homeAxis(a==0,a==1,false));
         assert(!homed[a]&&refs[a]==1&&offsetMoves==1&&Printer::movementLocked);
         ++count;
     }
 #endif
-    reset(X_AXIS,NoSeekContact);Printer::homeAxis(true,true,true);
+    reset(X_AXIS,NoSeekContact);assert(!Printer::homeAxis(true,true,true));
     assert(!homed[X_AXIS]&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&!digits);
     ++count;
-    reset(Y_AXIS,NoSeekContact);zSafe=false;Printer::homeAxis(false,false,true);
+    reset(Y_AXIS,NoSeekContact);zSafe=false;assert(!Printer::homeAxis(false,false,true));
     assert(!homed[Y_AXIS]&&!moves[Z_AXIS]&&!digits&&Printer::movementLocked);
     ++count;
-    reset(X_AXIS,None);drain=false;Printer::homeAxis(true,true,true);
-    assert(!moves[0]&&!moves[1]&&!moves[2]&&Printer::movementLocked&&!digits);
+    reset(X_AXIS,None);drain=false;assert(!Printer::homeAxis(true,true,true));
+    assert(!moves[0]&&!moves[1]&&!moves[2]&&Printer::movementLocked&&!digits&&!mode);
     ++count;
-    reset(X_AXIS,None);Printer::homeAxis(true,true,true);
-    assert(homed[0]&&homed[1]&&homed[2]&&digits==1&&!Printer::movementLocked);
+    reset(X_AXIS,None);GCode request;GCodeCommands::homeAxes(&request);
+    assert(homed[0]&&homed[1]&&homed[2]&&digits==1&&!Printer::movementLocked&&mode);
+    ++count;
+    reset(Z_AXIS,None);scan=true;mode=false;targetCmp=0;
+    assert(Printer::homeAxis(true,true,true));
+    assert(!mode && !targetCmp && !appliedCmp && !directZ && !scanZ);
+    assert(!motor[Z_AXIS] && !nominal[Z_AXIS] && digits==1 && homed[Z_AXIS]);
+    reset(Z_AXIS,None);mode=false;targetCmp=0;scanAdmittedDuringWait=true;
+    request.fields=4;GCodeCommands::homeAxes(&request);
+    assert(externalScan&&!moves[Z_AXIS]&&!refs[Z_AXIS]&&!digits&&!mode&&!reports);
+    reset(Z_AXIS,None);scanAdmittedDuringWait=true;
+    assert(!Printer::homeAxis(false,false,true));
+    assert(externalScan&&!moves[Z_AXIS]&&!reports&&mode&&targetCmp==21);
+    reset(X_AXIS,None);homed[X_AXIS]=false;mode=false;request.fields=1;
+    GCodeCommands::homeAxes(&request);
+    assert(homed[X_AXIS]&&mode&&refs[X_AXIS]==1&&!moves[Y_AXIS]&&!moves[Z_AXIS]);
+    reset(X_AXIS,None);homed[Y_AXIS]=false;mode=false;
+    GCodeCommands::homeAxes(&request);
+    assert(homed[X_AXIS]&&!homed[Y_AXIS]&&!mode);
+    reset(X_AXIS,NoSeekContact);request.fields=0;GCodeCommands::homeAxes(&request);
+    assert(!mode&&Printer::movementLocked&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&!digits);
+    reset(X_AXIS,None);request.fields=8;GCodeCommands::homeAxes(&request);
+    assert(eResets==1&&!moves[X_AXIS]&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&mode&&!reports);
+    reset(X_AXIS,None);settings=false;assert(!Printer::homeAxis(true,true,true));
+    assert(!moves[X_AXIS]&&mode&&targetCmp==21&&!reports);
+    reset(Z_AXIS,None);stopDuringDigits=true;
+    assert(!Printer::homeAxis(true,true,true)&&digits==1&&!mode);
     ++count;
     printf("G28 contact/release/retest, reference and cancellation: %u cases PASS\n",count);
 }
@@ -208,7 +274,8 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    p.write_text(prelude+"\n"+axes+"\n"+g28+"\n"+main)
+    p.write_text(prelude+"\n"+enable+"\n"+axes+"\n"+homing
+                 +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)
     for count in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                         f"-DNUM_EXTRUDER={count}","-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)

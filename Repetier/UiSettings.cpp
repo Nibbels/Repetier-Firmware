@@ -91,13 +91,13 @@ void UIDisplay::finishAction(int action) {
             break;
         const bool bed = heater == NUM_EXTRUDER;
         const int method = (bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0);
-        const int temperature = bed ? heatBedScanPlaBedC : heatBedScanPlaNozzleC;
+        const int tuningTargetC = bed ? 60 : 210;
         const int cycles = bed ? 16 : 10;
         bool writeeeprom = true;
         // Show menu and message to user: He cant do anything until autotune is over.
         exitmenu();
         menuPos[0] = 3; // Show temps
-        tempController[heater]->autotunePID(temperature, heater, cycles, writeeeprom, method);
+        tempController[heater]->autotunePID(tuningTargetC, heater, cycles, writeeeprom, method);
         break;
     }
     }
@@ -233,6 +233,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_ZOFFSET: {
+        if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
         INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
         Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
@@ -287,6 +288,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
 
 #if NUM_EXTRUDER > 1
     case UI_ACTION_EXTRUDER_OFFSET_X: {
+        if (isAnyScanRunning()) break;
         float oldXOffset = extruder[1].offsetMM[X_AXIS];
         INCREMENT_MIN_MAX(extruder[1].offsetMM[X_AXIS], 0.25, 32, 36);
 
@@ -300,6 +302,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_EXTRUDER_OFFSET_Y: {
+        if (isAnyScanRunning()) break;
         float oldYOffset = extruder[1].offsetMM[Y_AXIS];
         INCREMENT_MIN_MAX(extruder[1].offsetMM[Y_AXIS], 0.25, -2, 2);
 
@@ -371,19 +374,16 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         return changeExtruderSetting(action, increment);
 
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
-        if (Printer::zMotion.compensationEnabled()) {
-            // do not allow to change the current heat bed z-compensation mesh while the z-compensation is active
-            showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);
-            break;
-        }
-
-        char nextHeatBed = activeBedMeshSlot();
-        INCREMENT_MIN_MAX(nextHeatBed, 1, 1, EEPROM_MAX_HEAT_BED_SECTORS);
-        switchActiveHeatBed(nextHeatBed);
+        const uint8_t current = activeBedMeshSlot();
+        uint8_t slot = current;
+        INCREMENT_MIN_MAX(slot, 1, 0, EEPROM_MAX_HEAT_BED_SECTORS);
+        if (slot != current && !switchActiveHeatBed(slot))
+            showError(ui_text_z_compensation, ui_text_operation_denied);
         break;
     }
 
     case UI_ACTION_RF_SCAN_START_HEIGHT: {
+        if (isAnyScanRunning()) break;
         float liftMm = scanStartLiftMm();
         INCREMENT_MIN_MAX(liftMm, 0.1f, 0.3f, 6.0f);
         setScanStartLiftMm(liftMm);
@@ -487,7 +487,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_MICROSTEPS_XY:
-    case UI_ACTION_MICROSTEPS_Z:
     case UI_ACTION_MICROSTEPS_E:
         return changeMicrostepSetting(action, increment);
     }
@@ -500,6 +499,16 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     // of physical resolution. Block reentrant panel actions while the
     // drain pumps periodic services.
     ScopedActionExclusion exclusion(*this);
+    const uint8_t firstAxis = action == UI_ACTION_MICROSTEPS_XY ? X_AXIS : E_AXIS;
+    const uint8_t lastAxis = firstAxis + 1;
+    const uint8_t firstMode = Drv8711::microstepMode(firstAxis);
+    uint8_t mode = firstMode;
+    INCREMENT_MIN_MAX(mode, 1, 4, 6); // 16, 32 or 64 physical microsteps
+    // A turn against the limit must preserve homing. Older stored pairs
+    // can differ, so an unchanged first channel alone is insufficient.
+    if (mode == firstMode && mode == Drv8711::microstepMode(lastAxis))
+        return;
+
     const auto idle = [] {
         return Printer::printJob.isIdle() && !Printer::blockAll &&
                !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
@@ -509,17 +518,9 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     if (idle() &&
         Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
         idle()) {
-        const uint8_t firstAxis = action == UI_ACTION_MICROSTEPS_XY ? X_AXIS
-                                : action == UI_ACTION_MICROSTEPS_Z ? Z_AXIS : E_AXIS;
-        const uint8_t lastAxis = firstAxis == Z_AXIS ? Z_AXIS : firstAxis + 1;
-        const uint8_t maxMode = firstAxis == X_AXIS ? 6 : firstAxis == Z_AXIS ? 5 : 7;
-        uint8_t mode = Drv8711::microstepMode(firstAxis);
-        INCREMENT_MIN_MAX(mode, 1, 4, maxMode);
-
         // Validate the entire affected pair before changing either
         // physical driver. No temporary settings are published.
         using namespace MotionNumericDomain;
-        const uint16_t jogSizes[]=ACCEPTABLE_STEP_SIZE_TABLE;
         for(uint8_t axis=firstAxis;axis<=lastAxis;++axis) {
             const uint8_t previous=Drv8711::microstepMode(axis);
             if(previous==mode) continue;
@@ -529,16 +530,11 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 const float steps=Printer::stepsPerMm(axis)*factor;
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),
                         axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
-                        axis==Z_AXIS?Z_ENDSTOP_DRIVE_OVER:0) ||
-                   !axisResolution(steps,axis==Z_AXIS?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
-                        axis==Z_AXIS?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY) ||
+                        0) ||
+                   !axisResolution(steps,ACCELERATION_MIN_XY,
+                        ACCELERATION_MAX_XY) ||
                    !signedStepFits(Printer::pause.parkSteps(axis)*factor))
                     return;
-                if(axis==Z_AXIS) {
-                    const float jog=Printer::manualMotion.steps(Z_AXIS)*factor;
-                    if(!(jog>=1 && jog<float(jogSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1])+1))
-                        return;
-                }
             } else if(axis-E_AXIS<NUM_EXTRUDER) {
                 const auto& tool=extruder[axis-E_AXIS];
                 if(!toolCalibration(tool.stepsPerMM*factor,tool.maxAcceleration,
@@ -549,7 +545,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         // This established disable transaction clears CMP, inhibits E,
         // invalidates homing and sets all XYZ planner/motor references to
         // zero. These discarded references need no rescaling or overflow
-        // checks. Park survives; Z calibration resets layer tracking.
+        // checks. Park offsets survive and retain their physical distances.
         Printer::disableAllSteppersNow();
         if (!idle()) return;
         // No queued/direct/scan owner can consume the new calibration.
@@ -571,16 +567,9 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 if (axis < E_AXIS) {
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
                     Printer::pause.scaleParkSteps(axis, factor);
-                    if (axis == Z_AXIS) {
-                        Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
-                        Printer::manualMotion.rescaleSteps(Z_AXIS, factor);
-                        invalidateBedMeshForReload();
-                    } else {
-                        // XY manual jog represents a fixed physical
-                        // increment, just as on a fresh EEPROM load.
-                        Printer::manualMotion.setSteps(axis,uint16_t(lroundf(
-                            Printer::stepsPerMm(axis)*(axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y))));
-                    }
+                    // XY manual jog keeps its configured physical distance.
+                    Printer::manualMotion.setSteps(axis, uint16_t(lroundf(
+                        Printer::stepsPerMm(axis) * (axis == X_AXIS ? DEFAULT_MANUAL_MM_X : DEFAULT_MANUAL_MM_Y))));
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
                     // Five physical driver channels exist even on a
@@ -596,8 +585,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
             if (updateextruder)
                 Extruder::applyCurrentSettings();
         }
-        if (changedMask & (1U << Z_AXIS))
-            Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
 
         // Persistence and diagnostic output remain outside IRQ masks.
         // A subsequent foreground motion may observe only the completed configuration.
@@ -880,76 +867,28 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
             if (heater < NUM_TEMPERATURE_LOOPS) {
                 int drive = tempController[heater]->sensorType;
                 if (NUM_EXTRUDER == heater) {
-                    // Das ist das Heizbett
-                    switch (drive) {
-                    case 3: {
-                        drive = 4;
-                        break;
-                    } //4 ist der 10K Thermistor vom hersteller der matten (? rf1k_mhj11)
-                    default: {
-                        drive = 3;
-                        break;
-                    }
-                    }
-                    if (tempController[heater]->sensorType == drive)
-                        break;
-                    tempController[heater]->invalidatePidCalibration();
-                    tempController[heater]->sensorType = drive;
-                    EEPROM::storePidCalibration(heater);
-
+                    // The bed cycles between the two supported thermistors.
+                    drive = drive == 3 ? 4 : 3;
                 } else {
-                    //Extruder
-                    if (increment > 0) {
-                        switch (drive) {
-                        case 3: {
-                            drive = 8;
-                            break;
-                        }
-                        case 8: {
-                            drive = 13;
-                            break;
-                        } // Add more sensors for menu-tweaking here, those are the most common for RFx000
-                        case 13: {
-                            drive = 1;
-                            break;
-                        }
-                        default: {
-                            drive = 3;
-                            break;
-                        }
-                        }
-                    } else { //== 0 gibts nicht, soweit ich weiß
-                        switch (drive) {
-                        case 3: {
-                            drive = 1;
-                            break;
-                        }
-                        case 1: {
-                            drive = 13;
-                            break;
-                        }
-                        case 13: {
-                            drive = 8;
-                            break;
-                        } // Add more sensors for menu-tweaking here, those are the most common for RFx000
-                        default: {
-                            drive = 3;
-                            break;
-                        }
-                        }
-                    }
-                    if (tempController[heater]->sensorType == drive)
-                        break;
-                    tempController[heater]->invalidatePidCalibration();
-                    tempController[heater]->sensorType = drive;
-                    EEPROM::storePidCalibration(heater);
-
+                    static const uint8_t sensorTypes[] PROGMEM = { 3, 8, 13, 1 };
+                    uint8_t index = 0;
+                    while (index < 4 && pgm_read_byte(&sensorTypes[index]) != drive)
+                        ++index;
+                    // Unknown types enter the established cycle at type 3.
+                    index = index < 4 ? (index + (increment > 0 ? 1 : 3)) & 3 : 0;
+                    drive = pgm_read_byte(&sensorTypes[index]);
                 }
+                if (tempController[heater]->sensorType == drive)
+                    break;
+                tempController[heater]->invalidatePidCalibration();
+                tempController[heater]->sensorType = drive;
+                EEPROM::storePidCalibration(heater);
             }
         }
         break;
     }
     }
 }
+
 
 

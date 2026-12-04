@@ -142,4 +142,85 @@ int main() {
     run(600);
     assert(gauge.latest(now, sample) == Availability::Ready && sample.sequence > beforeReset);
     assert(adc.configurations >= 2);
+
+    // Keep an in-flight conversion running, but defer the next trigger
+    // until the consumer has executed its step and armed a measurement.
+    gauge.setSampleRateHz(8);
+    adc.conversionMs=125;
+    const auto priorSequence=sample.sequence;
+    do {
+        gauge.service(now++, StrainGauge::TriggerMode::Ready);
+        assert(gauge.history(0,sample));
+    } while (sample.sequence==priorSequence);
+    const auto triggerCount=adc.triggers.size();
+    const auto publishedAt=sample.readAtMs;
+    for (unsigned i=0;i<8;++i) gauge.service(now++, StrainGauge::TriggerMode::Hold);
+    assert(adc.triggers.size()==triggerCount);
+    gauge.service(now++, StrainGauge::TriggerMode::Ready);
+    assert(adc.triggers.size()==triggerCount+1);
+    assert(adc.triggers.back()-publishedAt>=9);
+    const auto nextSequence=sample.sequence;
+    do {
+        gauge.service(now++,StrainGauge::TriggerMode::Hold);
+        assert(gauge.history(0,sample));
+    } while(sample.sequence==nextSequence);
+    const auto heldCount=adc.triggers.size();
+    const auto heldSince=sample.readAtMs;
+    while(now-heldSince<20) gauge.service(now++,StrainGauge::TriggerMode::Hold);
+    assert(adc.triggers.size()==heldCount);
+    gauge.service(now++,StrainGauge::TriggerMode::Hold);
+    assert(adc.triggers.size()==heldCount+1);
+    assert(adc.triggers.back()-heldSince==20);
+    // A slow but timely conversion may outlive the age of the previous
+    // sample. Only the stationary scan waiter may wait for the new value;
+    // printing must still observe the original age fault.
+    adc.conversionMs = 190;
+    unsigned expiredWhileConverting = 0;
+    for (unsigned i = 0; i < 1000; ++i) {
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+        StrainGauge::Sample ordinary{}, scan{};
+        const auto status = gauge.latest(now, ordinary);
+        const auto probe = gauge.latestForScan(now, scan);
+        if (status == Availability::Fault) {
+            assert(probe == Availability::Waiting);
+            ++expiredWhileConverting;
+        } else {
+            assert(status == Availability::Ready && probe == status);
+            assert(scan.sequence == ordinary.sequence);
+        }
+    }
+    assert(expiredWhileConverting > 0);
+    assert(gauge.latestForScan(now + 600, sample) == Availability::Fault);
+
+    // Inject a stuck conversion only after the ADC has accepted its next
+    // trigger. Setting BUSY while the converter is idle would violate the
+    // fixture's own trigger precondition, not exercise a conversion timeout.
+    const auto beforeStuckTrigger = adc.triggers.size();
+    for (unsigned i = 0; i < 250 && adc.triggers.size() == beforeStuckTrigger; ++i)
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+    assert(adc.triggers.size() == beforeStuckTrigger + 1);
+    assert(gauge.history(0, sample));
+    const auto beforeStuckSequence = sample.sequence;
+    adc.stuckBusy = true;
+    bool waited = false, faulted = false;
+    for (unsigned i = 0; i < 400; ++i) {
+        gauge.service(now++, StrainGauge::TriggerMode::Hold);
+        const auto status = gauge.latestForScan(now, sample);
+        if (status == Availability::Waiting) {
+            assert(!faulted);
+            waited = true;
+        } else if (status == Availability::Fault) {
+            faulted = true;
+        } else {
+            assert(!faulted);
+        }
+        assert(gauge.history(0, sample) && sample.sequence == beforeStuckSequence);
+    }
+    assert(waited && faulted && gauge.latestForScan(now, sample) == Availability::Fault);
+    adc.stuckBusy = false;
+    adc.disconnected=true;
+    for(unsigned i=0;i<400;++i)gauge.service(now++,StrainGauge::TriggerMode::Hold);
+    assert(gauge.latest(now,sample)==Availability::Fault);
+    assert(gauge.latestForScan(now,sample)==Availability::Fault);
+
 }

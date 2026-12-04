@@ -211,8 +211,9 @@ namespace Printer {
     static bool debugInfo() { return false; }
     struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
     struct { bool owned = false; bool isReheating() { return true; } bool blocksCalibration() const { return owned; } } pause;
-    struct { void service(millis_t) {} } strainGauge;
+    struct { void service(millis_t, unsigned mode) { assert(mode==0); } } strainGauge;
 }
+namespace Calibration { struct { unsigned conversionMode(millis_t) const { return 0; } } scanPressure; }
 namespace PrintLine { bool hasLines() { return false; } bool directMoveActive() { return false; } }
 static bool scanActive = false;
 static bool isAnyScanRunning() { return scanActive; }

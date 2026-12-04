@@ -1059,6 +1059,12 @@ void strictEepromSyntax() {
     for(unsigned i=0;i<8;++i)canonicalRead();
     assert(!GCodeInput::peekCurrentCommand());
     assert(replies.find("Invalid M206 syntax")!=std::string::npos);
+    for (const char* invalid : {"M3902 Z S2","M3902 Z0 S2.5","M3902 Z1e-80",
+            "M3902 Z0 Z1 Z0","M3902 Q1 Z0","M3902 S2","M3902 Z0 S1 S2","M3902.2 Z0"})
+        assert(!validEepromAscii(invalid,3902));
+    assert(validEepromAscii("N12 M3902 Z-0.00 S2*88",3902));
+    assert(validEepromAscii("M3009 S-1",3009) && !validEepromAscii("M3009 S1.5",3009));
+    assert(validEepromAscii("M3904 S2 P1",3904) && !validEepromAscii("M3904 S2 S1",3904));
 }
 void thermalEmergency() {
     feed("N1 M104 S200\n");

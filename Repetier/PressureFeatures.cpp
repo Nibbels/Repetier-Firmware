@@ -30,13 +30,10 @@ static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause:
 
     if (!Printer::zMotion.compensationEnabled()) {
         const bool wasEnabled = controller.disable();
-        if (offset.senseMicrometers()) {
-            Com::printF(PSTR("SensiblePressure(): offset reverted from "), offset.senseMicrometers());
-            Com::printFLN(PSTR(" [um] to 0 [um] "));
+        if (offset.senseMicrometers())
             offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
-        }
         if (wasEnabled)
-            Com::printFLN(PSTR("SenseOffset off: no z-CMP. "), offset.senseMicrometers());
+            Com::printFLN(Com::tSenseOffsetDisabled);
     }
 
     const auto limits = controller.limits();
@@ -90,7 +87,7 @@ void handleStrainGaugeFeatures(millis_t uTime) {
         const bool printingHomed = !Printer::pause.isPaused() && Printer::printJob.isPrinting() && Printer::areAxisHomed();
         int16_t average;
         if (protection.checkPause(uTime, pressure, printingHomed, average)) {
-            Com::printF(PSTR("emergency pause: "), average);
+            Com::printFLN(PSTR("Warning: pressure pause [digits]: "), average);
             showWarning((void*)ui_text_emergency_pause);
             Printer::pause.request(PrintPause::Destination::Park);
         }

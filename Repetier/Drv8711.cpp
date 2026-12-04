@@ -26,7 +26,17 @@ namespace {
 // Configuration shadow, not a readback of the write-only driver registers.
 // Only foreground setup, persistence and panel settings access these bytes.
 uint8_t configuredCurrents[DRV8711_NUM_CHANNELS] = { 0 };
-uint8_t microstepModes[DRV8711_NUM_CHANNELS] = { 0 };
+// X, Y, E0 and E1 have configurable modes. Z has no RAM slot.
+uint8_t adjustableModes[DRV8711_NUM_CHANNELS - 1] = { 0 };
+
+uint8_t adjustableModeIndex(uint8_t axis) {
+    return axis < Z_AXIS ? axis : axis - 1;
+}
+
+constexpr uint8_t drv8711MicroSteps_2_ModeValue(unsigned microsteps) {
+    return microsteps < 2 ? 0 : 1 + drv8711MicroSteps_2_ModeValue(microsteps >> 1);
+}
+constexpr uint8_t zMode = drv8711MicroSteps_2_ModeValue(fixedZMicrosteps);
 
 enum class Channel : uint8_t { X = 1, Y, Z, E0, E1 };
 enum class Register : uint8_t {
@@ -149,11 +159,9 @@ void broadcastRegister(Register address, uint16_t data) {
     writeRegister<true>(Channel::E1, address, data);
 }
 
-void adjustMicroSteps(Channel channel) {
-    const uint8_t axis = static_cast<uint8_t>(channel) - 1;
-    const uint8_t mode = clampedMode(microstepModes[axis]);
+void adjustMicroSteps(Channel channel, uint8_t mode) {
     // MODE occupies bits 3–6. Keep the configured enable, gain and dead time.
-    writeRegister(channel, Register::Control, 0x0E01 | (mode << 3));
+    writeRegister(channel, Register::Control, 0x0E01 | (clampedMode(mode) << 3));
 }
 
 void writeMotorCurrent(Channel channel, uint8_t level) {
@@ -162,22 +170,6 @@ void writeMotorCurrent(Channel channel, uint8_t level) {
 }
 
 } // namespace
-
-uint8_t drv8711MicroSteps_2_ModeValue(unsigned short microsteps) {
-    // Non-power-of-two values use the position of the highest set bit.
-    uint8_t mode = 0;
-    while (microsteps >>= 1)
-        ++mode;
-    return mode;
-}
-
-unsigned short drv8711Axis_2_InitMicrosteps(uint8_t axis) {
-    if (axis == Z_AXIS)
-        return RF_MICRO_STEPS_Z;
-    if (axis == E_AXIS || axis == E_AXIS + 1)
-        return RF_MICRO_STEPS_E;
-    return RF_MICRO_STEPS_XY;
-}
 
 unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue) {
     return 1U << clampedMode(modeValue);
@@ -198,24 +190,14 @@ void applyConfiguredCurrent(uint8_t axis) {
 }
 
 uint8_t microstepMode(uint8_t axis) {
-    return microstepModes[axis];
+    return axis == Z_AXIS ? zMode : adjustableModes[adjustableModeIndex(axis)];
 }
 
 void setMicrostepMode(uint8_t axis, uint8_t mode) {
-    microstepModes[axis] = mode;
-    adjustMicroSteps(channelForAxis(axis));
-}
-
-bool setPairedMicrostepMode(uint8_t firstAxis, uint8_t mode) {
-    // Preserve the panel's existing paired-axis policy: only reprogram both
-    // drivers when the second axis differs from the requested primary mode.
-    microstepModes[firstAxis] = mode;
-    if (microstepModes[firstAxis + 1] == mode)
-        return false;
-    microstepModes[firstAxis + 1] = mode;
-    adjustMicroSteps(channelForAxis(firstAxis));
-    adjustMicroSteps(channelForAxis(firstAxis + 1));
-    return true;
+    if (axis == Z_AXIS)
+        return;
+    adjustableModes[adjustableModeIndex(axis)] = mode;
+    adjustMicroSteps(channelForAxis(axis), mode);
 }
 
 } // namespace Drv8711
@@ -242,12 +224,15 @@ void drv8711Init() {
     WRITE(DRV_RESET1, LOW);
     HAL::delayMicroseconds(5000);
 
-    // Start with the board's microstep defaults until EEPROM settings load.
-    for (uint8_t axis = 0; axis < DRV8711_NUM_CHANNELS; axis++) {
-        microstepModes[axis] = drv8711MicroSteps_2_ModeValue(drv8711Axis_2_InitMicrosteps(axis));
-    }
-    for (uint8_t axis = 0; axis < DRV8711_NUM_CHANNELS; axis++) {
-        adjustMicroSteps(channelForAxis(axis));
+    // Program all five channels in connector order, before motion is enabled.
+    for (uint8_t axis = 0; axis < DRV8711_NUM_CHANNELS; ++axis) {
+        if (axis == Z_AXIS) {
+            adjustMicroSteps(Channel::Z, zMode);
+        } else {
+            constexpr uint8_t xyMode = drv8711MicroSteps_2_ModeValue(RF_MICRO_STEPS_XY);
+            constexpr uint8_t eMode = drv8711MicroSteps_2_ModeValue(RF_MICRO_STEPS_E);
+            Drv8711::setMicrostepMode(axis, axis < E_AXIS ? xyMode : eMode);
+        }
     }
 
     // TOFF = 0x20 (16 us) suppresses audible chirping. PWMMODE = 0 uses the indexer.

@@ -122,7 +122,8 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservati
  */
 __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
                                             uint8_t pathOptimize, float feedrate,
-                                            bool updateWobble, uint8_t clearWobbleAxes, bool ordinaryHost) {
+                                            bool updateWobble, uint8_t clearWobbleAxes, bool ordinaryHost,
+                                            uint16_t xyAccelerationLimit) {
     // All callers wait before taking their modal snapshot. No periodic
     // callbacks, new producers or owner writes during this preflight.
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
@@ -176,12 +177,14 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     }
 
     const bool noMotion = p->isNoMove();
+    if (xyAccelerationLimit && (ordinaryHost || p->isZMove() || p->isEMove()))
+        return QueueMoveResult::Rejected;
     if (!noMotion) {
         const uint8_t occupancy = warmup ? 4 : queue.count();
         // Low queue depth still has a nonmonotone pacing term. Keep the
         // exact metric for it and all guarded/internal motion.
         p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
-        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost))
+        if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit))
             return QueueMoveResult::Rejected;
     }
     if (Printer::blockAll || Printer::printJob.commandsBlocked())

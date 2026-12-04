@@ -55,7 +55,6 @@ void turnOnCaseFan();
 void scheduleCaseFanOff(GCode* pCommand);
 void setAccessoryFet(GCode* pCommand);
 void setMainsOutput(GCode* pCommand);
-void readOptionalTemperature();
 
 // Configuration, diagnostics and panel access.
 bool rejectLegacySimulation(GCode* com);
@@ -71,8 +70,6 @@ void restoreConfigurationDefaults();
 
 // Operations backed by calibration state in RF.cpp.
 namespace Calibration {
-void disableBedCompensation();
-void enableBedCompensation();
 void selectBedMesh(GCode* pCommand);
 void reportBedMesh(GCode* pCommand);
 void configureZOffsetScan(GCode* pCommand);

@@ -76,18 +76,13 @@ void dispatchMachine(GCode* com) {
     case 3300: return setAccessoryFet(com);
     case 3301: return setMainsOutput(com);
 #endif
-#ifdef X35_ADC_CHANNEL
-    case 3941: return readOptionalTemperature();
-#endif
 
     // Bed compensation, mesh and calibration.
-    case 3000: return Calibration::disableBedCompensation();
-    case 3001: return Calibration::enableBedCompensation();
     case 3009: return Calibration::selectBedMesh(com);
-    case 3013: return Calibration::reportBedMesh(com);
     case 3900:
     case 3901: return Calibration::configureZOffsetScan(com);
     case 3902: return Calibration::adjustBedMesh(com);
+    case 3904: return Calibration::reportBedMesh(com);
 
     // Strain gauge and pressure limits.
     case 3075: return setEmergencyPauseDigits(com);

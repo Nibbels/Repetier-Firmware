@@ -41,6 +41,7 @@ class NestedE:
         assert (rx is None)==(rx_bounds is None)
         self.rx_invocations=self.nested_rx_count=self.rx_max_own=0
         self.rx_max_prefix=0;self.instruction=None
+        self.foreground_sph=None
         self.tx=tx;self.tx_bounds=tx_bounds;self.tx_active=None;self.tx_records=[]
         self.tx_history=[];self.tx_masks=[];self.nested_tx_count=0
         assert (tx is None)==(tx_bounds is None)
@@ -149,6 +150,18 @@ class NestedE:
         assert addr not in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6),hex(addr)
         if self.rx_active is not None:assert addr in self.rx_writes,('unexpected RX write',hex(addr))
         c=self.c
+        if addr==0x5e and self.vector is None and self.foreground is not None:
+            self.foreground_sph=(self.instruction_pc,self.now())
+        if addr==0x5f and value&0x80 and not c.flag(7) and self.vector is None and self.foreground is not None:
+            # Microchip AVR-LibC FAQ, "Why are interrupts re-enabled in the
+            # middle of writing the stack pointer?": an I-bit restore protects
+            # the next SPL store. Preserve alternative SREG timing elsewhere.
+            pc=self.instruction_pc
+            if (self.foreground_sph==(pc-2,self.now()-1)
+                    and c.img.code[pc-2][1:3]==('out',('0x3e','r29'))
+                    and self.instruction[1:3]==('out',('0x3f','r0'))
+                    and c.img.code.get(pc+2,())[1:3]==('out',('0x3d','r28'))):
+                self.previous=True
         if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+129:
             self.foreground.rx_tails.append(dict(cycle=self.now(),value=value))
         if addr==0x47:
@@ -1096,7 +1109,7 @@ def replay_joint_planner_extrusion(mod,img,irq,transport):
 
 def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps=0,
                             command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2')):
-    from usart_tx import UsartTx
+    from usart_tx import replay_store_orders
     from command_foreground import checked_frames
     motion_x=motion_e=None
     if planner_move:
@@ -1117,27 +1130,29 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
         commands=b''.join(checked_frames(lines,mode,motion_x,motion_e))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
         frames += [(command_start+i*640,command_start+i*640+616,value) for i,value in enumerate(commands)]
-        row=trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
-            40 if img.board=='RF2000v2' else 36,False,
-            rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
-            peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
-                timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
-                e_old_equality=e_old_equality),
-            foreground=True,dms=True,tx=UsartTx(),tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
-            planner_move=planner_move,planner_e_steps=planner_e_steps)
-        row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
-        if planner_e_steps:
-            row['commandCase']=mode+'-checked-g1-e-admission-refill-physical-steps'
-            if e_old_equality!='reject':
-                row['commandCase']+='-'+e_old_equality
-                row['oldOcrEqualitySensitivity']=dict(mode=e_old_equality,
-                    scope='Explicit alternative old-equality event ordering; not a silicon ordering proof',
-                    releaseProof=False)
-        row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=command_start,frames=len(commands))],
-            framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
-        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)
-        assert row['actualRx']['fifo2Certificate']['sufficient']
-        rows.append(row)
+        def run(tx):
+            return trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
+                40 if img.board=='RF2000v2' else 36,False,
+                rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
+                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                    timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
+                    e_old_equality=e_old_equality),
+                foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
+                planner_move=planner_move,planner_e_steps=planner_e_steps)
+        for row in replay_store_orders(run):
+            row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
+            if planner_e_steps:
+                row['commandCase']=mode+'-checked-g1-e-admission-refill-physical-steps'
+                if e_old_equality!='reject':
+                    row['commandCase']+='-'+e_old_equality
+                    row['oldOcrEqualitySensitivity']=dict(mode=e_old_equality,
+                        scope='Explicit alternative old-equality event ordering; not a silicon ordering proof',
+                        releaseProof=False)
+            row['receiveSchedule']=dict(bursts=[dict(start=65536,frames=len(comments)),dict(start=command_start,frames=len(commands))],
+                framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
+            assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)
+            assert row['actualRx']['fifo2Certificate']['sufficient']
+            rows.append(row)
     return rows
 
 

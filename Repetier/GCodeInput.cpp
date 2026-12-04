@@ -135,7 +135,7 @@ static inline int32_t parseDecimal32(const char* p) {
 
 inline long parseLongValue(char* s) { return parseDecimal32(s); }
 
-// M206 is a typed settings transaction, unlike ordinary permissive G-code.
+// Settings and mesh transactions must not alias empty or narrowed ASCII arguments.
 // Recheck its original ASCII spelling before narrowed T/M or empty numeric
 // tokens can alias a different setting. Binary T is already exactly one byte.
 static bool eepromDigit(char c){return c>='0'&&c<='9';}
@@ -169,8 +169,8 @@ static bool eepromFloatSpelling(const char*& p) {
     }
     return true;
 }
-static bool validEepromAscii(const char* p) {
-    enum : uint8_t {M=1,P=2,T=4,S=8,X=16,N=32};
+static bool validEepromAscii(const char* p, uint16_t command = 206) {
+    enum : uint8_t {M=1,P=2,T=4,S=8,X=16,N=32,Z=64};
     uint8_t seen=0,type=255;
     for(;;){
         eepromSpace(p);
@@ -187,17 +187,32 @@ static bool validEepromAscii(const char* p) {
         uint8_t bit=0;
         if(key=='M')bit=M;else if(key=='P')bit=P;else if(key=='T')bit=T;
         else if(key=='S')bit=S;else if(key=='X')bit=X;else if(key=='N')bit=N;
+        else if(key=='Z'&&command==3902)bit=Z;
         else return false;
         if(seen&bit)return false;
         if(bit==N&&(seen&M))return false;
         seen|=bit;
-        if(bit==X){if(!eepromFloatSpelling(p))return false;continue;}
+        if(bit==X || bit==Z) {
+            const char* digits=p;
+            if(!eepromFloatSpelling(p)) return false;
+            // A nonzero decimal can underflow binary32. A fold accepts an
+            // explicitly spelled zero only (its exponent cannot change zero).
+            if(bit==Z)
+                while(digits!=p && *digits!='e' && *digits!='E') {
+                    if(*digits>='1' && *digits<='9') return false;
+                    ++digits;
+                }
+            continue;
+        }
         int32_t value;
         if(!eepromInteger(p,value))return false;
-        if(bit==M&&value!=206)return false;
-        if(bit==P&&(value<2048||value>=3072))return false;
+        if(bit==M&&value!=command)return false;
+        if(bit==P&&command==206&&(value<2048||value>=3072))return false;
         if(bit==T){if(value<0||value>3)return false;type=uint8_t(value);}
     }
+    if(command==3902) return (seen&(M|Z))==(M|Z) && !(seen&~(M|N|Z|S));
+    if(command==3904) return (seen&M) && !(seen&~(M|N|S|P));
+    if(command==3009) return (seen&M) && !(seen&~(M|N|S));
     return (seen&(M|P|T))==(M|P|T)&&(seen&(S|X))==(type==3?X:S);
 }
 
@@ -1232,8 +1247,10 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             break;
         } // end switch
     }     // end while
-    if(command.hasM()&&command.M==206&&!validEepromAscii(originalLine)) {
-        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)Com::printErrorFLN(PSTR("Invalid M206 syntax"));
+    if(command.hasM() && (command.M==206 || command.M==3009 || command.M==3902 || command.M==3904)
+        && !validEepromAscii(originalLine,command.M)) {
+        if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
+            Com::printErrorFLN(command.M==206 ? PSTR("Invalid M206 syntax") : PSTR("Invalid mesh syntax"));
         return false;
     }
     if (serialReceive.lastCommandWasBinary && !hasChecksum && !frame.borrowedText) {

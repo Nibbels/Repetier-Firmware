@@ -36,7 +36,7 @@ X42 and X44 are independently switched outputs. For instance, when X44 runs the 
 
 ## Sensor and expansion connections
 
-- X5, X6 and X9 use ADC channels 13, 14 and 15. X35 on the RF2000 family uses ADC channel 12 (`X35_ADC_CHANNEL`) for the optional temperature sensor read by `M105` and `M3941`.
+- X5, X6 and X9 use ADC channels 13, 14 and 15. X35 on the RF2000 family uses ADC channel 12 (`X35_ADC_CHANNEL`). The M105 temperature report gives this optional sensor's reading in its chamber field with one decimal place.
 - The RF1000 X25 optional I/O header and the RF2000 family X33 and X34 expansion headers have `RESERVE_*` definitions in `Pins.h`. The comments identify the connector contacts. On the RF1000 board, X25 also exposes signals shared with the watchdog and bed heater. On the RF2000 family, X34 carries the existing I²C bus for the DMS and board EEPROMs.
 - The RF1000 uses X13, X14 and X15 for X-min, Y-min and Z-min. The RF2000 family adds X36 for Z-max. The installed switches use active-low inputs with pull-ups.
 - X21 is the stock four-line character LCD connector. The stock LCD wiring ties R/W low, so firmware writes use the existing 320 μs delay.

@@ -11,7 +11,7 @@ ui=(firmware/"UiActions.cpp").read_text()
 render=probe[probe.index("void showAbortScanReason("):probe.index("\nbool moveZ(",probe.index("void showAbortScanReason("))]
 home=ui[ui.index("    case UI_ACTION_HOME_ALL:"):ui.index("    case UI_ACTION_LIGHTS_ONOFF:")]
 assert render.count("showError(")==1
-assert home.count("showError(")==1 and home.count("Printer::homeAxis(")==1
+assert home.count("showError(")==1 and home.count("Printer::homeAxesAndEnableCompensation(")==1
 # Compile the exact production function/dispatch body. Keep independent
 # golden texts for old cases to detect unintended presentation drift.
 source=r"""
@@ -40,7 +40,7 @@ unsigned serial,admission,exits,homes,axes;
 struct PrintLine { static bool hasLines(){return busy;} };
 struct Printer {
     static bool debugErrors(){return debug;}
-    static void homeAxis(bool x,bool y,bool z){++homes;axes=unsigned(x)|unsigned(y)*2|unsigned(z)*4;}
+    static void homeAxesAndEnableCompensation(bool x,bool y,bool z){++homes;axes=unsigned(x)|unsigned(y)*2|unsigned(z)*4;}
 };
 struct Com {
     static constexpr int tPrintingIsInProcessError=1;
@@ -66,21 +66,23 @@ int main(){
     check(ScanAbort::StartPressure,"Bad start force");
     check(ScanAbort::IdlePressure,"Bad idle force");
     check(ScanAbort::AveragePressure,"Bad force signal");
-    check(ScanAbort::AboveStart,"Bug SOS");
-    check(ScanAbort::StepDeltaOutOfRange,"Leftovers, snot","incrustation");
+    check(ScanAbort::AboveStart,"Z above start");
+    check(ScanAbort::StepDeltaOutOfRange,"Probe travel","limit");
     check(ScanAbort::MeshDimensions,"Invalid Mesh","Dimensions");
-    check(ScanAbort::UnevenBed,"Uneven bed, dirt","hole, bad ground");
+    check(ScanAbort::UnevenBed,"Uneven bed");
     check(ScanAbort::MinEndstop,"Min Endstop");
     check(ScanAbort::MaxEndstop,"Max Endstop");
     check(ScanAbort::MaxCompensation,"Reached limit","max compensation");
     check(ScanAbort::EndstopProtection,"Reached endstop","protection limit");
     check(ScanAbort::MissingMesh,"Missing or","Invalid Mesh");
     check(ScanAbort::MeshOverflow,"Correction would","overflow mesh");
-    check(ScanAbort::MeshHeight,"Badly wrong","Z-Screw/Z-Start");
+    check(ScanAbort::MeshHeight,"Bed too high","Check Z screw");
     check(ScanAbort::DmsUnavailable,"DMS read failed");
     check(ScanAbort::DmsOverload,"DMS overload");
     check(ScanAbort::HeaterTargetRejected,"Bed target","not admitted");
     check(ScanAbort::HeaterTargetChanged,"Bed target","changed");
+    check(ScanAbort::PositioningFailed,"XY move failed");
+    check(ScanAbort::Drift,"Relax or wait","DMS keeps moving");
     check(ScanAbort(255),"Fail");
     const int actions[]={UI_ACTION_HOME_ALL,UI_ACTION_HOME_X,UI_ACTION_HOME_Y,UI_ACTION_HOME_Z};
     const unsigned masks[]={7,1,2,4};
@@ -97,7 +99,7 @@ int main(){
             if(b)assert(std::strcmp(head,"Home")==0&&std::strcmp(line1,"Operation denied")==0);
             ++cases;
         }
-    std::printf("Error consolidation: 21 exact scan displays, %u homing admission/axis cases PASS\n",cases);
+    std::printf("Error consolidation: 23 exact scan displays, %u homing admission/axis cases PASS\n",cases);
 }
 """
 with tempfile.TemporaryDirectory() as d:
@@ -106,3 +108,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-I",str(firmware),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+

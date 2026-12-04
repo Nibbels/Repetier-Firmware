@@ -54,14 +54,14 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     case Geometry: {
         const uint16_t jog=d.u16(Field::F_RF_MOD_Z_STEP_SIZE);
         const uint16_t stepSizes[]=ACCEPTABLE_STEP_SIZE_TABLE;
-        ok=jog>=1 && jog<=stepSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1];
+        ok=jog>=1 && jog<=stepSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1]
+            && d.u8(Field::F_RF_MICRO_STEPS_X)<=8 && d.u8(Field::F_RF_MICRO_STEPS_Y)<=8;
         for(uint8_t a=0;a<3;++a) {
             const float steps=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
             const float travel=d.f32(shifted(Field::F_X_LENGTH,4*a));
-            const uint8_t mode=d.u8(shifted(Field::F_RF_MICRO_STEPS_X,a));
             // Resolution admits the full independently selectable
             // acceleration range, not just the current stored values.
-            ok &= mode<=8 && positive(travel,a==0?245.0f:2147483520.0f)
+            ok &= positive(travel,a==0?245.0f:2147483520.0f)
                 && MotionNumericDomain::axisResolution(steps,
                     a==2?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
                     a==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY)

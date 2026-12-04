@@ -429,39 +429,19 @@ void UIDisplay::initializeLCD(bool normal) {
 
 // ----------- end direct LCD driver
 
-void UIDisplay::printRow(uint8_t r, char* txt, char* txt2, uint8_t changeAtCol) {
-#if MAX_COLS < UI_COLS
-#error MAX_COLS must accommodate the LCD columns and the display report
-#endif
-    changeAtCol = RMath::min((uint8_t)UI_COLS, changeAtCol);
-    uint8_t col = 0;
-
-    // Set row
+void UIDisplay::printRow(uint8_t r, const char* txt) {
     if (r >= UI_ROWS)
         return;
 
-    lcdWriteByte(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[r]), 0); // Position cursor
-    char c;
-    while ((c = *txt) != 0x00 && col < changeAtCol) {
-        txt++;
-        lcdPutChar(c);
-        col++;
+    lcdWriteByte(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[r]), 0);
+    uint8_t col = 0;
+    while (*txt && col < UI_COLS) {
+        lcdPutChar(*txt++);
+        ++col;
     }
-    while (col < changeAtCol) {
+    while (col < UI_COLS) {
         lcdPutChar(' ');
-        col++;
-    }
-
-    if (txt2 != NULL) {
-        while ((c = *txt2) != 0x00 && col < UI_COLS) {
-            txt2++;
-            lcdPutChar(c);
-            col++;
-        }
-        while (col < UI_COLS) {
-            lcdPutChar(' ');
-            col++;
-        }
+        ++col;
     }
 } // printRow
 
@@ -503,7 +483,6 @@ void UIDisplay::ui_check_keys(int& action) {
 void UIDisplay::initialize() {
     flags = 0;
     exitmenu();
-    shift = -2;
     lastAction = 0;
     lastButtonAction = 0;
     activeAction = 0;
@@ -653,7 +632,7 @@ void UIDisplay::printRowP(uint8_t r, PGM_P txt) {
     col = 0;
     addStringP(txt);
     printCols[col] = 0;
-    printRow(r, printCols, NULL, UI_COLS);
+    printRow(r, printCols);
 
 } // printRowP
 
@@ -688,7 +667,7 @@ __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
             case 2: out.text(PSTR("CHECK SERIAL"));break;
             case 3: out.text(PSTR("RESTART PRINTER"));break;
             }
-            printRow(row,line,nullptr,UI_COLS);
+            printRow(row,line);
         }
         return;
     }
@@ -700,7 +679,7 @@ __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
         char line[UI_COLS+1];
         ThermalEmergency::panelRow<UI_COLS,UI_ROWS>(line,row,ledger,valid,live);
         // Existing LCD transport fills remaining columns with spaces.
-        printRow(row,line,nullptr,UI_COLS);
+        printRow(row,line);
     }
 } // refreshEmergencyPage
 
@@ -715,26 +694,20 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
 
     // Format and transmit one row at a time. The foreground owns both
     // printCols and the LCD transport; neither invokes the periodic pump.
-    const uint8_t scroll = shift > 0 ? shift : 0;
-    const auto writeRow = [&](uint8_t row) {
-        const uint8_t length = strlen(printCols);
-        const uint8_t offset = length > UI_COLS ? RMath::min(length - UI_COLS, scroll) : 0;
-        printRow(row, &printCols[offset], nullptr, UI_COLS);
-    };
-    if (menuLevel == 0) {
-        UIMenu* men = (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]));
-        uint16_t nr = pgm_read_word(&(men->numEntries));
-        UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-        for (r = 0; r < nr && r < UI_ROWS; r++) {
-            UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[r]));
+    UIMenu* men = menuLevel == 0
+        ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
+        : (UIMenu*)menu[menuLevel];
+    const uint16_t nr = pgm_read_word(&(men->numEntries));
+    const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
+    if (pgm_read_byte(&(men->menuType)) != UI_MENU_TYPE_SUBMENU) {
+        const char* const* rows = (const char* const*)pgm_read_word(&(men->entries));
+        for (r = 0; r + first < nr && r < UI_ROWS; r++) {
             col = 0;
-            parse((char*)pgm_read_word(&(ent->text)), false);
-            writeRow(r);
+            parse((const char*)pgm_read_word(&(rows[r + first])));
+            printRow(r, printCols);
         }
     } else {
-        UIMenu* men = (UIMenu*)menu[menuLevel];
-        uint16_t nr = pgm_read_word(&(men->numEntries));
-        uint8_t offset = menuTop[menuLevel];
+        uint8_t offset = first;
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
 
         for (r = 0; r + offset < nr && r < UI_ROWS;) {
@@ -749,46 +722,31 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
 
             printCols[0] = ' ';
             col = 1;
-            parse((char*)pgm_read_word(&(ent->text)), false);
-            while (col < UI_COLS - 1)
-                printCols[col++] = ' ';
-            printCols[col] = 0;
+            parse((const char*)pgm_read_word(&(ent->text)));
 
             if (entType >= 2 && entType <= 4) {
                 // this is a menu item
-                uint8_t curShift = (shift <= 0 ? 0 : shift);
-                uint8_t curLen = strlen(printCols);
-
-                if (entType == 2) {
-                    // this menu item contains submenus
-                    curLen++; // one additional character is needed for the submenu marker
-                }
-
-                if (curLen > UI_COLS) {
-                    // this menu item is longer than the available width of the display
-                    curShift = RMath::min(curLen - UI_COLS, curShift);
-                } else {
-                    curShift = 0;
-                }
-
                 if (r + offset == menuPos[menuLevel] && activeAction != entAction) {
                     // the menu cursor is placed at this item at the moment
-                    printCols[curShift] = (char)CHAR_SELECTOR;
+                    printCols[0] = (char)CHAR_SELECTOR;
                 } else if (activeAction == entAction) {
                     // this menu item is selected (and can be changed) at the moment
-                    printCols[curShift] = CHAR_SELECTED;
+                    printCols[0] = CHAR_SELECTED;
                 } else {
                     // this menu item is above/below the current menu cursor item
-                    printCols[curShift] = ' ';
+                    printCols[0] = ' ';
                 }
 
                 if (entType == 2) {
-                    printCols[UI_COLS - 1 + curShift] = (char)CHAR_RIGHT; // arrow right
-                    printCols[UI_COLS + curShift] = 0;                    // arrow right
+                    // Reserve the last physical column, including on full rows.
+                    while (col < UI_COLS - 1)
+                        printCols[col++] = ' ';
+                    printCols[UI_COLS - 1] = (char)CHAR_RIGHT;
+                    printCols[UI_COLS] = 0;
                 }
             }
 
-            writeRow(r);
+            printRow(r, printCols);
             r++;
         }
     }
@@ -796,7 +754,7 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
 
     printCols[0] = 0;
     while (r < UI_ROWS)
-        writeRow(r++);
+        printRow(r++, printCols);
 } // refreshNormalPage
 
 void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
@@ -879,18 +837,8 @@ void UIDisplay::okAction() {
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
     uint8_t mtype = pgm_read_byte(&(men->menuType));
-    UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-    UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[menuPos[menuLevel]]));
-    if (mtype == UI_MENU_TYPE_SUBMENU && !ent->showEntry()) {
-        adjustMenuPos();
-        return;
-    }
-    unsigned char entType = pgm_read_byte(&(ent->menuType)); // 0 = Info, 1 = Headline, 2 = submenu ref, 3 = direct action command, 4 = modify action
-    int action = pgm_read_word(&(ent->action));
-
-    if (mtype == UI_MENU_TYPE_MODIFICATION_MENU) // action menu
-    {
-        action = pgm_read_word(&(men->id));
+    if (mtype == UI_MENU_TYPE_MODIFICATION_MENU) {
+        const int action = pgm_read_word(&(men->id));
         finishAction(action);
         // Reset may have opened a new recovery dialog. Do not pop it
         // as if it were the old confirmation menu.
@@ -898,6 +846,16 @@ void UIDisplay::okAction() {
         menuEsc();
         return;
     }
+
+    UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
+    UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[menuPos[menuLevel]]));
+    if (mtype == UI_MENU_TYPE_SUBMENU && !ent->showEntry()) {
+        adjustMenuPos();
+        return;
+    }
+    unsigned char entType = pgm_read_byte(&(ent->menuType));
+    int action = pgm_read_word(&(ent->action));
+
     if (mtype == UI_MENU_TYPE_SUBMENU && entType == 4) // Modify action
     {
         if (activeAction) // finish action
@@ -984,7 +942,6 @@ void UIDisplay::adjustMenuPos() {
         if (position != previous || position >= count) {
             activeAction = 0;
             confirmation_ = 0;
-            shift = -2;
         }
         if (position >= count) {
             // Load/unload menus can become entirely hidden when printing starts.
@@ -1062,7 +1019,6 @@ void UIDisplay::nextPreviousAction(int8_t next) {
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
         navigateMenuItems(entries, nr, next);
-        shift = -2; // reset shift position
         adjustMenuPos();
         return;
     }
@@ -1182,13 +1138,6 @@ void UIDisplay::slowAction() {
     }
 
     if (refresh) {
-        if (menuLevel > 1) {
-            shift++;
-            if (shift + UI_COLS > MAX_COLS + 1)
-                shift = -2;
-        } else
-            shift = -2;
-
         refreshPage();
         lastRefresh = time;
     }
@@ -1230,3 +1179,4 @@ void UIDisplay::exitmenu() {
         uid.menuPos[menuLevel] = 0;
     return;
 } // unlock
+

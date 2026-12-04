@@ -3,8 +3,6 @@
 
 #include <stdint.h>
 
-enum class HeatBedScanMode : uint8_t { Standard = 0, Pla = 1, Abs = 2 };
-
 struct ZOffsetScanPoint {
     uint8_t x;
     uint8_t y;
@@ -19,21 +17,23 @@ struct ZOffsetScanPoint {
     X(StartPressure,        3, 12, "Bad start force",    "") \
     X(IdlePressure,         4, 13, "Bad idle force",     "") \
     X(AveragePressure,      5, 14, "Bad force signal",   "") \
-    X(AboveStart,           6, 15, "Bug SOS",            "") \
-    X(StepDeltaOutOfRange,   7, 16, "Leftovers, snot",    "incrustation") \
+    X(AboveStart,           6, 15, "Z above start",            "") \
+    X(StepDeltaOutOfRange,   7, 16, "Probe travel",     "limit") \
     X(MeshDimensions,     8, 17, "Invalid Mesh",       "Dimensions") \
-    X(UnevenBed,            9, 18, "Uneven bed, dirt",   "hole, bad ground") \
+    X(UnevenBed,            9, 18, "Uneven bed",       "") \
     X(MinEndstop,          10, 19, "Min Endstop",        "") \
     X(MaxEndstop,          11, 20, "Max Endstop",        "") \
     X(MaxCompensation,    12, 21, "Reached limit",      "max compensation") \
     X(EndstopProtection,   13, 22, "Reached endstop",    "protection limit") \
     X(MissingMesh,       14, 23, "Missing or",         "Invalid Mesh") \
     X(MeshOverflow,      15, 24, "Correction would",   "overflow mesh") \
-    X(MeshHeight,        16, 25, "Badly wrong",        "Z-Screw/Z-Start") \
+    X(MeshHeight,        16, 25, "Bed too high",     "Check Z screw") \
     X(DmsUnavailable,      17, 26, "DMS read failed",    "") \
     X(DmsOverload,         18, 27, "DMS overload",       "") \
     X(HeaterTargetRejected,19, 28, "Bed target",         "not admitted") \
-    X(HeaterTargetChanged, 20, 29, "Bed target",         "changed")
+    X(HeaterTargetChanged, 20, 29, "Bed target",         "changed") \
+    X(PositioningFailed,   21, 30, "XY move failed",     "") \
+    X(Drift,               22, 31, "Relax or wait",      "DMS keeps moving")
 
 enum class ScanAbort : uint8_t {
     None = 0,
@@ -61,7 +61,7 @@ public:
 
     static bool retreatOnly(ScanAbort reason) {
         return reason == ScanAbort::DmsUnavailable || reason == ScanAbort::DmsOverload ||
-               reason == ScanAbort::EndstopProtection;
+               reason == ScanAbort::EndstopProtection || reason == ScanAbort::PositioningFailed;
     }
 
     void requestAbort(ScanAbort reason) {

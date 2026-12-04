@@ -35,14 +35,17 @@ namespace Printer {
     float flowMultiplier(){return flow;}bool heatingInhibited(){return inhibited;}
     struct {float extrusionFactor(){return digit;}} digitCompensation;
     struct {void admitPrintMotion(){++admitted;}} printJob;
+    void admitPrintMotion(){printJob.admitPrintMotion();}
     void setFeedrate(float);bool queueGCodeCoordinates(GCode*);
     bool oldQueueGCodeCoordinates(GCode*);bool queueInternalAxisMove(uint8_t,float,float=0);
 }
 namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
 enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
+static bool scanAfterWait,scanActive;
+bool isAnyScanRunning(){return scanActive;}
 namespace PrintLine {
-    bool waitForXFreeLines(uint8_t){return true;}
+    bool waitForXFreeLines(uint8_t){scanActive=scanAfterWait;return true;}
     QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz,uint8_t,bool){
         assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;
         Printer::moveTarget=draft;
@@ -132,6 +135,10 @@ int main(){
             ++typedCases;
         }
     }
+    reset(false,false,100);
+    GCode waiting{1,10,0,0,0,0,false};
+    scanAfterWait=true;
+    assert(!Printer::queueGCodeCoordinates(&waiting) && !planned && !admitted);
     assert(hostCases==516096 && typedCases==32256);
     std::printf("%u host + %u typed motion comparisons PASS\n",hostCases,typedCases);
 }

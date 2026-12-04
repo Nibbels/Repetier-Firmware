@@ -136,12 +136,21 @@ int main() {
     assert(cells[0xe3f]==EventLog::eventId(Channel::E0,1));
     assert(cells[0xe5f]==EventLog::eventId(Channel::Bed,6));
     assert(std::all_of(cells.begin(),cells.begin()+0xe00,[](uint8_t x){return x==0x5a;}));
+    // Drift uses the same durable compact record and full three-row decoder.
+    recordScan(ScanAbort::Drift,ScanKind::ZOffset);
+    drain();
+    assert(history.ring().latestSequence()==4);
+    assert(cells[0xe60]==EventLog::Committed);
+    assert(cells[0xe7f]==EventLog::eventId(Channel::System,31));
+    assert(cells[0xe78]==uint8_t(EventLog::ScanContext::ZOffset));
     w=launches;request();txBlocked=true;drain(30);assert(tx.empty()&&launches==w);
     txBlocked=false;drain();
+    auto driftLine=tx.find("LOG #4 ZOS CODE:31");
     auto fireLine=tx.find("LOG #3 BED OVER TEMP");
     auto firstLine=tx.find("LOG #2 E0 SENSOR INVALID");
     auto scanLine=tx.find("LOG #1 HBS CODE:27");
-    assert(fireLine<firstLine&&firstLine<scanLine&&tx.find("LOG END")!=std::string::npos);
+    assert(driftLine<fireLine&&fireLine<firstLine&&firstLine<scanLine&&tx.find("LOG END")!=std::string::npos);
+    assert(tx.find("Relax or wait DMS keeps moving")!=std::string::npos);
     assert(tx.find("measured_C:288.5")!=std::string::npos);
     assert(tx.find("target_C:217.5")!=std::string::npos);
     assert(launches==w&&live.active());
@@ -152,8 +161,10 @@ int main() {
     tx.clear();reboot.requestHistory();
     for(unsigned i=0;i<600;++i)reboot.service(store,inactive);
     assert(tx.find("LOG #3 BED OVER TEMP")!=std::string::npos&&tx.find("LOG END")!=std::string::npos);
+    assert(tx.find("LOG #4 ZOS CODE:31")!=std::string::npos);
+    assert(tx.find("Relax or wait DMS keeps moving")!=std::string::npos);
     assert(launches==w&&!inactive.active());
-    std::printf("Actual diagnostic binding: %d heaters, idle/owner/IRQ exclusion, one byte, fault escalation, immutable settings, reset history PASS\n",NUM_TEMPERATURE_LOOPS);
+    std::printf("Actual diagnostic binding: %d heaters, idle/owner/IRQ exclusion, one byte, fault escalation, immutable settings, drift31 decode/persistence, reset history PASS\n",NUM_TEMPERATURE_LOOPS);
 }
 '''
 with tempfile.TemporaryDirectory() as d:
@@ -163,3 +174,4 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                         f"-DNUM_TEMPERATURE_LOOPS={n}","-I",str(fw),str(p),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True,timeout=10)
+

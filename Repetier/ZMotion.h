@@ -66,8 +66,7 @@ public:
         appliedCorrection_ = correctionTarget_ = 0;
     }
 
-    // DigitCompensation re-reads this flag after foreground calculations:
-    // an intervening Timer1 queue task can disable it. Read-only volatile view.
+    // Read-only view for guarded publications and the correction executor.
     const volatile char& compensationEnabled() const { return compensationEnabled_; }
     void enableCompensation() { compensationEnabled_ = true; }
     // Caller closes the joint Z/ECMP publication transaction.

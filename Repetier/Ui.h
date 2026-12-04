@@ -66,9 +66,6 @@
 #define UI_ACTION_MAX_FEEDRATE_Y 1045
 #define UI_ACTION_MAX_FEEDRATE_Z 1046
 #define UI_ACTION_FAN_OFF 1050
-#define UI_ACTION_FAN_25 1051
-#define UI_ACTION_FAN_50 1052
-#define UI_ACTION_FAN_75 1053
 #define UI_ACTION_FAN_FULL 1054
 #define UI_ACTION_FEEDRATE_MULTIPLY 1055
 #define UI_ACTION_STEPPER_INACTIVE 1056
@@ -114,8 +111,6 @@
 // Nibbels : nicht in processbutton sondern in executeaction!
 #define UI_ACTION_RF_DO_MHIER_BED_SCAN 1666
 #define UI_ACTION_CONFIG_SINGLE_STEPS 1667
-#define UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH 1668
-#define UI_ACTION_RF_DO_MHIER_AUTO_MESH_LEVELING 1669
 
 #define UI_ACTION_EMERGENCY_PAUSE_MIN 1670
 #define UI_ACTION_EMERGENCY_PAUSE_MAX 1671
@@ -153,7 +148,6 @@
 #define UI_ACTION_FLOW_DV 1705
 
 #define UI_ACTION_MICROSTEPS_XY 1707
-#define UI_ACTION_MICROSTEPS_Z 1708
 #define UI_ACTION_MICROSTEPS_E 1709
 
 #define UI_ACTION_SENSEOFFSET_DIGITS 1710
@@ -186,12 +180,12 @@
 // Stock LCD geometry, with separate widths for the two panels.
 #define UI_ROWS 4
 #if MOTHERBOARD == DEVICE_TYPE_RF1000
-#define UI_COLS 16        // Check MAX_COLS when changed
+#define UI_COLS 16
 #define UI_SPACER ""
 #endif // MOTHERBOARD == DEVICE_TYPE_RF1000
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-#define UI_COLS 20        // Check MAX_COLS when changed
+#define UI_COLS 20
 #define UI_SPACER "    "
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
@@ -220,7 +214,9 @@ typedef struct UIMenuData
     int id; // Type of modification
     int numEntries;
 
-    const UIMenuEntry* const* entries;
+    // Info/action pages store Flash text pointers; submenus store entry pointers.
+    // menuType selects the representation without per-row action/filter wrappers.
+    const void* entries;
 
 } const UIMenu;
 
@@ -235,9 +231,6 @@ typedef struct UIMenuData
         action = action_;
 
 
-// Maximum size of a row - if row is larger, text gets scrolled
-#define MAX_COLS 28 // Anzahl Speicherplätze für Bytes in Display-Zeile, wenn mehr als Display, dann Scrolling. Kann gleich oder größer Displayzeilenlänge sein.
-
 #define UI_FLAG_SLOW_ACTION_RUNNING 4
 
 #define MAX_MENU_LEVELS 6
@@ -250,13 +243,12 @@ public:
     uint8_t menuPos[MAX_MENU_LEVELS]; // Positions in menu
     void* menu[MAX_MENU_LEVELS];      // Menus active
     uint8_t menuTop[MAX_MENU_LEVELS]; // Top row in menu
-    int8_t shift;                     // Display shift for scrolling text
     int activeAction; // action for ok/next/previous
     millis_t lastSwitch; // Last time display switched pages
     millis_t lastRefresh;
     millis_t nextRepeat;   // Time of next autorepeat
     int repeatDuration;    // Time beween to actions if autorepeat is enabled
-    char printCols[MAX_COLS + 1];
+    char printCols[UI_COLS + 1]; // One physical LCD row and its terminator.
 
     UIDisplay();
 
@@ -284,10 +276,10 @@ public:
     void serviceBootEye();
     void finishBootEye();
     void initializeLCD(bool normal = true);
-    void printRow(uint8_t r, char* txt, char* txt2, uint8_t changeAtCol); // Print row on display
+    void printRow(uint8_t r, const char* txt); // Print one completed row on display
     void printRowP(uint8_t r, PGM_P txt);
-    // One flash message expansion per page; a nested RAM status cannot expand either.
-    void parse(char* txt, bool ram, bool allowMessageExpansion = true);
+    // Only shipped Flash templates expand fields; stored status text is literal.
+    void parse(const char* txt, bool allowMessageExpansion = true);
     void refreshPage();
     void refreshEmergencyPage(); // callers have established the terminal lock
     void executeAction(int action);
@@ -333,7 +325,7 @@ private:
 
     // Private foreground rendering and edit/navigation helpers; no new state.
     void refreshNormalPage();
-    void renderField(char c1, char c2, bool ram, bool allowMessageExpansion, int& ivalue, float& fvalue);
+    void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
     void renderTemperatureField(char c1, char c2, float& fvalue);
     void renderPositionField(char c1, char c2, float& fvalue);
     void renderExtruderField(char c1, char c2);
@@ -356,8 +348,7 @@ private:
     void loadNormalCharacters();
 
     bool normalCharacters_ = false;
-    bool statusIsTemplate_ = false;
-    // Both status setters clip at the physical width; only printCols scrolls.
+    // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
     const void* messageLine1;
     const void* messageLine2;
@@ -397,3 +388,4 @@ extern UIDisplay uid;
     }
 
 #endif // UI_H
+

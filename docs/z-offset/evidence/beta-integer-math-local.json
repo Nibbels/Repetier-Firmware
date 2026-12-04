@@ -1,0 +1,448 @@
+{
+  "scope": "Controlled local scan-only comparison; failed raw size guard, not qualified firmware",
+  "baseline_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+  "changed_production_files": [
+    "Repetier/PressureMeasurement.h",
+    "Repetier/ScanProbe.cpp"
+  ],
+  "production_sha256": {
+    "Repetier/PressureMeasurement.h": "765b67e3d094687a257334993e9e864b38c04a0a92fea82cc012290b7ebf485e",
+    "Repetier/ScanProbe.cpp": "5c70a0e341a577b76a1050595c9f19b0dc5a09601fbaff0107c7aa844333d941"
+  },
+  "baseline_build": {
+    "base_commit": "d3af35b5a0c2ac555b307623922154e764ad18b2",
+    "changed_production_files": [
+      "Repetier/HeatBedScan.cpp",
+      "Repetier/ZOffsetScan.cpp"
+    ],
+    "source_files": 177,
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 259130,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641138,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135286,
+        ".debug_frame": 24860,
+        ".debug_str": 125080,
+        ".debug_loc": 276407,
+        ".debug_ranges": 34640
+      },
+      "flash_bytes": 259994,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768"
+  },
+  "integer_only_build": {
+    "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "source_files": 177,
+    "changed_production_files": [
+      "Repetier/PressureMeasurement.h"
+    ],
+    "source_manifest_sha256": "2f7748f10f21997820e7ec191cd4953a9bf11d9d3b05eb663979dfb8dd5c11bb",
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 258948,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641143,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135382,
+        ".debug_frame": 24856,
+        ".debug_str": 125091,
+        ".debug_loc": 276363,
+        ".debug_ranges": 34568
+      },
+      "flash_bytes": 259812,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "8817b3bcfcfdd79e8a4c3eb72c379b84d61a0f622677522c6527309662e566c4",
+    "map_sha256": "1f296c57a04797ebe8888c00e2bade3e87f75c4881372b49c8a5a1e3124600c5"
+  },
+  "combined_build": {
+    "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "source_files": 177,
+    "changed_production_files": [
+      "Repetier/PressureMeasurement.h",
+      "Repetier/ScanProbe.cpp"
+    ],
+    "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+    "size_guard": "failed; oversized diagnostic only",
+    "qualified": false,
+    "stats": {
+      "sections": {
+        ".data": 864,
+        ".text": 258914,
+        ".bss": 5303,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1600,
+        ".debug_info": 641118,
+        ".debug_abbrev": 46836,
+        ".debug_line": 135370,
+        ".debug_frame": 24868,
+        ".debug_str": 125091,
+        ".debug_loc": 276371,
+        ".debug_ranges": 34568
+      },
+      "flash_bytes": 259778,
+      "global_sram_bytes": 6172,
+      "sram_remaining_before_stack_bytes": 2020
+    },
+    "elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+    "map_sha256": "00b20daa260a1ebd6066e3818f9a3806811c50a4a6ad6f44acb00175ef19d2c2"
+  },
+  "probe": {
+    "baseline": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "cases": 376,
+    "all_complete_numeric_rows_byte_identical": true,
+    "input_sha256": "8fa57e5719012682d67f6f910a9a56be93eaf377b1598744b0caacc4df70d745",
+    "rows_sha256": {
+      "before": "5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a",
+      "after": "5b8d04325593f35cc24a8d60b1b5261e3a704a5adbdbc5bfa514eae1f775f56a"
+    }
+  },
+  "drift": {
+    "scope": "Supplemental host comparison only; no repository mutation and no AVR or hardware qualification",
+    "before_header_sha256": "797aae09bb7dbd13b68dd250444934976cfc268743a04b8f296064a5d6dcb2f5",
+    "after_header_sha256": "765b67e3d094687a257334993e9e864b38c04a0a92fea82cc012290b7ebf485e",
+    "fixture_sha256": "b078dcb69ae0a3ff35ea5c5cc9650105e20dcc3a2b5d3b3ebeb37113ac7e9a8b",
+    "compile_flags": [
+      "-std=c++11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-ffp-contract=off",
+      "-fsanitize=undefined,float-cast-overflow",
+      "-fno-sanitize-recover=all"
+    ],
+    "direct_evaluations": 2524314,
+    "public_records": 526034,
+    "bitwise_regression_traces": 2086664,
+    "states": {
+      "Collecting": 1279874,
+      "Drifting": 468227,
+      "Stable": 1301315,
+      "Invalid": 932
+    },
+    "result": "PASS: direct_evaluations=2524314 public_records=526034 bitwise_regression_traces=2086664 states=1279874,468227,1301315,932"
+  },
+  "dynamics": {
+    "baseline": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+    "cases": 46,
+    "complete_observation_rows_byte_identical": true,
+    "baseline_rows_sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e",
+    "candidate_files_sha256": {
+      "observations.jsonl": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e",
+      "summary.json": "d8cb91da1ea6b1c9595291e7d4a2ec174ffcfc509af0005c66c52fb11bfbdd18",
+      "manifest.json": "bdf14f86ce95b7dd393265531d0b572c3b33f1da99550c6a50bc160efc758697"
+    }
+  },
+  "research_archive_sha256": "55e97b52158f163ee8842f77e5ea039c73101ce3d84cbe171295f135e1f56ed5",
+  "linked_replay_status": "73/73 pass; complete Fit bytes and phase/index/status traces identical; observed costs only",
+  "host_tests": {
+    "pressure_oracle": 376,
+    "probe": 21,
+    "probe_landing_controls": 96,
+    "HBS": 32,
+    "HBS_traverse": 11,
+    "ZOS": 28,
+    "ZOS_reuse_runs": 2,
+    "ZOS_reuse_points_per_run": 100,
+    "cadence_pairs": 144,
+    "dynamics": 46
+  },
+  "reference_linked_dependency_audit": {
+    "path": "beta-math-dependencies.json.gz",
+    "sha256": "8d41d35e71494c8debecbdbe2eda871a2393f42785a6f2ffb6b6c6f1256a2760",
+    "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768"
+  },
+  "linked_evidence_sha256": {
+    "beta-fit-integer-local.json.gz": "7cc446b9c2b85d8e234e553dd77f72d615ed5536faa51ff2aa1d6fab7e633899",
+    "beta-fit-integer-comparison.json.gz": "bd92fc69246b9993763f0493fbf01d0950778d8edd493fcf8977430fb1aac63c",
+    "beta-fit-integer-abi.json": "3b86471fe26234518ff9c5d63e4c74e54c66ff7df648d76eb9c8e8215487a07d"
+  },
+  "linked_comparison_summary": {
+    "classification": "OBSERVED_LINKED_DIAGNOSTIC_COMPARISON",
+    "complete": true,
+    "release_proof": false,
+    "all_input_bound": false,
+    "peripheral_timing_model": false,
+    "baseline_elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768",
+    "candidate_elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+    "verified_case_comparison": {
+      "case_count": 73,
+      "published_result_bytes_identical": true,
+      "status_identical": true,
+      "phase_index_status_trace_identical": true,
+      "baseline_maximum_own_cycles": 2536025,
+      "baseline_maximum_slice_cycles": 122374,
+      "baseline_maximum_stack": 126
+    },
+    "image_flash": {
+      "baseline": 259994,
+      "candidate": 259778,
+      "delta": -216,
+      "reduction_percent": 0.08307884028092956
+    },
+    "global_sram": {
+      "baseline": 6172,
+      "candidate": 6172,
+      "delta": 0,
+      "reduction_percent": 0.0
+    },
+    "fit_bytes": {
+      "baseline": 3778,
+      "candidate": 3680,
+      "delta": -98,
+      "reduction_percent": 2.5939650608787717
+    },
+    "measure_signed_divisions": {
+      "baseline": [
+        {
+          "address": "0x33c38",
+          "instruction": "33c38:\t0f 94 c4 f8 \tcall\t0x3f188\t; 0x3f188 <__divmodsi4>"
+        },
+        {
+          "address": "0x33c8a",
+          "instruction": "33c8a:\t0f 94 c4 f8 \tcall\t0x3f188\t; 0x3f188 <__divmodsi4>"
+        }
+      ],
+      "candidate": [
+        {
+          "address": "0x33bae",
+          "instruction": "33bae:\t0f 94 58 f8 \tcall\t0x3f0b0\t; 0x3f0b0 <__divmodsi4>"
+        }
+      ]
+    },
+    "observed_maximum_total_cycles": {
+      "baseline": 2536025,
+      "candidate": 1934116,
+      "delta": -601909,
+      "reduction_percent": 23.734348044676217
+    },
+    "observed_maximum_slice_cycles": {
+      "baseline": 122374,
+      "candidate": 100224,
+      "delta": -22150,
+      "reduction_percent": 18.100250053115857
+    },
+    "observed_maximum_stack": {
+      "baseline": 126,
+      "candidate": 124,
+      "delta": -2,
+      "reduction_percent": 1.5873015873015872
+    },
+    "observed_maximum_mask_cycles": {
+      "baseline": 2,
+      "candidate": 2,
+      "delta": 0,
+      "reduction_percent": 0.0
+    },
+    "observed_slowest_total_case": "n24-origin-32768",
+    "observed_slowest_slice_case": "affine",
+    "aggregate_operations": {
+      "integer_to_float": {
+        "baseline": 122215,
+        "candidate": 75812,
+        "delta": -46403,
+        "reduction_percent": 37.96833449249274
+      },
+      "add": {
+        "baseline": 102374,
+        "candidate": 60600,
+        "delta": -41774,
+        "reduction_percent": 40.805282591282946
+      },
+      "subtract": {
+        "baseline": 150363,
+        "candidate": 108589,
+        "delta": -41774,
+        "reduction_percent": 27.782100649760913
+      },
+      "multiply": {
+        "baseline": 114624,
+        "candidate": 114624,
+        "delta": 0,
+        "reduction_percent": 0.0
+      },
+      "divide": {
+        "baseline": 5964,
+        "candidate": 5964,
+        "delta": 0,
+        "reduction_percent": 0.0
+      },
+      "compare": {
+        "baseline": 69202,
+        "candidate": 25512,
+        "delta": -43690,
+        "reduction_percent": 63.134013467818846
+      },
+      "signed_result_conversion": {
+        "baseline": 61,
+        "candidate": 61,
+        "delta": 0,
+        "reduction_percent": 0.0
+      }
+    }
+  },
+  "controlled_four_board_builds": {
+    "RF1000": {
+      "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+      "source_files": 177,
+      "changed_production_files": [
+        "Repetier/PressureMeasurement.h",
+        "Repetier/ScanProbe.cpp"
+      ],
+      "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+      "size_guard": "raw boot-boundary guard passed; recovery layout not qualified",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 756,
+          ".text": 252624,
+          ".bss": 5329,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1592,
+          ".debug_info": 628971,
+          ".debug_abbrev": 46432,
+          ".debug_line": 132267,
+          ".debug_frame": 24072,
+          ".debug_str": 121526,
+          ".debug_loc": 268838,
+          ".debug_ranges": 33400
+        },
+        "flash_bytes": 253380,
+        "global_sram_bytes": 6090,
+        "sram_remaining_before_stack_bytes": 2102
+      },
+      "elf_sha256": "ccd7975a9dd803c5b05f8a68595c925d5b5944f8e4f43a97f416185f05535fba",
+      "map_sha256": "a5005e3599a3bb9a6700c2e02ccff72622b8bf011f63fd70c7e4f001e432cb03"
+    },
+    "RF2000": {
+      "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+      "source_files": 177,
+      "changed_production_files": [
+        "Repetier/PressureMeasurement.h",
+        "Repetier/ScanProbe.cpp"
+      ],
+      "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 864,
+          ".text": 258910,
+          ".bss": 5185,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 641116,
+          ".debug_abbrev": 46836,
+          ".debug_line": 135370,
+          ".debug_frame": 24868,
+          ".debug_str": 125103,
+          ".debug_loc": 276367,
+          ".debug_ranges": 34568
+        },
+        "flash_bytes": 259774,
+        "global_sram_bytes": 6054,
+        "sram_remaining_before_stack_bytes": 2138
+      },
+      "elf_sha256": "628a64b6273dcc2ca714d4465209a6253bb710dda5fa9e2db5254257d4fe7a0c",
+      "map_sha256": "d2d14579ac6fdb0909b44c3a9e2c2d8ddfcd1dc7426d686bad0626b8470218bf"
+    },
+    "RF2000v2": {
+      "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+      "source_files": 177,
+      "changed_production_files": [
+        "Repetier/PressureMeasurement.h",
+        "Repetier/ScanProbe.cpp"
+      ],
+      "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 864,
+          ".text": 258914,
+          ".bss": 5303,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 641118,
+          ".debug_abbrev": 46836,
+          ".debug_line": 135370,
+          ".debug_frame": 24868,
+          ".debug_str": 125091,
+          ".debug_loc": 276371,
+          ".debug_ranges": 34568
+        },
+        "flash_bytes": 259778,
+        "global_sram_bytes": 6172,
+        "sram_remaining_before_stack_bytes": 2020
+      },
+      "elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+      "map_sha256": "00b20daa260a1ebd6066e3818f9a3806811c50a4a6ad6f44acb00175ef19d2c2"
+    },
+    "RF2000-X44": {
+      "base_commit": "272159530a4e9060f2f0b7e3ae3b37b8f595136c",
+      "source_files": 177,
+      "changed_production_files": [
+        "Repetier/PressureMeasurement.h",
+        "Repetier/ScanProbe.cpp"
+      ],
+      "source_manifest_sha256": "29a8c7ce8c313748a9b274d9dd905273a4f956f635a022827680c224adb7312a",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 760,
+          ".text": 254942,
+          ".bss": 5304,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 634400,
+          ".debug_abbrev": 46859,
+          ".debug_line": 133670,
+          ".debug_frame": 24480,
+          ".debug_str": 123867,
+          ".debug_loc": 271441,
+          ".debug_ranges": 33776
+        },
+        "flash_bytes": 255702,
+        "global_sram_bytes": 6069,
+        "sram_remaining_before_stack_bytes": 2123
+      },
+      "elf_sha256": "1a2302be9cc36ce4a4469a0daa0190d18f01ee69b025f8e21a5d590fa6630cb6",
+      "map_sha256": "8231d51d1521a87a11847d2dc736891abd07de37e1ded4c5d59053a03b87fe1a"
+    }
+  },
+  "linked_replay_reproduction_archive": {
+    "path": "research/scan-integer-linked-replay.zip",
+    "sha256": "b4eb442a8bf6f97030bf8ee01dcfb1b0a91d71a6cb266a1e723d0107a187df3e"
+  }
+}

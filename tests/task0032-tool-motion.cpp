@@ -30,6 +30,7 @@ void injectTerminal();
 extern bool lastOk;
 void assertMicroStorageContext();
 bool microOperation=false,driveDisabled=false,completedDrain=false;
+bool homed=false;
 bool injectThermalApply=false;
 struct Device {
     std::array<uint8_t,4096> bytes;
@@ -111,6 +112,7 @@ Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current=extruder;
 #include "motion-jerk-storage.inc"
 
+unsigned toolOffsetMoves = 0;
 struct Printer {
     static float axisStepsPerMM_[4],axisMMPerSteps_[4],maxFeedrate_[4];
     static float maxTravelAccelerationMMPerSquareSecond_[4],maxAccelerationMMPerSquareSecond_[4];
@@ -127,7 +129,6 @@ struct Printer {
         uint16_t values[4]={};
         void setSteps(unsigned a,unsigned short v){assert(a<4);values[a]=v;}
         uint16_t steps(unsigned a)const{assert(a<4);return values[a];}
-        void rescaleSteps(unsigned a,float factor){assert(a==Z_AXIS && driveDisabled);values[a]=uint16_t(values[a]*factor);}
     };
     struct Pause {
         int32_t values[4]={};bool blocked=false;
@@ -164,8 +165,8 @@ struct Printer {
     static float axisMaxFeedrate(unsigned a){return maxFeedrate_[a];}
     static void setAxisMaxFeedrate(unsigned a,float v){maxFeedrate_[a]=v;}
     static bool isMenuMode(unsigned){return menuPaused;}
-    static bool isAxisHomed(unsigned){return false;}
-    static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);}
+    static bool isAxisHomed(unsigned){return homed;}
+    static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);++toolOffsetMoves;}
     static void applyAdvanceSettings();
 #include "apply-tool.inc"
 };
@@ -220,16 +221,16 @@ void assertMicroStorageContext(){
 }
 void Printer::disableAllSteppersNow(){
     assert(exclusionDepth && interruptsEnabled && completedDrain && !PrintLine::queued && !PrintLine::direct && !scanActive);
-    driveDisabled=true;locked=true;extrusionOutput.inhibited=true;
+    driveDisabled=true;homed=false;locked=true;extrusionOutput.inhibited=true;
 }
 unsigned derivedCalls=0,driverWrites=0,meshInvalidations=0,workingMeshInvalidations=0;
 bool meshAccepts=true,scriptActive=false;
 void Printer::updateDerivedParameter(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++derivedCalls;}
 namespace GCodeInput {bool flashScriptActive(){return scriptActive;}}
 namespace Drv8711 {
-    uint8_t modes[5]={5,5,5,5,5};
+    uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
-    void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
+    void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && a!=Z_AXIS && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
 }
 unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode){assert(mode<=8);return uint16_t(1U<<mode);}
 void invalidateBedMeshForReload(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++workingMeshInvalidations;}
@@ -319,6 +320,7 @@ std::array<std::array<float,5>,NUM_EXTRUDER> snapshot(){
 // End-to-end actual-source microstep UI/EEPROM cases. Hardware programming,
 // XYZ derived refresh and the external mesh store are explicit adapters.
 Field microModeField(uint8_t axis){
+    assert(axis!=Z_AXIS);
     return axis<E_AXIS?shifted(Field::F_RF_MICRO_STEPS_X,axis):shifted(Field::F_RF_MICRO_STEPS_E0,(axis-E_AXIS)*SlotSize);
 }
 Field microStepsField(uint8_t axis){
@@ -332,7 +334,7 @@ void prepareMicrostep(){
     for(uint8_t a=0;a<3;++a){
         Printer::axisStepsPerMM_[a]=geometry.f32(microStepsField(a));
         Printer::lengths[a]=geometry.f32(shifted(Field::F_X_LENGTH,4*a));
-        Drv8711::modes[a]=geometry.u8(microModeField(a));
+        if(a!=Z_AXIS)Drv8711::modes[a]=geometry.u8(microModeField(a));
         Printer::pause.values[a]=16*(a+1);
         Printer::manualMotion.values[a]=a==Z_AXIS?geometry.u16(Field::F_RF_MOD_Z_STEP_SIZE):uint16_t(lroundf(Printer::stepsPerMm(a)*(a==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y)));
     }
@@ -355,12 +357,12 @@ void setMicroMode(uint8_t axis,uint8_t mode){
     auto s=session();const Patch patch=Patch::byte(microModeField(axis),mode);
     assert(s.patch(&patch,1)==Result::Ok);Drv8711::modes[axis]=mode;
 }
-void prepareHigherZResolution(){
-    const float steps=Printer::axisStepsPerMM_[Z_AXIS]*2;
-    const uint16_t jog=uint16_t(Printer::manualMotion.values[Z_AXIS]*2);
-    const Patch edits[]={Patch::byte(microModeField(Z_AXIS),5),Patch::real(microStepsField(Z_AXIS),steps),Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,jog)};
-    auto s=session();assert(s.patch(edits,3)==Result::Ok);
-    Drv8711::modes[Z_AXIS]=5;Printer::axisStepsPerMM_[Z_AXIS]=steps;Printer::manualMotion.values[Z_AXIS]=jog;
+void setCustomZCalibration(){
+    const float steps=1249.75f;
+    const uint16_t jog=127;
+    const Patch edits[]={Patch::real(microStepsField(Z_AXIS),steps),Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,jog)};
+    auto s=session();assert(s.patch(edits,2)==Result::Ok);
+    Printer::axisStepsPerMM_[Z_AXIS]=steps;Printer::manualMotion.values[Z_AXIS]=jog;
 }
 void allowMicroField(std::array<bool,4096>& allowed,Field field,uint8_t width){
     for(uint8_t n=0;n<width;++n)allowed[address(field)+n]=true;
@@ -392,10 +394,23 @@ void runMicrostep(const std::string& name){
         Extruder::current=extruder+1;Extruder::applyCurrentSettings();Printer::applyAdvanceSettings();
 #endif
     }else if(name=="micro-e-down")increment=-1;
-    else if(name=="micro-e-multistep")increment=2;
+    else if(name=="micro-e-multistep"){setMicroMode(E_AXIS,4);setMicroMode(E_AXIS+1,4);increment=2;}
     else if(name=="micro-e-first-only"){setMicroMode(E_AXIS,4);setMicroMode(E_AXIS+1,5);}
     else if(name=="micro-e-second-only"){setMicroMode(E_AXIS,5);setMicroMode(E_AXIS+1,4);increment=0;}
-    else if(name=="micro-e-no-change"){setMicroMode(E_AXIS,7);setMicroMode(E_AXIS+1,7);expectNoChange=true;}
+    else if(name=="micro-e-max-second-only"){setMicroMode(E_AXIS,6);setMicroMode(E_AXIS+1,4);}
+    else if(name=="micro-e-legacy128"){setMicroMode(E_AXIS,7);setMicroMode(E_AXIS+1,7);increment=-1;}
+    else if(name=="micro-e-max-noop" || name=="micro-e-min-noop" ||
+            name=="micro-xy-max-noop" || name=="micro-xy-min-noop"){
+        const bool xy=name.compare(0,8,"micro-xy")==0;
+        const bool maximum=name.find("-max-")!=std::string::npos;
+        const unsigned first=xy?X_AXIS:E_AXIS;
+        action=xy?UI_ACTION_MICROSTEPS_XY:UI_ACTION_MICROSTEPS_E;
+        setMicroMode(first,maximum?6:4);setMicroMode(first+1,maximum?6:4);
+        increment=maximum?1:-1;homed=true;expectNoChange=true;
+    }
+    else if(name=="micro-xy-second-only"){
+        action=UI_ACTION_MICROSTEPS_XY;setMicroMode(X_AXIS,4);setMicroMode(Y_AXIS,6);increment=-1;
+    }
     else if(name=="micro-e-durable-noop"){
         // Coherent live lower-resolution calibration; this requested edit
         // returns to already committed mode/steps, without any EEPROM write.
@@ -404,10 +419,11 @@ void runMicrostep(const std::string& name){
         Extruder::applyCurrentSettings();
     }else if(name=="micro-xy" || name=="micro-mesh-fault"){
         action=UI_ACTION_MICROSTEPS_XY;
-        // XY must not capture an unrelated live Z-jog change either.
+        // Stored Z calibration and a transient Z jog survive edits to XY.
+        setCustomZCalibration();
         Printer::manualMotion.values[Z_AXIS]-=1;
         if(name=="micro-mesh-fault"){meshAccepts=false;expectFault=true;}
-    }else if(name=="micro-z"){prepareHigherZResolution();action=UI_ACTION_MICROSTEPS_Z;increment=-1;}
+    }
     else if(name=="micro-corrupt-first" || name=="micro-corrupt-second"){
         const uint8_t t=name=="micro-corrupt-first"?0:1;
         device.bytes[address(shifted(Field::F_E0_MAX_FEEDRATE,t*SlotSize))]^=1;expectFault=true;
@@ -440,8 +456,8 @@ void runMicrostep(const std::string& name){
 #endif
     }else if(name=="micro-xy-second-calibration"){
         action=UI_ACTION_MICROSTEPS_XY;Printer::axisStepsPerMM_[Y_AXIS]=400000;expectDenied=true;
-    }else if(name=="micro-z-jog-underflow"){
-        prepareHigherZResolution();action=UI_ACTION_MICROSTEPS_Z;Printer::manualMotion.values[Z_AXIS]=1;increment=-1;expectDenied=true;
+    }else if(name=="micro-invalid-z"){
+        directOwner=true;ownerMask=1U<<Z_AXIS;expectFault=true;
     }else assert(name=="micro-e-low-high");
     const auto oldBytes=device.bytes;const unsigned oldPrograms=device.programs,oldReads=device.transactionReads;
     const auto oldLive=snapshot();const unsigned oldIntervals=Printer::extrusionOutput.intervalPublications;
@@ -479,10 +495,9 @@ void runMicrostep(const std::string& name){
         }else assertHealthy();
         std::array<bool,4096> allowed{};
         if(!directOwner){
-            const uint8_t first=action==UI_ACTION_MICROSTEPS_XY?X_AXIS:action==UI_ACTION_MICROSTEPS_Z?Z_AXIS:E_AXIS;
-            const uint8_t last=first==Z_AXIS?Z_AXIS:first+1;
-            const uint8_t ceiling=first==X_AXIS?6:first==Z_AXIS?5:7;
-            const uint8_t expectedMode=uint8_t(std::max(4,std::min(int(ceiling),int(oldModes[first])+int(increment))));
+            const uint8_t first=action==UI_ACTION_MICROSTEPS_XY?X_AXIS:E_AXIS;
+            const uint8_t last=first+1;
+            const uint8_t expectedMode=uint8_t(std::max(4,std::min(6,int(oldModes[first])+int(increment))));
             unsigned expectedDrivers=0;bool activeChanged=false;
             for(uint8_t a=first;a<=last;++a){
                 assert(Drv8711::modes[a]==expectedMode);
@@ -502,21 +517,20 @@ void runMicrostep(const std::string& name){
                 }
                 if(a<3){
                     assert(Printer::pause.parkSteps(a)==int32_t(oldPark[a]*factor));
-                    if(a==Z_AXIS){
-                        assert(Printer::manualMotion.steps(a)==uint16_t(oldJog[a]*factor));
-                        assert(Printer::layers.resets==1 && Printer::layers.start==int32_t(Printer::stepsPerMm(a)));
-                        assert(Printer::zOffset.refreshes==1 && Printer::zOffset.steps==Printer::stepsPerMm(a));
-                        assert(decoded.u16(Field::F_RF_MOD_Z_STEP_SIZE)==uint16_t(oldJog[a]*factor));
-                        allowMicroField(allowed,Field::F_RF_MOD_Z_STEP_SIZE,2);
-                    }else assert(Printer::manualMotion.steps(a)==uint16_t(lroundf(Printer::stepsPerMm(a)*(a==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y))));
+                    assert(Printer::manualMotion.steps(a)==uint16_t(lroundf(Printer::stepsPerMm(a)*(a==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y))));
                 }else if(a-E_AXIS==Extruder::current->id)activeChanged=true;
             }
             assert(driverWrites==expectedDrivers);
             assert(Printer::extrusionOutput.intervalPublications==oldIntervals+unsigned(activeChanged));
             assert(meshInvalidations==unsigned(first<E_AXIS && expectedDrivers));
-            assert(workingMeshInvalidations==unsigned(first==Z_AXIS && expectedDrivers));
+            assert(!workingMeshInvalidations && !Printer::layers.resets && !Printer::zOffset.refreshes);
+            assert(Printer::stepsPerMm(Z_AXIS)==oldSteps[Z_AXIS] && Drv8711::modes[Z_AXIS]==4);
+            assert(Printer::manualMotion.steps(Z_AXIS)==oldJog[Z_AXIS] && Printer::pause.parkSteps(Z_AXIS)==oldPark[Z_AXIS]);
             assert(derivedCalls==unsigned(first<E_AXIS && expectedDrivers));
-            assert(waitCalls==1 && driveDisabled && completedDrain);
+            if(expectNoChange){
+                assert(!expectedDrivers && !waitCalls && !completedDrain && !driveDisabled && homed);
+                assert(!Printer::locked && !Printer::extrusionOutput.inhibited && !ownerReads);
+            }else assert(expectedDrivers && waitCalls==1 && driveDisabled && completedDrain);
         }
         assertUnrelatedPayloads(oldBytes,allowed);
         for(uint8_t t=0;t<NUM_EXTRUDER;++t){
@@ -651,21 +665,31 @@ int main(int argc,char** argv){
         extruder[0].maxEJerk=std::numeric_limits<float>::quiet_NaN();
         Extruder::applyCurrentSettings();
         assert(!MotionNumericDomain::positive(Extruder::motionJerk()));
-    }else if(name=="tool-switch" || name=="tool-switch-wait-rejected"){
+    }else if(name=="tool-switch" || name=="tool-switch-wait-rejected" ||
+             name=="tool-switch-hbs" || name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos" || name=="tool-switch-zos-during-wait"){
 #if NUM_EXTRUDER > 1
         assert(storeTool(1,Setting::Acceleration,200));
         assert(Extruder::motionJerk()==priorJerk);
         const auto oldCurrent=Extruder::current;
-        duringWait=[&]{assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk && Printer::extrusionOutput.interval==priorInterval);};
+        scanActive=name=="tool-switch-hbs" || name=="tool-switch-zos";
+        duringWait=[&]{
+            assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk &&
+                   Printer::extrusionOutput.interval==priorInterval);
+            if(name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos-during-wait") scanActive=true;
+        };
         waitAccepted=name!="tool-switch-wait-rejected";
         result=Extruder::selectExtruderById(1);
-        assert(result==waitAccepted && waitCalls==1 && exclusionDepth==0);
+        assert(result==(waitAccepted && !scanActive) && waitCalls==1 && exclusionDepth==0);
         duringWait=nullptr;
         if(result){
-            assert(Extruder::current==extruder+1 && Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
+            assert(toolOffsetMoves==1 && Extruder::current==extruder+1 &&
+                   Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
             assertEffectiveJerk();
             assert(Extruder::selectExtruderById(0));assert(Extruder::motionJerk()==priorJerk && Extruder::current==extruder);
-        }else assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk);
+        }else {
+            assert(!toolOffsetMoves && Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk &&
+                   Printer::extrusionOutput.interval==priorInterval);
+        }
 #else
         printf("{\"name\":\"%s\",\"skipped\":true,\"reason\":\"single tool\"}\n",name.c_str());return 0;
 #endif

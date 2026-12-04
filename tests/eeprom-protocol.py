@@ -199,10 +199,13 @@ int main(){
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
     c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
     Printer::zOffset.setManualMicrometers(100, 100.0f);
-    Printer::zOffset.beginMeshTransfer(100.0f);
-    rejected(c);
-    Printer::zOffset.finishMeshTransfer();
+    terminal=true;rejected(c);terminal=false;
+    idleAllowed=false;rejected(c);idleAllowed=true;
     EEPROM::update(&c);assert(lastOk);
+    assert(session().read(EepromZones::ZOffset,data,length(EepromZones::ZOffset),alerts)==Result::Ok);
+    assert(BlockDecoder(EepromZones::ZOffset,data,length(EepromZones::ZOffset)).u32(Field::F_RF_Z_OFFSET)==50);
+    const auto offsetWrites=dev.programs;
+    EEPROM::update(&c);assert(lastOk && dev.programs==offsetWrites);
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);

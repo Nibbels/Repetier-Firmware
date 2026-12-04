@@ -60,7 +60,9 @@ void homeAxes(GCode* com) {
         Printer::setEPositionMM(0); // G92 E0
     }
     if (home_all_axis || !com->hasNoXYZ())
-        Printer::homeAxis(home_all_axis || com->hasX(), home_all_axis || com->hasY(), home_all_axis || com->hasZ());
+        Printer::homeAxesAndEnableCompensation(home_all_axis || com->hasX(),
+                                              home_all_axis || com->hasY(),
+                                              home_all_axis || com->hasZ());
 }
 
 void selectAbsolutePositioningWithSource(bool internal) {
@@ -79,7 +81,14 @@ void selectRelativePositioning(GCode* com) {
         Com::printInfoFLN(PSTR("Relative positioning"));
 }
 
+static bool scanOwnsCoordinates() {
+    if (!isAnyScanRunning()) return false;
+    Com::printErrorFLN(ui_text_operation_denied);
+    return true;
+}
+
 void setLogicalPosition(GCode* com) {
+    if (scanOwnsCoordinates()) return;
     // Reject the whole coordinate transaction before changing any offset.
     if (com->hasE() && !MotionNumericDomain::finite(com->E)) {
         Com::printErrorFLN(PSTR("G92: invalid position"));
@@ -119,10 +128,11 @@ void selectRelativeExtrusion() {
 }
 
 void configureStepperShutdown(GCode* com) {
+    if (scanOwnsCoordinates()) return;
     if (com->hasS()) {
         Printer::inactivity.setStepperTimeout(com->S * 1000);
     } else {
-        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume))
+        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
             Printer::disableAllSteppersNow();
     }
 }
@@ -196,6 +206,7 @@ void finishMotion() {
 }
 
 void setManualZOffset(GCode* pCommand) {
+    if (scanOwnsCoordinates()) return;
     long nTemp;
     // S in micrometers, Z in millimeters
     const bool inMillimeters = pCommand->hasZ();
@@ -215,25 +226,24 @@ void setManualZOffset(GCode* pCommand) {
 }
 
 void testHomingRepeatability(GCode* pCommand) {
-    // M3028 emits foreground STEP pulses, not queued motion. Do not
-    // compete with a scan, queued/direct moves or a pending Z correction.
+    // Suspend the automatic correction for this guarded physical diagnostic.
     if (!isHomingAllowed(pCommand))
         return;
     if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
-        PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()) {
-        Com::printErrorFLN(PSTR("M3028 requires idle motion and cleared Z compensation"));
+        PrintLine::hasLines() || PrintLine::directMoveActive()) {
+        Com::printErrorFLN(PSTR("M3028 requires idle motion"));
         return;
     }
-    if (pCommand->hasX()) {
-        Printer::checkHome(X_AXIS);
+    if (pCommand->hasNoXYZ()) return;
+    Printer::disableCMPnow(true);
+    if (Printer::zMotion.correctionCleared()) {
+        if (pCommand->hasX()) Printer::checkHome(X_AXIS);
+        if (pCommand->hasY()) Printer::checkHome(Y_AXIS);
+        if (pCommand->hasZ()) Printer::checkHome(Z_AXIS);
+    } else {
+        Com::printErrorFLN(PSTR("M3028: Z correction blocked"));
     }
-    if (pCommand->hasY()) {
-        Printer::checkHome(Y_AXIS);
-    }
-    if (pCommand->hasZ()) {
-        Printer::checkHome(Z_AXIS);
-    }
+    Printer::enableCMPnow();
 }
 
 void requestPrintPause(GCode* pCommand) {
@@ -327,18 +337,15 @@ void setSenseOffsetParameters(GCode* pCommand) {
             pCommand->P = 32767;
         if (pCommand->P >= 0 && pCommand->P < EMERGENCY_PAUSE_DIGITS_MAX) {
             if (pCommand->P) {
-                Com::printFLN(PSTR("M3909: SensiblePressure Pmax="), pCommand->P);
+                Com::printFLN(PSTR("M3909 P [digits]: "), pCommand->P);
                 digits = int16_t(pCommand->P);
                 saveDigits = true;
-                if (stored.thresholdDigits != digits)
-                    Com::printFLN(PSTR("M3909: P change"));
             } else {
                 controller.setThresholdDigits(0);
                 error = true;
-                Com::printFLN(PSTR("M3909: SensiblePressure disabled"));
             }
         } else {
-            Com::printFLN(PSTR("M3909: wrong [P]"));
+            Com::printFLN(PSTR("M3909: invalid P threshold"));
             error = true;
         }
     }
@@ -350,10 +357,8 @@ void setSenseOffsetParameters(GCode* pCommand) {
             Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
             maximum = maxMicrometers;
             saveMaximum = true;
-            if (stored.maxMicrometers != maximum)
-                Com::printFLN(PSTR("M3909: S change"));
         } else {
-            Com::printFLN(PSTR("M3909: ERROR S outside 1..300 um; calibrate first."));
+            Com::printFLN(PSTR("M3909: S outside 1..300 um; calibrate first"));
             error = true;
         }
     }
@@ -369,7 +374,7 @@ void setSenseOffsetParameters(GCode* pCommand) {
         Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
         Com::printFLN(PSTR(" um"));
     } else {
-        Com::printFLN(PSTR("M3909: SenseOffset disabled"));
+        Com::printFLN(Com::tSenseOffsetDisabled);
     }
 
     if (!error)

@@ -12,7 +12,7 @@ def extract(file,start,end):
 
 motion=extract("GCodeMotion.cpp","void dwellMilliseconds(","void homeAxes(")
 bed=extract("HeatBedScan.cpp","void HeatBedScan::abort()","void HeatBedScan::discard()")
-offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort(bool reloadMesh) {","} // namespace")
+offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort() {","} // namespace")
 prelude=r"""
 #include <cassert>
 #include <cstdint>
@@ -55,9 +55,10 @@ void enableZStepper(){assert(!locked);++enabled;}
 void disableAllSteppersNow(){assert(!locked);++disabled;}
 int stepsPerMm(int){return 128;}
 float axisHomingFeedrate(int){return 5;}
-void homeAxis(bool,bool,bool){
+bool homeAxis(bool,bool,bool){
     assert(!locked);++homeCalls;
     Commands::checkForPeriodicalActions();
+    return !locked;
 }
 bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
     assert(!locked);++queueCalls;
@@ -66,8 +67,8 @@ bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
 }
 }
 namespace Extruder{
-void setHeatedBedTemperature(int){}
-void setTemperatureForAllExtruders(int){}
+void setHeatedBedTemperature(int){assert(false);}
+void setTemperatureForAllExtruders(int){assert(false);}
 }
 struct ScanSession{
     int takeAbort(){return 1;}
@@ -98,7 +99,7 @@ struct HeatBedScan{
 };
 struct ZOffsetScan{
     Phase phase_;
-    void abort(bool);
+    void abort();
     void discard(){assert(!locked);++discards;}
 };
 struct GCode{
@@ -129,16 +130,16 @@ int main(){
     }
     reset(0);h.abort();assert(moveCalls==1&&homeCalls==1&&disabled==1&&finished==1&&reloads==1&&scheduled==1);
     reset(0,true);h.abort();assert(moveCalls==1&&homeCalls==0&&disabled==1&&finished==1);
-    reset(0);z.abort(true);assert(moveCalls==1&&!queueCalls&&homeCalls==1&&disabled==1&&discards==1&&reloads==1&&scheduled==1);
-    reset(0,true);z.abort(false);assert(moveCalls==1&&homeCalls==0&&disabled==1&&discards==1);
-    reset(0);retreatFails=true;z.abort(true);assert(moveCalls==1&&!queueCalls&&!homeCalls&&disabled==1&&discards==1);
+    reset(0);z.abort();assert(moveCalls==1&&!queueCalls&&homeCalls==1&&disabled==1&&discards==1&&!reloads&&scheduled==1);
+    reset(0,true);z.abort();assert(moveCalls==1&&homeCalls==0&&disabled==1&&discards==1);
+    reset(0);retreatFails=true;z.abort();assert(moveCalls==1&&!queueCalls&&!homeCalls&&disabled==1&&discards==1);
     reset(0);retreatFails=true;h.abort();assert(moveCalls==1&&!homeCalls&&disabled==1&&finished==1);
     for(unsigned n=1;n<=2;++n){
         reset(n);h.abort();assert(locked&&visits==n&&!disabled&&!finished&&!reloads&&!scheduled);
-        reset(n);z.abort(true);assert(locked&&visits==n&&!disabled&&!discards&&reloads==1&&!scheduled);
+        reset(n);z.abort();assert(locked&&visits==n&&!disabled&&!discards&&!reloads&&!scheduled);
     }
     reset(1,true);h.abort();assert(locked&&!disabled&&!finished&&!scheduled);
-    reset(1,true);z.abort(false);assert(locked&&!disabled&&!discards&&!scheduled);
+    reset(1,true);z.abort();assert(locked&&!disabled&&!discards&&!scheduled);
     std::puts("Emergency unwind: 28 injected faults, no later motor enable/disable or normal scan cleanup");
     std::puts("Healthy dwell and scan abort paths passed");
 }

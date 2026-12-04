@@ -59,11 +59,13 @@ void UIDisplay::senseOffsetDownAction() {
 }
 
 void UIDisplay::zOffsetPlusAction() {
+    if (isAnyScanRunning()) return;
     Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
 
 void UIDisplay::zOffsetMinusAction() {
+    if (isAnyScanRunning()) return;
     Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
@@ -182,9 +184,9 @@ void UIDisplay::executeCommandAction(int action) {
         if (!isHomingAllowed(NULL, 1))
             break;
         exitmenu();
-        Printer::homeAxis(all || action == UI_ACTION_HOME_X,
-                          all || action == UI_ACTION_HOME_Y,
-                          all || action == UI_ACTION_HOME_Z);
+        Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
+                                              all || action == UI_ACTION_HOME_Y,
+                                              all || action == UI_ACTION_HOME_Z);
         break;
     }
 
@@ -285,11 +287,11 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
     case UI_ACTION_DISABLE_STEPPER: {
-        Printer::disableAllSteppersNow();
+        if (!isAnyScanRunning()) Printer::disableAllSteppersNow();
         break;
     }
     case UI_ACTION_SET_E_ORIGIN: {
-        Printer::setEPositionMM(0); // G92 E0
+        if (!isAnyScanRunning()) Printer::setEPositionMM(0); // G92 E0
         break;
     }
     case UI_ACTION_ACTIVE_EXTRUDER: {
@@ -303,18 +305,6 @@ void UIDisplay::executeCommandAction(int action) {
 
     case UI_ACTION_FAN_OFF: {
         Commands::setFanSpeed((uint8_t)0);
-        break;
-    }
-    case UI_ACTION_FAN_25: {
-        Commands::setFanSpeed((uint8_t)64);
-        break;
-    }
-    case UI_ACTION_FAN_50: {
-        Commands::setFanSpeed((uint8_t)128);
-        break;
-    }
-    case UI_ACTION_FAN_75: {
-        Commands::setFanSpeed((uint8_t)192);
         break;
     }
     case UI_ACTION_FAN_FULL: {
@@ -353,44 +343,9 @@ void UIDisplay::executeCommandAction(int action) {
         exitmenu();
         break;
     }
-    case UI_ACTION_RF_DO_MHIER_AUTO_MESH_LEVELING: {
-        // Macht an, wenn an, macht aus:
-        startZOScan(true); // Scan aber an vielen Punkten und Gewichtet.
-                           // Gehe zurück und zeige dem User was passiert.
-        exitmenu();
-        break;
-    }
-    case UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH: {
-        // save the determined values to the EEPROM
-        if (bedMeshHasUnsavedChanges()) {
-            exitmenu();
-            if (!saveActiveBedMesh()) {
-                showError(ui_text_manual, ui_text_mesh_save_failed);
-                break;
-            }
-            showInformation((void*)ui_text_manual, (void*)ui_text_saving_success);
-        } else {
-            showInformation((void*)ui_text_manual, (void*)ui_text_saving_needless);
-        }
-        break;
-    }
-
     case UI_ACTION_RF_SCAN_HEAT_BED: {
-        startHeatBedScan(HeatBedScanMode::Standard);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
-        break;
-    }
-    case UI_ACTION_RF_SCAN_HEAT_BED_PLA: {
-        startHeatBedScan(HeatBedScanMode::Pla);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
-        break;
-    }
-    case UI_ACTION_RF_SCAN_HEAT_BED_ABS: {
-        startHeatBedScan(HeatBedScanMode::Abs);
-        // Gehe zurück und zeige dem User was passiert.
-        uid.exitmenu();
+        exitmenu();
+        startHeatBedScan();
         break;
     }
 
@@ -401,3 +356,4 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 } // executeCommandAction
+

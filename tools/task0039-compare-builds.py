@@ -20,8 +20,13 @@ sys.path.insert(0, str(HERE / "task0034"))
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 CORE = re.compile(r"(?:[/\\](?:cores[/\\]arduino|variants[/\\][^/\\\s]+)[/\\]|[/\\]libraries[/\\])", re.I)
 BOOT_MESH_CALLBACK = re.compile(
-    r"<(?:prepareZCompensationWithProgress|\(anonymous namespace\)::WorkingBedMesh::prepareForUse)"
+    r"<(?:prepareZCompensationWithProgress|\(anonymous namespace\)::WorkingBedMesh::(?:prepareForUse|reload))"
     r"\(void \(\*\)\(\)\)(?: \[clone \.(?:lto_priv|constprop)\.\d+\])?>$"
+)
+
+BOOT_STAGED_MESH_CALLBACK = re.compile(
+    r"<\(anonymous namespace\)::WorkingBedMesh::loadSector\(unsigned int, void \(\*\)\(\)\)"
+    r"(?: \[clone \.(?:lto_priv|constprop)\.\d+\])?>$"
 )
 
 
@@ -150,6 +155,36 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         expected.extend([(mask,0),(b,0),(a,0),(c,0),(hi,0),(lo,0),(flag,47),(a,1),(b,3)])
     expected.extend([(0x7a,0x97),(0xc1,0),(0x45,3),(0x6e,1)])
     pc=symbol("main")[0];main=pc;cycles=0;clock=None;uart=None;reg={"r1":0};writes=[]
+    # The pinned 3-byte-PC CRT enters main with SP=RAMEND-3 and I=0.
+    # GCC may emit a frame before CLI. Authenticate the complete sequence;
+    # only unused stack SRAM and SPL/SPH may be touched before the initializer.
+    frame_bytes = 0
+    frame_rcall = None
+    if read(pc)[1] == "push":
+        def frame_instruction(op, arg, cost):
+            nonlocal pc, cycles
+            w, actual_op, actual_arg = read(pc)
+            assert (w, actual_op, actual_arg) == (2, op, arg), (board, hex(pc), actual_op, actual_arg)
+            pc += w
+            cycles += cost
+        frame_instruction("push", "r28", 2)
+        frame_instruction("push", "r29", 2)
+        if read(pc)[1] == "rcall":
+            # RCALL k=0 pushes the 3-byte next PC in four clocks and
+            # continues at that same PC. Any other destination is a call.
+            frame_rcall = pc
+            assert word(image, pc) == 0xd000 and fg.target(ins[pc][2]) == pc+2
+            frame_instruction("rcall", ".+0", 4)
+            frame_bytes = 5
+        else:
+            frame_instruction("push", "r1", 2)
+            frame_instruction("push", "r1", 2)
+            frame_bytes = 4
+        frame_instruction("in", "r28, 0x3d", 1)
+        frame_instruction("in", "r29, 0x3e", 1)
+        static_end = symbol("_end")[0] - 0x800000
+        assert be <= static_end <= 0x21ff - 3 - frame_bytes
+    frame_cycles = cycles
     w,op,arg=read(pc);assert (op,arg)==("cli","");pc+=w;cycles+=1
     while len(writes)<len(expected):
         w,op,arg=read(pc);pc+=w
@@ -172,7 +207,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         if op not in ("call","rcall","jmp","rjmp") and not op.startswith("br"):
             continue
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
-        if m and main<=int(m[1],16)<pc:
+        if m and main<=int(m[1],16)<pc and site != frame_rcall:
             incoming.append((site,op,int(m[1],16)))
     ctor_walk=symbol("__do_global_ctors")[0]
     assert len(incoming)==1 and incoming[0][1:]==("call",main) and incoming[0][0]==ctor_walk+32,(board,incoming)
@@ -198,6 +233,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
                 applicationZeroToWdtDisableCycles=23,
                 recoveryEntryToWdtDisableCycles=39,
                 wdtTimedWriteCompletionSeparationCycles=2,
+                mainFrameBytesBeforeCli=frame_bytes,mainFrameCyclesBeforeCli=frame_cycles,
                 mainToFirstAdmissionCycles=cycles,
                 timer0StartToFirstAdmissionCycles=cycles-clock,
                 soleTimerIrqAtAdmission=23,requestedDutyBytesZeroed=n,
@@ -293,23 +329,32 @@ def compare(a, n):
         for pos in range(start, start + 2 * left["count"], 2):
             assert pointer(a, pos) == pointer(n, pos)
             allowed.update((pos, pos + 1))
-    # The only non-table relocated immediate allowed is the startup
-    # boot-eye callback passed in r25:r24 directly to the mesh routine.
+    # Only the startup boot-eye callback is a relocated immediate. Loading
+    # the reserved journal sector passes a second argument in r23:r22; the
+    # legacy loader and the active-sector reload take the callback in r25:r24.
     callbacks = []
     remaining = changed - allowed
     for pc, (width, op, arg) in a["ins"].items():
-        if op != "call" or not BOOT_MESH_CALLBACK.search(arg):
+        if op != "call":
             continue
-        if not remaining.intersection(range(pc-4, pc)):
+        if BOOT_MESH_CALLBACK.search(arg):
+            first, low = pc-4, 24
+        elif BOOT_STAGED_MESH_CALLBACK.search(arg):
+            first, low = pc-8, 22
+        else:
+            continue
+        if not remaining.intersection(range(first, first+4)):
             continue
         assert n["ins"][pc] == (width, op, arg)
         for x in (a, n):
-            value = ldi(x["image"], pc-4, 24) | ldi(x["image"], pc-2, 25) << 8
+            if low == 22:
+                assert ldi(x["image"], pc-4, 25) == ldi(x["image"], pc-2, 24) == 0
+            value = ldi(x["image"], first, low) | ldi(x["image"], first+2, low+1) << 8
             target = resolve(x, 2 * value)
             assert x["labels"][target].startswith("setupForPrinting()::{lambda()#1}::_FUN")
             callbacks.append(target)
         assert callbacks[-2] == callbacks[-1]
-        allowed.update(range(pc-4, pc))
+        allowed.update(range(first, first+4))
     assert not changed-allowed, ("unclassified application bytes", [hex(i) for i in sorted(changed-allowed)[:32]])
     return {"applicationBytes": len(a["image"]), "changedBytes": len(changed),
             "stubCount": len(a["stubs"]), "switchTables": len(a["tables"]),

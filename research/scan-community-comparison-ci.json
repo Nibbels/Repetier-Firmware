@@ -1,0 +1,1128 @@
+{
+  "schema": "community-current-probe-core-ci-audit-v1",
+  "audit_kind": "Post-download source, archive and independent arithmetic audit; no new plant run",
+  "audit_date_utc": "2026-12-03",
+  "research_run": {
+    "id": 47146136978,
+    "run_number": 33,
+    "name": "Scan model research",
+    "head_branch": "research/zscan-contact-witness",
+    "head_sha": "ac199669bfa991791fa1fe20677563ddf147b341",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47146136978",
+    "created_at": "2026-12-03T16:04:06Z",
+    "updated_at": "2026-12-03T16:04:41Z"
+  },
+  "reported_successful_jobs": [
+    {
+      "id": 144394557413,
+      "name": "dynamic-model",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 144394558002,
+      "name": "contact-witness",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 144394558141,
+      "name": "dynamic-caller",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 144394558162,
+      "name": "community-comparison",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 144394558280,
+      "name": "scaled-caller",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "actual_archive": {
+    "artifact_id": 15747205797,
+    "name": "scan-community-comparison-ac199669bfa991791fa1fe20677563ddf147b341",
+    "size_bytes": 86844,
+    "sha256": "bfcccfd2543eff5142df560d363fa3cebc57d1eb1b4f619dc2ff7f4f68b5ba2e",
+    "github_digest_matches_actual_bytes": true,
+    "permanent_repository_path": "research/scan-community-comparison-results.zip",
+    "artifact_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47146136978/artifacts/15747205797",
+    "members": {
+      "scan-community-evidence/build/community-comparison": {
+        "size_bytes": 64328,
+        "sha256": "548fab0c346562ce3c3d6da792fdd717a80531c89a4c843cf6f13acae86bf778"
+      },
+      "scan-community-evidence/build/legacy-settings.inc": {
+        "size_bytes": 1182,
+        "sha256": "a0440b709fca44d90615ffd219ef21a5c00db663ed928c8f7fb6f67da3156918"
+      },
+      "scan-community-evidence/build/gauge.inc": {
+        "size_bytes": 7096,
+        "sha256": "fae1f19b1115b5cfb370cbcf4665cbe8bfbf0c691015d3c16afe42ea534082e8"
+      },
+      "scan-community-evidence/build/legacy.inc": {
+        "size_bytes": 15167,
+        "sha256": "7a52fd5bfe397f833a16258cf7c50c8be6fa5e8c578710daad9f8ee0da4537d7"
+      },
+      "scan-community-evidence/build/probe.inc": {
+        "size_bytes": 16691,
+        "sha256": "d588eb30a1d260738c21c651cbe18940b5bca0516a59fc5c5cb3dee03475a384"
+      },
+      "scan-community-evidence/build/settings.inc": {
+        "size_bytes": 709,
+        "sha256": "8e69610aded25c05cdce140cf6c92a04afa8ee547e00e9664586d19fd534da65"
+      },
+      "scan-community-evidence/results.json": {
+        "size_bytes": 596865,
+        "sha256": "8b590e20b408ddee5588e76df9eb9f357ba75ab2362358feec5fdcb339d9c236"
+      },
+      "scan-community-evidence/results.jsonl": {
+        "size_bytes": 354473,
+        "sha256": "cb15285c058a57ead65b618fed63cb270457f1a6d2ee08bbb6e47348eb78791f"
+      },
+      "community-comparison.log": {
+        "size_bytes": 2124,
+        "sha256": "63cdf591a823012b6881ba0de9e341ea61b78bcf8185e9f625a06e2843399e47"
+      }
+    }
+  },
+  "other_artifacts": [
+    {
+      "id": 15747405820,
+      "name": "scan-contact-witness-ac199669bfa991791fa1fe20677563ddf147b341",
+      "size_in_bytes": 6340634,
+      "digest": "sha256:7df6bd1494bd5299fc282fba38824ef1813d6737b63d669fd1cf8da3593a07f3",
+      "actual_archive_audited_in_this_record": false
+    },
+    {
+      "id": 15747136002,
+      "name": "scan-scaled-caller-ac199669bfa991791fa1fe20677563ddf147b341",
+      "size_in_bytes": 18492,
+      "digest": "sha256:0242624f3d83471db59dc52ec6688c80d9723ed85e5c36e7d0f74e75a92e6981",
+      "actual_archive_audited_in_this_record": false
+    },
+    {
+      "id": 15746776118,
+      "name": "scan-dynamic-model-ac199669bfa991791fa1fe20677563ddf147b341",
+      "size_in_bytes": 41208,
+      "digest": "sha256:9261b6494d523c19fe8e810a7207f54ff69b4135b9e6e8a1992c201dde070fce",
+      "actual_archive_audited_in_this_record": false
+    },
+    {
+      "id": 15746426156,
+      "name": "scan-dynamic-caller-ac199669bfa991791fa1fe20677563ddf147b341",
+      "size_in_bytes": 83593,
+      "digest": "sha256:f04c960017835211241cecbf9f0b73906cd8ca50507401bd8c77cd396109ccfd",
+      "actual_archive_audited_in_this_record": false
+    }
+  ],
+  "source": {
+    "legacy_commit": "49a60a97eefb5dbd5b5eeea4344f090979c2d070",
+    "research_commit": "ac199669bfa991791fa1fe20677563ddf147b341",
+    "research_tree": "ac199669bfa991791fa1fe20677563ddf147b341",
+    "qualified_firmware_candidate": "bc7f925f306b07f089607f56139d8043d3101ff7",
+    "qualified_target": "f4e2f5566666cbe6bb83874c8d60dc592aaea031",
+    "subsequent_target_not_imported": "3ad16afcfa982a5e7374b6d578edbfdf97bfbf0d",
+    "current_inputs": {
+      "Repetier/ScanProbe.cpp": {
+        "sha256": "c23faeda402179c0fb0a4e57cfce9f5ccdbbd11d2119ffef48b2b12a933f0912",
+        "git_blob": "d16df9370e1ea5e5ec4342c5b1a3df9daad5fc48",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/ScanProbe.h": {
+        "sha256": "480610a95f25ac40512fc2c97528890f58fca3cf74f6bed890b448623b76ca41",
+        "git_blob": "0df64cbd7c5eeff5b5ae671fbb15649d9dbd6cde",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/ScanSettings.cpp": {
+        "sha256": "50e820796c3b171a8c3b0f72e357c0c6e84d4940b1e0cd337016ac278a2a1a54",
+        "git_blob": "45c750bc35b1f7c5403318fa84544f8b87e922e4",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/ScanSettings.h": {
+        "sha256": "334af575edfceed438721c9be9fd8dc7b25f896c9d5e1a57d0d0009fd77efaff",
+        "git_blob": "bcdda4242470a504ed2a365bbff648d5009ac9f8",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/StrainGauge.cpp": {
+        "sha256": "c655f73ce511de3eb191601e16f6ae0b9da2301745aa7822be349d3eabcee43b",
+        "git_blob": "a571a8f0bdba40317185db476801c7bf1dfc889f",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/StrainGauge.h": {
+        "sha256": "353cd3695f0abc790e4b60601c0dcf211ff2326a9f7c672f6ecfaa0b9e518afa",
+        "git_blob": "26ebd3805db5a7080a1fa6ac77ec856852fe16a4",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/PressureMeasurement.h": {
+        "sha256": "742a3712b127f769ed1adfadcd30af24e6ff300afc839feb410963f6f7f791b6",
+        "git_blob": "119d01eaee10e39d32382a5bfc185a4e6ce8a2ae",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/ScanApproachBudget.h": {
+        "sha256": "b53f203bb12edfec57730a408047d01714532cd194b08ae40169f2d5a5cb6896",
+        "git_blob": "37e34ae813ee90db8502de5e2e9e3604bf0e8006",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/CalibrationScan.h": {
+        "sha256": "223001fe489e25ee8c977a9701ce99fcdaaa52881ba68699381c487ea09c8d3c",
+        "git_blob": "6839244a165cc764acc0d7121b4b0711b03f26cc",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/TwiTransfer.h": {
+        "sha256": "6f0e6e4fe4fe67d04d02c3e72223fa54b1823ad557734be43cd4901a8a658550",
+        "git_blob": "7adfb02077c6a596fb1966356f8d5a4e83631367",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "Repetier/RF1000.h": {
+        "sha256": "1bfaef9ef6b18c018fe243f8641b17d51cff0f2da3bb0d2c7722ea2d44d315b9",
+        "git_blob": "4a070baa3fdc1076ac6fb49af1cee0a573ae8514",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "tests/scan-dynamic-plant.h": {
+        "sha256": "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827",
+        "git_blob": "aeea51385abc3e16a04302dc1dfdd6d446414112",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": true
+      },
+      "tests/scan-community-comparison.cpp": {
+        "sha256": "930cfe7584e0e54453b63362e91f8a5eff44285dc0a11f9aebb37ac10faeffc2",
+        "git_blob": "56b5b0417c0a0e96d551ab7d0114aa27a22c78c8",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": false
+      },
+      "tools/scan-community-comparison.py": {
+        "sha256": "9cc1b1db53831c4a1dc5f8645985e30fea8fe96e1e19bed5ad7cf47b0659b898",
+        "git_blob": "f2aa06224bb0d281f8585080355985dc31376dfe",
+        "matches_ci_source_tree": true,
+        "matches_qualified_bc7_input": false
+      }
+    },
+    "legacy_inputs": {
+      "RF.cpp": {
+        "git_blob": "47d1b360696193d89de5badd188d2af9d3021213",
+        "sha256": "f83ee3a03846b7bb6a9790d60335cbde0b30ae84b3e243c769d9ac7ad8d11ba1",
+        "matches_pinned_tree": true
+      },
+      "RF.h": {
+        "git_blob": "782bba83db9b43b297238bf6ce4ac70498b835be",
+        "sha256": "ece26922f3ba25b5354303f3ee82f9320aab6801decfeb801d16930c90739540",
+        "matches_pinned_tree": true
+      },
+      "RF1000.h": {
+        "git_blob": "0463e23810f5f85ee2f249c6a09f4c50abfdb199",
+        "sha256": "c4fcfc0ba3cd9f4bdaa43fea961976a4c7bbf97d9d2c9dc9c0f39e16358fbce5",
+        "matches_pinned_tree": true
+      }
+    },
+    "legacy_functions": {
+      "initStrainGauge": {
+        "sha256": "c379e9995789ebe6f90e28dd8f266402b1996b00a0e82c0139f879847b915511",
+        "exact_extraction": true
+      },
+      "readStrainGauge": {
+        "sha256": "7a87f0847caee0341d267d3116ff1771432bd6b30d592e4876dbdb1186c3d264",
+        "exact_extraction": true
+      },
+      "adjustPressureLimits": {
+        "sha256": "469c0a14241332662956ede6652ad90388e565c50e9765e7a77e035a652abe77",
+        "exact_extraction": true
+      },
+      "testIdlePressure": {
+        "sha256": "45cf97cf73342ece3d20050ebaf24cf867d050acf3762b305e5e07babc73447a",
+        "exact_extraction": true
+      },
+      "readAveragePressure": {
+        "sha256": "c8027c3bc3805e923dad3302f4ae8b90b36d5ff6ce4cfc3436bde3063991c889",
+        "exact_extraction": true
+      },
+      "moveZPlusDownFast": {
+        "sha256": "c50aa69c01dffaa5e2e4179a8f3c311c5cbfe6e2a3ed2dd3a65cd60b2abed1e7",
+        "exact_extraction": true
+      },
+      "moveZPlusDownSlow": {
+        "sha256": "9d804227c3079fa9fcc2598b21202bf0d3875cc1d1c590178d469494618c477f",
+        "exact_extraction": true
+      },
+      "moveZMinusUpFast": {
+        "sha256": "a69b2b65cb3b7af308b165c8044ac0b8d771175e569611a9a366c9098dbcf9c6",
+        "exact_extraction": true
+      },
+      "moveZMinusUpSlow": {
+        "sha256": "43513b48042e0fccaf805077a71b9aec201bd3ab9e0689a23f5a024458ec263a",
+        "exact_extraction": true
+      }
+    },
+    "generated_includes": {
+      "legacy.inc": {
+        "sha256": "7a52fd5bfe397f833a16258cf7c50c8be6fa5e8c578710daad9f8ee0da4537d7",
+        "git_blob": "511bac7db1ad9770ccf1e12a06588c71b6536d98"
+      },
+      "legacy-settings.inc": {
+        "sha256": "a0440b709fca44d90615ffd219ef21a5c00db663ed928c8f7fb6f67da3156918",
+        "git_blob": "d0c4fa8ca504577f938b4551e3c3220621b7df85"
+      },
+      "probe.inc": {
+        "sha256": "d588eb30a1d260738c21c651cbe18940b5bca0516a59fc5c5cb3dee03475a384",
+        "git_blob": "531fc288af883856dd72e99264c48f585a5ee750"
+      },
+      "gauge.inc": {
+        "sha256": "fae1f19b1115b5cfb370cbcf4665cbe8bfbf0c691015d3c16afe42ea534082e8",
+        "git_blob": "a1ba8dfcc4f12c54779023b72b61198844373f1d"
+      },
+      "settings.inc": {
+        "sha256": "8e69610aded25c05cdce140cf6c92a04afa8ee547e00e9664586d19fd534da65",
+        "git_blob": "190ae055dead9520ff01c35e1b617e18a98ebd1d"
+      }
+    },
+    "compiler_version": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0\nCopyright (C) 2025 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+  },
+  "independent_checks": {
+    "record_count": 20,
+    "raw_jsonl_equals_final_local_diagnostic_bytes": true,
+    "raw_jsonl_records_match_report_records": true,
+    "phase_sums_motion_times_point_counts_geometry_and_minimax_recomputed": true,
+    "historical_logged_ids_match_continuous_aperture_boundaries": true,
+    "repeated_historical_ids_hold_same_code": true,
+    "partial_series_not_relabelled_full_abort_or_complete_scan": true,
+    "current_noise_contactless_completed_point_index_33_confirmed": true
+  },
+  "physical_model": {
+    "steps_per_mm": 1280,
+    "initial_command_um": 1000,
+    "initial_actual_um": 1000,
+    "fixed_surface_um": -499.609375,
+    "initial_free_gap_um": 1499.609375,
+    "retreat_um": 200,
+    "step_interval_us": 200,
+    "event_order": "advance clock then apply step",
+    "adc_aperture_ms": 125,
+    "baseline_digits": 500,
+    "polarity": -1,
+    "current_service_tick_ms": 1,
+    "current_dispatch_ms": 10,
+    "i2c_transaction_duration_us": 0
+  },
+  "startup": "Both start at t=0 without a valid ADC result; Community starts continuous acquisition, current executes its real configure/trigger sequence. Prelude advances the same physical clock and acquisition; no reset at points.",
+  "legacy_adc": "Continuous 125-ms apertures restart at completion; I2C reads only the held quantized result. Initial held code 0 is invalid until completion; baseline delay excludes it.",
+  "scope": "Repeated point kernel; no XY, homing, mesh, save or print execution",
+  "limitations": [
+    "Ideal 200-us motor step events; neither production executor nor mechanical inertia/ISR jitter executed",
+    "Legacy periodic hook is a no-op: general historical periodic emergency-stop handling is not executed; neither arm executes the actual StepExecutor, endstop/homing control or hardware interrupt timing",
+    "Current asynchronous TWI adapter has zero bus duration but foreground service ticks; historical Wire calls have zero bus duration",
+    "Historical digit zero/print compensation disabled; no active print compensation is part of this unloaded scan experiment",
+    "Old point helper sequence corresponds to HBS states 50-55; full caller and retry-home policy not executed",
+    "One fixed substep geometric surface phase; bounded prelude controls vary acquisition start relative to preparation, not physical surface phase",
+    "Model force is ADC-digits-equivalent, not calibrated physical force; model parameters are not a validated printer envelope",
+    "Driver stops at first helper failure; legacy HBS state 53 can still call fine release after failed fine approach. Partial timing is not full HBS retry/recovery timing.",
+    "Noise and wave are deterministic uncalibrated sensitivity cases, not a population reliability estimate.",
+    "Point sequence statistics are not an actually sampled spatial mesh or a printed-gap measurement.",
+    "Passing research CI reproduces counterexamples; it does not mean the candidate meets the first-layer accuracy goal."
+  ],
+  "per_run_results": [
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 22018400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 281.6,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 475000,
+        "measure_us": 21266200,
+        "retreat_us": 277200
+      },
+      "first_point_us": 22018400,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 8104800,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 690000,
+        "measure_us": 6899600,
+        "retreat_us": 515200
+      },
+      "first_point_us": 8104800,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 1057393400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 947.2,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 47500000,
+        "measure_us": 982173400,
+        "retreat_us": 27720000
+      },
+      "first_point_us": 22018400,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 10350000,
+        "max": 10675000,
+        "mean": 10458333.333333334,
+        "sum": 1035375000
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 399986000,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 66723000,
+        "measure_us": 281763000,
+        "retreat_us": 51500000
+      },
+      "first_point_us": 8104800,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 3957800,
+        "max": 3958800,
+        "mean": 3958395.9595959596,
+        "sum": 391881200
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 131.072,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 1057393400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 1894.4,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 47500000,
+        "measure_us": 982173400,
+        "retreat_us": 27720000
+      },
+      "first_point_us": 22343400,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 10025000,
+        "max": 10675000,
+        "mean": 10455050.505050505,
+        "sum": 1035050000
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 131.072,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 321812000,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 5273.6,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 66723000,
+        "measure_us": 203589000,
+        "retreat_us": 51500000
+      },
+      "first_point_us": 6556800,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 3183800,
+        "max": 3184800,
+        "mean": 3184395.9595959596,
+        "sum": 315255200
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "relax73",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 954699400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 936.022585028,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 47500000,
+        "measure_us": 879479400,
+        "retreat_us": 27720000
+      },
+      "first_point_us": 21693400,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 9375000,
+        "max": 10352000,
+        "mean": 9424303.030303031,
+        "sum": 933006000
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "relax73",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 477644000,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2549.69154863,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 66723000,
+        "measure_us": 359421000,
+        "retreat_us": 51500000
+      },
+      "first_point_us": 9136800,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 4731800,
+        "max": 4732800,
+        "mean": 4732395.95959596,
+        "sum": 468507200
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "relax73",
+      "stiffness_digits_per_um": 131.072,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 1058043400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 1872.04517006,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 1.171875,
+        "max_abs_um": 1.171875,
+        "rms_um": 0.4059494080239556,
+        "peak_to_valley_um": 0.78125,
+        "best_constant_correction_um": -0.78125,
+        "minimax_residual_um": 0.390625,
+        "best_correction_within_50um": -0.78125,
+        "minimax_residual_within_50um": 0.390625
+      },
+      "phase_totals_us": {
+        "prepare_us": 47500000,
+        "measure_us": 982823400,
+        "retreat_us": 27720000
+      },
+      "first_point_us": 22993600,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 10024800,
+        "max": 10675000,
+        "mean": 10455048.484848484,
+        "sum": 1035049800
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "relax73",
+      "stiffness_digits_per_um": 131.072,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 399986000,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 5099.38309726,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 66723000,
+        "measure_us": 281763000,
+        "retreat_us": 51500000
+      },
+      "first_point_us": 8104800,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 3957800,
+        "max": 3958800,
+        "mean": 3958395.9595959596,
+        "sum": 391881200
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "noise",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 1057120400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 947.2,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 4.296875,
+        "max_abs_um": 4.296875,
+        "rms_um": 1.015625,
+        "peak_to_valley_um": 3.90625,
+        "best_constant_correction_um": -2.34375,
+        "minimax_residual_um": 1.953125,
+        "best_correction_within_50um": -2.34375,
+        "minimax_residual_within_50um": 1.953125
+      },
+      "phase_totals_us": {
+        "prepare_us": 47500000,
+        "measure_us": 981900400,
+        "retreat_us": 27720000
+      },
+      "first_point_us": 22018400,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 8399400,
+        "max": 12628000,
+        "mean": 10455575.757575758,
+        "sum": 1035102000
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "noise",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 100,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 423837800,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 1,
+      "geometry_summary": {
+        "measured_count": 100,
+        "min_um": 0.390625,
+        "max_um": 116.796875,
+        "max_abs_um": 116.796875,
+        "rms_um": 11.705982628420179,
+        "peak_to_valley_um": 116.40625,
+        "best_constant_correction_um": -58.59375,
+        "minimax_residual_um": 58.203125,
+        "best_correction_within_50um": -50,
+        "minimax_residual_within_50um": 66.796875
+      },
+      "phase_totals_us": {
+        "prepare_us": 66723000,
+        "measure_us": 305613800,
+        "retreat_us": 51501000
+      },
+      "first_point_us": 8104800,
+      "later_completed_point_time_us": {
+        "count": 99,
+        "min": 3522000,
+        "max": 5505800,
+        "mean": 4199323.232323232,
+        "sum": 415733000
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "wave",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 1,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 5995400,
+      "execution_status": "retry_requested_partial_series",
+      "elapsed_endpoint": "first_retry_request_no_recovery",
+      "peak_force_digits": 0,
+      "measured_without_physical_contact": 1,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 1461.328125,
+        "max_um": 1461.328125,
+        "max_abs_um": 1461.328125,
+        "rms_um": 1461.328125,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -1461.328125,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -50,
+        "minimax_residual_within_50um": 1411.328125
+      },
+      "phase_totals_us": {
+        "prepare_us": 950000,
+        "measure_us": 4768200,
+        "retreat_us": 277200
+      },
+      "first_point_us": 4044400,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "wave",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 100,
+      "completed_points": 2,
+      "prelude_ms": 0,
+      "kernel_elapsed_us": 9735800,
+      "execution_status": "retry_requested_partial_series",
+      "elapsed_endpoint": "first_retry_request_no_recovery",
+      "peak_force_digits": 0,
+      "measured_without_physical_contact": 2,
+      "geometry_summary": {
+        "measured_count": 2,
+        "min_um": 1396.484375,
+        "max_um": 1494.140625,
+        "max_abs_um": 1494.140625,
+        "rms_um": 1446.137064198019,
+        "peak_to_valley_um": 97.65625,
+        "best_constant_correction_um": -1445.3125,
+        "minimax_residual_um": 48.828125,
+        "best_correction_within_50um": -50,
+        "minimax_residual_within_50um": 1444.140625
+      },
+      "phase_totals_us": {
+        "prepare_us": 2024000,
+        "measure_us": 6681400,
+        "retreat_us": 1030400
+      },
+      "first_point_us": 4206200,
+      "later_completed_point_time_us": {
+        "count": 1,
+        "min": 4441400,
+        "max": 4441400,
+        "mean": 4441400,
+        "sum": 4441400
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 31,
+      "kernel_elapsed_us": 22995400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 281.6,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 475000,
+        "measure_us": 22243200,
+        "retreat_us": 277200
+      },
+      "first_point_us": 22995400,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 31,
+      "kernel_elapsed_us": 8068800,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 654000,
+        "measure_us": 6899600,
+        "retreat_us": 515200
+      },
+      "first_point_us": 8068800,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 62,
+      "kernel_elapsed_us": 22668600,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 281.6,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 1.171875,
+        "max_um": 1.171875,
+        "max_abs_um": 1.171875,
+        "rms_um": 1.171875,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -1.171875,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -1.171875,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 475000,
+        "measure_us": 21916400,
+        "retreat_us": 277200
+      },
+      "first_point_us": 22668600,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 62,
+      "kernel_elapsed_us": 8171800,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 757000,
+        "measure_us": 6899600,
+        "retreat_us": 515200
+      },
+      "first_point_us": 8171800,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "community",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 93,
+      "kernel_elapsed_us": 22668400,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 281.6,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 475000,
+        "measure_us": 21916200,
+        "retreat_us": 277200
+      },
+      "first_point_us": 22668400,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    },
+    {
+      "arm": "current",
+      "scenario": "elastic",
+      "stiffness_digits_per_um": 65.536,
+      "requested_points": 1,
+      "completed_points": 1,
+      "prelude_ms": 93,
+      "kernel_elapsed_us": 8140800,
+      "execution_status": "complete",
+      "elapsed_endpoint": "final_retreat_complete",
+      "peak_force_digits": 2636.8,
+      "measured_without_physical_contact": 0,
+      "geometry_summary": {
+        "measured_count": 1,
+        "min_um": 0.390625,
+        "max_um": 0.390625,
+        "max_abs_um": 0.390625,
+        "rms_um": 0.390625,
+        "peak_to_valley_um": 0.0,
+        "best_constant_correction_um": -0.390625,
+        "minimax_residual_um": 0.0,
+        "best_correction_within_50um": -0.390625,
+        "minimax_residual_within_50um": 0.0
+      },
+      "phase_totals_us": {
+        "prepare_us": 726000,
+        "measure_us": 6899600,
+        "retreat_us": 515200
+      },
+      "first_point_us": 8140800,
+      "later_completed_point_time_us": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "sum": 0
+      }
+    }
+  ],
+  "noise_counterexample_point": {
+    "index": 33,
+    "start_us": 143806400,
+    "start_steps": -383,
+    "prepare_us": 667000,
+    "measure_us": 2339800,
+    "retreat_us": 515200,
+    "measured": true,
+    "completed": true,
+    "measured_steps": -490,
+    "geometry_error_um": 116.796875,
+    "free_gap_um": 116.796875,
+    "release_force_digits": 0,
+    "peak_force_digits": 0,
+    "adc_completions": 27
+  },
+  "qualification": {
+    "focused_research_run_passed": true,
+    "uniform_physical_robustness_improvement_established": false,
+    "ten_um_total_gap_goal_established": false,
+    "production_firmware_changed": false,
+    "new_avr_image_qualification_claimed": false,
+    "latest_target_integration_qualified": false,
+    "hardware_or_print_acceptance": false
+  }
+}

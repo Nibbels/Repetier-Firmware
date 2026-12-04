@@ -1,0 +1,22 @@
+{
+  "mode": "cooperative",
+  "elf_sha256": "efc83c57b432c9d14b930a346132ffd069f1d7e335ee32edd076c263007e0575",
+  "begin": {
+    "entry": "PressureMeasurement::ProbeTrace::beginFit(unsigned int) [clone .constprop.245]",
+    "entry_sha256": "e5e4f294ba0c09e567924549d0632f42c85fc304d801e826dbf90ab5b15be53b",
+    "owner": "trace",
+    "owner_register": null,
+    "epoch_register": 24,
+    "output_register": null,
+    "review": "Fresh review of final integer/window ELF. DWARF confirms static trace owner at scanPressure+136 and 330/154/43/22-byte pressure/trace/work/Fit layouts. Sole production callsites 0x34c12 (begin) and 0x348be (advance) load scanPressure+314 into r24:r25. Advance caller loads Y+1 output into r22:r23. Both entries compare r24:r25 with static trace epoch at scanPressure+283; advance stores output r22:r23 at Y+46/Y+47. Entries read static trace active/status/work fields. No implicit this register survives specialization."
+  },
+  "advance": {
+    "entry": "PressureMeasurement::ProbeTrace::advanceFit(unsigned int, PressureMeasurement::ProbeTrace::Fit&) [clone .constprop.261]",
+    "entry_sha256": "beebd9bc4aa3675f1325fce7821bf793bb926467ee2f51dc6aed0d5a837182c7",
+    "owner": "trace",
+    "owner_register": null,
+    "epoch_register": 24,
+    "output_register": 22,
+    "review": "Fresh review of final integer/window ELF. DWARF confirms static trace owner at scanPressure+136 and 330/154/43/22-byte pressure/trace/work/Fit layouts. Sole production callsites 0x34c12 (begin) and 0x348be (advance) load scanPressure+314 into r24:r25. Advance caller loads Y+1 output into r22:r23. Both entries compare r24:r25 with static trace epoch at scanPressure+283; advance stores output r22:r23 at Y+46/Y+47. Entries read static trace active/status/work fields. No implicit this register survives specialization."
+  }
+}

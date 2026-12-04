@@ -24,23 +24,6 @@ public:
         refreshSteps(stepsPerMm);
     }
 
-    bool meshTransferPending() const { return beforeMeshTransfer_ != 0; }
-
-    void beginMeshTransfer(float stepsPerMm) {
-        if (!meshTransferPending())
-            beforeMeshTransfer_ = int16_t(manualMicrometers_); // Validated range: ±10000 µm.
-        setManualMicrometers(0, stepsPerMm);
-    }
-
-    void finishMeshTransfer() { beforeMeshTransfer_ = 0; }
-
-    void discardMeshTransfer(float stepsPerMm) {
-        if (meshTransferPending()) {
-            setManualMicrometers(beforeMeshTransfer_, stepsPerMm);
-            finishMeshTransfer();
-        }
-    }
-
     class SenseIncrement {
         friend class ZOffset;
         SenseIncrement(int16_t micrometers, int32_t steps) : micrometers(micrometers), steps(steps) {}
@@ -95,7 +78,6 @@ private:
     }
 
     int32_t manualMicrometers_ = 0;
-    int16_t beforeMeshTransfer_ = 0;
     int16_t senseMicrometers_ = 0;
     int32_t effectiveSteps_ = 0;
 };

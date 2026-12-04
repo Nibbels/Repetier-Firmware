@@ -18,10 +18,6 @@ static __attribute__((noinline)) void reportBedMeshField(const char* field, long
     Com::println();
 }
 
-static void reportBedMeshSlot(long slot) {
-    reportBedMeshField(PSTR("slot "), slot, 1, EEPROM_MAX_HEAT_BED_SECTORS);
-}
-
 static inline const char* meshSizeLabel(uint8_t axis) {
     return axis == X_AXIS ? PSTR("X size ") : PSTR("Y size ");
 }
@@ -56,6 +52,13 @@ char WorkingBedMesh::prepareGrid() {
         reportBedMeshField(meshSizeLabel(Y_AXIS), lastIndex_[Y_AXIS], 2, COMPENSATION_MESH_MAX_Y - 1);
         return -1;
     }
+
+    for (uint8_t ix = 2; ix <= lastIndex_[X_AXIS]; ++ix)
+        for (uint8_t iy = 2; iy <= lastIndex_[Y_AXIS]; ++iy)
+            if (cells_[ix][iy] == BedMesh::missingScanPoint) {
+                printBedMeshMessage(PSTR("has missing scan points"));
+                return -1;
+            }
 
     // Padding stores the machine extents as signed16 millimetres.
     // Reject an unrepresentable scan grid, not the general motion setting.
@@ -184,101 +187,6 @@ __attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
             cells_[x][y] = short(cells_[x][y] + deltaZ);
     highestZSteps_ = short(highestZSteps_ + deltaZ);
     lowestZSteps_ = short(lowestZSteps_ + deltaZ);
-}
-
-bool WorkingBedMesh::alignThermalDepth(long target) {
-    // The prepared grid bounds the interpolated depth. Keep the difference in the wide domain.
-    if (!available() || target < INT16_MIN || target >= INT16_MAX)
-        return false;
-    const long deltaZ = target - getZMeshDepth_CurrentXY();
-    if (!shiftFits(deltaZ))
-        return false;
-    shiftDepths(deltaZ);
-    return true;
-}
-
-__attribute__((noinline)) bool WorkingBedMesh::ensureAvailable() {
-    if (!available())
-        prepareForUse();
-    return available();
-}
-
-WorkingBedMesh::ShiftResult WorkingBedMesh::shiftWorking(long deltaZ, float stepsPerMm, bool transfer, long& newTop) {
-    if (!shiftFits(deltaZ))
-        return ShiftResult::Overflow;
-
-    newTop = long(highestZSteps_) + deltaZ;
-    const auto& probe = ::Calibration::probeSettings();
-    if (newTop > long(stepsPerMm * probe.startLiftMm) + probe.fastApproachSteps)
-        return ShiftResult::Collision;
-
-    shiftDepths(deltaZ);
-    if (transfer)
-        Printer::zOffset.beginMeshTransfer(stepsPerMm);
-    dirty_ = 1;
-    return ShiftResult::Applied;
-}
-
-void WorkingBedMesh::repairDeepestHole() {
-    if (!ensureAvailable()) {
-        Com::printFLN(Com::tError);
-        updateExtents();
-        return;
-    }
-
-    long deepest = 0;
-    uint8_t peakX = 0, peakY = 0;
-    const uint8_t lastX = lastIndex_[X_AXIS], lastY = lastIndex_[Y_AXIS];
-    for (uint8_t x = 1; x <= lastX; ++x) {
-        const uint8_t firstNeighborX = x > 1 ? x - 1 : x;
-        const uint8_t lastNeighborX = x < lastX ? x + 1 : x;
-        for (uint8_t y = 1; y <= lastY; ++y) {
-            const uint8_t firstNeighborY = y > 1 ? y - 1 : y;
-            const uint8_t lastNeighborY = y < lastY ? y + 1 : y;
-            const short center = cells_[x][y];
-            long heights = -long(center);
-            uint8_t neighbors = 0;
-            for (uint8_t xx = firstNeighborX; xx <= lastNeighborX; ++xx)
-                for (uint8_t yy = firstNeighborY; yy <= lastNeighborY; ++yy) {
-                    heights += cells_[xx][yy];
-                    ++neighbors;
-                }
-            --neighbors; // Exclude the center.
-            if (neighbors <= 3)
-                continue;
-            // At most eight int16_t depths. Binary32 division on this
-            // domain cannot round across an integer truncation boundary.
-            const long depth = heights / neighbors - center;
-            if (depth > deepest) {
-                deepest = depth;
-                peakX = x;
-                peakY = y;
-            }
-        }
-    }
-
-    if (deepest > 100) {
-        cells_[peakX][peakY] += deepest;
-        Com::printFLN(PSTR("Hole filled to [steps] "), cells_[peakX][peakY]);
-        dirty_ = 1;
-    } else {
-        Com::printFLN(PSTR("No hole repair needed, depth [steps] "), deepest);
-    }
-    updateExtents();
-}
-
-void WorkingBedMesh::flatten() {
-    discardMeshOffsetTransfer();
-    if (ensureAvailable()) {
-        for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x)
-            for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y)
-                cells_[x][y] = 0;
-        dirty_ = 1;
-        printBedMeshMessage(PSTR("flattened"));
-    } else {
-        Com::printFLN(Com::tError);
-    }
-    updateExtents();
 }
 
 #endif // BED_MESH_GRID_H

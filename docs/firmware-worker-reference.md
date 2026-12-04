@@ -56,11 +56,11 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **PWM and switched outputs.** HAL owns heater and fan duty requests and part fan settings. The PWM interrupt applies them on its existing frames. The RGB state machine was retired. X43 remains a physical connector reference on RF2000 family boards. [PWM](../Repetier/HAL.cpp) · [Board outputs](board-connectors.md#switched-outputs)
 
-**Calibration scans.** The bed mesh, hot-nozzle calibration and Z-offset scans use a shared point probe and a foreground pressure sampling service. `ScanSession` owns aborts and retries. `ScanProbe` owns the pressure bands and the preceding Z position. Keep contact, overload and hardware travel rules independent. Use the [scan handover](../docs/z-offset/scans-and-persistence.md) for the guarded-motion design and the [mesh replay](../tests/heat-bed-scan.py) and [Z-offset replay](../tests/z-offset-scan.py) for motion, retry, cancel and sensor faults.
+**Calibration scans.** The full bed mesh and single-point Z-offset scans share a point probe and a foreground pressure sampling service. The operator sets temperatures before the full mesh scan and starts it from the panel. `ScanSession` owns aborts and retries. `ScanProbe` owns the pressure bands and the preceding Z position. Keep contact, overload and hardware travel rules independent. Use the [scan handover](../docs/z-offset/scans-and-persistence.md) for the guarded-motion design and the [mesh replay](../tests/heat-bed-scan.py) and [Z-offset replay](../tests/z-offset-scan.py) for motion, retry, cancel and sensor faults.
 
 **Scan parameters.** `ScanSettings.cpp` owns the active probe and grid settings. The panel reads the scan stride and changes the starting lift through the scan interface. [Scan settings](../Repetier/ScanSettings.h)
 
-**Bed mesh.** `BedMesh.cpp` owns the working mesh, extents, active sector and pending save. Use the mesh queries from the planner and panel. Mutations go through the slot, reload and save operations. Run `python3 tests/bed-mesh.py` for persistence and grid boundary replays. [Mesh storage](../docs/z-offset/scans-and-persistence.md)
+**Bed mesh.** `BedMesh.cpp` owns the working mesh, extents, active slot and reset-safe offset transfer. Use the mesh queries from the planner and panel. Both scan owners commit a successful change before reporting success. The flat fallback has no measured points. Run `python3 tests/bed-mesh.py` for persistence and grid boundary replays. [Mesh storage](../docs/z-offset/scans-and-persistence.md)
 
 ## Panel, print accounting and serial input
 

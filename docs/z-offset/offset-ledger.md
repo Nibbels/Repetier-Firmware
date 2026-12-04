@@ -7,7 +7,7 @@
 | `Printer::zOffset.manualMicrometers()` | µm, signed `int32_t` | **Internal MCU EEPROM** zone field `F_RF_Z_OFFSET` | EEPROM initialization / admitted field edit, `M3006 S<um>` / `Z<mm>`, Z-offset menu and keys, `M3902 Z0` | Manual portion of the effective offset |
 | `Printer::zOffset.senseMicrometers()` | µm, nonnegative `int16_t` | **RAM only**, starts at 0 on boot | Force-based learning, Mod Menu Bed UP, Z homing and compensation-off cleanup | Adds clearance to the manual offset |
 | `Printer::zOffset.effectiveSteps()` | Z motor steps | Derived RAM | `ZOffset` computes it from both inputs and the current Z steps/mm | Added to the print Z compensation target |
-| `WorkingBedMesh::cells_[x][y]` | signed Z motor steps (header XY in other units) | Working RAM; saved separately to **external I²C EEPROM** mesh sector | Heat-bed scan, Z-offset scan M3900, M3902 mesh manipulation, mesh load | Interpolated bed topography `B(x,y)` |
+| `WorkingBedMesh::cells_[x][y]` | signed Z motor steps (header XY in other units) | Working RAM and automatically committed **external I²C EEPROM** mesh sector | Heat-bed scan, Z-offset scan M3900, M3902 mesh manipulation, mesh load | Interpolated bed topography `B(x,y)` |
 | `bedMeshHighestZSteps()` | steps | Derived RAM from maximum mesh value, *not* a separate user offset | `WorkingBedMesh::updateExtents()` on mesh load/edit | Baseline `O` at and above fade end |
 | `bedMeshLowestZSteps()` | steps | Derived RAM from minimum mesh value | Same mesh-extrema routine | Sets fade span with `bedMeshHighestZSteps()` |
 | `Printer::layers.fadeStartSteps()` | nominal Z steps | RAM, calibrated 1 mm until learned from the first near-bed model layer | `PrintLayers` on planning, homing, EEPROM load and microstep changes | Full bed-following limit, SenseOffset low-Z gate, Digit Flow high-Z gate |
@@ -45,8 +45,7 @@ The authoritative [DOWN→UP transfer procedure, examples and edge cases](histor
 ## Examples of 'same look, different stored state'
 
 - A +50 µm manual offset plus +30 µm SenseOffset produces a nominal **+80 µm derived static correction**.
-- `M3902 Z0` can move the +50 µm *manual portion* into the active RAM mesh and set the saved menu offset to zero. If the mesh is then successfully saved in external EEPROM, the effective baseline is approximately unchanged (subject to step rounding and scan limits).
-- If the menu offset is zeroed/persisted but the RAM mesh **is not saved**, reboot restores zero manual offset and the old external mesh. The nozzle gap is now missing the transferred +50 µm. This is a **real non-atomic persistence mismatch**, not random mechanical expansion.
+- `M3902 Z0` folds the +50 µm manual portion into the measured grid and commits the destination and zero manual offset as one recoverable operation. Conversion to whole motor steps truncates toward zero.
 - For `M3902 Z0`, the mesh shift uses the manual portion and the +30 µm remains live.
 
 ## EEPROM zones and steps/mm

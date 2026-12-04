@@ -65,13 +65,13 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
         return -1;
     const int32_t oneMM = static_cast<int32_t>(stepsPerMillimeter);
 
-    Com::printFLN(PSTR("checkHome: start axis"), axis);
-    Com::printFLN(PSTR("Current position steps="), origin);
+    Com::printFLN(PSTR("Homing test axis: "), axis);
+    Com::printFLN(PSTR("Start position [steps]: "), origin);
     const auto first = PrintLine::runGuardedMoveTo(axis, origin - travel - travel/10,
                                                     fastRate, GuardedStop::Closed);
     if (first.status != GuardedMoveStatus::SwitchReached)
         return -1;
-    Com::printFLN(PSTR("Return steps="), first.positionSteps - origin);
+    Com::printFLN(PSTR("First contact travel [steps]: "), first.positionSteps - origin);
 
     const auto release = PrintLine::runGuardedMoveTo(axis, first.positionSteps + oneMM,
                                                       slowRate, GuardedStop::Open);
@@ -85,8 +85,8 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
 
     // Measurements from the actual executor's motor ledger, not inferred
     // from requested distances. The return move uses the captured origin.
-    Com::printFLN(PSTR("aus-ein-hysterese="), release.positionSteps - retest.positionSteps);
-    Com::printFLN(PSTR("Steps delta="), retest.positionSteps - first.positionSteps);
+    Com::printFLN(PSTR("Switch hysteresis [steps]: "), release.positionSteps - retest.positionSteps);
+    Com::printFLN(PSTR("Repeatability [steps]: "), retest.positionSteps - first.positionSteps);
     const auto returned = PrintLine::runGuardedMoveTo(axis, origin, fastRate, GuardedStop::Distance);
     return returned.status == GuardedMoveStatus::PositionReached ? 1 : -1;
 } // checkHome
@@ -95,7 +95,7 @@ void Printer::homeXAxis() {
     char nHomeDir = Printer::anyHomeDir(X_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_X);
+        UI_STATUS_UPD("Home X");
         setHomed(false, -1, -1);
         Printer::resetDirectAxis(X_AXIS);
 
@@ -155,7 +155,7 @@ void Printer::homeYAxis() {
     char nHomeDir = Printer::anyHomeDir(Y_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_Y);
+        UI_STATUS_UPD("Home Y");
         setHomed(-1, false, -1);
         Printer::resetDirectAxis(Y_AXIS);
 
@@ -214,7 +214,7 @@ void Printer::homeZAxis() {
     char nHomeDir = Printer::anyHomeDir(Z_AXIS);
 
     if (nHomeDir) {
-        UI_STATUS_UPD(UI_TEXT_HOME_Z);
+        UI_STATUS_UPD("Home Z");
 
         // Homing ausschalten und zCMP (...) auch.
         setHomed(-1, -1, false);
@@ -302,9 +302,10 @@ void Printer::homeDigits() {
     }
 }
 
-__attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool zaxis) // home non-delta printer
+__attribute__((noinline)) bool Printer::homeAxis(bool xaxis, bool yaxis, bool zaxis)
 {
-    if(!EEPROM::settingsReady())return;
+    if (!EEPROM::settingsReady())
+        return false;
     // Host and scan homing have the same menu exclusion as panel homing.
     // Periodic thermal service and raw key sampling remain available.
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
@@ -313,6 +314,9 @@ __attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool za
     // Drain queued, direct and Advance output before invalidating references.
     // Do not wait for a paused print to resume inside homing.
     bool ok = Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel);
+    if (isAnyScanRunning() && !Calibration::scanSession.dispatching())
+        return false;
+    disableCMPnow();
     if (ok)
         allowMovement();
 
@@ -341,10 +345,15 @@ __attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool za
         if (Calibration::scanSession.dispatching())
             Calibration::scanSession.requestAbort(ScanAbort::EndstopProtection);
         Com::printFLN(PSTR("Error: Homing switch sequence failed"));
-    } else if (xaxis && yaxis && zaxis) {
-        Printer::homeDigits();
-    }
+    } else if (xaxis && yaxis && zaxis)
+        homeDigits();
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
     Commands::printCurrentPosition();
-} // homeAxis
+    return ok && !blockAll && !printJob.commandsBlocked();
+}
+
+void Printer::homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis) {
+    if (homeAxis(xaxis, yaxis, zaxis))
+        enableCMPnow();
+}

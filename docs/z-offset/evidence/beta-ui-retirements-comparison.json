@@ -1,0 +1,221 @@
+{
+  "scope": "Controlled local native AVR composition experiment. Firmware inputs, original size guard and both recovery reserves used on each board. A native pass includes recovery verification, vector/direct-call, startup, bootloader and renewal guards. Hosted CI and later linked gates are recorded separately.",
+  "hardware_run": false,
+  "target_commit": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "zscan_input": "7bb8c7ced9d56521652a1a6cb6a9dddcbf690b9a",
+  "ui_input": "ae445954e0471554fe7383282a18ffcd6f571750",
+  "boot_limit": 253952,
+  "minimum_internal_recovery_reserve": 256,
+  "minimum_boot_reserve": 256,
+  "optimistic_raw_ceiling": 253440,
+  "toolchain": "avr-gcc 7.3.0-atmel3.6.1-arduino7",
+  "source_date_epoch": 1796340100,
+  "lto_partitions": 16,
+  "native_driver_sha256": "f47c92ac43bc3e29de155bcbbe47f5753ae326b6e97c3ae2ef95bf17c64f372a",
+  "bootloader_fixture_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+  "source_variants": {
+    "baseline": {
+      "description": "zScan synchronized with ai-firmware-review, before UI",
+      "local_commit": "6fe500224b514891428fdb9b5d35eb7fdabe47aa",
+      "parents": [
+        "7bb8c7ced9d56521652a1a6cb6a9dddcbf690b9a",
+        "58d3cee774b2fbb86f8279124ae70f1d27a68e18"
+      ],
+      "full_tree": "c476e07bec55ce84b4787c4d80234350a8825b0c",
+      "production_tree": "111acdc83bc77d54731e1115d8ab7edde978d96e"
+    },
+    "ui": {
+      "description": "UI cleanup integrated",
+      "local_commit": "c1a024f656412b4da767d0c0bf3c6c346b8169be",
+      "parents": [
+        "7bb8c7ced9d56521652a1a6cb6a9dddcbf690b9a",
+        "ae445954e0471554fe7383282a18ffcd6f571750"
+      ],
+      "full_tree": "53829a8363d9d0163063aa5fbe00307aa13d6a81",
+      "production_tree": "598a77c81bc6eb507ffe5074204ab4f0b86ab749",
+      "published_commit": "baeb9fdd086444af6cc04eb28f6e1ae3bde63389"
+    },
+    "final": {
+      "description": "UI cleanup and M3902 R/E retirement",
+      "local_commit": "a07d0eb75a525d9b1f1d3e54e666d9fb8471c41e",
+      "parents": [
+        "c1a024f656412b4da767d0c0bf3c6c346b8169be"
+      ],
+      "full_tree": "1293a17d7976ba3622b62d3084b96e418ee52820",
+      "production_tree": "bba85c7b60eb5e52e6a935bf5e63b49c65e1eb75",
+      "published_commit": "ddd2242dd3dabc1e38f3a67b78f7449fd74b3255"
+    },
+    "complete": {
+      "description": "UI cleanup, M3902 R/E and M3941 retirement",
+      "local_commit": "f7952ee650443251ded89d98e8084954da6cfa63",
+      "parents": [
+        "a07d0eb75a525d9b1f1d3e54e666d9fb8471c41e"
+      ],
+      "full_tree": "e30b367ba946cc7a04c54a6890580d22dbc703bc",
+      "production_tree": "566e8f9714ceae988e14a0b263d9fb6211dae2eb",
+      "published_commit": "21d331423a92ba1138f5a78c5c8dad93dafda684"
+    }
+  },
+  "boards": {
+    "RF1000": {
+      "raw_flash_by_stage": {
+        "baseline": 254278,
+        "ui": 250850,
+        "final": 250144,
+        "complete": 250144
+      },
+      "global_sram_by_stage": {
+        "baseline": 6094,
+        "ui": 6056,
+        "final": 6056,
+        "complete": 6056
+      },
+      "flash_saved_by_stage": {
+        "ui": 3428,
+        "m3902_re": 706,
+        "m3941": 0,
+        "total": 4134
+      },
+      "global_sram_saved_total": 38,
+      "final_native_result": "passed",
+      "required_additional_raw_saving_lower_bound": 0,
+      "final_raw_map_sha256": "8ec0ccf67fdcb4114334144356a52f0950f3ff298800a1f56f58d074744754ab",
+      "stage_native_results": {
+        "baseline": "failed",
+        "ui": "passed",
+        "final": "passed",
+        "complete": "passed"
+      },
+      "final_sections": {
+        ".text": 249412,
+        ".data": 732,
+        ".bss": 5319,
+        ".noinit": 5
+      },
+      "final_padded_flash": 250400,
+      "final_internal_padding": 256,
+      "final_boot_margin": 3552,
+      "final_free_margin_above_both_reserves": 3296,
+      "final_elf_sha256": "591d0d33acda4dda86d8a14f8d79070d024e5cc7a96669ce5a7a68e436684644"
+    },
+    "RF2000": {
+      "raw_flash_by_stage": {
+        "baseline": 260734,
+        "ui": 257418,
+        "final": 256688,
+        "complete": 256572
+      },
+      "global_sram_by_stage": {
+        "baseline": 6058,
+        "ui": 6024,
+        "final": 6024,
+        "complete": 6024
+      },
+      "flash_saved_by_stage": {
+        "ui": 3316,
+        "m3902_re": 730,
+        "m3941": 116,
+        "total": 4162
+      },
+      "global_sram_saved_total": 34,
+      "final_native_result": "failed",
+      "required_additional_raw_saving_lower_bound": 3132,
+      "final_raw_map_sha256": "893c45898c0366b15aecbf0257a1afe995f38d6e62033175d518804238cf6cba",
+      "stage_native_results": {
+        "baseline": "failed",
+        "ui": "failed",
+        "final": "failed",
+        "complete": "failed"
+      },
+      "final_sections": {
+        ".text": 255732,
+        ".data": 840,
+        ".bss": 5179,
+        ".noinit": 5
+      },
+      "final_failures": [
+        "RF2000: Command '['native-size-guard']' returned non-zero exit status 1."
+      ]
+    },
+    "RF2000v2": {
+      "raw_flash_by_stage": {
+        "baseline": 260738,
+        "ui": 257420,
+        "final": 256690,
+        "complete": 256574
+      },
+      "global_sram_by_stage": {
+        "baseline": 6176,
+        "ui": 6142,
+        "final": 6142,
+        "complete": 6142
+      },
+      "flash_saved_by_stage": {
+        "ui": 3318,
+        "m3902_re": 730,
+        "m3941": 116,
+        "total": 4164
+      },
+      "global_sram_saved_total": 34,
+      "final_native_result": "failed",
+      "required_additional_raw_saving_lower_bound": 3134,
+      "final_raw_map_sha256": "71f81521a6961a689fa7bc661dfd35881565a0724b25ac0acc63539052995d88",
+      "stage_native_results": {
+        "baseline": "failed",
+        "ui": "failed",
+        "final": "failed",
+        "complete": "failed"
+      },
+      "final_sections": {
+        ".text": 255734,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "final_failures": [
+        "RF2000v2: Command '['native-size-guard']' returned non-zero exit status 1."
+      ]
+    },
+    "RF2000-X44": {
+      "raw_flash_by_stage": {
+        "baseline": 256602,
+        "ui": 253196,
+        "final": 252468,
+        "complete": 252366
+      },
+      "global_sram_by_stage": {
+        "baseline": 6073,
+        "ui": 6039,
+        "final": 6039,
+        "complete": 6039
+      },
+      "flash_saved_by_stage": {
+        "ui": 3406,
+        "m3902_re": 728,
+        "m3941": 102,
+        "total": 4236
+      },
+      "global_sram_saved_total": 34,
+      "final_native_result": "passed",
+      "required_additional_raw_saving_lower_bound": 0,
+      "final_raw_map_sha256": "ca0703e5d10fdd828eb50b09e0bae94fe0921090e233a39d4d22685add59fe1c",
+      "stage_native_results": {
+        "baseline": "failed",
+        "ui": "passed",
+        "final": "passed",
+        "complete": "passed"
+      },
+      "final_sections": {
+        ".text": 251630,
+        ".data": 736,
+        ".bss": 5298,
+        ".noinit": 5
+      },
+      "final_padded_flash": 252622,
+      "final_internal_padding": 256,
+      "final_boot_margin": 1330,
+      "final_free_margin_above_both_reserves": 1074,
+      "final_elf_sha256": "e9651857b297ee37806afb8dc9f20b2d2653daeda57b1e1f6136781edfbb13d8"
+    }
+  }
+}

@@ -52,8 +52,6 @@
 #define UI_ACTION_RF_PAUSE 1518
 #define UI_ACTION_RF_CONTINUE 1519
 #define UI_ACTION_RF_SCAN_HEAT_BED 1520
-#define UI_ACTION_RF_SCAN_HEAT_BED_PLA 1521
-#define UI_ACTION_RF_SCAN_HEAT_BED_ABS 1522
 #define UI_ACTION_RF_RESET 1524
 #define UI_ACTION_RF_RESET_ACK 1525
 #define UI_ACTION_RF_OUTPUT_OBJECT 1526
@@ -71,40 +69,14 @@
 // ##   the following M codes are for the heat-bed scan
 // ##########################################################################################
 
-- M3000 - turn the z-compensation off
-  - Examples:
-  - M3000 ; turns the z-compensation off
-
-- M3001 - turn the z-compensation on
-  - Examples:
-  - M3001 ; turns the z-compensation on
-
 - M3006 [S] [Z] - configure the static z-offset ( S - units are [um], Z - units are [mm] )
   - Examples:
   - M3006 S-100 ; sets the static z-offset to -100 [um] (= -0.1 [mm])
   - M3006 Z-0.1 ; sets the static z-offset to -0.1 [mm]
 
-- M3007 [S] [Z] - configure the min z-compensation scope ( S - units are [um], Z - units are [mm] )
-  - Examples:
-  - M3007 S500 ; sets the min z-compensation scope to 500 [um] (= 0.5 [mm])
-  - M3007 Z0.5 ; sets the min z-compensation scope to 0.5 [mm]
-
-- M3008 [S] [Z] - configure the max z-compensation scope ( S - units are [um], Z - units are [mm] )
-  - Examples:
-  - M3008 S5000 ; sets the max z-compensation scope to 5000 [um] (= 5.0 [mm])
-  - M3008 Z5 ; sets the max z-compensation scope to 5.0 [mm]
-
-- M3009 [S] - get/choose the active heat bed z-compensation mesh
-  - Examples:
-  - M3009 ; outputs a log entry which informs about the currently active heat bed z mesh
-  - M3009 S3 ; loads the heat bed z mesh no. 3 and applies it as currenlty active heat bed z mesh
-
-- M3013 [S] [P] - output the current heat bed z-compensation mesh
-  - Examples:
-  - M3013 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [steps]
-  - M3013 P1 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [mm]
-  - M3013 S3 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [steps]
-  - M3013 S3 P1 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [mm]
+- M3009 [S] - report or select the bed mesh. S1..9 selects a slot. S-1 selects Off.
+- M3902 Z0 [S] - transfer the manual Z offset into the current mesh and save to the destination.
+- M3904 [S] [P] - report the selected grid or slot S1..9 in steps (P0) or mm (P1).
 
 // ##########################################################################################
 // ##   the following M codes are for the general configuration
@@ -248,7 +220,6 @@ extern const char ui_text_extruder[] PROGMEM;
 extern const char ui_text_autodetect_pid[] PROGMEM;
 extern const char ui_text_temperature_manager[] PROGMEM;
 extern const char ui_text_home_unknown[] PROGMEM;
-extern const char ui_text_saving_needless[] PROGMEM;
 extern const char ui_text_operation_denied[] PROGMEM;
 extern const char ui_text_emergency_pause[] PROGMEM;
 extern const char ui_text_emergency_stop[] PROGMEM;
@@ -258,8 +229,6 @@ extern const char ui_text_min_reached[] PROGMEM;
 extern const char ui_text_max_reached[] PROGMEM;
 extern const char ui_text_temperature_wrong[] PROGMEM;
 extern const char ui_text_timeout[] PROGMEM;
-extern const char ui_text_sensor_error[] PROGMEM;
-extern const char ui_text_heater_error[] PROGMEM;
 extern const char ui_text_manual[] PROGMEM;
 extern const char ui_text_saving_success[] PROGMEM;
 
@@ -271,8 +240,6 @@ constexpr int heatBedScanYEndMm = 5;
 constexpr int heatBedScanMinStepMm = 10;
 constexpr float defaultHeatBedScanLiftMm = 1.0f;
 constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based mesh index, for both X and Y.
-constexpr int heatBedScanPlaBedC = 60;
-constexpr int heatBedScanPlaNozzleC = 210;
 
 constexpr int32_t maxManualZOffsetMicrometers = 10000;
 
@@ -288,12 +255,12 @@ long scanStrideMm(uint8_t axis);
 
 extern void initRF(void);
 
-extern void startHeatBedScan(HeatBedScanMode mode);
+extern void startHeatBedScan();
 extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();
 extern void handleScanWorkTasks(bool tickDue);
-extern void startZOScan(bool automeshleveling = false);
+extern void startZOScan();
 ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 
@@ -305,12 +272,9 @@ extern long getZMeshDepth_CurrentXY(void);
 extern bool switchActiveHeatBed(char newActiveHeatBed);
 uint8_t activeBedMeshSlot();
 bool bedMeshAvailable();
-bool bedMeshHasUnsavedChanges();
 long bedMeshHighestZSteps();
 short bedMeshLowestZSteps();
 long bedMeshFadeEndSteps();
-void invalidateBedMeshForReload();
-bool saveActiveBedMesh();
 
 extern short readAveragePressure(short* pnAveragePressure);
 
@@ -349,23 +313,19 @@ namespace Drv8711 {
 uint8_t configuredCurrent(uint8_t axis);
 void stageCurrent(uint8_t axis, uint8_t level);
 void applyConfiguredCurrent(uint8_t axis);
+// Z always reports the fixed physical mode and cannot be reprogrammed here.
 uint8_t microstepMode(uint8_t axis);
 void setMicrostepMode(uint8_t axis, uint8_t mode);
-// firstAxis is X_AXIS or E_AXIS; returns the original paired change decision.
-bool setPairedMicrostepMode(uint8_t firstAxis, uint8_t mode);
 }
 
 // adjust/set Microsteps()
-extern unsigned short drv8711Axis_2_InitMicrosteps(uint8_t axis);
 extern unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue);
-extern uint8_t drv8711MicroSteps_2_ModeValue(unsigned short microsteps);
 
 extern void drv8711Init(void);
 
 extern void cleanupEPositions(void);
 
 
-extern void prepareZCompensation(void);
 extern unsigned char isMovingAllowed(const char* pszCommand, char outputLog = 1);
 extern unsigned char isHomingAllowed(GCode* com, char outputLog = 1);
 
@@ -379,3 +339,4 @@ extern void showMyPage(const void* line1, const void* line2 = NULL, const void* 
 enum class StopReason : char { ZMin = 1, ZBlock = 2 };
 void doEmergencyStop(StopReason reason);
 #endif // RF_H
+

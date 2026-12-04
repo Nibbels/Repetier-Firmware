@@ -1,5 +1,8 @@
 # Z homing as safe first-layer lifecycle boundary
 
+This records earlier firmware revisions. For current homing, print admission, mesh commands and persistence, see the [current operator reference](scans-and-persistence.md#what-changes-a-mesh-or-a-slot).
+
+
 **Historical change record**, not current implementation authority. Original patch inspection did not include a new AVR build or physical-printer test. The candidate lifecycle and evidence status are now in [lifecycle and findings](lifecycle-and-findings.md) and [motion timing](../motion-timing.md).
 
 ## Implementation

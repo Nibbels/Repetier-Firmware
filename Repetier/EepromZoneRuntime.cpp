@@ -89,7 +89,11 @@ bool loadFull(bool reset,bool startup) {
     }
     FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
     auto s=session();Inspection state;
-    if(!accept(s.restore(defaults,state,reset)))return false;
+    bool foldPending=false;
+    if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
+        failSettings(Result::TransportFault);return false;
+    }
+    if(!accept(s.restore(defaults,state,reset,foldPending)))return false;
     // Keep recovery alerts durable until all external mesh markers have
     // been invalidated. A power cut here repeats this work on next boot.
     if((state.alerts&blockBit(Geometry)) && !invalidateMeshes())return false;
@@ -252,7 +256,6 @@ void EEPROM::update(GCode* com) {
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
-        if(id==EepromZones::ZOffset && Printer::zOffset.meshTransferPending())return false;
         if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {
@@ -293,11 +296,15 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-bool EEPROM::storeManualZOffset(bool meshSaved) {
-    if (!meshSaved && Printer::zOffset.meshTransferPending())
-        return false;
+bool EEPROM::storeManualZOffset() {
     return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
 }
+bool EEPROM::clearManualZOffset() { return persist(Patch::dword(Field::F_RF_Z_OFFSET, 0)); }
+void EEPROM::meshTransferFault() {
+    if (!Printer::blockAll && !Printer::printJob.emergencyLocked())
+        failSettings(Result::TransportFault);
+}
+void EEPROM::serviceMeshIO() { device.service(); }
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);
@@ -339,15 +346,14 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
 }
 void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
     if(!mask)return;
-    // The disabled/drained UI transaction changes one XY, Z or E group.
+    // The disabled/drained UI transaction changes either the XY or the E pair.
     // Check that contract before using the bounded four-field proposal.
     constexpr uint8_t xyMask=(1U<<X_AXIS)|(1U<<Y_AXIS);
-    constexpr uint8_t zMask=1U<<Z_AXIS;
     constexpr uint8_t eMask=(1U<<E_AXIS)|(1U<<(E_AXIS+1));
-    if((mask&~xyMask) && mask!=zMask && (mask&~eMask)) {
+    if((mask&~xyMask) && (mask&~eMask)) {
         failSettings(Result::Invalid);return;
     }
-    if((mask&(xyMask|zMask)) && !invalidateMeshes())return;
+    if((mask&xyMask) && !invalidateMeshes())return;
     // Preserve all unrelated committed fields, including Advance values
     // temporarily overridden by M233. Patch validates each complete block.
     Patch edits[4];uint8_t count=0;
@@ -356,7 +362,6 @@ void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
         if(axis<E_AXIS) {
             edits[count++]=Patch::real(at(Field::F_XAXIS_STEPS_PER_MM,4*axis),Printer::stepsPerMm(axis));
             edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_X,axis),Drv8711::microstepMode(axis));
-            if(axis==Z_AXIS)edits[count++]=Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,Printer::manualMotion.steps(Z_AXIS));
         } else {
             const uint8_t tool=axis-E_AXIS,delta=tool*SlotSize;
             if(tool<NUM_EXTRUDER)edits[count++]=Patch::real(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);

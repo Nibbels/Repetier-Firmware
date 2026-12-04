@@ -22,11 +22,9 @@
 constexpr int heatBedScanStepMm = 20;
 constexpr int heatBedScanContactPressureDelta = 10;
 constexpr int heatBedScanRetryPressureDelta = 5;
-constexpr int heatBedScanIdlePressureDelta = 0;
 constexpr int heatBedScanIdlePressureMin = -7500;
 constexpr int heatBedScanIdlePressureMax = 7500;
 constexpr float heatBedScanUpFastMm = -0.02f;
-constexpr float heatBedScanUpSlowMm = -0.004f;
 constexpr float heatBedScanDownSlowMm = 0.004f;
 constexpr int heatBedScanFastStepDelayMs = 1;
 constexpr int heatBedScanSlowStepDelayMs = 100;
@@ -58,7 +56,6 @@ void restoreDefaultScanParameters(void) {
     scanSettings.y.maxPositionSteps = long((Printer::axisLengthMm(Y_AXIS) - heatBedScanYEndMm) * Printer::stepsPerMm(Y_AXIS));
 
     scanSettings.fastApproachSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanUpFastMm);
-    scanSettings.slowApproachSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanUpSlowMm);
     scanSettings.fastRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * HEAT_BED_SCAN_DOWN_FAST_MM);
     scanSettings.slowRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanDownSlowMm);
 
@@ -73,7 +70,6 @@ void restoreDefaultScanParameters(void) {
 
     scanSettings.contactPressureDelta = heatBedScanContactPressureDelta;
     scanSettings.retryPressureDelta = heatBedScanRetryPressureDelta;
-    scanSettings.idlePressureDelta = heatBedScanIdlePressureDelta;
     scanSettings.idlePressureMin = heatBedScanIdlePressureMin;
     scanSettings.idlePressureMax = heatBedScanIdlePressureMax;
 

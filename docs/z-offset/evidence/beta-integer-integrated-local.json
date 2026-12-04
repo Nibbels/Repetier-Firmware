@@ -1,0 +1,136 @@
+{
+  "head": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+  "target": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "production_tree": "4d56d8d65a72a1adbca0da427ad006708711103b",
+  "qualification": "Local native raw probes only; canonical/native hosted CI still pending, not qualified firmware",
+  "boards": {
+    "RF1000": {
+      "base_commit": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+      "source_files": 177,
+      "changed_production_files": [],
+      "source_manifest_sha256": "c4ce6af70879a4ed59cc1e98298c0146a8670707cd2b40b4a1822fcc2f7bc2aa",
+      "size_guard": "raw boot-boundary guard passed; recovery layout not qualified",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 756,
+          ".text": 253162,
+          ".bss": 5333,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1592,
+          ".debug_info": 630824,
+          ".debug_abbrev": 46584,
+          ".debug_line": 132715,
+          ".debug_frame": 24240,
+          ".debug_str": 122101,
+          ".debug_loc": 270078,
+          ".debug_ranges": 33584
+        },
+        "flash_bytes": 253918,
+        "global_sram_bytes": 6094,
+        "sram_remaining_before_stack_bytes": 2098
+      },
+      "elf_sha256": "6ca41c062fc362e43654e2b8cc419ff03c619c005d6972a45493977c9c87e79c",
+      "map_sha256": "f94515338aee82732093e3fe4f48a9b5b2a1943e931619e8ae7ef0a6ca972f68",
+      "minimum_further_saving_with_both_margins": 478
+    },
+    "RF2000": {
+      "base_commit": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+      "source_files": 177,
+      "changed_production_files": [],
+      "source_manifest_sha256": "c4ce6af70879a4ed59cc1e98298c0146a8670707cd2b40b4a1822fcc2f7bc2aa",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 864,
+          ".text": 259450,
+          ".bss": 5189,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 643035,
+          ".debug_abbrev": 46942,
+          ".debug_line": 135873,
+          ".debug_frame": 25004,
+          ".debug_str": 125790,
+          ".debug_loc": 277478,
+          ".debug_ranges": 34744
+        },
+        "flash_bytes": 260314,
+        "global_sram_bytes": 6058,
+        "sram_remaining_before_stack_bytes": 2134
+      },
+      "elf_sha256": "f321344f90a29692940a8493d293e16c3ab7ead8fcc08528e2fcab38ce42c0d1",
+      "map_sha256": "be82eeb6270cf8283ec7573ece9427875bf9887d7d4e76f3f8faad4f62051a79",
+      "minimum_further_saving_with_both_margins": 6874
+    },
+    "RF2000v2": {
+      "base_commit": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+      "source_files": 177,
+      "changed_production_files": [],
+      "source_manifest_sha256": "c4ce6af70879a4ed59cc1e98298c0146a8670707cd2b40b4a1822fcc2f7bc2aa",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 864,
+          ".text": 259454,
+          ".bss": 5307,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 643037,
+          ".debug_abbrev": 46942,
+          ".debug_line": 135873,
+          ".debug_frame": 25004,
+          ".debug_str": 125778,
+          ".debug_loc": 277482,
+          ".debug_ranges": 34744
+        },
+        "flash_bytes": 260318,
+        "global_sram_bytes": 6176,
+        "sram_remaining_before_stack_bytes": 2016
+      },
+      "elf_sha256": "eaf8611b75ebaf32d3a28e59a1b73094c2a50070b296094a287e7e0956abf226",
+      "map_sha256": "90be8296f5983eeebdc2bd665a9fe82ef4857f0af8110b7cb3751e200b37a9ff",
+      "minimum_further_saving_with_both_margins": 6878
+    },
+    "RF2000-X44": {
+      "base_commit": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+      "source_files": 177,
+      "changed_production_files": [],
+      "source_manifest_sha256": "c4ce6af70879a4ed59cc1e98298c0146a8670707cd2b40b4a1822fcc2f7bc2aa",
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "stats": {
+        "sections": {
+          ".data": 760,
+          ".text": 255482,
+          ".bss": 5308,
+          ".noinit": 5,
+          ".comment": 17,
+          ".note.gnu.avr.deviceinfo": 64,
+          ".debug_aranges": 1600,
+          ".debug_info": 636253,
+          ".debug_abbrev": 47011,
+          ".debug_line": 134118,
+          ".debug_frame": 24648,
+          ".debug_str": 124442,
+          ".debug_loc": 272667,
+          ".debug_ranges": 33960
+        },
+        "flash_bytes": 256242,
+        "global_sram_bytes": 6073,
+        "sram_remaining_before_stack_bytes": 2119
+      },
+      "elf_sha256": "f7083bdd8e8c6cea004b91d4dfc8309f06ff39628b7c5f2c094e26f6bb8b1205",
+      "map_sha256": "a3c262f8152b4b130683f927e8128a60d651826bf85ae53b3f7320caa5f93df5",
+      "minimum_further_saving_with_both_margins": 2802
+    }
+  }
+}

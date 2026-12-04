@@ -403,7 +403,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
 }
 // Byte-exact baseline captured from the pre-compaction factory provider,
 // including all constant blocks and varying runtime-provided defaults.
-// Update the pinned profile digest only for an intentional settings change.
+// The fixed-Z schema pin changes only the former Z mode byte at 0x083D to zero.
 static void factoryImageReplay() {
     uint32_t digest=2166136261UL;
     unsigned bytes=0;
@@ -430,10 +430,10 @@ static void factoryImageReplay() {
                 }
     uint32_t expected=0;
     switch(configuredProfile()) {
-    case 0x0d10:expected=0x945c97d1UL;break;
-    case 0x0e20:expected=0x53f36959UL;break;
-    case 0x0f20:expected=0xde96f249UL;break;
-    case 0x0e11:expected=0xa619d459UL;break;
+    case 0x0d10:expected=0xd0c88a91UL;break;
+    case 0x0e20:expected=0x16404a89UL;break;
+    case 0x0f20:expected=0x3f8982e9UL;break;
+    case 0x0e11:expected=0xa8dfdf39UL;break;
     default:assert(false);
     }
     assert(bytes==6624 && digest==expected);

@@ -18,12 +18,18 @@ public:
 
     // Foreground only. The requested rate sets an upper limit on new starts.
     void begin(uint32_t now);
-    void service(uint32_t now);
+    // A scan may briefly defer a new conversion, never an in-flight bus
+    // transaction or timeout. Other callers retain continuous acquisition.
+    enum class TriggerMode : uint8_t { Free, Ready, Hold };
+    void service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
     void setSampleRateHz(uint8_t hz);
 
     // Copy a published snapshot. Age zero selects the newest sample.
     bool history(uint8_t age, Sample& sample) const;
     Availability latest(uint32_t now, Sample& sample) const;
+    // Foreground scan only: wait without accepting stale data while a
+    // confirmed conversion is still within its existing timeout.
+    Availability latestForScan(uint32_t now, Sample& sample) const;
     int16_t correctedDigits(const Sample& sample) const;
     bool readDigits(uint32_t now, int16_t& digits) const;
     int16_t lastKnownDigits() const;

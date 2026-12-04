@@ -428,9 +428,8 @@ public:
             xyMotion.clearQueuedOvertravel(X_AXIS);
         if (y == false)
             xyMotion.clearQueuedOvertravel(Y_AXIS);
-        if (!isAxisHomed(Z_AXIS)) {
-            Printer::disableCMPnow(true); //true == wait for move while HOMING
-        }
+        if (!areAxisHomed())
+            disableCMPnow(true);
     }  // setHomed
 
     static INLINE uint8_t isAllSwitchedOff() {
@@ -650,10 +649,12 @@ public:
     static bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
     static void queueFloatCoordinates(float x, float y, float z, float e, float feedrate);
     static bool queueRelativeStepsCoordinates(long x, long y, long z, long e, float feedrate, bool waitEnd, bool abortAtEndstops = false);
-    static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd, bool abortAtEndstops = false);
+    static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd,
+                                           bool abortAtEndstops = false, uint16_t xyAccelerationLimit = 0);
     static void offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration = DirectMoveMode::Configured);
     static void homeDigits();
-    static void homeAxis(bool xaxis, bool yaxis, bool zaxis); /// Home axis
+    static bool homeAxis(bool xaxis, bool yaxis, bool zaxis);
+    static void homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis);
     static void setOrigin(float xOff, float yOff, float zOff);
     static void updateWobbleFixOffsets();
     static void updateWobbleFixOffsets(WobbleCorrection& correction);
@@ -687,7 +688,8 @@ public:
     static void enableSenseOffsetnow(void);
     static bool needsCMPwait(void);
     static void enableCMPnow(void);
-    // Queue tasks must never enter the foreground correction wait.
+    static void admitPrintMotion();
+    // Scan admission closes Z and ECMP together without entering a foreground wait.
     static inline void disableCMPnow() {
         InterruptProtectedBlock lock;
         zMotion.disableCompensationLocked();

@@ -47,17 +47,17 @@ void PrintPause::pressPause() {
         return;
     if (allowsQueueAdvance()) {
         if (!PrintLine::hasLines()) {
-            Com::printFLN(PSTR("pausePrint(): nothing is printed"));
+            Com::printFLN(PSTR("Cannot pause: no queued motion"));
             showError((void*)ui_text_pause, (void*)ui_text_operation_denied);
             return;
         }
         if (!Printer::areAxisHomed()) {
-            Com::printFLN(PSTR("pausePrint(): home position is unknown"));
+            Com::printFLN(PSTR("Cannot pause: home axes first"));
             showError((void*)ui_text_pause, (void*)ui_text_home_unknown);
             return;
         }
 
-        Com::printFLN(PSTR("pausing..."));
+        Com::printFLN(PSTR("Pausing print"));
         request(Destination::InPlace);
         waitUntilSettled();
         return;
@@ -68,7 +68,7 @@ void PrintPause::pressPause() {
 
     if (!parked_) {
         phase_ = Phase::ParkRequested;
-        Com::printFLN(PSTR("moving to pause position..."));
+        Com::printFLN(PSTR("Moving to pause position"));
         waitUntilSettled();
         return;
     }
@@ -160,7 +160,7 @@ void PrintPause::serviceStandby(uint32_t now) {
     if (!isWarmPause() || static_cast<int32_t>(now - standbyAt_) <= 0)
         return;
 
-    Com::printFLN(PSTR("Pause: Saving Energy"));
+    Com::printFLN(PSTR("Pause: cooling down"));
     for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
         setExtruderCurrent(i, EXTRUDER_CURRENT_PAUSED);
         auto& heater = extruder[i].tempControl;

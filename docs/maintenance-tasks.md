@@ -47,13 +47,13 @@ Across the four AVR builds, 64 XY instruction traces reproduce the motor displac
 
 ### Z travel and scanning
 
-- [x] **Share one point probe across both scans.** The bed mesh, hot-nozzle calibration and Z-offset adjustment use the same coarse approach, release, fine approach and measurement result. The replay covers sensor loss and overload during the approach and checks the recorded Z. [Shared probe and hardware follow-up](z-offset/scans-and-persistence.md#one-point-probe-for-both-scan-jobs)
+- [x] **Share one point probe across both scans.** The bed mesh and Z-offset adjustment share one guarded approach, unloading measurement and fitted contact height. The replay covers sensor loss and overload during the approach and checks the recorded Z. [Shared probe and hardware follow-up](z-offset/scans-and-persistence.md#one-point-probe-for-both-scan-jobs)
 - [ ] **Use the normal step executor for guarded Z probes.** Measure sample-to-stop time and the permissible bed force on each assembly. Feed timed DMS readings to a scan stop policy and to the existing print force controls. Report the executed Z at the end of the probe. [Guarded move design](z-offset/scans-and-persistence.md#guarded-moves-on-the-common-motion-path)
 
 - [x] **Service temperature control during DMS scans.** Scan sampling and Z probe increments yield to the foreground. The EEPROM failure, noise retry, manual cancel and missing DMS tests run the two scan workflows. The pulse replay checks a service visit every 16 Z pulses and cancellation between groups. [Bed scan](../tests/heat-bed-scan.py) · [Z-offset scan](../tests/z-offset-scan.py) · [Z pulses](../tests/z-motion.py)
 
 - [x] **Give the Z-offset scan named phases.** The scan owner keeps the current phase, probe Z and the leveling route. Each service call advances one phase and keeps the existing calibration waits. The replay checks normal completion, an unstable pressure retry, a missing EEPROM mesh and all seven leveling points. [Z-offset scan replay](../tests/z-offset-scan.py)
-- [x] **Give the bed mesh scan named phases.** The scan owner keeps the mesh cursor, timestamps and retry phase. The standard, PLA, ABS, retry and cancel replays match the old scan's phase counts and verify the saved mesh and heater targets. [Bed scan replay](../tests/heat-bed-scan.py)
+- [x] **Give the bed mesh scan named phases.** The scan owner keeps the mesh cursor, timestamps and retry phase. The full bed scan replays check the saved mesh, retries and cancellation, including cold and heated operator setups. [Bed scan replay](../tests/heat-bed-scan.py)
 
 - [x] **Give Z step execution one owner.** `ZMotion` tracks nominal progress, direct displacement, scan travel, requested and applied correction, missed queued steps and emitted motor steps. The host replay covers endstop clipping, overtravel repayment, opposing correction, compensation waits, scan retreat and microstep scale changes. Run `python3 tests/z-motion.py` for all three model policies. [Execution and limits](development-roadmap.md#z-step-execution)
 
@@ -137,7 +137,7 @@ The firmware restricted Play to a completed pause in 1.37t2. The 1.43.56 pause r
 
 - [x] **Encapsulate the scan and mesh state.** The source audit identified scan abort and Z-offset point selection as the most frequently assigned legacy globals. The shared scan session owns aborts and retries, and the Z-offset scan owns its point and learning settings. The panel and planner use bed-mesh queries and operations. [Scan replays and ownership](z-offset/scans-and-persistence.md)
 - [x] **Validate mesh dimensions and interrupted EEPROM writes.** Check the inclusive grid bounds and edge padding, invalidate the destination sector during a save, and retain a failed save for retry in RAM. [Mesh replay](../tests/bed-mesh.py)
-- [x] **Save the `M3902 Z0` offset with the active mesh.** Persist the manual offset after a successful active-slot save. [Mesh persistence](z-offset/scans-and-persistence.md#critical-transfer-operation-m3902-z0) · [Mesh replay](../tests/bed-mesh.py)
+- [x] **Save the `M3902 Z0` offset with the active mesh.** Commit the destination mesh and zero manual offset as one recoverable operation. [Mesh persistence](z-offset/scans-and-persistence.md#critical-transfer-operation-m3902-z0) · [Mesh replay](../tests/bed-mesh.py)
 
 ## Motion smoothness and performance
 

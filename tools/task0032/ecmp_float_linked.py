@@ -7,6 +7,7 @@ prove all helper inputs or matrix/calibration ownership by sampling.
 """
 from fractions import Fraction
 import random
+import re
 
 U=1<<23
 MAX_RELIEF=65535
@@ -40,11 +41,42 @@ def positive_value(bits):
     return Fraction(U+(bits&(U-1)))*Fraction(2)**(exponent-23)
 
 
+def foreground_owner(img):
+    function="recalculateZCompensation()"
+    names=[name for name in img.symbols if name==function or
+           re.fullmatch(re.escape(function)+r" \[clone \.part\.\d+\]",name)]
+    assert len(names)==1 and img.sizes[names[0]], ("ambiguous or missing ECMP body",names)
+    owner=names[0]
+    if owner!=function:
+        # GCC split off the nonzero-CMP branch at both genuine foreground
+        # callsites. Check the linked JMP/CALL target, the preceding guard's
+        # register and actual SRAM address (ZMotion::compensationEnabled_).
+        assert img.sizes["Printer::zMotion"]==43
+        enabled=img.addr("Printer::zMotion")+42
+        service=img.find("EepromZones::AvrDevice::service()")
+        periodic=img.symbols["Commands::checkForPeriodicalActions(FirmwareState)"]
+        expected={address:img.sizes[name] for name,address in img.symbols.items() if address in (service,periodic)}
+        seen=[]
+        for pc,(size,op,args,_) in img.code.items():
+            if op not in ("call","rcall","jmp","rjmp"):continue
+            target=pc+size+int(args[0][1:]) if op.startswith("r") else int(args[0],0)
+            if target!=img.symbols[owner]:continue
+            assert op in ("call","rcall")
+            _,load,operands,_=img.code[pc-6]
+            assert load=="lds" and int(operands[1],0)==enabled
+            assert img.code[pc-2][1:3]==("cpse",(operands[0],"r1"))
+            scope=[start for start,length in expected.items() if start<=pc<start+length]
+            assert len(scope)==1
+            seen.extend(scope)
+        assert sorted(seen)==sorted((service,periodic)),("missing or repeated guarded ECMP caller",seen)
+    return owner
+
+
 def replay_ecmp_math(mod,img):
     # Check that the actual foreground function reaches the helpers;
     # all four canonical images must contain the reviewed operation
     # order, not an unrelated floating-point library from a host.
-    fn="recalculateZCompensation()"
+    fn=foreground_owner(img)
     start=img.symbols[fn];end=start+img.sizes[fn]
     called=[]
     for pc,(size,op,args,_) in img.code.items():
@@ -127,7 +159,7 @@ def replay_ecmp_math(mod,img):
     bound=Fraction(U,20)*(1+u)**2/(1-u)
     assert bound<Fraction(838861,2) and maximum==419430
     return dict(conversionInputs=len(integers),geometryRatioPairs=len(pairs),
-        foregroundLinkedHelperCalls=counts,helperInvocations=calls,
+        foregroundFunction=fn,foregroundLinkedHelperCalls=counts,helperInvocations=calls,
         maximumObservedHelperCycles=maxima,maximumObservedRatioUnits=maximum,
         witness=witness,conditionalExactUpperQ23=str(bound),
         roundedConditionalUpperUnits=419430,releaseProof=False,

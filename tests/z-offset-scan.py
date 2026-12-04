@@ -12,29 +12,39 @@ def main():
     source = (firmware / "ZOffsetScan.cpp").read_text(encoding="utf-8")
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
+    grid = (firmware / "BedMeshGrid.h").read_text(encoding="utf-8")
     storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
     start = source.rindex("namespace {", 0, source.index("class ZOffsetScan"))
     end = source.index("\nvoid startZOScan(", start)
     with TemporaryDirectory(prefix="rfx-z-offset-scan-") as temp:
         build = Path(temp)
         (build / "z-offset-scan-firmware.inc").write_text(source[start:end], encoding="utf-8")
+        (build / "zos-command-firmware.inc").write_text(
+            source[end:source.index("bool Calibration::zOffsetScanRunning()", end)]
+            + source[source.index("namespace GCodeCommands {", end):], encoding="utf-8",
+        )
         (build / "scan-pressure-firmware.inc").write_text(
             '#include "ScanProbe.h"\n'
             + probe[probe.index("namespace Calibration {"):probe.index("void showAbortScanReason(")]
             + "} // namespace Calibration\n",
             encoding="utf-8",
         )
+        (build / "scan-home-firmware.inc").write_text(
+            "namespace Calibration {\n" + probe[probe.index("bool homeAndLiftForScan("):probe.index("} // namespace Calibration", probe.index("bool homeAndLiftForScan("))] + "}\n",
+            encoding="utf-8",
+        )
         mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
-            ("void report(char format)", "bool applyThermalOffset("),
+            ("bool saveScannedGrid()", "ZOffsetResult applyZOffset("),
             ("ZOffsetResult applyZOffset(", "} // namespace BedMesh"),
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
-            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::restoreAtStartup(")]
-            + storage[storage.index("uint8_t WorkingBedMesh::storedMaxIndex("):storage.index("#endif")]
+            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
+            + grid[grid.index("void WorkingBedMesh::updateExtents()"):grid.index("#endif // BED_MESH_GRID_H")]
+            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
             + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
             + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]
             + "\n"
@@ -50,14 +60,40 @@ def main():
             encoding="utf-8",
         )
         executable = build / "scan"
-        subprocess.run([
+        compile_replay = [
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o", str(executable),
-        ], check=True)
+            "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o",
+        ]
+        subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
-            "normal", "retry", "missing-mesh", "level", "tiny-mesh", "cancel-during-home",
-            "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior", "weighted",
+            "gcode-admission", "budget-math", "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
+            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
+            "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
+            "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
+            "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload",
         ):
+            subprocess.run([str(executable), scenario], check=True, timeout=10)
+        print('ZOS: stored shape survives cancel and lost homing; verified save once after final retreat, unchanged and Off write zero; emergency suppresses success.')
+        print("Switch reference: nonzero old ledgers, six rejected post-home faults, homing refusal, exact counted first lift.")
+        # Repeated use of the shared probe and real ADC acquisition state machine.
+        gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
+        (build / "gauge.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")
+        (build / "probe.inc").write_text(
+            probe[probe.index("namespace Calibration {"):probe.index("// Scan phases own")] + "\n}\n",
+            encoding="utf-8",
+        )
+        reuse = build / "point-reuse"
+        subprocess.run([*compile_replay[:-2], str(tests / "scan-point-reuse.cpp"), "-o", str(reuse)],
+                       check=True)
+        for mode in ("0", "1"):
+            subprocess.run([str(reuse), mode], check=True, timeout=10)
+        # Retired source-mutating fine-path/reserve/timing experiments:
+        # https://github.com/Nibbels/Repetier-Firmware/blob/bc7f925f306b07f089607f56139d8043d3101ff7/tests/z-offset-scan.py
+        # The beta retains one actual implementation. Keep representative
+        # stiffness, settling and acquisition cases with their physical and
+        # freshness assertions, rather than a speed comparison to dead code.
+        for scenario in ("timing-free", "timing-sync", "budget-physical",
+                         "budget-soft", "budget-long-settle"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

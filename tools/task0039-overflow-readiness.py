@@ -101,8 +101,11 @@ def audit_timer0_source(z,board):
             if hits:found[relative]=dict(hits)
     assert found==expected,(board,found)
     output=z.read(prefix+"ExtrusionOutput.h").decode()
+    output=" ".join(re.sub(r"/\*.*?\*/|//[^\n]*", "", output, flags=re.S).split())
     for stmt in ("const uint8_t mask = EXTRUDER_TIMSK;",
-                 "(cooldownRemaining_ || (EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE))))"):
+                 "if (wait < advanceDirectionDelay && direction_ && "
+                 "(cooldownRemaining_ || (EXTRUDER_TIMSK & _BV(EXTRUDER_OCIE)))) "
+                 "wait = advanceDirectionDelay;"):
         assert output.count(stmt)==1,(board,stmt)
     h=z.read(prefix+"HAL.cpp").decode()
     for stmt in ("EXTRUDER_TCCR = 0;","TCCR0B = _BV(CS01) | _BV(CS00);",
@@ -113,7 +116,7 @@ def audit_timer0_source(z,board):
     assert h.count("TIFR0 = _BV(OCF0A);")==3
     return found
 
-def audit_direct_values(board,dump,decoded=None):
+def audit_direct_values(board,dump,boot,decoded=None):
     """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
 
     Startup prefix is independently proved by cold_startup. The accepted
@@ -130,11 +133,10 @@ def audit_direct_values(board,dump,decoded=None):
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",ins[pc][2]);assert m
         return int(m[1],16)
     main,=[a for a,n in labels.items() if n=="main"]
-    assert ins[main][1]=="cli"
-    # The strict native initializer is the first 0xca linked bytes on
-    # these images. Verify all seven expected direct writes in that span.
-    # Fail closed on layout change rather than treating all main as cold.
-    cold_end=main+0xca
+    # The shared, same-image cold-start proof validates the CRT, optional
+    # compiler frame, actual write values and the exclusive initializer path.
+    assert main==int(boot["mainAddress"],16)
+    cold_end=int(boot["peripheralInitEnd"],16)
     rows=direct_writes(dump,table_ranges)
     raw_rows=direct_writes(dump)
     # Account for every discarded direct-write lookalike; do not silently
@@ -142,12 +144,8 @@ def audit_direct_values(board,dump,decoded=None):
     table_rows=[r for r in raw_rows if r not in rows]
     assert all(any(a<=int(r["address"],16)<b for a,b in table_ranges) for r in table_rows)
     cold=[r for r in rows if main<=int(r["address"],16)<cold_end]
-    assert [(r["register"],r["operand"].lower()) for r in cold]==[
-        ("TIMSK0","r1"),("TCCR0B","r1"),("TCCR0A","r1"),("TCNT0","r1"),
-        ("TIFR0","r19"),("TCCR0B","r25"),("TIMSK0","r24")],(board,cold)
-    assert op(main+12,"ldi",("r19","0x07"))
-    assert op(main+44,"ldi",("r24","0x01"))
-    assert op(main+50,"ldi",("r25","0x03"))
+    assert [r["register"] for r in cold]==[
+        "TIMSK0","TCCR0B","TCCR0A","TCNT0","TIFR0","TCCR0B","TIMSK0"],(board,cold)
     start,=[a for a,n in labels.items() if n.startswith("ExtrusionOutput::startTimer(")]
     start_end=min(a for a in labels if a>start)
     kinds=Counter()
@@ -310,6 +308,7 @@ def main():
                     "post-RETI instruction may itself close I; charge full ensuing blackout, not just instruction length",
                     "terminal reset/off intervals excluded only with separate no-return proof",
                     "strict wrap-to-ack inequality, not average utilization; conditional arithmetic is not proof of premises"])
+        build_checks=runpy.run_path(str(Path(__file__).with_name("task0039-compare-builds.py")))
         for board in BOARDS:
             b=r["boards"][board];t=s["targets"][board]
             assert b["hashes"]["build/Repetier.ino.elf"]==t["elf_sha256"]
@@ -328,10 +327,11 @@ def main():
             listing=z.read(board+"/disassembly.txt").decode()
             decoded=verified_listing(board,listing)
             assert len(decoded[3]["tables"])==b["verifiedSwitchTables"],(board,"A73 switch count")
+            boot=build_checks["board_image"](z,board,t,False)["boot"]
             report["boards"][board]=dict(
                 elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(listing,decoded[2]),
                 sourceTimer0Owners=audit_timer0_source(z,board),
-                timer0DirectValueAudit=audit_direct_values(board,listing,decoded),
+                timer0DirectValueAudit=audit_direct_values(board,listing,boot,decoded),
                 linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
                                  for v,x in irq.items()},
                 foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],

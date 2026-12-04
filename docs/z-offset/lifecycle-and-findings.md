@@ -1,5 +1,8 @@
 # Z state lifecycle and source-backed risk register
 
+This records earlier firmware revisions. For current homing, print admission, mesh commands and persistence, see the [current operator reference](scans-and-persistence.md#what-changes-a-mesh-or-a-slot).
+
+
 **Status (2026-12-01, PR #117 `5ab9c6b` (layer lifecycle update; earlier risks retained)):** code-traced observations, not reproduced physical-print failures. These findings are candidate explanations for reports that the effective total Z-offset sometimes changes unexpectedly. Do not casually fix any of them in the motor-control path; see safe validation steps below.
 
 ## Lifecycle: where values begin and when they change

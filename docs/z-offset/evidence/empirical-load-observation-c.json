@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "reported_date": "2026-12-03",
+  "source": "Owner observations, force-direction clarification and subsequent short-spacer clarification in the RFx000 project conversation",
+  "evidence_type": "reported_static_readout_pair_not_timestamped_ADC_or_motion_trace",
+  "initial_A_B_record": "../../../research/scan-empirical-load-observations.json",
+  "id": "C_180C_filament_cleanly_clamped",
+  "firmware_reported": "community_development",
+  "installed_revision": null,
+  "current_scan_candidate_flashed": false,
+  "applied_mass_g_reported": 1000,
+  "mass_reweighed_by_owner": true,
+  "mass_uncertainty_g": null,
+  "unloaded_readout_digits": 650,
+  "loaded_readout_digits": 2339,
+  "delta_digits": 1689,
+  "hotend_temperature_c_reported": 180,
+  "dms_and_structure_temperature_c": null,
+  "filament": "short_cut_piece_clamped_only_between_drive_gear_and_counterpressure_bearing",
+  "filament_path_into_hotend": false,
+  "open_setup_question": null,
+  "post_mass_removal_readout_digits": null,
+  "times_and_durations": null,
+  "force_direction": {
+    "hanging_load": "downward",
+    "bed_force_on_nozzle_during_scan": "upward",
+    "both_directions_explicitly_distinguished_by_owner": true,
+    "upward_force_readout_pair_supplied": false,
+    "tension_compression_symmetry_demonstrated": false
+  },
+  "derived": {
+    "standard_gravity_m_per_s2_for_arithmetic": 9.80665,
+    "nominal_force_of_reported_1000g_n": 9.80665,
+    "effective_digits_per_n": 172.2300683719721,
+    "n_per_digit": 0.005806187092954411,
+    "gram_force_equivalent_per_digit": 0.5920663114268798,
+    "C_increment_change_relative_to_B_percent": -0.4714201532115547,
+    "C_increment_change_relative_to_A_percent": 17.373175816539256,
+    "interpretation": "Configuration-specific one-step secant; agreement with B is not an uncertainty bound or verified compression calibration"
+  },
+  "conditional_upward_force_interpretation": {
+    "formula": "F_up_N = (current_unloaded_digits - pressed_digits) / G_digits_per_N",
+    "rough_warm_gain_digits_per_N": 173,
+    "status": "Conditional interpretation only; no firmware or model calibration selected",
+    "requires": [
+      "comparable force transmission in downward hanging and upward nozzle loading",
+      "directionally symmetric effective sensitivity",
+      "unchanged parasitic force contributions and readout correction within each pair",
+      "appropriate local linearity for the force range of interest"
+    ]
+  },
+  "unidentified": [
+    "installed revision, actual display field and explicit zeroing history",
+    "repeatability, hysteresis and measurement uncertainty",
+    "local low-force sensitivity and upward-force polarity measurement",
+    "temperature, preload, arm and filament contributions",
+    "displacement, compliance, relaxation and dynamic nuisance bounds"
+  ],
+  "research_parameter_changes": [],
+  "firmware_parameter_changes": [],
+  "hardware_actions_performed_by_assistant": [],
+  "setup_clarification": {
+    "reported_date": "2026-12-03",
+    "evidence": "explicit_owner_description",
+    "original_wording": "eben abgschnitten und zwischen ritzel und kugellager geklemmt, sodass das nicht zusammengezogen ist und darum nicht ans hotend drankommt, kein dms kontakt.",
+    "spacer_purpose": "keep_gear_and_bearing_separated_so_bearing_arm_does_not_contact_hotend",
+    "filament_contact_with_hotend_reported": false,
+    "filament_contact_with_dms_assembly_reported": false,
+    "bearing_arm_contact_with_hotend_reported": false,
+    "interpretation": "C uses a short feeder spacer without the direct filament-to-hotend force path; it is not a warm filament-in-hotend comparison",
+    "independent_clearance_or_parasitic_force_measurement": false
+  }
+}

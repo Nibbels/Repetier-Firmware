@@ -1,0 +1,84 @@
+{
+  "compiler_version": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "fixed_model": {
+    "aperture_ms": 125,
+    "baseline_digits": 500,
+    "false_contact_gap_um": 20,
+    "polarity": -1,
+    "start_lift_mm": 1,
+    "steps_per_mm": 1280,
+    "stiffness_unit": "digits/um",
+    "surface_um": -499.609375,
+    "xy_homing_feedrate_mm_s": 60,
+    "z_step_us": 200
+  },
+  "input_sha256": {
+    "Repetier/BedMesh.cpp": "0892662ecbfff2d89938eea1f8ce0b621aa4b470b04e369ef7895735b80de1f3",
+    "Repetier/BedMesh.h": "68a7dcd0bc560496efa0c4c1cb1278bc2d5b25a523c0eafce9e6a35da05ea009",
+    "Repetier/BedMeshGrid.h": "f2936c675eded8db464d1bbee35beae3231855638b42d31c92b134037cb0aa7e",
+    "Repetier/BedMeshInterpolation.h": "3b87453e8e547f5bbab8cf68a39587fb9ce6bf54ab7a88cefd97355df98a8b32",
+    "Repetier/BedMeshState.h": "8c25d434f34ffac5d99b0c7573c1151fe024019a1efd524e1d21acf6f639dce8",
+    "Repetier/BedMeshStorage.h": "16554333a882566291e6341cc094680adadecce6296369d43188209927ea47b6",
+    "Repetier/CalibrationScan.h": "223001fe489e25ee8c977a9701ce99fcdaaa52881ba68699381c487ea09c8d3c",
+    "Repetier/DiagnosticHistory.h": "b9620f692f20bbeb2627d6e2c7f7fbdd3a06d314ee32f1e2c64583cdeae20dca",
+    "Repetier/HeatBedScan.cpp": "4091c478b1c76e37b256ba2ca0d3f06be36365a22506dabb198102f72e5479b0",
+    "Repetier/PressureMeasurement.h": "742a3712b127f769ed1adfadcd30af24e6ff300afc839feb410963f6f7f791b6",
+    "Repetier/RF.cpp": "17aeb5c36b269853fe6f164ec67c2a4d562ea0348eeb62eea6f56ef43bdd13dc",
+    "Repetier/RF1000.h": "1bfaef9ef6b18c018fe243f8641b17d51cff0f2da3bb0d2c7722ea2d44d315b9",
+    "Repetier/ScanApproachBudget.h": "b53f203bb12edfec57730a408047d01714532cd194b08ae40169f2d5a5cb6896",
+    "Repetier/ScanProbe.cpp": "c23faeda402179c0fb0a4e57cfce9f5ccdbbd11d2119ffef48b2b12a933f0912",
+    "Repetier/ScanProbe.h": "480610a95f25ac40512fc2c97528890f58fca3cf74f6bed890b448623b76ca41",
+    "Repetier/ScanSettings.cpp": "50e820796c3b171a8c3b0f72e357c0c6e84d4940b1e0cd337016ac278a2a1a54",
+    "Repetier/ScanSettings.h": "334af575edfceed438721c9be9fd8dc7b25f896c9d5e1a57d0d0009fd77efaff",
+    "Repetier/StrainGauge.cpp": "c655f73ce511de3eb191601e16f6ae0b9da2301745aa7822be349d3eabcee43b",
+    "Repetier/StrainGauge.h": "353cd3695f0abc790e4b60601c0dcf211ff2326a9f7c672f6ecfaa0b9e518afa",
+    "Repetier/TwiTransfer.h": "6f0e6e4fe4fe67d04d02c3e72223fa54b1823ad557734be43cd4901a8a658550",
+    "tests/heat-bed-scan.cpp": "69526dc70d692cde90d27ed406c5f02081c63e29d9aceeed39b17535b7689b29",
+    "tests/scan-dynamic-plant.h": "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827",
+    "tests/scan-traverse-plant.h": "a61b54638361f1d3e290d621ff62e1eb6a07417d52e3b69019134c83f915107d",
+    "tools/scan-dynamic-caller.py": "6a42e6d146bcadf16e194c00ff9470566810c328bb00c38d59205eca46e4eafe",
+    "tools/scan-scaled-caller.py": "2f14e46ccbe1795735f20c2a21de8e4e9dedd47e12b176a890beefa40a8ae10a"
+  },
+  "limitations": [
+    "Uncalibrated SLS/play/noise; rectangular aperture not exact chip filter identification",
+    "Actual HBS/probe/acquisition/dispatcher/mesh preparation/coordinate validation/save admission; mocked sector write and reload I/O",
+    "13x13 host matrix permits real padding of the 20..200 mm raw grid to extracted RF1000 single-extruder extents",
+    "Start lift 1 mm and XY feedrate 60 mm/s are inherited fixture settings, not asserted machine defaults",
+    "Constant-rate Z pulses; XY timing is either zero or distance/requested feedrate without acceleration; optional hold follows every homeAxis invocation, while homing reference jumps are instantaneous",
+    "No thermal, inertia, ISR jitter, actual endstop or physical hardware qualification",
+    "Raw commits before later abort remain evidence, not saved mesh data"
+  ],
+  "quick": false,
+  "results_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+  "scenario_parameters": {
+    "combined": {
+      "drift_digits_per_second": 1,
+      "noise_amplitude_digits": 4,
+      "noise_bin_ms": 37,
+      "play_um": 1.5,
+      "relaxed_fraction": 0.65,
+      "tau_ms": 137
+    },
+    "drift+": {
+      "digits_per_second": 4
+    },
+    "drift-": {
+      "digits_per_second": -4
+    },
+    "elastic": {},
+    "noise": {
+      "amplitude_digits": 8,
+      "bin_ms": 73
+    },
+    "relax73": {
+      "relaxed_fraction": 0.5,
+      "tau_ms": 73
+    },
+    "wave": {
+      "amplitude_digits": 12,
+      "period_ms": 1700
+    }
+  },
+  "source_commit": "7612ca456e7c5b1527e39029822461ee776fae82",
+  "trials": 63
+}

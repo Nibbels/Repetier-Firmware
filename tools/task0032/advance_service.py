@@ -226,9 +226,9 @@ def phase_replay():
                 earliestFlagAfterCounterReadCycles=shortest_flag,equalityToFlagCycles=PRESCALE)
 
 
-def minimum_nonnested_body(ins, vector, end, branch_target):
+def minimum_nonnested_body(ins, vector, end, branch_target, register_or_words):
     """Lower bound via shortest relaxed returning path; fail closed on unknown opcodes."""
-    ordinary = set("add adiw and andi cbi cp cpc cpi dec eor in inc ld ldi lds movw nop or out pop push sbc sbi sbiw st std sts sub subi".split())
+    ordinary = set("add adiw and andi cbi cp cpc cpi dec eor in inc ld ldi lds movw nop out pop push sbc sbi sbiw st std sts sub subi".split())
     queue = [(0,vector)]
     visited = set()
     while queue:
@@ -237,7 +237,7 @@ def minimum_nonnested_body(ins, vector, end, branch_target):
             continue
         visited.add(pc)
         assert vector <= pc < end, hex(pc)
-        width,op,_ = ins[pc]
+        width,op,arg = ins[pc]
         if op == "reti":
             body_lower = cycles+4
             break
@@ -249,7 +249,15 @@ def minimum_nonnested_body(ins, vector, end, branch_target):
         elif op in ("sbrc","sbrs","cpse"):
             targets = [next_pc,next_pc+ins[next_pc][0]]
         else:
-            assert op in ordinary, (hex(pc),op)
+            if op == "or":
+                # AVR6 0010 10rd dddd rrrr falls through in one clock.
+                word = register_or_words[pc]
+                assert width == 2 and word & 0xfc00 == 0x2800, (hex(pc), word)
+                rd, rr = (word >> 4) & 31, (word & 15) | ((word >> 5) & 16)
+                operands = [value.strip() for value in arg.split(";", 1)[0].split(",")]
+                assert operands == [f"r{rd}", f"r{rr}"], (hex(pc), operands)
+            else:
+                assert op in ordinary, (hex(pc),op)
             targets = [next_pc]
         lower = 2 if op in ("push","pop") else 1
         for target in targets:
@@ -274,12 +282,16 @@ def linked_compare_paths(dump, table_ranges=()):
     # Linear objdump may interpret one of those words as an MMIO instruction.
     table_words = {pc for start, end in table_ranges for pc in range(start, end, 2)}
     ins = {}
+    register_or_words = {}
     for line in dump.splitlines():
         m = re.match(r"^\s*([0-9a-f]+):\t((?:[0-9a-f]{2} )+)\s*\t([.a-z][a-z0-9.]*)\s*(.*?)$", line)
         if m:
             pc = int(m[1], 16)
             if pc not in table_words:
-                ins[pc] = (len(bytes.fromhex(m[2])),m[3],m[4])
+                code = bytes.fromhex(m[2])
+                ins[pc] = (len(code),m[3],m[4])
+                if m[3] == "or":
+                    register_or_words[pc] = int.from_bytes(code, "little")
 
     def owner(pc):
         return next(n for a,n in reversed(labels) if a <= pc)
@@ -440,7 +452,7 @@ def linked_compare_paths(dump, table_ranges=()):
     # Both successors of branches/skips are possible and RETI costs four.
     vector, = (a for a,n in labels if n == "__vector_21")
     end = min(a for a,n in labels if a > vector)
-    body_lower = minimum_nonnested_body(ins, vector, end, branch_target)
+    body_lower = minimum_nonnested_body(ins, vector, end, branch_target, register_or_words)
     return rows, body_lower
 
 
@@ -450,20 +462,24 @@ def minimum_body_controls():
     # walker on a small independent fixture. Preserve the 65-cycle gate.
     ops = ["push"]*16 + ["or"] + ["pop"]*16 + ["reti"]
     ins = {2*i:(2,op,"") for i,op in enumerate(ops)}
+    ins[32] = (2,"or","r0, r0")
+    or_words = {32:0x2800}
     def no_target(pc):
         raise AssertionError(("unexpected transfer",pc))
     end = 2*len(ops)
-    assert minimum_nonnested_body(ins,0,end,no_target) == 69
-    for changes,target in (({32:(2,"sei","")},no_target),
-                           ({32:(2,"call","")},no_target),
-                           ({0:(2,"rjmp","")},lambda pc:end-2)):
+    assert minimum_nonnested_body(ins,0,end,no_target,or_words) == 69
+    for changes,target,words in (({32:(2,"sei","")},no_target,or_words),
+                                 ({32:(2,"call","")},no_target,or_words),
+                                 ({0:(2,"rjmp","")},lambda pc:end-2,or_words),
+                                 ({32:(2,"or","r1, r0")},no_target,or_words),
+                                 ({},no_target,{32:0x9400})):
         try:
-            minimum_nonnested_body({**ins, **changes},0,end,target)
+            minimum_nonnested_body({**ins, **changes},0,end,target,words)
         except AssertionError:
             pass
         else:
             raise AssertionError(("invalid minimum-body mutation",changes))
-    return 4
+    return 6
 
 
 def self_test():

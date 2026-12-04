@@ -33,6 +33,7 @@ public:
     FSTRINGVAR(tFatal)
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
+    FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tResend)
     FSTRINGVAR(tEcho)
     FSTRINGVAR(tOkSpace)
@@ -114,7 +115,6 @@ public:
     FSTRINGVAR(tLinearLColon)
     FSTRINGVAR(tEEPROMUpdated)
     FSTRINGVAR(tscanHeatBed)
-    FSTRINGVAR(tAutoMeshLeveling)
 
 
     FSTRINGVAR(tTargetExtr)

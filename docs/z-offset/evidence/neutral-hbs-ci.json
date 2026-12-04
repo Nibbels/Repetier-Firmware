@@ -1,0 +1,144 @@
+{
+  "source": "aa261f66cd13233bc37249af48647aa81acd9003",
+  "source_tree": "a54e4f7c784dcae0f90ac3a1332ed2ef4c817364",
+  "target": "765e372b7e4d699956ec37718c4291a026a23518",
+  "tested_merge": "5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+  "tested_tree": "1f6e608ee55dc6e33dbe80947d65182e7ee6df9f",
+  "tested_repetier_tree": "2cd7b26987ba3bcde242e7e947453da976c6be26",
+  "archive": {
+    "commit": "e18c69db17d55a4db06534fbb0eacca30b4c2ad9",
+    "path": "zscan/2026-12-04/neutral-hbs-aa261f66",
+    "url": "https://github.com/Nibbels/Repetier-Firmware/tree/e18c69db17d55a4db06534fbb0eacca30b4c2ad9/zscan/2026-12-04/neutral-hbs-aa261f66",
+    "compact_zip_bytes": 4059553,
+    "compact_zip_sha256": "88df3a26bb84471675c54d7fe5ac508cbfd57ee3661843f0d3865b6ded90bb08"
+  },
+  "hosted_runs": {
+    "canonical": {
+      "run": 1864,
+      "run_id": 47315360093,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360093",
+      "outcome": "failure",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15830257666,
+          "name": "firmware-evidence-5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+          "bytes": 16888315,
+          "sha256": "6134d89c6abfa241a617f97ed96fa53df504adbb722a3c796d9bed36fbdf16dd"
+        }
+      ]
+    },
+    "native": {
+      "run": 300,
+      "run_id": 47315360177,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360177",
+      "outcome": "failure",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15831390788,
+          "name": "native-evidence-5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+          "bytes": 13645813,
+          "sha256": "33b4af82e46917b70f5f48869f1e93f04a6959f27c396eb9255b071d3a3dfea0"
+        }
+      ]
+    },
+    "supplemental": {
+      "run": 820,
+      "run_id": 47315360108,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47315360108",
+      "outcome": "success",
+      "total_jobs": 48,
+      "skipped_jobs": 46,
+      "artifacts": [
+        {
+          "id": 15830473765,
+          "name": "task0032-linked-costs-5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+          "bytes": 43437,
+          "sha256": "c1d0f87313f8c64fdbecb87c9830859c81928151b3439f9662e50da2241fd22a"
+        },
+        {
+          "id": 15830382479,
+          "name": "task0032-compare-phase-clock-5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+          "bytes": 10549,
+          "sha256": "3dec39d0f6ff0cbd81a7820c6052aedbf645cca8a8adb6386895a0a58dc7d809"
+        }
+      ]
+    }
+  },
+  "board_resources": {
+    "RF1000": {
+      "sections_bytes": {
+        ".text": 246514,
+        ".data": 732,
+        ".bss": 5317,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 247246,
+      "static_sram_bytes": 6054,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 247506,
+      "internal_padding_bytes": 260,
+      "boot_boundary_margin": 6446
+    },
+    "RF2000": {
+      "sections_bytes": {
+        ".text": 252868,
+        ".data": 840,
+        ".bss": 5177,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 253708,
+      "static_sram_bytes": 6022,
+      "minimum_additional_saving_for_reserves": 268,
+      "recovery_verified": false
+    },
+    "RF2000v2": {
+      "sections_bytes": {
+        ".text": 252870,
+        ".data": 840,
+        ".bss": 5295,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 253710,
+      "static_sram_bytes": 6140,
+      "minimum_additional_saving_for_reserves": 270,
+      "recovery_verified": false
+    },
+    "RF2000-X44": {
+      "sections_bytes": {
+        ".text": 248734,
+        ".data": 736,
+        ".bss": 5296,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 249470,
+      "static_sram_bytes": 6037,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 249726,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 4226
+    }
+  },
+  "canonical_failures": [
+    "RF2000: No whole-partition layout with 256-byte margins",
+    "RF2000v2: No whole-partition layout with 256-byte margins"
+  ],
+  "native_failures": [
+    "RF2000: No whole-partition layout with 256-byte margins",
+    "RF2000v2: No whole-partition layout with 256-byte margins"
+  ],
+  "canonical_host_report_count": 116,
+  "beta_dynamic_rows": {
+    "rows": 46,
+    "sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "hardware_executed": false
+}
