@@ -70,8 +70,6 @@ void restoreConfigurationDefaults();
 
 // Operations backed by calibration state in RF.cpp.
 namespace Calibration {
-void disableBedCompensation();
-void enableBedCompensation();
 void selectBedMesh(GCode* pCommand);
 void reportBedMesh(GCode* pCommand);
 void configureZOffsetScan(GCode* pCommand);

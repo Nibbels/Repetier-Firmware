@@ -221,21 +221,6 @@ long StepExecutor::performQueueMove() {
             return 1000;
         }
 
-        case QueueTask::EnableZCompensation: // M3001
-        {
-            Printer::enableCMPnow();
-            queue.retireFront();
-            return 1000;
-        }
-
-        case QueueTask::DisableZCompensation: // M3000
-        {
-            // disable the z compensation
-            Printer::disableCMPnow(); // Hier nicht unbedingt warten, das soll im fluss der queue einfach abgeschaltet werden. zu große abstände regelt die needCmpWait
-            queue.retireFront();
-            return 1000;
-        }
-
         case QueueTask::EnableSenseOffset: // M3909
         {
             Printer::enableSenseOffsetnow();

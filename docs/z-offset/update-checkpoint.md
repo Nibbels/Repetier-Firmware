@@ -9,6 +9,28 @@ optimization. Continue `research/zscan-contact-witness` and `update/zscan` /
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 
+### Automatic mesh persistence and the scan reference
+
+Full bed scans clear the RAM grid before their first home. One-point scans read
+the selected measured grid as calibration data. Both suspend Z compensation at
+admission, drain prior motor output and use the same switch-contact-to-first-lift
+sequence. A wrong reference, residual correction or lost contact aborts the
+approach. At homing the slow second switch contact establishes motor and
+nominal Z zero. Only the scan may apply the counted clearance lift. Ordinary
+homing makes the selected mesh or flat fallback effective after all axes are
+referenced. Losing a reference suspends compensation. M3000/M3001 and their
+deferred timer tasks have been removed.
+
+A complete scan commits its changes before announcing success. The menu save
+action, RAM dirty marker and pending manual-transfer UI have been removed.
+M3902 accepts Z0 with an optional destination and commits the grid, zero
+manual Z and active selector. M3904 replaces M3013 and reports without
+switching slots. M3009 S-1 selects Off. Off preserves all nine slots.
+The existing EEPROM geometry invalidation, verified write, scan/idle and
+switch checks serve separate purposes and remain in force.
+
+[Operator commands, retention and restart behavior](scans-and-persistence.md#what-changes-a-mesh-or-a-slot)
+
 ### Fixed Z microsteps and four-board recovery layout
 
 [PR #132](https://github.com/Nibbels/Repetier-Firmware/pull/132) was ported

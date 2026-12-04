@@ -233,6 +233,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_ZOFFSET: {
+        if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
         INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
         Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
@@ -287,6 +288,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
 
 #if NUM_EXTRUDER > 1
     case UI_ACTION_EXTRUDER_OFFSET_X: {
+        if (isAnyScanRunning()) break;
         float oldXOffset = extruder[1].offsetMM[X_AXIS];
         INCREMENT_MIN_MAX(extruder[1].offsetMM[X_AXIS], 0.25, 32, 36);
 
@@ -300,6 +302,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_EXTRUDER_OFFSET_Y: {
+        if (isAnyScanRunning()) break;
         float oldYOffset = extruder[1].offsetMM[Y_AXIS];
         INCREMENT_MIN_MAX(extruder[1].offsetMM[Y_AXIS], 0.25, -2, 2);
 
@@ -371,19 +374,16 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         return changeExtruderSetting(action, increment);
 
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
-        if (Printer::zMotion.compensationEnabled()) {
-            // do not allow to change the current heat bed z-compensation mesh while the z-compensation is active
-            showError((void*)ui_text_z_compensation, (void*)ui_text_operation_denied);
-            break;
-        }
-
-        char nextHeatBed = activeBedMeshSlot();
-        INCREMENT_MIN_MAX(nextHeatBed, 1, 1, EEPROM_MAX_HEAT_BED_SECTORS);
-        switchActiveHeatBed(nextHeatBed);
+        const uint8_t current = activeBedMeshSlot();
+        uint8_t slot = current;
+        INCREMENT_MIN_MAX(slot, 1, 0, EEPROM_MAX_HEAT_BED_SECTORS);
+        if (slot != current && !switchActiveHeatBed(slot))
+            showError(ui_text_z_compensation, ui_text_operation_denied);
         break;
     }
 
     case UI_ACTION_RF_SCAN_START_HEIGHT: {
+        if (isAnyScanRunning()) break;
         float liftMm = scanStartLiftMm();
         INCREMENT_MIN_MAX(liftMm, 0.1f, 0.3f, 6.0f);
         setScanStartLiftMm(liftMm);

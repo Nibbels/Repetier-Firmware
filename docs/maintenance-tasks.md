@@ -137,7 +137,7 @@ The firmware restricted Play to a completed pause in 1.37t2. The 1.43.56 pause r
 
 - [x] **Encapsulate the scan and mesh state.** The source audit identified scan abort and Z-offset point selection as the most frequently assigned legacy globals. The shared scan session owns aborts and retries, and the Z-offset scan owns its point and learning settings. The panel and planner use bed-mesh queries and operations. [Scan replays and ownership](z-offset/scans-and-persistence.md)
 - [x] **Validate mesh dimensions and interrupted EEPROM writes.** Check the inclusive grid bounds and edge padding, invalidate the destination sector during a save, and retain a failed save for retry in RAM. [Mesh replay](../tests/bed-mesh.py)
-- [x] **Save the `M3902 Z0` offset with the active mesh.** Persist the manual offset after a successful active-slot save. [Mesh persistence](z-offset/scans-and-persistence.md#critical-transfer-operation-m3902-z0) · [Mesh replay](../tests/bed-mesh.py)
+- [x] **Save the `M3902 Z0` offset with the active mesh.** Commit the destination mesh and zero manual offset as one recoverable operation. [Mesh persistence](z-offset/scans-and-persistence.md#critical-transfer-operation-m3902-z0) · [Mesh replay](../tests/bed-mesh.py)
 
 ## Motion smoothness and performance
 

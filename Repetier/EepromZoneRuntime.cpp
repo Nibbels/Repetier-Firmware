@@ -89,7 +89,11 @@ bool loadFull(bool reset,bool startup) {
     }
     FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
     auto s=session();Inspection state;
-    if(!accept(s.restore(defaults,state,reset)))return false;
+    bool foldPending=false;
+    if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
+        failSettings(Result::TransportFault);return false;
+    }
+    if(!accept(s.restore(defaults,state,reset,foldPending)))return false;
     // Keep recovery alerts durable until all external mesh markers have
     // been invalidated. A power cut here repeats this work on next boot.
     if((state.alerts&blockBit(Geometry)) && !invalidateMeshes())return false;
@@ -252,7 +256,6 @@ void EEPROM::update(GCode* com) {
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
-        if(id==EepromZones::ZOffset && Printer::zOffset.meshTransferPending())return false;
         if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {
@@ -293,11 +296,15 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-bool EEPROM::storeManualZOffset(bool meshSaved) {
-    if (!meshSaved && Printer::zOffset.meshTransferPending())
-        return false;
+bool EEPROM::storeManualZOffset() {
     return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
 }
+bool EEPROM::clearManualZOffset() { return persist(Patch::dword(Field::F_RF_Z_OFFSET, 0)); }
+void EEPROM::meshTransferFault() {
+    if (!Printer::blockAll && !Printer::printJob.emergencyLocked())
+        failSettings(Result::TransportFault);
+}
+void EEPROM::serviceMeshIO() { device.service(); }
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);

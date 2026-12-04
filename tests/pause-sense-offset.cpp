@@ -118,6 +118,7 @@ constexpr uint16_t EPR_RF_EMERGENCYZSTOPDIGITSMAX = EepromZones::address(EepromZ
 namespace EEPROM {
 bool settingsReady() { return true; }
 unsigned persistenceCommits = 0;
+void storeManualZOffset(){++persistenceCommits;}
 void publishSenseOffsetSettings();
 void storeSenseOffsetSettings(int16_t, int16_t, bool, bool);
 bool storePressureLimits(bool,int32_t,int32_t,bool,bool);
@@ -179,7 +180,7 @@ void WRITE(int pin, bool high);
 #define UI_TEXT_MANUAL ""
 #define UI_TEXT_LCD_CIRCUIT ""
 #define UI_TEXT_RESET ""
-const char ui_text_pause[] = "", ui_text_operation_denied[] = "", ui_text_home_unknown[] = "";
+const char ui_text_set_origin[] = "", ui_text_pause[] = "", ui_text_operation_denied[] = "", ui_text_home_unknown[] = "";
 const char ui_text_z_axis[] = "", ui_text_max_reached[] = "", ui_text_min_reached[] = "";
 const char ui_text_emergency_pause[] = "";
 const char ui_text_output_object[] = "";
@@ -340,6 +341,7 @@ void applyAdvanceSettings();
 void homeZAxis();
 void homeDigits();
 void enableSenseOffsetnow();
+void admitPrintMotion();
 char anyHomeDir(uint8_t axis) {
     assert(axis == Z_AXIS);
     return -1;
@@ -366,6 +368,7 @@ void setXAxisSteps(int32_t steps, float mm);
 void setYAxisSteps(int32_t steps, float mm);
 void setZAxisSteps(int32_t steps, float mm);
 void setEPositionMM(float value, float remainder = 0.0f);
+void setOrigin(float,float,float);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
@@ -640,7 +643,10 @@ void printCurrentPosition() {}
 void setFanSpeed(uint8_t) {}
 }
 
+constexpr int32_t maxManualZOffsetMicrometers=10000;
+void showInvalidSyntax(int){assert(false);}
 struct GCode {
+    int M=3006;
     bool internalCommand = false;
     long S = 0, P = 0;
     float E = 0, F = 0, I = 1, X = 0, Y = 0, Z = 0;
@@ -1780,7 +1786,7 @@ void compensationBoundaries() {
     meshAvailable = false;
     g_ZCompensationMax = 200;
     assert(bedMeshFadeEndSteps() == layers.fadeStartSteps());
-    expectCompensation(256, 0, 0.0f, 0);
+    expectCompensation(256, scaledOffset, 0.0f, 0);
     meshAvailable = true;
     assert(bedMeshFadeEndSteps() == 1256);
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
@@ -1955,7 +1961,7 @@ void digitFlowSamples() {
     assert(Printer::strainGauge.lastKnownDigits() == 4500);
     check(3471, 1, 1, 0, 70);
 
-    // The step interrupt can process M3000 during the foreground calculation.
+    // Disabling correction during a foreground calculation must discard its result.
     compensation.observe(4500, Printer::zMotion.compensationEnabled(), [] {
         Printer::disableCMPnow();
         return true;
@@ -2271,6 +2277,71 @@ void gcodeTarget() {
     Printer::feedrateMultiply=savedMultiplier;
 }
 
+void automaticCompensation() {
+    auto& job = Printer::printJob;
+    auto& sense = Printer::senseOffsetControl;
+    job.finishPrintMotion();
+    meshAvailable=false;
+    sense.publishStoredLimits(1250,70);
+    sense.setAutoStart(true);
+    sense.setThresholdDigits(0);
+    GCode offset;
+    offset.S=47;
+    setManualZOffset(&offset);
+    const auto commits=EEPROM::persistenceCommits;
+
+    // Both acquisition owners reject even a valid persistent manual change.
+    for (char* scan : {&g_nHeatBedScanStatus,&g_nZOSScanStatus}) {
+        *scan=1;
+        offset.S=91;
+        setManualZOffset(&offset);
+        assert(Printer::zOffset.manualMicrometers()==47 && EEPROM::persistenceCommits==commits);
+        *scan=0;
+    }
+    GCode origin;
+    origin.X=3; origin.Z=4; origin.E=5;
+    GCode shutdown;
+    for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
+        const float oldX=Printer::moveTarget.workOffsetMM(X_AXIS);
+        const float oldZ=Printer::moveTarget.workOffsetMM(Z_AXIS);
+        const float oldE=Printer::moveTarget.machineMM(E_AXIS);
+        const unsigned before=motorShutdowns;
+        *scan=1;
+        setLogicalPosition(&origin);
+        configureStepperShutdown(&shutdown);
+        assert(Printer::moveTarget.workOffsetMM(X_AXIS)==oldX && Printer::moveTarget.workOffsetMM(Z_AXIS)==oldZ &&
+               Printer::moveTarget.machineMM(E_AXIS)==oldE && motorShutdowns==before);
+        *scan=0;
+        PrintLine::direct.task=DIRECT_RUNNING;
+        duringPeriodicActions=[&] { *scan=1; PrintLine::direct.task=DIRECT_IDLE; };
+        configureStepperShutdown(&shutdown);
+        assert(*scan && motorShutdowns==before);
+        duringPeriodicActions=nullptr;
+        *scan=0;
+    }
+    setLogicalPosition(&origin);
+    assert(Printer::moveTarget.machineMM(E_AXIS)==5 && Printer::moveTarget.workOffsetMM(Z_AXIS)==4-Printer::moveTarget.machineMM(Z_AXIS));
+    const unsigned before=motorShutdowns;
+    configureStepperShutdown(&shutdown);
+    assert(motorShutdowns==before+1);
+    GCode move;
+    move.X=13;
+    assert(Printer::queueGCodeCoordinates(&move) && job.isPrinting());
+    assert(sense.limits().thresholdDigits==1250 && sense.limits().maxMicrometers==70);
+    sense.setThresholdDigits(640);
+    move.X=15;
+    assert(Printer::queueGCodeCoordinates(&move) && sense.limits().thresholdDigits==640);
+
+    // An ordinary command can begin a job on an already unlocked, unhomed
+    // printer; that never enables a correction or starts force learning.
+    job.finishPrintMotion();
+    Printer::disableCMPnow();
+    sense.setThresholdDigits(0);
+    move.X=18;
+    assert(Printer::queueGCodeCoordinates(&move) && job.isPrinting());
+    assert(!Printer::zMotion.compensationEnabled() && !sense.limits().thresholdDigits);
+}
+
 void scanExtrusionAdmission() {
     unsigned refused = 0;
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
@@ -2302,7 +2373,23 @@ void scanExtrusionAdmission() {
             }
         }
     }
-    assert(refused == 16);
+    for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
+        for (auto mode : {DirectMoveMode::ManualPosition, DirectMoveMode::Button, DirectMoveMode::Configured}) {
+            for (const bool afterWait : {false, true}) {
+                *scan = !afterWait;
+                PrintLine::direct.task = afterWait ? DIRECT_RUNNING : DIRECT_IDLE;
+                const auto oldTarget = Printer::zMotion.directPosition().target();
+                duringPeriodicActions = [&] { *scan = 1; PrintLine::direct.task = DIRECT_IDLE; };
+                Printer::offsetRelativeStepsCoordinatesActual(0, 0, 9, 0, mode);
+                duringPeriodicActions = nullptr;
+                assert(Printer::zMotion.directPosition().target() == oldTarget);
+                assert(PrintLine::direct.task == DIRECT_IDLE);
+                *scan = 0;
+                ++refused;
+            }
+        }
+    }
+    assert(refused == 28);
     // Normal extrusion still reaches the queue with its default policy.
     const auto normal = PrintLine::plannedMoves;
     assert(Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 0));
@@ -2316,7 +2403,7 @@ void scanExtrusionAdmission() {
     assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 500));
     assert(PrintLine::plannedMoves == capped);
     g_nHeatBedScanStatus = 0;
-    std::puts("Scan extrusion admission: 16 queued/direct refusals before/after wait, normal E and isolated XY cap passed");
+    std::puts("Scan extrusion admission: 28 queued/direct refusals before/after wait, normal E and isolated XY cap passed");
 }
 
 void queuedTransaction() {
@@ -3250,7 +3337,7 @@ void moveQueue() {
     auto& queue = PrintLine::queue;
     Printer::idleStatus.schedule(500);
     for (int count = 1; count < MoveQueue::capacity; ++count) {
-        queue.writeSlot().setQueueTaskId(QueueTask::DisableZCompensation);
+        queue.writeSlot().setQueueTaskId(QueueTask::PauseAndPark);
         queue.publish(false);
         assert(queue.count() == count && queue.active() == nullptr);
     }
@@ -3297,7 +3384,7 @@ void moveReserve() {
     };
     check(0, 0, 0);
     for (int i = 0; i < MoveQueue::capacity - 1; ++i) {
-        queue.publishTask(QueueTask::EnableZCompensation);
+        queue.publishTask(QueueTask::EnableSenseOffset);
         queue.activateFront();
         queue.retireFront();
         HAL::allowInterrupts();
@@ -3321,7 +3408,7 @@ void moveReserve() {
 
     // Reused task and warmup slots can contain geometry from an earlier move.
     queue.writeSlot() = travel;
-    queue.publishTask(QueueTask::EnableZCompensation);
+    queue.publishTask(QueueTask::EnableSenseOffset);
     queue.writeSlot() = travel;
     queue.writeSlot().flags = FLAG_WARMUP;
     queue.publish(true);
@@ -4505,6 +4592,8 @@ int main(int argc, char** argv) {
         outputSafetyLock();
     else if (!std::strcmp(argv[1], "gcode-target"))
         gcodeTarget();
+    else if (!std::strcmp(argv[1], "automatic-compensation"))
+        automaticCompensation();
     else if (!std::strcmp(argv[1], "scan-extrusion-admission"))
         scanExtrusionAdmission();
     else if (!std::strcmp(argv[1], "queued-transaction"))

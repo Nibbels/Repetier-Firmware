@@ -150,6 +150,24 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         expected.extend([(mask,0),(b,0),(a,0),(c,0),(hi,0),(lo,0),(flag,47),(a,1),(b,3)])
     expected.extend([(0x7a,0x97),(0xc1,0),(0x45,3),(0x6e,1)])
     pc=symbol("main")[0];main=pc;cycles=0;clock=None;uart=None;reg={"r1":0};writes=[]
+    # LTO may give main a four-byte frame before its inlined initializer.
+    # The CRT proof has already established SP=RAMEND and I=0 for its sole
+    # CALL to main. This exact prologue only writes unused stack SRAM and
+    # reads SPL/SPH; count it before the unchanged peripheral/SEI proof.
+    frame_bytes = 0
+    if read(pc)[1] == "push":
+        static_end = symbol("_end")[0] - 0x800000
+        assert be <= static_end <= 0x21ff - 3 - 4
+        for expected_op, expected_arg in (
+            ("push", "r28"), ("push", "r29"), ("push", "r1"), ("push", "r1"),
+            ("in", "r28, 0x3d"), ("in", "r29, 0x3e"),
+        ):
+            w, op, arg = read(pc)
+            assert w == 2 and (op, arg) == (expected_op, expected_arg), (board, hex(pc), op, arg)
+            pc += w
+            cycles += 2 if op == "push" else 1
+        frame_bytes = 4
+    frame_cycles = cycles
     w,op,arg=read(pc);assert (op,arg)==("cli","");pc+=w;cycles+=1
     while len(writes)<len(expected):
         w,op,arg=read(pc);pc+=w
@@ -198,6 +216,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
                 applicationZeroToWdtDisableCycles=23,
                 recoveryEntryToWdtDisableCycles=39,
                 wdtTimedWriteCompletionSeparationCycles=2,
+                mainFrameBytesBeforeCli=frame_bytes,mainFrameCyclesBeforeCli=frame_cycles,
                 mainToFirstAdmissionCycles=cycles,
                 timer0StartToFirstAdmissionCycles=cycles-clock,
                 soleTimerIrqAtAdmission=23,requestedDutyBytesZeroed=n,

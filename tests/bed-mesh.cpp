@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include "TwiTransfer.h"
+#include "GCode.h"
 #include "BedCompensation.h"
 #include "BedMesh.h"
 #include "Eeprom.h"
@@ -37,9 +38,60 @@ void meshProgress() { ++progressCalls; assert(payloadReads == progressCalls * 2)
 unsigned writes = 0;
 bool writeProtected = false;
 bool scanning = false;
+unsigned serviceCalls = 0;
+struct SimulatedPowerCut {};
+int cutAfter = -1, tornByte = -1;
+bool cutWasInternal = false;
+unsigned cutAddress = 0;
+void persistedByte() { if (cutAfter == 0) throw SimulatedPowerCut(); if (cutAfter > 0) --cutAfter; }
+void writePhysicalByte(uint8_t& byte, uint8_t value, bool internal, unsigned location) {
+    if (!cutAfter) {
+        cutWasInternal=internal;
+        cutAddress=location;
+        if (tornByte>=0) value=uint8_t(tornByte);
+    }
+    byte=value;
+    persistedByte();
+}
+bool queueBusy = false, printing = false, scanDuringDrain = false, cancelDrain = false;
+bool attemptPanelHome=false, panelActionsExcluded=false;
+unsigned nestedHomes=0;
+struct UIDisplay {
+    struct ScopedActionExclusion {
+        bool previous;
+        explicit ScopedActionExclusion(UIDisplay&):previous(panelActionsExcluded) { panelActionsExcluded=true; }
+        ~ScopedActionExclusion(){panelActionsExcluded=previous;}
+    };
+} uid;
+unsigned drainCalls = 0;
+namespace Commands {
+enum class MotionWait { AllOutputs }; enum class PauseWait { Cancel };
+bool waitForMotion(MotionWait, PauseWait) {
+    ++drainCalls;
+    if (attemptPanelHome && !panelActionsExcluded) ++nestedHomes;
+    if (cancelDrain)
+        return false;
+    queueBusy=false;
+    if (scanDuringDrain) scanning=true;
+    return true;
+}
+}
+namespace PrintLine { bool hasLines() { return queueBusy; } bool directMoveActive() { return false; } }
+namespace TemperatureController { bool autotuneActive() { return false; } }
 int32_t savedManualOffset = 0;
 unsigned offsetSaveAttempts = 0;
 bool offsetSaveFails = false;
+#ifdef MESH_ZONE_CUTS
+namespace InternalFoldTest {
+bool set(int32_t offset);
+void initialize(int32_t offset);
+int32_t restore(bool pending,bool& geometryInvalid);
+void corruptIndependentGeometry();
+void checkpoint();
+void resetToCheckpoint();
+}
+bool realInternalStore=false;
+#endif
 
 namespace HAL {
 uint32_t timeInMilliseconds() { return 0; }
@@ -56,10 +108,15 @@ void setAxisLengthMm(uint8_t axis, float value) { axisLengthMM[axis] = value; }
 
 bool debugErrors() { return true; }
 bool debugInfo() { return false; }
-void disableCMPnow(bool wait) { assert(wait); }
+bool blockAll=false, compensation=false;
+struct { bool isIdle() { return !blockAll && !printing; } bool emergencyLocked() { return blockAll; } } printJob;
+struct { bool blocksCalibration() { return false; } } pause;
+void disableCMPnow(bool wait) { assert(wait); compensation=false; }
+void enableCMPnow() { compensation=!blockAll; }
 }
 namespace Com {
 constexpr const char* tError = "error";
+constexpr const char* tSemiColon = ";";
 std::string line, lastLine;
 void println() { lastLine = line; line.clear(); }
 void printF(const char* text) { line += text; }
@@ -67,10 +124,15 @@ void printFLN(const char* text) { printF(text); println(); }
 template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
 }
-enum { Processing };
-namespace GCodeInput {
-void keepAlive(int state) { assert(state == Processing); }
-}
+class GCodeInput {
+public:
+    static void keepAlive(int state) { assert(state == Processing); }
+    static GCode command(uint16_t m, uint16_t fields, int32_t slot=0, float z=0, uint16_t extra=0) {
+        GCode c{};
+        c.M=m; c.params=fields|2; c.params2=extra; c.S=slot; c.Z=z;
+        return c;
+    }
+};
 bool isAnyScanRunning() { return scanning; }
 
 void TwiTransfer::finishActive() {}
@@ -85,7 +147,7 @@ bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, ui
         if (int(address) == writeFailure)
             state_ = State::Error;
         else if (!writeProtected)
-            eeprom[address] = bytes[2];
+            writePhysicalByte(eeprom[address],bytes[2],false,address);
     }
     return true;
 }
@@ -101,25 +163,13 @@ bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t) {
 
 bool TwiTransfer::wait() { return succeeded(); }
 
-void restoreDefaultScanParameters() {}
-
-struct GCode {
-    float Z;
-    int32_t S;
-    bool zPresent;
-    bool rPresent;
-    bool ePresent;
-    enum { M = 3902 };
-    bool hasR() const { return rPresent; }
-    bool hasE() const { return ePresent; }
-    bool hasZ() const { return zPresent; }
-    bool hasS() const { return S != 0; }
-};
+unsigned settingsRestores=0;
+void restoreDefaultScanParameters() { ++settingsRestores; }
 
 namespace GCodeCommands {
 unsigned syntaxErrors = 0;
 void showInvalidSyntax(unsigned int command) {
-    assert(command == 3902);
+    assert(command == 3902 || command == 3904 || command == 3009);
     ++syntaxErrors;
 }
 }
@@ -131,12 +181,20 @@ const ScanSettings& probeSettings() {
 }
 }
 
-bool EEPROM::storeManualZOffset(bool meshSaved) {
-    assert(meshSaved && eeprom[sector + 1] == EEPROM_FORMAT);
+void EEPROM::meshTransferFault() { Printer::blockAll=true; }
+void EEPROM::serviceMeshIO() { ++serviceCalls; }
+bool EEPROM::clearManualZOffset() {
     ++offsetSaveAttempts;
     if (offsetSaveFails)
         return false;
-    savedManualOffset = Printer::zOffset.manualMicrometers();
+#ifdef MESH_ZONE_CUTS
+    if (realInternalStore) {
+        if (!InternalFoldTest::set(0))
+            return false;
+    } else
+#endif
+        persistedByte();
+    savedManualOffset = 0;
     return true;
 }
 
@@ -248,75 +306,243 @@ static void wideGeometry() {
     }
 }
 
-static void saveMeshOffsetTransfer() {
-    storeMesh(2, 2);
-    assert(workingMesh.reload());
-    const short storedDepth = workingMesh.entry(2, 2);
-    auto& offset = Printer::zOffset;
-    savedManualOffset = -150;
-    offset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
-    const unsigned beforeRetired = writes;
-    for (bool repair : {false, true}) {
-        for (bool withTransferAndSave : {false, true}) {
-            GCode retired{0.0f, withTransferAndSave ? 1 : 0, withTransferAndSave, repair, !repair};
-            const unsigned beforeErrors = GCodeCommands::syntaxErrors;
-            GCodeCommands::Calibration::adjustBedMesh(&retired);
-            assert(GCodeCommands::syntaxErrors == beforeErrors + 1);
-            assert(workingMesh.entry(2, 2) == storedDepth && !workingMesh.hasUnsavedChanges());
-            assert(!offset.meshTransferPending() && offset.manualMicrometers() == -150);
-            assert(writes == beforeRetired && savedManualOffset == -150 && offsetSaveAttempts == 0);
-        }
+static void bootMesh() {
+    Printer::blockAll = false;
+#ifdef MESH_ZONE_CUTS
+    if (realInternalStore) {
+        bool pending=false, geometryInvalid=false;
+        assert(BedMesh::readFoldIntent(pending));
+        savedManualOffset=InternalFoldTest::restore(pending,geometryInvalid);
+        if (geometryInvalid) assert(workingMesh.invalidateAllStored(nullptr));
     }
-
-    GCode transfer{0.0f, 0, true, false, false};
-    GCodeCommands::Calibration::adjustBedMesh(&transfer);
-    assert(offset.meshTransferPending() && offset.manualMicrometers() == 0);
-    assert(workingMesh.entry(2, 2) == storedDepth - 15);
-    assert(savedManualOffset == -150 && offsetSaveAttempts == 0);
-
-    // Discarding the working mesh restores the original manual offset.
-    assert(workingMesh.reload());
-    assert(!offset.meshTransferPending() && offset.manualMicrometers() == -150);
-    assert(workingMesh.entry(2, 2) == storedDepth);
-    GCodeCommands::Calibration::adjustBedMesh(&transfer);
-
-    const unsigned beforeWrongSlot = writes;
-    assert(!workingMesh.saveSlot(2) && writes == beforeWrongSlot);
-    writeFailure = payload + 7;
-    assert(!workingMesh.saveSlot(workingMesh.activeSlot()));
-    assert(savedManualOffset == -150 && offsetSaveAttempts == 0);
-    assert(offset.meshTransferPending() && workingMesh.hasUnsavedChanges());
-    writeFailure = -1;
-
-    // The internal write runs only after the external sector is committed.
-    offsetSaveFails = true;
-    assert(!workingMesh.saveSlot(workingMesh.activeSlot()));
-    assert(savedManualOffset == -150 && offsetSaveAttempts == 1);
-    assert(offset.meshTransferPending() && workingMesh.hasUnsavedChanges());
-    offsetSaveFails = false;
-    GCode save{0.0f, 1, false, false, false};
-    GCodeCommands::Calibration::adjustBedMesh(&save);
-    assert(Com::lastLine == "M3902: Save OK");
-    assert(savedManualOffset == 0 && offsetSaveAttempts == 2);
-    assert(!offset.meshTransferPending() && !workingMesh.hasUnsavedChanges());
-    assert(workingMesh.reload());
-    assert(workingMesh.entry(2, 2) == storedDepth - 15);
-    assert(workingMesh.saveSlot(workingMesh.activeSlot()) && offsetSaveAttempts == 2);
-
-    // A transfer with an unrepresentable result leaves both stores alone.
-    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), INT16_MIN);
-    offset.setManualMicrometers(-150, Printer::stepsPerMm(Z_AXIS));
-    const unsigned beforeRejectedTransfer = writes;
-    transfer.S = 1;
-    GCodeCommands::Calibration::adjustBedMesh(&transfer);
-    assert(!offset.meshTransferPending() && offset.manualMicrometers() == -150);
-    assert(workingMesh.entry(2, 2) == INT16_MIN && writes == beforeRejectedTransfer);
-    assert(savedManualOffset == 0 && offsetSaveAttempts == 2);
-    offset.setManualMicrometers(0, Printer::stepsPerMm(Z_AXIS));
+#endif
+    Printer::zOffset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
+    const unsigned restoredBefore=settingsRestores;
+    workingMesh.restoreAtStartup(nullptr);
+    assert(settingsRestores==restoredBefore+1);
 }
 
+#ifdef MESH_ZONE_CUTS
+static void interruptedInternalFold() {
+    realInternalStore=true;
+    // Both EEPROM adapters now cut after each physical byte. Reboot runs the
+    // real internal recovery, its geometry alert invalidation, then the mesh
+    // owner's normal selector/staging replay using the restored manual value.
+    for(int target : {1,2}) {
+        bool finished=false, repeated=false;
+        for(int cut=0; cut<200 && !finished; ++cut) {
+            std::memset(eeprom,0xff,sizeof(eeprom));
+            storeMesh(2,2);
+            storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH,1);
+            InternalFoldTest::initialize(-150);
+            bootMesh();
+            const short original=workingMesh.entry(2,2);
+            cutAfter=cut;
+            try { assert(workingMesh.foldManualOffset(target)); finished=true; }
+            catch(const SimulatedPowerCut&) {}
+            cutAfter=-1;
+            if (!finished && cutWasInternal && !repeated) {
+                uint8_t interrupted[sizeof(eeprom)];
+                std::memcpy(interrupted,eeprom,sizeof(eeprom));
+                InternalFoldTest::checkpoint();
+                bool restored=false;
+                for(int bootCut=0; bootCut<200 && !restored; ++bootCut) {
+                    std::memcpy(eeprom,interrupted,sizeof(eeprom));
+                    InternalFoldTest::resetToCheckpoint();
+                    cutAfter=bootCut;
+                    try { bootMesh(); restored=true; } catch (const SimulatedPowerCut&) {}
+                    cutAfter=-1;
+                    bootMesh();
+                    assert(workingMesh.available() && workingMesh.activeSlot()==target && !savedManualOffset);
+                    assert(workingMesh.entry(2,2)==original-15);
+                }
+                assert(restored);
+                repeated=true;
+            }
+            bootMesh();
+            assert(!Printer::blockAll && workingMesh.available());
+            assert(workingMesh.entry(2,2)+Printer::zOffset.manualSteps(100)==original-15);
+            if(savedManualOffset) assert(savedManualOffset==-150 && workingMesh.activeSlot()==1);
+            else assert(workingMesh.activeSlot()==target && workingMesh.entry(2,2)==original-15);
+            if(target==2) assert(int16_t(uint16_t(eeprom[payload+16])<<8|eeprom[payload+17])==original);
+        }
+        assert(finished && repeated);
+    }
+    // A genuine independent geometry fault must still revoke every slot even
+    // with an otherwise valid, verified pending fold.
+    assert(workingMesh.selectSlot(1));
+    assert(InternalFoldTest::set(-150));
+    bootMesh();
+    offsetSaveFails=true;
+    assert(!workingMesh.foldManualOffset(2) && Printer::blockAll);
+    offsetSaveFails=false;
+    InternalFoldTest::corruptIndependentGeometry();
+    bootMesh();
+    assert(!workingMesh.available() && eeprom[sector+1]==0 && eeprom[2*sector+1]==0);
+    realInternalStore=false;
+}
+#endif
+
+static void tornFoldControlBytes(const uint8_t* baseline,short before) {
+    // A physical EEPROM programming failure may leave *any* byte, not only
+    // its old or new value. Exhaust the control bytes that select/commit an
+    // image, both when the fixed intent is published and when it is cleared.
+    for(int cut=0; cut<200; ++cut) {
+        bool control=false;
+        for(int torn=-1; torn<256; ++torn) {
+            std::memcpy(eeprom,baseline,sizeof(eeprom));
+            savedManualOffset=-150;
+            bootMesh();
+            cutAfter=cut; tornByte=torn;
+            bool completed=false;
+            try { assert(workingMesh.foldManualOffset(2)); completed=true; }
+            catch(const SimulatedPowerCut&) {}
+            cutAfter=tornByte=-1;
+            if(completed) return;
+            if(torn<0) control=!cutWasInternal &&
+                (cutAddress==4 || cutAddress==5 || (cutAddress>=12 && cutAddress<=15));
+            bootMesh();
+            assert(workingMesh.available() && !Printer::blockAll);
+            assert(workingMesh.entry(2,2)+Printer::zOffset.manualSteps(100)==before-15);
+            assert(workingMesh.activeSlot()==(savedManualOffset ? 1 : 2));
+            assert(!std::memcmp(eeprom+sector,baseline+sector,sector));
+            if(!control) break;
+        }
+    }
+    assert(false);
+}
+
+static void saveMeshOffsetTransfer() {
+    std::memset(eeprom, 0xff, sizeof(eeprom));
+    storeMesh(2, 2);
+    storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, 1);
+    savedManualOffset = -150;
+    bootMesh();
+    const short before = workingMesh.entry(2, 2);
+    std::memcpy(eeprom+2*sector, eeprom+sector, sector);
+    storeWord(2*sector+EEPROM_OFFSET_MESH_START+2*(2*3+2), uint16_t(-1024));
+    uint8_t baseline[sizeof(eeprom)];
+    std::memcpy(baseline, eeprom, sizeof(eeprom));
+    tornFoldControlBytes(baseline,before);
+    std::memcpy(eeprom,baseline,sizeof(eeprom));
+    savedManualOffset=-150; bootMesh();
+    using namespace GCodeCommands::Calibration;
+
+    for (GCode bad : {GCodeInput::command(3902, 0), GCodeInput::command(3902, 32, 0, -0.1f),
+            GCodeInput::command(3902, 32|1024, 0), GCodeInput::command(3902, 1024, 10), GCodeInput::command(3902, 1024, 2),
+            GCodeInput::command(3902, 32|1024|64, 2), GCodeInput::command(3902, 32|1024, 2, 0, 4)}) {
+        const unsigned errors = GCodeCommands::syntaxErrors, previous = writes;
+        adjustBedMesh(&bad);
+        assert(errors + 1 == GCodeCommands::syntaxErrors && previous == writes);
+        assert(workingMesh.entry(2, 2) == before && savedManualOffset == -150);
+    }
+    for (int target : {1, 2}) {
+        // Interrupt every individual external EEPROM byte and the internal
+        // atomic zone commit, for both in-place and foreign-slot transfer.
+        bool finished = false;
+        for (int cut = 0; cut < 200 && !finished; ++cut) {
+            std::memcpy(eeprom, baseline, sizeof(eeprom));
+            savedManualOffset = -150;
+            bootMesh();
+            cutAfter = cut;
+            GCode cmd = GCodeInput::command(3902, target==1 ? 32 : 32|1024, target);
+            try {
+                adjustBedMesh(&cmd);
+                finished = true;
+                assert(Com::lastLine == "M3902: OK");
+            } catch (const SimulatedPowerCut&) {}
+            cutAfter = -1;
+            const unsigned selector = eeprom[EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH+1];
+            bootMesh();
+            assert(workingMesh.available() && !Printer::blockAll);
+            assert(workingMesh.entry(2, 2) + Printer::zOffset.manualSteps(100) == before - 15);
+            if (savedManualOffset == 0)
+                assert(workingMesh.activeSlot()==target && workingMesh.entry(2, 2)==before-15);
+            else
+                assert(savedManualOffset==-150 && workingMesh.activeSlot()==1 && workingMesh.entry(2,2)==before && selector==1);
+            if (target == 2) {
+                assert(!std::memcmp(eeprom+sector, baseline+sector, sector));
+                if (savedManualOffset)
+                    assert(!std::memcmp(eeprom+2*sector, baseline+2*sector, sector));
+            }
+        }
+        assert(finished);
+        const unsigned alreadyDone = writes, cleared = offsetSaveAttempts;
+        assert(workingMesh.foldManualOffset(target) && writes == alreadyDone && cleared == offsetSaveAttempts);
+    }
+
+    std::memcpy(eeprom,baseline,sizeof(eeprom));
+    savedManualOffset = -150;
+    bootMesh();
+    // A zero manual offset makes Z0 S<n> an exact copy and selects its destination.
+    savedManualOffset=0;
+    bootMesh();
+    GCode copy=GCodeInput::command(3902,32|1024,2);
+    adjustBedMesh(&copy);
+    assert(Com::lastLine=="M3902: OK" && workingMesh.activeSlot()==2 && !savedManualOffset);
+    assert(workingMesh.entry(2,2)==before && !std::memcmp(eeprom+sector,baseline+sector,sector));
+    assert(workingMesh.selectSlot(1));
+    savedManualOffset=-150;
+    bootMesh();
+    Printer::compensation = true;
+    const unsigned copied = writes;
+    assert(workingMesh.reportSlot(workingMesh.activeSlot(), true));
+    GCode report=GCodeInput::command(3904,1024,2);
+    reportBedMesh(&report);
+    assert(writes==copied && Printer::compensation && workingMesh.entry(2,2)==before && workingMesh.activeSlot()==1);
+    for (int requested : {0,1,2}) {
+        GCode cmd=GCodeInput::command(3904,requested?1024:0,requested);
+        scanning=true;
+        workingMesh.beginScanGrid();
+        workingMesh.recordScanPoint(2,2,22,777);
+        const unsigned reads=payloadReads;
+        reportBedMesh(&cmd);
+        assert(payloadReads==reads && writes==copied && workingMesh.entry(2,2)==777 && !workingMesh.available());
+        scanning=false;
+    }
+    assert(workingMesh.reload());
+    GCode transfer=GCodeInput::command(3902,32|1024,2);
+    const unsigned count=writes;
+    printing=true;
+    queueBusy=true;
+    const unsigned readAtBusy=payloadReads, drainsBefore=drainCalls;
+    attemptPanelHome=true;
+    cancelDrain=true;
+    reportBedMesh(&report);
+    assert(payloadReads==readAtBusy && queueBusy && drainCalls==drainsBefore+1);
+    cancelDrain=false;
+    scanDuringDrain=true;
+    reportBedMesh(&report);
+    assert(scanning && !queueBusy && payloadReads==readAtBusy);
+    scanDuringDrain=scanning=false;
+    reportBedMesh(&report);
+    assert(payloadReads>readAtBusy && writes==count && workingMesh.activeSlot()==1);
+    assert(!nestedHomes && !panelActionsExcluded);
+    attemptPanelHome=false;
+    printing=false;
+    queueBusy=true;
+    adjustBedMesh(&transfer);
+    assert(writes==count && savedManualOffset==-150);
+    queueBusy=false;
+    offsetSaveFails=true;
+    adjustBedMesh(&transfer);
+    assert(Com::lastLine=="M3902: ERROR" && Printer::blockAll && !workingMesh.available());
+    offsetSaveFails=false;
+    bootMesh();
+    assert(workingMesh.activeSlot()==2 && workingMesh.entry(2,2)==before-15 && !savedManualOffset);
+    assert(workingMesh.selectSlot(0) && !workingMesh.available());
+    bootMesh();
+    assert(!workingMesh.activeSlot() && !workingMesh.available());
+    assert(!workingMesh.foldManualOffset(1));
+    assert(workingMesh.reportSlot(1,false) && !workingMesh.activeSlot());
+    assert(workingMesh.selectSlot(1));
+    assert(serviceCalls>0);
+}
 int main() {
     wideGeometry();
+#ifdef MESH_ZONE_CUTS
+    interruptedInternalFold();
+#endif
     saveMeshOffsetTransfer();
 
     // Reject malformed EEPROM headers before publishing availability.
@@ -358,11 +584,10 @@ int main() {
     Printer::axisStepsPerMM[X_AXIS] = 100.0f;
 
     storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
-    workingMesh.finishZOffset();
     assert(workingMesh.reload(meshProgress));
     assert(progressCalls == COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y);
     assert(workingMesh.entry(0, 0) == EEPROM_FORMAT && workingMesh.entry(1, 1) == -1);
-    assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37 && !workingMesh.hasUnsavedChanges());
+    assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
     assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
     assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
     assert(workingMesh.depthAt(0, 0) == -1);
@@ -372,38 +597,18 @@ int main() {
     assert(workingMesh.depthAt(9999, 1500) == -27);
     assert(workingMesh.depthAt(9999, 9999) == -37);
 
-    // The retained M3902 uniform shift rejects out-of-range cells before mutation.
-    const short originalDepth = workingMesh.entry(1, 1);
-    long newTop = 0;
+    // An invalid point-scan correction leaves every coordinate and depth untouched.
     for (long delta : {-32732L, 32768L, 2147483647L, -2147483647L - 1}) {
-        assert(workingMesh.shiftWorking(delta, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
-               WorkingBedMesh::ShiftResult::Overflow);
+        assert(workingMesh.applyZOffset(delta, 500).overflow);
         assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
-        assert(!workingMesh.hasUnsavedChanges());
         for (uint8_t x = 1; x <= workingMesh.maxIndex(X_AXIS); ++x)
             for (uint8_t y = 1; y <= workingMesh.maxIndex(Y_AXIS); ++y)
                 assert(workingMesh.entry(x, y) == -(1 + 6 * (x - 1) + 4 * (y - 1)));
     }
-
-    assert(workingMesh.shiftWorking(-32731L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
-           WorkingBedMesh::ShiftResult::Applied);
-    assert(newTop == -32732 && workingMesh.lowestZSteps() == INT16_MIN);
-    // A shift across the signed 16-bit span can yield representable depths.
-    assert(workingMesh.shiftWorking(33000L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
-           WorkingBedMesh::ShiftResult::Applied);
-    assert(newTop == 268 && workingMesh.lowestZSteps() == 232);
-    assert(workingMesh.shiftWorking(-269L, Printer::stepsPerMm(Z_AXIS), false, newTop) ==
-           WorkingBedMesh::ShiftResult::Applied);
-    assert(newTop == -1 && workingMesh.lowestZSteps() == -37);
-
-    // Shifting and saving can still be combined in one command.
-    GCode shiftAndSave{-0.1f, workingMesh.activeSlot(), true, false, false};
-    GCodeCommands::Calibration::adjustBedMesh(&shiftAndSave);
-    assert(Com::lastLine == "M3902: Save OK" && !workingMesh.hasUnsavedChanges());
-    assert(workingMesh.reload());
-    assert(workingMesh.entry(1, 1) == originalDepth - 10);
-    assert(workingMesh.entry(1, 0) == 10 && workingMesh.entry(0, 1) == 10);
-    assert(workingMesh.highestZSteps() == -11 && workingMesh.lowestZSteps() == -47);
+    assert(workingMesh.applyZOffset(502,500).tooHigh && workingMesh.entry(1,1)==-1);
+    assert(!workingMesh.applyZOffset(-32731,500).overflow && workingMesh.lowestZSteps()==INT16_MIN);
+    assert(!workingMesh.applyZOffset(33000,500).tooHigh && workingMesh.highestZSteps()==268);
+    assert(!workingMesh.applyZOffset(-269,500).overflow && workingMesh.highestZSteps()==-1);
 
     storeMesh(COMPENSATION_MESH_MAX_X, 2);
     assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));
@@ -465,17 +670,15 @@ int main() {
     assert(workingMesh.entry(5, 0) == 50 && workingMesh.entry(0, 4) == 41);
     assert(workingMesh.entry(5, 4) == workingMesh.entry(4, 3));
 
-    workingMesh.finishZOffset();
-    writeProtected = true;
-    assert(!workingMesh.saveSlot(1));
-    assert(workingMesh.hasUnsavedChanges() && ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == EEPROM_FORMAT);
-    writeProtected = false;
-    writeFailure = payload + 7;
-    assert(!workingMesh.saveSlot(1));
-    assert(workingMesh.hasUnsavedChanges() && ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == 0);
-    writeFailure = -1;
-    assert(workingMesh.saveSlot(2) && workingMesh.hasUnsavedChanges());
-    assert(workingMesh.saveSlot(workingMesh.activeSlot()) && !workingMesh.hasUnsavedChanges());
+    Printer::blockAll=true;
+    const unsigned beforeTerminal=writes;
+    assert(!workingMesh.saveScannedGrid() && writes==beforeTerminal);
+    Printer::blockAll=false;
+    assert(workingMesh.reload() && workingMesh.available());
+    // Reconstruct the candidate after the terminal simulation cleared RAM.
+    workingMesh.beginScanGrid();
+    assert(workingMesh.prepareGrid()==0);
+    assert(workingMesh.saveScannedGrid());
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == EEPROM_FORMAT);
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
@@ -491,17 +694,19 @@ int main() {
 
     const unsigned writesBefore = writes;
     scanning = true;
-    assert(!workingMesh.saveSlot(1) && writes == writesBefore);
+    assert(!workingMesh.foldManualOffset(1) && writes == writesBefore);
     assert(Com::lastLine == "Finish or cancel scan first");
     Com::lastLine.clear();
     assert(!workingMesh.selectSlot(2) && workingMesh.activeSlot() == 1 && writes == writesBefore);
     assert(Com::lastLine == "Finish or cancel scan first");
     scanning = false;
     workingMesh.clearWorking();
-    assert(!workingMesh.saveSlot(1) && writes == writesBefore);
+    assert(!workingMesh.foldManualOffset(1) && writes == writesBefore);
     assert(workingMesh.reload());
-    assert(workingMesh.saveScannedGrid() && !workingMesh.hasUnsavedChanges());
-    assert(workingMesh.clearSlot(1) && !workingMesh.reload());
+    assert(workingMesh.saveScannedGrid());
+    writeFailure=payload+7;
+    assert(!workingMesh.saveScannedGrid() && !workingMesh.available());
+    writeFailure=-1;
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
 
     storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, 1);

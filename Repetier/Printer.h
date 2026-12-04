@@ -428,9 +428,8 @@ public:
             xyMotion.clearQueuedOvertravel(X_AXIS);
         if (y == false)
             xyMotion.clearQueuedOvertravel(Y_AXIS);
-        if (!isAxisHomed(Z_AXIS)) {
-            Printer::disableCMPnow(true); //true == wait for move while HOMING
-        }
+        if (!areAxisHomed())
+            disableCMPnow(true);
     }  // setHomed
 
     static INLINE uint8_t isAllSwitchedOff() {
@@ -688,7 +687,8 @@ public:
     static void enableSenseOffsetnow(void);
     static bool needsCMPwait(void);
     static void enableCMPnow(void);
-    // Queue tasks must never enter the foreground correction wait.
+    static void admitPrintMotion();
+    // Scan admission closes Z and ECMP together without entering a foreground wait.
     static inline void disableCMPnow() {
         InterruptProtectedBlock lock;
         zMotion.disableCompensationLocked();

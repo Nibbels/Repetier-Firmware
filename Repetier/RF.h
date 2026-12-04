@@ -69,40 +69,14 @@
 // ##   the following M codes are for the heat-bed scan
 // ##########################################################################################
 
-- M3000 - turn the z-compensation off
-  - Examples:
-  - M3000 ; turns the z-compensation off
-
-- M3001 - turn the z-compensation on
-  - Examples:
-  - M3001 ; turns the z-compensation on
-
 - M3006 [S] [Z] - configure the static z-offset ( S - units are [um], Z - units are [mm] )
   - Examples:
   - M3006 S-100 ; sets the static z-offset to -100 [um] (= -0.1 [mm])
   - M3006 Z-0.1 ; sets the static z-offset to -0.1 [mm]
 
-- M3007 [S] [Z] - configure the min z-compensation scope ( S - units are [um], Z - units are [mm] )
-  - Examples:
-  - M3007 S500 ; sets the min z-compensation scope to 500 [um] (= 0.5 [mm])
-  - M3007 Z0.5 ; sets the min z-compensation scope to 0.5 [mm]
-
-- M3008 [S] [Z] - configure the max z-compensation scope ( S - units are [um], Z - units are [mm] )
-  - Examples:
-  - M3008 S5000 ; sets the max z-compensation scope to 5000 [um] (= 5.0 [mm])
-  - M3008 Z5 ; sets the max z-compensation scope to 5.0 [mm]
-
-- M3009 [S] - get/choose the active heat bed z-compensation mesh
-  - Examples:
-  - M3009 ; outputs a log entry which informs about the currently active heat bed z mesh
-  - M3009 S3 ; loads the heat bed z mesh no. 3 and applies it as currenlty active heat bed z mesh
-
-- M3013 [S] [P] - output the current heat bed z-compensation mesh
-  - Examples:
-  - M3013 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [steps]
-  - M3013 P1 ; outputs the currently active heat bed z mesh, the unit of the output z offset is [mm]
-  - M3013 S3 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [steps]
-  - M3013 S3 P1 ; outputs the heat bed z mesh no. 3, the unit of the output z offset is [mm]
+- M3009 [S] - report or select the bed mesh. S1..9 selects a slot. S-1 selects Off.
+- M3902 Z0 [S] - transfer the manual Z offset into the current mesh and save to the destination.
+- M3904 [S] [P] - report the selected grid or slot S1..9 in steps (P0) or mm (P1).
 
 // ##########################################################################################
 // ##   the following M codes are for the general configuration
@@ -246,7 +220,6 @@ extern const char ui_text_extruder[] PROGMEM;
 extern const char ui_text_autodetect_pid[] PROGMEM;
 extern const char ui_text_temperature_manager[] PROGMEM;
 extern const char ui_text_home_unknown[] PROGMEM;
-extern const char ui_text_saving_needless[] PROGMEM;
 extern const char ui_text_operation_denied[] PROGMEM;
 extern const char ui_text_emergency_pause[] PROGMEM;
 extern const char ui_text_emergency_stop[] PROGMEM;
@@ -299,12 +272,9 @@ extern long getZMeshDepth_CurrentXY(void);
 extern bool switchActiveHeatBed(char newActiveHeatBed);
 uint8_t activeBedMeshSlot();
 bool bedMeshAvailable();
-bool bedMeshHasUnsavedChanges();
 long bedMeshHighestZSteps();
 short bedMeshLowestZSteps();
 long bedMeshFadeEndSteps();
-void invalidateBedMeshForReload();
-bool saveActiveBedMesh();
 
 extern short readAveragePressure(short* pnAveragePressure);
 
@@ -356,7 +326,6 @@ extern void drv8711Init(void);
 extern void cleanupEPositions(void);
 
 
-extern void prepareZCompensation(void);
 extern unsigned char isMovingAllowed(const char* pszCommand, char outputLog = 1);
 extern unsigned char isHomingAllowed(GCode* com, char outputLog = 1);
 

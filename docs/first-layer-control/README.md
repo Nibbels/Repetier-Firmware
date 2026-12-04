@@ -22,9 +22,9 @@ A heat-bed scan supplies the bed's geometric shape. It cannot fully predict real
 
 ### Intended print sequence
 
-1. Home, then enable scanned-bed compensation with `M3001`.
+1. Use `G28` to establish the switch references. The selected mesh becomes effective after successful homing.
 2. `M3912` primes at nominal Z=0.35 mm using short segments. The prime follows the scanned bed and uses the DMS speed and E brake. The active priming flag suspends layer learning and SenseOffset.
-3. Enable SenseOffset with `M3909` after the start line. For a manual line, keep SenseOffset AutoStart off so `M3001` only enables bed compensation.
+3. Enable SenseOffset with `M3909` after the start line. For a manual line, turn off SenseOffset AutoStart to control when force learning begins.
 4. `Printer::layers` learns the first model layer when planned positive extrusion confirms a new Z or when the first XY extrusion begins at the current Z. The first recognized positive model layer below 1 mm replaces the provisional 1 mm fade start. The fixed multiplier 20 and current mesh relief set the fade span.
 5. Full scanned-bed tracking and the bounded SenseOffset controller operate near that real layer. Higher up, bed-profile variation fades away while corresponding E-material correction helps maintain suitable deposited volume.
 
@@ -49,7 +49,7 @@ Positions named *Steps* are integer steps in their named coordinate space, not n
 
 ### USB print start
 
-Start the print with `G28` before enabling bed compensation with `M3001`. Z homing establishes the unlearned 1 mm fade start in calibrated Z steps; the end is derived from the valid mesh. `currentLayerSteps()` remains zero until a model layer is confirmed. It clears layer tracking, geometric extrusion correction, live SenseOffset and the SenseOffset sample window. SenseOffset can start again through AutoStart when `M3001` enables bed compensation, or through `M3909` after priming.
+Use `G28` at the start of a USB print to establish a fresh mechanical reference. An ordinary serial move can start the print-job phase with whichever references the machine currently holds. The selected measured mesh or flat fallback becomes active after successful homing. Z homing establishes the unlearned 1 mm fade start in calibrated Z steps; the end is derived from the valid mesh. `currentLayerSteps()` remains zero until a model layer is confirmed. It clears layer tracking, geometric extrusion correction, live SenseOffset and the SenseOffset sample window. SenseOffset can start again through AutoStart at print admission or through `M3909` after priming.
 
 At the end of the print, `M3079` runs the output move and disables the steppers and bed compensation. It is not one of the removed automatic filament programs: **M3913/M3914 are retired in #117**, including their menus and exclusive state. Manual extruder motion and preheat remain. [Owner retirement](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/coordination/tasks/Task0032-filament-retirement.md). The next `G28` initializes the first-layer state even when the previous print ended before reaching `M3079`.
 

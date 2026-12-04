@@ -39,6 +39,7 @@ HOMING_CALLERS = {
     # LTO can inline the guarded G28 handler into the motion dispatcher.
     "Printer::homeAxis(": ("Commands::executeGCode(", "GCodeCommands::homeAxes(",
         HOST_MOTION, "UIDisplay::executeCommandAction(", "dispatchScanWork(",
+        "Calibration::homeAndLiftForScan(",
         "(anonymous namespace)::ZOffsetScan::abort(", "(anonymous namespace)::HeatBedScan::"),
     "Printer::checkHome(": ("Commands::executeGCode(", HOST_MACHINE,
         "GCodeCommands::testHomingRepeatability("),
@@ -83,7 +84,8 @@ PHASE_ANCHORS = {
     "HeatBedScan.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()",),
     "ZOffsetScan.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()",),
     "StartLine.cpp": ("(!Printer::printJob.isPrinting() && !Printer::printJob.isIdle())",
-                      "Printer::printJob.admitPrintMotion();", "runPrepared(command);"),
+                      "Printer::admitPrintMotion();", "runPrepared(command);"),
+    "Printer.cpp": ("void Printer::admitPrintMotion()", "printJob.admitPrintMotion();"),
     "TemperatureControl.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()",
                                "isAnyScanRunning() || GCodeInput::flashScriptActive()",
                                "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
@@ -107,8 +109,7 @@ ANCHORS = {
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
     "GCodeMotion.cpp": ("void homeAxes(GCode* com)", "if (!isHomingAllowed(com))",
                         "void testHomingRepeatability(GCode* pCommand)",
-                        "if (!isHomingAllowed(pCommand))",
-                        "Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()"),
+                        "if (!isHomingAllowed(pCommand))"),
     "GCodeCommands.cpp": ("__attribute__((noinline)) void Commands::executeGCode(",
                           "GCodeCommands::dispatchMotion(com);", "case 28: homeAxes(com); break;",
                           "GCodeCommands::dispatchMachine(com);", "case 3028: return testHomingRepeatability(com);"),
@@ -175,6 +176,9 @@ def diagnostic(frame, phase=False, reviewed_owners=False):
             for dispatch in HOST_DISPATCH:
                 if caller.startswith(dispatch):
                     assert names[a].startswith(("Commands::executeGCode(", dispatch)), ("unreviewed host dispatch owner", names[a], caller)
+            if names[b].startswith("Calibration::homeAndLiftForScan("):
+                assert caller.startswith(("dispatchScanWork(", "(anonymous namespace)::HeatBedScan::",
+                                          "(anonymous namespace)::ZOffsetScan::")), ("unreviewed scan homing caller", caller)
             if homing_owner(names[b]):
                 key = next(k for k in HOMING_CALLERS if names[b].startswith(k))
                 assert caller.startswith(HOMING_CALLERS[key]), ("unreviewed homing caller", caller, names[b])
@@ -293,6 +297,23 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         source = z.read(sketch + ui_names.get(filename, filename)).decode()
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
+    motion = z.read(sketch + "GCodeMotion.cpp").decode()
+    repeat = motion[motion.index("void testHomingRepeatability("):motion.index("void requestPrintPause(")]
+    # The legacy diagnostic required CMP to be already clear. Automatic CMP
+    # suspends it, waits for real correction clearance, then tests only the
+    # requested axes. The panel exclusion lives inside the linked checkHome.
+    if "Printer::disableCMPnow(true);" in repeat:
+        assert re.search(
+            r"if \(!isHomingAllowed\(pCommand\)\)\s*return;.*"
+            r"Printer::blockAll \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
+            r"PrintLine::hasLines\(\) \|\| PrintLine::directMoveActive\(\)\) \{[^}]*return;\s*}.*"
+            r"Printer::disableCMPnow\(true\);\s*if \(Printer::zMotion.correctionCleared\(\)\) \{\s*"
+            + r"\s*".join(fr"if \(pCommand->has{axis}\(\)\) Printer::checkHome\({axis}_AXIS\);" for axis in "XYZ")
+            + r"\s*} else \{[^}]*}\s*Printer::enableCMPnow\(\);", repeat, re.S
+        ), (board, "M3028 guarded homing admission")
+        assert repeat.count("Printer::checkHome(") == 3
+    else:
+        assert "Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()" in repeat
     # The remote panel entry was retired in a4294bda. Fail closed if it
     # reappears; the only reviewed executeAction caller is local slowAction.
     for filename in ("Ui.h", "Ui.cpp", "GCodeSystem.cpp", "GCodeCommands.cpp", "GCodeCommands.h"):

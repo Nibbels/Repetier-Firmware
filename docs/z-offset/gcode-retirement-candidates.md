@@ -1,5 +1,8 @@
 # G-code retirement assessment after the scan math change
 
+This records earlier firmware revisions. For current homing, print admission, mesh commands and persistence, see the [current operator reference](scans-and-persistence.md#what-changes-a-mesh-or-a-slot).
+
+
 ## Owner decision after the assessment
 
 The zScan branch now drops the M3902 R/E modes and M3941. M3902 Z/S, M105's

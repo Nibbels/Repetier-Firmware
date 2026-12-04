@@ -386,6 +386,10 @@ Each sector is 1536 bytes.
 
 Sector 0 holds the EEPROM format at byte 0 and the active heat-bed sector at byte 4.
 Bytes 2 and 3 and sectors starting at sector 10 are reserved for legacy data.
+Sector 0 stages a manual-offset fold using dimensions at 6/8, format at 10
+and the normal payload at 28. A fixed commit marker at 12 publishes the
+separate target at 14. It is cleared only after the mesh, global manual
+offset and selector (0 = Off, 1..9 = user mesh) are all durable.
 
 Sectors 1 through 9 hold heat-bed meshes. Each starts with the format at byte 0,
 followed by X and Y dimensions at bytes 2 and 4. Bytes 6 through 27 are reserved.

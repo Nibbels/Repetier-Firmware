@@ -193,8 +193,6 @@ struct PrintLine {
 };
 bool PrintLine::queued=false,PrintLine::direct=false;
 bool scanActive=false;
-bool heatBedActive=false;
-bool heatBedScanRunning(){return heatBedActive;}
 bool isAnyScanRunning(){return scanActive;}
 unsigned exclusionDepth=0,waitCalls=0;
 bool waitAccepted=true;
@@ -668,21 +666,20 @@ int main(int argc,char** argv){
         Extruder::applyCurrentSettings();
         assert(!MotionNumericDomain::positive(Extruder::motionJerk()));
     }else if(name=="tool-switch" || name=="tool-switch-wait-rejected" ||
-             name=="tool-switch-hbs" || name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos"){
+             name=="tool-switch-hbs" || name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos" || name=="tool-switch-zos-during-wait"){
 #if NUM_EXTRUDER > 1
         assert(storeTool(1,Setting::Acceleration,200));
         assert(Extruder::motionJerk()==priorJerk);
         const auto oldCurrent=Extruder::current;
-        heatBedActive=name=="tool-switch-hbs";
-        scanActive=heatBedActive || name=="tool-switch-zos";
+        scanActive=name=="tool-switch-hbs" || name=="tool-switch-zos";
         duringWait=[&]{
             assert(Extruder::current==oldCurrent && Extruder::motionJerk()==priorJerk &&
                    Printer::extrusionOutput.interval==priorInterval);
-            if(name=="tool-switch-hbs-during-wait")heatBedActive=scanActive=true;
+            if(name=="tool-switch-hbs-during-wait" || name=="tool-switch-zos-during-wait") scanActive=true;
         };
         waitAccepted=name!="tool-switch-wait-rejected";
         result=Extruder::selectExtruderById(1);
-        assert(result==(waitAccepted && !heatBedActive) && waitCalls==1 && exclusionDepth==0);
+        assert(result==(waitAccepted && !scanActive) && waitCalls==1 && exclusionDepth==0);
         duringWait=nullptr;
         if(result){
             assert(toolOffsetMoves==1 && Extruder::current==extruder+1 &&

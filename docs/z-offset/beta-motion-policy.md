@@ -131,3 +131,17 @@ step executor, profile representation and extrusion quantizer. The manifest,
 subwindow, terminal-prefix and counterexample controls and the eleven-file
 digest gate remain in force. Timer service, real host admission and whole-image
 replay retain their separate evidence requirements.
+
+### Transfer for automatic mesh activation
+
+Two source pins changed. In `Printer.cpp`, a scan admitted during a queue-space
+wait can now reject an ordinary move before publication. The new print-start
+hook runs only after successful publication and may arm pressure learning.
+Direct-motion admission separately excludes foreign jogs during scans.
+None of these paths edits the prepared primary slot count, E magnitude or
+direction, rate ceiling, or ring order of an admitted ordinary host record.
+In `StepExecutor.cpp` the two queue-task handlers for manual compensation
+activation and deactivation were removed. Neither was an ordinary move.
+The ordinary move executor and the nine other pinned files retain their
+previous contents. The existing source-pinned controls run against these
+revisions. Instruction timing and IRQ bounds still require the linked image.

@@ -664,6 +664,22 @@ bool moveZ(int32_t nSteps, bool emergencyRetreat) {
     return false;
 } // moveZ
 
+bool homeAndLiftForScan(bool homeXY) {
+    Printer::homeAxis(homeXY, homeXY, true);
+    if (scanSession.aborting())
+        return false;
+    // The verified Z-switch contact owns the origin for this scan. A
+    // different ledger value cannot be repaired by zeroing it in software.
+    const auto& z = Printer::zMotion;
+    if (!Printer::areAxisHomed() || !Printer::isZMinEndstopHit() ||
+        z.motorSteps() != 0 || z.nominalSteps() != 0 || z.scanSteps() != 0 ||
+        z.compensationEnabled() || !z.correctionCleared()) {
+        scanSession.requestAbort(ScanAbort::EndstopProtection);
+        return false;
+    }
+    return moveZ(long(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm));
+}
+
 } // namespace Calibration
 
 short readAveragePressure(short* average) {

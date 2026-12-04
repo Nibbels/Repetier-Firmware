@@ -74,9 +74,9 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
 #if NUM_EXTRUDER > 1
     if (extruderId >= NUM_EXTRUDER || extruderId == current->id)
         return true;
-    // The full-bed scan may have started during the drain. Keep its
-    // reference nozzle and physical XY offset until the scan finishes.
-    if (heatBedScanRunning())
+    // A scan may have started during the drain. Both fit a fixed probe
+    // location with the selected nozzle and its observed XY offset.
+    if (isAnyScanRunning())
         return false;
 
     // Correct X and Y on homed axes. Homing positions the other axes later.

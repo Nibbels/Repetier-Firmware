@@ -34,17 +34,17 @@ This is **analysis, not confirmation from a physical printer**.
 
 | Scenario | Verify |
 | --- | --- |
-| Fresh home + M3001 + M3912 + model Z0.20 | Pressure controls prime feed/E only; real first layer learned at 0.20; SenseOffset available there |
+| Fresh home + M3912 + model Z0.20 | Pressure controls prime feed/E only; real first layer learned at 0.20; SenseOffset available there |
 | Same with model Z0.40 | Generated prime bypasses layer learning. The model learns the 0.40 mm boundary |
 | Print A Z0.40 → **G28 Z** → Print B Z0.20 | Fresh geometric bounds and force-braked prime; model layer correctly relearned |
 | Print A Z0.40 → `M3079` → `G28` → Print B Z0.20 | Output disables the motors and bed compensation. Z homing clears the learned state before Print B |
-| `G28` → `M3001` → model XY extrusion at Z0.352 without `M3912` | Learn the first model layer even when extrusion begins at the current Z |
+| `G28` → model XY extrusion at Z0.352 without `M3912` | Learn the first model layer even when extrusion begins at the current Z |
 | Genuine model first layer Z0.352 and neighbouring Z steps | Normal first-layer learning across the former exclusion window |
 | Model first layer Z0.35 immediately after M3912 | Without a Z step, the first XY extrusion sets the 0.35 mm boundary |
 | Manual prime above the first layer, with AutoStart off and `M3909` after priming | SenseOffset activates after the prime. Descending to the first layer establishes its boundary |
 | Play-key skip in M3912 | No extra Y move; E timeline, Digit Flow policy and layer markers restored/cleared |
 | Print cancellation during M3912 | Stop further prime moves; reset phase and pressure policy; preserve stop-handler E0 |
-| M3909 P0 and M3000 | Correct controller deactivation and offset behavior |
+| M3909 P0 and loss of homing | Correct controller deactivation and offset behavior |
 | Force above threshold in model first layer | Positive-only, capped SenseOffset adjustment |
 | Force above threshold in priming | Feed/E reduction without unintended bed lift |
 | Traverse min and max fade boundaries | Continuous Z target plus appropriate material correction |

@@ -300,7 +300,7 @@ static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
     // step-domain floor, after actual physical geometry is prepared.
     const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove,0,!internal);
     if (result == QueueMoveResult::Published && !internal)
-        Printer::printJob.admitPrintMotion();
+        Printer::admitPrintMotion();
     return result;
 }
 
@@ -323,7 +323,7 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         if (com->hasF() && com->F>0) Printer::feedrate=proposedFeedrate;
         return false;
     }
-    if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
     // The waiting foreground pump may have changed modal/calibration
     // state. Take the draft and final validation only after it returns.
     if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
@@ -436,7 +436,10 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     if(printJob.commandsBlocked())return;
     if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
-    if ((de != 0 && isAnyScanRunning()) ||
+    // Scan-owned homing can position its selected tool in XY. Manual jogs,
+    // Z moves and extrusion never share the scan's physical reference.
+    const bool foreignToScan = dz || de || configuration != DirectMoveMode::Configured;
+    if ((foreignToScan && isAnyScanRunning()) ||
         (configuration != DirectMoveMode::Configured && !pause.allowsManualMove()))
         return;
 
@@ -445,7 +448,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll || (de != 0 && isAnyScanRunning()))
+    if (Printer::blockAll || (foreignToScan && isAnyScanRunning()))
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
     const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
@@ -709,10 +712,17 @@ void Printer::enableSenseOffsetnow(void) {
 }
 
 void Printer::enableCMPnow(void) {
-    if (zMotion.compensationEnabled() || !areAxisHomed() || !bedMeshAvailable() || isAnyScanRunning()) {
-        return;
+    InterruptProtectedBlock lock;
+    if (areAxisHomed() && movementUnlocked() && !isAnyScanRunning() && !blockAll && !printJob.commandsBlocked())
+        zMotion.enableCompensation();
+}
+
+void Printer::admitPrintMotion() {
+    if (printJob.isIdle()) {
+        printJob.admitPrintMotion();
+        if (zMotion.compensationEnabled() && senseOffsetControl.autoStart())
+            enableSenseOffsetnow();
     }
-    zMotion.enableCompensation();
 }
 
 bool Printer::needsCMPwait(void) {

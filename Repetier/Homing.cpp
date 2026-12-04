@@ -313,6 +313,8 @@ __attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool za
     // Drain queued, direct and Advance output before invalidating references.
     // Do not wait for a paused print to resume inside homing.
     bool ok = Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel);
+    const bool scanHome = Calibration::scanSession.dispatching();
+    if (isAnyScanRunning() && !scanHome) return;
     if (ok)
         allowMovement();
 
@@ -337,12 +339,18 @@ __attribute__((noinline)) void Printer::homeAxis(bool xaxis, bool yaxis, bool za
     }
 
     if (!ok) {
+        disableCMPnow();
         lockMovement();
         if (Calibration::scanSession.dispatching())
             Calibration::scanSession.requestAbort(ScanAbort::EndstopProtection);
         Com::printFLN(PSTR("Error: Homing switch sequence failed"));
-    } else if (xaxis && yaxis && zaxis) {
-        Printer::homeDigits();
+    } else {
+        if (xaxis && yaxis && zaxis)
+            Printer::homeDigits();
+        // Partial homing may have restored the last missing reference.
+        // Scan-owned homing keeps the correction suspended until acquisition ends.
+        if (!scanHome)
+            enableCMPnow();
     }
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());

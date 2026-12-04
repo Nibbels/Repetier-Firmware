@@ -13,7 +13,7 @@ Digit-Z uses a reversible force-to-Z estimate for elastic hotend deflection. Sen
 `Printer::senseOffsetControl` manages the active force threshold, maximum clearance, AutoStart and the sampling history. An accepted sample can propose an increment in micrometres. The foreground checks eligibility and applies the increment to `ZOffset`, which owns the applied clearance. [Controller](../../Repetier/SenseOffsetControl.h) · [Application](../../Repetier/PressureFeatures.cpp)
 
 - `Configuration.h` sets `SENSIBLE_PRESSURE_INTERVAL=50 ms` and `SENSIBLE_PRESSURE_MAX_OFFSET=180 um` as defaults.
-- `M3909 P<digits> S<max_um>` sets threshold and maximum additional offset; source bounds `S` to **1..300 um**. `M3909 P0` disables control. EEPROM may retain thresholds. `M3001` may queue an auto-enable of SenseOffset if configured.
+- `M3909 P<digits> S<max_um>` sets threshold and maximum additional offset; source bounds `S` to **1..300 um**. `M3909 P0` disables control. EEPROM may retain thresholds. Print admission can enable SenseOffset when AutoStart is configured.
 - SenseOffset needs active bed Z compensation and an enabled positive force threshold.
 - It can react only when **`Printer::zMotion.nominalSteps() <= Printer::layers.fadeStartSteps()`**. The condition uses the executing nominal Z.
 - The first decision takes **10 accepted samples**, about half a second at 50 ms spacing. The interval check can skip a poll that arrives exactly 50 ms after the last sample. Later decisions carry half the averaging window forward.
@@ -21,7 +21,7 @@ Digit-Z uses a reversible force-to-Z estimate for elastic hotend deflection. Sen
 - `Printer::zOffset` converts the sum of the manual and live values to `effectiveSteps()`. [Offset ledger](../z-offset/offset-ledger.md)
 - Below the pressure threshold, the additional offset **does not decrease**. It persists when leaving the low-Z region; loss/disable of bed compensation is a separate deactivation/reset path.
 
-`M3909 P` stores a positive threshold for activation when the queue reaches the enable task. `P0` disables learning immediately and retains the stored threshold for later activation. The queue can also enable learning through `M3001` AutoStart. A poll snapshots the active limit pair and checks it again when committing a calculated increment. This rejects a pending increase if the queue changes either limit during the calculation. [Command](../../Repetier/GCodeMotion.cpp) · [Queued activation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp)
+`M3909 P` stores a positive threshold for activation when the queue reaches the enable task. `P0` disables learning immediately and retains the stored threshold for later activation. Print admission can also enable learning through AutoStart. A poll snapshots the active limit pair and checks it again when committing a calculated increment. This rejects a pending increase if the queue changes either limit during the calculation. [Command](../../Repetier/GCodeMotion.cpp) · [Queued activation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp)
 
 This is deliberately **not** a bidirectional PID loop. It is a bounded, positive-only first-layer clearance correction; the cap limits inappropriate reactions to a clogged nozzle or sensor error.
 

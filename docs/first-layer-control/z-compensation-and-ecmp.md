@@ -2,6 +2,12 @@
 
 **Coordinate frames and physical geometry:** [how nominal slicer coordinates become the compensated Z surface, why valleys require additional height/material](coordinate-frames-and-extrusion.md).
 
+After successful homing all axes use the selected bed reference. Off and
+unmeasured slots have zero geometric correction at every Z, including Z0,
+and zero geometric E correction. The fade end equals the fade start.
+During either scan, homing and all scan-owned moves run with compensation
+suspended. [Mesh lifecycle and operator commands](../z-offset/scans-and-persistence.md#flat-reference-after-homing)
+
 ## Bed-scan profile vs absolute offset
 
 `BedCompensation::calculate()` takes the executing nominal Z, the planned layer and fade bounds, the mesh maximum and a reader for the local XY bed depth. It returns a Z correction in steps and the geometric extra extrusion per queued E step. Define `B(x,y)` as the local mesh correction and `O=bedMeshHighestZSteps()` as the common bed-profile offset.

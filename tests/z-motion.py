@@ -26,9 +26,10 @@ def main():
         z_motion.removeprefix('#include "Repetier.h"\n'),
         section(executor, "void StepExecutor::stepSlowedZCompensation()", "\n/**\n  Processes the moves"),
         "namespace Printer {\n" + no_wait + "\n}",
-        section(printer, "void Printer::enableCMPnow(", "\n// The thermal caller has already revoked heater duty"),
+        section(printer, "void Printer::enableCMPnow(", "\nvoid Printer::admitPrintMotion("),
+        section(printer, "bool Printer::needsCMPwait(", "\n// The thermal caller has already revoked heater duty"),
         section(mesh, "void recalculateZCompensation(void) {", "\nvoid WorkingBedMesh::clearWorking()"),
-        section(probe, "bool moveZ(int32_t nSteps, bool emergencyRetreat) {", "\n} // namespace Calibration"),
+        section(probe, "bool moveZ(int32_t nSteps, bool emergencyRetreat) {", "\n} // moveZ") + "}",
     ]
     with TemporaryDirectory(prefix="rfx-z-motion-") as directory:
         build = Path(directory)

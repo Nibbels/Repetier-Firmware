@@ -111,7 +111,6 @@
 // Nibbels : nicht in processbutton sondern in executeaction!
 #define UI_ACTION_RF_DO_MHIER_BED_SCAN 1666
 #define UI_ACTION_CONFIG_SINGLE_STEPS 1667
-#define UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH 1668
 
 #define UI_ACTION_EMERGENCY_PAUSE_MIN 1670
 #define UI_ACTION_EMERGENCY_PAUSE_MAX 1671

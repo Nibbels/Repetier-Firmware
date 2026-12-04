@@ -102,6 +102,7 @@ def main():
           .replace("Printer::offsetRelativeStepsCoordinates(", "Printer::offsetRelativeStepsCoordinatesActual(", 1),
         section(printer, "void Printer::stopPrint()", "\n#define START_EXTRUDER_CONFIG"),
         section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) void Printer::homeAxis("),
+        section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
         section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),
         section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
@@ -148,6 +149,10 @@ def main():
         section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),
         section(extruder, "bool Extruder::selectExtruderById(", "\nvoid Extruder::applyCurrentSettings("),
         section(printer, "void Printer::applyAdvanceSettings(", "\nvoid Printer::updateWobbleFixOffsets("),
+        section(motion_commands, "static bool scanOwnsCoordinates()", "void selectAbsoluteExtrusion("),
+        section(motion_commands, "void configureStepperShutdown(", "// The admitted XYZ resolutions"),
+        section(printer, "void Printer::setOrigin(", "\nvoid Printer::setup() {"),
+        section(motion_commands, "void setManualZOffset(", "void testHomingRepeatability("),
         section(motion_commands, "void configureAdvance(", "void finishMotion("),
         # Synthetic test input only; no public G-code can inject raw E steps.
         "void injectAdvanceTestSteps(GCode* com) {"
@@ -218,7 +223,7 @@ def main():
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
-            "gcode-target", "queued-transaction", "scan-extrusion-admission", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "gcode-target", "queued-transaction", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile",
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",

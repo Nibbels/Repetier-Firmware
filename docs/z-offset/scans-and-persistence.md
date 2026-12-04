@@ -154,12 +154,11 @@ can shift an existing mesh when the operator requests it.
 
 ## Z-offset scan commands M3900 and M3901
 
-Both commands share [one handler](../../Repetier/ZOffsetScan.cpp#L432-L524).
+Both commands share [one handler](../../Repetier/ZOffsetScan.cpp).
 M3901 reports the current settings and applies any supplied changes before
 reporting. It makes no probe move. M3900 processes the same settings and
 then starts the single-point scan. With no parameters, M3900 uses the current
-settings. M3901 with no parameters reads them back. Both require a usable
-mesh, which the handler first tries to load if needed.
+settings. M3901 with no parameters reads them back. Both use the selected measured grid loaded at boot or slot selection. A query on an empty slot leaves the flat print reference active.
 
 | Parameter | Meaning and lifetime |
 | --- | --- |
@@ -177,17 +176,13 @@ Other parsed fields such as Z, E and F have no scan option. An out-of-range
 S keeps the previous rate and suppresses M3900's start, but any valid
 accompanying X/Y settings can still be stored.
 
-The [historical RF2000 right-extruder start code](../../GCode%20Samples/StartCode%20for%20RF2000%20ExtruderRightOnlyT1.txt#L38)
-requests the retired R1 mode. That line is rejected on this branch.
-
-The actual measurement uses a bounded neighborhood of the chosen anchor
-as described below. With S at 100, the scan reloads the active stored mesh
-even when RAM has unsaved edits. Lower rates use the working mesh when
-available. Zero still performs the contact measurement and on success marks
-the working mesh dirty with a zero applied shift. The reported correction
-is the applied shift. The resulting mesh is saved separately.
+The scan measures near the selected anchor against the measured grid in the
+active EEPROM slot. A successful nonzero step correction is saved
+automatically. At zero percent, or when the result rounds to zero steps, the
+scan still qualifies the contact and final retreat and leaves the slot intact.
 
 The host M3900 call waits while periodic firmware services advance the scan.
+A settings request received during a running scan cannot change its point or learning rate.
 Calling the start action when a Z-offset scan is already running requests
 cancellation. An ordinary later command in the same host queue has to wait
 for the current foreground command to return. A running bed scan rejects
@@ -196,86 +191,90 @@ the pause and script states.
 
 ### Measurement and uniform shift
 
-The firmware:
-1. Disables bed Z compensation for calibration and loads the active mesh from external EEPROM if the current mesh is not valid **or the learning rate is 1.0** (default).
-2. Uses the selected mesh point as anchor. Clock bits select a location within ±2 mm of the anchor support or a permitted adjacent support on each axis. Selection respects the measured hull and current travel margins. The neighbor does not become the next anchor. The full envelope spans at most 40 mm per axis. Invalid support aborts. Repeated timing may repeat locations. [Spread rules](../../Repetier/ScanRandom.h) · [Caller](../../Repetier/ZOffsetScan.cpp#L212-L240).
-3. Waits for the unloaded trend gate, acquires a fresh local DMS reference and uses the shared beta point probe. The return curve and full clearance must qualify before applying a correction.
-4. Estimates an offset `dZ=measuredZ - getZMeshDepth_CurrentXY()`. In ordinary mode, applies `learningRate*dZ` uniformly to mesh elements. The optional learning rate changes only the uniform shift magnitude. R and P parameters are no longer supported and are rejected before any scan or settings change.
-5. Recalculates mesh extrema, marks the working mesh as unsaved, finishes, and prints Z-screw adjustment advice. **The normal ZOS completion does not save the mesh to external EEPROM**.
+Both scanners suspend print compensation at admission, drain existing motor
+output and establish their own machine reference. Z homing includes the
+verified release and slow second switch contact. The motor position and
+nominal Z are set at that switch. The first deliberate clearance lift is
+counted from this reference. Normal homing can enable print compensation
+after all axes are referenced. Scan-owned homing keeps it suspended through
+positioning, contact, retries and retreat. G92, tool changes, manual Z edits,
+the panel start-lift setting and ordinary motor-off requests cannot change the
+reference during a scan. Use the scan action to cancel. Emergency stop remains
+available.
 
-The long initial gate and short point windows reject different disturbances. Force can become stable before thermal geometry does, and a new disturbance can begin after admission; neither observation window predicts future stability.
+The full bed scan clears its acquisition grid before the first home. Only
+the scanner uses the growing grid. The one-point scan needs the previously
+measured grid to locate the requested XY and to compute the difference
+between the measured contact and the saved height. It reads this grid as
+a reference while the motion system sees zero correction. This uses one
+mesh buffer on both paths.
 
-[Z-offset scan implementation](../../Repetier/ZOffsetScan.cpp) · [Offset scan replay](../../tests/z-offset-scan.py)
+For the one-point scan, clock bits choose a position within ±2 mm of the
+anchor support or a permitted adjacent support. The bounded neighborhood
+spans at most 40 mm per axis and respects the measured hull and travel
+limits. The scanner takes a fresh local DMS reference, qualifies the return
+curve and captures the difference at the measured XY. After the final
+return it applies the rounded fraction of that difference uniformly and
+commits the selected slot. An interrupted approach, release or return does
+not publish the measurement.
+
+[Scan motion](../../Repetier/ScanProbe.cpp) · [Full scan](../../Repetier/HeatBedScan.cpp) · [One-point scan](../../Repetier/ZOffsetScan.cpp)
 
 ## What changes a mesh or a slot
 
-There are nine external mesh slots and one working grid in RAM. The following
-behaviors are those of the fixed-Z16 integration at `e95a625a`.
+One RAM grid serves nine external EEPROM slots. Select the destination
+before scanning. The panel displays **Off** beside the nine slot numbers.
+Off is stored across restarts and preserves every measured slot. The menu
+contains no separate **Save Bed Mesh** action or unsaved marker.
 
-| Control | Changes mesh heights in RAM | External EEPROM effect |
-| --- | --- | --- |
-| Panel **Scan Bed Mesh** | Measures and prepares a complete new grid | Saves once to the selected slot after the final force check. A write failure is reported separately from success. |
-| Panel **Z-Offset-Scan**, M3900 | Corrects all heights by a uniform offset, scaled by the selected percentage | No automatic mesh save. At 100 percent the scan first reloads the stored mesh. At zero percent it still measures and marks the mesh pending, despite leaving heights unchanged. |
-| M3901 | None. Reads or configures the one-point scan. | No mesh write. Explicit X/Y changes can update the internal scan settings. |
-| M3902 with nonzero Z | Shifts all heights, clamping the request to ±0.2 mm and checking the resulting range and height | No mesh write without S. With S, it writes the resulting grid to the specified slot. |
-| M3902 with Z0 | Folds the manual offset into the mesh and clears the manual component in RAM | Finalizing the transfer requires saving to the active slot. See the two-store failure behavior below. |
-| M3902 with S only | None | Writes the current working grid to slot 1–9. A different destination makes a copy and leaves the active selector unchanged. The destination is overwritten. A pending manual-offset transfer must be committed to the active slot first. |
-| Panel **Save Bed Mesh** | None | Saves a pending grid to the active slot. The asterisk indicates an unsaved change. |
-| M3009 with S or panel slot selector | Loads the selected slot | Stores the selected slot number. It does not copy heights between slots. Slot changes require compensation off. |
-| M3013, optional S and P | Reports the grid in steps or millimetres | For a different S, the handler temporarily selects and loads that slot, then tries to reselect and reload the original. This can discard RAM-only edits and disables compensation. It does not copy or write grid heights. |
-| M3000 / M3001, M3006, SenseOffset and bed buttons | None | Compensation, the manual Z offset and live corrections have separate owners. They do not edit stored mesh heights. |
+| Control | Result |
+| --- | --- |
+| Panel **Scan Bed Mesh** | Measures a complete new grid at the operator's temperatures. Commits it once to the selected positive slot after the return and final force check. Can populate an empty slot. |
+| Panel **Z-Offset-Scan**, `M3900` | Requires an existing measured mesh. Commits a nonzero uniform height correction to that slot on successful completion. |
+| `M3901` | Reports or configures the one-point scan. Explicit X/Y settings affect scan configuration. Grid heights stay unchanged. |
+| `M3902 Z0` | Adds the configured manual Z offset, converted to signed motor steps by truncating toward zero, to every height in the active mesh. Persists the result and zeroes the manual offset. Live SenseOffset remains separate. |
+| `M3902 Z0 S3` | Performs the same transfer into slot 3 and selects it. If slot 3 differs from the source, its previous contents are replaced and the source slot stays intact. With a zero manual offset this copies the measured mesh exactly. |
+| `M3009`, `M3009 S1` … `S9`, panel slot selection | Reports or selects the active slot. The selector itself is persistent. |
+| `M3009 S-1`, panel **Off** | Selects a flat reference and preserves the nine slots. Select a positive slot before either scan. |
+| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid in steps (P0/default) or millimetres (P1). Reporting a foreign slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. A stationary active print can request it. |
+| `M3006`, Z-offset buttons, SenseOffset | Affect their own offset components. Only the explicit fold changes the measured mesh. |
 
-There is no public single-slot erase command. The retired M3902 R/E options
-reject the entire command. An accepted geometry edit or recovery can instead
-invalidate **all** stored meshes whose reference geometry is no longer valid.
-In this revision M3013 can also interfere with a running panel scan. Asking
-for the active slot while its grid is incomplete can reload the previously
-stored grid into the scan buffer. A read-only report must preserve both the
-in-progress grid and the selected slot. The
-[actual-source reproduction](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/m3013-working-mesh-e95a625a)
-covers the current slot, a foreign slot and an in-progress grid.
+The old M3013 report moved to M3904. The former M3000/M3001 toggles,
+standalone M3902 S, nonzero M3902 Z, hole repair and flatten commands have
+no role in this interface. Off provides a reversible way to print flat.
+There is no operator command to erase one or all slots. Changing the
+reference geometry can still invalidate incompatible measured grids.
 
-An automatic-save design can write once after a successful final retreat,
-skip unchanged step values and report success only after the slot is
-committed. Writing a full grid for every nonzero pre-print correction needs
-a foreground service budget. The existing writer sends each 16-bit entry
-as two byte writes with a configured 10 ms delay before each byte, plus
-headers and the marker checks. Its per-column host keepalive only services
-the serial busy indication. M3902 Z0 also needs a reset-safe order across
-the external grid and internal manual offset, described below.
-[Command dispatch](../../Repetier/GCodeCommands.cpp) · [Mesh commands](../../Repetier/BedMeshCommands.h) · [Slot storage](../../Repetier/BedMeshStorage.h) · [External EEPROM byte access](../../Repetier/ExternalEeprom.cpp).
+### Flat reference after homing
 
-## Two separate nonvolatile stores: DO NOT CONFUSE THEM
-
-| Item | Nonvolatile storage | How it is written |
-| --- | --- | --- |
-| Manual Z offset, `Printer::zOffset.manualMicrometers()` | **Internal MCU EEPROM** zone `F_RF_Z_OFFSET` | M3006 and UI changes normally request a checksummed zone write immediately. A pending mesh transfer defers this write until the mesh is saved. |
-| Bed mesh (multiple slots and chosen active slot) | **External I²C EEPROM** | HBS saves on completion; `M3902 S<n>` or UI ‘Save Bed Mesh’ for RAM modifications; mesh selection in M3009 / menu |
-
-Stored dimensions are inclusive last indices. External mesh format 9 stores signed 16-bit depths at the fixed Z resolution. The loader checks the global, slot and payload format markers and dimensions before publishing the mesh. Older slots remain unavailable even after saving another slot in format 9. A fresh scan replaces a slot in an older format. A failed I²C byte read leaves the mesh unavailable. Mesh preparation checks that its padding fits before writing another row or column. Interpolation uses the nearest edge for XY positions outside the sampled rectangle.
-
-The mesh EEPROM uses I²C address 0x50. The optional board-type EEPROM at 0x51 is a separate device. A save invalidates the destination sector first and reinstates the format marker after the payload has been written. A failed write leaves the working mesh in RAM and reports an error. An interrupted write can leave the destination sector unavailable on reboot. Saving to a different slot leaves the active slot marked as pending in RAM.
+The selected measured surface becomes effective once all required axes are
+homed. With Off, a blank slot or invalid mesh format, the geometric Z
+contribution and geometric extrusion correction are zero. The geometric
+fade starts and ends at the same height. The manual offset, force controls
+and their first-layer eligibility have their own state. A synthetic flat
+surface supplies no calibration points for a one-point scan. Loss of an
+axis reference suspends print compensation until homing succeeds again.
 
 ### Critical transfer operation: M3902 Z0
 
-M3902 accepts Z to shift the working mesh and S to save it. The former R (hole repair) and E (flatten) parameters reject the entire command, including any accompanying Z or S operation.
+The manual offset lives in the internal MCU EEPROM zone `F_RF_Z_OFFSET`.
+Mesh heights and the selected slot live in external I²C EEPROM at 0x50.
+The firmware stages the complete desired grid in the unused area of external
+sector zero. After verifying the image and the separate target slot, it sets
+a fixed commit marker. It writes the destination, clears the internal manual
+offset, publishes the selected slot and clears the commit marker last. Startup can finish an interrupted transfer from this
+absolute staged image. Repeating recovery cannot add the offset twice.
+If the transfer state cannot be read or completed, the settings fault
+blocks operation until it can be recovered.
 
-`M3902 Z0` folds the manual offset in steps into the working mesh and zeroes the manual offset in RAM. The live SenseOffset contribution stays separate. The stored offset stays paired with the previously saved mesh until the transfer is saved.
+Ordinary scan saves use a different boundary. The destination validity
+marker is cleared before the first payload write and published after the
+last verified word. A power loss during an ordinary overwrite can leave
+that slot empty. An exactly unchanged one-point correction needs no write.
+Format 9 stores signed 16-bit Z steps and validates dimensions and axis
+coordinates on load. The writer services the heaters between EEPROM words.
 
-Both the G-code and menu save paths write and verify the **active boot slot** first, then persist the resulting manual offset. A transfer pending in RAM requires a save to the active slot. Manual offset adjustments during that time remain in RAM, and direct host EEPROM edits of that field are rejected. Reloading or replacing the working mesh before saving restores the original manual offset.
-
-A restart before saving retains the previously saved pair. An interruption during the external write can leave the destination sector unavailable. If it occurs after the external write succeeds and before the internal offset is durable, the new mesh can be paired with the old offset on restart.
-
-**M3902 Z<nonzero>** shifts the mesh without changing the stored manual menu offset. `M3902 S<n>` writes the working RAM mesh into slot `n`. `M3009 S<n>` selects the active slot but refuses changes while Z compensation is active. A different selected slot can make the whole correction appear shifted.
-
-### Safe operator practices (not firmware guarantees)
-
-- Prefer clean and stable thermal conditions, a clean nozzle, tautness-free cables and filament path, and a known mesh slot for comparison.
-- Inspect the mesh's effective offset / warpage and ZOS dZ before committing; large unexpected dZ is a reason to investigate contamination or sensor drift, not to blindly accept.
-- Save after modifying RAM mesh and verify the active slot. Reboot/reload verification can reveal RAM-vs-EEPROM divergence, but never do so while the nozzle is very near the bed.
-- Avoid transferring the manual offset into the mesh while printing or when uncertain about which store will be committed.
-
-[Mesh operations](../../Repetier/BedMesh.cpp) · [G-code handlers](../../Repetier/BedMeshCommands.h) · [EEPROM transfers](../../Repetier/ExternalEeprom.cpp).
+[Command handlers](../../Repetier/BedMeshCommands.h) · [Slot storage](../../Repetier/BedMeshStorage.h) · [Offset persistence](../../Repetier/EepromZoneRuntime.cpp)
 
 ## Reliability issues to investigate later
 

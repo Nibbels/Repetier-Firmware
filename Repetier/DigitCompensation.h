@@ -65,7 +65,7 @@ public:
                 neutralizeFactors();
         }
 
-        // Queued M3000/M3001 can change the flag in the step interrupt.
+        // Publish the flow correction only while Z compensation is eligible.
         publishIntervalScale(feedrateFactor_ == 1.0f || !bedCompensation
             ? 0 : uint16_t(1024.0f / feedrateFactor_));
     }

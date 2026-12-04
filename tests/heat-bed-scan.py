@@ -24,6 +24,10 @@ def main():
             + "} // namespace Calibration\n",
             encoding="utf-8",
         )
+        (build / "scan-home-firmware.inc").write_text(
+            "namespace Calibration {\n" + probe[probe.index("bool homeAndLiftForScan("):probe.index("} // namespace Calibration", probe.index("bool homeAndLiftForScan("))] + "}\n",
+            encoding="utf-8",
+        )
         mesh_sections = (
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "short entry("),
@@ -32,7 +36,7 @@ def main():
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
-            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::restoreAtStartup(")]
+            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
             + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
             + "namespace BedMesh {\n"
             + "\n".join(mesh[mesh.index(first):mesh.index(last, mesh.index(first))]
@@ -57,7 +61,8 @@ def main():
             return
         for scenario in (
             "xy-refused", "xy-truncated", "cold", "heated", "targets-changed", "retry", "final-noise", "defer-recovered", "defer-persistent", "defer-grid100", "defer-idle-range", "defer-overload", "defer-disconnected", "defer-xy-fault",
-            "cancel", "cancel-with-mesh", "disconnected", "overload",
+            *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction")),
+            "thermal-save", "slot-off", "cancel-final-with-mesh", "motor-off-final-with-mesh", "cancel", "cancel-with-mesh", "disconnected", "overload",
             "overload-and-cancel", "stop-mid-grid", "invalid-grid", "invalid-grid-with-mesh", "save-failed", "save-failed-with-mesh", "busy-admission", "wrong-tool",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload", "coarse-z-refused",
         ):

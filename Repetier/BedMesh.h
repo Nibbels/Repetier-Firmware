@@ -11,6 +11,7 @@ constexpr int16_t scanGridMarker = -1;
 // Reserved in newly acquired raw scan cells only; not an EEPROM format change.
 constexpr int16_t missingScanPoint = INT16_MAX;
 
+bool readFoldIntent(bool& pending);
 void restoreAtStartup(void (*progress)() = nullptr);
 void clearWorking();
 // Caller owns idle motion and heater admission and must not acknowledge
@@ -24,7 +25,6 @@ uint8_t maxIndex(uint8_t axis);
 short entry(uint8_t x, uint8_t y);
 char prepareWorking();
 void updateExtents();
-void report(char format = 0);
 bool saveScannedGrid();
 
 struct ZOffsetResult {
@@ -34,7 +34,6 @@ struct ZOffsetResult {
 };
 
 ZOffsetResult applyZOffset(long offset, long maximumHeight);
-void finishZOffset();
 
 } // namespace BedMesh
 

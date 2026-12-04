@@ -111,11 +111,11 @@ void StartLine::run(GCode& command) {
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle()))
         return;
     if (!Printer::areAxisHomed() || !Printer::zMotion.compensationEnabled()) {
-        Com::printFLN(PSTR("M3912: home axes and enable Z compensation"));
+        Com::printFLN(PSTR("M3912: home axes first"));
         return;
     }
 
-    Printer::printJob.admitPrintMotion();
+    Printer::admitPrintMotion();
     runPrepared(command);
 }
 

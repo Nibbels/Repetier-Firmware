@@ -59,11 +59,13 @@ void UIDisplay::senseOffsetDownAction() {
 }
 
 void UIDisplay::zOffsetPlusAction() {
+    if (isAnyScanRunning()) return;
     Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
 
 void UIDisplay::zOffsetMinusAction() {
+    if (isAnyScanRunning()) return;
     Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
@@ -285,11 +287,11 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
     case UI_ACTION_DISABLE_STEPPER: {
-        Printer::disableAllSteppersNow();
+        if (!isAnyScanRunning()) Printer::disableAllSteppersNow();
         break;
     }
     case UI_ACTION_SET_E_ORIGIN: {
-        Printer::setEPositionMM(0); // G92 E0
+        if (!isAnyScanRunning()) Printer::setEPositionMM(0); // G92 E0
         break;
     }
     case UI_ACTION_ACTIVE_EXTRUDER: {
@@ -341,21 +343,6 @@ void UIDisplay::executeCommandAction(int action) {
         exitmenu();
         break;
     }
-    case UI_ACTION_RF_DO_SAVE_ACTIVE_ZMESH: {
-        // save the determined values to the EEPROM
-        if (bedMeshHasUnsavedChanges()) {
-            exitmenu();
-            if (!saveActiveBedMesh()) {
-                showError(ui_text_manual, ui_text_mesh_save_failed);
-                break;
-            }
-            showInformation((void*)ui_text_manual, (void*)ui_text_saving_success);
-        } else {
-            showInformation((void*)ui_text_manual, (void*)ui_text_saving_needless);
-        }
-        break;
-    }
-
     case UI_ACTION_RF_SCAN_HEAT_BED: {
         exitmenu();
         startHeatBedScan();

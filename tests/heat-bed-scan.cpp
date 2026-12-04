@@ -60,6 +60,8 @@ ScanSettings scanSettings = [] {
 bool clearanceOverload = false, withdrewFromContact = false;
 unsigned xyAtClearanceFault = 0;
 bool injectNoise = false, injectDisconnection = false, injectOverload = false, invalidGrid = false;
+bool lostHoming = false;
+unsigned saveAttempts = 0, cmpDisables = 0;
 bool meshPrepared = false, meshSaved = false, saveFailed = false;
 bool finalNoise = false, finalRetryObserved = false;
 bool deferNoise = false, persistentDeferNoise = false;
@@ -92,27 +94,41 @@ millis_t timeInMilliseconds() { return now; }
 
 unsigned xyMoveCount=0, failXYAt=0;
 bool truncateXY=false;
+// Lower-level homing/guarded-pulse replays cover the driver. Here inject each
+// bad post-home ledger independently into the scanner's real first-lift admission.
+bool thermalDuringSave = false;
+const char* homeFault = "";
+bool expectFirstLift = false;
+unsigned firstLifts = 0;
+
 namespace Printer {
 struct {
     int32_t steps[2]={};
     int32_t lastQueuedSteps(uint8_t axis) const { return steps[axis]; }
 } cartesianPlanner;
 int32_t xyMotor[2]={};
-bool areAxisHomed() { return homedZ != 0; }
+bool areAxisHomed() { return homedZ != 0 && !lostHoming; }
 ScanStrainGauge strainGauge;
 float axisStepsPerMM[3] = {100, 100, 100}, homingFeedrate[3] = {60, 60, 5};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
 float mmPerStep(uint8_t axis) { return 1.0f / axisStepsPerMM[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
-struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return false;} } printJob;
+struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
 struct { void recordActivity(millis_t) {} } inactivity;
 struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
 struct {
-    long position = 0;
+    long position = 0, motor = 0, nominal = 0, correction = 0;
+    bool cmp = false;
     long scanSteps() const { return position; }
+    long motorSteps() const { return motor; }
+    long nominalSteps() const { return nominal; }
+    bool correctionCleared() const { return correction == 0; }
+    bool compensationEnabled() const { return cmp; }
 } zMotion;
-void disableCMPnow(bool wait) { assert(!wait); }
+void disableCMPnow() { ++cmpDisables; }
+void disableCMPnow(bool wait) { assert(wait); }
+bool isZMinEndstopHit() { return std::strcmp(homeFault, "switch"); }
 void homeAxis(bool x, bool y, bool z) {
     assert(x || y || z);
     if (y)
@@ -121,7 +137,12 @@ void homeAxis(bool x, bool y, bool z) {
     if (y) cartesianPlanner.steps[Y_AXIS] = xyMotor[Y_AXIS] = 0;
     if (z) {
         ++homedZ;
-        zMotion.position = 0;
+        zMotion.position = !std::strcmp(homeFault, "scan") ? -11 : 0;
+        zMotion.motor = !std::strcmp(homeFault, "motor") ? 17 : 0;
+        zMotion.nominal = !std::strcmp(homeFault, "nominal") ? 29 : 0;
+        zMotion.correction = !std::strcmp(homeFault, "correction") ? -13 : 0;
+        zMotion.cmp = !std::strcmp(homeFault, "cmp");
+        expectFirstLift = homedZ == 1 && !*homeFault;
     }
 }
 void disableAllSteppersNow() { ++disabled; }
@@ -226,6 +247,14 @@ unsigned unpublishedRetreats = 0, clearedPublications = 0;
 bool publishedCells[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]{};
 void assertCellNotPublishedBeforeRetreat(long distance);
 bool moveZ(long distance) {
+    if (expectFirstLift) {
+        expectFirstLift = false;
+        if (aborted == ScanAbort::None) {
+            assert(Printer::zMotion.scanSteps() == 0 && Printer::zMotion.motorSteps() == 0);
+            assert(distance == long(Printer::stepsPerMm(Z_AXIS) * scanSettings.startLiftMm));
+            ++firstLifts;
+        }
+    }
     if (clearanceOverload && distance > 0 && Printer::zMotion.scanSteps() < -122.5)
         withdrewFromContact = true;
     assertCellNotPublishedBeforeRetreat(distance);
@@ -310,7 +339,7 @@ int32_t guardedAxisPosition(uint8_t axis) { return Printer::xyMotor[axis]; }
 
 namespace {
 WorkingBedMesh workingMesh{}, storedMesh{};
-void discardMeshOffsetTransfer() {}
+
 void assertCellNotPublishedBeforeRetreat(long distance) {
     const double contact = traverse.enabled ? traverse.height(traverse.lattice(Printer::xyMotor[X_AXIS]),
                                                               traverse.lattice(Printer::xyMotor[Y_AXIS])) * traverseZScale : unsupportedCoarseZ ? -123.0 : -122.5;
@@ -358,33 +387,40 @@ char WorkingBedMesh::prepareGrid() {
     return invalidGrid ? -1 : 0;
 }
 void WorkingBedMesh::updateExtents() {}
-void WorkingBedMesh::report(char) const {}
-char WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
+bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     assert(address == EEPROM_SECTOR_SIZE * 2);
     ++loaded;
     if (!storedMesh.available()) {
         clearWorking();
-        return -1;
+        return false;
     }
     *this = storedMesh;
-    return 0;
+    return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(meshPrepared && address == EEPROM_SECTOR_SIZE * 2);
+    assert(meshPrepared && address == EEPROM_SECTOR_SIZE * 2 && disabled == 1 && homedZ >= 2);
+    ++saveAttempts;
+    if (thermalDuringSave) {
+        Printer::printJob.locked = Printer::printJob.blocked = true;
+        return false;
+    }
     if (saveFailed)
         return false;
     meshSaved = true;
-    dirty_ = 0;
     storedMesh = *this;
     return true;
 }
 bool WorkingBedMesh::selectSlot(char slot) {
-    assert(slot == 2);
-    activeSlotIndex_ = slot - 1;
+    assert(slot == 0 || slot == 2);
+    slot_ = slot;
     return true;
 }
 
+uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
+void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }
 #include "bed-mesh-scan-firmware.inc"
+
+#include "scan-home-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
@@ -399,6 +435,20 @@ void recordScan(ScanAbort,ScanKind){}
 int main(int argc, char** argv) {
     assert(workingMesh.selectSlot(2));
     assert(argc == 2 || (argc == 3 && !std::strcmp(argv[2], "timed")));
+    thermalDuringSave = !std::strcmp(argv[1], "thermal-save");
+    if (!std::strncmp(argv[1], "bad-reference-", 14)) homeFault = argv[1] + 14;
+    // The previous manual/jog/compensated coordinate differs from switch zero.
+    Printer::zMotion.position = 19;
+    Printer::zMotion.motor = 83;
+    Printer::zMotion.nominal = -37;
+    Printer::zMotion.correction = 41;
+    if (!std::strcmp(argv[1], "slot-off")) {
+        workingMesh.selectSlot(0);
+        startHeatBedScan();
+        assert(!heatBedScanRunning() && aborted == ScanAbort::MissingMesh);
+        assert(!homedZ && !loaded && !saveAttempts && !cmpDisables);
+        return 0;
+    }
     const bool cold = !std::strcmp(argv[1], "cold");
     const bool changeTargets = !std::strcmp(argv[1], "targets-changed");
     expectedTargets = cold ? std::array<int, 3>{{0, 0, 0}} : std::array<int, 3>{{61, 207, 183}};
@@ -464,6 +514,8 @@ int main(int argc, char** argv) {
     const bool retry = !std::strcmp(argv[1], "retry");
     if (!std::strcmp(argv[1], "xy-refused")) failXYAt=1;
     if (!std::strcmp(argv[1], "xy-truncated")) { failXYAt=3; truncateXY=true; }
+    const bool cancelFinal = !std::strcmp(argv[1], "cancel-final-with-mesh");
+    const bool motorOff = !std::strcmp(argv[1], "motor-off-final-with-mesh");
     const bool withPriorMesh = std::strstr(argv[1], "-with-mesh") != nullptr;
     const bool cancel = !std::strcmp(argv[1], "cancel") || !std::strcmp(argv[1], "cancel-with-mesh");
     const bool cancelOnOverload = !std::strcmp(argv[1], "overload-and-cancel");
@@ -519,6 +571,8 @@ int main(int argc, char** argv) {
     startHeatBedScan();
     checkHeaterTargets();
     bool externalTargetChange = false;
+    bool checkedInitialGrid = false;
+    assert(cmpDisables == 1);
     unsigned ticks = 0;
     while (heatBedScanRunning()) {
         assert(++ticks <= 1000000u);
@@ -535,6 +589,21 @@ int main(int argc, char** argv) {
             externalTargetChange = true;
         }
         Calibration::tickHeatBedScan();
+        if (Printer::printJob.emergencyLocked()) {
+            assert(thermalDuringSave && heatBedScanRunning());
+            Calibration::discardHeatBedScan();
+        }
+        if (!checkedInitialGrid && !homedZ && withPriorMesh) {
+            assert(!workingMesh.maxIndex(X_AXIS) && !workingMesh.maxIndex(Y_AXIS));
+            for (unsigned x = 0; x < COMPENSATION_MESH_MAX_X; ++x)
+                for (unsigned y = 0; y < COMPENSATION_MESH_MAX_Y; ++y)
+                    assert(!workingMesh.entry(x, y));
+            checkedInitialGrid = true;
+        }
+        if (meshPrepared && !Calibration::scanSession.aborting() && !disabled) {
+            if (cancelFinal) startHeatBedScan();
+            if (motorOff) lostHoming = true;
+        }
         checkHeaterTargets();
         assert(Extruder::current == &Extruder::tools[0]);
         assertGridPublication();
@@ -553,6 +622,16 @@ int main(int argc, char** argv) {
     }
     checkHeaterTargets();
     assert(externalTargetChange == changeTargets);
+    if (thermalDuringSave) {
+        assert(saveAttempts == 1 && Printer::printJob.emergencyLocked() && !completed && !errors);
+        assert(!storedMesh.available() && !workingMesh.available());
+        return 0;
+    }
+    if (*homeFault) {
+        assert(aborted == ScanAbort::EndstopProtection);
+        assert(!firstLifts && !negativeMoves && !saveAttempts);
+        return 0;
+    }
     if (clearanceOverload) {
         assert(aborted == ScanAbort::DmsOverload && xyAtClearanceFault == xyMoveCount);
         assert(!clearedPublications && !meshSaved && !completed && loaded == 1 && disabled == 1);
@@ -645,11 +724,15 @@ int main(int argc, char** argv) {
         assert(!meshPrepared && !meshSaved && !completed);
         assert(workingMesh.available() == withPriorMesh);
         if (withPriorMesh) assert(workingMesh.entry(2, 2) == -47);
+    } else if (cancelFinal || motorOff) {
+        assert(aborted == (cancelFinal ? ScanAbort::Canceled : ScanAbort::EndstopProtection));
+        assert(checkedInitialGrid && !saveAttempts && !completed);
+        assert(workingMesh.entry(2, 2) == -47 && storedMesh.entry(2, 2) == -47);
     } else if (saveFailed) {
         assert(aborted == ScanAbort::None && errors == 1 && disabled == 1);
-        assert(meshPrepared && !meshSaved && !completed && !loaded && workingMesh.hasUnsavedChanges());
-        assert(storedMesh.available() == withPriorMesh);
-        if (withPriorMesh) assert(storedMesh.entry(2, 2) == -47 && workingMesh.entry(2, 2) == -123);
+        assert(meshPrepared && !meshSaved && !completed && loaded == 1 && saveAttempts == 1);
+        assert(storedMesh.available() == withPriorMesh && workingMesh.available() == withPriorMesh);
+        if (withPriorMesh) assert(storedMesh.entry(2, 2) == -47 && workingMesh.entry(2, 2) == -47);
     } else if (stop) {
         assert(aborted == ScanAbort::None && !workingMesh.entry(0, 0) && !meshSaved);
     } else if (cancel) {
@@ -671,7 +754,7 @@ int main(int argc, char** argv) {
             }
         }
         assert(keepAlives == ticks && negativeMoves > 9);
-        assert(storedMesh.available() && !workingMesh.hasUnsavedChanges());
+        assert(storedMesh.available() && saveAttempts == 1 && firstLifts == 1);
         assert(homedXY == 2 && homedZ == homedXY);
         assert(drift.preflightEpochs == 1); // No additional thermal probe or per-cell drift gate.
     }

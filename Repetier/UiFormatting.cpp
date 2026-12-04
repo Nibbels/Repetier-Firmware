@@ -213,8 +213,11 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
             break;
         }
         case 'H': {
-            if (c2 == 'B')
-                addLong(activeBedMeshSlot(), 1); // %HB : active heat bed z mesh
+            if (c2 == 'B') {
+                const uint8_t slot = activeBedMeshSlot();
+                if (slot) addLong(slot, 1);
+                else addStringP(ui_text_off);
+            }
             break;
         }
 
@@ -784,10 +787,6 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
 #endif
             else if (c2 == 'z')
                 addFloat(Printer::manualMotion.steps(Z_AXIS) * Printer::mmPerStep(Z_AXIS) * 1000.0f, 4, 1); // %Sz : Mikrometer per Z-Single_Step (Z_Axis)
-            else if (c2 == 'M' && col < UI_COLS) {
-                if (bedMeshHasUnsavedChanges())
-                    printCols[col++] = '*';
-            } // %SM : Mesh has changed in Ram and is ready to Save. -> *)
             else if (c2 == 's')
                 addFloat(scanStartLiftMm(), 1, 1); // %Ss : active current value of defaultHeatBedScanLiftMm
             break;

@@ -68,6 +68,12 @@ public:
     // a host only if he would normally not know about the mode switch.
     bool internalCommand;
 
+    enum MField : uint16_t { ZField = 32, SField = 1024, PField = 2048 };
+    bool hasOnlyMFields(uint16_t allowed) const {
+        // N, M and the two binary framing bits carry no command arguments.
+        return !(params & ~(1u | 2u | 128u | 4096u | allowed)) && !params2;
+    }
+
     inline bool hasM() {
         return ((params & 2) != 0);
     } // hasM

@@ -18,10 +18,6 @@ static __attribute__((noinline)) void reportBedMeshField(const char* field, long
     Com::println();
 }
 
-static void reportBedMeshSlot(long slot) {
-    reportBedMeshField(PSTR("slot "), slot, 1, EEPROM_MAX_HEAT_BED_SECTORS);
-}
-
 static inline const char* meshSizeLabel(uint8_t axis) {
     return axis == X_AXIS ? PSTR("X size ") : PSTR("Y size ");
 }
@@ -191,28 +187,6 @@ __attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
             cells_[x][y] = short(cells_[x][y] + deltaZ);
     highestZSteps_ = short(highestZSteps_ + deltaZ);
     lowestZSteps_ = short(lowestZSteps_ + deltaZ);
-}
-
-__attribute__((noinline)) bool WorkingBedMesh::ensureAvailable() {
-    if (!available())
-        prepareForUse();
-    return available();
-}
-
-WorkingBedMesh::ShiftResult WorkingBedMesh::shiftWorking(long deltaZ, float stepsPerMm, bool transfer, long& newTop) {
-    if (!shiftFits(deltaZ))
-        return ShiftResult::Overflow;
-
-    newTop = long(highestZSteps_) + deltaZ;
-    const auto& probe = ::Calibration::probeSettings();
-    if (newTop > long(stepsPerMm * probe.startLiftMm) + probe.fastApproachSteps)
-        return ShiftResult::Collision;
-
-    shiftDepths(deltaZ);
-    if (transfer)
-        Printer::zOffset.beginMeshTransfer(stepsPerMm);
-    dirty_ = 1;
-    return ShiftResult::Applied;
 }
 
 #endif // BED_MESH_GRID_H

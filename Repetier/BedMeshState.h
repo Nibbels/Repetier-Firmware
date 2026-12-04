@@ -8,13 +8,11 @@ struct MeshSpan;
 
 class WorkingBedMesh {
 public:
-    uint8_t activeSlot() const { return activeSlotIndex_ + 1; }
+    uint8_t activeSlot() const { return slot_; }
     short format() const { return cells_[0][0]; }
     bool available() const { return format() == EEPROM_FORMAT; }
-    bool hasUnsavedChanges() const { return dirty_; }
     int32_t highestZSteps() const { return highestZSteps_; }
     short lowestZSteps() const { return lowestZSteps_; }
-    void invalidateForReload() { cells_[0][0] = EEPROM_FORMAT - 1; }
 
     void clearWorking();
     void beginScanGrid() { cells_[0][0] = BedMesh::scanGridMarker; }
@@ -32,31 +30,26 @@ public:
     long depthAt(long x, long y) const;
     char prepareGrid();
     void updateExtents();
-    void report(char format) const;
 
-    enum class ShiftResult : uint8_t { Applied, Overflow, Collision };
-    ShiftResult shiftWorking(long deltaZ, float stepsPerMm, bool transfer, long& newTop);
+    bool foldManualOffset(uint8_t slot);
+    bool reportSlot(uint8_t slot, bool millimeters) const;
     BedMesh::ZOffsetResult applyZOffset(long offset, long maximumHeight);
-    void finishZOffset();
 
     void restoreAtStartup(void (*progress)());
     void prepareForUse(void (*progress)() = nullptr);
-    bool ensureAvailable();
     bool invalidateAllStored(void (*progress)());
     bool selectSlot(char slot);
     bool reload(void (*progress)() = nullptr);
-    bool saveSlot(uint8_t slot);
     bool saveScannedGrid();
-    bool clearSlot(uint8_t slot);
 
 private:
     static unsigned int slotAddress(uint8_t slot) { return EEPROM_SECTOR_SIZE * slot; }
     unsigned int activeAddress() const { return slotAddress(activeSlot()); }
-    bool writeSlotSelection(char slot);
-    bool readSlotSelection();
-    char loadSector(unsigned int address, void (*progress)());
+    bool writeSlotSelection(uint8_t slot);
+    bool finishFold(uint8_t slot);
+    bool loadSector(unsigned int address, void (*progress)());
     bool saveSector(unsigned int address);
-    bool writeSector(unsigned int address, bool clear);
+    bool printGrid(uint8_t slot, bool millimeters, bool stored) const;
     bool invalidateStoredMarkers(void (*progress)());
     bool shiftFits(long deltaZ) const;
     void shiftDepths(long deltaZ);
@@ -68,10 +61,8 @@ private:
     uint8_t lastIndex_[2];
     short highestZSteps_;
     short lowestZSteps_;
-    // EEPROM slot numbering is one-based. A zero-initialized object starts
-    // at slot 1 and can live entirely in .bss on AVR.
-    uint8_t activeSlotIndex_;
-    volatile uint8_t dirty_;
+    uint8_t slot_; // 0 = Off, 1..9 = user mesh.
+
 };
 
 } // namespace

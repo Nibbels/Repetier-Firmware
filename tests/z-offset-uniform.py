@@ -8,7 +8,9 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 src = (ROOT / "Repetier/BedMesh.cpp").read_text()
 start = src.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(")
-end = src.index("void WorkingBedMesh::finishZOffset()", start)
+end = src.index('#include "BedMeshCommands.h"', start)
+grid = (ROOT / "Repetier/BedMeshGrid.h").read_text()
+helpers = grid[grid.index("void WorkingBedMesh::updateExtents()"):grid.index("#endif // BED_MESH_GRID_H")]
 program = r"""
 #include <cassert>
 #include <cstdint>
@@ -19,7 +21,7 @@ enum { X_AXIS, Y_AXIS };
 enum { EEPROM_FORMAT = 9, EEPROM_SECTOR_SIZE = 4096,
        COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
 #include "BedMeshState.h"
-""" + src[start:end] + r"""
+""" + helpers + src[start:end] + r"""
 int main() {
     unsigned cases = 0;
     for (int nx : {2,3,7,13,26,31})
@@ -29,19 +31,25 @@ int main() {
                 for (int x=1;x<=nx;++x)
                     for (int y=1;y<=ny;++y)
                         mesh.recordScanPoint(x,y,y,int16_t((x*313+y*127)%65536-32768));
+                mesh.recordScanPoint(0,0,EEPROM_FORMAT,EEPROM_FORMAT);
+                mesh.updateExtents();
                 const auto result=mesh.applyZOffset(dz,-100);
                 bool overflow=false, above=false, high=false;
                 for (int x=1;x<=nx;++x)
                     for (int y=1;y<=ny;++y) {
                         const long expected=(x*313+y*127)%65536-32768+dz;
-                        overflow |= expected>32767 || expected<-32768;
+                        overflow |= expected>=32767 || expected<-32768;
                         above |= expected>0;
                         high |= expected>-100;
-                        assert(mesh.entry(x,y)==int16_t(expected));
-                        if (!result.overflow && x>1)
-                            assert(mesh.entry(x,y)-mesh.entry(x-1,y)==313);
                     }
-                assert(result.overflow==overflow && result.aboveZero==above && result.tooHigh==high);
+                assert(result.overflow==overflow);
+                if (!overflow)
+                    assert(result.aboveZero==above && result.tooHigh==high);
+                for (int x=1;x<=nx;++x)
+                    for (int y=1;y<=ny;++y) {
+                        const long old=(x*313+y*127)%65536-32768;
+                        assert(mesh.entry(x,y)==old+(overflow || high ? 0 : dz));
+                    }
                 ++cases;
             }
     std::printf("Uniform mesh shift: %u actual-source cases passed\n",cases);

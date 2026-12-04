@@ -18,18 +18,18 @@ sys.dont_write_bytecode = True
 CLOCK = 16000000
 UNIT = 1 << 23
 
-# Source proof at 46db48fa, reviewed for 21d33142 in
+# Source proof at 46db48fa, reviewed for the scan-owned homing revision in
 # docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': 'f24ffd4be09f92dd6e0a8003a2b9bb454d1249295379e3f557eac6913a318098',
+    'Repetier/Printer.cpp': '9ff20473c47ba4fa582fcc6fbf48b412b2feb1c348cbb38870b3ce739a5bb54f',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '14c58617e5519730d19b29d86394b1c7b4cfa5d6c148fef5d146279dc53df2f4',
     'Repetier/ExtrusionPlanner.h': 'abd64a792fee2f797ae3faa36afb5127e6f11c1e1c8babec49a2187e8acc1e43',
     'Repetier/Motion.cpp': 'ed145b7b03ee73fc5c413ee97c0ef9844ff779201777a790f52659db1589fb8a',
     'Repetier/MotionPlanner.cpp': '3d2183dd38264acb3c41e6a812b1ab845368979a900795e49ebfb84b218652eb',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '3742948fe91d4632a05c29ae46a822b391cb1e282d4ef19eb766a3e55efbfc53',
+    'Repetier/StepExecutor.cpp': '41d128835bc147820f8b29e44b39dd130fa38d55e10da55d5feeb1e36ea77cab',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

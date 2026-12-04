@@ -114,6 +114,11 @@ void HeatBedScan::startOrCancel() {
         return;
     }
 
+    if (!activeBedMeshSlot()) {
+        Calibration::showAbortScanReason(ui_text_heat_bed_scan, ScanAbort::MissingMesh);
+        return;
+    }
+
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
         Com::printFLN(Com::tPrintingIsInProcessError);
         showError((void*)ui_text_heat_bed_scan, (void*)ui_text_operation_denied);
@@ -133,6 +138,7 @@ void HeatBedScan::startOrCancel() {
     InterruptProtectedBlock lock;
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
         return;
+    Printer::disableCMPnow();
     Calibration::scanSession.reset();
     phase_ = Phase::Initialize;
 }
@@ -209,10 +215,9 @@ void HeatBedScan::abort() {
     Printer::disableAllSteppersNow();
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
-    if (!BedMesh::reloadActive())
-        BedMesh::clearWorking();
-
-    finish();
+    BedMesh::reloadActive();
+    if (!Printer::printJob.emergencyLocked())
+        finish();
 }
 
 void HeatBedScan::discard() {
@@ -242,25 +247,14 @@ void HeatBedScan::initialize() {
     stabilityRequired_ = false;
     Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
 
-    // Suspend compensation before replacing its working mesh.
-    Printer::disableCMPnow(false);
     BedMesh::clearWorking();
 
     phase_ = Phase::HomeForMesh;
 }
 
 void HeatBedScan::homeForMesh() {
-    // start at the home position
-    Printer::homeAxis(true, true, true);
-    if (Calibration::scanSession.aborting())
+    if (!Calibration::homeAndLiftForScan(true))
         return;
-    if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
-        return;
-
-    // move a bit away from the heat bed in order to achieve better measurements in case of hardware configurations where the extruder is very close to the heat bed after the z-homing
-    if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
-        return;
-
     phase_ = Phase::MoveToMeshStart;
     lastCheckMs_ = HAL::timeInMilliseconds();
 }
@@ -375,11 +369,7 @@ __attribute__((noinline, noclone)) void HeatBedScan::retryHomeY() {
 }
 
 __attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ() {
-    // home the z-axis in order to find the starting point again
-    Printer::homeAxis(false, false, true);                             // Neben Bett: Home Z
-    if (Calibration::scanSession.aborting())
-        return;
-    if (!Calibration::moveZ(long(Printer::stepsPerMm(Z_AXIS) * Calibration::probeSettings().startLiftMm)))
+    if (!Calibration::homeAndLiftForScan(false))
         return;
     Calibration::scanProbe.forgetPreviousPoint();
 
@@ -587,6 +577,10 @@ void HeatBedScan::checkFinalPressure() {
         return;
     }
 
+    if (!Printer::areAxisHomed()) {
+        Calibration::scanSession.requestAbort(ScanAbort::EndstopProtection);
+        return;
+    }
     Printer::disableAllSteppersNow();
     phase_ = Phase::SaveMesh;
 }
@@ -594,6 +588,8 @@ void HeatBedScan::checkFinalPressure() {
 void HeatBedScan::saveMesh() {
     // save the determined values to the EEPROM
     const bool saved = BedMesh::saveScannedGrid();
+    if (Printer::printJob.emergencyLocked())
+        return;
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
     if (!saved) {
         showError(ui_text_heat_bed_scan, ui_text_mesh_save_failed);

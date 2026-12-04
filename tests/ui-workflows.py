@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -70,7 +70,8 @@ def main():
     assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
-              + section(fmt, "void UIDisplay::renderField(", "        case 'a':"))
+              + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
+              + section(fmt, "        case 'H':", "        case 'e':"))
     parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
@@ -79,7 +80,8 @@ def main():
     ok = ok.replace("menu[1] = (void*)&ui_menu_main;", "menu[1] = &ui_menu_main;")
     ok = ok.replace("(void*)action", "(void*)(intptr_t)action")
     generated = (
-        section(fmt, "void UIDisplay::addInt(", "void UIDisplay::addLong(")
+        section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
+        + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
@@ -92,15 +94,21 @@ def main():
         + section(act, "void UIDisplay::zOffsetPlusAction()", "void UIDisplay::pressPlay()")
         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
         + section(act, "    case UI_ACTION_RF_HEAT_BED_UP:", "    case UI_ACTION_RF_EXTRUDER_OUTPUT:")
+        + section(act, "    case UI_ACTION_DISABLE_STEPPER:", "    case UI_ACTION_ACTIVE_EXTRUDER:")
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
         + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
+        + section(settings, "    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED:", "    case UI_ACTION_EMERGENCY_PAUSE_MIN:")
+        + "#if NUM_EXTRUDER>1\n"
+        + section(settings, "    case UI_ACTION_EXTRUDER_OFFSET_X:", "\n#endif")
+        + "\n#endif\n"
+        + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_FANSPEED:")
         + "default: assert(false); } }\n"
-        + section(epr, "void EEPROM::storePreheatProfiles()", "void EEPROM::storeSenseOffsetSettings(")
+        + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
@@ -165,6 +173,8 @@ struct BedFixture {int maximumTargetC()const{return bedMax;}} heatedBedControlle
 template<class T> T pgm_read_word(const T* p) { return *p; }
 template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
 namespace RMath { template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
+static bool scanActive;
+bool isAnyScanRunning(){return scanActive;}
 namespace HAL {
 std::array<uint8_t,4096> eeprom;
 std::vector<unsigned> writes;
@@ -188,10 +198,16 @@ enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} }
 template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
 namespace Printer {
+unsigned disables=0, eOrigins=0;
+void disableAllSteppersNow(){ ++disables; }
+void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
 struct {bool emergencyLocked()const{return false;}} printJob;
 ZOffset zOffset;
-float stepsPerMm(int axis) { assert(axis == Z_AXIS); return scale; }
+unsigned offsetMoves=0;
+bool isAxisHomed(int){return true;}
+void offsetRelativeStepsCoordinates(int32_t,int32_t,int32_t,int32_t){++offsetMoves;}
+float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : 80.0f; }
 uint8_t activeModes=0;
 uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
@@ -205,13 +221,23 @@ void queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool
 struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
+struct TestTool {unsigned id; float offsetMM[2];};
+static TestTool extruder[]={{0,{0,0}},{1,{34,0}}};
 namespace Extruder {
+TestTool* current=extruder+1;
 int bed=-1, hotend=-1;
 void setTemperatureForAllExtruders(int v) { hotend=v; }
 void setHeatedBedTemperature(int v) { bed=v; }
 }
+static float scanLift=1.0f;
+float scanStartLiftMm(){return scanLift;}
+void setScanStartLiftMm(float v){scanLift=v;}
 namespace EEPROM {
-void storePreheatProfiles(); bool storeManualZOffset(bool meshSaved = false);
+unsigned liftStores=0;
+void storeScanLift(float value){assert(value==scanLift);++liftStores;}
+void storePreheatProfiles(); bool storeManualZOffset();
+unsigned toolStores=0;
+void storeToolOffsets(int,float,float,bool,bool){ ++toolStores; }
 const char* recoveryDialogTag(){return "EEPROM recovery";}
 bool pending=false, ackOK=false;
 unsigned ackCalls=0;
@@ -293,6 +319,8 @@ struct UIDisplay {
     void nextPreviousAction(int8_t);
     void changeSetting(int,int8_t);
     void addInt(int16_t,uint8_t,char=' ');
+    void addLong(int32_t,char);
+    void addStringP(const char*);
     void printRow(uint8_t,const char*);
     void adjustMenuPos();
     int executed=0, finished=0;
@@ -320,7 +348,38 @@ void startHeatBedScan() {
     ++bedScanRequests;
     if(denyBedScan)uid.pushMenu((void*)&ui_menu_message,false);
 }
+#define FSTRINGPARAM(name) const char* name
+const char ui_text_off[]=UI_TEXT_OFF, ui_text_z_compensation[]="Z", ui_text_operation_denied[]="Denied";
+uint8_t selectedSlot=1;
+unsigned slotAttempts=0, deniedEdits=0;
+bool slotBusy=false;
+uint8_t activeBedMeshSlot(){return selectedSlot;}
+bool switchActiveHeatBed(uint8_t slot){
+    ++slotAttempts;
+    if(slotBusy)return false;
+    selectedSlot=slot;
+    return true;
+}
+void showError(const char*,const char*){++deniedEdits;}
 #include "firmware.inc"
+void meshSelection(){
+    auto turn=[](int direction){uid.changeSetting(UI_ACTION_RF_SET_Z_MESH_HEAT_BED,direction);};
+    auto shown=[](){uid.col=0;uid.parse("%HB");return std::string(uid.printCols);};
+    turn(-1);
+    assert(selectedSlot==0 && shown()=="Off");
+    turn(-1);
+    assert(slotAttempts==1);
+    for(int i=1;i<=EEPROM_MAX_HEAT_BED_SECTORS;++i){
+        turn(1);
+        assert(selectedSlot==i && shown()==std::to_string(i));
+    }
+    turn(1);
+    assert(slotAttempts==1+EEPROM_MAX_HEAT_BED_SECTORS);
+    slotBusy=true;
+    turn(-1);
+    assert(selectedSlot==9 && deniedEdits==1);
+    slotBusy=false;
+}
 void unchangedExcept(const std::array<uint8_t,4096>& before,unsigned start,unsigned end) {
     for(unsigned i=0;i<before.size();i++)
         if(i<start || i>=end) assert(before[i]==HAL::eeprom[i]);
@@ -408,6 +467,30 @@ void offset() {
     uid.menuLevel=0; uid.menuPos[0]=1;
     set(0,200);
     const auto before=HAL::eeprom; const auto total=z.effectiveSteps();
+    scanActive=true;
+    press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
+    uid.changeSwitchCase(UI_ACTION_ZOFFSET,1);
+    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
+    assert(!Printer::disables && !Printer::eOrigins);
+    uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
+    assert(scanLift==1.0f && !EEPROM::liftStores);
+#if NUM_EXTRUDER>1
+    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_X,1);
+    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_Y,1);
+    assert(!Printer::offsetMoves && !EEPROM::toolStores && extruder[1].offsetMM[0]==34 && extruder[1].offsetMM[1]==0);
+#endif
+    assert(z.manualMicrometers()==0 && z.senseMicrometers()==200 && z.effectiveSteps()==total);
+    assert(HAL::writes.empty() && HAL::eeprom==before);
+    scanActive=false;
+    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
+    assert(Printer::disables==1 && Printer::eOrigins==1);
+    uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
+    assert(scanLift>1.09f && scanLift<1.11f && EEPROM::liftStores==1);
+#if NUM_EXTRUDER>1
+    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_X,1);
+    uid.changeSwitchCase(UI_ACTION_EXTRUDER_OFFSET_Y,1);
+    assert(Printer::offsetMoves==2 && EEPROM::toolStores==2);
+#endif
     for(int i=1;i<=40;i++) {
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==205-5*i);
@@ -429,13 +512,6 @@ void offset() {
     press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
     assert(HAL::eprGetInt32(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
-    // Saving a live adjustment with the old mesh would lose the transferred offset.
-    set(25,100); z.beginMeshTransfer(scale);
-    press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
-    assert(z.manualMicrometers()==5 && z.senseMicrometers()==95);
-    assert(HAL::eprGetInt32(offsetPos)==25 && HAL::writes.empty());
-    assert(EEPROM::storeManualZOffset(true) && HAL::eprGetInt32(offsetPos)==5);
-    z.finishMeshTransfer();
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
@@ -719,7 +795,7 @@ static void recoveryDialog() {
     }
     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
-int main() { preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); }
+int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); }
 '''
 
 

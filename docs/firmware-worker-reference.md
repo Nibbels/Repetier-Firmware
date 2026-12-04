@@ -60,7 +60,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 **Scan parameters.** `ScanSettings.cpp` owns the active probe and grid settings. The panel reads the scan stride and changes the starting lift through the scan interface. [Scan settings](../Repetier/ScanSettings.h)
 
-**Bed mesh.** `BedMesh.cpp` owns the working mesh, extents, active sector and pending save. Use the mesh queries from the planner and panel. Mutations go through the slot, reload and save operations. Run `python3 tests/bed-mesh.py` for persistence and grid boundary replays. [Mesh storage](../docs/z-offset/scans-and-persistence.md)
+**Bed mesh.** `BedMesh.cpp` owns the working mesh, extents, active slot and reset-safe offset transfer. Use the mesh queries from the planner and panel. Both scan owners commit a successful change before reporting success. The flat fallback has no measured points. Run `python3 tests/bed-mesh.py` for persistence and grid boundary replays. [Mesh storage](../docs/z-offset/scans-and-persistence.md)
 
 ## Panel, print accounting and serial input
 

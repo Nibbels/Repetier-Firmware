@@ -79,7 +79,14 @@ void selectRelativePositioning(GCode* com) {
         Com::printInfoFLN(PSTR("Relative positioning"));
 }
 
+static bool scanOwnsCoordinates() {
+    if (!isAnyScanRunning()) return false;
+    Com::printErrorFLN(ui_text_operation_denied);
+    return true;
+}
+
 void setLogicalPosition(GCode* com) {
+    if (scanOwnsCoordinates()) return;
     // Reject the whole coordinate transaction before changing any offset.
     if (com->hasE() && !MotionNumericDomain::finite(com->E)) {
         Com::printErrorFLN(PSTR("G92: invalid position"));
@@ -119,10 +126,11 @@ void selectRelativeExtrusion() {
 }
 
 void configureStepperShutdown(GCode* com) {
+    if (scanOwnsCoordinates()) return;
     if (com->hasS()) {
         Printer::inactivity.setStepperTimeout(com->S * 1000);
     } else {
-        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume))
+        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
             Printer::disableAllSteppersNow();
     }
 }
@@ -196,6 +204,7 @@ void finishMotion() {
 }
 
 void setManualZOffset(GCode* pCommand) {
+    if (scanOwnsCoordinates()) return;
     long nTemp;
     // S in micrometers, Z in millimeters
     const bool inMillimeters = pCommand->hasZ();
@@ -215,25 +224,24 @@ void setManualZOffset(GCode* pCommand) {
 }
 
 void testHomingRepeatability(GCode* pCommand) {
-    // M3028 emits foreground STEP pulses, not queued motion. Do not
-    // compete with a scan, queued/direct moves or a pending Z correction.
+    // Suspend the automatic correction for this guarded physical diagnostic.
     if (!isHomingAllowed(pCommand))
         return;
     if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
-        PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()) {
-        Com::printErrorFLN(PSTR("M3028 requires idle motion and cleared Z compensation"));
+        PrintLine::hasLines() || PrintLine::directMoveActive()) {
+        Com::printErrorFLN(PSTR("M3028 requires idle motion"));
         return;
     }
-    if (pCommand->hasX()) {
-        Printer::checkHome(X_AXIS);
+    if (pCommand->hasNoXYZ()) return;
+    Printer::disableCMPnow(true);
+    if (Printer::zMotion.correctionCleared()) {
+        if (pCommand->hasX()) Printer::checkHome(X_AXIS);
+        if (pCommand->hasY()) Printer::checkHome(Y_AXIS);
+        if (pCommand->hasZ()) Printer::checkHome(Z_AXIS);
+    } else {
+        Com::printErrorFLN(PSTR("M3028: Z correction blocked"));
     }
-    if (pCommand->hasY()) {
-        Printer::checkHome(Y_AXIS);
-    }
-    if (pCommand->hasZ()) {
-        Printer::checkHome(Z_AXIS);
-    }
+    Printer::enableCMPnow();
 }
 
 void requestPrintPause(GCode* pCommand) {
