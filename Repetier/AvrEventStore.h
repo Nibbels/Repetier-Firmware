@@ -1,6 +1,5 @@
 #pragma once
 #include "EventLog.h"
-#ifdef __AVR__
 #include <avr/io.h>
 #include <avr/interrupt.h>
 
@@ -48,4 +47,3 @@ public:
     }
 };
 }
-#endif

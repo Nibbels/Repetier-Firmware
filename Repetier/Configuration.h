@@ -232,9 +232,6 @@ Overridden if EEPROM activated. */
 #define MAX_JERK                            13.0                 //std: 20, aber RFx000 sieht zwischen ca. 7 und 18 am besten aus: Renkforce sagt 10
 #define MAX_ZJERK                           0.3                  //std: 0.3
 
-// Length below which the junction planner slows closely spaced direction changes.
-#define MAX_JERK_DISTANCE                   0.6
-
 
 // ##########################################################################################
 // ##   configuration of the output object functionality

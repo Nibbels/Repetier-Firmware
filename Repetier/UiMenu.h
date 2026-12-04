@@ -536,10 +536,8 @@ UI_MENU_ACTIONSELECTOR(ui_menu_extruder_offset_x,UI_TEXT_EXTRUDER_OFFSET_X,ui_me
 UI_MENU_ACTION2(ui_menu_extruder_offsety2,UI_ACTION_EXTRUDER_OFFSET_Y, UI_TEXT_EXTRUDER_OFFSET_Y2, "")
 UI_MENU_ACTIONSELECTOR(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extruder_offsety2)
 #define EXTRUDER_OFFSET_TYPE_ENTRY_XY ,&ui_menu_extruder_offset_x ,&ui_menu_extruder_offset_y
-#define EXTRUDER_OFFSET_TYPE_COUNT_XY 2
 #else
 #define EXTRUDER_OFFSET_TYPE_ENTRY_XY
-#define EXTRUDER_OFFSET_TYPE_COUNT_XY 0
 #endif // NUM_EXTRUDER>1
 
 /** \brief Configuration->WobbleFix */

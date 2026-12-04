@@ -209,9 +209,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(1);
-#if (X_ENABLE_PIN > -1)
             WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
-#endif // (X_ENABLE_PIN > -1)
         }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
@@ -234,9 +232,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(2);
-#if (Y_ENABLE_PIN > -1)
             WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
-#endif // (Y_ENABLE_PIN > -1)
         }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
@@ -267,9 +263,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(4);
-#if (Z_ENABLE_PIN > -1)
             WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
-#endif // (Z_ENABLE_PIN > -1)
         }
 
         const int32_t calibratedOneMM = int32_t(stepsPerMm(Z_AXIS));
@@ -289,28 +283,19 @@ public:
 
     /** \brief Enable stepper motor for x direction. */
     static INLINE void assertXStepper() {
-#if (X_ENABLE_PIN > -1)
         WRITE(X_ENABLE_PIN, X_ENABLE_ON);
-#endif // (X_ENABLE_PIN > -1)
-
     }  // assertXStepper
 
     /** \brief Enable stepper motor for y direction. */
     static INLINE void assertYStepper() {
-#if (Y_ENABLE_PIN > -1)
         WRITE(Y_ENABLE_PIN, Y_ENABLE_ON);
-#endif // (Y_ENABLE_PIN > -1)
-
     }  // assertYStepper
 
     /** \brief Enable stepper motor for z direction. */
     static bool zStepperEnabled() { return motorWake.readyFor(4); }
 
     static INLINE void assertZStepper() {
-#if (Z_ENABLE_PIN > -1)
         WRITE(Z_ENABLE_PIN, Z_ENABLE_ON);
-#endif // (Z_ENABLE_PIN > -1)
-
     }  // assertZStepper
 
     static INLINE void setXDirection(bool positive) {

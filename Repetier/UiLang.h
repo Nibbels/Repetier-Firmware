@@ -33,24 +33,10 @@
 #define CHAR_RIGHT 0x7e
 #define CHAR_SELECTOR '>'
 #define CHAR_SELECTED '*'
-#define STR_auml "\xe1"
-#define STR_Auml "Ae"
-#define STR_uuml "\365"
-#define STR_Uuml "Ue"
-#define STR_ouml "\357"
-#define STR_Ouml "Oe"
-#define STR_szlig "\342"
 #else // RF2000 family LCD character ROM
 #define CHAR_RIGHT 0xbc
 #define CHAR_SELECTOR 0xf6
 #define CHAR_SELECTED '*'
-#define STR_auml "\204"
-#define STR_Auml "\216"
-#define STR_uuml "\201"
-#define STR_Uuml "\232"
-#define STR_ouml "\224"
-#define STR_Ouml "\211"
-#define STR_szlig "\160"
 #endif
 
 

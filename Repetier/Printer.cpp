@@ -547,39 +547,25 @@ void Printer::setup() {
     SET_OUTPUT(Z_STEP_PIN);
 
     // Initialize Dir Pins
-#if X_DIR_PIN > -1
     SET_OUTPUT(X_DIR_PIN);
-#endif // X_DIR_PIN>-1
-
-#if Y_DIR_PIN > -1
     SET_OUTPUT(Y_DIR_PIN);
-#endif // Y_DIR_PIN>-1
-
-#if Z_DIR_PIN > -1
     SET_OUTPUT(Z_DIR_PIN);
-#endif // Z_DIR_PIN>-1
 
     // Steppers default to disabled.
-#if X_ENABLE_PIN > -1
     SET_OUTPUT(X_ENABLE_PIN);
     if (!X_ENABLE_ON)
         WRITE(X_ENABLE_PIN, HIGH);
     disableXStepper();
-#endif // X_ENABLE_PIN > -1
 
-#if Y_ENABLE_PIN > -1
     SET_OUTPUT(Y_ENABLE_PIN);
     if (!Y_ENABLE_ON)
         WRITE(Y_ENABLE_PIN, HIGH);
     disableYStepper();
-#endif // Y_ENABLE_PIN > -1
 
-#if Z_ENABLE_PIN > -1
     SET_OUTPUT(Z_ENABLE_PIN);
     if (!Z_ENABLE_ON)
         WRITE(Z_ENABLE_PIN, HIGH);
     disableZStepper();
-#endif // Z_ENABLE_PIN > -1
 
     // Endstop inputs and pull-ups.
 #if X_MIN_PIN > -1
