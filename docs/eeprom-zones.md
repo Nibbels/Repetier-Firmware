@@ -63,3 +63,7 @@ The previous document is immutable historical evidence; the following section ma
 | A71b and live edit constraints | Current validation/admission; [semantic validation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/eeprom-zones.md#a71b-semantic-validation), [owner live-edit clarification](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/eeprom-zones.md#live-edit-constraints-owner-clarification-2026-11-27) |
 
 No duplicate hand-maintained address table, obsolete migration path, or historical candidate status in the active contract. Retain the immutable historical evidence and behavioral assertions; no changes to firmware or tests are implied.
+
+## Tool-motion menu transactions
+
+`EEPROM::storeToolMotion` requires its caller to drain AllOutputs and exclude reentrant panel actions. It validates the complete committed tool block and proposed field before verified commit, then publishes only that field under the same Session ownership. A durable no-op still publishes a differing live value. Unedited volatile M233 fields survive. Inactive-tool edits do not update active motion or Advance state. Terminal checks surround read/commit/publication; publication failure after commit keeps outputs inhibited and does not roll back durable bytes. The configured jerk remains a setting; `Extruder::motionJerk()` supplies the selected tool's derived planner minimum. See the [C1 contract and qualification](../coordination/tasks/Task0032-tool-motion.md).

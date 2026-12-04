@@ -110,11 +110,14 @@ void Extruder::applyCurrentSettings() {
     Printer::applyToolMotionSettings(Extruder::current->stepsPerMM,
                                     Extruder::current->maxFeedrate, Extruder::current->maxAcceleration);
 
-    float minimumESpeed = 1.41 * Extruder::current->maxAcceleration * sqrt(2.0f / (Extruder::current->stepsPerMM * Extruder::current->maxAcceleration));
-    if (minimumESpeed > Extruder::current->maxEJerk) {
-        Extruder::current->maxEJerk = minimumESpeed;
-        Com::printFLN(PSTR("E jerk was too low, setting to "), minimumESpeed);
-    }
+    const float minimumESpeed = 1.41 * Extruder::current->maxAcceleration * sqrt(2.0f / (Extruder::current->stepsPerMM * Extruder::current->maxAcceleration));
+    // Preserve the established Direct-start minimum without changing the
+    // configured field or retaining a previous calibration's higher minimum.
+    const float effectiveJerk = minimumESpeed > current->maxEJerk ? minimumESpeed : current->maxEJerk;
+    const bool changed = motionJerk_ != effectiveJerk;
+    motionJerk_ = effectiveJerk;
+    if (effectiveJerk > current->maxEJerk && changed)
+        Com::printFLN(PSTR("E jerk effective: "), effectiveJerk);
 
     Printer::manualMotion.setSteps(E_AXIS, (unsigned short)lroundf(Printer::stepsPerMm(E_AXIS) * DEFAULT_MANUAL_MM_E));
     Printer::pause.setParkSteps(E_AXIS, long(Printer::stepsPerMm(E_AXIS) * SCRIPT_RETRACT_MM));
@@ -124,6 +127,7 @@ void Extruder::applyCurrentSettings() {
     Printer::extrusionOutput.setStepInterval(stepInterval);
     if (!stepInterval) {
         // Unrepresentable physical period is not permission to move faster.
+        motionJerk_ = 0;
         Printer::setAxisMaxFeedrate(E_AXIS, 0);
         Printer::latchMotionFault();
     } else {
@@ -222,6 +226,7 @@ void Extruder::disableAllExtruders() {
 } // disableAllExtruders
 
 Extruder* Extruder::current;
+float Extruder::motionJerk_ = 0;
 
 Extruder extruder[NUM_EXTRUDER] = {
     { 0,

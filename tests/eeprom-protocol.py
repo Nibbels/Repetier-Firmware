@@ -40,6 +40,7 @@ pre=r'''
 #include <initializer_list>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneSession.h"
 #include "ZOffset.h"
@@ -117,7 +118,6 @@ struct GCode{
     bool p=true,t=true,s=true,x=true;
     bool hasP()const{return p;}bool hasT()const{return t;}bool hasS()const{return s;}bool hasX()const{return x;}
 };
-struct EEPROM{static void writeSettings();static void update(GCode*);};
 '''
 main=r'''
 struct Expected {uint8_t wire;uint16_t pos;const char* label;uint8_t digits;bool writable;};

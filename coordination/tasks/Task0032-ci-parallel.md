@@ -42,17 +42,25 @@ and process-exit propagation, atomic publication/cleanup, invalid counts and
 stale-output removal. Canonical host discovery includes this test automatically.
 No firmware, interpreter, fixtures, case assertions or workflow triggers change.
 
-The resulting integration SHA requires its own full Canonical,
-Native/CMake/pair and Supplemental push qualification. Compare every complete
-board result to S3.127 and all 40 final image/recovery files. Candidate SHA and
-reported temporary disassembly paths may differ at their explicit provenance
-locations; no timing, stack, scope or case field may be removed to obtain equality.
-Do not treat the independent static merge review as that dynamic qualification.
+Exact integration SHA `18f79ad84a78be750eadb2295366026fb4eeb90d` passed
+[Canonical #1844](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230882896),
+[Native/CMake/pair #280](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230883626)
+and [Supplemental #800](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47230882886),
+all attempt1. All40 final image/recovery files are byte-identical to S3.127.
+All four COMPLETE board objects are exactly equal, including all eight
+`jointPlannerCases`: no board fields were removed or normalized. The independent
+raw planner audit passes again. A73/P0, IRQ, transport, resource and native/CMake
+comparison results also retain their non-provenance contents. Candidate SHA and
+the four known temporary disassembly paths differ only at explicit provenance
+locations. The complete comparison and byte-retained inputs are recorded under
+`task0032/2026-12-04/ci-parallel-s3-128` on `archive/ci-evidence`.
 
 The PR's hosted observations were 25:35 to 16:57 canonical and 26:06 to 17:22
 native overall; its controlled serial/parallel replay was 19:09.785 to 5:21.308.
-Those measurements belong to the PR input without the newer planner cases;
-record integration timings separately. This changes qualification execution
-cost, not the supported firmware domain or admission policy.
+Those measurements belong to the PR input without the newer planner cases.
+The newer integration's observed complete jobs are23:17 to17:29 canonical and
+23:53 to18:05 native:348 seconds less each. These hosted observations are not a
+controlled benchmark. This changes qualification execution cost, not the
+supported firmware domain or admission policy.
 
 All Task0032 C–H requirements remain. `releaseProof=false`; FLASH FORBIDDEN.

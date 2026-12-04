@@ -6,6 +6,7 @@
 #include <initializer_list>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneStorage.h"
 #include "EepromZoneHostAccess.h"
@@ -81,16 +82,6 @@ namespace Com {
 #define UI_STATUS_UPD(x) do{}while(0)
 #define UI_STATUS(x) do{}while(0)
 void showInformation(const void*,const void*,const void*){}
-struct EEPROM {
-    static bool settingsReady();
-    static bool recoveryPending();
-    static bool lastOperationSucceeded();
-    static const void* recoveryDialogTag();
-    static void reportRecovery();
-    static bool acknowledgeRecovery();
-    static bool commissionBedCutoff(uint8_t);
-    static bool storePressureLimits(bool,int32_t,int32_t,bool,bool);
-};
 namespace {
 bool busyMenu=false,loaded=false,lastOk=false,settingsFaultLatched=false;
 volatile bool outputsAdmitted=false;

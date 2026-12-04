@@ -28,7 +28,8 @@ namespace Printer {
     float mmPerStep(uint8_t a){return mm[a];}
     struct { bool enabled=false; bool advanceEnabled(){return enabled;} } extrusionOutput;
 }
-struct Extruder { float maxEJerk=eJerk; static Extruder* current; };
+struct Extruder { float maxEJerk=eJerk; static Extruder* current;
+    static float motionJerk(){return current->maxEJerk;} };
 Extruder tool; Extruder* Extruder::current=&tool;
 enum class QueueTask:uint8_t {None,Pause};
 struct PrintLine {

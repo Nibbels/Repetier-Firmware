@@ -17,9 +17,16 @@ body = r'''
 #include <cstdio>
 #include "PhysicalEClock.h"
 enum { E_AXIS=3 };
-struct Extruder { float maxFeedrate,stepsPerMM; static Extruder* current; };
+struct Extruder {
+    float maxFeedrate,stepsPerMM;
+    static Extruder* current;
+    static float motionJerk_;
+    static float motionJerk(){return motionJerk_;}
+    static void applyCurrentSettings();
+};
 Extruder tool;
 Extruder* Extruder::current=&tool;
+float Extruder::motionJerk_=0;
 namespace HAL { constexpr uint32_t maxExtruderTimerFrequency(){return 250000;} }
 namespace Printer {
     float maximum;
@@ -30,17 +37,18 @@ namespace Printer {
     void setAxisMaxFeedrate(int a,float f){assert(a==E_AXIS);maximum=f;}
     void latchMotionFault(){fault=true;}
 }
-static void apply() {
+void Extruder::applyCurrentSettings() {
 ''' + source[begin:end] + r'''
 }
 static void check(float feed,float steps) {
-    tool={feed,steps}; Printer::maximum=feed;Printer::fault=false;apply();
+    tool={feed,steps}; Printer::maximum=feed;Printer::fault=false;
+    Extruder::motionJerk_=7;Extruder::applyCurrentSettings();
     uint32_t interval=Printer::extrusionOutput.interval;
     double rate=double(feed)*double(steps);
     if (!interval) {
-        assert(Printer::maximum==0 && Printer::fault);
+        assert(Printer::maximum==0 && Printer::fault && Extruder::motionJerk()==0);
     } else {
-        assert(!Printer::fault && Printer::maximum<=feed);
+        assert(!Printer::fault && Printer::maximum<=feed && Extruder::motionJerk()==7);
         assert(rate>0 && double(interval)*rate>=250000.0);
     }
 }

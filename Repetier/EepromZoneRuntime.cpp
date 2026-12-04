@@ -392,16 +392,48 @@ void EEPROM::storeMotorCurrent(uint8_t axis,uint8_t current){if(axis<DRV8711_NUM
 void EEPROM::storeAxisAcceleration(uint8_t axis,bool travel,float v){if(axis<3)persist(Patch::real(at(travel?Field::F_X_MAX_TRAVEL_ACCEL:Field::F_X_MAX_ACCEL,4*axis),v));}
 void EEPROM::storeAxisJerk(bool z,float v){persist(Patch::real(z?Field::F_MAX_ZJERK:Field::F_MAX_XYJERK,v));}
 void EEPROM::storeAxisFeedrate(uint8_t axis,bool homing,float v){if(axis<3)persist(Patch::real(at(homing?Field::F_X_HOMING_FEEDRATE_PRINT:Field::F_X_MAX_FEEDRATE,4*axis),v));}
-void EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
-    if(tool>=NUM_EXTRUDER)return;
+bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
+    lastOk=false;
+    auto admitted=[](){return loaded && !settingsFaultLatched && !Printer::blockAll
+        && !Printer::printJob.emergencyLocked();};
+    if(tool>=NUM_EXTRUDER || !admitted())return false;
     Field f;
+    float* live;
     switch(setting){
-    case ToolMotionSetting::Steps:f=Field::F_E0_STEPS_PER_MM;break;
-    case ToolMotionSetting::Advance:f=Field::F_E0_ADVANCE_L;break;
-    case ToolMotionSetting::Acceleration:f=Field::F_E0_MAX_ACCELERATION;break;
-    case ToolMotionSetting::Feedrate:f=Field::F_E0_MAX_FEEDRATE;break;
-    case ToolMotionSetting::Jerk:f=Field::F_E0_MAX_START_FEEDRATE;break;
-    default:return;
+    case ToolMotionSetting::Steps:f=Field::F_E0_STEPS_PER_MM;live=&extruder[tool].stepsPerMM;break;
+    case ToolMotionSetting::Advance:f=Field::F_E0_ADVANCE_L;live=&extruder[tool].advanceL;break;
+    case ToolMotionSetting::Acceleration:f=Field::F_E0_MAX_ACCELERATION;live=&extruder[tool].maxAcceleration;break;
+    case ToolMotionSetting::Feedrate:f=Field::F_E0_MAX_FEEDRATE;live=&extruder[tool].maxFeedrate;break;
+    case ToolMotionSetting::Jerk:f=Field::F_E0_MAX_START_FEEDRATE;live=&extruder[tool].maxEJerk;break;
+    default:return false;
     }
-    persist(Patch::real(at(f,tool*SlotSize),v));
+    f=at(f,tool*SlotSize);
+    const uint8_t id=blockOf(address(f)),n=length(id);
+    auto s=session();
+    {
+        // Distinguish an invalid proposal from a corrupt committed block.
+        // Other live fields can contain intentional volatile host overrides.
+        uint8_t proposed[MaxPayload];uint32_t alerts=AllAlerts;
+        const auto result=s.read(id,proposed,n,alerts);
+        if(result!=Result::Ok)return accept(result);
+        if(!admitted())return false; // service during read can latch a fault
+        BlockEncoder e(id,proposed,n);e.f32(f,v);
+        if(!validBlock(id,proposed,n))return false;
+    }
+    const Patch patch=Patch::real(f,v);
+    auto publish=[&](uint8_t block,const uint8_t* data,uint8_t size,uint32_t,const Patch*,uint8_t){
+        if(!admitted())return false;
+        BlockDecoder d(block,data,size);
+        const float value=d.f32(f);
+        if(!d.good())return false;
+        *live=value;
+        if(&extruder[tool]==Extruder::current) {
+            if(setting==ToolMotionSetting::Advance)Printer::applyAdvanceSettings();
+            else Extruder::applyCurrentSettings();
+        }
+        return admitted();
+    };
+    // Session ownership spans verified commit and publication, even for a
+    // durable no-op whose live field still differs. Failure is not rollback.
+    return accept(s.patchAndPublish(&patch,1,publish));
 }
