@@ -4,8 +4,11 @@
 
 The owner assigns this worker to zScan, the bed-mesh scan and shared
 pressure/contact calculations. Another chat owns common UI/general Flash
-optimization. Continue `research/zscan-contact-witness` and `update/zscan` /
-[PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128).
+optimization. Continue all zScan development on `update/zscan` through
+[PR #128](https://github.com/Nibbels/Repetier-Firmware/pull/128). Keep durable
+qualification evidence on `archive/ci-evidence`. The former contact-witness
+branch ended at `01b8d3dfd5e4e21441d94cf185db391910b16769`, included in
+the history of `update/zscan`.
 Task0032/0039 remains the sole production integrator on `ai-firmware-review`.
 No target merge, printer execution or flashing is performed here.
 

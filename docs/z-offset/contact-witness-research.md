@@ -19,8 +19,9 @@ The [retained integration record](../../research/scan-model-integration-f086c4c6
 contains actual archive digests, exact source identities and separate resource
 comparisons against the target and the previous scan head.
 
-Task0032/0039 remains the sole production integrator. Work here uses a short-lived
-`research/zscan-contact-witness` branch and is consolidated into `update/zscan`.
+Task0032/0039 remains the sole production integrator. The original experiments were carried out on the former
+`research/zscan-contact-witness` branch. Their results and Git history are
+available on `update/zscan`. New work follows the [worker checkpoint](update-checkpoint.md).
 No production scan edit, landing choice, new probing movement, height estimator,
 clearance reduction, hardware experiment or release is selected by this protocol.
 
