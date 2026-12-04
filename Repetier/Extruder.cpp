@@ -19,6 +19,7 @@
 
 #include "Repetier.h"
 #include "PhysicalEClock.h"
+#include "GCodeInput.h"
 
 #include "Eeprom.h"
 #include "CaseFan.h"
