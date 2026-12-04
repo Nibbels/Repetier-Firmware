@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "candidate_sha": "f8487a0b397c6981b037661c7bde835914862282",
+  "tested_merge": "9c5f23cd603193350962782979e24016fbfb18f2",
+  "tested_tree": "fd054faa77423aad755a0d69bedcf7c39a390c8a",
+  "target_parent": "46db48fa8dfacd26385158a315ecdb6a93f34361",
+  "repetier_tree": "4d56d8d65a72a1adbca0da427ad006708711103b",
+  "production_equivalent_source_checkpoints": [
+    "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+    "73d05cc4fcf6ff98ed34f7db65f3a3b469fd54e4"
+  ],
+  "qualified": false,
+  "hardware_executed": false,
+  "host_checks": "All requested canonical host scripts completed successfully; summary contains only the four AVR resource failures.",
+  "source_cleanliness": "Start/end tracked and untracked checkout guard passed; no source-change failure.",
+  "compiler_integration": "All four raw maps linked; only Flash/layout gates failed.",
+  "canonical_native_pair_qualification": "not run; blocked by resource failure",
+  "boot_boundary_bytes": 253952,
+  "required_recovery_margins_bytes": [
+    256,
+    256
+  ],
+  "optimistic_raw_flash_ceiling_bytes": 253440,
+  "runs": {
+    "canonical": {
+      "number": 1848,
+      "run_id": 47241788225,
+      "job_id": 144735545715,
+      "conclusion": "failure"
+    },
+    "native": {
+      "number": 284,
+      "run_id": 47241787830,
+      "job_id": 144734428735,
+      "conclusion": "failure"
+    },
+    "supplemental": {
+      "number": 804,
+      "run_id": 47241788133,
+      "conclusion": "success",
+      "passed_jobs": [
+        {
+          "name": "archived-linked-costs",
+          "id": 144736912269
+        },
+        {
+          "name": "current-compare-phase-clock",
+          "id": 144736912803
+        }
+      ],
+      "skipped_jobs": 46
+    }
+  },
+  "artifacts": {
+    "canonical-1848": {
+      "artifact_id": 15791976533,
+      "bytes": 486377,
+      "sha256": "35c88faaa258ec1e235b5b3dd80c08da66147e6f79cc17990ae35a1f7aa35d77"
+    },
+    "native-284": {
+      "artifact_id": 15790983652,
+      "bytes": 320786,
+      "sha256": "b8c4fbf7c5ab9f9ed2d2124b653611beac57fb14ebeafcc23cdf8bbee94e8b7e"
+    }
+  },
+  "canonical_native_raw_sections_identical": true,
+  "raw_resources_match_clean_local_probes": true,
+  "resources": {
+    "RF1000": {
+      "sections": {
+        ".text": 253162,
+        ".data": 756,
+        ".bss": 5333,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 253918,
+      "global_sram_bytes": 6094,
+      "minimum_required_flash_saving_bytes": 478,
+      "qualified": false
+    },
+    "RF2000-X44": {
+      "sections": {
+        ".text": 255482,
+        ".data": 760,
+        ".bss": 5308,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 256242,
+      "global_sram_bytes": 6073,
+      "minimum_required_flash_saving_bytes": 2802,
+      "qualified": false
+    },
+    "RF2000": {
+      "sections": {
+        ".text": 259450,
+        ".data": 864,
+        ".bss": 5189,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 260314,
+      "global_sram_bytes": 6058,
+      "minimum_required_flash_saving_bytes": 6874,
+      "qualified": false
+    },
+    "RF2000v2": {
+      "sections": {
+        ".text": 259454,
+        ".data": 864,
+        ".bss": 5307,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 260318,
+      "global_sram_bytes": 6176,
+      "minimum_required_flash_saving_bytes": 6878,
+      "qualified": false
+    }
+  },
+  "dynamic_observations": {
+    "rows": 46,
+    "complete_rows_byte_identical_to_retained_cooperative_reference": true,
+    "jsonl_sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "ci_parallelization": {
+    "pull_request": 130,
+    "merge_commit": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+    "present_in_candidate": true,
+    "five_files_byte_identical_to_target": "651183640c70504711ed20f7461d340f3c19f332",
+    "host_spawn_isolation_regression": "passed",
+    "linked_parallel_step": "skipped after preceding resource failure"
+  },
+  "trigger_history": "Initially absent run discovery was a historical observation. Actual f848 PR runs were created 2026-12-04T01:15:26Z. No current GitHub-wide outage cause was established."
+}
