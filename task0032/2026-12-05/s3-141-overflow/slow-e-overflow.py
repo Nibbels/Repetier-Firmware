@@ -39,7 +39,10 @@ def source_identity(images, board):
     prefix = board + "/build/sketch/"
     actual = {}
     for name in PINS:
-        data = images.read(prefix + name)
+        # Arduino builder prepends one provenance #line directive.
+        # Strip only the verified generated prefix, retaining all source bytes.
+        first, data = images.read(prefix + name).split(b"\n", 1)
+        assert first.startswith(b'#line 1 "') and first.endswith(('/Repetier/' + name + '"').encode())
         actual[name] = hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
     assert actual == PINS, (board, "re-review source epoch", actual)
     return actual
