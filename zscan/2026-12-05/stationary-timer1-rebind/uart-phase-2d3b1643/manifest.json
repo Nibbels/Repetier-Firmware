@@ -1,0 +1,38 @@
+{
+  "rx-phase-0.json": {
+    "bytes": 13889,
+    "sha256": "12e37e8684957551636f5a7cb956efc92d8727f521415600ceb9caa3f810a450",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  },
+  "rx-phase-1.json": {
+    "bytes": 13889,
+    "sha256": "7501898627573c6b361769948f858cd74a6ecc1e98e57c52787161282bd63e6c",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  },
+  "rx-phase-2.json": {
+    "bytes": 13889,
+    "sha256": "f54bd3a77ab545292813fe007949004f3572284f0224334930f1a3a483f25933",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  },
+  "rx-phase-3.json": {
+    "bytes": 13837,
+    "sha256": "9e61abf6f05e208321cd90611b77bf83f3c5161c5989c139ce7178c3df1edc39",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  },
+  "rx-phase-summary.json": {
+    "bytes": 2152,
+    "sha256": "bdf2015d176fdca36f80deaccbc2966c1a73871d7a1c417715e8462d54672a3c",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  },
+  "rx-phase-survey.json": {
+    "bytes": 792387,
+    "sha256": "e5907451870a399f0fc07a6778734b450409433b10790a024e29023292a91b68",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469789177/job/145515312687"
+  }
+}
