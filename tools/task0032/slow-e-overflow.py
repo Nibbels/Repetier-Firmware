@@ -106,7 +106,97 @@ def period_range(normal_horizon, tail, response, groups):
     return [lower, upper] if lower <= upper else None
 
 
+def intersecting_release_clusters(window, cluster_span, period_min):
+    """Inclusive intersection bound, including the group at the left edge."""
+    assert window >= 0 and 0 <= cluster_span < period_min
+    return 1+(window+cluster_span)//period_min
+
+
+def pwm_busy_chain_case(q, fg, demand, completed, n1, ne, blocked, full):
+    """Sufficient rearm cover for one of three exhaustive carry histories.
+
+    Starting with a correctly phased, settled PWM flag, induct on prior
+    rearm before the next equality. If the preceding PWM is still running
+    at current visibility, look back to that flag; if its predecessor
+    also overlapped, look back two flags. Each intervening PWM runs
+    nonnested and returns with the next flag already pending. Therefore
+    the union is continuously pending or executing PWM, with no free
+    foreground interval between. Count all T1/E invocations intersecting
+    that entire window; charge previous PWM returns as other returns.
+    At most one initial lower/equal carry: older PWM excluded in cases
+    zero and one, allowed in case two. If older PWM carries, use the
+    consecutive-event cost of all three, not unrelated peaks.
+    """
+    assert completed in (0, 1, 2)
+    assert min(n1, ne, blocked, full) >= 0 and blocked <= full
+    phase = q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]
+    assert phase["compareSpacingCycles"] == 4096
+    assert phase["visibleFlagToNextEqualityCycles"] == 4032
+    assert phase["rearmMustPrecedeNextEquality"]
+    entry = demand["ENTRY"]
+    lower = max(q[str(v)]["ownCpuBodyCycles"]+entry for v in (23,25,26,32))
+    pwm = demand["pwm_own_upper"]
+    carry_and_pwm = lower+pwm(q["22"], completed)
+    if completed == 2:
+        carry_and_pwm = max(carry_and_pwm, pwm(q["22"], completed+1))
+    d = q["17"]["cumulativeAdmission"]
+    shared = joint_open_charge(
+        fg["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"],
+        d["maxOwnClocksByOpenInstructionCount"], n1, ne+completed,
+        blocked, full, entry, endpoints=d["endpointPathClocks"])
+    window = 4096*completed+4031
+    assert shared["available"]
+    charges = dict(initialCarryAndPriorPwm=carry_and_pwm,
+                   advance=ne*(q["21"]["ownCpuBodyCycles"]+entry),
+                   timer1AndForeground=shared["combinedOwnUpperCycles"],
+                   resumedInstructions=5*shared["openInstructionsUpper"],
+                   targetEntryThroughOcr0bWrite=phase["bodyThroughOcr0bWriteUpperCycles"]+entry)
+    upper = sum(charges.values())
+    return dict(completedPwm=completed, olderPwmCarryAllowed=completed==2,
+                windowCycles=window, timer1Count=n1, timer0aCount=ne,
+                charges=charges, upper=upper, jointOpenAllocation=shared,
+                conditionalEndpointWithinWindow=upper<=window,
+                visibleToWriteUpperCycles=max(0, upper-4096*completed) if upper<=window else None,
+                releaseProof=False)
+
+
 def self_test():
+    from itertools import product
+    # Inclusive release clusters at every integer phase; boundary equality
+    # may overcharge a completed invocation but must never undercount.
+    for period in range(1, 9):
+        for span in range(period):
+            for w in range(17):
+                expected = max(sum(t<=phase+w and t+span>=phase
+                                   for t in range(-period, 32, period))
+                               for phase in range(period))
+                assert expected == intersecting_release_clusters(w, span, period)
+    # Independent toy release/return timelines. Prior invocations rearm
+    # by the next equality, but their tails may extend into subsequent
+    # flags. For the selected history the union of pending/running PWM
+    # intervals has no gap before the current endpoint. Covers all
+    # overlap lengths, including a saturated two-period lookback.
+    seen = set()
+    for tails in product(range(7), repeat=4):
+        releases = [4*i for i in range(4)]
+        ends = []
+        for i, r in enumerate(releases):
+            start = max(r, ends[-1] if ends else r)
+            if start >= r+4:
+                break  # not a previously rearmed flag
+            ends.append(start+1+tails[i])
+        if len(ends) != 4:
+            continue
+        k = 0
+        while k<2 and ends[2-k]>releases[3-k]:
+            k += 1
+        j = 3-k
+        seen.add(k)
+        assert k==2 or j==0 or ends[j-1]<=releases[j]
+        assert all(ends[i]>releases[i+1] for i in range(j,3))
+        assert all(any(releases[i]<=tick<ends[i] for i in range(j,4))
+                   for tick in range(releases[j], ends[-1]))
+    assert seen == {0,1,2}
     assert period_range(20000, 31054, 10000, 1) == [41055, 45279]
     assert period_range(20000, 14800, 10000, 1) == [30001, 45279]
     assert period_range(20000, 14800, 15000, 2) == [20129, 45279]
@@ -337,6 +427,7 @@ def board_result(q, e, fg, board, demand):
     # normalized ECMP extra. Across two consecutive slots there is at
     # most one extra in total (regular Q23 fade premise).
     mixed = {}
+    no_extrusion = {}
     for axis, allowed in (("X", TAGS | {"correctionService"}),
                           ("XY", TAGS | {"correctionService", "queueNominalY"})):
         assert allowed <= set(path["landmarks"])
@@ -344,6 +435,32 @@ def board_result(q, e, fg, board, demand):
         assert selected_rows
         body_cost = demand["ENTRY"]+max(r["bodyUpperCycles"] for r in selected_rows)
         blocked_cost = demand["ENTRY"]+max(r["admissionBlockedBodyUpperCycles"] for r in selected_rows)
+        # No-base-E subset of the same stable queue epoch. Zero lead gain
+        # (or disabled Advance), settled zero lead/debt and disabled COMPA
+        # make both addSteps and lead-change arming unreachable. ECMP is
+        # only added after base E; no separate correction/independent E
+        # writer or transition is permitted. Preserve the old TOP proof.
+        travel_cover = minimum_normal_cover(body_cost, 0)
+        if travel_cover is not None:
+            H = travel_cover["horizon"]
+            pmin, pmax = max(4096, H+4032), 65279-H
+            if pmin<=pmax:
+                cases = []
+                for k in range(3):
+                    count = intersecting_release_clusters(4096*k+4031, H, pmin)
+                    cases.append(pwm_busy_chain_case(q,fg,demand,k,count,0,
+                                                     count*blocked_cost,count*body_cost))
+                if all(c["conditionalEndpointWithinWindow"] for c in cases):
+                    count = intersecting_release_clusters(WRAP-1,H,pmin)
+                    rr = cumulative_response(count,0,count*blocked_cost,
+                                             count*body_cost,wrap_phase=True)
+                    no_extrusion[axis] = dict(
+                        normalVector=travel_cover, periodCycles=[pmin,pmax],
+                        conditionalMaximumNominalRate=CLOCK/pmin,
+                        pwmBusyChainCases=cases,
+                        pwmVisibleToWriteUpperCycles=max(c["visibleToWriteUpperCycles"] for c in cases),
+                        wrapTimer1CountUpper=count, wrapToAckResponse=rr,
+                        releaseProof=False)
         axis_rows = {}
         for extra in (0, 1):
             # One normal base pulse plus optional extra, followed by one
@@ -381,8 +498,28 @@ def board_result(q, e, fg, board, demand):
                            timer1OwnUpperIncludingEntry=body_cost,
                            timer1BlockedUpperIncludingEntry=blocked_cost,
                            modes=axis_rows)
+    busy_frontier = [
+        pwm_busy_chain_case(q,fg,demand,k,n1,ne,n1*masked,n1*full)
+        for k in range(3) for n1 in range(5) for ne in range(11)]
     return dict(physicalEIntervalTicks=interval, normalVector=normal,
                 settledMixedPlateau=mixed,
+                conditionalPwmBusyChainCases=busy_frontier,
+                pwmBusyChainScope=(
+                    "Initially correctly phased visible PWM flag, no older live/pending PWM; "
+                    "all three intersecting T1/E count and work envelopes independently valid "
+                    "for every corresponding 4031/8127/12223-cycle window, including carry. "
+                    "Then induct on successful rearm of preceding comparisons, not current one."),
+                settledNoExtrusionEpoch=no_extrusion,
+                settledNoExtrusionScope=(
+                    "Same stable ready nonterminal X/XY plateau, zero base E geometry "
+                    "throughout, zero gain or disabled Advance, settled zero lead, debt "
+                    "and cooldown, disabled COMPA, no independent E owner or setting change; "
+                    "no pending Z correction, transitions or retries. Existing normal TOP "
+                    "and full-wire response premises retained. Begin with normal release "
+                    "and correctly phased first PWM flag without older PWM carry. "
+                    "Wrap proof starts after a preceding PWM rearm within this epoch "
+                    "and with TOV0 clear and enabled. No foreground completion, general "
+                    "print admission or hardware acceptance proof."),
                 minimumNormalVector=minimum_normal, cumulativeResponse=refined_response,
                 refinedSameEpochCertificates=refined_certificates,
                 generalConditionalCountFrontierInputs=frontier_inputs,
