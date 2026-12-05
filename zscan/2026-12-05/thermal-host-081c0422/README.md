@@ -139,3 +139,7 @@ All three #1953 push gates green; exact new carry and stationary/re-entry analys
 ## Current M360 formatter bound
 
 See [M360-CHECKPOINT.md](M360-CHECKPOINT.md). Exact #1953 local and hosted bounded linked report analysis: max nonpoll 32994 clocks per line, generic 53-byte max line, without assuming narrow field domains. Candidate complete-line thermal-only checkpoint retains >=168574 clocks conditional residual other work on RF2000/v2; pairs >=101882. No production modification. [Hosted run 47558629283](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47558629283) passed; exact raw report SHA matches local. Owner handoff recorded in M360-CHECKPOINT.md.
+
+## Current #1953 M360 line-formatting certificate
+
+See [M360-LINE-BOUND.md](M360-LINE-BOUND.md). Actual linked source-reviewed bounded formatting paths give max 30510 own clocks per full report line; conditional remaining other-work requirement 182555 clocks on RF2000/v2 with a per-line thermal checkpoint. No production checkpoint implemented, no full outer-path proof. Hosted reproduction pending.
