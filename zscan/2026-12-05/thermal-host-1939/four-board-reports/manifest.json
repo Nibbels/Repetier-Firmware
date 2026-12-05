@@ -1,0 +1,54 @@
+{
+  "run": 47538239477,
+  "executedCommit": "e6908802e72fe72eeb3f268f0a9bb34225b50f3b",
+  "reports": [
+    {
+      "case": "x44-hbs",
+      "job": 145730415597,
+      "artifact": 15940785137,
+      "rawBytes": 9173,
+      "rawSHA256": "b612a99b737af11baf2abec361f5ae6489f3384d92509c247434efa9cad035cb",
+      "gzipBlob": "bf935c97ccc74f1e285155049e730dea627bee5c"
+    },
+    {
+      "case": "x44-zos",
+      "job": 145730415792,
+      "artifact": 15940058637,
+      "rawBytes": 9173,
+      "rawSHA256": "5d60d0dcc53e48e16f21b6a5a33b11f6f9694aaeafcca35374980577713edbd5",
+      "gzipBlob": "681aae2f796b6c7318f7cf50a2bfb4863ea30b9a"
+    },
+    {
+      "case": "rf1000-hbs",
+      "job": 145730415817,
+      "artifact": 15939809472,
+      "rawBytes": 9440,
+      "rawSHA256": "5a9f509cca78968c56aaaed621cc7f8a28bb8ef451f18cb0e8004f7d22abecfc",
+      "gzipBlob": "4aa7af674ab9b9e9fb2f22a74fc8ab5f29c4bfb1"
+    },
+    {
+      "case": "rf1000-zos",
+      "job": 145730415819,
+      "artifact": 15939509781,
+      "rawBytes": 9439,
+      "rawSHA256": "a2f858dec837c0211286209259de26da64cc3103ab4e614a81348672e8a3c079",
+      "gzipBlob": "c6bfdf302ca21a9f95bd4256e58853ac2827f294"
+    },
+    {
+      "case": "rf2000-zos",
+      "job": 145730415838,
+      "artifact": 15940446260,
+      "rawBytes": 9111,
+      "rawSHA256": "8832b154c5186cde76f4fcb4133a4b97cbe60f6194968f3582b273c0e55bfee2",
+      "gzipBlob": "7b46b53a4d529caabafddf61a3beee80dc5b0686"
+    },
+    {
+      "case": "rf2000v2-zos",
+      "job": 145730415863,
+      "artifact": 15940725303,
+      "rawBytes": 9117,
+      "rawSHA256": "8e9e3e2a1917e67175e01a1337b8f69a6b75d65cfdfffa54996372829b708e7e",
+      "gzipBlob": "ed150256f56e5250acc1075b55bd8444d1932ae6"
+    }
+  ]
+}
