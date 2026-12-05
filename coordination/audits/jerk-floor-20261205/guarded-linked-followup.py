@@ -182,7 +182,7 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
                     expected_period=period_for(previous,expected,ceiling,accel)
                     assert c.get(clock_addr,4)==expected
                     assert c.get(clock_addr+8,2)==math.isqrt(expected)
-                    assert c.symget("guardedIntervalTicks",4)==expected_period
+                    assert c.symget("StepExecutor::guardedIntervalTicks",4)==expected_period
                     armed=expected;period=expected_period
             elif before_task==6 and not old_wait:
                 # A rejected pulse must not advance any of the armed state.
