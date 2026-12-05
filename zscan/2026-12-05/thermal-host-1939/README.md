@@ -40,3 +40,7 @@ Clocks at 16MHz. Maximum measured fit duration 6.3836875 ms; worst observed rese
 Uniform foreground envelope (including IRQ arrival admission, actual supported host credit, parser/preview, bounded command dispatch, all powered heater combinations and display/DMS), moving-to-idle Timer0 chronology and four-image connected replay. Preserve current production and display ownership; no premature production patch based only on independent upper-bound addition. If a necessary upper bound does not close, coordinate minimal thermal checkpoint placement with Task0032. All reports remain conditional warm diagnostics; releaseProof=false.
 
 Prior [thermal contract](../thermal-service-f92f669b/README.md), [fit domain](../fit-domain-bound-s3151/README.md), [isolated M360](../m360-linked-1939-takeover/README.md).
+
+## Active four-image connected replay
+
+Generalize the proven conditional dense fixture to all boards using the actual linked bed PWM and ADC index from DWARF, board-specific OCR3 and GPIO/LCD assignments, same canonical artifact, same sealed-trace stress, ordinary M360. The RF2000v2 rerun also checks a fixture correction: seed heaterBatchStart as its actual uint16_t rather than the inherited low-byte-only assignment. The initial prior warm batch is not evidence for the two real subsequent bed grants; recheck the result rather than assuming byte identity. No production modification. Four panel ZOS cases plus HBS on RF1000/X44 are now proposed for execution; do not claim passed until CI returns.

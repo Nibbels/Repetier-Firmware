@@ -17,6 +17,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', required=True, type=Path)
     p.add_argument('--image', required=True, type=Path)
+    p.add_argument('--board', choices=('RF1000','RF2000','RF2000v2','RF2000-X44'), default='RF2000v2')
     p.add_argument('--elf', required=True, type=Path)
     p.add_argument('--points', required=True, type=Path)
     p.add_argument('--out', required=True, type=Path)
@@ -45,18 +46,18 @@ def main():
     from usart_tx import UsartTx
 
     module=load_interpreter()
-    image=module.Image(a.image,'RF2000v2')
+    image=module.Image(a.image,a.board)
     digest=lambda b:hashlib.sha256(b).hexdigest()
     with ZipFile(a.image) as archive:
         summary=json.loads(archive.read('summary.json'))
         assert summary['sha']=='f92f669bb8194ec1ef8c6edde355e3cec989eee9'
         transport=json.loads(archive.read('task0032/linked-transport.json'))['boards'][image.board]
         target=summary['targets'][image.board]
-        elf=archive.read('RF2000v2/build/Repetier.ino.elf')
+        elf=archive.read(a.board+'/build/Repetier.ino.elf')
         assert elf==a.elf.read_bytes() and digest(elf)==target['elf_sha256']
-        hex_image=archive.read('RF2000v2/build/Repetier.ino.hex')
+        hex_image=archive.read(a.board+'/build/Repetier.ino.hex')
         assert digest(hex_image)==target['image_sha256']['Repetier.ino.hex']
-        disassembly=archive.read('RF2000v2/disassembly.txt')
+        disassembly=archive.read(a.board+'/disassembly.txt')
         for line in disassembly.decode().splitlines():
             match=re.match(r'^\s*([0-9a-f]+):\s*(.*)$',line)
             if match:
@@ -103,22 +104,29 @@ def main():
                              e_old_equality='cancel-old-match',
                              twi_options=dict(sensor=dict(ready_cycle=a.ads_ready_cycle,raw=500,previous_raw=500)))
             self.initial_counter=previous_age_ticks
-            self.bed=2
-            self.bed_mask=8
-            self.bed_pin=(0x2c,2)
+            ctl=fields('TemperatureController')
+            bed=c.img.addr('heatedBedController')
+            self.bed=c.get(bed+ctl['pwmIndex'])
+            assert self.bed==c.get(bed+ctl['sensorPin'])==(2 if a.board in ('RF2000','RF2000v2') else 1)
+            assert self.channels[self.bed]==15
+            self.bed_mask=2<<self.bed
+            self.bed_ocr=0x98+2*self.bed
+            self.bed_pin=(0x100,5) if a.board=='RF1000' else (0x2c,2)
             assert self.bed_pin in self.off_outputs
             self.off_outputs.remove(self.bed_pin)
             a_phase=a.timer_phase
-            self.t3=NormalTimer(16,256,a_phase,previous_age_ticks,(0,0,12500))
+            ocr=[0,0,0];ocr[self.bed]=12500
+            self.t3=NormalTimer(16,256,a_phase,previous_age_ticks,ocr)
             self.t5=NormalTimer(16,256,a_phase,previous_age_ticks,(12500,0,0))
             self.t3_writes=[]
-            # RF2000v2 Pins.h / FastIO.h LCD signal masks by PORT MMIO address.
-            self.lcd={0x22:0x02, 0x31:0x20, 0x105:0x08, 0x108:0x0e}
+            # Exact board Pins.h / FastIO.h LCD signal masks by PORT MMIO address.
+            self.lcd=({0x31:0x20,0x108:0x1e,0x10b:0x20} if a.board=='RF1000'
+                      else {0x22:0x02,0x31:0x20,0x105:0x08,0x108:0x0e})
             self.lcd_writes=[]
-            c.mem[0x71]=8
-            c.put(0x9c,12500,2)
+            c.mem[0x71]=self.bed_mask
+            c.put(self.bed_ocr,12500,2)
             c.put(0x124, previous_age_ticks,2)
-            c.symput(self.names['requestedDuty'],255,offset=2)
+            c.symput(self.names['requestedDuty'],255,offset=self.bed)
             c.symput(ram_symbol(c.img,'heaterResetCookie'),0xd39a6c51,4)
             self.adc.inputs.update({13:980,14:980,15:918,12:980})
             for i,ch in enumerate(self.channels):
@@ -127,11 +135,12 @@ def main():
                 c.symput(self.names['temperatureAdcPublishedAt'],0,4,4*i)
                 c.symput(self.names['heaterSampleState'],3,offset=i)
                 c.symput(ram_symbol(c.img,'heaterSampleStamp'),previous_age_ticks-1024,2,2*i)
-            c.symput(ram_symbol(c.img,'heaterBatchStart'),previous_age_ticks)
+            # A uint16_t batch stamp, not the legacy fixture's low-byte seed.
+            c.symput(ram_symbol(c.img,'heaterBatchStart'),previous_age_ticks,2)
             c.symput(ram_symbol(c.img,'heaterBatchValid'),1)
             self.initial.update(powerScope='bed-only active, valid distinct cached tickets and plausible raw values',
                                 timer3Counter=previous_age_ticks,timer5Counter=previous_age_ticks,
-                                timer3Ocr=[0,0,12500],timer3Mask=8,
+                                timer3Ocr=ocr,timer3Mask=self.bed_mask,bedIndex=self.bed,bedPin=self.bed_pin,
                                 channelInput10bit=self.adc.inputs,
                                 ticketAgeTicks=1024)
 
@@ -144,20 +153,20 @@ def main():
                     self.lcd_writes.append(dict(cycle=now,addr=addr,old=current,value=value))
                     self.c.mem[addr]=value
                     return True
-            if addr not in (0x71,0x9c,0x9d):
+            if addr not in (0x71,self.bed_ocr,self.bed_ocr+1):
                 return super().write(addr,value,now)
             assert self.current is None and self.foreground_active and not self.c.flag(7)
             self.advance(now)
             if addr==0x71:
                 assert value in (0,self.bed_mask),('heater other than bed armed',value)
                 self.c.mem[addr]=value
-            elif addr==0x9d:
+            elif addr==self.bed_ocr+1:
                 self.temp[3]=value
             else:
                 deadline=(self.temp[3]<<8)|value
-                assert 4 < (self.t3.ocr[2]-self.t3.counter)&65535 <= 12500
+                assert 4 < (self.t3.ocr[self.bed]-self.t3.counter)&65535 <= 12500
                 assert self.t3.flags & self.bed_mask == 0
-                self.t3.write_ocr(2,deadline,now)
+                self.t3.write_ocr(self.bed,deadline,now)
                 self.t3_writes.append(dict(cycle=now,value=deadline,counter=self.t3.counter))
             return True
 
@@ -218,7 +227,7 @@ def main():
     fg=ScanForeground(c,clock)
     observed_write=c.write
     temp_flag=image.addr(peripherals.names['temperatureTick'])
-    bed_sample_state=image.addr(peripherals.names['heaterSampleState'])+2
+    bed_sample_state=image.addr(peripherals.names['heaterSampleState'])+peripherals.bed
     def observe_write(addr,value):
         if addr==temp_flag:
             old=c.mem[addr]
@@ -228,7 +237,7 @@ def main():
                 row['origin']=peripherals.current['due']
             fg.temperature_flag_stores.append(row)
         if addr==bed_sample_state:
-            stamp=c.symget(ram_symbol(image,'heaterSampleStamp'),2,offset=4)
+            stamp=c.symget(ram_symbol(image,'heaterSampleStamp'),2,offset=2*peripherals.bed)
             old=c.mem[addr]
             if clock.vector==22 and (value&3)==3:
                 fg.bed_sample_publications.append(dict(cycle=clock.now(),timer3_batch_start=stamp))
@@ -326,9 +335,9 @@ def main():
             assert vector in (22,23,25,26)
             now=clock.run(vector,now,interrupted=True)
     assert fg.fit_starts and peripherals.watchdog_resets and len(peripherals.t3_writes)==2
-    assert not c.symget(peripherals.names['heaterLeaseFailed']) and peripherals.t3.ocr[2]!=12500
-    assert c.symget(peripherals.names['requestedDuty'],offset=2)>0
-    assert c.symget(peripherals.names['requestedDuty'],2)==0
+    assert not c.symget(peripherals.names['heaterLeaseFailed']) and peripherals.t3.ocr[peripherals.bed]!=12500
+    assert c.symget(peripherals.names['requestedDuty'],offset=peripherals.bed)>0
+    assert all(c.symget(peripherals.names['requestedDuty'],offset=i)==0 for i in range(peripherals.bed))
     assert peripherals.t5.ocr[0]!=12500
     first_fit=fg.calls[fg.fit]['completed'][0]
     first_heat=peripherals.t3_writes[-1]
@@ -385,7 +394,7 @@ def main():
                                    final_point=source_points[-1],ads_ready_cycle=a.ads_ready_cycle),
            heater_commit_after_fit_return_cycles=first_heat['cycle']-first_fit['end'],
            progress_commit_after_fit_return_cycles=first_watch['cycle']-first_fit['end'],
-           active_heater_duty=c.symget(peripherals.names['requestedDuty'],offset=2),
+           active_heater_duty=c.symget(peripherals.names['requestedDuty'],offset=peripherals.bed),
            interrupts=len(fg.interruptions),foreground_max_observed_mask_cycles=max(end-begin for begin,end in fg.masked_intervals),
            initial_peripherals=peripherals.initial)
     # Associate each completed bed renewal with the actual originating COMPB equality,
