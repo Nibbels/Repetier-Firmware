@@ -1,0 +1,43 @@
+name: Z-scan exact stationary evidence (archive only)
+on:
+  push:
+    branches: [archive/ci-evidence]
+    paths:
+      - 'zscan/2026-12-05/stationary-timer1-rebind/run.py'
+      - '.github/workflows/zscan-stationary-evidence.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rebind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 44dc8d50902e4fa9a407a44ef7a8fd157806455e
+          path: source
+      - name: Fetch pinned successful canonical artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15904444277/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+      - name: Rebind actual stationary Timer1 path
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/zscan-result"
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/run.py --repo source --archive "$RUNNER_TEMP/canonical.zip" --sha 44dc8d50902e4fa9a407a44ef7a8fd157806455e --digest db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4 --out "$RUNNER_TEMP/zscan-result/stationary-timer1.json" | tee "$RUNNER_TEMP/zscan-result/run.log"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: zscan-stationary-timer1-44dc8d50
+          path: ${{ runner.temp }}/zscan-result
+          retention-days: 7
