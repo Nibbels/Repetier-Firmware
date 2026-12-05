@@ -39,14 +39,17 @@ UNIT = 1 << 23
 # Guarded ramp lengths now occupy direct planner scratch only after all input
 # reads. Queue endpoint energy, slot count, nominal base publications
 # and readiness ordering do not read or write this direct-only alternative.
+# Removing the four speed scratch fields preserves the two energy-limited integer
+# endpoints, their publication order, segment geometry, vMax and slot capacity.
+# The direct endpoint uses the same two binary32 operations as the predecessor.
 # These source digests do not certify final-image timing.
 PINS = {
     'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': 'd1892944458192195e9cce15e7e6286e044f9b97cd6e66d3412b837fbda1b38b',
+    'Repetier/Motion.h': '35233c245e8319356dc93f00a60e91f8aa6b63f7d83b125fc91ceffecee5dd40',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
     'Repetier/Motion.cpp': 'db0d142d33e96b18e0dddda301a2db6dfc12bf12ede605858796524b5708bb1d',
-    'Repetier/MotionPlanner.cpp': '330dbf85fd0fe953676f1c8ff13e12dae84ead760fdb1c58eadadf677ec2a1f4',
+    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
     'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',

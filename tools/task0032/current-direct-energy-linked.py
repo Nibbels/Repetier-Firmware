@@ -158,11 +158,11 @@ def checked_layout(elf):
         if n["tag"]!="DW_TAG_structure_type" or name(n)!="PrintLine" or "byte_size" not in n["attrs"]:continue
         members=[c for c in n["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]]
         if not members:continue
-        assert size(n)==(85 if COMPACT else 103)
+        assert size(n)==(pl.SLOT_SIZE if COMPACT else 103)
         anonymous=[c for c in members if not name(c)]
         assert len(anonymous)==1 and location(anonymous[0])==(24 if COMPACT else 28)
         union=target(anonymous[0])
-        assert union["tag"]=="DW_TAG_union_type" and size(union)==(44 if COMPACT else 48)
+        assert union["tag"]=="DW_TAG_union_type" and size(union)==(pl.LOOKAHEAD[0] if COMPACT else 48)
         alternatives={name(c):c for c in union["children"] if c["tag"]=="DW_TAG_member"}
         expected_alternatives={"lookahead","directProfile"}
         if COMPACT:
@@ -174,10 +174,10 @@ def checked_layout(elf):
             assert "data_member_location" not in c["attrs"] or location(c)==0
         lookahead=target(alternatives["lookahead"])
         limits=target(alternatives["directProfile"])
-        assert name(lookahead)=="LookaheadData" and size(lookahead)==(44 if COMPACT else 48)
+        assert name(lookahead)=="LookaheadData" and size(lookahead)==(pl.LOOKAHEAD[0] if COMPACT else 48)
         if COMPACT:
             la={name(c):location(c) for c in lookahead["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
-            assert la=={k:4*i for i,k in enumerate(("speedX","speedY","speedZ","speedE","invFullSpeed","maxJunctionSpeed","startSpeed","endSpeed","minSpeed","distance","accelerationPrim"))},la
+            assert la==pl.LOOKAHEAD[1],la
         assert name(limits)=="Limits" and size(limits)==limit_size
         actual={name(c):location(c) for c in limits["children"]
                 if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
@@ -197,7 +197,7 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
     assert img.sizes["PrintLine::direct"]==(pl.SLOT_SIZE if COMPACT else 103) and img.sizes["PrintLine::queue"]==(pl.QUEUE_SIZE if COMPACT else 2477)
-    assert o==(-18 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
+    assert o==(pl.SLOT_SIZE-103 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
     sign=-1 if negative else 1
     c.put(addr+102+o,5)
     if Z_DIR_OWNER and delta[2]:
@@ -331,12 +331,12 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     length=max(delta)
     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=maximum,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,remaining=length)
-    assert COMPACT and o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+    assert COMPACT and o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
     assert img.sizes["StepExecutor::stepClocks"]==22
     clock=img.addr("StepExecutor::stepClocks")+11
     queue=img.addr("PrintLine::queue")+pl.QUEUE_METADATA
     c.put(queue,0,2) # inactive but one fully published queue slot
-    c.put(addr+64,accel,4)
+    c.put(addr+pl.ACCELERATION,accel,4)
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes # sole-slot image
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
@@ -484,12 +484,12 @@ def measure_queue_join(mod,img,mode):
     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=False,ratio=0,zcor=0)
     c,_,a,_,o=mod.setup(img,delta=first,remaining=max(first),**kw)
     d,_,seed,_,_=mod.setup(img,delta=second,remaining=max(second),**kw)
-    assert COMPACT and o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+    assert COMPACT and o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
     assert a==img.addr("PrintLine::queue")
     b=a+pl.SLOT_SIZE
     c.mem[b:b+pl.SLOT_SIZE]=d.mem[seed:seed+pl.SLOT_SIZE]
     for addr,start,end in ((a,0,nominal_exit),(b,nominal_entry,0)):
-        c.put(addr+64,accel,4)
+        c.put(addr+pl.ACCELERATION,accel,4)
         c.put(addr+pl.V_START,start,2);c.put(addr+pl.V_END,end,2)
     if mode=="blocked":c.put(b+1,c.get(b+1)|128)
     q=a+pl.QUEUE_METADATA

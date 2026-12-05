@@ -61,12 +61,12 @@ def main():
             for name, rate, scale, phase in itertools.product(moves, rates, scales, ("rest","cruise","tail")):
                 c,pc,move,errors,o = mod.setup(img,owner=1,delta=moves[name],rate=rate,n=1,
                     phase="cruise",advance=False,ratio=0,zcor=0,remaining=100)
-                assert o == -18
+                assert o == pl.SLOT_SIZE-103
                 accel=228570;drop=2*accel;ceiling=rate**2
                 horizon=(ceiling+drop-1)//drop
                 left=1 if phase=="tail" else max(100,horizon+1)
                 before=0 if phase=="rest" else min(ceiling,drop*left)
-                c.put(move+64,accel,4)
+                c.put(move+pl.ACCELERATION,accel,4)
                 c.put(move+pl.REMAINING,left,4)
                 clock=img.addr("StepExecutor::stepClocks")+11
                 c.put(clock,before,4);c.put(clock+4,horizon,4)

@@ -51,7 +51,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=1,
         phase="cruise",advance=advance,ratio=ratio,zcor=correction,
         negative=negative,remaining=remaining)
-    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
     assert img.sizes["StepExecutor::stepClocks"]==22
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n]==[5]
@@ -61,7 +61,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     horizon=(rate**2+drop-1)//drop
     assert profile in ("rest","warm")
     entry=0 if profile=="rest" else min((rate//2)**2,drop*remaining)
-    c.put(move+64,acceleration,4)
+    c.put(move+pl.ACCELERATION,acceleration,4)
     c.put(clock,entry,4);c.put(clock+4,horizon,4)
     c.put(clock+8,math.isqrt(entry),2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",math.isqrt(entry),2)

@@ -1,11 +1,14 @@
 """Current AVR PrintLine addresses used by linked fixtures, checked against ELF DWARF."""
 
-SLOT_SIZE = 85
+SLOT_SIZE = 69
 QUEUE_METADATA = 24 * SLOT_SIZE
 QUEUE_COUNT = QUEUE_METADATA + 4
 QUEUE_SIZE = QUEUE_COUNT + 1
 
-PROFILE = 68
+LOOKAHEAD = (28, {'speedX': 0, 'speedY': 4, 'speedZ': 8, 'speedE': 12, 'invFullSpeed': 16,
+                  'distance': 20, 'accelerationPrim': 24})
+ACCELERATION = 24 + LOOKAHEAD[1]['accelerationPrim']
+PROFILE = 24 + LOOKAHEAD[0]
 PROFILE_MEMBERS = {'fAcceleration': 0, 'vMax': 4, 'vStart': 6, 'vEnd': 8, 'advanceL': 10}
 V_MAX = PROFILE + PROFILE_MEMBERS['vMax']
 V_START = PROFILE + PROFILE_MEMBERS['vStart']

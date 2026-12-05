@@ -3635,7 +3635,6 @@ void lookaheadMoves() {
         move.lookahead.distance = 0.3f;
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
-        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 0.0f;
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
@@ -3668,7 +3667,6 @@ void lookaheadMoves() {
         // consistent with the physical 48 steps, 40000 steps/s^2 and
         // 4000 step/s at 32 mm/s. Keep its old trace below, but test
         // the new planner against the independent physical oracle.
-        assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
         assert(previous.stepProfile.vStart==0 && newest.stepProfile.vEnd==0);
         const uint16_t left=previous.stepProfile.vEnd, right=newest.stepProfile.vStart;
         assert(left==right); // equal primary-rate coordinate in this synthetic fixture
@@ -3812,8 +3810,6 @@ void lookaheadMoves() {
                     } else {
                         const auto& e = expected[n];
                         assert(move.flags == e.flags && move.joinFlags == e.joinFlags);
-                        assert(move.lookahead.startSpeed == e.lookahead.startSpeed);
-                        assert(move.lookahead.endSpeed == e.lookahead.endSpeed);
                         assert(move.stepProfile.vStart == e.stepProfile.vStart);
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
@@ -3865,7 +3861,8 @@ void lookaheadMoves() {
     assert(predecessor->stepProfile.vEnd == fixedEnd);
     assert(shortMove.isStepProfileReady() && !shortMove.isBlocked());
     assert(successor.isStepProfileReady() && !successor.isBlocked());
-    assert(shortMove.lookahead.endSpeed == successor.lookahead.startSpeed);
+    // Each segment quantizes the common path speed in its own step coordinate.
+    assert(successor.stepProfile.vStart == 448);
     const auto& quantized = shortMove.stepProfile;
     const uint64_t required = uint64_t(quantized.vEnd) * quantized.vEnd -
                               uint64_t(quantized.vStart) * quantized.vStart;
@@ -4314,7 +4311,12 @@ void hostStepDomain() {
                    (feed==floor*2 && m.stepProfile.vMax==1)); // binary32 interval quantization
             assert(m.stepProfile.vMax && m.stepsRemaining==n);
             if(feed<=floor)assert(m.timeInTicks==double(F_CPU)*n);
-            assert(m.lookahead.startSpeed==0 && m.lookahead.endSpeed==0);
+            MoveQueue isolated{};
+            auto& first = isolated.writeSlot();
+            first = m;
+            first.stepProfile.vStart = first.stepProfile.vEnd = 1;
+            MotionPlanner::updateLookahead(isolated);
+            assert(first.stepProfile.vStart == 0 && first.stepProfile.vEnd == 0);
             ++cases;
         }
         // No uplift in independent internal preparation.
@@ -4395,8 +4397,13 @@ void shortMovePacing() {
                     uint8_t tail = queue.writeIndex();
                     MoveQueue::previousIndex(tail);
                     const PrintLine& previousMove = queue.slot(tail);
-                    const float join = previousMove.lookahead.maxJunctionSpeed;
-                    limitedJoins += join > 0 && join + 0.001f < std::min(previousMove.fullSpeed, move.fullSpeed);
+                    const float full = std::min(previousMove.fullSpeed, move.fullSpeed);
+                    const uint16_t fullExit = MotionNumericDomain::quantizedProfileRate(
+                        full, previousMove.lookahead.invFullSpeed, previousMove.stepProfile.vMax);
+                    const uint16_t fullEntry = MotionNumericDomain::quantizedProfileRate(
+                        full, move.lookahead.invFullSpeed, move.stepProfile.vMax);
+                    limitedJoins += previousMove.stepProfile.vEnd > 0
+                        && (previousMove.stepProfile.vEnd < fullExit || move.stepProfile.vStart < fullEntry);
                 }
                 queue.publish(true);
                 ++admitted;

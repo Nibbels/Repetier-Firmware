@@ -363,7 +363,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     def seed(n,e):
         return mod.setup(img,delta=(n,0,0,e),remaining=n,**kw)
     c,_,base,_,o=seed(*segments[0][:2])
-    assert o==-18 and base==img.addr("PrintLine::queue")
+    assert o==pl.SLOT_SIZE-103 and base==img.addr("PrintLine::queue")
     assert img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE and img.sizes[OUTPUT]==17
     for i,(n,e,sign,gain) in enumerate(segments):
         assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=32768
@@ -380,7 +380,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
         assert c.get(addr+3)&0x70==0x10  # X-only XYZ geometry
         assert bool(c.get(addr+3)&128)==bool(e)
         if sign<0:c.put(addr+3,c.get(addr+3)&~8)
-        c.put(addr+64,accel,4)
+        c.put(addr+pl.ACCELERATION,accel,4)
         c.put(addr+pl.V_START,join_rate if i else 0,2)
         c.put(addr+pl.V_END,join_rate if i+1<len(segments) else 0,2)
         c.put(addr+pl.ADVANCE,gain,2)

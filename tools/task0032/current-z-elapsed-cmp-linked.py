@@ -16,7 +16,7 @@ def measure(mod, el, img, negative, cmp_deadline=False):
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
         rate=10000, n=1, phase="cruise", advance=False,
         ratio=0, zcor=0, negative=negative, remaining=100)
-    assert o == -18 and img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
+    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
     assert [s for n,s in img.sizes.items() if "ZMotion::correctionCadence_" in n] == [1]
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
     c.put(img.addr("PrintLine::queue")+pl.QUEUE_METADATA,0,5)

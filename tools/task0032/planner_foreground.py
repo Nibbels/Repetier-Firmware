@@ -169,7 +169,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
 def required_layout():
     return {**LAYOUT,
         'PrintLine': pl.PRINT_LINE, 'StepProfile': pl.STEP_PROFILE,
-        'LookaheadData': (44, {'accelerationPrim':40}), 'MoveQueue': pl.MOVE_QUEUE}
+        'LookaheadData': pl.LOOKAHEAD, 'MoveQueue': pl.MOVE_QUEUE}
 
 
 class PlannerForeground:
@@ -222,7 +222,7 @@ class PlannerForeground:
             primaryAxis=c.get(p+2), direction=c.get(p+3),
             delta=[c.get(p+4+4*i,4,signed=True) for i in range(4)],
             remaining=c.get(p+pl.REMAINING,4), maximumRate=c.get(p+pl.V_MAX,2),
-            acceleration=c.get(p+64,4),
+            acceleration=c.get(p+pl.ACCELERATION,4),
             startRate=c.get(p+pl.V_START,2), endRate=c.get(p+pl.V_END,2), leadGain=c.get(p+pl.ADVANCE,2),
             preparedBytes=bytes(c.mem[p:p+pl.SLOT_SIZE]).hex())
 

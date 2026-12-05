@@ -327,13 +327,15 @@ def landmarks(graph, ins, labels, name, dump, symbols):
     # Only the documented shared profile and its guarded-ramp successor
     # have these member displacements. Require the actual object size.
     sizes=re.findall(r"^[0-9a-fA-F]+ ([0-9a-fA-F]+) [bB] PrintLine::direct$",symbols,re.M)
-    assert len(sizes)==1 and int(sizes[0],16) in (85,93),sizes
-    ramp_bytes=93-int(sizes[0],16)
+    assert len(sizes)==1 and int(sizes[0],16) in (69,85,93),sizes
+    slot_size=int(sizes[0],16)
     for key,pattern,offset,absolute_offset in (
         ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
         ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
-        offset-=ramp_bytes
-        absolute_offset-=ramp_bytes
+        # The time-domain profile dropped 8 bytes at 85; the 69-byte layout
+        # also moved the whole profile 16 bytes earlier within the slot.
+        if slot_size <= 85: offset-=8
+        absolute_offset-=93-slot_size
         found={pc for pc in annotated(pattern) if pc in reached and
                name(pc).startswith("StepExecutor::nextStepSpeed(") and
                ((ins[pc][1]=="ldd" and

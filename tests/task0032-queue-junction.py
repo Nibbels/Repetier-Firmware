@@ -42,8 +42,8 @@ struct PrintLine {
     QueueTask task=QueueTask::None;
     int32_t stepsRemaining=0;
     float fullSpeed=0;
-    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,maxJunctionSpeed=0,
-        startSpeed=0,endSpeed=0,minSpeed=0,distance=0;uint32_t accelerationPrim=0;} lookahead;
+    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,
+        distance=0;uint32_t accelerationPrim=0;} lookahead;
     struct GuardedRamp {uint32_t accelSteps,decelSteps;} guardedRamp;
     struct {uint16_t vMax=0,vStart=0,vEnd=0;} stepProfile;
     bool isStepProfileReady(){return ready;}
@@ -171,8 +171,8 @@ int main(){
         for(unsigned barrier=0;barrier<4;++barrier){
             p.task=barrier==1?QueueTask::Pause:QueueTask::None;
             p.warm=barrier==2;p.endFixed=barrier==3;
-            p.stepProfile.vEnd=0;p.lookahead.endSpeed=0;
-            n.startFixed=false;n.ready=false;n.lookahead.startSpeed=0;
+            p.stepProfile.vEnd=0;
+            n.startFixed=false;n.ready=false;n.stepProfile.vStart=0;
             MotionPlanner::updateLookahead(q);
             assert(n.stepProfile.vEnd==0);
             if(count<3 || barrier)assert(!n.stepProfile.vStart && !p.stepProfile.vEnd);
