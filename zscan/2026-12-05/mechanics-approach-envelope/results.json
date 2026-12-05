@@ -1,0 +1,31 @@
+{
+  "calibrations": [
+    {
+      "steps_per_mm": 1280,
+      "requested_steps": 75,
+      "admitted_steps": 73,
+      "travel_um": 57.03125,
+      "critical_stiffness_digits_per_um": 140.27397260273972,
+      "peak_150_digits": 8554.6875,
+      "peak_200_digits": 11406.25
+    },
+    {
+      "steps_per_mm": 8000,
+      "requested_steps": 480,
+      "admitted_steps": 457,
+      "travel_um": 57.125,
+      "critical_stiffness_digits_per_um": 140.04376367614879,
+      "peak_150_digits": 8568.75,
+      "peak_200_digits": 11425
+    },
+    {
+      "steps_per_mm": 12000,
+      "requested_steps": 720,
+      "admitted_steps": 685,
+      "travel_um": 57.083333333333336,
+      "critical_stiffness_digits_per_um": 140.14598540145985,
+      "peak_150_digits": 8562.5,
+      "peak_200_digits": 11416.666666666668
+    }
+  ]
+}
