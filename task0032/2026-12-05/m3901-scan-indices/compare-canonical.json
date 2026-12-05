@@ -1,0 +1,26 @@
+{
+  "RF1000": {
+    "previousElf": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+    "candidateElf": "7115214f029501e11caa63501ab7642b69ba83c8eb4b3059a611c4476eee257f",
+    "unchangedValidArgumentPairs": 12,
+    "previouslyPersistedInvalidCommandsRejected": 20
+  },
+  "RF2000": {
+    "previousElf": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+    "candidateElf": "1a2bd09a641ccfc3fd2b44c5839ea1baf8ba6295a6972fd9b081929a65f9e96d",
+    "unchangedValidArgumentPairs": 12,
+    "previouslyPersistedInvalidCommandsRejected": 20
+  },
+  "RF2000v2": {
+    "previousElf": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+    "candidateElf": "b14cbbfd3aa31ee8437b93171281ef505ffa611def65b1363de7a4121604cca3",
+    "unchangedValidArgumentPairs": 12,
+    "previouslyPersistedInvalidCommandsRejected": 20
+  },
+  "RF2000-X44": {
+    "previousElf": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+    "candidateElf": "7e7a2ef025fa68a363a0e4b2fa4afda6c3081292e61757b167f8ba9fe9d82a51",
+    "unchangedValidArgumentPairs": 12,
+    "previouslyPersistedInvalidCommandsRejected": 20
+  }
+}
