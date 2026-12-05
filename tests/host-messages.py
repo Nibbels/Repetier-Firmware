@@ -56,7 +56,12 @@ def generated(src):
     header = read("Communication.h").replace('#include "HAL.h"\n', '').replace(
         "int value)", "int16_t value)")
     methods = com[com.index("void Com::cap("):].replace("int value)", "int16_t value)")
-    constants = "\n".join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', com, re.M))
+    # Include only constants referenced by the extracted formatter/handlers.
+    # EEPROM-only strings may be declared conditionally per extruder count.
+    used = methods + printer[printer.index("#define START_EXTRUDER_CONFIG(i)"):] + system
+    constants = "\n".join(
+        definition for definition in re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', com, re.M)
+        if re.search(r"\b" + definition.split("Com::", 1)[1].split(",", 1)[0] + r"\b", used))
     report = printer[printer.index("#define START_EXTRUDER_CONFIG(i)"):
                      printer.index("bool Printer::checkPlayKey")].replace(
                          "250000UL", "uint32_t(250000UL)")
