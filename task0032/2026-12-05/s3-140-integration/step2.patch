@@ -1,0 +1,596 @@
+diff --git a/Repetier/Motion.h b/Repetier/Motion.h
+index fb3d54a..f341521 100644
+--- a/Repetier/Motion.h
++++ b/Repetier/Motion.h
+@@ -121,10 +121,6 @@ private:
+         float speedZ;
+         float speedE;
+         float invFullSpeed; ///< Frozen binary32 reciprocal for quantized profile rates.
+-        float maxJunctionSpeed;
+-        float startSpeed;
+-        float endSpeed;
+-        float minSpeed;
+         float distance;
+         uint32_t accelerationPrim;
+     };
+diff --git a/Repetier/MotionPlanner.cpp b/Repetier/MotionPlanner.cpp
+index 129f790..1ab73fe 100644
+--- a/Repetier/MotionPlanner.cpp
++++ b/Repetier/MotionPlanner.cpp
+@@ -234,13 +234,13 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
+     // and profile publication, in the former continuous-energy field.
+     lookahead.invFullSpeed = 1.0f / move.fullSpeed;
+     if (!positive(lookahead.invFullSpeed)) return false;
+-    // Queue tails are genuinely stationary until a published successor
+-    // is joined. Retain the established direct/guarded endpoint policy.
+-    lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed =
+-        queued ? 0.0f : safeSpeed(move, drivingAxis);
+-    if (!queued && !positive(lookahead.startSpeed)) return false;
+-    if (lookahead.startSpeed > feedrate) {
+-        lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
++    // Direct moves enter and exit at the same quantized safe speed.
++    // Queue endpoints are published together by updateLookahead.
++    if (!queued) {
++        const float endpoint = safeSpeed(move, drivingAxis);
++        if (!positive(endpoint)) return false;
++        stepProfile.vStart = stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(
++            RMath::min(endpoint, feedrate), lookahead.invFullSpeed, stepProfile.vMax);
+     }
+ 
+     if (!move.isXYZMove() || !(move.joinFlags & FLAG_JOIN_EXTRUDING)) {
+@@ -271,15 +271,9 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
+ 
+ // Convert planned entry and exit speeds to a step profile.
+ void MotionPlanner::prepareStepProfile(PrintLine& move) {
+-    auto& stepProfile = move.stepProfile;
+-    const auto& lookahead = move.lookahead;
+     if (move.isStepProfileReady() || move.isWarmUp())
+         return;
+ 
+-    const float invFullSpeed = lookahead.invFullSpeed;
+-    stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
+-    stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
+-
+     PrintLine::GuardedRamp lengths;
+     unfittedRampSteps(move, lengths.accelSteps, lengths.decelSteps);
+     MotionNumericDomain::fitRamps(lengths.accelSteps, lengths.decelSteps, uint32_t(move.stepsRemaining));
+@@ -294,7 +288,7 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
+ // minimum velocity. The executor must reserve the successor before
+ // actually using a positive exit.
+ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
+-    auto& from=previous.lookahead;
++    const auto& from=previous.lookahead;
+     const auto& to=next.lookahead;
+     float join=RMath::min(previous.fullSpeed,next.fullSpeed);
+ 
+@@ -330,18 +324,16 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
+     uint16_t exitRate = MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax);
+     uint16_t entryRate = MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax);
+     if (!exitRate || !entryRate) {
+-        join=0.0f;
+         exitRate=entryRate=0;
+     }
+     previous.stepProfile.vEnd=exitRate;
+     next.stepProfile.vStart=entryRate;
+-    from.maxJunctionSpeed=join;
+ }
+ 
+ void MotionPlanner::updateLookahead(MoveQueue& queue) {
+     PrintLine& newest=queue.writeSlot();
+-    // New queue moves begin with the stationary endpoint contract set by
+-    // prepareCheckedMove. A compatible predecessor can replace their entry.
++    // Unpublished queue endpoints start stationary. A compatible
++    // predecessor can replace the new entry before publication.
+     newest.stepProfile.vStart=newest.stepProfile.vEnd=0;
+     // Only the foreground publishes or modifies slots. Exclude both
+     // current front and its possible reserved successor. With >=3
+@@ -373,9 +365,6 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
+                 : !(previous->isEMove() && newest.isEMove()
+                     && previous->isEPositiveMove()!=newest.isEPositiveMove()))) {
+             limitJunction(*previous,newest);
+-            const float join=previous->lookahead.maxJunctionSpeed;
+-            previous->lookahead.endSpeed=join;
+-            newest.lookahead.startSpeed=join;
+             previous->setEndSpeedFixed(true);
+         }
+     }
+diff --git a/research/task0032-step-output/linked_timer1.py b/research/task0032-step-output/linked_timer1.py
+index e41aaa6..0563e8d 100644
+--- a/research/task0032-step-output/linked_timer1.py
++++ b/research/task0032-step-output/linked_timer1.py
+@@ -57,21 +57,21 @@ def load_interpreter():
+     change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
+     # Explicit historical and current slot layouts. The active replay
+     # additionally verifies every offset against the actual ELF DWARF.
+-    change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93,85)) else None")
+-    change("c.put(move+7,mask)", "c.put(move+(3 if new and size in (95,93,85) else 7),mask)")
+-    change("move+8+i*4", "move+(4 if new and size in (95,93,85) else 8)+i*4")
+-    change("o=0 if new else 16", "o=size-103 if new else 16\n    profile_o=o+2 if new and size in (93,85) else o")
+-    change("move+24+o,struct.pack", "move+(20 if new and size in (95,93,85) else 24)+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+(20 if new and size in (95,93,85) else 24)+(0 if new else 16),struct.unpack")
++    change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93,85,69)) else None")
++    change("c.put(move+7,mask)", "c.put(move+(3 if new and size in (95,93,85,69) else 7),mask)")
++    change("move+8+i*4", "move+(4 if new and size in (95,93,85,69) else 8)+i*4")
++    change("o=0 if new else 16", "o=size-103 if new else 16\n    profile_o=o+2 if new and size in (93,85,69) else o")
++    change("move+24+o,struct.pack", "move+(20 if new and size in (95,93,85,69) else 24)+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+(20 if new and size in (95,93,85,69) else 24)+(0 if new else 16),struct.unpack")
+     for offset in (76,80,84,88,90,92,94):
+         change("move+%d+o"%offset, "move+%d+profile_o"%offset)
+-    change("32 if advance else 0,4", "32 if advance else 0,2 if new and size in (93,85) else 4")
++    change("32 if advance else 0,4", "32 if advance else 0,2 if new and size in (93,85,69) else 4")
+     # Guarded ramp lengths share the lookahead/direct energy union. Queue
+     # seeds leave this region to their own profile instead.
+     for historical,guarded,value in ((76,24,"40 if phase=='accel' else 0"),
+                                      (80,28,"remaining+5 if phase=='decel' else 0")):
+         old="c.put(move+%d+profile_o,%s,4)"%(historical,value)
+-        change(old, "c.put(move+(%d if new and size==85 else %d+profile_o),%s,4) "
+-               "if not (new and size==85 and owner) else None"%(guarded,historical,value))
++        change(old, "c.put(move+(%d if new and size in (85,69) else %d+profile_o),%s,4) "
++               "if not (new and size in (85,69) and owner) else None"%(guarded,historical,value))
+     # The archived setup seeded the old mutable threshold. Never invent
+     # a symbol in a fixed-policy image, but retain historical seeding.
+     change("    c.symput('StepExecutor::packingInterval_',3300,2)",
+@@ -193,7 +193,7 @@ def snapshot(cpu,move,errors,o):
+         group=1
+     return {
+         "remaining":cpu.get(move+98+o,4,signed=True),
+-        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+(3 if img.sizes["PrintLine::direct"] in (95,93,85) else 7)),
++        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+(3 if img.sizes["PrintLine::direct"] in (95,93,85,69) else 7)),
+         "errors":[cpu.get(errors+4*i,4,signed=True) for i in range(4)],
+         "next_group":group,
+         "base_interval":cpu.symget("StepExecutor::stepIntervalTicks",4),
+diff --git a/tests/pause-sense-offset.cpp b/tests/pause-sense-offset.cpp
+index 68e060e..38ae1fb 100644
+--- a/tests/pause-sense-offset.cpp
++++ b/tests/pause-sense-offset.cpp
+@@ -3634,7 +3634,6 @@ void lookaheadMoves() {
+         move.lookahead.distance = 0.3f;
+         move.timeInTicks = 50000;
+         move.fullSpeed = 32.0f;
+-        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 0.0f;
+         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
+         move.stepsRemaining = 48;
+         move.lookahead.accelerationPrim = 40000;
+@@ -3667,7 +3666,6 @@ void lookaheadMoves() {
+         // consistent with the physical 48 steps, 40000 steps/s^2 and
+         // 4000 step/s at 32 mm/s. Keep its old trace below, but test
+         // the new planner against the independent physical oracle.
+-        assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
+         assert(previous.stepProfile.vStart==0 && newest.stepProfile.vEnd==0);
+         const uint16_t left=previous.stepProfile.vEnd, right=newest.stepProfile.vStart;
+         assert(left==right); // equal primary-rate coordinate in this synthetic fixture
+@@ -3811,8 +3809,6 @@ void lookaheadMoves() {
+                     } else {
+                         const auto& e = expected[n];
+                         assert(move.flags == e.flags && move.joinFlags == e.joinFlags);
+-                        assert(move.lookahead.startSpeed == e.lookahead.startSpeed);
+-                        assert(move.lookahead.endSpeed == e.lookahead.endSpeed);
+                         assert(move.stepProfile.vStart == e.stepProfile.vStart);
+                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
+                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
+@@ -3864,7 +3860,8 @@ void lookaheadMoves() {
+     assert(predecessor->stepProfile.vEnd == fixedEnd);
+     assert(shortMove.isStepProfileReady() && !shortMove.isBlocked());
+     assert(successor.isStepProfileReady() && !successor.isBlocked());
+-    assert(shortMove.lookahead.endSpeed == successor.lookahead.startSpeed);
++    // Each segment quantizes the common path speed in its own step coordinate.
++    assert(successor.stepProfile.vStart == 448);
+     const auto& quantized = shortMove.stepProfile;
+     const uint64_t required = uint64_t(quantized.vEnd) * quantized.vEnd -
+                               uint64_t(quantized.vStart) * quantized.vStart;
+@@ -4313,7 +4310,12 @@ void hostStepDomain() {
+                    (feed==floor*2 && m.stepProfile.vMax==1)); // binary32 interval quantization
+             assert(m.stepProfile.vMax && m.stepsRemaining==n);
+             if(feed<=floor)assert(m.timeInTicks==double(F_CPU)*n);
+-            assert(m.lookahead.startSpeed==0 && m.lookahead.endSpeed==0);
++            MoveQueue isolated{};
++            auto& first = isolated.writeSlot();
++            first = m;
++            first.stepProfile.vStart = first.stepProfile.vEnd = 1;
++            MotionPlanner::updateLookahead(isolated);
++            assert(first.stepProfile.vStart == 0 && first.stepProfile.vEnd == 0);
+             ++cases;
+         }
+         // No uplift in independent internal preparation.
+@@ -4394,8 +4396,13 @@ void shortMovePacing() {
+                     uint8_t tail = queue.writeIndex();
+                     MoveQueue::previousIndex(tail);
+                     const PrintLine& previousMove = queue.slot(tail);
+-                    const float join = previousMove.lookahead.maxJunctionSpeed;
+-                    limitedJoins += join > 0 && join + 0.001f < std::min(previousMove.fullSpeed, move.fullSpeed);
++                    const float full = std::min(previousMove.fullSpeed, move.fullSpeed);
++                    const uint16_t fullExit = MotionNumericDomain::quantizedProfileRate(
++                        full, previousMove.lookahead.invFullSpeed, previousMove.stepProfile.vMax);
++                    const uint16_t fullEntry = MotionNumericDomain::quantizedProfileRate(
++                        full, move.lookahead.invFullSpeed, move.stepProfile.vMax);
++                    limitedJoins += previousMove.stepProfile.vEnd > 0
++                        && (previousMove.stepProfile.vEnd < fullExit || move.stepProfile.vStart < fullEntry);
+                 }
+                 queue.publish(true);
+                 ++admitted;
+diff --git a/tests/task0032-queue-junction.py b/tests/task0032-queue-junction.py
+index 71c7ce2..02b70f8 100644
+--- a/tests/task0032-queue-junction.py
++++ b/tests/task0032-queue-junction.py
+@@ -42,8 +42,8 @@ struct PrintLine {
+     QueueTask task=QueueTask::None;
+     int32_t stepsRemaining=0;
+     float fullSpeed=0;
+-    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,maxJunctionSpeed=0,
+-        startSpeed=0,endSpeed=0,minSpeed=0,distance=0;uint32_t accelerationPrim=0;} lookahead;
++    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,
++        distance=0;uint32_t accelerationPrim=0;} lookahead;
+     struct GuardedRamp {uint32_t accelSteps,decelSteps;} guardedRamp;
+     struct {uint16_t vMax=0,vStart=0,vEnd=0;} stepProfile;
+     bool isStepProfileReady(){return ready;}
+@@ -171,8 +171,8 @@ int main(){
+         for(unsigned barrier=0;barrier<4;++barrier){
+             p.task=barrier==1?QueueTask::Pause:QueueTask::None;
+             p.warm=barrier==2;p.endFixed=barrier==3;
+-            p.stepProfile.vEnd=0;p.lookahead.endSpeed=0;
+-            n.startFixed=false;n.ready=false;n.lookahead.startSpeed=0;
++            p.stepProfile.vEnd=0;
++            n.startFixed=false;n.ready=false;n.stepProfile.vStart=0;
+             MotionPlanner::updateLookahead(q);
+             assert(n.stepProfile.vEnd==0);
+             if(count<3 || barrier)assert(!n.stepProfile.vStart && !p.stepProfile.vEnd);
+diff --git a/tests/task0032-refill-arrival.py b/tests/task0032-refill-arrival.py
+index 0fb0227..9daa9c3 100644
+--- a/tests/task0032-refill-arrival.py
++++ b/tests/task0032-refill-arrival.py
+@@ -39,14 +39,17 @@
+ # Guarded ramp lengths now occupy direct planner scratch only after all input
+ # reads. Queue endpoint energy, slot count, nominal base publications
+ # and readiness ordering do not read or write this direct-only alternative.
+-# These source digests do not certify final-image timing.
+-PINS = {
+-    'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
+-    'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
+-    'Repetier/Motion.h': 'd1892944458192195e9cce15e7e6286e044f9b97cd6e66d3412b837fbda1b38b',
+-    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
+-    'Repetier/Motion.cpp': 'db0d142d33e96b18e0dddda301a2db6dfc12bf12ede605858796524b5708bb1d',
+-    'Repetier/MotionPlanner.cpp': '330dbf85fd0fe953676f1c8ff13e12dae84ead760fdb1c58eadadf677ec2a1f4',
++# Removing the four speed scratch fields preserves the two energy-limited integer
++# endpoints, their publication order, segment geometry, vMax and slot capacity.
++# The direct endpoint uses the same two binary32 operations as the predecessor.
++# These source digests do not certify final-image timing.
++PINS = {
++    'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
++    'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
++    'Repetier/Motion.h': '35233c245e8319356dc93f00a60e91f8aa6b63f7d83b125fc91ceffecee5dd40',
++    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
++    'Repetier/Motion.cpp': 'db0d142d33e96b18e0dddda301a2db6dfc12bf12ede605858796524b5708bb1d',
++    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
+     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
+     'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
+     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
+diff --git a/tools/task0032/advance-debt-linked.py b/tools/task0032/advance-debt-linked.py
+index 93be205..95cc4d7 100644
+--- a/tools/task0032/advance-debt-linked.py
++++ b/tools/task0032/advance-debt-linked.py
+@@ -54,7 +54,7 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps
+     c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,e_steps),
+         rate=rate,n=1,phase="cruise",advance=True,ratio=ratio,zcor=0,
+         negative=negative,remaining=100,tool=tool)
+-    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
++    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+     assert img.sizes[OUTPUT]==17
+     sign=-1 if negative else 1
+     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+@@ -66,7 +66,7 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps
+     accel=228570;drop=2*accel;maximum=rate
+     assert rate>=1000
+     clock=img.addr("StepExecutor::stepClocks")+11
+-    c.put(move+64,accel,4)
++    c.put(move+pl.ACCELERATION,accel,4)
+     c.put(clock,1000000,4);c.put(clock+4,(maximum**2+drop-1)//drop,4)
+     c.put(clock+8,1000,2);c.put(clock+10,0)
+     c.symput("StepExecutor::queuedRate",1000,2)
+diff --git a/tools/task0032/advance_chain_linked.py b/tools/task0032/advance_chain_linked.py
+index f03f3d0..05cd1d3 100644
+--- a/tools/task0032/advance_chain_linked.py
++++ b/tools/task0032/advance_chain_linked.py
+@@ -363,7 +363,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
+     def seed(n,e):
+         return mod.setup(img,delta=(n,0,0,e),remaining=n,**kw)
+     c,_,base,_,o=seed(*segments[0][:2])
+-    assert o==-18 and base==img.addr("PrintLine::queue")
++    assert o==pl.SLOT_SIZE-103 and base==img.addr("PrintLine::queue")
+     assert img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE and img.sizes[OUTPUT]==17
+     for i,(n,e,sign,gain) in enumerate(segments):
+         assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=32768
+@@ -380,7 +380,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
+         assert c.get(addr+3)&0x70==0x10  # X-only XYZ geometry
+         assert bool(c.get(addr+3)&128)==bool(e)
+         if sign<0:c.put(addr+3,c.get(addr+3)&~8)
+-        c.put(addr+64,accel,4)
++        c.put(addr+pl.ACCELERATION,accel,4)
+         c.put(addr+pl.V_START,join_rate if i else 0,2)
+         c.put(addr+pl.V_END,join_rate if i+1<len(segments) else 0,2)
+         c.put(addr+pl.ADVANCE,gain,2)
+diff --git a/tools/task0032/current-digitflow-linked.py b/tools/task0032/current-digitflow-linked.py
+index d893a44..00d2119 100644
+--- a/tools/task0032/current-digitflow-linked.py
++++ b/tools/task0032/current-digitflow-linked.py
+@@ -61,12 +61,12 @@ def main():
+             for name, rate, scale, phase in itertools.product(moves, rates, scales, ("rest","cruise","tail")):
+                 c,pc,move,errors,o = mod.setup(img,owner=1,delta=moves[name],rate=rate,n=1,
+                     phase="cruise",advance=False,ratio=0,zcor=0,remaining=100)
+-                assert o == -18
++                assert o == pl.SLOT_SIZE-103
+                 accel=228570;drop=2*accel;ceiling=rate**2
+                 horizon=(ceiling+drop-1)//drop
+                 left=1 if phase=="tail" else max(100,horizon+1)
+                 before=0 if phase=="rest" else min(ceiling,drop*left)
+-                c.put(move+64,accel,4)
++                c.put(move+pl.ACCELERATION,accel,4)
+                 c.put(move+pl.REMAINING,left,4)
+                 clock=img.addr("StepExecutor::stepClocks")+11
+                 c.put(clock,before,4);c.put(clock+4,horizon,4)
+diff --git a/tools/task0032/current-direct-energy-linked.py b/tools/task0032/current-direct-energy-linked.py
+index 0cc9962..5bb1686 100644
+--- a/tools/task0032/current-direct-energy-linked.py
++++ b/tools/task0032/current-direct-energy-linked.py
+@@ -158,11 +158,11 @@ def checked_layout(elf):
+         if n["tag"]!="DW_TAG_structure_type" or name(n)!="PrintLine" or "byte_size" not in n["attrs"]:continue
+         members=[c for c in n["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]]
+         if not members:continue
+-        assert size(n)==(85 if COMPACT else 103)
++        assert size(n)==(pl.SLOT_SIZE if COMPACT else 103)
+         anonymous=[c for c in members if not name(c)]
+         assert len(anonymous)==1 and location(anonymous[0])==(24 if COMPACT else 28)
+         union=target(anonymous[0])
+-        assert union["tag"]=="DW_TAG_union_type" and size(union)==(44 if COMPACT else 48)
++        assert union["tag"]=="DW_TAG_union_type" and size(union)==(pl.LOOKAHEAD[0] if COMPACT else 48)
+         alternatives={name(c):c for c in union["children"] if c["tag"]=="DW_TAG_member"}
+         expected_alternatives={"lookahead","directProfile"}
+         if COMPACT:
+@@ -174,10 +174,10 @@ def checked_layout(elf):
+             assert "data_member_location" not in c["attrs"] or location(c)==0
+         lookahead=target(alternatives["lookahead"])
+         limits=target(alternatives["directProfile"])
+-        assert name(lookahead)=="LookaheadData" and size(lookahead)==(44 if COMPACT else 48)
++        assert name(lookahead)=="LookaheadData" and size(lookahead)==(pl.LOOKAHEAD[0] if COMPACT else 48)
+         if COMPACT:
+             la={name(c):location(c) for c in lookahead["children"] if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
+-            assert la=={k:4*i for i,k in enumerate(("speedX","speedY","speedZ","speedE","invFullSpeed","maxJunctionSpeed","startSpeed","endSpeed","minSpeed","distance","accelerationPrim"))},la
++            assert la==pl.LOOKAHEAD[1],la
+         assert name(limits)=="Limits" and size(limits)==limit_size
+         actual={name(c):location(c) for c in limits["children"]
+                 if c["tag"]=="DW_TAG_member" and "data_member_location" in c["attrs"]}
+@@ -197,7 +197,7 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
+     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
+         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
+     assert img.sizes["PrintLine::direct"]==(pl.SLOT_SIZE if COMPACT else 103) and img.sizes["PrintLine::queue"]==(pl.QUEUE_SIZE if COMPACT else 2477)
+-    assert o==(-18 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
++    assert o==(pl.SLOT_SIZE-103 if COMPACT else 0) and img.sizes["StepExecutor::stepClocks"] in (20,22)
+     sign=-1 if negative else 1
+     c.put(addr+102+o,5)
+     if Z_DIR_OWNER and delta[2]:
+@@ -331,12 +331,12 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
+     length=max(delta)
+     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=maximum,n=1,
+         phase="cruise",advance=False,ratio=0,zcor=0,remaining=length)
+-    assert COMPACT and o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
++    assert COMPACT and o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+     assert img.sizes["StepExecutor::stepClocks"]==22
+     clock=img.addr("StepExecutor::stepClocks")+11
+     queue=img.addr("PrintLine::queue")+pl.QUEUE_METADATA
+     c.put(queue,0,2) # inactive but one fully published queue slot
+-    c.put(addr+64,accel,4)
++    c.put(addr+pl.ACCELERATION,accel,4)
+     assert "StepExecutor::stepsPerTimerCall" not in img.sizes # sole-slot image
+     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+     c.symput("StepExecutor::directionOwner",0)
+@@ -484,12 +484,12 @@ def measure_queue_join(mod,img,mode):
+     kw=dict(owner=1,rate=maximum,n=1,phase="cruise",advance=False,ratio=0,zcor=0)
+     c,_,a,_,o=mod.setup(img,delta=first,remaining=max(first),**kw)
+     d,_,seed,_,_=mod.setup(img,delta=second,remaining=max(second),**kw)
+-    assert COMPACT and o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
++    assert COMPACT and o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+     assert a==img.addr("PrintLine::queue")
+     b=a+pl.SLOT_SIZE
+     c.mem[b:b+pl.SLOT_SIZE]=d.mem[seed:seed+pl.SLOT_SIZE]
+     for addr,start,end in ((a,0,nominal_exit),(b,nominal_entry,0)):
+-        c.put(addr+64,accel,4)
++        c.put(addr+pl.ACCELERATION,accel,4)
+         c.put(addr+pl.V_START,start,2);c.put(addr+pl.V_END,end,2)
+     if mode=="blocked":c.put(b+1,c.get(b+1)|128)
+     q=a+pl.QUEUE_METADATA
+diff --git a/tools/task0032/current-queue-pack-linked.py b/tools/task0032/current-queue-pack-linked.py
+index b5b8e07..b38152c 100644
+--- a/tools/task0032/current-queue-pack-linked.py
++++ b/tools/task0032/current-queue-pack-linked.py
+@@ -66,13 +66,13 @@ def main():
+                     # this isolated admission/cost test. E output is debt.
+                     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=n,
+                         phase=phase,advance=advance,ratio=ratio,zcor=zcor,negative=negative,remaining=100)
+-                    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
++                    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+                     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
+                     # Seed a reachable armed endpoint, not the old time integrator.
+                     accel=228570;drop=2*accel;ceiling=rate**2
+                     armed=min(ceiling if phase=="cruise" else (rate//2)**2,drop*99)
+                     clock=img.addr("StepExecutor::stepClocks")+11
+-                    c.put(addr+64,accel,4)
++                    c.put(addr+pl.ACCELERATION,accel,4)
+                     c.put(clock,armed,4);c.put(clock+4,(ceiling+drop-1)//drop,4)
+                     c.put(clock+8,math.isqrt(armed),2);c.put(clock+10,0)
+                     c.symput("StepExecutor::queuedCadenceScale",65535,2)
+diff --git a/tools/task0032/current-ramp-linked.py b/tools/task0032/current-ramp-linked.py
+index 68db1a3..ec7c7d0 100644
+--- a/tools/task0032/current-ramp-linked.py
++++ b/tools/task0032/current-ramp-linked.py
+@@ -201,9 +201,10 @@ def main():
+         result["candidate_sha"],result["metadata"]=el.sl.evidence(args.evidence,archive)
+         for board in el.sl.lt.BOARDS:
+             img=mod.Image(archive,board)
+-            assert img.sizes["PrintLine::direct"]==85
++            assert img.sizes["PrintLine::direct"]==69
+             assert img.sizes["StepExecutor::stepClocks"]==22
+             planner=img.find("MotionPlanner::prepareStepProfile(PrintLine&)")
++            quantizer=img.symbols["MotionNumericDomain::quantizedProfileRate(float, float, unsigned int)"]
+             rows=[]
+             for full,start,end in ((32.,4.,12.),(32.,12.,4.),(.3,.3,.3),
+                 (1.,0.,1.),(1.,1.5,-1.),(1.,float("nan"),float("inf")),
+@@ -213,20 +214,28 @@ def main():
+                     (61,40000,228570,1023999000),(1,32,161,2147483647)):
+                     expected,feasible=prepared(full,start,end,maximum,accel,remaining)
+                     c=mod.CPU(img);addr=img.addr("PrintLine::direct")
+-                    c.mem[addr:addr+85]=bytes(85)
++                    c.mem[addr:addr+69]=bytes(69)
+                     c.put(addr+2,0);c.put(addr+3,17)
+-                    for off,value in ((20,full),(40,f32(1.0/full)),(48,start),(52,end)):
+-                        c.mem[addr+off:addr+off+4]=struct.pack("<f",value)
+-                    c.put(addr+64,accel,4)
+-                    c.put(addr+72,maximum,2);c.put(addr+80,remaining,4)
+-                    c.setpair(24,addr);c.sreg=128;c.run(planner)
+-                    actual=(c.get(addr+74,2),c.get(addr+76,2),c.get(addr+24,4),c.get(addr+28,4))
++                    # Drive the linked producer and consumer separately so asymmetric and
++                    # invalid synthetic endpoint inputs keep their independent oracle.
++                    c.sreg=128
++                    for off,value in ((58,start),(60,end)):
++                        c.r[22:26]=struct.pack("<f",value)
++                        c.r[18:22]=struct.pack("<f",f32(1.0/full))
++                        c.setpair(16,maximum);c.run(quantizer)
++                        c.put(addr+off,c.pair(24),2)
++                    quantization_cycles=c.cy
++                    c.put(addr+48,accel,4)
++                    c.put(addr+56,maximum,2);c.put(addr+64,remaining,4)
++                    c.setpair(24,addr);c.run(planner)
++                    actual=(c.get(addr+58,2),c.get(addr+60,2),c.get(addr+24,4),c.get(addr+28,4))
+                     assert actual==expected,(board,full,start,end,maximum,accel,remaining,actual,expected)
+                     assert actual[2]+actual[3]<=remaining and c.get(addr)&1
+                     assert c.flag(7) and not c.edges and c.sp==0x21ff
+                     assert not any(not i for _,_,i,_,_,_ in c.timeline)
+                     rows.append(dict(input=[str(full),str(start),str(end),maximum,accel,remaining],
+-                        profile=actual,energyReachable=feasible,cycles=c.cy,stack=0x21ff-c.minsp))
++                        profile=actual,energyReachable=feasible,cycles=c.cy-quantization_cycles,
++                        twoEndpointQuantizationCycles=quantization_cycles,stack=0x21ff-c.minsp))
+             # The elapsed-time integrator is now exclusively guarded
+             # direct motion. Exercise actual Timer1 publication on a
+             # homed Z distance guard, not a removed queue owner/pack.
+@@ -238,12 +247,12 @@ def main():
+                 c,pc,addr,errors,o=mod.setup(img,owner=0,delta=(0,0,100,0),
+                     rate=10,n=1,phase="decel" if braking else "accel",
+                     advance=False,ratio=0,zcor=0,remaining=100)
+-                assert o == -18
++                assert o == -34
+                 c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
+                 c.symput("Printer::zMotion",100,4,24) # direct target
+                 c.put(addr+1,c.get(addr+1)|96) # GuardedStop::Distance
+                 for off,val,size in ((24,0 if braking else 100,4),(28,100 if braking else 0,4),
+-                    (68,acceleration,4),(72,31250,2),(74,10,2),(76,10,2)):
++                    (52,acceleration,4),(56,31250,2),(58,10,2),(60,10,2)):
+                     c.put(addr+off,val,size)
+                 c.symput("StepExecutor::stepClocks",low,4,0)
+                 c.symput("StepExecutor::stepClocks",0,4,4)
+@@ -268,7 +277,7 @@ def main():
+                 assert c.symget("StepExecutor::stepClocks",4,0)==elapsed&0xffffffff
+                 assert c.symget("StepExecutor::stepClocks",1,10)==min(4,elapsed>>32)
+                 assert c.symget("StepExecutor::stepClocks",4,4)==1
+-                assert c.get(addr+80,4,signed=True)==99
++                assert c.get(addr+64,4,signed=True)==99
+                 assert [v for pin,v,t in c.edges if pin=="Z"]==[1,0]
+                 assert c.symget("StepExecutor::queuedRate",2)==1234
+                 assert c.symget("StepExecutor::stepIntervalTicks",4)==765432
+diff --git a/tools/task0032/current-z-compare-linked.py b/tools/task0032/current-z-compare-linked.py
+index e3152b6..b2300a1 100644
+--- a/tools/task0032/current-z-compare-linked.py
++++ b/tools/task0032/current-z-compare-linked.py
+@@ -51,7 +51,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
+     c,pc,move,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=1,
+         phase="cruise",advance=advance,ratio=ratio,zcor=correction,
+         negative=negative,remaining=remaining)
+-    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
++    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
+     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
+     assert img.sizes["StepExecutor::stepClocks"]==22
+     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n]==[5]
+@@ -61,7 +61,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
+     horizon=(rate**2+drop-1)//drop
+     assert profile in ("rest","warm")
+     entry=0 if profile=="rest" else min((rate//2)**2,drop*remaining)
+-    c.put(move+64,acceleration,4)
++    c.put(move+pl.ACCELERATION,acceleration,4)
+     c.put(clock,entry,4);c.put(clock+4,horizon,4)
+     c.put(clock+8,math.isqrt(entry),2);c.put(clock+10,0)
+     c.symput("StepExecutor::queuedRate",math.isqrt(entry),2)
+diff --git a/tools/task0032/current-z-elapsed-cmp-linked.py b/tools/task0032/current-z-elapsed-cmp-linked.py
+index 3a1daad..8163c0d 100644
+--- a/tools/task0032/current-z-elapsed-cmp-linked.py
++++ b/tools/task0032/current-z-elapsed-cmp-linked.py
+@@ -16,7 +16,7 @@ def measure(mod, el, img, negative, cmp_deadline=False):
+     c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
+         rate=10000, n=1, phase="cruise", advance=False,
+         ratio=0, zcor=0, negative=negative, remaining=100)
+-    assert o == -18 and img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
++    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
+     assert [s for n,s in img.sizes.items() if "ZMotion::correctionCadence_" in n] == [1]
+     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
+     c.put(img.addr("PrintLine::queue")+pl.QUEUE_METADATA,0,5)
+diff --git a/tools/task0032/planner_foreground.py b/tools/task0032/planner_foreground.py
+index 635a241..acce893 100644
+--- a/tools/task0032/planner_foreground.py
++++ b/tools/task0032/planner_foreground.py
+@@ -169,7 +169,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
+ def required_layout():
+     return {**LAYOUT,
+         'PrintLine': pl.PRINT_LINE, 'StepProfile': pl.STEP_PROFILE,
+-        'LookaheadData': (44, {'accelerationPrim':40}), 'MoveQueue': pl.MOVE_QUEUE}
++        'LookaheadData': pl.LOOKAHEAD, 'MoveQueue': pl.MOVE_QUEUE}
+ 
+ 
+ class PlannerForeground:
+@@ -222,7 +222,7 @@ class PlannerForeground:
+             primaryAxis=c.get(p+2), direction=c.get(p+3),
+             delta=[c.get(p+4+4*i,4,signed=True) for i in range(4)],
+             remaining=c.get(p+pl.REMAINING,4), maximumRate=c.get(p+pl.V_MAX,2),
+-            acceleration=c.get(p+64,4),
++            acceleration=c.get(p+pl.ACCELERATION,4),
+             startRate=c.get(p+pl.V_START,2), endRate=c.get(p+pl.V_END,2), leadGain=c.get(p+pl.ADVANCE,2),
+             preparedBytes=bytes(c.mem[p:p+pl.SLOT_SIZE]).hex())
+ 
+diff --git a/tools/task0032/printline_layout.py b/tools/task0032/printline_layout.py
+index 6d6dd8a..8f5301a 100644
+--- a/tools/task0032/printline_layout.py
++++ b/tools/task0032/printline_layout.py
+@@ -1,11 +1,14 @@
+ """Current AVR PrintLine addresses used by linked fixtures, checked against ELF DWARF."""
+ 
+-SLOT_SIZE = 85
++SLOT_SIZE = 69
+ QUEUE_METADATA = 24 * SLOT_SIZE
+ QUEUE_COUNT = QUEUE_METADATA + 4
+ QUEUE_SIZE = QUEUE_COUNT + 1
+ 
+-PROFILE = 68
++LOOKAHEAD = (28, {'speedX': 0, 'speedY': 4, 'speedZ': 8, 'speedE': 12, 'invFullSpeed': 16,
++                  'distance': 20, 'accelerationPrim': 24})
++ACCELERATION = 24 + LOOKAHEAD[1]['accelerationPrim']
++PROFILE = 24 + LOOKAHEAD[0]
+ PROFILE_MEMBERS = {'fAcceleration': 0, 'vMax': 4, 'vStart': 6, 'vEnd': 8, 'advanceL': 10}
+ V_MAX = PROFILE + PROFILE_MEMBERS['vMax']
+ V_START = PROFILE + PROFILE_MEMBERS['vStart']
+diff --git a/tools/task0034/timer1_path_budget.py b/tools/task0034/timer1_path_budget.py
+index a8896fa..57f73ba 100644
+--- a/tools/task0034/timer1_path_budget.py
++++ b/tools/task0034/timer1_path_budget.py
+@@ -327,13 +327,15 @@ def landmarks(graph, ins, labels, name, dump, symbols):
+     # Only the documented shared profile and its guarded-ramp successor
+     # have these member displacements. Require the actual object size.
+     sizes=re.findall(r"^[0-9a-fA-F]+ ([0-9a-fA-F]+) [bB] PrintLine::direct$",symbols,re.M)
+-    assert len(sizes)==1 and int(sizes[0],16) in (85,93),sizes
+-    ramp_bytes=93-int(sizes[0],16)
++    assert len(sizes)==1 and int(sizes[0],16) in (69,85,93),sizes
++    slot_size=int(sizes[0],16)
+     for key,pattern,offset,absolute_offset in (
+         ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
+         ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
+-        offset-=ramp_bytes
+-        absolute_offset-=ramp_bytes
++        # The time-domain profile dropped 8 bytes at 85; the 69-byte layout
++        # also moved the whole profile 16 bytes earlier within the slot.
++        if slot_size <= 85: offset-=8
++        absolute_offset-=93-slot_size
+         found={pc for pc in annotated(pattern) if pc in reached and
+                name(pc).startswith("StepExecutor::nextStepSpeed(") and
+                ((ins[pc][1]=="ldd" and
