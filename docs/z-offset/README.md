@@ -4,6 +4,8 @@
 
 **Current scan candidate:** [Beta implementation and qualification](beta-scan-implementation.md), [live checkpoint](update-checkpoint.md), and [retirement/evidence map](beta-retired-paths.md). The historical engineering map below remains the subsystem context; it does not qualify the beta.
 
+**Contact geometry and fit (2026-12-05):** [Mathematics, series compliance, force/pressure assumptions and uncertainty](contact-curve-mathematics.md) · [A–F research comparison and decision](contact-fit-evaluation-2026-12-05.md). The selected all-point hinge remains unchanged. These are synthetic mathematical studies, not new hardware observations or linked firmware acceptance.
+
 > **Candidate engineering entry point (2026-12-01).** Reviewed against PR #117 source `0de751f` and integration owner rules `2e89bbc`. See [motion timing and exact-image evidence](../motion-timing.md) and [first-layer handover](../first-layer-control/README.md). No firmware change, new test run or printer experiment was made for this documentation patch. RF1000, RF2000, RF2000v2 and X44 are the build scope.
 
 ## What the mechanics do
