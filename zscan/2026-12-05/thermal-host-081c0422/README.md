@@ -167,3 +167,7 @@ See [THERMAL-COMPOSE.md](THERMAL-COMPOSE.md). New event-sparse pass duration bou
 ## Current #1953 all-off wrap and restart
 
 [ALLOFF-RESTART.md](ALLOFF-RESTART.md): [CI 47576054660](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576054660), 28/28 actual linked finite component cases passed on all four boards. Old reservations invalidated after unwitnessed wrap, even with newer publication; actual first straddling ADC batch cannot authorize. Three regular thermal passes per case, fresh partial-duty grants/actual PWM and WDR, no expiry or coalescing. Largest measured restart 110.6084375ms. Raw bundles archived. No global proof or firmware change; next conditional recovery arithmetic and exact report pairing.
+
+## Current conditional all-off recovery certificate
+
+[ALLOFF-RESTART.md](ALLOFF-RESTART.md) and [full certificate](alloff-certificate.json.xz). Independent [CI 47576990437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576990437) passed: 28 original reports decoded and hash-checked, all 90 actual positive grants paired with exact fresh ticket/consume/arm/Watchdog chronology. Conditional new eligible publication <=83.030875ms and full selected grant set <=251.604125ms after all-off wrap; actual entry bound, healthy samples/clock/progress and no competing owner required. Previous actual observed max 110.6084375ms. Main now 157251bf1d01988f58a43f5f9a2b301d6e75ff38, new production aee9f376760b8545cdc574a6c92d1a64b9d8b249; rebind before claiming current-image timing. No production modification; releaseProof=false.
