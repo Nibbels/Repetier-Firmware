@@ -14,22 +14,41 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: panel-zos-m360
-            owner: panel-zos
-            host: M360
-            offset: 2000
-          - id: panel-hbs-m360
+          - id: hbs-in-fit
             owner: panel-hbs
             host: M360
             offset: 2000
-          - id: host-zos-m360
+            compb: 266
+            age: 665
+            dense: ''
+          - id: zos-in-fit
+            owner: panel-zos
+            host: M360
+            offset: 2000
+            compb: 262
+            age: 665
+            dense: ''
+          - id: hbs-dense
+            owner: panel-hbs
+            host: M360
+            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense'
+          - id: zos-dense
+            owner: panel-zos
+            host: M360
+            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense'
+          - id: host-dense
             owner: host-zos
             host: M360
             offset: 2000
-          - id: panel-zos-m117
-            owner: panel-zos
-            host: M117 After first fit
-            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -57,20 +76,25 @@ jobs:
           OWNER: ${{ matrix.owner }}
           HOST: ${{ matrix.host }}
           OFFSET: ${{ matrix.offset }}
+          COMPB: ${{ matrix.compb }}
+          AGE: ${{ matrix.age }}
+          DENSE: ${{ matrix.dense }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --owner "$OWNER" --wire-offset "$OFFSET" --out "$RUNNER_TEMP/zscan-result/report.json"
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --owner "$OWNER" --wire-offset "$OFFSET" --compb "$COMPB" --display-age "$AGE" $DENSE --out "$RUNNER_TEMP/zscan-result/report.json"
       - name: Summarize and retain evidence
         if: always()
         run: |
           python3 - <<'PY'
-          import json, pathlib, os, hashlib
+          import json, pathlib, os, hashlib, base64, gzip
           p=pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result/report.json'
           if p.exists():
               b=p.read_bytes()
               j=json.loads(b)
               print('REPORT',len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop']}))
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop','tick_origin_relation_to_first_fit','display_initial_age_ms','capture_origin','first_fit','lcd']}))
+              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+              for i in range(0,len(encoded),2048): print('REPORT64',i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()

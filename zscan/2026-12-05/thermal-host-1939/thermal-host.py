@@ -29,6 +29,8 @@ def main():
     p.add_argument('--host', default='M117 After first fit')
     p.add_argument('--wire-offset', type=int, default=2000)
     p.add_argument('--owner', choices=('panel-zos','panel-hbs','host-zos'), default='panel-zos')
+    p.add_argument('--display-age', type=int, default=100)
+    p.add_argument('--dense', action='store_true', help='conditional 24-point sealed trace, NOT mechanical acquisition proof')
     a=p.parse_args()
     assert a.wire_offset > 0
     root=a.repo.resolve()
@@ -66,6 +68,23 @@ def main():
     d=runpy.run_path(str(root/'tools/scan-beta-linked-fit.py'))['Dwarf'](a.elf)
     fit_image=d.layouts(24)
     source_points=json.loads(a.points.read_text())['captured_points']
+    if a.dense:
+        # Deterministic interpolation, preserve every original sample and both
+        # clearance endpoints. Twenty-three preceding points are declared
+        # warm prehistory; the last point still comes from the actual ADC path.
+        assert len(source_points)==9
+        inserts=(2,2,2,2,2,2,1,2)
+        dense=[]
+        for (z0,y0),(z1,y1),n in zip(source_points,source_points[1:],inserts):
+            dense.append([z0,y0])
+            assert z1-z0>n
+            for i in range(1,n+1):
+                z=z0+(z1-z0)*i//(n+1)
+                y=y0+(y1-y0)*(z-z0)//(z1-z0)
+                dense.append([z,y])
+        dense.append(source_points[-1])
+        assert len(dense)==24 and all(a[0]<b[0] for a,b in zip(dense,dense[1:]))
+        source_points=dense
 
     def fields(type_name):
         rows=[{name:off for name,(off,_) in d.members(t).items()} for t in d.complete_types(type_name)]
@@ -221,7 +240,7 @@ def main():
     c.symput('Extruder::current',image.addr('extruder'),2)
     c.symput('Printer::printJob',0)
     c.symput('Printer::idleStatus',0,1,4)
-    c.symput('uid',-100,4,ui_layout(image.board)[1]['lastRefresh'])
+    c.symput('uid',-a.display_age,4,ui_layout(image.board)[1]['lastRefresh'])
     c.symput('uid',-21_000,4,ui_layout(image.board)[1]['lastButtonStart'])
     c.symput('uid',-100,4,ui_layout(image.board)[1]['lastSwitch'])
     # Conditional warm state at the sealed trace boundary, prior to first advance.
@@ -388,7 +407,10 @@ def main():
         assert duty<=int(ret['pc'],16)<duty+image.sizes[duty_name],ret
         endpoints.append(dict(origin=t['origin'],post=t['cycle'],clear=clear['cycle'],reserve=res,retire=ret,grant=grant,progress=progress,
             tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
+    phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
     r.update(owner=a.owner, releaseProof=False, tick_endpoints=endpoints, queue_count_at_stop=queue_count,
+             tick_origin_relation_to_first_fit=phase, display_initial_age_ms=a.display_age,
+             capture_origin='synthetic interpolated 24-point sealed trace' if a.dense else 'earlier source replay 9-point capture',
              observed_distinct_reservation_interval_cycles=reserves[1]['cycle']-reserves[0]['cycle'],
              host_command=a.host, host_wire_start=frames[0][0], host_dispatch=execute,
              thermal_grant_relative_to_dispatch=relation,
