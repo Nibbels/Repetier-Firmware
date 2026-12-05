@@ -80,3 +80,16 @@ Global largest reserve endpoint remains 854757 cycles (53.4223125ms), conditiona
 ## Resume
 
 Latest observed main 52a7fe0366c1f42452274caff6aae19ecb1bd30c, Repetier subtree 10aeb310bf944fa61bea745984499ef5890b650a. Production remains identical; #1951 test-only Task0032 chronology follow-up does not invalidate these #1950 witnesses. Do not assert exact #1951 binary identity before comparing the qualified artifact. Task0032 owns its UART/ADC wrap diagnosis. Continue the general stationary outer-foreground budget and moving-to-stationary chronology rather than repeating these finite partial PWM and powered wrap cases. All-off wrap, fault behavior and arbitrary phase proof remain distinct; no production modification, hardware experiment, or release authorization. releaseProof=false.
+
+## Conditional current joint budget
+
+Locally executed [joint-reserve-budget-1950.tar.xz](joint-reserve-budget-1950.tar.xz) (3824 bytes, SHA256 e5a047d0aadd6a450e2cc92ad30221126da9357b4a26e41a01b5430e504f4d89). Contains exact analysis script SHA256 5f290562e968ac4e0da8e749cb55497966046e02677eae35014a6aa027889df4 and report SHA256 676467b39dadc919657727f6054444e7f39a18bd1726ae08f883903f8ba45c6c. Inputs #1949/#1950 ZIPs and archived stationary report. It checks executable-image identity, IRQ/transport costs and actual prior stationary proof identity, then derives a conservative additive finite-window requirement. Inherits numeric 282624 own-cycle fit bound and clean healthy stationary assumptions; no general entry/host admission proof. Charges T1/PWM/OVF visible spacings 2999/4032/16320, +3 carry-in per vector, phase-grouped PWM event costs and exact UART counts including separate empty interrupts. Fit alone: no foreground TX publication or parser, RX<=129, TX<=64, empty<=2. One ordinary receive visit before reserve permits RX<=256 in continuously healthy transport. The following TX/empty counts are explicit scenarios, not proved outer-path caps.
+
+| Board | Fit-only wall upper | Other own/non-IRQ wait allowance with TX128/empty129 | TX256/empty257 | TX1280/empty1281 | Full TX wire |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 496627 | 471250 | 451538 | 293842 | 176032 |
+| RF2000 | 502022 | 289969 | 270257 | 112561 | 63743 |
+| RF2000v2 | 502022 | 289969 | 270257 | 112561 | 63743 |
+| X44 | 500695 | 379592 | 359880 | 202184 | 117946 |
+
+All in CPU clocks. At RF2000/v2, fit-only response 31.376375ms under these premises. Short TX profile leaves 18.1230625ms of permissible other own-work plus non-IRQ wait, **not an established margin**; large synchronous report sensitivity leaves only 7.0350625ms. Current M360 finite witnesses remain successful, so the coarse sufficient ledger not closing a whole report is not a counterexample. Need prove actual dispatch/preview/thermal path costs and non-IRQ TX waiting/overlap, or coordinate a minimal temperature-service checkpoint with Task0032 if needed; do not extend safety deadlines. No production modification; releaseProof=false.
