@@ -74,7 +74,10 @@ using millis_t = uint32_t;
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)
 #include "TemperatureReading.h"
 #define PSTR(s) s
-#define UI_STATUS_UPD(x) do { if (::delayAutotuneAdmission) { ::now += 101; ::delayAutotuneAdmission = false; } } while (0)
+#include "pid-status.inc"
+static void recordStatus(const char*);
+#define UI_STATUS(x) recordStatus(x)
+#define UI_STATUS_UPD(x) do { recordStatus(x); if (::delayAutotuneAdmission) { ::now += 101; ::delayAutotuneAdmission = false; } } while (0)
 static bool delayAutotuneAdmission;
 static uint8_t pins[8];
 #define WRITE(pin,value) (pins[pin] = (value))
@@ -204,8 +207,16 @@ void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
 }
 void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
-namespace EepromZones { bool machineSettingsReady(){return true;} }
+namespace EepromZones { bool machineSettingsReady(); }
 namespace Printer {
+    static bool blockAll=false;
+    static bool uiError=false, movementLocked=false;
+    static bool isUIErrorMessage(){return uiError;}
+    static void setUIErrorMessage(bool value){uiError=value;}
+    static void lockMovement(){movementLocked=true;}
+    static bool needsCMPwait(){return false;}
+    static void disableAllSteppersNow(){assert(false);}
+    static void setHomed(bool,bool,bool){assert(false);}
     static uint8_t flag0;
     static ExtrusionOutput extrusionOutput;
     static bool isAnyTempsensorDefect();
@@ -213,6 +224,7 @@ namespace Printer {
     static struct {
         bool busy = false;
         bool isBusy() const { return busy; }
+        bool commandsBlocked() const { return emergencyLocked(); }
         bool isIdle() const { return !busy; }
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
@@ -233,7 +245,7 @@ namespace Printer {
     static bool debugInfo() { return false; }
     struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
     struct { void recordActivity(millis_t) {} } inactivity;
-    struct { bool owned = false; bool isReheating() { return true; } bool blocksCalibration() const { return owned; } } pause;
+    struct { bool owned = false; bool isReheating() { return true; } bool blocksCalibration() const { return owned; } bool isPaused() const { return owned; } } pause;
     struct {
         void service(millis_t now, unsigned mode) {
             assert(mode==0);
@@ -256,6 +268,12 @@ namespace Com {
     static bool capturing;
     template<class... T> void printErrorFLN(T...) {}
     template<class... T> void printInfoFLN(T...) {}
+    static const char* lastInfo=nullptr;
+    static const char* lastError=nullptr;
+    static bool sawEepromFault=false;
+    void printErrorFLN(const char* msg){lastError=msg;if(!std::strcmp(msg,"EEPROM settings fault"))sawEepromFault=true;}
+    void printInfoFLN(const char* msg){lastInfo=msg;}
+    void printInfoFLN(int token){if(token==tAPIDFinished)lastInfo=pidNotSavedText;}
     template<class... T> void printF(T...) {}
     template<class... T> void printF(int token,T...) {
         if (capturing) { assert(token>=0 && token<FieldCount); ++fields[token]; }
@@ -272,13 +290,6 @@ namespace Com {
 }
 static unsigned stores;
 static TemperatureController* tuned;
-namespace EEPROM {
-    void storePidCalibration(uint8_t heater) {
-        assert(tuned == tempController[heater] && tuned->pidCalibrationValid());
-        assert(tuned && tuned->targetTemperatureC == 0 && HAL::outputDuty(tuned->pwmIndex) == 0);
-        ++stores;
-    }
-}
 namespace RMath { using std::min; using std::max; }
 static int ui_text_temperature_manager, ui_text_sensor_error, ui_text_heater_error;
 static int ui_text_autodetect_pid, ui_text_temperature_wrong, ui_text_timeout;
@@ -319,13 +330,14 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
     TIMSK3|=leaseMask(channel);
 }
 namespace GCodeInput { bool flashScriptActive(); }
+#include "pid-autotune-eeprom-fixture.h"
 #include "control.inc"
 #include "bed-setter.inc"
 static unsigned visits;
 static unsigned diagnosticRefreshes, ordinaryServices;
 static unsigned observedPeakDuty;
 static millis_t stride = 10;
-enum class Injection { None, Reach, LateUnsupported, LateLow, Transient, High, TransientHigh, Cutoff, Cycles, ProfileCycles, Unstable, PowerChange, OtherFault, Cancel, Reentrant, Stale };
+enum class Injection { None, Reach, LateUnsupported, LateLow, Transient, High, TransientHigh, Cutoff, Cycles, ProfileCycles, MenuCycles, Unstable, PowerChange, OtherFault, Cancel, Reentrant, Stale };
 static Injection injection;
 static bool postTemperature = true;
 static unsigned resumeAdcAtVisit;
@@ -381,6 +393,11 @@ namespace GCodeInput {
         }
         if (injection == Injection::Cycles)
             temperatureAdcValues[tuned->sensorPin] = visits % 2 ? 470 : 330;
+        if (injection == Injection::MenuCycles) {
+            constexpr float factor=(1024 << (2-ANALOG_REDUCE_BITS))/1000.f;
+            const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
+            temperatureAdcValues[tuned->sensorPin]=(visits-1)%4<2?center+32:center-32;
+        }
         if (injection == Injection::ProfileCycles || injection == Injection::Unstable)
             temperatureAdcValues[tuned->sensorPin] = (visits - 1) % 4 < 2
                 ? ((injection == Injection::Unstable && ((visits - 1)/4)%2) ? 465 : 445) : 390;
@@ -521,7 +538,77 @@ int main(int argc, char** argv) {
         t->decoupleTestPeriod = EXT0_DECOUPLE_TEST_PERIOD;
     }
     publishAdc();
-    if (!std::strcmp(name,"lcd-reset-sensors")) {
+    if (!std::strncmp(name,"pid-menu-eeprom-",16)) {
+        const unsigned mode=!std::strcmp(name,"pid-menu-eeprom-ok")?0:
+            !std::strcmp(name,"pid-menu-eeprom-write-fault")?1:2;
+        menuReplay=true;
+        PidEepromReplay::seed();
+        for(auto* h:tempController)h->setTargetTemperature(0);
+        tuned=&c;
+        c.pidPGain=77;c.pidIGain=7;c.pidDGain=111;
+        c.updateTempControlVars();
+        EEPROM::storePidCalibration(0);
+        assert(EEPROM::lastOperationSucceeded() && stores==1);
+        stores=0;
+        PidEepromReplay::arm(mode);
+        constexpr float factor=(1024 << (2-ANALOG_REDUCE_BITS))/1000.f;
+        const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
+        temperatureAdcValues[c.sensorPin]=center-64;
+        publishAdc();
+        injection=Injection::MenuCycles;
+        stride=1000;
+        pidPanel.menuLevel=5;
+        pidPanel.menuPos[3]=0; // Configuration > Temperatures > Extruder 0
+        pidPanel.confirmation_=1;
+        pidPanel.finishAction(UI_ACTION_CHOOSE_PID_ROBUST);
+        assert(pidPanel.menuLevel==0 && pidPanel.menuPos[0]==3);
+        assert(stores==1 && visits>0 && observedPeakDuty>0 && autotuneIndex==255);
+        for(auto* h:tempController)assert(h->targetTemperatureC==0 && HAL::outputDuty(h->pwmIndex)==0);
+        assert(!Printer::isAnyTempsensorDefect());
+        const float newGains[]={c.pidPGain,c.pidIGain,c.pidDGain};
+        assert(newGains[0]!=77 && newGains[1]!=7 && newGains[2]!=111);
+        assert(PidEepromReplay::faultFired()==bool(mode));
+        assert(lastSaveResult==(mode==0?Result::Ok:mode==1?Result::TransportFault:Result::NeedsRecovery));
+        assert(EEPROM::lastOperationSucceeded()==!mode);
+        assert(EEPROM::settingsReady()==!mode && c.pidCalibrationValid()==!mode);
+        if(mode){
+            assert(Printer::blockAll && Printer::movementLocked && Printer::heatingInhibited());
+            assert(Com::sawEepromFault && Com::lastError && !std::strcmp(Com::lastError,"PID determined; EEPROM save failed"));
+            assert(!std::strcmp(pidPanel.statusMsg,"EEPROM fault"));
+            assert(!Com::lastInfo || std::strcmp(Com::lastInfo,"PID autotune finished; saved"));
+        }else{
+            assert(!Printer::blockAll && !Com::sawEepromFault);
+            assert(!std::strcmp(pidPanel.statusMsg,"PID saved"));
+            assert(Com::lastInfo && !std::strcmp(Com::lastInfo,"PID autotune finished; saved"));
+        }
+        std::printf("%s: target=%g duty=%u RAM=%g,%g,%g calibrated=%d LCD=%s serial=%s\n",
+            name,c.targetTemperatureC,unsigned(HAL::outputDuty(0)),newGains[0],newGains[1],newGains[2],
+            c.pidCalibrationValid(),pidPanel.statusMsg,mode?Com::lastError:Com::lastInfo);
+        // Recreate volatile startup state, retain the simulated EEPROM image.
+        PidEepromReplay::reboot();
+        Printer::blockAll=false;
+        loaded=outputsAdmitted=lastOk=settingsFaultLatched=false;
+        pending=AllAlerts;
+        pidPanel.statusMsg[0]=0;
+        c.pidPGain=c.pidIGain=c.pidDGain=-1;
+        c.invalidatePidCalibration();
+        assert(loadFull(false,true));
+        float expected[3];
+        if(mode)PidEepromReplay::defaultGains(expected);
+        else std::copy(newGains,newGains+3,expected);
+        assert(c.pidPGain==expected[0] && c.pidIGain==expected[1] && c.pidDGain==expected[2]);
+        assert(c.pidCalibrationValid()==!mode);
+        assert(EEPROM::settingsReady()==!mode && EEPROM::recoveryPending()==bool(mode));
+        assert(pending==(mode?(blockBit(Hotend0)|blockBit(Admin)):0));
+        if(mode){
+            assert(Printer::heatingInhibited());
+            assert(dialogTag && !std::strcmp(dialogTag,"EEPROM recovery"));
+            assert(!std::strcmp(pidPanel.statusMsg,"EEPROM check/OK"));
+        }
+        for(auto* h:tempController)assert(h->targetTemperatureC==0 && HAL::outputDuty(h->pwmIndex)==0);
+        std::printf("%s restart: PID=%g,%g,%g calibrated=%d alerts=%08lx LCD=%s\n",
+            name,c.pidPGain,c.pidIGain,c.pidDGain,c.pidCalibrationValid(),(unsigned long)pending,pidPanel.statusMsg);
+    } else if (!std::strcmp(name,"lcd-reset-sensors")) {
         resetDisplayWithHeatAndGauge();
     } else if (!std::strcmp(name,"temperature-report-freshness")) {
         now=2000;
@@ -1321,6 +1408,8 @@ int main(int argc, char** argv) {
         if (expectSuccess) {
             assert(visits == 19 && !Printer::isAnyTempsensorDefect());
             assert(stores == unsigned(store));
+            assert(Com::lastInfo && !std::strcmp(Com::lastInfo,store?"PID autotune finished; saved":"PID autotune finished; values not saved"));
+            assert(!std::strcmp(pidPanel.statusMsg,store?"PID saved":"PID determined"));
             assert(t.pidCalibrationValid() == store);
             if (store) {
                 const float p[] = {0.45f, 1.0f/2.2f, 0.65f, 0.45f};
@@ -1388,7 +1477,46 @@ def main():
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
     continue_id = macro((FW / "RF.h").read_text(), "UI_ACTION_RF_CONTINUE")
+    runtime = (FW / "EepromZoneRuntime.cpp").read_text()
+    live = (FW / "EepromZoneLive.cpp").read_text()
+    settings = (FW / "UiSettings.cpp").read_text()
+    formatting = (FW / "UiFormatting.cpp").read_text()
+    ui_header = (FW / "Ui.h").read_text()
+    lang = (FW / "UiLang.h").read_text()
+    communication = (FW / "Communication.cpp").read_text()
+    validation = (FW / "EepromZoneValidation.h").read_text()
+    session = (FW / "EepromZoneSession.h").read_text()
+    apply = live[live.index("bool LiveSettings::applyBlock"):]
     fragments = {
+        "pid-status.inc": "\n".join("#define " + n + " " + macro(lang,n) for n in
+            ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
+             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
+            + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
+        "pid-menu.inc": "\n".join("#define " + n + " " + macro(ui_header,n) for n in
+            ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
+            + "\n" + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
+            + section(formatting,"void UIDisplay::setStatusP(","} // setStatusP") + "}\n"
+            + "void UIDisplay::finishAction(int action){switch(action){\n"
+            + section(settings,"    case UI_ACTION_CHOOSE_PID_ROBUST:","\n    }\n} // finishAction")
+            + "\n default:assert(false);}}\n",
+        "pid-eeprom-types.inc": "namespace EepromZones {\n"
+            + section(session,"enum class Result :","// Provider")
+            + section(validation,"inline Field shifted(","inline bool sensorSupported(") + "}\n",
+        "pid-eeprom-live.inc": "namespace EepromZones {\n"
+            + section(live,"namespace {","bool LiveSettings::operator()")
+            + section(live,"bool LiveSettings::operator()","    case Geometry:")
+            + section(live,"    case Hotend0: case Hotend1: {","    case Preheat: {")
+            + "default:return false;}\nreturn w.complete();}\n"
+            + section(apply,"bool LiveSettings::applyBlock","    case Geometry:").replace("validBlock(","PidEepromReplay::valid(")
+            + section(apply,"    case Hotend0: case Hotend1: {","    case Preheat:")
+            + "default:break;}\nreturn true;}\nvoid LiveSettings::finishMotion(){}\n}\n",
+        "pid-eeprom-runtime.inc": "namespace {\n"
+            + section(runtime,"uint8_t thermalBlock(","TemperatureController& controller(")
+            + section(runtime,"bool idle() {","bool persist(const Patch*")
+            + section(runtime,"bool saveLive(","void progress()")
+            + section(runtime,"bool loadFull(","bool readBlockChecked(") + "}\n"
+            + section(runtime,"bool EEPROM::settingsReady()","bool EEPROM::acknowledgeRecovery()")
+            + section(runtime,"void EEPROM::storePidCalibration(","void EEPROM::storeDriveLimit("),
         "lcd-reset.inc": reset_source(ui),
         "lcd-service.inc": section(ui, "void UIDisplay::serviceDisplay()", "} // serviceDisplay") + "}\n"
             + section(actions, "void UIDisplay::pressPlay()", "void UIDisplay::mainSwitchCase(")
@@ -1426,6 +1554,7 @@ def main():
         ),
     }
     scenarios = (
+        "pid-menu-eeprom-ok", "pid-menu-eeprom-write-fault", "pid-menu-eeprom-verify-fault",
         "lcd-reset-sensors", "temperature-report-freshness", "reading-freshness", "display-service-phase", "cooler-invalid-cold", "cooler-fault-publication", "unconditional-clear", "rail", "invalid-low", "invalid-high", "bed-invalid", "recovery", "disabled", "latched-fault-wait", "legacy-output-inhibit",
         "stale", "bed-stale", "unpublished", "autotune-entry-stale", "autotune-entry-admission-stale", "autotune-bed-entry-admission-stale", "autotune-stale", "autotune-bed-stale",
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
@@ -1470,11 +1599,18 @@ def main():
             defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20
-            source_files = [str(work / "replay.cpp"), str(FW.parent / "tests/lcd-sensor-progress.cpp")]
+            device = work / "pid-eeprom-device.o"
+            board_flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + board, "-DNUM_EXTRUDER=" + str(tools)]
+            if board=="RF2000" and tools==1:
+                board_flags.append("-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN")
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                            *board_flags, "-I", str(FW), "-c",
+                            str(FW.parent / "tests/pid-autotune-eeprom-device.cpp"), "-o", str(device)], check=True)
+            source_files = [str(work / "replay.cpp"), str(FW.parent / "tests/lcd-sensor-progress.cpp"), str(device)]
             exe = work / "replay"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             *[f"-D{k}={v}" for k, v in defines.items()],
-                            "-I", str(FW), "-I", str(work), *source_files, "-o", str(exe)], check=True)
+                            "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
             selected = scenarios + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ())
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
@@ -1482,7 +1618,7 @@ def main():
             if tools == 2:
                 subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                                 *[f"-D{k}={v}" for k, v in defines.items()], "-DEXT1_EXTRUDER_COOLER_PIN=6",
-                                "-I", str(FW), "-I", str(work), *source_files, "-o", str(exe)], check=True)
+                                "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
                 for case in ("cooler-t1-target-tune", "cooler-fault-publication"):
                     subprocess.run([str(exe), case], check=True, timeout=10)
 
