@@ -1435,6 +1435,79 @@ def timer5_renewal_outcomes(img, p):
     return outcomes
 
 
+def timer5_post_renewal_guard_outcomes(img, p):
+    """Check a coincident TCNT5 read in the linked post-renewal live guard."""
+    from avr_peripherals import NormalTimer
+    tie, = p['timer16ReadCoincidences']
+    write, = p['timer5DeadlineWrites']
+    reset, = p['watchdogResetInstructions']
+    read_pc = int(tie['readPc'], 16)
+    write_pc = int(write['writePc'], 16)
+    wdr_pc = int(reset['pc'], 16)
+    guard, = (n for n in img.symbols if '::watchdogProgressLive()' in n)
+    owner, = (n for n in img.symbols if n.startswith('tryThermalWatchdogFeed('))
+    start = img.symbols[guard]
+    assert read_pc == start+8 and img.sizes[guard]==44
+    assert img.symbols[owner] <= write_pc < wdr_pc < img.symbols[owner]+img.sizes[owner]
+    # Pin OCR5A/TCNT5 subtraction, inclusive duration/strict guard, and
+    # sticky compare check in the actual callable implementation.
+    expected=[('lds',('r24','0x0128')),('lds',('r25','0x0129')),
+              ('lds',('r18','0x0124')),('lds',('r19','0x0125')),
+              ('sbiw',('r24','0x05')),('sub',('r24','r18')),('sbc',('r25','r19')),
+              ('cpi',('r24','0xD0')),('sbci',('r25','0x30')),('brcc',('.+12',)),
+              ('in',('r24','0x1a')),('lsr',('r24',)),('andi',('r24','0x01')),
+              ('ldi',('r25','0x01')),('eor',('r24','r25')),('ret',()),
+              ('ldi',('r24','0x00')),('ret',())]
+    pc=start
+    for instruction in expected:
+        size,op,args,_=img.code[pc]
+        assert (op,args)==instruction,(hex(pc),op,args)
+        pc+=size
+    assert pc==start+img.sizes[guard]
+    assert img.code[write_pc][1]=='sts' and img.code[write_pc][2][0]=='0x0128'
+    assert img.code[write_pc+4][1:3]==('call',(hex(start),))
+    assert img.code[write_pc+8][1:3]==('and',('r24','r24'))
+    assert img.code[write_pc+10][1]=='breq'
+    assert img.code[wdr_pc][1]=='wdr'
+    initial=p['initialState'];duration=initial['watchdogPermissionTicks']
+    assert duration==12500 and tie['timer']==5
+    first,last=tie['firstCycle'],tie['lastCycle']
+    stamp,fed,stop=write['cycle'],reset['cycle'],p['stopCycle']
+    assert stamp<first and first+1==last<fed<=stop
+    clock=NormalTimer(16,256,initial['sharedTimerPrescalerPhase'],
+                      initial['timer5Counter'],initial['timer5Ocr'])
+    early,late=clock.counter_at(first-1),clock.counter_at(last)
+    assert (late-early)&65535==1 and (early,late)==(tie['beforeClock'],tie['afterClock'])
+    before=initial['timer16ReadOrder']=='early-before-clock'
+    assert tie['clockOrder']==('before' if before else 'after')
+    assert tie['logicalAccessBoundary']==(first if before else last)
+    assert tie['selected']==(early if before else late)
+    deadline=write['value'];timer=p['timer5']
+    assert deadline==reset['deadline']==timer['ocr'][0]
+    assert not (reset['flags']|timer['flags'])&2 and timer['occurrences']['2']==0
+    assert reset['counter']==clock.counter_at(fed) and timer['counter']==clock.counter_at(stop)
+    left=[(deadline-sample)&65535 for sample in (early,late,reset['counter'])]
+    assert all(4<v<=duration for v in left)
+    return dict(earlyLeft=left[0],lateLeft=left[1],feedLeft=left[2],deadline=deadline)
+
+
+def normalize_adc_order(p):
+    """Normalize only independently verified future completion of a tied start."""
+    adc=p['adc'];order=adc.pop('startTieOrder');ties=adc.pop('startClockCoincidences')
+    if ties and adc['starts'] and adc['starts'][-1]['cycle']==ties[-1]['startCycle']:
+        tie=ties[-1];stamp=tie['writeCycle'];start=tie['startCycle']
+        assert (stamp+adc['prescalerPhase'])%128==0
+        assert order in ('write-before-edge','edge-before-write')
+        assert start==stamp+(128 if order=='edge-before-write' else 0)
+        if len(adc['starts'])==len(adc['completions'])+1:
+            assert adc['control']&0x40 and adc['nextEvent']==start+13*128
+            assert start<=p['stopCycle']<adc['nextEvent']
+            # Both possible completions must be beyond the observed horizon.
+            assert p['stopCycle']<stamp+13*128
+            adc['nextEvent']=stamp+13*128
+    for event in adc['starts']+adc['completions']:event.pop('cycle')
+
+
 def assert_hardware_order_agreement(cases, img):
     """Retain raw observations and validate each allowed order-sensitive value."""
     import copy
@@ -1444,7 +1517,11 @@ def assert_hardware_order_agreement(cases, img):
         order = p['initialState']['adcStartTieOrder']
         assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
         if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
-            p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
+            tie,=p['timer16ReadCoincidences'];write,=p['timer5DeadlineWrites']
+            if tie['lastCycle']<write['cycle']:
+                p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
+            else:
+                p['timer5PostRenewalGuardOutcomes'] = timer5_post_renewal_guard_outcomes(img,p)
     comparable=copy.deepcopy(cases)
     for case in comparable:
         p=case['actualPeripherals']
@@ -1459,8 +1536,7 @@ def assert_hardware_order_agreement(cases, img):
         p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
         for event in p['timer16ReadCoincidences']:
             for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
-        adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-        for event in adc['starts']+adc['completions']:event.pop('cycle')
+        normalize_adc_order(p)
     assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported execution'
 
 
@@ -1550,10 +1626,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
             for case in comparable:
                 p=case['actualPeripherals']
                 p['initialState'].pop('adcStartTieOrder')
-                adc=p['adc']
-                adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-                for event in adc['starts']+adc['completions']:
-                    event.pop('cycle')
+                normalize_adc_order(p)
             assert comparable[0]==comparable[1], 'ADC start-order sensitivity changed observed firmware execution'
             phase_rows.extend(pair)
             if read_order=='early-before-clock' and not any(
