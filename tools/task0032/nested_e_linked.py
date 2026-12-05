@@ -1441,7 +1441,9 @@ def timer5_progress_read_outcomes(img, p):
     write, = p['timer5DeadlineWrites']
     reset, = p['watchdogResetInstructions']
     read_pc = int(tie['readPc'], 16)
-    owner, = (name for name in img.symbols if name.startswith('(anonymous namespace)::watchdogProgressLive()'))
+    owners = [name for name in img.symbols if name.startswith('(anonymous namespace)::watchdogProgressLive()')]
+    assert len(owners) == 1, ('progress read owner', owners, hex(read_pc))
+    owner = owners[0]
     start = img.symbols[owner]
     # Reviewed linked helper on all four #1991 images. Exact instructions:
     # read OCR5A, coherent TCNT5, unsigned (OCR-counter-5)<12496,
