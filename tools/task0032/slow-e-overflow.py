@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 import runpy
 from zipfile import ZipFile
-from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
+from irq_response_cover import joint_open_charge, whole_group_work, self_test as joint_open_self_test
 
 CLOCK = 16_000_000
 WRAP = 16384
@@ -249,8 +249,16 @@ def board_result(q, e, fg, board, demand):
 
     # Whole linked Timer1 graph, no pure-E path exclusion. Only the
     # one-slot executor contract and independent count bounds remain.
-    full = demand["motion_charge"](q["17"], [dict(count=1,maxGroup=1)])[0]["chargedCycles"]
-    masked = d1[0] + demand["ENTRY"]
+    full, masked = whole_group_work(path, 1, demand["ENTRY"])
+    assert full == demand["motion_charge"](q["17"], [dict(count=1,maxGroup=1)])[0]["chargedCycles"]
+    assert d1[0]+demand["ENTRY"] <= masked <= full
+    # The contiguous maximum D1(0) is deliberately kept distinct from
+    # the complete invocation's total masked work. Do not cap the
+    # convolution by the former times the invocation count.
+    frontier_inputs = dict(fullOwnUpperIncludingEntry=full,
+        totalAdmissionBlockedOwnUpperIncludingEntry=masked,
+        maximumContiguousAdmissionBlackoutBodyCycles=d1[0],
+        maxGroup=1, countsAreIndependentPremises=True, releaseProof=False)
     frontier = []
     for n1 in range(7):
         for ne in range(11):
@@ -313,6 +321,7 @@ def board_result(q, e, fg, board, demand):
                 settledMixedPlateau=mixed,
                 minimumNormalVector=minimum_normal, cumulativeResponse=refined_response,
                 refinedSameEpochCertificates=refined_certificates,
+                generalConditionalCountFrontierInputs=frontier_inputs,
                 generalConditionalCountFrontier=frontier,
                 eInvocationUpper=own(21), pendingSelectionUpper=latency,
                 afterAnchorCycles=tails, response=response, certificates=certificates,

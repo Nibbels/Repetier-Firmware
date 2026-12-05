@@ -17,6 +17,26 @@ def repeated_path_budget(values, count, limit):
     return tuple(result)
 
 
+def whole_group_work(path_budget, group, entry=10):
+    """Independent total-own and total-admission-blocked work per vector.
+
+    NOT the longest contiguous admission blackout D1(0). Multiple
+    disjoint blocked regions of the same invocation can all contribute.
+    The connected class analysis already sums every blocked instruction
+    (including delayed enables) along each admitted complete path.
+    """
+    assert path_budget["closedConditionalPaths"]
+    row = path_budget["byAssumedMaxGroup"][str(group)]
+    classes = row["classes"]
+    assert classes and all(0 < r["admissionBlockedBodyUpperCycles"] <=
+                           r["bodyUpperCycles"] for r in classes)
+    total = max(r["bodyUpperCycles"] for r in classes)
+    blocked = max(r["admissionBlockedBodyUpperCycles"] for r in classes)
+    assert total == row["bodyUpperCycles"]
+    assert blocked == row["admissionBlockedBodyUpperCycles"]
+    return total+entry, blocked+entry
+
+
 def joint_open_charge(foreground, timer1, timer1_count, other_count,
                       motion_blocked, motion_own, entry=10):
     """Upper bound on foreground plus T1 own clocks before target selection.
@@ -29,7 +49,8 @@ def joint_open_charge(foreground, timer1, timer1_count, other_count,
     Thus all foreground/T1 paths together spend at most N1+Nother+2,
     and the T1 parts at most Nother+2. Blocked successors of SEI/SREG
     restore are already included in the conservative exact-image graphs.
-    Independent full-own and blocked-work sums can further cap T1.
+    Independent full-own and TOTAL blocked-own work sums can further cap
+    T1. A maximum contiguous blackout is not a bound for that total.
     """
     assert all(type(v) is int and v >= 0 for v in
                (timer1_count, other_count, motion_blocked, motion_own, entry))
@@ -80,4 +101,20 @@ def self_test():
         r = joint_open_charge(fg,t1,n1,other,blocked,own)
         assert r["available"] and r["combinedOwnUpperCycles"] == max(rows)
     assert not joint_open_charge([1],[2],1,1,100,100)["available"]
-    return 500
+    # A concrete path with 100 blocked clocks, one open instruction,
+    # then another 100 blocked clocks. D1(0)=100, but the complete
+    # vector has 200 blocked clocks. Both regions can contribute when
+    # a competing return consumes an admissible-instruction credit.
+    path = dict(closedConditionalPaths=True, byAssumedMaxGroup={"1":dict(
+        bodyUpperCycles=201, admissionBlockedBodyUpperCycles=200,
+        classes=[dict(bodyUpperCycles=201, admissionBlockedBodyUpperCycles=200)])})
+    full, blocked = whole_group_work(path, 1)
+    assert (full, blocked)==(211,210)
+    d0, d1 = [0]*4, [100,201,201,201]
+    correct = joint_open_charge(d0,d1,1,0,blocked,full)
+    assert correct["combinedOwnUpperCycles"] == 211
+    # Regression control: substituting the contiguous maximum for the
+    # total masks a reachable path; never use this invalid cap.
+    invalid = joint_open_charge(d0,d1,1,0,d1[0]+10,full)
+    assert invalid["combinedOwnUpperCycles"] < 211
+    return 501
