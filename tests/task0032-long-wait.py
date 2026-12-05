@@ -100,7 +100,9 @@ struct ZMotion {
 };
 ComparePhaseClock ZMotion::clock;
 namespace Calibration { struct { unsigned conversionMode(uint32_t) const {return 0;} } scanPressure; }
+#include "StartLine.h"
 namespace Printer {
+    StartLine startLine; // no active prime in this long-wait fixture
     PrintJob printJob;
     bool blockAll=false;
     struct Pause {enum class Destination{InPlace,Park};bool running=true;
@@ -163,6 +165,7 @@ enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t
 struct GCodeInput {
     static void keepAlive(FirmwareState){++keepalives;}
     static void serviceEmergencyInput(){assert(irq);++emergencyVisits;}
+    static void readFromSerial(){assert(false);}
 };
 struct Extruder{static void manageTemperatures(){++thermalCalls;}};
 struct {bool needsFastKeyService(uint32_t) const { return true; }void slowAction(){++uiCalls;}void refreshEmergencyPage(){}void serviceDisplay(){}}uid;
