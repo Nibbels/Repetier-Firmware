@@ -34,28 +34,37 @@ def load(path,name):
 def fbits(x):
     return int.from_bytes(struct.pack("<f",x),"little")
 
-def prepare(mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=5000,jerk=.4):
+def prepare(mod,img,*,axis=2,distance=240,guard=96,scale=1280,accel=128000,rate=5000,jerk=.4):
     n=abs(distance)
-    c,_,d,errors,off=mod.setup(img,owner=0,delta=(0,0,n,0),rate=rate,n=1,
+    delta=tuple(n if i==axis else 0 for i in range(4))
+    c,_,d,errors,off=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
                                 phase="accel",advance=False,ratio=0,zcor=0,
                                 negative=distance<0,remaining=n)
     assert off==-34 and img.sizes["PrintLine::direct"]==69 and img.sizes["StepExecutor::stepClocks"]==22
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     z=img.addr("Printer::zMotion")
-    c.put(z+24,distance,4)
-    for name,value in (("axisMMPerSteps_",1/scale),("axisStepsPerMM_",scale),("maxFeedrate_",9)):
-        c.symput("Printer::"+name,fbits(value),4,8)
-    c.symput("Printer::maxTravelAccelerationStepsPerSquareSecond_",accel,4,8)
-    c.symput("Printer::maxXYJerk_",fbits(10),4);c.symput("Printer::maxZJerk_",fbits(jerk),4)
+    if axis==2:
+        motor,nominal,position,target=z,z+4,z+20,z+24
+    else:
+        xy=img.addr("Printer::xyMotion")
+        assert img.sizes["Printer::xyMotion"]==36
+        motor,nominal,position,target=xy+8+axis*4,xy+axis*4,xy+16+axis*8,xy+20+axis*8
+        c.symput("Printer::flag3",3)
+    c.put(target,distance,4)
+    for name,value in (("axisMMPerSteps_",1/scale),("axisStepsPerMM_",scale),("maxFeedrate_",9 if axis==2 else 150)):
+        c.symput("Printer::"+name,fbits(value),4,4*axis)
+    c.symput("Printer::maxTravelAccelerationStepsPerSquareSecond_",accel,4,4*axis)
+    c.symput("Printer::maxXYJerk_",fbits(10 if axis==2 else jerk),4)
+    c.symput("Printer::maxZJerk_",fbits(jerk if axis==2 else .4),4)
     c.symput("Extruder::motionJerk_",fbits(10),4)
     c.mem[d:d+69]=bytes(69);c.put(d+68,1)
     addr=0x2000
     assert img.addr("__bss_end")<addr and addr+16<c.sp
-    c.mem[addr:addr+16]=bytes(16);c.put(addr+8,distance,4)
+    c.mem[addr:addr+16]=bytes(16);c.put(addr+4*axis,distance,4)
     c.setpair(24,addr);c.r[22]=c.r[20]=0
     c.r[16:20]=struct.pack("<f",rate/scale);c.r[14]=guard
     c.sreg=128;c.timer_live=False;c.run(img.find("PrintLine::prepareDirectMove("))
-    assert c.get(d+68)==4 and c.get(d+64,4)==n and c.get(d+2)==2
+    assert c.get(d+68)==4 and c.get(d+64,4)==n and c.get(d+2)==axis
     assert c.get(d+1)&96==guard
     maximum,start,end=(c.get(d+o,2) for o in (56,58,60))
     assert 1<=maximum<=rate and rate-maximum<=1 and start==end
@@ -69,13 +78,17 @@ def prepare(mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=5000,je
     c.symput("StepExecutor::stepIntervalTicks",765432,4)
     c.symput("StepExecutor::queuedCadencePeriod",77,2)
     c.symput("StepExecutor::queuedCadenceScale",2048,2)
-    return c,d,errors,z,clock,(maximum,start,end)
+    return c,d,errors,z,clock,(maximum,start,end),(motor,nominal,position,target)
 
-def open_switch(c,opened):
-    # Both maps: D31 = PC6, active low, input. No guessed polarity.
-    assert not c.mem[0x27]&0x40
-    if opened:c.mem[0x26]|=0x40
-    else:c.mem[0x26]&=~0x40
+def open_switch(c,opened,axis):
+    # Actual board maps: D31=PC6; RF1000 X/Y D3/D2=PE5/PE4;
+    # RF2000 family X/Y D35/D37=PC2/PC0. All active low.
+    if axis==2:port,mask=0x26,0x40
+    elif c.img.board=="RF1000":port,mask=0x2c,(0x20 if axis==0 else 0x10)
+    else:port,mask=0x26,(4 if axis==0 else 1)
+    assert not c.mem[port+1]&mask
+    if opened:c.mem[port]|=mask
+    else:c.mem[port]&=~mask
 
 def period_for(before,after,ceiling,accel):
     den=math.isqrt(before)+math.isqrt(after)
@@ -83,14 +96,17 @@ def period_for(before,after,ceiling,accel):
     assert den
     return max(512,(32000000+den-1)//den)
 
-def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=5000,
+def simulate(lt,mod,img,*,axis=2,distance=240,guard=96,scale=1280,accel=128000,rate=5000,
              jerk=.4,contact=None,cancel=None,late=None,warm=None,frames=()):
-    c,d,errors,z,clock_addr,profile=prepare(mod,img,distance=distance,guard=guard,scale=scale,
-                                            accel=accel,rate=rate,jerk=jerk)
+    c,d,errors,z,clock_addr,profile,locations=prepare(mod,img,axis=axis,distance=distance,guard=guard,
+                                                      scale=scale,accel=accel,rate=rate,jerk=jerk)
+    motor,nominal,position,target=locations
+    step_pin="XYZ"[axis]
     n=abs(distance);sign=1 if distance>0 else -1
     maximum,start,end=profile;ceiling=maximum**2;exit_energy=end**2
-    open_switch(c,guard!=64)
-    motor0=c.get(z,4,signed=True);nominal0=c.get(z+4,4,signed=True)
+    open_switch(c,guard!=64,axis)
+    motor0=c.get(motor,4,signed=True);nominal0=c.get(nominal,4,signed=True)
+    z0=bytes(c.mem[z:z+43]) if axis!=2 else None
     rx=UsartRx(list(frames),peripheral_first=True) if frames else None
     if rx:initialize_rx(c)
     peripheral=WarmPeripherals(c,**warm) if warm else None
@@ -104,9 +120,11 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
     while c.get(d+68):
         assert vector_count<12000,(img.board,n,len(rises),now)
         if contact is not None and not contact_done and len(rises)==contact:
-            open_switch(c,guard==64);contact_done=True;actions.append(("contact",len(rises),now))
+            open_switch(c,guard==64,axis);contact_done=True;actions.append(("contact",len(rises),now))
         if cancel is not None and not cancel_done and len(rises)==cancel[1]:
-            if cancel[0]=="reference":c.put(z+41,0)
+            if cancel[0]=="reference":
+                if axis==2:c.put(z+41,0)
+                else:c.symput("Printer::flag3",3&~(1<<axis))
             else:
                 # The actual stopDirectMove publication: running -> stopping,
                 # prepared -> prepared-cancelled. No fake motion retirement.
@@ -129,7 +147,7 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
             now+=late[1];late_done=True;actions.append(("entry-lateness",len(rises),now))
         entry=now;before_task=c.get(d+68);before_left=c.get(d+64,4)
         before_clock=bytes(c.mem[clock_addr:clock_addr+11]);before_err=bytes(c.mem[errors:errors+16])
-        before_motor=c.get(z,4,signed=True);before_pos=c.get(z+20,4,signed=True)
+        before_motor=c.get(motor,4,signed=True);before_pos=c.get(position,4,signed=True)
         old_top=c.get(0x88,2);old_wait=c.symget("stepperWait",4)
         elapsed=entry-due if number==17 else 0
         if number==17:
@@ -151,9 +169,9 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
                 assert t+elapsed<=top
         assert top==c.get(0x88,2) and elapsed+c.cy<top+1,(img.board,elapsed,c.cy,top)
         due+=top+1
-        z_edges=[(v,entry+t) for pin,v,t in c.edges if pin=="Z"]
+        z_edges=[(v,entry+t) for pin,v,t in c.edges if pin==step_pin]
         assert [v for v,_ in z_edges] in ([],[1,0])
-        assert all(pin=="Z" for pin,_,_ in c.edges)
+        assert all(pin==step_pin for pin,_,_ in c.edges)
         rise=z_edges[0][1] if z_edges else None
         active=c.get(d+68)
         own=c.cy-sum(x["end"]-x["start"] for x in nested.records+nested.rx_records+nested.peripheral_records)
@@ -165,8 +183,8 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
                 assert rise-rises[-1]>=period,(img.board,"early edge",len(rises),rise-rises[-1],period)
             assert z_edges[1][1]-rise>=31
             rises.append(rise);energies.append(armed)
-            assert c.get(z,4,signed=True)==before_motor+sign
-            assert c.get(z+20,4,signed=True)==before_pos+sign
+            assert c.get(motor,4,signed=True)==before_motor+sign
+            assert c.get(position,4,signed=True)==before_pos+sign
             phase="plateau" if armed==ceiling else ("acceleration" if len(energies)<2 or armed>=energies[-2] else "braking")
             phase_own[phase].append(own)
             if len(rises)==n:assert armed==exit_energy
@@ -188,12 +206,13 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
                 # A rejected pulse must not advance any of the armed state.
                 assert bytes(c.mem[clock_addr:clock_addr+11])==before_clock
                 assert bytes(c.mem[errors:errors+16])==before_err
-                assert c.get(z,4,signed=True)==before_motor
-                assert c.get(z+20,4,signed=True)==before_pos
+                assert c.get(motor,4,signed=True)==before_motor
+                assert c.get(position,4,signed=True)==before_pos
                 assert c.get(d+64,4)==before_left
                 retries.append(dict(after=len(rises),entry=entry,top=top,period=period,own=own))
-        assert c.get(z+4,4,signed=True)==nominal0
-        assert c.get(z,4,signed=True)==motor0+sign*len(rises)
+        assert c.get(nominal,4,signed=True)==nominal0
+        assert c.get(motor,4,signed=True)==motor0+sign*len(rises)
+        if z0 is not None:assert bytes(c.mem[z:z+43])==z0
         assert c.mem[clock_addr+11:clock_addr+22]==bytes(range(11))
         assert c.symget("StepExecutor::stepIntervalTicks",4)==765432
         assert c.symget("StepExecutor::queuedCadencePeriod",2)==77
@@ -201,7 +220,7 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
         rows.append(dict(pulse=len(rises),entry=entry,late=elapsed,rise=rise,own=own,elapsed=c.cy,top=top,mask=mask))
     expected=min(n,contact if contact is not None else n,cancel[1] if cancel is not None else n)
     assert len(rises)==expected,(img.board,len(rises),expected)
-    assert c.get(z+20,4,signed=True)==c.get(z+24,4,signed=True)==sign*expected
+    assert c.get(position,4,signed=True)==c.get(target,4,signed=True)==sign*expected
     if guard!=96:
         match=contact is not None and contact<=n and (cancel is None or contact<cancel[1])
         assert (c.get(d+1)&96==96)==match
@@ -210,8 +229,8 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
         # still reject any early attempt. The previous failure was a
         # permanent chain of retries after a single delayed entry.
         assert late_done and [r["after"] for r in retries] in ([],[late[0]+1]),("late retry did not settle",img.board,late,retries)
-        assert all(b-a==3201 for a,b in zip(rises[late[0]+3:135],rises[late[0]+4:136])),("plateau not restored",img.board)
-    result=dict(profile=profile,pulses=len(rises),actions=actions,vectorCounts=top_level,
+        assert all(b-a==(16000000+maximum-1)//maximum+1 for a,b in zip(rises[late[0]+3:135],rises[late[0]+4:136])),("plateau not restored",img.board,axis)
+    result=dict(axis=step_pin,profile=profile,pulses=len(rises),actions=actions,vectorCounts=top_level,
                 maxTimer1Elapsed=max_vector,maxTimer1IclearSample=max_mask,
                 phaseOwn={k:[min(v),max(v)] if v else None for k,v in phase_own.items()},
                 retries=retries,rises=rises,energy=energies,rows=rows)
@@ -260,10 +279,33 @@ def main():
                 rows[f"{label}-{phase}"]=simulate(lt,mod,img,frames=frames,
                     warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
                               adc_start_tie="write-before-edge",timer_read_order="early-before-clock"))
+        # Pure X/Y guards use the same physical deadline and energy law.
+        # Distinct calibrations ensure no accidental reuse of Z or X scale.
+        for axis,scale,accel in ((0,160,240000),(1,128,192000)):
+            kw=dict(axis=axis,scale=scale,accel=accel,jerk=16)
+            prefix="XY"[axis]
+            rows[prefix+"-distance"]=simulate(lt,mod,img,**kw)
+            dcase=rows[prefix+"-distance"]
+            expected=(16000000+dcase["profile"][0]-1)//dcase["profile"][0]+1
+            r=dcase["rises"]
+            assert all(b-a==expected for a,b in zip(r[105:135],r[106:136])),(board,prefix,"isolated plateau")
+            rows[prefix+"-late"]=simulate(lt,mod,img,late=(110,1000),**kw)
+            for guard,direction,name in ((32,-1,"close"),(64,1,"open")):
+                for contact in (0,1,119,120,None):
+                    rows[f"{prefix}-{name}-{contact}"]=simulate(lt,mod,img,distance=direction*120,guard=guard,contact=contact,**kw)
+            for cut in (0,1,110,239,240):
+                for reason in ("reference","stop"):
+                    rows[f"{prefix}-{reason}-{cut}"]=simulate(lt,mod,img,guard=64,cancel=(reason,cut),**kw)
+            first=r[110]-616
+            for phase in (0,63):
+                frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
+                rows[f"{prefix}-warm-{phase}"]=simulate(lt,mod,img,frames=frames,
+                    warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
+                              adc_start_tie="write-before-edge",timer_read_order="early-before-clock"),**kw)
         result["boards"][board]=rows
         args.output.write_text(json.dumps(result,indent=2)+"\n")
         for key,row in rows.items():
-            if key=="distance" or key.startswith(("warm-","aligned-")):
+            if key=="distance" or key.endswith("-distance") or "warm-" in key or key.startswith("aligned-"):
                 print("METRIC",board,key,json.dumps(dict(
                     pulses=row["pulses"],retries=len(row["retries"]),
                     edgeSpan=row["rises"][-1]-row["rises"][0],
