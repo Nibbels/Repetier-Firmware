@@ -1,0 +1,326 @@
+{
+  "tested_sha": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+  "archive_sha256": "64d19d2d8fa2dd410587bf175090a58b172c07d8de7d097f51ac73c5309f8c7f",
+  "reference_sha": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+  "reference_archive_sha256": "db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4",
+  "ci": {
+    "canonical": 47468501505,
+    "native": 47468501511,
+    "supplemental": 47468501500,
+    "artifact": 15911142830
+  },
+  "release_proof": false,
+  "full_local_report_bundle_sha256": "26a587d9e704ddddcee865a11303174de6f34326320270bf5e5f18eff44873e0",
+  "raw_reports_sha256": {
+    "idle.json": "fba61d7dec304983967b2bf8e8fcd490c071991a6cb35849f5bf2db7e5c593cb",
+    "adc.json": "e599f8da66bb0fd3a7d375c271f0cc0e901522a4c6aed524cbd21c9ac4bbfd5c",
+    "fit-equivalence.json": "ad4894861885ccb8080ed24eb8365d59c1637b5974ee3f7814c17f0689e4f975",
+    "composition.json": "9031fbd4b237cd66b5124dc4d4181f6641812d7dd49e5b215fd0f19273b75796"
+  },
+  "boards": {
+    "RF1000": {
+      "image_hashes": {
+        "build/Repetier.ino.elf": "acd0dec5d1c1bc7de709e02182d2d0a769095be89b2973fe0d37b8412ce8b3f4",
+        "build/Repetier.ino.hex": "94060ece61fb8f50a4b1db86d22f2bc0f01138b95cc8323e2da0ffc70d085fe9",
+        "disassembly.txt": "c96621783c956592f207b76deb268274962111d00cd9025b9c4e9164e92bdd17",
+        "symbols.txt": "a29411891f9b2609dbf291a48d6c843d87e407753d48e753b090e16cf2361595"
+      },
+      "timer1": {
+        "entry": "0xc9ba",
+        "own_cycles": 730,
+        "reachable_instructions": 438,
+        "reviewed_cuts": 28,
+        "longest_path_count": 394,
+        "longest_path_sha256": "b08080b9075c0155b8fae1e800c6b1e07b9aa8c21a207166e98badf98c0032d1"
+      },
+      "adc": {
+        "entry": "0xc53c",
+        "control_read": "0xc6a2",
+        "restart_write": "0xc7c6",
+        "min_check_prefix_cycles": 138,
+        "t1_response_upper_cycles": 2106,
+        "compb_start_wait_upper_cycles": 1616,
+        "compb_return_upper_from_flag_cycles": 2972,
+        "compb_equal_to_end_upper_cycles": 3036,
+        "compb_rearm_slack_cycles": 1060,
+        "ordinary_compb_equal_to_end_upper_cycles": 2406,
+        "ordinary_restart_to_next_check_min_cycles": 1828,
+        "any_restart_to_second_check_min_cycles": 5294,
+        "warm_adc_phase_conversion_upper_cycles": 1792,
+        "max_compares_per_32_sample_batch": 33,
+        "adc_channels": 2,
+        "same_channel_publication_gap_upper_cycles": 273372,
+        "sample_batch_start_age_upper_cycles": 408540,
+        "max_previous_reservation_lateness_cycles": 1328163,
+        "reserve_to_consume_allowance_cycles": 1191204
+      },
+      "fit_equivalence": {
+        "mapped_instruction_count": 2290,
+        "changed_relocated_operands": {
+          "lds": 130,
+          "sts": 57,
+          "call": 131,
+          "subi": 6,
+          "jmp": 18,
+          "ldi": 4
+        },
+        "mapping_sha256": "5b4cc4d8b7af4cb16e2103ca24a49dbfe848f261e10b6ec60bde0aeda78c7955",
+        "scanPressure_addresses": [
+          "0x91f",
+          "0x919"
+        ],
+        "source_header_equal": true
+      },
+      "composition": {
+        "own_fit_bound_cycles_carried": 373424,
+        "fit_wall_bound_full_rx_cycles": 817429,
+        "fit_wall_bound_no_rx_or_carry_cycles": 624979,
+        "conditional_budget_after_full_rx_fit_cycles": 510734,
+        "b320_contract": {
+          "admission_cycles": 320,
+          "t1_response_cycles": 2421,
+          "compb_wait_cycles": 1506,
+          "compb_response_cycles": 2862,
+          "ordinary_restart_to_check_min": 1938,
+          "second_check_min": 5404,
+          "sufficient": true
+        },
+        "max_sufficient_B_in_one_t1_model": 392,
+        "a73_conditional_whole_foreground_response_cycles": 778,
+        "a73_largest_healthy_scope_not_proved_to_fit_B": true,
+        "a73_static_free_bytes": 2357,
+        "a73_generic_foreground_bytes": 1564,
+        "a73_conditional_interrupt_bytes": 129,
+        "a73_conditional_free_bytes": 664
+      }
+    },
+    "RF2000": {
+      "image_hashes": {
+        "build/Repetier.ino.elf": "df9fc0c4d7b23d5ada0e41755c9c711d6c120ead18452781329ceff6b59a82a8",
+        "build/Repetier.ino.hex": "d39a075e637a6f285380352d7c47d758b7877962421aa39368cc4f7d04920619",
+        "disassembly.txt": "2c8db1c8b6eca670c10aa54e18fe12b171bd607583da42a1d7b5ab5dad3051fc",
+        "symbols.txt": "ed6b68c1dc279770d37cd58472d5cc50d4b92b80e80f7d25439eceb8cbbb4a2f"
+      },
+      "timer1": {
+        "entry": "0x14342",
+        "own_cycles": 730,
+        "reachable_instructions": 438,
+        "reviewed_cuts": 28,
+        "longest_path_count": 394,
+        "longest_path_sha256": "f6072072cffa55bb8b1357ecb3cc19454aaf80f3d9a76a18244ae97aa04cc769"
+      },
+      "adc": {
+        "entry": "0x13e98",
+        "control_read": "0x1401e",
+        "restart_write": "0x14146",
+        "min_check_prefix_cycles": 144,
+        "t1_response_upper_cycles": 2357,
+        "compb_start_wait_upper_cycles": 1620,
+        "compb_return_upper_from_flag_cycles": 3227,
+        "compb_equal_to_end_upper_cycles": 3291,
+        "compb_rearm_slack_cycles": 805,
+        "ordinary_compb_equal_to_end_upper_cycles": 2426,
+        "ordinary_restart_to_next_check_min_cycles": 1814,
+        "any_restart_to_second_check_min_cycles": 5045,
+        "warm_adc_phase_conversion_upper_cycles": 1792,
+        "max_compares_per_32_sample_batch": 33,
+        "adc_channels": 4,
+        "same_channel_publication_gap_upper_cycles": 543963,
+        "sample_batch_start_age_upper_cycles": 679131,
+        "max_previous_reservation_lateness_cycles": 1057572,
+        "reserve_to_consume_allowance_cycles": 920613
+      },
+      "fit_equivalence": {
+        "mapped_instruction_count": 2290,
+        "changed_relocated_operands": {
+          "lds": 130,
+          "sts": 57,
+          "call": 131,
+          "subi": 6,
+          "jmp": 18,
+          "ldi": 4
+        },
+        "mapping_sha256": "f97d340445413cd1bae45dd04b8776833bca94736a66bcf6d5b3d242eb608403",
+        "scanPressure_addresses": [
+          "0x9bd",
+          "0x9b5"
+        ],
+        "source_header_equal": true
+      },
+      "composition": {
+        "own_fit_bound_cycles_carried": 373424,
+        "fit_wall_bound_full_rx_cycles": 827897,
+        "fit_wall_bound_no_rx_or_carry_cycles": 631509,
+        "conditional_budget_after_full_rx_fit_cycles": 229675,
+        "b320_contract": {
+          "admission_cycles": 320,
+          "t1_response_cycles": 2672,
+          "compb_wait_cycles": 1510,
+          "compb_response_cycles": 3117,
+          "ordinary_restart_to_check_min": 1924,
+          "second_check_min": 5155,
+          "sufficient": true
+        },
+        "max_sufficient_B_in_one_t1_model": 323,
+        "a73_conditional_whole_foreground_response_cycles": 983,
+        "a73_largest_healthy_scope_not_proved_to_fit_B": true,
+        "a73_static_free_bytes": 2391,
+        "a73_generic_foreground_bytes": 1466,
+        "a73_conditional_interrupt_bytes": 131,
+        "a73_conditional_free_bytes": 794
+      }
+    },
+    "RF2000v2": {
+      "image_hashes": {
+        "build/Repetier.ino.elf": "80c46e428ea49d554fe32e9b354e75f425478761cf0c283a2c041e671ef7f602",
+        "build/Repetier.ino.hex": "94ad04b971aed3600f7a83cce26b47e24d6735024d079435524d8a8d87e9c4f3",
+        "disassembly.txt": "d024848e38bb56507283728e630ca787ab3a0c004bd632cd22f755bffffc1c4e",
+        "symbols.txt": "9a62740a6ecaa0a8c9edf4dbaec0dc504eccecccbbe246d0921ea3b45a1ee044"
+      },
+      "timer1": {
+        "entry": "0x12b4c",
+        "own_cycles": 730,
+        "reachable_instructions": 438,
+        "reviewed_cuts": 28,
+        "longest_path_count": 394,
+        "longest_path_sha256": "49e95b2df344fc013f74e1c23adbbc97507f632c8849b0f36fb4bf64d042a732"
+      },
+      "adc": {
+        "entry": "0x126a2",
+        "control_read": "0x12828",
+        "restart_write": "0x12950",
+        "min_check_prefix_cycles": 144,
+        "t1_response_upper_cycles": 2357,
+        "compb_start_wait_upper_cycles": 1620,
+        "compb_return_upper_from_flag_cycles": 3227,
+        "compb_equal_to_end_upper_cycles": 3291,
+        "compb_rearm_slack_cycles": 805,
+        "ordinary_compb_equal_to_end_upper_cycles": 2426,
+        "ordinary_restart_to_next_check_min_cycles": 1814,
+        "any_restart_to_second_check_min_cycles": 5045,
+        "warm_adc_phase_conversion_upper_cycles": 1792,
+        "max_compares_per_32_sample_batch": 33,
+        "adc_channels": 4,
+        "same_channel_publication_gap_upper_cycles": 543963,
+        "sample_batch_start_age_upper_cycles": 679131,
+        "max_previous_reservation_lateness_cycles": 1057572,
+        "reserve_to_consume_allowance_cycles": 920613
+      },
+      "fit_equivalence": {
+        "mapped_instruction_count": 2290,
+        "changed_relocated_operands": {
+          "lds": 130,
+          "sts": 57,
+          "call": 131,
+          "subi": 6,
+          "jmp": 18,
+          "ldi": 4
+        },
+        "mapping_sha256": "eaca5daf72d98a667f675e0f5b9163569968962ae052f80a6c79dfb1250b5479",
+        "scanPressure_addresses": [
+          "0x9bd",
+          "0x9b5"
+        ],
+        "source_header_equal": true
+      },
+      "composition": {
+        "own_fit_bound_cycles_carried": 373424,
+        "fit_wall_bound_full_rx_cycles": 827897,
+        "fit_wall_bound_no_rx_or_carry_cycles": 631509,
+        "conditional_budget_after_full_rx_fit_cycles": 229675,
+        "b320_contract": {
+          "admission_cycles": 320,
+          "t1_response_cycles": 2672,
+          "compb_wait_cycles": 1510,
+          "compb_response_cycles": 3117,
+          "ordinary_restart_to_check_min": 1924,
+          "second_check_min": 5155,
+          "sufficient": true
+        },
+        "max_sufficient_B_in_one_t1_model": 323,
+        "a73_conditional_whole_foreground_response_cycles": 983,
+        "a73_largest_healthy_scope_not_proved_to_fit_B": true,
+        "a73_static_free_bytes": 2273,
+        "a73_generic_foreground_bytes": 1466,
+        "a73_conditional_interrupt_bytes": 131,
+        "a73_conditional_free_bytes": 676
+      }
+    },
+    "RF2000-X44": {
+      "image_hashes": {
+        "build/Repetier.ino.elf": "3f90c504cc07af5c7bb90c11b4d1002c3ff092dda24114d333fa78e7d66e15e7",
+        "build/Repetier.ino.hex": "7a94a8e62b6c55861aafa7c969d16b015d698685c1d784ae07ef293d2659794b",
+        "disassembly.txt": "8d13908cd6e1d07db20251c7128001965c2aff738bcfdcc80bf907811a74040b",
+        "symbols.txt": "0ae1d03981a2e966ce7f2a0ce2473f0c6a098e6a0bcefb037478fe33c337b695"
+      },
+      "timer1": {
+        "entry": "0x1005e",
+        "own_cycles": 730,
+        "reachable_instructions": 438,
+        "reviewed_cuts": 28,
+        "longest_path_count": 394,
+        "longest_path_sha256": "d67022174eda07a6e81a893c3b468f967548601426f64eb24000f4387c898412"
+      },
+      "adc": {
+        "entry": "0xfbc4",
+        "control_read": "0xfd3e",
+        "restart_write": "0xfe66",
+        "min_check_prefix_cycles": 148,
+        "t1_response_upper_cycles": 2206,
+        "compb_start_wait_upper_cycles": 1611,
+        "compb_return_upper_from_flag_cycles": 3067,
+        "compb_equal_to_end_upper_cycles": 3131,
+        "compb_rearm_slack_cycles": 965,
+        "ordinary_compb_equal_to_end_upper_cycles": 2419,
+        "ordinary_restart_to_next_check_min_cycles": 1825,
+        "any_restart_to_second_check_min_cycles": 5209,
+        "warm_adc_phase_conversion_upper_cycles": 1792,
+        "max_compares_per_32_sample_batch": 33,
+        "adc_channels": 3,
+        "same_channel_publication_gap_upper_cycles": 408635,
+        "sample_batch_start_age_upper_cycles": 543803,
+        "max_previous_reservation_lateness_cycles": 1192900,
+        "reserve_to_consume_allowance_cycles": 1055941
+      },
+      "fit_equivalence": {
+        "mapped_instruction_count": 2290,
+        "changed_relocated_operands": {
+          "lds": 130,
+          "sts": 57,
+          "call": 131,
+          "subi": 6,
+          "jmp": 18,
+          "ldi": 4
+        },
+        "mapping_sha256": "0844ebba090ea4d5a2fad752a2c23eacf60ae89805af7c2f967b4e73f48ad539",
+        "scanPressure_addresses": [
+          "0x939",
+          "0x933"
+        ],
+        "source_header_equal": true
+      },
+      "composition": {
+        "own_fit_bound_cycles_carried": 373424,
+        "fit_wall_bound_full_rx_cycles": 826368,
+        "fit_wall_bound_no_rx_or_carry_cycles": 629629,
+        "conditional_budget_after_full_rx_fit_cycles": 366532,
+        "b320_contract": {
+          "admission_cycles": 320,
+          "t1_response_cycles": 2521,
+          "compb_wait_cycles": 1501,
+          "compb_response_cycles": 2957,
+          "ordinary_restart_to_check_min": 1935,
+          "second_check_min": 5319,
+          "sufficient": true
+        },
+        "max_sufficient_B_in_one_t1_model": 391,
+        "a73_conditional_whole_foreground_response_cycles": 826,
+        "a73_largest_healthy_scope_not_proved_to_fit_B": true,
+        "a73_static_free_bytes": 2373,
+        "a73_generic_foreground_bytes": 1449,
+        "a73_conditional_interrupt_bytes": 129,
+        "a73_conditional_free_bytes": 795
+      }
+    }
+  }
+}
