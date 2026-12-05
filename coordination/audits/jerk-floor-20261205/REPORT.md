@@ -1,6 +1,6 @@
 # Jerk lower bound: provenance, verified defect and isolated replacement
 
-**CURRENT — cadence optimization research.** Last exact passing production `bf0b3074` (112 linked cases, eight independent plateau comparisons; archived in `cadence-evidence/`, see [CADENCE-CORRECTION.md](CADENCE-CORRECTION.md)). Next experiment: learn a guarded Z phase floor after the first pulse and adjust next TOP using the measured phase excess, never bypass the physical gate. Acceptance: unchanged independent cadence and all pinned warm/contact/stop cases, no early pulse, less total retry work/edge time than bf0b3074. X/Y and full integration remain open. No target writes.
+**CURRENT — XYZ cadence and exact period optimization.** Task-private production `796f19e9` / test commit `cb49000f`: 4 recovery builds, 8 independent plateau comparisons, 304 linked XYZ cases, 32 warm schedules with 1024/1024 UART bytes, no retries or early pulses; exact reciprocal host domain 65536 and 30720 linked low denominators. [Current results and handover](XYZ-PERIOD-OPTIMIZATION.md). Last prior passing Z-only `6b376935` eliminated 94–99 retries/240 pulses. Next: Task0032 review latest target and integration of this candidate, migrate old proof gates, prove long waits/sticky compare, full queue/direct/Advance/CMP/thermal/UART timing and canonical/native/pair on exact combined images. No target writes or release claim.
 
 The following sections preserve the historical first-candidate record; the current evidence supersedes its unqualified cadence and resource claims.
 
