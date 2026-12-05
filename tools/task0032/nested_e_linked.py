@@ -1396,7 +1396,11 @@ def assert_hardware_order_agreement(cases, img):
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
-    """Two declared warm phases; finite same-image T1/E/PWM/OVF/ADC/RX.
+    """Three declared warm phase/schedule cases; finite T1/E/PWM/OVF/ADC/RX.
+
+    Keep both original early RX bursts. The third offers the same byte
+    stream across the second ADC publication and Timer3 wrap. This is
+    explicitly a heater-off chronology test, not powered-lease WCET.
 
     RX capacity is observed, not presumed: extra real interference may
     reject the sufficient FIFO2 certificate without proving silicon loss.
@@ -1412,21 +1416,52 @@ def replay_joint_peripherals(mod,img,irq,transport):
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     rows=[]
-    for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
+    for timer_phase,adc_phase,counter,rx_start in (
+            (0,0,0,49152),(63,37,0xfc00,49152),(63,37,0xfc00,240136)):
         phase_rows=[]
         for read_order in ('early-before-clock','late-after-clock'):
             pair=[]
             for order in ('write-before-edge','edge-before-write'):
-                frames=[(49152+i*640,49152+i*640+616,(73*i+19)&255) for i in range(96)]
+                frames=[(rx_start+i*640,rx_start+i*640+616,(73*i+19)&255) for i in range(96)]
                 rx=UsartRx(frames,peripheral_first=True)
                 row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
                     interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
                     peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
                         timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order))
-                row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
+                row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
                     completionAfterStart=616,frames=96,analogSamplingValidated=False)
                 assert row['elapsedCycles']<1920000
                 assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
+                if rx_start==240136:
+                    # Do not silently call a shifted schedule adequate.
+                    # Verify actual conversion consumption and TOV3 clear
+                    # during the offered wire burst, in the same PWM ISR.
+                    p=row['actualPeripherals']
+                    batch=p['adc']['resultReads'][63]
+                    end=frames[-1][1]
+                    wrap,=[event for event in p['timer3']['clears'] if event['bit']==1]
+                    assert rx_start<=batch['highCycle']<=end
+                    assert rx_start<=wrap['firstPending']<=wrap['cycle']<=end
+                    pwm,=[event for event in p['actualPwmServices']
+                          if event['start']<=batch['highCycle']<=wrap['cycle']<=event['end']]
+                    # The prior image's phase is only a target. Report
+                    # actual completions and release endpoints, including
+                    # completions whose byte was lost (not just UDR reads).
+                    # Earlier RX service can shift the motion/PWM schedule.
+                    offered=[i for i,(_,completion,_) in enumerate(frames)
+                             if pwm['start']<=completion<pwm['end']]
+                    read_by_id={v['id']:v for v in row['actualRx']['byteReads']}
+                    row['rxDuringAdcAndWrap']=dict(
+                        batchNumber=2,channel=batch['channel'],adcHighReadCycle=batch['highCycle'],
+                        timer3WrapCycle=wrap['firstPending'],timer3ClearCycle=wrap['cycle'],
+                        pwmStart=pwm['start'],pwmEnd=pwm['end'],
+                        offeredCompletionIdsDuringPwm=offered,
+                        completionToUdrCycles=[
+                            dict(id=i,complete=frames[i][1],
+                                 readComplete=read_by_id[i]['readComplete'] if i in read_by_id else None,
+                                 delay=read_by_id[i]['readComplete']-frames[i][1] if i in read_by_id else None)
+                            for i in offered],
+                        releaseProof=False)
                 pair.append(row)
             comparable=copy.deepcopy(pair)
             for case in comparable:
