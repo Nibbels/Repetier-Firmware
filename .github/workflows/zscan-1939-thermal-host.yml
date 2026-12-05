@@ -1,55 +1,47 @@
-name: Z-scan #1984 host work bounds (archive only)
+name: Z-scan #1984 independent connected trace attribution (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/rebind-host1984.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/verify-service-entry-1984.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  prove:
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [m360]
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Fetch canonical archives and dependencies
+      - name: Fetch exact original artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/old.zip"
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/new.zip"
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1 numpy==2.3.5 scipy==1.17.0
-      - name: Recompute exact host own-work certificate
-        env:
-          MODE: ${{ matrix.mode }}
+          mkdir -p "$RUNNER_TEMP/entry"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/canonical.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957854030/zip > "$RUNNER_TEMP/entry/RF1000.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15958278252/zip > "$RUNNER_TEMP/entry/RF2000.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957933448/zip > "$RUNNER_TEMP/entry/RF2000v2.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15958885096/zip > "$RUNNER_TEMP/entry/RF2000-X44.zip"
+      - name: Check archive bytes, endpoint pairing and attribution
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" zscan/2026-12-05/thermal-host-081c0422/rebind-host1984.py "$MODE" "$PWD" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/recovered" "$RUNNER_TEMP/report.json"
-      - name: Retain original result
-        if: always()
-        run: |
+          python3 zscan/2026-12-05/thermal-host-081c0422/verify-service-entry-1984.py "$RUNNER_TEMP/canonical.zip" zscan/2026-12-05/thermal-host-081c0422 "$RUNNER_TEMP/entry" "$RUNNER_TEMP/report.json"
           python3 - <<'PY'
-          import os,pathlib,hashlib,lzma,base64
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'report.json'
-          if p.exists():
-              b=p.read_bytes();c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
-              print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-              s=base64.b64encode(c).decode()
-              for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
+          import hashlib,lzma,base64,os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'report.json';b=p.read_bytes();c=lzma.compress(b,preset=9)
+          p.with_suffix('.json.xz').write_bytes(c)
+          print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+          s=base64.b64encode(c).decode()
+          for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1984-host-${{ matrix.mode }}
+          name: zscan-1984-service-entry-verified
           path: ${{ runner.temp }}/report.json*
           retention-days: 7
