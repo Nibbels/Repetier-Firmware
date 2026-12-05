@@ -35,6 +35,29 @@ def e_compare_sites(img):
     return samples, first_clear
 
 
+def linked_watchdog_guard(img, read_pc):
+    """Verify the actual live-guard arithmetic and sticky compare test."""
+    guard, = (n for n in img.symbols if '::watchdogProgressLive()' in n)
+    start = img.symbols[guard]
+    assert read_pc == start+8 and img.sizes[guard]==44
+    # Pin OCR5A/TCNT5 subtraction, inclusive duration/strict guard, and
+    # sticky compare check in the actual callable implementation.
+    expected=[('lds',('r24','0x0128')),('lds',('r25','0x0129')),
+              ('lds',('r18','0x0124')),('lds',('r19','0x0125')),
+              ('sbiw',('r24','0x05')),('sub',('r24','r18')),('sbc',('r25','r19')),
+              ('cpi',('r24','0xD0')),('sbci',('r25','0x30')),('brcc',('.+12',)),
+              ('in',('r24','0x1a')),('lsr',('r24',)),('andi',('r24','0x01')),
+              ('ldi',('r25','0x01')),('eor',('r24','r25')),('ret',()),
+              ('ldi',('r24','0x00')),('ret',())]
+    pc=start
+    for instruction in expected:
+        size,op,args,_=img.code[pc]
+        assert (op,args)==instruction,(hex(pc),op,args)
+        pc+=size
+    assert pc==start+img.sizes[guard]
+    return start
+
+
 class WarmPeripherals:
     twi = None
 
@@ -182,16 +205,42 @@ class WarmPeripherals:
         if vector == 22:
             assert 'rearm' in row
             if not self.foreground and self.timer_read_ties:
-                tie=self.timer_read_ties[-1]
-                if row['start'] <= tie['firstCycle'] < now:
-                    assert tie['timer']==3 and self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
-                    tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
-                elif 'batchIsrReturn' in tie and 'sampleStampPublished' not in tie:
-                    reads=self.adc.reads
-                    if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
-                        channel=self.channels.index(reads[-1]['channel'])
-                        assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)==tie['selected']
-                        tie['sampleStampPublished']=now
+                for tie in self.timer_read_ties:
+                    if tie['timer']==5:
+                        if row['start'] <= tie['firstCycle'] < now:
+                            # This is the PWM frame's live-progress guard,
+                            # not a Timer3 ADC batch stamp. Its OCR5A is
+                            # unchanged in this ISR-only warm fixture.
+                            linked_watchdog_guard(self.c.img,int(tie['readPc'],16))
+                            assert not self.deadline_writes and not self.watchdog_resets
+                            assert self.t5.ocr==self.initial['timer5Ocr']
+                            assert not self.t5.flags&2 and not self.t5.events[2]
+                            early=self.t5.counter_at(tie['firstCycle']-1)
+                            late=self.t5.counter_at(tie['lastCycle'])
+                            assert row['start'] <= tie['firstCycle'] < tie['lastCycle'] < now
+                            assert (early,late)==(tie['beforeClock'],tie['afterClock'])
+                            assert (late-early)&65535==1
+                            before=self.timer_read_order=='early-before-clock'
+                            assert tie['selected']==(early if before else late)
+                            assert tie['clockOrder']==('before' if before else 'after')
+                            assert tie['logicalAccessBoundary']==(tie['firstCycle'] if before else tie['lastCycle'])
+                            deadline=self.t5.ocr[0]
+                            left=[(deadline-sample)&65535 for sample in (early,late)]
+                            assert self.initial['watchdogPermissionTicks']==12500
+                            assert all(4<v<=12500 for v in left)
+                            tie.update(guardIsrStart=row['start'],guardIsrReturn=now,
+                                       guardDeadline=deadline,guardEarlyLeft=left[0],guardLateLeft=left[1])
+                        continue
+                    assert tie['timer']==3
+                    if row['start'] <= tie['firstCycle'] < now:
+                        assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
+                        tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
+                    elif 'batchIsrReturn' in tie and 'sampleStampPublished' not in tie:
+                        reads=self.adc.reads
+                        if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
+                            channel=self.channels.index(reads[-1]['channel'])
+                            assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)==tie['selected']
+                            tie['sampleStampPublished']=now
         else:
             ms, fraction = row['clockBefore']
             assert self.get('elapsedMs', 4) == (ms + 1 + (fraction + 3 >= 125)) & 0xffffffff
@@ -338,10 +387,14 @@ class WarmPeripherals:
 
     def compare_batch_stamp(self, state):
         """Check the selected TCNT3 value before comparing the rest of the CPU and SRAM."""
-        if self.timer_read_ties:
-            # One possible edge in this finite ISR-only trace. Multiple
-            # edges would need independent per-event order combinations.
-            tie,=self.timer_read_ties
+        # A Timer5 guard tie is permitted only with both live outcomes
+        # independently checked at vector return; it does not change any
+        # timestamp and receives no SRAM normalization.
+        assert all('guardIsrReturn' in t for t in self.timer_read_ties if t['timer']==5)
+        stamp_ties=[t for t in self.timer_read_ties if t['timer']==3]
+        if stamp_ties:
+            # Retain the single ADC timestamp normalization contract.
+            tie,=stamp_ties
             batches=self.adc.reads[31::32]
             i,=(i for i,b in enumerate(batches)
                 if tie['batchIsrStart'] <= b['highCycle'] < tie['firstCycle'])

@@ -1444,26 +1444,10 @@ def timer5_post_renewal_guard_outcomes(img, p):
     read_pc = int(tie['readPc'], 16)
     write_pc = int(write['writePc'], 16)
     wdr_pc = int(reset['pc'], 16)
-    guard, = (n for n in img.symbols if '::watchdogProgressLive()' in n)
+    from peripheral_fixture import linked_watchdog_guard
+    start = linked_watchdog_guard(img, read_pc)
     owner, = (n for n in img.symbols if n.startswith('tryThermalWatchdogFeed('))
-    start = img.symbols[guard]
-    assert read_pc == start+8 and img.sizes[guard]==44
     assert img.symbols[owner] <= write_pc < wdr_pc < img.symbols[owner]+img.sizes[owner]
-    # Pin OCR5A/TCNT5 subtraction, inclusive duration/strict guard, and
-    # sticky compare check in the actual callable implementation.
-    expected=[('lds',('r24','0x0128')),('lds',('r25','0x0129')),
-              ('lds',('r18','0x0124')),('lds',('r19','0x0125')),
-              ('sbiw',('r24','0x05')),('sub',('r24','r18')),('sbc',('r25','r19')),
-              ('cpi',('r24','0xD0')),('sbci',('r25','0x30')),('brcc',('.+12',)),
-              ('in',('r24','0x1a')),('lsr',('r24',)),('andi',('r24','0x01')),
-              ('ldi',('r25','0x01')),('eor',('r24','r25')),('ret',()),
-              ('ldi',('r24','0x00')),('ret',())]
-    pc=start
-    for instruction in expected:
-        size,op,args,_=img.code[pc]
-        assert (op,args)==instruction,(hex(pc),op,args)
-        pc+=size
-    assert pc==start+img.sizes[guard]
     assert img.code[write_pc][1]=='sts' and img.code[write_pc][2][0]=='0x0128'
     assert img.code[write_pc+4][1:3]==('call',(hex(start),))
     assert img.code[write_pc+8][1:3]==('and',('r24','r24'))
