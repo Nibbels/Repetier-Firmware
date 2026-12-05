@@ -1,0 +1,62 @@
+{
+  "testedSha": "a1cc5d08b58b004300b0340107378dc7a9f45ac9",
+  "canonicalArtifact": 15929134798,
+  "canonicalSha256": "a0d1ef4f44650f883c03873264238c54be40925282206950c1cf004f1c031944",
+  "scope": "Offline conditional steady mixed-XY two-group certificate using original whole class T1 cost and D0 response equation; not hosted S3.144",
+  "regularQ23Max": 419430,
+  "releaseProof": false,
+  "boards": [
+    {
+      "board": "RF1000",
+      "motionOwn": 3859,
+      "H": 18956,
+      "tail": 16768,
+      "period": [
+        19085,
+        46323
+      ],
+      "response": 14505,
+      "nominalPrimaryRateUpperInCoveredRange": 838.3547288446424,
+      "maxPendingPressureSteps": 2
+    },
+    {
+      "board": "RF2000",
+      "motionOwn": 4161,
+      "H": 21087,
+      "tail": 18268,
+      "period": [
+        21216,
+        44192
+      ],
+      "response": 15837,
+      "nominalPrimaryRateUpperInCoveredRange": 754.1478129713424,
+      "maxPendingPressureSteps": 2
+    },
+    {
+      "board": "RF2000v2",
+      "motionOwn": 4161,
+      "H": 21087,
+      "tail": 18780,
+      "period": [
+        21216,
+        44192
+      ],
+      "response": 15837,
+      "nominalPrimaryRateUpperInCoveredRange": 754.1478129713424,
+      "maxPendingPressureSteps": 2
+    },
+    {
+      "board": "RF2000-X44",
+      "motionOwn": 3835,
+      "H": 19195,
+      "tail": 17008,
+      "period": [
+        19324,
+        46084
+      ],
+      "response": 14691,
+      "nominalPrimaryRateUpperInCoveredRange": 827.9859242392879,
+      "maxPendingPressureSteps": 2
+    }
+  ]
+}
