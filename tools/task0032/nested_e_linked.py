@@ -703,7 +703,13 @@ def replay_rx_controls(mod,img,transport):
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
-          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0):
+          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
+          rx_witness_window=None):
+    if rx_witness_window is not None:
+        assert rx is not None and peripheral_options is not None
+        assert not foreground and tx is None
+        assert 0<=rx_witness_window[0]<rx_witness_window[1]
+    rx_witness=[]
     assert not dms or foreground
     assert not commands or (foreground and dms and tx is not None and rx is not None)
     assert planner_e_steps in (0,4) and (not planner_e_steps or planner_move)
@@ -960,6 +966,39 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert local_pending==pending==net_base+lead-net_e
         assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
         if requests:max_age=max(max_age,now-requests[0][1])
+        if rx_witness_window is not None and entry<rx_witness_window[1] and now>rx_witness_window[0]:
+            # Read-only export of existing vector records and T1 timeline.
+            # Do not rerun an instruction, add cycles, change a flag or
+            # credit hypothetical receive service. Include entire vectors
+            # intersecting the window, not only instructions inside it.
+            services=[
+                dict(vector=21,start=v['start'],end=v['end'],due=v['due'],
+                     rise=v['rise'],fall=v['fall'],alignment=v['alignment'])
+                for v in clock.records]
+            services.extend(dict(vector=25,**v) for v in clock.rx_records)
+            services.extend(clock.peripheral_records)
+            services.sort(key=lambda v:v['start'])
+            assert all(entry<=v['start']<v['end']<=now for v in services)
+            assert all(a['end']<=b['start'] for a,b in zip(services,services[1:]))
+            record=dict(vector=number,start=entry,end=now,services=services,
+                        pendingBefore=before_pending,pendingAfter=pending,
+                        leadBefore=before_lead,leadAfter=lead)
+            if number==17:
+                exclusive=now-entry-sum(v['end']-v['start'] for v in services)
+                assert exclusive==motion_own[-1]
+                timeline=[(entry+t,pc,int(i),int(ocie),sp,depth)
+                          for t,pc,i,ocie,sp,depth in c.timeline]
+                assert timeline and all(entry<=v[0]<=now for v in timeline)
+                assert all(a[0]<=b[0] for a,b in zip(timeline,timeline[1:]))
+                record.update(ownCycles=exclusive,linkedWork=list(classes[-1][0]),
+                    otherReason=other_reasons[-1],oldTop=old_top,remainingWait=wait,
+                    armedPeriodBefore=period,remainingSlotsBefore=left,
+                    timer1Timeline=timeline)
+            else:
+                only,=services
+                assert only['vector']==number and (only['start'],only['end'])==(entry,now)
+                record['ownCycles']=now-entry
+            rx_witness.append(record)
     assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
@@ -1024,6 +1063,17 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         actualRx=receiver_result(c,clock) if rx is not None else None,
         observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
+    if rx_witness_window is not None:
+        lo,hi=rx_witness_window
+        assert rx_witness and all(a['end']<=b['start'] for a,b in zip(rx_witness,rx_witness[1:]))
+        result['rxVectorWitness']=dict(windowCycles=[lo,hi],
+            timelineColumns=['cycle','pc','I','OCIE1A','stackBytes','callDepth'],
+            scope='Observed linked execution, raw I bit not an admission guarantee; idle NOPs omitted; full intersecting top-level vector intervals and service intervals',
+            vectors=rx_witness,
+            fifoTransfers=[v for v in rx.transfers if lo<=v[0]<hi],
+            statusReads=[v for v in rx.status_reads if lo<=v[0]<hi],
+            modeledDrops=[dict(cycle=t,id=i) for t,i in rx.dropped if lo<=t<hi],
+            releaseProof=False)
     if peripherals is not None:
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
@@ -1424,10 +1474,16 @@ def replay_joint_peripherals(mod,img,irq,transport):
             for order in ('write-before-edge','edge-before-write'):
                 frames=[(rx_start+i*640,rx_start+i*640+616,(73*i+19)&255) for i in range(96)]
                 rx=UsartRx(frames,peripheral_first=True)
+                # Diagnose the known delayed-ID14 / dropped-ID16 window
+                # of the late burst, on every board and existing order.
+                # This remains a diagnostic even if a future image repairs
+                # the failure; do not make DOR an expected invariant.
+                witness=(frames[12][1],frames[20][1]+1) if rx_start==240136 else None
                 row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
                     interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
                     peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
-                        timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order))
+                        timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order),
+                    rx_witness_window=witness)
                 row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
                     completionAfterStart=616,frames=96,analogSamplingValidated=False)
                 assert row['elapsedCycles']<1920000
