@@ -1,0 +1,23 @@
+# S3.151 prepared endpoint-constrained Timer1 response
+
+Prepared, not yet integrated or hosted. Owner notified that #136 is merged; live integration baseline now f92f669bb8194ec1ef8c6edde355e3cec989eee9, Repetier subtree 2028146ad51ed09c168a3e4a4c394c0505256ef7. Canonical #1939 (47524745637), native #375 (47524745593), supplemental #895 (47524745590). Qualify all three exact push workflows before another production change. Use four #1939 exact images for combined ADC, panel, DMS, UART, E/motion and foreground timing. Do not mix earlier image values into the new certificates. S3.150 proof correction is present, including the total masked-own cap; previous #1938 status checked separately. No writes to ZScan branch or PR #136 source branch.
+
+## Derivation
+For a continuously pending enabled target, reuse the reviewed shared open-instruction credit budget K=N1+Nother+2, K1<=Nother+2 (zero if no T1). Timer1 is self-excluded while open, and nonterminal execution cannot enter another invocation before RETI. A response window intersecting one invocation has an arbitrary fragment D. If it intersects m>=2 invocations, the first must return, the last must enter, and the intervening m-2 must each execute a complete entry-to-RETI path. This holds even with arbitrary nonnested lower interrupt service and foreground between invocations. Do not assume complete invocation counts are equal to the independent upper count: maximize over every actual m<=N1. Overcharge hardware entry per intersecting invocation.
+
+Extend the existing exact classified graph recurrence to compute D(k), prefix P(k) starting at the vector root, suffix S(k) ending at RETI and complete C(k) starting at root and ending at RETI. All use at most k interrupt-admissible instruction credits. Retain the existing blocked acyclicity and D(0) equality. No new graph edges, no ordinary data pruning, no loop pruning. In a required-return recurrence, unavailable endpoints are None, not zero-cost paths. Every sink is verified RETI. Two passes of the same reverse recurrence (arbitrary end and required end); root value and maximum over nodes give all four curves. Each complete path is also a prefix and suffix, each endpoint path bounded by D. Check monotonicity and these independent relations. Existing foreground recurrence is unchanged mathematically.
+
+For m>=2 convolve S and P with m-2 copies of C, max-plus over the available instruction credits. For m=1 use D. Charge 10*m entry cycles. Take maximum over actual m<=N1 and cap by the existing independent total own and total admission-blocked sums (S3.150 distinction retained). Maximize combined T1+foreground over possible credit allocations as before. Keep the prior arbitrary-fragment result in each available row and require new<=old. No arrival count, PWM phase, stack, gate, motor setting or production behavior is changed. Add independent recursive endpoint graph oracles, explicit unreachable controls, and exhaustive small allocation/count enumeration.
+
+The old qualified #1936 comparison is only a pre-integration arithmetic check: D curves independently reproduced for all four linked graphs; endpoint-constrained frontier gains up to 831/672/672/827 clocks, conditional 4-T1 COMPA count max 8/5/5/7 instead of 5/3/3/5. See offline-reference.json. These are not #1939 measurements, general arrival envelopes, or a release proof.
+
+## Exact staged transfer on f92f669b
+| Archive file | Integration path | Expected base Git blob |
+|---|---|---|
+| foreground_open_budget.py | tools/task0034/foreground_open_budget.py | 57f964d16aa48f8f47bec8ddb36fa8d4dd3dd72d |
+| irq_response_cover.py | tools/task0032/irq_response_cover.py | 0a1264839913b1e800ef3f2268a29ba5e6c42c89 |
+| irq-mask-cfg.py | tools/task0034/irq-mask-cfg.py | 10ee338470b09d06b73dad3edfdeca6d022513b0 |
+| joint-chain-window.py | tools/task0032/joint-chain-window.py | af015d3c21852e1aaa996a3ac64448ad93896051 |
+| slow-e-overflow.py | tools/task0032/slow-e-overflow.py | f06fb7ed951b35558a9dc4cc8727314b181b041c |
+
+The first four baseline blobs are unchanged by #136. The slow-E file has been rebased by changing only the shared-call arguments on the new exact merged source, retaining all #136 HAL/TemperatureReading pins, S3.150 total cap and previous certificates. Validate all source/test changes and previous canonical qualification before a guarded push. Confirm 20 binary members match the #1939 predecessor after this proof-only change. Record actual new D/P/S/C, frontier and joint fixed-profile results, not historical predicted gains. No extra nesting: S3.149 remains deferred. General IRQ response, actual arrivals, continuous print E, 20k RX B/s and grouping still open. releaseProof=false.

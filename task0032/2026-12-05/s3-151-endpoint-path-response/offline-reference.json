@@ -1,0 +1,158 @@
+{
+  "testedMerge": "4e40a7e5491b2d8957f4816e7e7e4cb04401e89d",
+  "artifact": 15933683543,
+  "canonicalArtifactSha256": "a47ddfdf5e459f0472ec918be43ec06f1fa098fb98c510c6235fd88e9c3abf37",
+  "a73InputSha256": "dea05d10f27be54a9a1609a75b6053a73eddc40c90e00a5a709943306df69813",
+  "releaseProof": false,
+  "scope": "Independent offline same-image count frontier, no actual count envelope; historical baseline only after #136 merge.",
+  "fullComparisonSha256": "9775a683f5e698643ecad4f5ccf0606ab91e498850fd35f9b50afd7ebda2d2e0",
+  "fullCurveSha256": "3a1a7255e324119f2ffaf9109a3dfbd604387397421fb7acdbd82150361dcdad",
+  "boards": [
+    {
+      "board": "RF1000",
+      "oldMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ],
+      "newMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        8,
+        0,
+        null
+      ],
+      "maxImprovement": 831,
+      "newlyCovered": [
+        {
+          "timer1Count": 4,
+          "timer0aCount": 6,
+          "newUpper": 15741
+        },
+        {
+          "timer1Count": 4,
+          "timer0aCount": 7,
+          "newUpper": 16015
+        },
+        {
+          "timer1Count": 4,
+          "timer0aCount": 8,
+          "newUpper": 16309
+        },
+        {
+          "timer1Count": 5,
+          "timer0aCount": 0,
+          "newUpper": 16228
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "oldMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        3,
+        null,
+        null
+      ],
+      "newMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ],
+      "maxImprovement": 672,
+      "newlyCovered": [
+        {
+          "timer1Count": 4,
+          "timer0aCount": 4,
+          "newUpper": 15935
+        },
+        {
+          "timer1Count": 4,
+          "timer0aCount": 5,
+          "newUpper": 16225
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "oldMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        3,
+        null,
+        null
+      ],
+      "newMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ],
+      "maxImprovement": 672,
+      "newlyCovered": [
+        {
+          "timer1Count": 4,
+          "timer0aCount": 4,
+          "newUpper": 15935
+        },
+        {
+          "timer1Count": 4,
+          "timer0aCount": 5,
+          "newUpper": 16225
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "oldMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ],
+      "newMaxCompa": [
+        10,
+        10,
+        10,
+        10,
+        7,
+        null,
+        null
+      ],
+      "maxImprovement": 827,
+      "newlyCovered": [
+        {
+          "timer1Count": 4,
+          "timer0aCount": 6,
+          "newUpper": 15885
+        },
+        {
+          "timer1Count": 4,
+          "timer0aCount": 7,
+          "newUpper": 16156
+        }
+      ]
+    }
+  ]
+}
