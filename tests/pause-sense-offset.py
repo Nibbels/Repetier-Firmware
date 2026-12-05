@@ -43,6 +43,7 @@ def main():
     commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
+    thermal = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
     extruder_header = (firmware / "Extruder.h").read_text(encoding="utf-8")
     # Compile the actual production upper geometry owner and the frozen
     # research implementation for exact bit-equivalence. Ordinary host
@@ -86,6 +87,7 @@ def main():
         pressure[pressure.index("static void serviceSenseOffset("):],
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+        section(thermal, "void TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
@@ -235,7 +237,7 @@ def main():
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("queued-transaction", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 
