@@ -131,3 +131,7 @@ At final check main acbca7e8a2a9438274995afefa1d8274ec37ad54, production tree 75
 ## New local phase recovery certificate
 
 See [REENTRY.md](REENTRY.md). On exact #1951 a finite-window quiet-gap cover allows arbitrary old Timer0 sticky flags at normalized T1 return and bounds complete fresh ADC rotation before the first eligible DMS conversion. Prior moving continuity and thermal grants are not thereby proved. Current #1953 requires rebind; hosted reproduction pending.
+
+## Current #1953 rebind
+
+All three #1953 push gates green; exact new carry and stationary/re-entry analyses passed locally. Three bounded lower IRQ admissions charged, ADC service bounds unchanged. See [REENTRY.md](REENTRY.md). Hosted reproduction and fresh numerical equivalence check pending; no full grant/release proof.
