@@ -1,0 +1,657 @@
+[
+  {
+    "board": "RF1000",
+    "fixed": false,
+    "observations": [
+      {
+        "stepsPerMm": 1280,
+        "calls": [
+          {
+            "callSite": "0xf9d4",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x101b6",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1dcca",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x32f3e",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6553,
+        "calls": [
+          {
+            "callSite": "0xf9d4",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x101b6",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1dcca",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x32f3e",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6554,
+        "calls": [
+          {
+            "callSite": "0xf9d4",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x101b6",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1dcca",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x32f3e",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 8000,
+        "calls": [
+          {
+            "callSite": "0xf9d4",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x101b6",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1dcca",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x32f3e",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 12000,
+        "calls": [
+          {
+            "callSite": "0xf9d4",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x101b6",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1dcca",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x32f3e",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "board": "RF2000",
+    "fixed": false,
+    "observations": [
+      {
+        "stepsPerMm": 1280,
+        "calls": [
+          {
+            "callSite": "0x163b0",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x16b92",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb78",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x39f68",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6553,
+        "calls": [
+          {
+            "callSite": "0x163b0",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x16b92",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb78",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x39f68",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6554,
+        "calls": [
+          {
+            "callSite": "0x163b0",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x16b92",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb78",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x39f68",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 8000,
+        "calls": [
+          {
+            "callSite": "0x163b0",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x16b92",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb78",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x39f68",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 12000,
+        "calls": [
+          {
+            "callSite": "0x163b0",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x16b92",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb78",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x39f68",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "board": "RF2000v2",
+    "fixed": false,
+    "observations": [
+      {
+        "stepsPerMm": 1280,
+        "calls": [
+          {
+            "callSite": "0x13ab0",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x14292",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x333e2",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x3528a",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6553,
+        "calls": [
+          {
+            "callSite": "0x13ab0",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x14292",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x333e2",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x3528a",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6554,
+        "calls": [
+          {
+            "callSite": "0x13ab0",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x14292",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x333e2",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x3528a",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 8000,
+        "calls": [
+          {
+            "callSite": "0x13ab0",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x14292",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x333e2",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x3528a",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 12000,
+        "calls": [
+          {
+            "callSite": "0x13ab0",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x14292",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x333e2",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x3528a",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "board": "RF2000-X44",
+    "fixed": false,
+    "observations": [
+      {
+        "stepsPerMm": 1280,
+        "calls": [
+          {
+            "callSite": "0xfdbc",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1059e",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb8c",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x34344",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6553,
+        "calls": [
+          {
+            "callSite": "0xfdbc",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1059e",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb8c",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x34344",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6554,
+        "calls": [
+          {
+            "callSite": "0xfdbc",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1059e",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb8c",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x34344",
+            "requestedSteps": -32766,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 8000,
+        "calls": [
+          {
+            "callSite": "0xfdbc",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1059e",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb8c",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x34344",
+            "requestedSteps": -25536,
+            "mechanicalEmergency": false
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 12000,
+        "calls": [
+          {
+            "callSite": "0xfdbc",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1059e",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1fb8c",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": true
+          },
+          {
+            "callSite": "0x34344",
+            "requestedSteps": -5536,
+            "mechanicalEmergency": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "board": "RF2000v2",
+    "fixed": true,
+    "observations": [
+      {
+        "stepsPerMm": 1280,
+        "calls": [
+          {
+            "callSite": "0x15ec0",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1669a",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x31dcc",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x33c6c",
+            "requestedSteps": 6400,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6553,
+        "calls": [
+          {
+            "callSite": "0x15ec0",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1669a",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x31dcc",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x33c6c",
+            "requestedSteps": 32765,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 6554,
+        "calls": [
+          {
+            "callSite": "0x15ec0",
+            "requestedSteps": 32770,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1669a",
+            "requestedSteps": 32770,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x31dcc",
+            "requestedSteps": 32770,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x33c6c",
+            "requestedSteps": 32770,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 8000,
+        "calls": [
+          {
+            "callSite": "0x15ec0",
+            "requestedSteps": 40000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1669a",
+            "requestedSteps": 40000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x31dcc",
+            "requestedSteps": 40000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x33c6c",
+            "requestedSteps": 40000,
+            "mechanicalEmergency": true
+          }
+        ]
+      },
+      {
+        "stepsPerMm": 12000,
+        "calls": [
+          {
+            "callSite": "0x15ec0",
+            "requestedSteps": 60000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x1669a",
+            "requestedSteps": 60000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x31dcc",
+            "requestedSteps": 60000,
+            "mechanicalEmergency": false
+          },
+          {
+            "callSite": "0x33c6c",
+            "requestedSteps": 60000,
+            "mechanicalEmergency": true
+          }
+        ]
+      }
+    ]
+  }
+]

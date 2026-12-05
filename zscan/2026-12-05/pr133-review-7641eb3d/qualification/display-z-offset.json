@@ -1,0 +1,580 @@
+{
+  "scope": "Conditional finite warm linked clearance replay; stationary Timer1, warm state directly after returned guarded clearance, new empty pressure window and an older active conversion. Real TWI status and result frames complete last conversion, production code seals the recorded pressure window and enters first fit, and actual thermal scheduler commits both previous and next bed/progress renewals. Bed-only tuned target, quiet UART, released keys, normal LCD refresh enabled according to the initial display state. Finite fixture with declared motion prehistory and timing phases.",
+  "board": "RF2000v2",
+  "source_sha": "7641eb3d179086c147e46bd938c8764c5ddb85a6",
+  "build_profile": "native-avr-recovery",
+  "sha_elf": "d46d8797fced5d4f4bf2dfaeeba398830e815a9732ee27e0a8fbd04b0cb6bf25",
+  "sha_hex": "25c678677d17074474dd953a9d1b6e853f8315b6554aad7fdb09624a489a1e1e",
+  "sha_disassembly": "f1dac40785f79dff9b3455e53d11e260423742a10dbb4d2ab6c247082f024067",
+  "capture": [
+    [
+      -691,
+      -2137
+    ],
+    [
+      -679,
+      -1522
+    ],
+    [
+      -667,
+      -908
+    ],
+    [
+      -655,
+      -294
+    ],
+    [
+      -649,
+      14
+    ],
+    [
+      -644,
+      270
+    ],
+    [
+      -639,
+      500
+    ],
+    [
+      -511,
+      500
+    ],
+    [
+      -383,
+      500
+    ]
+  ],
+  "owner": "z-offset",
+  "lcd_initial_age_ms": 268,
+  "lcd_calls": [
+    {
+      "start": 8552111,
+      "returnPc": 185186,
+      "depth": 4,
+      "end": 9226695
+    }
+  ],
+  "lcd_strobe_rises": 168,
+  "compensation_countdown_start": 20,
+  "temperature_counter_start": 255,
+  "first_timer1_release": 1000,
+  "first_fit": {
+    "start": 8484370,
+    "returnPc": 207364,
+    "depth": 5,
+    "end": 8525283
+  },
+  "heater_commits": [
+    {
+      "cycle": 594147,
+      "value": 21070,
+      "counter": 8570
+    },
+    {
+      "cycle": 2196387,
+      "value": 27329,
+      "counter": 14829
+    },
+    {
+      "cycle": 3800500,
+      "value": 33595,
+      "counter": 21095
+    },
+    {
+      "cycle": 5404893,
+      "value": 39862,
+      "counter": 27362
+    },
+    {
+      "cycle": 7007219,
+      "value": 46121,
+      "counter": 33621
+    },
+    {
+      "cycle": 8753288,
+      "value": 52942,
+      "counter": 40442
+    }
+  ],
+  "progress_commits": [
+    {
+      "cycle": 595147,
+      "value": 21074
+    },
+    {
+      "cycle": 2197030,
+      "value": 27332
+    },
+    {
+      "cycle": 3802269,
+      "value": 33602
+    },
+    {
+      "cycle": 5405536,
+      "value": 39865
+    },
+    {
+      "cycle": 7007862,
+      "value": 46124
+    },
+    {
+      "cycle": 8754198,
+      "value": 52946
+    }
+  ],
+  "watchdog_feeds": [
+    {
+      "cycle": 595197,
+      "pc": "0xdb96",
+      "counter": 8575,
+      "deadline": 21074,
+      "flags": 0
+    },
+    {
+      "cycle": 2197080,
+      "pc": "0xdb96",
+      "counter": 14832,
+      "deadline": 27332,
+      "flags": 0
+    },
+    {
+      "cycle": 3802319,
+      "pc": "0xdb96",
+      "counter": 21102,
+      "deadline": 33602,
+      "flags": 0
+    },
+    {
+      "cycle": 5405586,
+      "pc": "0xdb96",
+      "counter": 27365,
+      "deadline": 39865,
+      "flags": 0
+    },
+    {
+      "cycle": 7007912,
+      "pc": "0xdb96",
+      "counter": 33624,
+      "deadline": 46124,
+      "flags": 0
+    },
+    {
+      "cycle": 8754248,
+      "pc": "0xdb96",
+      "counter": 40446,
+      "deadline": 52946,
+      "flags": 0
+    }
+  ],
+  "compare_tail_bound_observed": 660,
+  "thermal_calls": [
+    {
+      "start": 560483,
+      "returnPc": 145358,
+      "depth": 2,
+      "end": 595841
+    },
+    {
+      "start": 2159912,
+      "returnPc": 145358,
+      "depth": 2,
+      "end": 2197166
+    },
+    {
+      "start": 3763990,
+      "returnPc": 145358,
+      "depth": 2,
+      "end": 3802405
+    },
+    {
+      "start": 5368199,
+      "returnPc": 145358,
+      "depth": 2,
+      "end": 5405672
+    },
+    {
+      "start": 6970658,
+      "returnPc": 145358,
+      "depth": 2,
+      "end": 7007998
+    },
+    {
+      "start": 8717158,
+      "returnPc": 197164,
+      "depth": 6,
+      "end": 8754334
+    }
+  ],
+  "temperature_flag_stores": [
+    {
+      "cycle": 557302,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 560471,
+      "value": 0,
+      "pc": "0xce8c"
+    },
+    {
+      "cycle": 2158821,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 2159900,
+      "value": 0,
+      "pc": "0xce8c"
+    },
+    {
+      "cycle": 3760356,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 3763978,
+      "value": 0,
+      "pc": "0xce8c"
+    },
+    {
+      "cycle": 5361893,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 5368187,
+      "value": 0,
+      "pc": "0xce8c"
+    },
+    {
+      "cycle": 6963471,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 6970646,
+      "value": 0,
+      "pc": "0xce8c"
+    },
+    {
+      "cycle": 8564964,
+      "value": 1,
+      "pc": "0xd2ac"
+    },
+    {
+      "cycle": 8717147,
+      "value": 0,
+      "pc": "0xce8c"
+    }
+  ],
+  "pressure_seal": 8478173,
+  "bed_sample_publications": [
+    {
+      "cycle": 393619,
+      "timer3_batch_start": 7276
+    },
+    {
+      "cycle": 917907,
+      "timer3_batch_start": 9323
+    },
+    {
+      "cycle": 1442365,
+      "timer3_batch_start": 11371
+    },
+    {
+      "cycle": 1966508,
+      "timer3_batch_start": 13419
+    },
+    {
+      "cycle": 2490771,
+      "timer3_batch_start": 15467
+    },
+    {
+      "cycle": 3015059,
+      "timer3_batch_start": 17515
+    },
+    {
+      "cycle": 3539346,
+      "timer3_batch_start": 19563
+    },
+    {
+      "cycle": 4063635,
+      "timer3_batch_start": 21611
+    },
+    {
+      "cycle": 4587948,
+      "timer3_batch_start": 23659
+    },
+    {
+      "cycle": 5112599,
+      "timer3_batch_start": 25707
+    },
+    {
+      "cycle": 5636500,
+      "timer3_batch_start": 27756
+    },
+    {
+      "cycle": 6160786,
+      "timer3_batch_start": 29803
+    },
+    {
+      "cycle": 6685110,
+      "timer3_batch_start": 31851
+    },
+    {
+      "cycle": 7209389,
+      "timer3_batch_start": 33899
+    },
+    {
+      "cycle": 7733651,
+      "timer3_batch_start": 35947
+    },
+    {
+      "cycle": 8257939,
+      "timer3_batch_start": 37995
+    },
+    {
+      "cycle": 8782227,
+      "timer3_batch_start": 40043
+    }
+  ],
+  "twi_completed_reads": [
+    {
+      "start": 1937798,
+      "stopComplete": 1964795,
+      "data": [
+        1,
+        244,
+        156
+      ]
+    },
+    {
+      "start": 2049982,
+      "stopComplete": 2076864,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 2082597,
+      "stopComplete": 2110762,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 4068559,
+      "stopComplete": 4095556,
+      "data": [
+        1,
+        244,
+        156
+      ]
+    },
+    {
+      "start": 4182434,
+      "stopComplete": 4209778,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 4215386,
+      "stopComplete": 4242408,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 6182084,
+      "stopComplete": 6209106,
+      "data": [
+        1,
+        244,
+        156
+      ]
+    },
+    {
+      "start": 6296301,
+      "stopComplete": 6323298,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 6328931,
+      "stopComplete": 6355928,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 8295095,
+      "stopComplete": 8322631,
+      "data": [
+        1,
+        244,
+        156
+      ]
+    },
+    {
+      "start": 8408472,
+      "stopComplete": 8435736,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    },
+    {
+      "start": 8441102,
+      "stopComplete": 8468376,
+      "data": [
+        1,
+        244,
+        28
+      ]
+    }
+  ],
+  "heater_grant_epoch_age_at_fit_ticks": 5771,
+  "progress_grant_epoch_age_at_fit_ticks": 5768,
+  "heater_commit_to_fit_entry_cycles": 1477151,
+  "progress_commit_to_fit_entry_cycles": 1476508,
+  "heater_commit_interval_cycles": 1746069,
+  "progress_commit_interval_cycles": 1746336,
+  "latest_measurement": {
+    "sequence": 166,
+    "transaction_count": 16,
+    "final_point": [
+      -383,
+      500
+    ],
+    "ads_ready_cycle": 1999700
+  },
+  "heater_commit_after_fit_return_cycles": 228005,
+  "progress_commit_after_fit_return_cycles": 228915,
+  "active_heater_duty": 255,
+  "interrupts": 5890,
+  "foreground_max_observed_mask_cycles": 558,
+  "initial_peripherals": {
+    "sharedTimerPrescalerPhase": 3,
+    "adcPrescalerPhase": 1,
+    "timer0Counter": 0,
+    "timer3Counter": 6250,
+    "timer5Counter": 6250,
+    "timer0Ocr": [
+      0,
+      64
+    ],
+    "timer3Ocr": [
+      0,
+      0,
+      12500
+    ],
+    "timer5Ocr": [
+      12500,
+      0,
+      0
+    ],
+    "timerFlags": [
+      0,
+      0,
+      0
+    ],
+    "timerMasks": [
+      5,
+      0,
+      0
+    ],
+    "elapsedMs": 0,
+    "remainder": 0,
+    "adcChannels": [
+      13,
+      14,
+      15,
+      12
+    ],
+    "adcStartTieOrder": "edge-before-write",
+    "channelInput10bit": {
+      "13": 980,
+      "14": 980,
+      "15": 918,
+      "12": 980
+    },
+    "adcState": "first useful conversion requested; dummy discarded",
+    "gpio": {
+      "0x20": {
+        "input": 0,
+        "direction": 160,
+        "output": 128
+      },
+      "0x23": {
+        "input": 160,
+        "direction": 16,
+        "output": 0
+      },
+      "0x26": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x29": {
+        "input": 3,
+        "direction": 0,
+        "output": 3
+      },
+      "0x2c": {
+        "input": 0,
+        "direction": 4,
+        "output": 0
+      },
+      "0x2f": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x32": {
+        "input": 32,
+        "direction": 0,
+        "output": 0
+      },
+      "0x100": {
+        "input": 133,
+        "direction": 64,
+        "output": 0
+      },
+      "0x103": {
+        "input": 116,
+        "direction": 0,
+        "output": 0
+      },
+      "0x106": {
+        "input": 0,
+        "direction": 0,
+        "output": 0
+      },
+      "0x109": {
+        "input": 128,
+        "direction": 0,
+        "output": 0
+      }
+    },
+    "watchdogPermissionTicks": 12500,
+    "timer16ReadOrder": "early-before-clock",
+    "powerScope": "bed-only active, valid distinct cached tickets and plausible raw values",
+    "timer3Mask": 8,
+    "ticketAgeTicks": 1024
+  }
+}

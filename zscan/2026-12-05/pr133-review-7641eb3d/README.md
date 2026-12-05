@@ -1,0 +1,19 @@
+# Independent review of Z-scan PR 133
+
+The integration target is `9fb264ee63f16d806495b809f337a18eec6b6eb1`, including PR 134. The Z-scan head is `72ecd72aa6961f769008e7bd2d8e948f6bfe55c2`. GitHub's test merge is `7641eb3d179086c147e46bd938c8764c5ddb85a6`.
+
+## Five-millimetre withdrawal
+
+The four callers narrow the computed distance to the AVR's signed 16-bit `int` before passing it to the 32-bit movement interface. These calls are present on the integration target as well. The newly refreshed geometry correctly admits some scales that previously produced an invalid signed overtravel limit. The factory 1,280 steps/mm requests +6,400 for all four calls. At a permitted 8,000 steps/mm each instead passes −25,536 steps, equivalent to −3.192 mm. At 12,000 steps/mm each passes −5,536. Ordinary scan moves can admit a negative distance while homed. The mechanical emergency guard rejects a nonpositive retreat.
+
+[Mesh scan abort](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/HeatBedScan.cpp#L200-L208) · [Mesh scan finish](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/HeatBedScan.cpp#L522-L529) · [Z-offset abort](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/ZOffsetScan.cpp#L356-L370) · [Mechanical emergency](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/RF.cpp#L399-L410) · [Motion guard](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/Motion.cpp#L315-L326) · [Admitted geometry](https://github.com/Nibbels/Repetier-Firmware/blob/72ecd72aa6961f769008e7bd2d8e948f6bfe55c2/Repetier/MotionNumericDomain.h#L196-L205)
+
+The [linked argument replay](retreat/replay.py) enters the actual instructions calculating the argument at each call site. It observes the signed step argument and the emergency flag upon entry to `Calibration::moveZ`. The [observations](retreat/observations.json) cover five scales, four calls and all four Native Recovery boards. A separately compiled RF2000v2 scratch variant replaced the four casts with `int32_t`. Its five scales have the intended positive arguments at every site. Raw Flash went from 252,420 to 252,388 B, static SRAM remained at 6,119 B and recovery padding remained at 256 B. These are command arguments measured before the executor. The replay does not claim that a physical printer completed any travel.
+
+For reproduction the arguments to the replay are the firmware checkout and a single board's evidence directory produced by the [native build](qualification/README.md). The optional `--fixed` selects the exact four-cast change in the scratch disassembly. The first call-site address identifies the first instruction of the distance calculation.
+
+## Host dispatch, numerical fit and resource checks
+
+- The [host replays](host/README.md) compare serial M112 admission with free and full command queues across both versions. They also show that out-of-range floating-point X/Y scan indices can reach an EEPROM write after conversions outside the C++ domain.
+- The [host fit comparison](fit/replay.py) uses a clean Git clone containing both versions and a C++17 compiler. The comparison covers status, support counts, numerical advance count, rounded steps and the bit patterns of four float result fields on 100,000 seeded traces. [Observed result](fit/observed.txt)
+- The [native comparison](qualification/README.md) contains exact-image identifiers, board-by-board Flash/SRAM, contextual stack diagnostics and linked numerical fit checks. Numerical and timing simulations provide firmware evidence. Physical repeatability, preload and thermal drift on the printer remain separate measurements.

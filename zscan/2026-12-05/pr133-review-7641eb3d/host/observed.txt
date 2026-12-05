@@ -1,0 +1,13 @@
+9fb264ee63f16d806495b809f337a18eec6b6eb1
+queue=empty M112_at_virtual_ms=10000 G1_dispatched_before_M112=0
+Serial protocol replay passed (review-empty)
+queue=full M112_at_virtual_ms=10000 G1_dispatched_before_M112=2
+Serial protocol replay passed (review-full)
+72ecd72aa6961f769008e7bd2d8e948f6bfe55c2
+queue=empty M112_at_virtual_ms=30 G1_dispatched_before_M112=0
+Serial protocol replay passed (review-empty)
+queue=full M112_at_virtual_ms=10000 G1_dispatched_before_M112=1
+Serial protocol replay passed (review-full)
+256 is outside the range of representable values of type 'unsigned char'
+-1 is outside the range of representable values of type 'unsigned char'
+point_write_requests=1 resulting_xy=(2,8)
