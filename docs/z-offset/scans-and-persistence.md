@@ -94,6 +94,23 @@ proof that a polymer layer has been removed. See [filament coupling and drift](f
 [physical observations](empirical-load-observations.md) and
 [active caller tests](beta-caller-tests.md).
 
+**Mathematical contact interpretation and research disposition (2026-12-05):**
+The shared hinge fit locates the intersection of an unloaded plateau and a
+loaded force-versus-Z line; it does not rely on an exact zero-force sample or
+a universal bed stiffness. The current model needs two strictly free and three
+strictly loaded positions, but the **actual count and span vary by scan**;
+the 16 loaded points in the independent 24-position research grid are not a
+firmware acquisition guarantee. The owner's proposed two-pass refit after
+omitting measurements near the first intersection was evaluated alongside
+initial weak-point trimming and moving measurement positions. None justified
+replacing the selected all-point fit in the tested synthetic corpora; a
+single-point exclusion was sometimes helpful under hypothesized filament
+contamination but not generally. The numerical explanation, uncertainty and
+mechanical limits are in [contact-curve mathematics](contact-curve-mathematics.md);
+the [A–F study and decision](contact-fit-evaluation-2026-12-05.md) include all
+refusals and distinguish independent estimators from compiled scan results.
+No sampling, force ceiling, travel or firmware behavior changed.
+
 ## Shared DMS acquisition
 
 `Printer::strainGauge` starts individual 16-bit ADS1100 conversions on its foreground schedule. It waits for the busy indication to clear and fetches the result in a separate I²C frame. This covers a conversion completing between the result bytes and the status byte. The maximum start rate defaults to 8 Hz. Firmware code can lower it to 1–7 Hz through `setSampleRateHz()`. TI specifies 6.5 to 11.5 conversions/s at this resolution, with 8 typical. Conversion time and foreground scheduling determine the delivered rate. [ADC settings and timing](https://www.ti.com/lit/ds/symlink/ads1100.pdf) · [Acquisition code](../../Repetier/StrainGauge.cpp)
