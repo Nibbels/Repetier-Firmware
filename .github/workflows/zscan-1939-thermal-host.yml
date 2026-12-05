@@ -1,9 +1,9 @@
-name: Z-scan #1953 M360 static line costs (archive only)
+name: Z-scan #1953 receive preview own-work (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/m360_static_1953.py.xz'
+      - 'zscan/2026-12-05/thermal-host-081c0422/preview_bound_1953.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
@@ -21,25 +21,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/line"
-          cd "$RUNNER_TEMP/line"
+          mkdir -p "$RUNNER_TEMP/preview"
+          cd "$RUNNER_TEMP/preview"
           tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/m360-linked-1939-takeover/m360-linked-evidence.tar.xz" m360_linked.py
-          tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/joint-reserve-budget-1950.tar.xz" joint_reserve_budget_1950.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/m360_budget_1951.py.xz" > m360_budget_1951.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/m360_static_1953.py.xz" > m360_static_1953.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/reentry-1953-reports/stationary-rebind.json.xz" > stationary.json
-          echo "91d3eff9f211315f853b6efe31eeda99e9840178a219759aab60d56f3fa53e2b  m360_static_1953.py" | sha256sum -c
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/preview_bound_1953.py.xz" > preview_bound_1953.py
+          echo "e28c9518e50f302a22f10f952dce9fb5ca36e0a960cd4a16a197f83ff6f0ceb0  preview_bound_1953.py" | sha256sum -c
           echo "cabc9ca1f5e64d544aa1e947086b90208d873fb195f3067538cb0c1384cab9f8  m360_linked.py" | sha256sum -c
-          echo "5f290562e968ac4e0da8e749cb55497966046e02677eae35014a6aa027889df4  joint_reserve_budget_1950.py" | sha256sum -c
-          echo "86277fe51e4aed1c0bc628671fb3e9457b9a0ae2c9abdf6838fe682ea878e769  m360_budget_1951.py" | sha256sum -c
           gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > canonical.zip
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1
-      - name: Execute exact-image line cost certificate
+          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1 numpy==2.3.5 scipy==1.17.0
+      - name: Execute integer-verified linked preview certificate and finite checks
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/line"
-          "$RUNNER_TEMP/venv/bin/python" m360_static_1953.py canonical.zip stationary.json report.json
+          cd "$RUNNER_TEMP/preview"
+          "$RUNNER_TEMP/venv/bin/python" preview_bound_1953.py canonical.zip report.json
           python3 - <<'PY'
           import pathlib,hashlib,lzma,base64
           p=pathlib.Path('report.json'); b=p.read_bytes()
@@ -47,11 +42,11 @@ jobs:
           print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
           s=base64.b64encode(c).decode()
           for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
-          assert hashlib.sha256(b).hexdigest()=='6ae21ce9f23a13eee01c216365aee60a0e847e951b699e84b3d1de3d085cbeff'
+          assert hashlib.sha256(b).hexdigest()=='9bc0ebca60c3f4fe69047c9d141db9bfabaffcd4c3fdd069b045fdff055aae77'
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-m360-static-line-costs
-          path: ${{ runner.temp }}/line/report.json*
+          name: zscan-1953-preview-bound
+          path: ${{ runner.temp }}/preview/report.json*
           retention-days: 7
