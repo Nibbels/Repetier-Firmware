@@ -1,86 +1,61 @@
-name: Z-scan #1950 reservation wrap and TX tie (archive only)
+name: Z-scan #1951 M360 decomposition (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-host.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/m360_budget_1951.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  replay:
+  meter:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {board: RF1000, all: 3, targets: '0:11371 1:11426'}
-          - {board: RF2000, all: 7, targets: '0:11672 1:11734 2:11794'}
-          - {board: RF2000v2, all: 7, targets: '0:11607 1:11677 2:11742'}
-          - {board: RF2000-X44, all: 3, targets: '0:11371 1:11433'}
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-          path: evidence
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 69cfd0908e7cef870f4c5d36960b38db72ad66d6
-          path: source
-      - name: Fetch exact #1950
+      - name: Recover reviewed scripts and exact images
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15943199526/zip > "$RUNNER_TEMP/canonical.zip"
-          echo "1b447b93efad6029e09b0517d035f4f35c9a5c0718259d2463be66d26d644e6c  $RUNNER_TEMP/canonical.zip" | sha256sum -c
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
-          mkdir -p "$RUNNER_TEMP/zscan-result"
-          unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
-      - name: Target actual reservation and consumption across wrap
+          mkdir -p "$RUNNER_TEMP/m360"
+          cd "$RUNNER_TEMP/m360"
+          tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/m360-linked-1939-takeover/m360-linked-evidence.tar.xz" m360_linked.py
+          tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/joint-reserve-budget-1950.tar.xz" joint_reserve_budget_1950.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/m360_budget_1951.py.xz" > m360_budget_1951.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/stationary-rebind.json.xz" > stationary.json
+          echo "86277fe51e4aed1c0bc628671fb3e9457b9a0ae2c9abdf6838fe682ea878e769  m360_budget_1951.py" | sha256sum -c
+          echo "cabc9ca1f5e64d544aa1e947086b90208d873fb195f3067538cb0c1384cab9f8  m360_linked.py" | sha256sum -c
+          echo "5f290562e968ac4e0da8e749cb55497966046e02677eae35014a6aa027889df4  joint_reserve_budget_1950.py" | sha256sum -c
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15943199526/zip > old.zip
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15945215325/zip > new.zip
+      - name: Reproduce actual-image byte and polling witnesses
         env:
           BOARD: ${{ matrix.board }}
-          ALL_MASK: ${{ matrix.all }}
-          TARGETS: ${{ matrix.targets }}
         run: |
           set -euo pipefail
-          rc=0
-          run_case() {
-            local label=$1 mask=$2 wrap=$3
-            shift 3
-            echo "CASE $label $mask $wrap"
-            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host M360 --board "$BOARD" --owner panel-zos --wire-offset 2000 --compb 255 --display-age 665 --dense --burst ascii127 --heat-mask "$mask" --partial --wrap-after-ticks "$wrap" --out "$RUNNER_TEMP/zscan-result/$label.json" "$@"
-          }
-          for spec in $TARGETS; do
-            IFS=: read -r channel wrap <<< "$spec"
-            run_case "reserve-$channel" "$ALL_MASK" "$wrap" --must-wrap-channel "$channel" || rc=1
-          done
-          if [[ "$BOARD" == RF1000 ]]; then
-            for order in complete-before-store store-before-complete; do
-              run_case "hotend-$order" 1 8460 --tx-tie-cycle 2294720 --tx-tie-value 10 --tx-tie-order "$order" || rc=1
-            done
-          fi
-          exit "$rc"
-      - name: Preserve exact reports
-        if: always()
-        run: |
+          cd "$RUNNER_TEMP/m360"
+          python3 m360_budget_1951.py old.zip new.zip stationary.json report.json --board "$BOARD"
           python3 - <<'PY'
-          import json, pathlib, os, hashlib, base64, gzip
-          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('*.json')):
-              b=p.read_bytes()
-              j=json.loads(b)
-              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','host_dispatch','rx_ring_peak','rx_ring_at_stop','partial_power','timer3_wraps','timer5_wraps','timer3_flag_clears','must_wrap_channel','tx_empty_completion_store']}))
-              print('PWM_EDGES',p.name,json.dumps({ch: {'rise':sum(e['high'] for e in rows),'fall':sum(not e['high'] for e in rows)} for ch,rows in j['heater_edges'].items()}))
-              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
-              for i in range(0,len(encoded),2048): print('REPORT64',p.name,i,encoded[i:i+2048])
+          import json, pathlib, hashlib, base64, gzip, os
+          p=pathlib.Path('report.json'); b=p.read_bytes()
+          expected={'RF1000':'eedd01d68747e802f6c4740ed178324cd95e992a3c5d456fae7e77c4384d94c9','RF2000':'599b00be7ca0a4b7e8506e2b2ae526932a9f304f7651de1b78503223dcfc26d9','RF2000v2':'99c4e7858c3797e5735a0d92647ec38295dae55586ef7a243c521376cc8d092d','RF2000-X44':'882c5eedef4b43c3c57fbeb38c34ce9f3b058a1a15e0ce3448b36aec5a8d0ba5'}
+          h=hashlib.sha256(b).hexdigest()
+          print('REPORT',os.environ['BOARD'],len(b),h)
+          s=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+          for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
+          assert h==expected[os.environ['BOARD']],(h,expected)
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1950-reservation-wrap-${{ matrix.board }}
-          path: ${{ runner.temp }}/zscan-result
+          name: zscan-1951-m360-${{ matrix.board }}
+          path: ${{ runner.temp }}/m360/report.json
           retention-days: 7

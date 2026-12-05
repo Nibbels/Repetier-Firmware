@@ -93,3 +93,33 @@ Locally executed [joint-reserve-budget-1950.tar.xz](joint-reserve-budget-1950.ta
 | X44 | 500695 | 379592 | 359880 | 202184 | 117946 |
 
 All in CPU clocks. At RF2000/v2, fit-only response 31.376375ms under these premises. Short TX profile leaves 18.1230625ms of permissible other own-work plus non-IRQ wait, **not an established margin**; large synchronous report sensitivity leaves only 7.0350625ms. Current M360 finite witnesses remain successful, so the coarse sufficient ledger not closing a whole report is not a counterexample. Need prove actual dispatch/preview/thermal path costs and non-IRQ TX waiting/overlap, or coordinate a minimal temperature-service checkpoint with Task0032 if needed; do not extend safety deadlines. No production modification; releaseProof=false.
+
+## #1951 M360 polling decomposition and candidate thermal service cuts
+
+Canonical [#1951](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47547217156), Native #387 and Supplemental #907 all green at 52a7fe0366c1f42452274caff6aae19ecb1bd30c. Artifact 15945215325 SHA256 b89268a304df4586830d61df2f42d0079a662ad050a9ad79f59c13472c421418; compare #1950: all four ELF/app HEX/recovery HEX/EEPROM/symbol members, 696 prepared source instances, exact IRQ CPU and wire-bound board records identical. Continue with same production tree.
+
+[m360_budget_1951.py.xz](m360_budget_1951.py.xz) SHA256 0672a531c94eae6f7948ccf6bff3534d8bd4c659f504fef9c718a75d17ee514a; expanded script SHA256 86277fe51e4aed1c0bc628671fb3e9457b9a0ae2c9abdf6838fe682ea878e769. Dependencies m360_linked.py from earlier m360-linked-1939-takeover/m360-linked-evidence.tar.xz (cabc9ca1f5e64d544aa1e947086b90208d873fb195f3067538cb0c1384cab9f8), joint_reserve_budget_1950.py from joint-reserve-budget-1950.tar.xz (5f290562e968ac4e0da8e749cb55497966046e02677eae35014a6aa027889df4), and expanded stationary-rebind.json.xz. Local execution passed 12 exact linked M360 direct-dispatch UART-only cases: ordinary empty and full TX ring, and larger numerical report fields with full ring. Both hardware TX stages occupied in prefilled fixture (explicit synthetic history), 127 received bytes all retained. No thermal/ADC/timer work in this isolated experiment. Larger-number case is report-only stress, not physical calibration reachability. Verify exact serial poll and publication offsets and instruction bytes. Count actual foreground polling, non-polling and UART IRQ own work separately; full output and each complete line metered.
+
+| Board | Ordinary report bytes | Ordinary full initial TX elapsed | Poll own | Nonpoll own | Wide full TX bytes/elapsed |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 1019 | 652323 | 439532 | 127990 | 1047 / 670248 |
+| RF2000 | 1138 | 728534 | 489292 | 145754 | 1166 / 746454 |
+| RF2000v2 | 1138 | 728534 | 489292 | 145754 | 1166 / 746454 |
+| RF2000-X44 | 1019 | 652366 | 439488 | 128077 | 1047 / 670286 |
+
+All clocks at 16MHz. Largest per-write poll own observed 522 clocks on each board. Conditional source-derived report-size bound 1103/1233/1233/1103 bytes, longest line 39 bytes. Fixed compile-time fields from actual linked output; variable fields have explicit conditional finite, nonnegative domain from current calibration/acceleration/tool range review. Decimal fraction steps allow two chars each (0..10) to accommodate rounding. Not an independent proof of all settings writers or arbitrary invalid float states.
+
+### Conditional poll own-work lemma and grouping sensitivity
+
+Healthy single producer, full TX ring, already armed level UDRE, intact two-stage 8N1 clock model. At most 640 clocks before UDRE ready. Exact write wait loop has no calls or masks, reads SREG, repeats in 11 clocks, exits in 5. Pending UDRE under nonnested IRQ admission permits at most one <=2-clock poll instruction per intervening RETI; charge whole ISR intervals separately. Bound aggregate own polling work by 664 times number of potential blocking byte publications plus twice the total intersecting IRQ invocation cap. The extra 24 per byte covers in-flight poll, stale tail observation and successful exit. Healthy continuous transport and no other tail owner required. This is a conditional model contract, not an unrestricted physical UART response claim.
+
+Under existing stationary deadline ledger, include one worst fit remainder, one readFrame receive visit, carry-in and IRQ bounds, plus explicit assumed 64 other foreground TX bytes (not yet a proved cap). For whole M360, conservative sufficient inequality does not close even before charging non-poll work. This is not a measured deadline failure. Group actual complete report lines, preserving their order, and calculate the admissible remaining non-poll work plus any other waits at a thermal checkpoint:
+
+| Max group target bytes | Actual max bound bytes | RF2000/v2 groups | Remaining nonpoll allowance cycles | Largest finite measured group nonpoll cycles |
+|---|---:|---:|---:|---:|
+| 96 | 95 | 15 | 167033 | 13798 |
+| 128 | 122 | 11 | 144839 | 19091 |
+| 192 | 188 | 7 | 90587 | 28713 |
+| 256 | 252 | 6 | 37979 | 33501 |
+
+The 128-byte target is a useful candidate proof budget (9.0524ms for ALL remaining nonpoll work, not measured spare time). Do not select or implement a production patch from a finite group measurement. Need actual worst-case bound of nonpoll formatting, parser/preview, service-to-reservation and other TX emissions, or coordinate thermal-only service boundaries with Task0032. Keep complete line boundaries, do not introduce a reentrant service hook into byte writer; existing M205 uses per-field thermal service and M3904 refuses active scans. A pre-dispatch thermal-only service opportunity plus bounded report groups is an alternative to expanding safety deadlines. No production modification; releaseProof=false. Hosted reproduction pending.
