@@ -142,4 +142,4 @@ See [M360-CHECKPOINT.md](M360-CHECKPOINT.md). Exact #1953 local and hosted bound
 
 ## Current #1953 M360 line-formatting certificate
 
-See [M360-LINE-BOUND.md](M360-LINE-BOUND.md). Actual linked source-reviewed bounded formatting paths give max 30510 own clocks per full report line; conditional remaining other-work requirement 182555 clocks on RF2000/v2 with a per-line thermal checkpoint. No production checkpoint implemented, no full outer-path proof. Hosted reproduction pending.
+See [M360-LINE-BOUND.md](M360-LINE-BOUND.md). Actual linked source-reviewed bounded formatting paths give max 30510 own clocks per full report line; conditional remaining other-work requirement 182555 clocks on RF2000/v2 with a per-line thermal checkpoint. No production checkpoint implemented, no full outer-path proof. [Hosted reproduction 47559104120](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47559104120) green, full report SHA256 identical to local. [Raw compressed result](m360-static-1953.json.xz).
