@@ -1,0 +1,80 @@
+name: Z-scan #1939 thermal and host endpoints (archive only)
+on:
+  push:
+    branches: [archive/ci-evidence]
+    paths:
+      - 'zscan/2026-12-05/thermal-host-1939/thermal-host.py'
+      - '.github/workflows/zscan-1939-thermal-host.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: panel-zos-m360
+            owner: panel-zos
+            host: M360
+            offset: 2000
+          - id: panel-hbs-m360
+            owner: panel-hbs
+            host: M360
+            offset: 2000
+          - id: host-zos-m360
+            owner: host-zos
+            host: M360
+            offset: 2000
+          - id: panel-zos-m117
+            owner: panel-zos
+            host: M117 After first fit
+            offset: 2000
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: f92f669bb8194ec1ef8c6edde355e3cec989eee9
+          path: source
+      - name: Fetch and verify exact #1939 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15935388228/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/zscan-result"
+          unzip -p "$RUNNER_TEMP/canonical.zip" RF2000v2/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: Run linked thermal/host witness
+        env:
+          OWNER: ${{ matrix.owner }}
+          HOST: ${{ matrix.host }}
+          OFFSET: ${{ matrix.offset }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --owner "$OWNER" --wire-offset "$OFFSET" --out "$RUNNER_TEMP/zscan-result/report.json"
+      - name: Summarize and retain evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, os, hashlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result/report.json'
+          if p.exists():
+              b=p.read_bytes()
+              j=json.loads(b)
+              print('REPORT',len(b),hashlib.sha256(b).hexdigest())
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop']}))
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: zscan-1939-thermal-host-${{ matrix.id }}
+          path: ${{ runner.temp }}/zscan-result
+          retention-days: 7

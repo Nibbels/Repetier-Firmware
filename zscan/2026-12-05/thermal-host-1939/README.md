@@ -1,0 +1,3 @@
+# Exact #1939 host and thermal endpoint replay
+
+Work in progress; this is a finite warm diagnostic on RF2000v2, not release qualification. Pin canonical artifact 15935388228 and source f92f669bb8194ec1ef8c6edde355e3cec989eee9. Reuse the older connected main/ADC/Timer/UART fixture; adapt to the new row renderer and observe the actual reservation/retirement bits, tick origin and both grant commits. Cases: panel-started HBS, panel-started ZOS, host-started ZOS (deferred M360), panel M117. See [prior checkpoint](../m360-linked-1939-takeover/README.md) and [thermal endpoint contract](../thermal-service-f92f669b/README.md). No new production or hardware change. Results pending execution; do not infer passing from this file.
