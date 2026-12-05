@@ -1,0 +1,55 @@
+{
+  "run": 47540051673,
+  "executed_commit": "cff7c0bdb33d6beab7557cc527989f786802bf1a",
+  "source": "f92f669bb8194ec1ef8c6edde355e3cec989eee9",
+  "reports": [
+    {
+      "name": "ascii-host",
+      "job": 145736057187,
+      "raw_bytes": 35307,
+      "raw_sha256": "86cc8367e21f96bd719605c6c014d7449aa8fffaaf4d31e88edf4770ec651f6c",
+      "gzip_blob": "38a6be94acb4dc23d5c3b809e6428f595ac4319b",
+      "base64_chars": 7440
+    },
+    {
+      "name": "ascii-hbs",
+      "job": 145736057270,
+      "raw_bytes": 35531,
+      "raw_sha256": "deaeb1ebc44ac0fe87c81bb2d742dd28c9f4eaa6fb060c8d6e9d20356a153b49",
+      "gzip_blob": "b51a764b6d54d7234a4b78491de13f128a318306",
+      "base64_chars": 7556
+    },
+    {
+      "name": "binary-hbs",
+      "job": 145736057281,
+      "raw_bytes": 34117,
+      "raw_sha256": "5f6858b59d966bbd3dfe6c03a53b985553fb03db9836294f1b422a0792bbe54d",
+      "gzip_blob": "06f1104b473698a8c4aef9eafa723c1e25c29fa5",
+      "base64_chars": 7576
+    },
+    {
+      "name": "binary-zos",
+      "job": 145736057302,
+      "raw_bytes": 34117,
+      "raw_sha256": "7b945b8a9ef19674e940f48f96082ecf714562dc000e2ef7a13fe188030c43ad",
+      "gzip_blob": "fcb6b51e43ab2a761cd4173839300e9b1d203579",
+      "base64_chars": 7592
+    },
+    {
+      "name": "ascii-zos",
+      "job": 145736057318,
+      "raw_bytes": 35624,
+      "raw_sha256": "80255c0d456d99f71bb34d5f5ba034b82d63b26d1ea53af0cb8f402846fd0030",
+      "gzip_blob": "461fc65ebe11d6f90ef210c2372d8f3cfd8a4383",
+      "base64_chars": 7604
+    },
+    {
+      "name": "binary-host",
+      "job": 145736057328,
+      "raw_bytes": 33891,
+      "raw_sha256": "5dd71753676135e56fbc0f1acec7583bbfd2112a85875bf40ea81358e63e45d2",
+      "gzip_blob": "da2ba4ff61676eab814dedca8ee65816d148d514",
+      "base64_chars": 7452
+    }
+  ]
+}
