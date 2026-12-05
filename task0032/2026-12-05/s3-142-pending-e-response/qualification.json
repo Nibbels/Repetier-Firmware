@@ -1,0 +1,96 @@
+{
+  "sha": "a1cc5d08b58b004300b0340107378dc7a9f45ac9",
+  "canonical": {
+    "run": 1925,
+    "id": 47510940780,
+    "artifact": 15929134798,
+    "sha256": "a0d1ef4f44650f883c03873264238c54be40925282206950c1cf004f1c031944"
+  },
+  "native": {
+    "run": 361,
+    "id": 47510940593
+  },
+  "supplemental": {
+    "run": 881,
+    "id": 47510940599
+  },
+  "a73InputSha256": "07244075f4bd07cd9472db0d78bc3099281271799d503d53f43534376768be0a",
+  "allThreePushWorkflowsPassed": true,
+  "compare": {
+    "baseline": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+    "artifact": 15927483822,
+    "identicalFiles": 20,
+    "filesPerBoard": [
+      "Repetier.ino.eep",
+      "Repetier.ino.hex",
+      "Repetier.ino.with_bootloader.bin",
+      "Repetier.ino.with_bootloader.hex",
+      "Repetier.ino.elf"
+    ]
+  },
+  "conditional": true,
+  "releaseProof": false,
+  "scope": "Normal eligible continuously pending E compare, no terminal/reset/mechanical-block bypass; stable calibrated aligned fixed-sign busy epoch for affine supply, one carry and direction alignment; not general G1 admission or physical tracking tolerance.",
+  "boards": [
+    {
+      "board": "RF1000",
+      "elfSha256": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "oldResponse": 5243,
+      "generalResponse": 3639,
+      "phaseResponse": 3639,
+      "pulseBlockUpperCycles": 6336,
+      "serviceLatencyUpperCycles": 25856,
+      "conditionalDenseFixedSignRegularRatioGapCycles": 6653,
+      "conditionalDenseNominalRate": 2404.9301067187735,
+      "eligibleBacklogAt1000NominalAndRegularRatio": 5,
+      "eligibleDelayAt1000NominalAndRegularRatio": 51200,
+      "settledReadyAfterAnchorCycles": 10432,
+      "settledTwoGroupOverflowUpperCycles": 12688
+    },
+    {
+      "board": "RF2000",
+      "elfSha256": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "oldResponse": 5804,
+      "generalResponse": 4121,
+      "phaseResponse": 3933,
+      "pulseBlockUpperCycles": 6836,
+      "serviceLatencyUpperCycles": 27856,
+      "conditionalDenseFixedSignRegularRatioGapCycles": 7178,
+      "conditionalDenseNominalRate": 2229.0331568682086,
+      "eligibleBacklogAt1000NominalAndRegularRatio": 5,
+      "eligibleDelayAt1000NominalAndRegularRatio": 55200,
+      "settledReadyAfterAnchorCycles": 11432,
+      "settledTwoGroupOverflowUpperCycles": 13938
+    },
+    {
+      "board": "RF2000v2",
+      "elfSha256": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "oldResponse": 5804,
+      "generalResponse": 4121,
+      "phaseResponse": 3933,
+      "pulseBlockUpperCycles": 7092,
+      "serviceLatencyUpperCycles": 28368,
+      "conditionalDenseFixedSignRegularRatioGapCycles": 7447,
+      "conditionalDenseNominalRate": 2148.5161810124882,
+      "eligibleBacklogAt1000NominalAndRegularRatio": 5,
+      "eligibleDelayAt1000NominalAndRegularRatio": 56736,
+      "settledReadyAfterAnchorCycles": 11688,
+      "settledTwoGroupOverflowUpperCycles": 13938
+    },
+    {
+      "board": "RF2000-X44",
+      "elfSha256": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "oldResponse": 5380,
+      "generalResponse": 3722,
+      "phaseResponse": 3688,
+      "pulseBlockUpperCycles": 6416,
+      "serviceLatencyUpperCycles": 26176,
+      "conditionalDenseFixedSignRegularRatioGapCycles": 6737,
+      "conditionalDenseNominalRate": 2374.944337242096,
+      "eligibleBacklogAt1000NominalAndRegularRatio": 5,
+      "eligibleDelayAt1000NominalAndRegularRatio": 51840,
+      "settledReadyAfterAnchorCycles": 10592,
+      "settledTwoGroupOverflowUpperCycles": 12877
+    }
+  ]
+}

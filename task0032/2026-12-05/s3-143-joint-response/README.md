@@ -1,0 +1,23 @@
+# S3.143 cumulative joint interrupt-response proof (prepared)
+
+Production baseline a1cc5d08b58b004300b0340107378dc7a9f45ac9, all three push workflows successful. S3.142 qualification in the sibling directory. The following diagnostic transfer changes no Repetier source or configured rate. Hosted qualification and exact-image results are required; this note is a proof design, not a result.
+
+## Shared open-instruction credits
+
+At the visible, continuously enabled pending target flag, charge at most one in-flight instruction and one lower/equal nonnesting handler carried in. At every ordinary interrupt-admissible instruction boundary the target must win arbitration unless a higher vector wins (or an independently charged older byte for tagged RX). AVR RETI guarantees a resumed instruction before another interrupt; each such instruction can consume one open credit. SEI and SREG restore delay are already treated as blocked by the conservative linked graph. Under valid ABI and intact vector/MMIO ownership, the foreground's own instruction sequence and each Timer1 own instruction sequence form contiguous graph paths even across IRQ preemptions. Timer1 is self-masked at every open boundary, so cannot resume from another Timer1 invocation.
+
+For independent upper counts N1 and Nother (all intersecting/carry-in higher invocations and, for tagged RX, the earlier RX byte), total open credits K=N1+Nother+2; those spent inside Timer1 K1<=Nother+2. The count of foreground plus T1 instructions is shared, not independently K for each. Count one full lower/equal carry, target entry/read endpoint, visibility allowance and all non-T1 higher own work separately. Retain the old extra 5*K conservative in-flight/resume allowance. Use existing target-specific priority and clock/phase premises. No assumption of new lower priority admission after visibility.
+
+Compute D0(k) and D1(k) from the exact classified foreground and Timer1 interprocedural graphs, respectively, starting and ending at arbitrary reached states. At most k open states can be executed. Blocked subgraph must be acyclic; each blocked state adds its upper instruction charge (closed callee charge in foreground). Open state consumes one credit. D(0) must equal the existing independent maximum local blackout. Increase the analysis count range to 63 (not a selected firmware setting). Use the same DP and independent recursive controls, not another graph decoder.
+
+For n Timer1 invocations, convolve D1 n times in max-plus to cover arbitrary partial intervals and allocations. Hardware entry charged 10*n. F(k1) = min(convolution+entries, independent whole T1 own sum, independent admission-blocked T1 sum+5*k1). Taking min of independent upper bounds is valid. The combined upper is max over k1<=Nother+2 of F(k1)+D0(K-k1). If there is no T1, k1=0. Monotonicity permits spending all remaining credits in the expression. Exhaustively enumerate small allocations against the convolution independently. Keep previous reports and bounds unchanged for comparison; when a cover does not fit, report it as unresolved, not as missed timing.
+
+## Concrete report uses
+
+- Existing fixed-profile prepared-chain covers for PWM, Timer0 OVF and tagged RX use their independently established motion/COMPA count and work-class envelopes. Attach the new cumulative response alongside the previous conservative cover. No new count assertion from observed traces.
+- Existing isolated settled pure-E induction retains the original certificates. Find the smallest strict full-wire normal-vector witness H using the same nondecreasing charge ledger (skip only failed horizons <= their charge, or invalid phase ranges). Compare the new cumulative and original response covers for one/two groups, and recompute the conditional period range from the original induction. All epoch premises remain. No change to motion rate.
+- Produce a conditional count frontier for the full linked one-slot Timer1 graph, arbitrary reached paths, 0..6 intersecting T1 and 0..10 COMPA invocations. These are explicit input counts, not independently proven whole-print arrivals. They are intended to identify the next required arrival proof, not to label every profile admitted.
+
+## Required verification
+
+Canonical four exact AVR images and all existing host/linked replays, Native/CMake/pair and supplemental on exact push. Compare all 20 binary files to the qualified 69-byte predecessor. Record actual per-board budgets and successful/unsuccessful fixed-profile covers; preserve source and artifact identities. General foreground completion, actual UART/IRQ counts, arbitrary ramps/mixed E/ECMP/CMP and automatic smallest sustainable grouping remain open. No safety waiver or hardware action.
