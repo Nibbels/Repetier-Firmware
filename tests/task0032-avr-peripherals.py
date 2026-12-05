@@ -8,6 +8,7 @@ formulas. ADC cases exercise the declared single-conversion contract.
 from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
+import hashlib
 import sys
 
 sys.dont_write_bytecode = True
@@ -310,6 +311,96 @@ def timer_read_adapter():
         rejects('ADC configuration outside warm model',lambda:WarmAdc().write_control(control,1))
 
 
+def foreground_renewal_order():
+    """The one admitted timestamp delta cannot hide an altered register, event or deadline."""
+    import copy
+    from nested_e_linked import assert_hardware_order_agreement
+    start = 0x100
+    owner = 'tryThermalWatchdogFeed(bool, bool)'
+    ops = {0: ('lds', ('r20', '0x0124')), 4: ('lds', ('r21', '0x0125')),
+           34: ('subi', ('r20', '0x2C')), 36: ('sbci', ('r21', '0xCF')),
+           38: ('sts', ('0x0129', 'r21')), 42: ('sts', ('0x0128', 'r20')),
+           90: ('wdr', ())}
+    img = SimpleNamespace(symbols={owner: start}, sizes={owner: 100},
+                          code={start + offset: (0, *op) for offset, op in ops.items()})
+    early, late = 6338, 6339
+    cases = []
+    for before in (True, False):
+        timer_order = 'early-before-clock' if before else 'late-after-clock'
+        sample = early if before else late
+        deadline = sample + 12500
+        tie = dict(timer=5, readPc=hex(start), firstCycle=1622783, lastCycle=1622784,
+                   beforeClock=early, afterClock=late, selected=sample,
+                   logicalAccessBoundary=1622783 if before else 1622784,
+                   clockOrder='before' if before else 'after')
+        initial = dict(timer16ReadOrder=timer_order, adcStartTieOrder='write-before-edge',
+                       watchdogPermissionTicks=12500, sharedTimerPrescalerPhase=0,
+                       timer5Counter=0, timer5Ocr=[12500, 0, 0])
+        timer = dict(ocr=[deadline, 0, 0], counter=6415, flags=12, occurrences={'2': 0})
+        write = dict(cycle=1622805, value=deadline, writePc=hex(start + 42))
+        reset = dict(cycle=1622903, counter=late, deadline=deadline, flags=12, pc=hex(start + 90))
+        adc = dict(startTieOrder='write-before-edge', startClockCoincidences=[],
+                   starts=[dict(cycle=128)], completions=[])
+        cases.append(dict(actualPeripherals=dict(initialState=initial, timer16ReadCoincidences=[tie],
+            timer5DeadlineWrites=[write], watchdogResetInstructions=[reset], timer5=timer,
+            adc=adc, stopCycle=6415*256, finalCpuAndSramSha256='same')))
+    assert_hardware_order_agreement(cases, img)
+    for case in cases:
+        p = case['actualPeripherals']
+        assert p['timer5RenewalOutcomes'] == dict(earlyCompareFlagCycle=4822784, lateCompareFlagCycle=4823040)
+        assert p['timer5']['ocr'][0] == p['timer16ReadCoincidences'][0]['selected'] + 12500
+    def changed(path, value):
+        rows = copy.deepcopy(cases)
+        item = rows[1]['actualPeripherals']
+        for field in path[:-1]:
+            item = item[field]
+        item[path[-1]] = value
+        assert_hardware_order_agreement(rows, img)
+    for path, value in ((('timer16ReadCoincidences', 0, 'selected'), early),
+                        (('timer16ReadCoincidences', 0, 'readPc'), '0xff'),
+                        (('timer5DeadlineWrites', 0, 'cycle'), 1622904),
+                        (('timer5DeadlineWrites', 0, 'value'), 18838),
+                        (('watchdogResetInstructions', 0, 'deadline'), 18838),
+                        (('timer5', 'ocr', 0), 18838), (('timer5', 'ocr', 1), 1),
+                        (('timer5', 'occurrences', '2'), 1), (('timer5', 'flags'), 14),
+                        (('finalCpuAndSramSha256',), 'different'), (('adc', 'starts', 0, 'cycle'), 129)):
+        rejects('', lambda: changed(path, value))
+    rows = copy.deepcopy(cases)
+    for row in rows:
+        p = row['actualPeripherals']
+        p['stopCycle'] = 4822784
+        p['timer5']['counter'] = 4822784 // 256
+    rejects('renewal horizon', lambda: assert_hardware_order_agreement(rows, img))
+    img.code[start + 38] = (4, 'sts', ('0x0129', 'r17'))
+    rejects('', lambda: assert_hardware_order_agreement(cases, img))
+
+
+def batch_stamp_comparison():
+    p=WarmPeripherals.__new__(WarmPeripherals)
+    p.channels=[13,4]
+    reads=[dict(channel=pin,highCycle=i+1) for i,pin in enumerate([13]*32+[4]*32)]
+    p.adc=SimpleNamespace(reads=reads)
+    image=SimpleNamespace(symbols={'heaterSampleStamp':0x800202},sizes={'heaterSampleStamp':4},
+                          addr=lambda name:0x202)
+    state=bytearray(range(16))
+    p.c=SimpleNamespace(img=image,get=lambda addr,n:int.from_bytes(state[addr-0x200:addr-0x200+n],'little'))
+    tie=dict(batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
+    p.timer_read_ties=[tie]
+    initial=state.copy()
+    initial[4:6]=(0x12ff).to_bytes(2,'little')
+    expected=hashlib.sha256(initial).hexdigest()
+    # Both bytes change on the late read. Only the proven stamp can be
+    # normalized; unrelated state must still fail the full-state comparison.
+    for selected in (0x12ff,0x1300):
+        state[4:6]=selected.to_bytes(2,'little')
+        tie['selected']=selected
+        assert p.compare_batch_stamp(state.copy())==expected
+    state[0]^=1
+    assert p.compare_batch_stamp(state.copy())!=expected
+    state[4]^=1
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+
 def foreground_ownership():
     # Hardware-access adversarial controls, not emulated firmware functions.
     def fixture():
@@ -434,6 +525,8 @@ if __name__ == '__main__':
     phases = adc_phases()
     adc_orders_and_guards()
     timer_read_adapter()
+    batch_stamp_comparison()
+    foreground_renewal_order()
     foreground_ownership()
     print(f'{boot_phases} PWM start phases. Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
           '4096 TCNT endpoint/latch cases, foreground ownership and W1C/OCR/lock/channel/start-order guards PASS')

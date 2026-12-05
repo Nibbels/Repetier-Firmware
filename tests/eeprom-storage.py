@@ -19,6 +19,13 @@ def main():
             extruder[extruder.index("class ToolOffsets {"):extruder.index("class Extruder;")], encoding="utf-8")
         owner = preheat[preheat.index("namespace {"):]
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
+        fan = (FW / "HAL.cpp").read_text(encoding="utf-8")
+        modulator = fan.index("#define pulseDensityModulate(")
+        settings = fan[fan.index("static uint8_t scaledPartFanDuty("):modulator]
+        pdm = fan[modulator:fan.index("/**", modulator)]
+        tick = fan[fan.index("    if (fanMode == PART_FAN_MODE_PDM)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
+        (work / "part-fan.inc").write_text(settings.replace("void HAL::", "void ") + pdm, encoding="utf-8")
+        (work / "part-fan-tick.inc").write_text(tick, encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")

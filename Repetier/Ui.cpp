@@ -301,44 +301,8 @@ void lcdWriteByte(uint8_t c, uint8_t rs) {
     HAL::delayMicroseconds(320); // The LCD R/W line is tied low.
 
     LCD_WRITE(UI_DISPLAY_RS_PIN, rs);
-    LCD_WRITE(UI_DISPLAY_D4_PIN, c & 0x10);
-    LCD_WRITE(UI_DISPLAY_D5_PIN, c & 0x20);
-    LCD_WRITE(UI_DISPLAY_D6_PIN, c & 0x40);
-    LCD_WRITE(UI_DISPLAY_D7_PIN, c & 0x80);
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, HIGH); // enable pulse must be >450ns
-    __asm__("nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t");
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
-    __asm__("nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t");
-
-    LCD_WRITE(UI_DISPLAY_D4_PIN, c & 0x01);
-    LCD_WRITE(UI_DISPLAY_D5_PIN, c & 0x02);
-    LCD_WRITE(UI_DISPLAY_D6_PIN, c & 0x04);
-    LCD_WRITE(UI_DISPLAY_D7_PIN, c & 0x08);
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, HIGH); // enable pulse must be >450ns
-    __asm__("nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t");
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
-    __asm__("nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t"
-            "nop\n\t");
-
+    lcdWriteNibble(c >> 4);
+    lcdWriteNibble(c & 0x0f);
 } // lcdWriteByte
 
 void UIDisplay::loadStartupCharacters() {
@@ -352,88 +316,104 @@ void UIDisplay::loadStartupCharacters() {
     normalCharacters_ = false;
 }
 
+static const uint8_t* const normalGlyphs[] PROGMEM = {
+    character_back, character_degree, character_selected, character_unselected,
+    character_temperature, c8, character_ready
+};
+
+void UIDisplay::loadNormalCharacter(uint8_t slot) {
+    createChar(slot, (const uint8_t*)pgm_read_word(&normalGlyphs[slot - 1]));
+}
+
 void UIDisplay::loadNormalCharacters() {
-    createChar(1, character_back);
-    createChar(2, character_degree);
-    createChar(3, character_selected);
-    createChar(4, character_unselected);
-    createChar(5, character_temperature);
-    createChar(6, c8); // preserve the previous startup glyph in the otherwise unused slot
-    createChar(7, character_ready);
+    for (uint8_t slot = 1; slot <= 7; ++slot)
+        loadNormalCharacter(slot);
     normalCharacters_ = true;
 }
 
-void UIDisplay::initializeLCD(bool normal) {
-    // bring all display pins into a defined state
-    SET_INPUT(UI_DISPLAY_D4_PIN);
-    SET_INPUT(UI_DISPLAY_D5_PIN);
-    SET_INPUT(UI_DISPLAY_D6_PIN);
-    SET_INPUT(UI_DISPLAY_D7_PIN);
-    SET_INPUT(UI_DISPLAY_RS_PIN);
-
-
-    SET_INPUT(UI_DISPLAY_ENABLE_PIN);
-
-    // SEE PAGE 45/46 FOR INITIALIZATION SPECIFICATION!
-    // according to datasheet, we need at least 40ms after power rises above 2.7V
-    // before sending commands. Arduino can turn on way before 4.5V.
-    // is this delay long enough for all cases??
-    if (normal)
-        waitWithEmergencyInput(50);
-    else
-        HAL::delayMilliseconds(500);
+// The same setup sequence serves power-up and runtime recovery. At runtime
+// the two long waits return to the foreground pump with the display suspended.
+static __attribute__((noinline)) void lcdStartController() {
     SET_OUTPUT(UI_DISPLAY_D4_PIN);
     SET_OUTPUT(UI_DISPLAY_D5_PIN);
     SET_OUTPUT(UI_DISPLAY_D6_PIN);
     SET_OUTPUT(UI_DISPLAY_D7_PIN);
     SET_OUTPUT(UI_DISPLAY_RS_PIN);
-
-
     SET_OUTPUT(UI_DISPLAY_ENABLE_PIN);
-
-    // Select the LCD command register.
     LCD_WRITE(UI_DISPLAY_RS_PIN, LOW);
     LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
-
-    // Put the LCD into 4 bit mode
-    // this is according to the hitachi HD44780 datasheet
-    // figure 24, pg 46
-
-    // we start in 8bit mode, try to set 4 bit mode
-    // at this point we are in 8 bit mode but of course in this
-    // interface 4 pins are dangling unconnected and the values
-    // on them don't matter for these instructions.
     LCD_WRITE(UI_DISPLAY_RS_PIN, LOW);
     HAL::delayMicroseconds(10);
     lcdWriteNibble(0x03);
-    HAL::delayMicroseconds(5000); // I have one LCD for which 4500 here was not long enough.
-    // second try
-    lcdWriteNibble(0x03);
-    HAL::delayMicroseconds(150); // wait
-    // third go!
+}
+
+static void lcdFinishController() {
     lcdWriteNibble(0x03);
     HAL::delayMicroseconds(150);
-    // finally, set to 4-bit interface
+    lcdWriteNibble(0x03);
+    HAL::delayMicroseconds(150);
     lcdWriteNibble(0x02);
     HAL::delayMicroseconds(150);
-    // finally, set # lines, font size, etc.
     lcdCommand(LCD_4BIT | LCD_2LINE | LCD_5X7);
+    lcdCommand(LCD_CLEAR);
+    HAL::delayMilliseconds(2);
+    lcdCommand(LCD_INCREASE | LCD_DISPLAYSHIFTOFF);
+    lcdCommand(LCD_DISPLAYON | LCD_CURSOROFF | LCD_BLINKINGOFF);
+}
 
-    lcdCommand(LCD_CLEAR);                                       //- Clear Screen
-    HAL::delayMilliseconds(2);                                   // clear is slow operation
-    lcdCommand(LCD_INCREASE | LCD_DISPLAYSHIFTOFF);              //- Entrymode (Display Shift: off, Increment Address Counter)
-    lcdCommand(LCD_DISPLAYON | LCD_CURSOROFF | LCD_BLINKINGOFF); //- Display on
-    uid.lastSwitch = uid.lastRefresh = HAL::timeInMilliseconds();
+void UIDisplay::initializeLCD(bool normal) {
+    if (resetPhase_ != 0)
+        return;
+    SET_INPUT(UI_DISPLAY_D4_PIN);
+    SET_INPUT(UI_DISPLAY_D5_PIN);
+    SET_INPUT(UI_DISPLAY_D6_PIN);
+    SET_INPUT(UI_DISPLAY_D7_PIN);
+    SET_INPUT(UI_DISPLAY_RS_PIN);
+    SET_INPUT(UI_DISPLAY_ENABLE_PIN);
     if (normal) {
-        loadNormalCharacters();
+        resetPhase_ = 1;
+        resetStartedAt_ = HAL::timeInMilliseconds();
+        return;
     }
+    HAL::delayMilliseconds(500);
+    lcdStartController();
+    HAL::delayMicroseconds(5000);
+    lcdFinishController();
+    lastSwitch = lastRefresh = HAL::timeInMilliseconds();
 } // initializeLCD
+
+void UIDisplay::serviceLcdReset() {
+    // Millisecond clocks truncate; wait one additional tick before releasing
+    // either phase. The elapsed subtraction also works across clock rollover.
+    if (resetPhase_ <= 2) {
+        const millis_t waitMs = resetPhase_ == 1 ? 500 : 5;
+        if (HAL::timeInMilliseconds() - resetStartedAt_ <= waitMs)
+            return;
+        if (resetPhase_ == 1) {
+            lcdStartController();
+            resetStartedAt_ = HAL::timeInMilliseconds();
+        } else {
+            lcdFinishController();
+        }
+    } else {
+        const uint8_t slot = resetPhase_ - 2;
+        loadNormalCharacter(slot);
+        if (slot == 7) {
+            normalCharacters_ = true;
+            resetPhase_ = 0;
+            nextRow_ = transmitColumn_ = 0;
+            refreshPage();
+            return;
+        }
+    }
+    ++resetPhase_;
+} // serviceLcdReset
 
 #undef LCD_WRITE
 
 // ----------- end direct LCD driver
 
-// Runtime LCD recovery and panel-reset notices wait with IRQs enabled.
+// Deliberate printer reset notices still poll emergency input while waiting.
 void UIDisplay::waitWithEmergencyInput(uint8_t tenMsIntervals) {
     while (tenMsIntervals--) {
         HAL::delayMilliseconds(10);
@@ -652,143 +632,153 @@ const UIMenu* const ui_pages[] PROGMEM = UI_PAGES;
 constexpr uint8_t panelPageCount = sizeof(ui_pages) / sizeof(ui_pages[0]);
 
 
-// Refresh current menu page. Do not retain the normal renderer's frame
-// when the terminal thermal panel is the only permitted output.
+// A request invalidates all rows. Keep the cycling cursor so repeated
+// status changes cannot starve the bottom of the display.
 void UIDisplay::refreshPage() {
-    if (!Printer::printJob.emergencyLocked())
-        refreshNormalPage();
-    if (Printer::printJob.emergencyLocked())
-        refreshEmergencyPage();
+    rowsRemaining_ = UI_ROWS;
 } // refreshPage
 
-__attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
-    if (!normalCharacters_) {
-        lcdCommand(LCD_CLEAR);
-        HAL::delayMilliseconds(2);
-        loadNormalCharacters();
+void UIDisplay::invalidatePage() {
+    rowNeedsFormatting_ = true;
+    refreshPage();
+}
+
+// A newly presented confirmation must be visible before the physical OK
+// may accept it. Ordinary navigation and periodic telemetry remain independent.
+void UIDisplay::showConfirmation() {
+    nextRow_ = transmitColumn_ = 0;
+    confirmationRows_ = UI_ROWS;
+    refreshPage();
+}
+
+void UIDisplay::refreshEmergencyPage() {
+    refreshPage();
+}
+
+void UIDisplay::serviceDisplay() {
+    if (!emergencyPage_ && Printer::printJob.emergencyLocked()) {
+        emergencyPage_ = true;
+        nextRow_ = transmitColumn_ = 0; // discard an unfinished normal row
+        refreshPage();
     }
-    if(Printer::printJob.nonThermalEmergency()) {
-        // Fixed four-row page. No synthetic thermal record, no menu actions.
-        for(uint8_t row=0;row<UI_ROWS;++row) {
-            char line[UI_COLS+1];
-            ThermalEmergency::PanelLine<UI_COLS> out(line);
-            switch(row) {
-            case 0: out.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION"):PSTR("MOTION FAULT"));break;
-            case 1: out.text(PSTR("PRINT STOPPED"));break;
-            case 2: out.text(PSTR("CHECK SERIAL"));break;
-            case 3: out.text(PSTR("RESTART PRINTER"));break;
-            }
-            printRow(row,line);
-        }
+    if (resetPhase_) {
+        serviceLcdReset();
         return;
     }
-    const auto& ledger=ThermalEmergency::faultLedger();
-    const auto& fault=ThermalEmergency::primaryFault(ledger);
-    const bool valid=ledger.active()&&ThermalEmergency::liveTemperatureValid(fault.channel);
-    const float live=valid?tempController[fault.channel]->currentTemperatureC:0;
-    for(uint8_t row=0;row<UI_ROWS;++row) {
-        char line[UI_COLS+1];
-        ThermalEmergency::panelRow<UI_COLS,UI_ROWS>(line,row,ledger,valid,live);
-        // Existing LCD transport fills remaining columns with spaces.
-        printRow(row,line);
-    }
-} // refreshEmergencyPage
-
-__attribute__((noinline)) void UIDisplay::refreshNormalPage() {
+    if (!transmitColumn_ && !rowsRemaining_)
+        return;
     if (!normalCharacters_) {
+        // A terminal startup can bypass finishBootEye(). Restore one glyph
+        // per visit before writing regular DDRAM rows.
         lcdCommand(LCD_CLEAR);
         HAL::delayMilliseconds(2);
-        loadNormalCharacters();
+        resetPhase_ = 3;
+        return;
     }
-    uint16_t r;
-    adjustMenuPos();
+    if (!transmitColumn_ || rowNeedsFormatting_) {
+        if (emergencyPage_)
+            renderEmergencyRow(nextRow_);
+        else
+            renderNormalRow(nextRow_);
+        uint8_t end = strlen(printCols);
+        while (end < UI_COLS)
+            printCols[end++] = ' ';
+        printCols[UI_COLS] = 0;
+        rowNeedsFormatting_ = false;
+        if (!transmitColumn_) {
+            --rowsRemaining_;
+            lcdWriteByte(128 + pgm_read_byte(&LCDLineOffsets[nextRow_]), 0);
+        }
+    }
+    // Navigation replaces the unsent suffix at the existing physical cursor.
+    // The full redraw also replaces the old prefix on the next pass. Four
+    // characters plus at most one address keep the LCD waits at <= 1.6 ms.
+    for (uint8_t n = 0; n < 4; ++n) {
+        lcdPutChar(printCols[transmitColumn_++]);
+        if (transmitColumn_ == UI_COLS) {
+            transmitColumn_ = 0;
+            if (confirmationRows_) --confirmationRows_;
+            nextRow_ = (nextRow_ + 1) % UI_ROWS;
+            break;
+        }
+    }
+} // serviceDisplay
 
-    // A full LCD frame can outlast the remaining heating budget after a fit.
-    // During a scan, service a posted thermal tick between complete rows.
-    // Keep key, motion, scan and command dispatch outside the renderer.
-    const bool scanning = isAnyScanRunning();
-    const auto showRow = [this, scanning](uint8_t row) {
-        printRow(row, printCols);
-        if (!scanning)
-            return true;
-        if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())
-            return false;
-        if (HAL::takeTemperatureTick())
-            Extruder::manageTemperatures();
-        return !Printer::printJob.emergencyLocked();
-    };
+__attribute__((noinline)) void UIDisplay::renderEmergencyRow(uint8_t row) {
+    if (Printer::printJob.nonThermalEmergency()) {
+        ThermalEmergency::PanelLine<UI_COLS> out(printCols);
+        switch (row) {
+        case 0: out.text(Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT")); break;
+        case 1: out.text(PSTR("PRINT STOPPED")); break;
+        case 2: out.text(PSTR("CHECK SERIAL")); break;
+        case 3: out.text(PSTR("RESTART PRINTER")); break;
+        }
+    } else {
+        const auto& ledger = ThermalEmergency::faultLedger();
+        const auto& fault = ThermalEmergency::primaryFault(ledger);
+        const bool valid = ledger.active() && ThermalEmergency::liveTemperatureValid(fault.channel);
+        const float live = valid ? tempController[fault.channel]->currentTemperatureC : 0;
+        ThermalEmergency::panelRow<UI_COLS,UI_ROWS>(printCols, row, ledger, valid, live);
+    }
+} // renderEmergencyRow
+
+__attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
+    adjustMenuPos();
     UIMenu* men = menuLevel == 0
         ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
         : (UIMenu*)menu[menuLevel];
-    const uint16_t nr = pgm_read_word(&(men->numEntries));
+    const uint16_t count = pgm_read_word(&men->numEntries);
     const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
-    if (pgm_read_byte(&(men->menuType)) != UI_MENU_TYPE_SUBMENU) {
-        const char* const* rows = (const char* const*)pgm_read_word(&(men->entries));
-        for (r = 0; r + first < nr && r < UI_ROWS; r++) {
-            col = 0;
-            parse((const char*)pgm_read_word(&(rows[r + first])));
-            if (!showRow(r))
-                return;
-        }
+    col = 0;
+    printCols[0] = 0;
+    if (pgm_read_byte(&men->menuType) != UI_MENU_TYPE_SUBMENU) {
+        const char* const* rows = (const char* const*)pgm_read_word(&men->entries);
+        if (first + row < count)
+            parse((const char*)pgm_read_word(&rows[first + row]));
     } else {
-        uint8_t offset = first;
-        UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-
-        for (r = 0; r + offset < nr && r < UI_ROWS;) {
-            UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[r + offset]));
-            if (!ent->showEntry()) {
-                offset++;
+        UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&men->entries);
+        uint8_t skip = row;
+        for (uint16_t pos = first; pos < count; ++pos) {
+            UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&entries[pos]);
+            if (!ent->showEntry())
+                continue;
+            if (skip) {
+                --skip;
                 continue;
             }
-
-            unsigned char entType = pgm_read_byte(&(ent->menuType));
-            int entAction = (int)pgm_read_word(&(ent->action));
-
-            printCols[0] = ' ';
-            col = 1;
-            parse((const char*)pgm_read_word(&(ent->text)));
-
-            if (entType >= 2 && entType <= 4) {
-                // this is a menu item
-                if (r + offset == menuPos[menuLevel] && activeAction != entAction) {
-                    // the menu cursor is placed at this item at the moment
-                    printCols[0] = (char)CHAR_SELECTOR;
-                } else if (activeAction == entAction) {
-                    // this menu item is selected (and can be changed) at the moment
+            const uint8_t type = pgm_read_byte(&ent->menuType);
+            const int action = (int)pgm_read_word(&ent->action);
+            printCols[col++] = ' ';
+            parse((const char*)pgm_read_word(&ent->text));
+            if (type >= 2 && type <= 4) {
+                if (activeAction == action)
                     printCols[0] = CHAR_SELECTED;
-                } else {
-                    // this menu item is above/below the current menu cursor item
-                    printCols[0] = ' ';
-                }
-
-                if (entType == 2) {
-                    // Reserve the last physical column, including on full rows.
+                else if (pos == menuPos[menuLevel])
+                    printCols[0] = CHAR_SELECTOR;
+                if (type == 2) {
                     while (col < UI_COLS - 1)
                         printCols[col++] = ' ';
-                    printCols[UI_COLS - 1] = (char)CHAR_RIGHT;
+                    printCols[UI_COLS - 1] = CHAR_RIGHT;
                     printCols[UI_COLS] = 0;
                 }
             }
-
-            if (!showRow(r))
-                return;
-            r++;
+            break;
         }
     }
-
-
-    printCols[0] = 0;
-    while (r < UI_ROWS)
-        if (!showRow(r++))
-            return;
-} // refreshNormalPage
+} // renderNormalRow
 
 void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
     messageLine1 = line1;
     messageLine2 = line2;
     messageLine3 = line3;
     messageLine4 = line4;
-    pushMenu((void*)&ui_menu_message, true);
+    pushMenu((void*)&ui_menu_message);
+    if (menu[menuLevel] == &ui_menu_message) {
+        if (line2 == EEPROM::recoveryDialogTag())
+            showConfirmation();
+        else
+            confirmationRows_ = 0;
+    }
     autoReturnTime_ = 0;
 }
 
@@ -797,35 +787,37 @@ void UIDisplay::scheduleMessageReturn(millis_t deadline) {
     autoReturnTime_ = deadline;
 }
 
-void UIDisplay::pushMenu(void* men, bool refresh) {
+void UIDisplay::pushMenu(void* men) {
     if (men == menu[menuLevel]) {
-        refreshPage();
+        invalidatePage(); // the active message can receive new text
         return;
     }
     if (menuLevel == (MAX_MENU_LEVELS - 1)) {
         return;
     }
     menuLevel++;
+    confirmationRows_ = 0;
     if(men==&ui_menu_bed_cutoff_edit) {
         bedCutoffCandidate_=TemperatureController::commissionedBedCutoff();
         if(!bedCutoffCandidate_)bedCutoffCandidate_=BedTemperatureLimit::DefaultC;
+        showConfirmation();
     }
     menu[menuLevel] = men;
     menuTop[menuLevel] = menuPos[menuLevel] = 0;
 
-
-    if (refresh)
-        refreshPage();
-
+    invalidatePage();
 } // pushMenu
 
 void UIDisplay::menuEsc() {
+    confirmationRows_ = 0;
     if (menuLevel == 1 && menuPos[0] == 1) {
         // Der würde in das modmenü zurückgehen, da sind aber die rechtst links tasten anders belegt, daher nicht da rein! sonst evtl. verstellen von DigitLimit.
         menuPos[0] = 0;
     }
-    if (menuLevel > 0)
+    if (menuLevel > 0) {
         menuLevel--;
+        invalidatePage();
+    }
 }
 
 // The durable acknowledgment can service periodic work and owns a storage
@@ -847,9 +839,7 @@ void UIDisplay::okAction() {
 
     if (menuLevel == 0) // Enter menu
     {
-        menuLevel = 1;
-        menuTop[1] = menuPos[1] = 0;
-        menu[1] = (void*)&ui_menu_main;
+        pushMenu((void*)&ui_menu_main);
         return;
     }
 
@@ -895,7 +885,7 @@ void UIDisplay::okAction() {
 
 
     if (entType == 2) { // Enter submenu
-        pushMenu((void*)action, false);
+        pushMenu((void*)action);
         return;
     }
     if (entType == 3) {
@@ -978,6 +968,7 @@ void UIDisplay::adjustMenuPos() {
         }
 
         uint8_t& top = menuTop[menuLevel];
+        const uint8_t oldTop = top;
         if (top > position)
             top = position;
         uint8_t skipped = 0;
@@ -988,6 +979,8 @@ void UIDisplay::adjustMenuPos() {
         }
         if (top + skipped + UI_ROWS - 1 < position)
             top = position + 1 - UI_ROWS;
+        if (top != oldTop)
+            invalidatePage();
         return;
     }
 } // adjustMenuPos
@@ -1028,6 +1021,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
         } else {
             menuPos[0] = (menuPos[0] == 0 ? panelPageCount - 1 : menuPos[0] - 1);
         }
+        invalidatePage();
         return;
     }
 
@@ -1109,25 +1103,25 @@ void UIDisplay::slowAction() {
         flags |= UI_FLAG_SLOW_ACTION_RUNNING;
 
         const int buttonAction = lastButtonAction;
-        const millis_t buttonAge = HAL::timeInMilliseconds() - lastButtonStart;
+        const millis_t buttonStart = lastButtonStart;
         noInts.unprotect();
-        if (lastAction != buttonAction) {
+        // A release and another press of the same key can occur between foreground polls.
+        if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
             // Bei beliebiger user interaktion oder Homing soll G1 etc. erlaubt werden. Dann ist der Drucker nicht abgestürzt, sondern bedient worden.
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
-            } else if (buttonAge > UI_KEY_BOUNCETIME) // New key pressed
+            } else if (HAL::timeInMilliseconds() - buttonStart > UI_KEY_BOUNCETIME)
             {
+                acceptedButtonStart_ = buttonStart;
                 lastAction = buttonAction;
                 executeAction(lastAction);
                 nextRepeat = time + UI_KEY_FIRST_REPEAT;
                 repeatDuration = UI_KEY_FIRST_REPEAT;
-                // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
             }
         } else if (lastAction < 1000 && lastAction) // Repeatable key
         {
-            if (time - nextRepeat < 10000) {
-                // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
+            if (static_cast<int32_t>(time - nextRepeat) >= 0) {
                 executeAction(lastAction);
                 repeatDuration -= UI_KEY_REDUCE_REPEAT;
                 if (repeatDuration < UI_KEY_MIN_REPEAT)
@@ -1140,7 +1134,7 @@ void UIDisplay::slowAction() {
     }
     noInts.unprotect(); //HAL::allowInterrupts();
 
-    if (menuLevel > 0 && autoReturnTime_ && autoReturnTime_ < time) {
+    if (menuLevel > 0 && autoReturnTime_ && static_cast<int32_t>(time - autoReturnTime_) > 0) {
         if (menu[menuLevel] != &ui_menu_message || autoReturnMessage_) {
             lastSwitch = time;
             exitmenu();
@@ -1169,9 +1163,12 @@ void UIDisplay::slowAction() {
     }
 } // slowAction
 
-millis_t UIDisplay::lastButtonTime() const {
+bool UIDisplay::needsFastKeyService(millis_t now) const {
     InterruptProtectedBlock lock;
-    return lastButtonStart;
+    if (lastButtonAction) return true;
+    const millis_t lastEdge = lastButtonStart;
+    lock.unprotect();
+    return now - lastEdge < 20000;
 }
 
 int UIDisplay::activeButton() const {
@@ -1200,9 +1197,12 @@ void UIDisplay::fastAction() {
 } // fastAction
 
 void UIDisplay::exitmenu() {
+    confirmationRows_ = 0;
+    if (menuPos[0] == 1 || menuPos[0] > 3)
+        menuPos[0] = 0;
+    else if (!menuLevel)
+        return;
     menuLevel = 0;
-    if (uid.menuPos[menuLevel] == 1 || uid.menuPos[menuLevel] > 3)
-        uid.menuPos[menuLevel] = 0;
-    return;
+    invalidatePage();
 } // unlock
 

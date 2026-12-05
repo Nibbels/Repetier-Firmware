@@ -358,15 +358,16 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
             default: return;
             }
             const uint8_t current = Drv8711::configuredCurrent(motor);
-            addFloat(current / 63.0f, 1, 2);
+            const uint8_t effective = Drv8711::effectiveCurrent(motor);
+            addFloat(effective / 63.0f, 1, 2);
             if (col < UI_COLS)
                 printCols[col++] = 'A';
             if (col < UI_COLS)
                 printCols[col++] = ' ';
-            if (motor >= E_AXIS && Printer::pause.isWarmPause())
-                addStringP(PSTR(UI_TEXT_PAUSED));
-            else
-                addInt(current, 3);
+            // Show the editable normal setting beside the effective amperage.
+            if (effective != current && col < UI_COLS)
+                printCols[col++] = 'P';
+            addInt(current, 3);
             break;
         }
 
@@ -470,40 +471,19 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'e': // Extruder temperature
         {
-            if (Printer::isAnyTempsensorDefect()) {
-                uint8_t countDefect = 0;
-                uint8_t countDecoupled = 0;
-                for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; controller++) {
-                    TemperatureController* act = tempController[controller];
-                    if (act->isSensorDefect()) {
-                        countDefect++;
-                    }
-                    if (act->isSensorDecoupled()) {
-                        countDecoupled++;
-                    }
+            const TemperatureController* source = nullptr;
+            if (c2 == 'c')
+                source = &Extruder::current->tempControl;
+            else if (c2 == 'b')
+                source = &heatedBedController;
+            else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
+                source = &extruder[c2 - '0'].tempControl;
+            if (source) {
+                if (!source->displayReadingFresh()) {
+                    addStringP(PSTR(" ? "));
+                    break;
                 }
-                if (countDecoupled > countDefect) {
-                    addStringP(PSTR("dec"));
-                } else {
-                    addStringP(PSTR("def"));
-                }
-                break;
-            }
-
-            if (!(Printer::temperatureReadingsAvailable())) {
-                // avoid to show the current temperatures before we have measured them
-                addStringP(PSTR(" ? "));
-                break;
-            }
-
-            if (c2 == 'c') {
-                fvalue = Extruder::current->tempControl.currentTemperatureC; // %ec : Current extruder temperature
-            } else if (c2 >= '0' && c2 <= '9') {
-                uint8_t nr = c2 - '0';
-                fvalue = extruder[nr].tempControl.currentTemperatureC; // %e0..9 : Temp. of extruder 0..9
-            }
-            else if (c2 == 'b') {
-                fvalue = Extruder::getHeatedBedTemperature(); // %eb : Current heated bed temperature
+                fvalue = source->currentTemperatureC;
             }
             addFloat(fvalue, 3, 0);
             break;
@@ -572,6 +552,9 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
             } else if (c2 == 'm') // %zm : Z Scale
             {
                 addStringP(Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN ? ui_text_z_mode_min : ui_text_z_mode_gcode);
+            } else if (ZScrewAdjustment::current().status == ZScrewAdjustment::Status::Unmeasured &&
+                       (c2 == 's' || c2 == 'S' || c2 == 'D')) {
+                addStringP(PSTR("?"));
             } else if (c2 == 's') // %zs : Z-Schraube korrektur mm
             {
                 addFloat(ZScrewAdjustment::current().millimetres, 1, 3);
@@ -736,7 +719,11 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
 
             if (c2 == '1') // %s1 : current value of the strain gauge
             {
-                addInt(Printer::strainGauge.lastKnownDigits(), 5);
+                int16_t digits;
+                if (Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), digits))
+                    addInt(digits, 5);
+                else
+                    addStringP(PSTR("-----"));
             }
 
             if (c2 == 'k') // %sk : Positioning coordinate system for XY (move by gode or directoffset)

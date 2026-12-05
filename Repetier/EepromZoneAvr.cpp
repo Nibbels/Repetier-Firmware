@@ -20,7 +20,7 @@ void AvrDevice::service() {
     // Startup and watchdog enable are different states.
     if(!runtimeServicesReady) return;
     HAL::takeScanTick(); // No scan dispatch during a settings session.
-    if(HAL::takeTemperatureTick()) Extruder::manageTemperatures();
+    Commands::serviceTemperatureTick();
     GCodeInput::serviceEmergencyInput();
     if(Printer::heatingInhibited() || Printer::blockAll) return;
     // Maintain existing Z correction and nonblocking DMS acquisition. No
@@ -29,7 +29,7 @@ void AvrDevice::service() {
     // Full settings loads/resets require idle motion and heater inhibition.
     // Live small edits still need a measured maximum feature-service gap.
     if(HAL::takeCompensationTick()) recalculateZCompensation();
-    Printer::strainGauge.service(HAL::timeInMilliseconds());
+    Commands::serviceStrainGauge();
 }
 }
 

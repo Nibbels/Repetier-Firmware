@@ -5,6 +5,7 @@ Serial vector entries on the same AVR image/state; not concurrent IRQ timing.
 Carry-in states deliberately exercise the entire signed admission envelope.
 No fabricated service credits, no step debt mutation by the test after setup.
 """
+import printline_layout as pl
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import importlib.util
@@ -53,11 +54,11 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=(100,61,0,e_steps),
         rate=rate,n=1,phase="cruise",advance=True,ratio=ratio,zcor=0,
         negative=negative,remaining=100,tool=tool)
-    assert o == -10 and img.sizes["PrintLine::queue"]==2237
+    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
-    c.put(move+86,16384,2)
+    c.put(move+pl.ADVANCE,16384,2)
     c.symput(OUTPUT,q+lead,2,0);c.symput(OUTPUT,lead,2,2)
     c.symput(OUTPUT,-sign if reverse else sign,1,13)
     c.symput(OUTPUT,0,4,9) # already due carry-in
@@ -65,7 +66,7 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps
     accel=228570;drop=2*accel;maximum=rate
     assert rate>=1000
     clock=img.addr("StepExecutor::stepClocks")+11
-    c.put(move+64,accel,4)
+    c.put(move+pl.ACCELERATION,accel,4)
     c.put(clock,1000000,4);c.put(clock+4,(maximum**2+drop-1)//drop,4)
     c.put(clock+8,1000,2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",1000,2)
@@ -160,7 +161,7 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
     c,move,errors,o=fixture(mod,el,img,negative,0,0,False,tool)
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
-    c.put(move+86,0,2) # no pressure lead in this calibrated pulse test
+    c.put(move+pl.ADVANCE,0,2) # no pressure lead in this calibrated pulse test
     c.symput(OUTPUT,int(advance),1,15)
     c.symput(OUTPUT,interval,4,5)
     c.symput(OUTPUT,interval,4,9)
@@ -255,13 +256,13 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         False,rate=rate,ratio=ratio,e_steps=e_steps)
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
-    c.put(move+86,gain,2)
+    c.put(move+pl.ADVANCE,gain,2)
     c.symput(OUTPUT,int(advance),1,15)
     c.symput(OUTPUT,interval,4,5)
     c.symput(OUTPUT,interval,4,9)
     c.symput(OUTPUT,1 if initial_lead else 0,1,13)
     c.mem[0x6e]=5
-    queue_count=img.addr("PrintLine::queue")+2236
+    queue_count=img.addr("PrintLine::queue")+pl.QUEUE_COUNT
     pin_level=int(not negative)
     c.mem[0x22]=(c.mem[0x22]&~64)|((pin_level if initial_lead else 1-pin_level)<<6)
     now=0;t1_due=0;e_due=None
@@ -337,7 +338,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         before_pending=c.symget(OUTPUT,2,0,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
         before_direction=c.symget(OUTPUT,1,13,signed=True)
-        before_remaining=c.get(move+88,4,signed=True)
+        before_remaining=c.get(move+pl.REMAINING,4,signed=True)
         before_count=c.get(queue_count)
         before_errors=[c.get(errors+4*a,4,signed=True) for a in range(4)]
         assert not debt_bytes
@@ -384,7 +385,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             assert top==c.get(0x88,2) and t1_elapsed+c.cy<top+1
             t1_due+=top+1
             assert not any(name.startswith("E") for name,state,t in c.edges)
-            left=c.get(move+88,4,signed=True)
+            left=c.get(move+pl.REMAINING,4,signed=True)
             count=before_remaining-left
             assert count in (0,1)
             base_add=0

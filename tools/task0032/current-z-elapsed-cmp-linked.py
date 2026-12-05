@@ -4,6 +4,7 @@
 Timer1 CTC isolated chronology is checked at each vector. No nested ISR
 simulation, motor dynamics, or physical printer qualification.
 """
+import printline_layout as pl
 import argparse
 import importlib.util
 import json
@@ -15,11 +16,11 @@ def measure(mod, el, img, negative, cmp_deadline=False):
     c, pc, move, errors, o = mod.setup(img, owner=1, delta=(100,0,0,0),
         rate=10000, n=1, phase="cruise", advance=False,
         ratio=0, zcor=0, negative=negative, remaining=100)
-    assert o == -10 and img.sizes["PrintLine::queue"] == 2237
+    assert o == pl.SLOT_SIZE-103 and img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
     assert [s for n,s in img.sizes.items() if "ZMotion::correctionCadence_" in n] == [1]
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n] == [5]
-    c.put(img.addr("PrintLine::queue")+24*93,0,5)
-    assert c.symget("PrintLine::direct",1,92)==0
+    c.put(img.addr("PrintLine::queue")+pl.QUEUE_METADATA,0,5)
+    assert c.symget("PrintLine::direct",1,pl.TASK)==0
     c.symput("motorWake",31,1,4)
     c.symput("motorWake",31,1,5)
     c.put(0x88,3000,2)

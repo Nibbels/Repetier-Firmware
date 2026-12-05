@@ -4,6 +4,7 @@
 No nested service, foreground publication, or release claim. All queue
 slots are prepared before starting. Never inject physical E deliveries.
 """
+import printline_layout as pl
 from bisect import bisect_left, bisect_right
 from collections import deque
 from functools import partial
@@ -362,28 +363,28 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     def seed(n,e):
         return mod.setup(img,delta=(n,0,0,e),remaining=n,**kw)
     c,_,base,_,o=seed(*segments[0][:2])
-    assert o==-10 and base==img.addr("PrintLine::queue")
-    assert img.sizes["PrintLine::queue"]==2237 and img.sizes[OUTPUT]==17
+    assert o==pl.SLOT_SIZE-103 and base==img.addr("PrintLine::queue")
+    assert img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE and img.sizes[OUTPUT]==17
     for i,(n,e,sign,gain) in enumerate(segments):
         assert 1<=n and 0<=e<=n and sign in (-1,1) and 0<=gain<=32768
         assert advance or not gain
         assert gain<=16384 or maximum<=31250
         # Synthetic reverse-with-lead stress cases are retained. A real
         # positive material request may also have no integer base steps.
-        addr=base+93*i
+        addr=base+pl.SLOT_SIZE*i
         if i:
             d,_,a,_,_=seed(n,e)
-            c.mem[addr:addr+93]=d.mem[a:a+93]
-        assert c.get(addr+88,4)==n
-        assert c.get(addr+80,2)==maximum
+            c.mem[addr:addr+pl.SLOT_SIZE]=d.mem[a:a+pl.SLOT_SIZE]
+        assert c.get(addr+pl.REMAINING,4)==n
+        assert c.get(addr+pl.V_MAX,2)==maximum
         assert c.get(addr+3)&0x70==0x10  # X-only XYZ geometry
         assert bool(c.get(addr+3)&128)==bool(e)
         if sign<0:c.put(addr+3,c.get(addr+3)&~8)
-        c.put(addr+64,accel,4)
-        c.put(addr+82,join_rate if i else 0,2)
-        c.put(addr+84,join_rate if i+1<len(segments) else 0,2)
-        c.put(addr+86,gain,2)
-    q=base+24*93
+        c.put(addr+pl.ACCELERATION,accel,4)
+        c.put(addr+pl.V_START,join_rate if i else 0,2)
+        c.put(addr+pl.V_END,join_rate if i+1<len(segments) else 0,2)
+        c.put(addr+pl.ADVANCE,gain,2)
+    q=base+pl.QUEUE_METADATA
     c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments));c.put(q+4,len(segments))
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
@@ -472,8 +473,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         before_lead=c.symget(OUTPUT,2,2,signed=True)
         before_direction=c.symget(OUTPUT,1,13,signed=True)
         old_active=c.get(q,2);old_count=c.get(q+4)
-        idx=(old_active-base)//93 if old_active else None
-        before_left=c.get(old_active+88,4) if old_active else None
+        idx=(old_active-base)//pl.SLOT_SIZE if old_active else None
+        before_left=c.get(old_active+pl.REMAINING,4) if old_active else None
         if number==17 and idx is not None and (idx,slots[idx]) in due_scales:
             scale=due_scales.pop((idx,slots[idx]))
             c.symput("Printer::digitCompensation",scale,2,22)
@@ -530,7 +531,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             t1_due+=top+1
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
-            count=before_left-c.get(old_active+88,4) if old_active else 0
+            count=before_left-c.get(old_active+pl.REMAINING,4) if old_active else 0
             assert count in (0,1)
             assert sum(name=="X" and value for name,value,_ in c.edges)==count
             base_add=0
@@ -561,14 +562,14 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
             if new_count<old_count:
                 assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
                 if idx+1<len(segments):
-                    assert new_active==old_active+93
+                    assert new_active==old_active+pl.SLOT_SIZE
                     assert c.symget("StepExecutor::queuedRate",2)==join_rate
                     joins.append(dict(afterSegment=idx,entryRate=join_rate,oldPending=before_pending,
                                       sameVectorAsFinalSlot=bool(count)))
                 else:assert not new_active
             expected_lead=0
             if new_active and advance:
-                new_idx=(new_active-base)//93
+                new_idx=(new_active-base)//pl.SLOT_SIZE
                 expected_lead=(segments[new_idx][3]*c.symget("StepExecutor::queuedRate",2))>>16
             assert lead==expected_lead,(img.board,idx,count,lead,expected_lead)
             lead_add=lead-before_lead

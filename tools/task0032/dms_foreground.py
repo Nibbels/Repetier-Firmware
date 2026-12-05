@@ -4,6 +4,7 @@ No service calls, firmware writes, clock increments or bus events originate
 here. Entry/return arguments and completed stores connect independent TWI
 bytes to the actual publication and subsequent pressure-feature consumer.
 """
+import printline_layout as pl
 import struct
 
 
@@ -29,12 +30,19 @@ class DmsForeground:
         self.pressure=self.c.img.addr('Printer::pressureProtection')
         self.digit=self.c.img.addr('Printer::digitCompensation')
         self.sense=self.c.img.addr('Printer::senseOffsetControl')
-        self.queue=self.c.img.addr('PrintLine::queue')+24*93
+        self.queue=self.c.img.addr('PrintLine::queue')+pl.QUEUE_METADATA
         self.kinds={self.c.img.find(token):kind for token,kind in (
-            ('StrainGauge::service(', 'gauge'),('TwiTransfer::service(', 'transfer'),
+            ('Commands::serviceStrainGauge()', 'gauge'),('TwiTransfer::service(', 'transfer'),
             ('StrainGauge::latest(', 'latest'),('updateDigitCompensation(', 'digit'),
             ('servicePrintFeatures(', 'feature'))}
         assert set(self.kinds)<=set(foreground.calls)
+        img=self.c.img
+        owner='Commands::serviceStrainGauge()'
+        start=img.symbols[owner]
+        # This owner samples the clock itself. Observe the actual returned
+        # unsigned long, including any preemption inside or after millis().
+        self.gauge_clock_return,=(pc+size for pc,(size,op,args,_) in img.code.items()
+            if start<=pc<start+img.sizes[owner] and op=='call' and int(args[0],0)==img.symbols['millis'])
         self.frames=[];self.publications=[];self.faults=[];self.resets=[]
         self.delayed_progress=[]
         self.latest=[];self.digit_calls=[];self.feature_calls=[]
@@ -121,6 +129,12 @@ class DmsForeground:
     def registers(self, low, size=4, signed=False):
         return int.from_bytes(bytes(self.c.r[low:low+size]),'little',signed=signed)
 
+    def observe_gauge_time(self):
+        data=self.current('gauge')
+        assert 'nowMs' not in data
+        data['nowMs']=self.registers(22)
+        assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
+
     def gauge_state(self):
         c=self.c;a=self.gauge
         return dict(phase=c.mem[a+141],awaiting=bool(c.mem[a+142]),
@@ -158,7 +172,7 @@ class DmsForeground:
         c=self.c
         row['_dmsContext']=(c.return_stack[:-1],c.sp+3)
         data=row['dms']=dict(kind=kind)
-        if kind in ('gauge','latest'):
+        if kind=='latest':
             data['nowMs']=self.registers(22)
             assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
         if kind=='gauge':

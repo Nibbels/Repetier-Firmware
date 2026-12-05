@@ -29,10 +29,11 @@ a=vector.index('    asm volatile(\n')
 b=vector.index('    uint32_t delay = 3000U;',a)
 assert '"sbrs r0, %1' in vector[a:b] and '"sbis %2, %3' in vector[a:b]
 vector=vector[:a]+'    advanceOpportunity();\n\n'+vector[b:]
-cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
+cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
 assert 'asm volatile' not in vector
+normal_dispatch = section(vector, '    uint32_t delay = 3000U;', '    // One final compare commit')
 actual = '\n'.join([
     section(queue,'class MoveQueue {','inline const MoveQueue&'),
     'MoveQueue PrintLine::queue; PrintLine PrintLine::direct;',
@@ -45,6 +46,7 @@ actual = '\n'.join([
     section(executor,'void StepExecutor::initializeQueuedPath(', 'uint32_t StepExecutor::finishQueuedSegment('),
     vector,
     section(motion,'bool PrintLine::waitForXFreeLines(', '} // waitForXFreeLines')+'}',
+    section(commands,'bool Commands::serviceTemperatureTick()', 'static void serviceThermalEmergency()'),
     section(commands,'void Commands::checkForPeriodicalActions(', '} // checkForPeriodicalActions')+'}',
 ])
 
@@ -163,13 +165,80 @@ struct GCodeInput {
     static void serviceEmergencyInput(){assert(irq);++emergencyVisits;}
 };
 struct Extruder{static void manageTemperatures(){++thermalCalls;}};
-struct {uint32_t lastButtonTime(){return HAL::timeInMilliseconds();}void slowAction(){++uiCalls;}void refreshEmergencyPage(){}}uid;
-struct Commands{static void checkForPeriodicalActions(FirmwareState);static void printTemperatures(){}};
+struct {bool needsFastKeyService(uint32_t) const { return true; }void slowAction(){++uiCalls;}void refreshEmergencyPage(){}void serviceDisplay(){}}uid;
+struct Commands{static bool serviceTemperatureTick();static void serviceStrainGauge();static void checkForPeriodicalActions(FirmwareState);static void printTemperatures(){}};
 void recalculateZCompensation(){++compensations;}void loopFeatures(){++features;}
 void handleScanWorkTasks(bool due){scans+=due;}void serviceThermalEmergency(){}
 static void tickVector();
 bool serviceTransportFailure(){if(pumpVectors)tickVector();return Printer::printJob.emergencyLocked();}
 #include "actual.inc"
+
+// The actual normal/continuation dispatch, independently of the real
+// energy/motion simulation above. No dispatch owner changes during the
+// idle CMP transaction. The oracle describes the observable action order,
+// not the candidate's branch arrangement.
+namespace dispatch_probe {
+struct State {bool active, direct, blocked, braking, running, hasLines, moving, cmpWait;};
+static State state;
+static unsigned events;
+static void record(unsigned code){events=events*16+code;}
+namespace Printer {
+    bool blockAll;
+    struct {bool stopBraking() const{return state.braking;}}printJob;
+    struct {bool allowsQueueAdvance() const{return state.running;}}pause;
+    struct {void onIdleTick(){record(6);}}extrusionOutput;
+}
+struct PrintLine {
+    static bool hasActiveQueuedMove(){return state.active;}
+    static bool directMoveActive(){return state.direct;}
+    static bool hasLines(){return state.hasLines;}
+};
+struct StepExecutor {
+    static bool queuedMotionMoving(){return state.active&&state.moving;}
+    static void stepSlowedZCompensation(){record(1);}
+    static bool needCmpWait(){record(2);return state.cmpWait;}
+    static long performQueueMove(){record(3);return 1234;}
+    static void suspendQueuedEnergy(){record(4);}
+    static long performDirectMove(){record(5);return 4321;}
+    static void serviceCorrectionBetweenSlots(){record(7);}
+};
+static void cmpOpportunity(){record(8);}
+static uint32_t dispatch(uint32_t remaining){
+#include "dispatch.inc"
+    return delay;
+}
+static void test(){
+    unsigned count=0;
+    for(unsigned bits=0;bits<256;++bits){
+        state={bool(bits&1),bool(bits&2),bool(bits&4),bool(bits&8),bool(bits&16),
+               bool(bits&32),bool(bits&64),bool(bits&128)};
+        Printer::blockAll=state.blocked;
+        for(uint32_t remaining:{0u,1u,65535u,640000000u}){
+            unsigned expected=0;
+            uint32_t period=3000;
+            if(remaining){expected=0x78;period=remaining-1;}
+            else {
+                const bool idleCorrection=!state.active&&!state.direct;
+                if(idleCorrection)expected=0x12;
+                if(!(idleCorrection&&state.cmpWait)){
+                    if(!state.blocked&&state.active&&state.moving&&
+                       (state.braking||state.direct||!state.running)){
+                        expected=expected*16+3;period=1234;
+                    }else if(state.direct){expected=expected*256+0x45;period=4321;}
+                    else if(state.hasLines&&!state.braking&&state.running){
+                        expected=expected*16+3;period=1234;
+                    }else expected=expected*256+0x46;
+                }
+            }
+            events=0;
+            assert(dispatch(remaining)==period&&events==expected);
+            ++count;
+        }
+    }
+    assert(count==1024);
+    std::printf("Actual Timer1 owner dispatch: %u action-order/period cases PASS\n",count);
+}
+}
 
 // Physical slot boundary supplied by the host. Execute the real production
 // arm/re-arm calculations above, but do not claim actual GPIO instruction timing.
@@ -208,6 +277,7 @@ static void reset(uint16_t scale,uint8_t count=1){
     assert(StepExecutor::stepIntervalTicks==(scale?640000000UL:32000000UL));
 }
 int main(){
+    dispatch_probe::test();
     unsigned totalVectors=0;
     // Full 40 s waits (three consecutive slots), with independently
     // scheduled foreground visits and real remainder arithmetic.
@@ -270,7 +340,7 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as d:
-    p=Path(d);(p/'actual.inc').write_text(actual);(p/'long.cpp').write_text(harness)
+    p=Path(d);(p/'actual.inc').write_text(actual);(p/'dispatch.inc').write_text(normal_dispatch);(p/'long.cpp').write_text(harness)
     exe=p/'long'
     subprocess.run(['c++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-I',str(root),str(p/'long.cpp'),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True,timeout=30)

@@ -81,14 +81,12 @@ def service_lower_bound(window, interval, own_cycles, competing_cycles,
 def pending_admission_upper(irq, foreground):
     """Bound a visible enabled Compare A to IRQ selection, conditionally.
 
-    Once pending, no lower priority handler can newly win at an actual
-    admission point. Timer1 is the only supported higher priority vector.
-    If already inside it, charge a complete current admission blackout
-    (including an optional entry). After return, at most one foreground
-    blackout and one newly selected normal Timer1 prefix can precede
-    the exact gate. Charge one lower/non-nesting carry-in handler and
-    two resumed instructions. Vector21's own entry is charged separately
-    in the service curve. No CPU utilization or traffic estimate is used.
+    At visibility execution is in foreground, Timer1 or a nonnested
+    carry-in handler. Timer1 self-masks; a pending E wins at the next
+    admissible boundary or the next normal gate. Only a path returning
+    first can incur a foreground blackout and a fresh Timer1 prefix.
+    Charge an already-selected interrupt as carry-in. The linked resume
+    bounds include the instruction required after a nested RETI.
     """
     t1 = irq["17"]
     gate = t1["pendingAdvanceGate"]
@@ -112,7 +110,31 @@ def pending_admission_upper(irq, foreground):
         "nextNormalTimer1PrefixIncludingEntry": gate["bodyToPendingAdmissionUpperCycles"]+ENTRY,
         "twoResumedInstructions": 2*foreground["maxInFlightInstructionCycles"],
     }
-    return dict(pendingToSelectionUpperCycles=sum(charges.values()),
+    paths = gate["resumePaths"]
+    phase = irq["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]
+    assert set(phase["excludedEventCombination"]) == {"heaterFrame", "keyScan"}
+    resumed = charges["twoResumedInstructions"]
+    after_return = (charges["oneForegroundBlackout"] +
+                    charges["nextNormalTimer1PrefixIncludingEntry"] + resumed)
+
+    def context_bounds(pwm):
+        lower = max(pwm, *(blockers[v] for v in ("23", "25", "26", "32")))
+        cases = {"foregroundOrBeforeGate": after_return,
+                 "carryReturningToForeground": max(lower, blockers["21"]) + after_return}
+        for context, carry in (("afterGate", 0), ("afterE", blockers["21"]), ("afterLower", lower)):
+            cases[context + "ThenOpen"] = carry + paths[context]["toOpen"] + resumed
+            cases[context + "ThenReturn"] = carry + paths[context]["toReti"] + after_return
+        return cases
+
+    cases = context_bounds(blockers["22"])
+    phase_cases = context_bounds(phase["phaseRestrictedPeakBodyCycles"] + ENTRY)
+    legacy = sum(charges.values())
+    general = min(legacy, max(cases.values()))
+    return dict(pendingToSelectionUpperCycles=general,
+                priorCoarseUpperCycles=legacy,
+                byInterruptedContextUpperCycles=cases,
+                phaseRestrictedContextUpperCycles=phase_cases,
+                withReviewedPwmPhaseUpperCycles=min(general, max(phase_cases.values())),
                 charges=charges, nonTimer1InvocationUpperCycles=blockers,
                 conditional=True, releaseProof=False,
                 premises=[

@@ -91,7 +91,7 @@ def linked_analysis(archive, report, reviewed_owners):
             row["sourceOwnershipFingerprint"] = fingerprint
             if fingerprint in context["REVIEWED_SOURCE_SHA256"]:
                 row["reviewedForeground"] = (row["foreground"] if reviewed_owners else
-                                             context["diagnostic"](fg.inventory(z, board, True), False, True))
+                                             context["diagnostic"](fg.inventory(z, board, True, split_lcd_row_tail=True), False, True))
             else:
                 row["reviewedForeground"] = None  # Requires new source review; never silently prune.
             row["interrupts"] = irq["inventory"](z, board, True)

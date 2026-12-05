@@ -236,7 +236,6 @@ typedef struct UIMenuData
 #define MAX_MENU_LEVELS 6
 
 class UIDisplay {
-public:
     volatile uint8_t flags; // foreground menu dispatch only
     uint8_t col;                      // current col for buffer prefill
     uint8_t menuLevel;                // current menu level, 0 = info, 1 = group, 2 = groupdata select, 3 = value change
@@ -250,39 +249,20 @@ public:
     int repeatDuration;    // Time beween to actions if autorepeat is enabled
     char printCols[UI_COLS + 1]; // One physical LCD row and its terminator.
 
+public:
     UIDisplay();
 
-    void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
-    void addLong(int32_t value, char digits);
-    void addFloat(float number, char fixdigits, uint8_t digits);
-    void addStringP(FSTRINGPARAM(text));
-    void ui_init_keys();
     void ui_check_keys(int& action);
-    millis_t lastButtonTime() const;
+    bool needsFastKeyService(millis_t now) const;
     int activeButton() const;
     void rememberJogButton() { jogButtonAction = lastAction; }
-    void menuEsc();
-    void okAction();
-    void rightAction();
-    void backAction();
-    void nextPreviousAction(int8_t next);
-    void senseOffsetUpAction();
-    void senseOffsetDownAction();
-    void zOffsetPlusAction();
-    void zOffsetMinusAction();
-    void createChar(uint8_t location, const uint8_t charmap[]);
     void initialize(); // Initialize display and keys
     void beginBootEye();
     void serviceBootEye();
     void finishBootEye();
-    void initializeLCD(bool normal = true);
-    void printRow(uint8_t r, const char* txt); // Print one completed row on display
-    void printRowP(uint8_t r, PGM_P txt);
-    // Only shipped Flash templates expand fields; stored status text is literal.
-    void parse(const char* txt, bool allowMessageExpansion = true);
     void refreshPage();
-    void refreshEmergencyPage(); // callers have established the terminal lock
-    void executeAction(int action);
+    void refreshEmergencyPage();
+    void serviceDisplay(); // bounded foreground LCD transfer
     // Foreground-only ownership; keep the outer panel owner set across
     // nested homing and diagnostic waits. Fast key sampling and display
     // refresh do not use this flag. No interrupt mask is held by the scope.
@@ -303,16 +283,10 @@ public:
     };
     void slowAction();
 
-    void finishAction(int action);
-    void pressPlay();
-    void changeSwitchCase(int action, int8_t increment);
-    void mainSwitchCase(int action);
 
     void fastAction();
     void showMessage(const void* line1, const void* line2, const void* line3, const void* line4);
     void scheduleMessageReturn(millis_t deadline);
-    void pushMenu(void* men, bool refresh);
-    void adjustMenuPos();
     void setStatusP(PGM_P txt, bool error = false);
     void setStatus(char* txt, bool error = false);
     void exitmenu();
@@ -324,8 +298,48 @@ private:
     volatile int lastButtonAction;
     volatile millis_t lastButtonStart;
 
-    // Private foreground rendering and edit/navigation helpers; no new state.
-    void refreshNormalPage();
+    void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
+    void addLong(int32_t value, char digits);
+    void addFloat(float number, char fixdigits, uint8_t digits);
+    void addStringP(FSTRINGPARAM(text));
+    void ui_init_keys();
+    void menuEsc();
+    void okAction();
+    void rightAction();
+    void backAction();
+    void nextPreviousAction(int8_t next);
+    void senseOffsetUpAction();
+    void senseOffsetDownAction();
+    void zOffsetPlusAction();
+    void zOffsetMinusAction();
+    void createChar(uint8_t location, const uint8_t charmap[]);
+    void initializeLCD(bool normal = true);
+    void printRow(uint8_t r, const char* txt); // Print one completed row on display
+    void printRowP(uint8_t r, PGM_P txt);
+    // Only shipped Flash templates expand fields; stored status text is literal.
+    void parse(const char* txt, bool allowMessageExpansion = true);
+    void executeAction(int action);
+    void finishAction(int action);
+    void pressPlay();
+    void changeSwitchCase(int action, int8_t increment);
+    void mainSwitchCase(int action);
+    void pushMenu(void* men);
+    void adjustMenuPos();
+
+    void renderNormalRow(uint8_t row);
+    void renderEmergencyRow(uint8_t row);
+    void serviceLcdReset();
+    void loadNormalCharacter(uint8_t slot);
+    void showConfirmation();
+    void invalidatePage();
+    bool rowNeedsFormatting_ = false;
+    uint8_t nextRow_ = 0;
+    uint8_t transmitColumn_ = 0;
+    uint8_t rowsRemaining_ = 0;
+    uint8_t confirmationRows_ = 0;
+    uint8_t resetPhase_ = 0;
+    bool emergencyPage_ = false;
+    millis_t resetStartedAt_ = 0;
     void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
     void renderTemperatureField(char c1, char c2, float& fvalue);
     void renderPositionField(char c1, char c2, float& fvalue);
@@ -359,6 +373,7 @@ private:
     bool autoReturnMessage_ = false;
     char confirmation_ = 0;
     uint8_t bedCutoffCandidate_ = 0;
+    millis_t acceptedButtonStart_ = 0;
 };
 
 extern UIDisplay uid;

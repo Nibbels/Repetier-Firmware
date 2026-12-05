@@ -1,5 +1,6 @@
 #pragma once
 #include "EventLogRead.h"
+#include "ThermalEmergency.h"
 #include "CompactEvent.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
@@ -26,6 +27,7 @@ template<class Line,class Cause> void reasonText(Line& line,uint8_t reason) {
     case 9:line.cause(Cause::WatchdogReset);break;
     case 10:line.cause(Cause::CalibrationMismatch);break;
     case 11:line.cause(Cause::InterruptedHeating);break;
+    case sharedThermalFaultReason:line.cause(Cause::SharedFaultCount);break;
     default:line.text(EVENT_LOG_TEXT("REASON:"));line.number(reason);break;
     }
 }
@@ -78,14 +80,18 @@ template<class Line> void scanLine(Line& line,const EntryView& v,uint8_t row){
         line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,256,v.uptime());break;
     }
 }
-inline uint8_t rows(const EntryView& v){return scanEntry(v)?3:v.reason()<=11?6:1;}
+inline uint8_t rows(const EntryView& v){return scanEntry(v)?3:v.reason()==sharedThermalFaultReason?2:v.reason()<=11?6:1;}
 template<class Line,class Cause> void entryLine(Line& line,const EntryView& v,uint8_t row) {
     if(scanEntry(v)){scanLine(line,v,row);return;}
     switch(row){
     case 0:
         line.text(EVENT_LOG_TEXT("LOG #"));line.number(v.sequence());
         line.character(' ');channelText(line,v.channel());line.character(' ');
-        reasonText<Line,Cause>(line,v.reason());break;
+        reasonText<Line,Cause>(line,v.reason());
+        if(v.reason()==sharedThermalFaultReason) {
+            line.character(' ');line.text(ThermalEmergency::channelNames(v.valid()>>12));
+        }
+        break;
     case 1:
         line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,256,v.uptime());
         line.text(EVENT_LOG_TEXT(" window_ms:"));optionalNumber(line,v,512,v.window());break;

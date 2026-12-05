@@ -57,14 +57,21 @@ def load_interpreter():
     change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
     # Explicit historical and current slot layouts. The active replay
     # additionally verifies every offset against the actual ELF DWARF.
-    change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93)) else None")
-    change("c.put(move+7,mask)", "c.put(move+(3 if new and size in (95,93) else 7),mask)")
-    change("move+8+i*4", "move+(4 if new and size in (95,93) else 8)+i*4")
-    change("o=0 if new else 16", "o=size-103 if new else 16\n    profile_o=o+2 if new and size==93 else o")
-    change("move+24+o,struct.pack", "move+(20 if new and size in (95,93) else 24)+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+(20 if new and size in (95,93) else 24)+(0 if new else 16),struct.unpack")
+    change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93,85,69)) else None")
+    change("c.put(move+7,mask)", "c.put(move+(3 if new and size in (95,93,85,69) else 7),mask)")
+    change("move+8+i*4", "move+(4 if new and size in (95,93,85,69) else 8)+i*4")
+    change("o=0 if new else 16", "o=size-103 if new else 16\n    profile_o=o+2 if new and size in (93,85,69) else o")
+    change("move+24+o,struct.pack", "move+(20 if new and size in (95,93,85,69) else 24)+(0 if new else 16),struct.pack") if "move+24+o,struct.pack" in source else change("move+24+o,struct.unpack", "move+(20 if new and size in (95,93,85,69) else 24)+(0 if new else 16),struct.unpack")
     for offset in (76,80,84,88,90,92,94):
         change("move+%d+o"%offset, "move+%d+profile_o"%offset)
-    change("32 if advance else 0,4", "32 if advance else 0,2 if new and size==93 else 4")
+    change("32 if advance else 0,4", "32 if advance else 0,2 if new and size in (93,85,69) else 4")
+    # Guarded ramp lengths share the lookahead/direct energy union. Queue
+    # seeds leave this region to their own profile instead.
+    for historical,guarded,value in ((76,24,"40 if phase=='accel' else 0"),
+                                     (80,28,"remaining+5 if phase=='decel' else 0")):
+        old="c.put(move+%d+profile_o,%s,4)"%(historical,value)
+        change(old, "c.put(move+(%d if new and size in (85,69) else %d+profile_o),%s,4) "
+               "if not (new and size in (85,69) and owner) else None"%(guarded,historical,value))
     # The archived setup seeded the old mutable threshold. Never invent
     # a symbol in a fixed-policy image, but retain historical seeding.
     change("    c.symput('StepExecutor::packingInterval_',3300,2)",
@@ -186,7 +193,7 @@ def snapshot(cpu,move,errors,o):
         group=1
     return {
         "remaining":cpu.get(move+98+o,4,signed=True),
-        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+(3 if img.sizes["PrintLine::direct"] in (95,93) else 7)),
+        "flags":cpu.get(move+1), "axis_flags":cpu.get(move+(3 if img.sizes["PrintLine::direct"] in (95,93,85,69) else 7)),
         "errors":[cpu.get(errors+4*i,4,signed=True) for i in range(4)],
         "next_group":group,
         "base_interval":cpu.symget("StepExecutor::stepIntervalTicks",4),

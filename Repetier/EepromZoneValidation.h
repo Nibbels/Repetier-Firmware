@@ -192,7 +192,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         ok &= d.u8(Field::F_RF_FET1_MODE)<=((FET1>=0 && !HOTEND_COOLER_USES_PIN(FET1))?1:0)
             && d.u8(Field::F_RF_FET2_MODE)<=((FET2>=0 && !HOTEND_COOLER_USES_PIN(FET2))?1:0)
-            && d.u8(Field::F_RF_FET3_MODE)<=((FET3>=0 && CASE_FAN_PIN<0 && !HOTEND_COOLER_USES_PIN(FET3))?1:0);
+            && d.u8(Field::F_RF_FET3_MODE)<=(FET3_IS_ACCESSORY?1:0);
 #else
         ok &= !d.u8(Field::F_RF_FET1_MODE) && !d.u8(Field::F_RF_FET2_MODE) && !d.u8(Field::F_RF_FET3_MODE);
 #endif

@@ -42,9 +42,10 @@ struct PrintLine {
     QueueTask task=QueueTask::None;
     int32_t stepsRemaining=0;
     float fullSpeed=0;
-    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,maxJunctionSpeed=0,
-        startSpeed=0,endSpeed=0,minSpeed=0,distance=0;uint32_t accelerationPrim=0;} lookahead;
-    struct {uint32_t accelSteps=0,decelSteps=0;uint16_t vMax=0,vStart=0,vEnd=0;} stepProfile;
+    struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,
+        distance=0;uint32_t accelerationPrim=0;} lookahead;
+    struct GuardedRamp {uint32_t accelSteps,decelSteps;} guardedRamp;
+    struct {uint16_t vMax=0,vStart=0,vEnd=0;} stepProfile;
     bool isStepProfileReady(){return ready;}
     void invalidateStepProfile(){ready=false;}
     void markStepProfileReady(){ready=true;}
@@ -59,8 +60,7 @@ struct PrintLine {
     bool isEOnlyMove(){return (dir&240)==128;}
     bool isEMove(){return dir&128;}
     bool isEPositiveMove(){return (dir&136)==136;}
-    void fitRampToRemainingSteps(){MotionNumericDomain::fitRamps(
-        stepProfile.accelSteps,stepProfile.decelSteps,uint32_t(stepsRemaining));}
+
 };
 struct MoveQueue {
     PrintLine slots[24];
@@ -148,7 +148,7 @@ int main(){
         auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
         p=make(a,1+rng()%31250,62+rng()%500000);
         n=make(b,1+rng()%31250,62+rng()%500000);
-        MotionPlanner::prepareStepProfile(p);
+        p.markStepProfileReady();
         Printer::extrusionOutput.enabled=i&1;
         retiring=&q;retireOnUnlock=i%7==0;
         MotionPlanner::updateLookahead(q);
@@ -167,12 +167,12 @@ int main(){
         Geometry a{{100,50,0,20}},b{{100,51,0,20}};
         auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
         p=make(a,5000,100000);n=make(b,5000,100000);
-        MotionPlanner::prepareStepProfile(p);
+        p.markStepProfileReady();
         for(unsigned barrier=0;barrier<4;++barrier){
             p.task=barrier==1?QueueTask::Pause:QueueTask::None;
             p.warm=barrier==2;p.endFixed=barrier==3;
-            p.stepProfile.vEnd=0;p.lookahead.endSpeed=0;
-            n.startFixed=false;n.ready=false;n.lookahead.startSpeed=0;
+            p.stepProfile.vEnd=0;
+            n.startFixed=false;n.ready=false;n.stepProfile.vStart=0;
             MotionPlanner::updateLookahead(q);
             assert(n.stepProfile.vEnd==0);
             if(count<3 || barrier)assert(!n.stepProfile.vStart && !p.stepProfile.vEnd);

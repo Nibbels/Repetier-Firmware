@@ -9,12 +9,23 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/Homing.cpp").read_text()
-axes=src[src.index("void Printer::homeXAxis()"):src.index("void Printer::homeDigits()")]
+axes=src[src.index("static __attribute__((noinline,noclone)) bool moveHomeAxis("):src.index("void Printer::homeDigits()")]
 printer=(root/"Repetier/Printer.cpp").read_text()
 enable=printer[printer.index("void Printer::enableCMPnow("):printer.index("void Printer::admitPrintMotion()")]
 homing=src[src.index("__attribute__((noinline)) bool Printer::homeAxis("):]
 motion=(root/"Repetier/GCodeMotion.cpp").read_text()
 g28=motion[motion.index("void homeAxes("):motion.index("void selectAbsolutePositioningWithSource(")]
+extruder=(root/"Repetier/Extruder.cpp").read_text()
+selectTool=extruder[extruder.index("bool Extruder::selectExtruderById("):extruder.index("void Extruder::applyCurrentSettings(")]
+header=(root/"Repetier/Extruder.h").read_text()
+toolOffsets=header[header.index("class ToolOffsets {"):header.index("class Extruder;")]
+printerHeader=(root/"Repetier/Printer.h").read_text()
+xyBits=printerHeader[printerHeader.index("#define PRINTER_FLAG3_X_HOMED"):printerHeader.index("#define KOSYS_GCODE")]
+xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
+permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE void setMenuMode(")]
+rf=(root/"Repetier/RF.cpp").read_text()
+admit=rf[rf.index("unsigned char isMovingAllowed("):rf.index("unsigned char isHomingAllowed(")]
+toolMove=extruder[extruder.index("__attribute__((noinline)) int32_t ToolOffsets::steps("):extruder.index("void ToolOffsets::adjustSecondary(")]
 prelude=r"""
 #include <cassert>
 #include <algorithm>
@@ -23,14 +34,14 @@ prelude=r"""
 #include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
+#include "ManualMotion.h"
 #include "MotorWake.h"
 MotorWake motorWake;
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
-constexpr int X_AXIS=0,Y_AXIS=1,Z_AXIS=2;
-constexpr float ENDSTOP_X_BACK_MOVE=1, ENDSTOP_Y_BACK_MOVE=1, ENDSTOP_Z_BACK_MOVE=1;
+constexpr float ENDSTOP_X_BACK_MOVE=1, ENDSTOP_Y_BACK_MOVE=2, ENDSTOP_Z_BACK_MOVE=1;
 constexpr float Z_ENDSTOP_MAX_HYSTERESIS=0.1f;
-constexpr float ENDSTOP_X_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Y_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Z_RETEST_REDUCTION_FACTOR=2;
+constexpr float ENDSTOP_X_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Y_RETEST_REDUCTION_FACTOR=4, ENDSTOP_Z_RETEST_REDUCTION_FACTOR=2;
 enum Fault { None, NoSeekContact, StuckClosed, NoRetestContact, QueueReject,
              DriverLost, MechanicalStop, JobBlocked, OffsetShort };
 static Fault fault;
@@ -47,6 +58,8 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){unprotect();}
 };
 struct UIDisplay {
+    void setStatusP(const char*){assert(!masked);}
+    void refreshPage(){assert(!masked);}
     struct ScopedActionExclusion {
         bool old=panel;
         explicit ScopedActionExclusion(UIDisplay&){panel=true;}
@@ -55,7 +68,15 @@ struct UIDisplay {
 };
 static UIDisplay uid;
 namespace HAL { uint32_t timeInMilliseconds(){return 0;} }
-namespace Com { void printFLN(const char*){assert(!masked);} }
+namespace Com {
+void printF(const char*){assert(!masked);}
+void printFLN(const char*){assert(!masked);}
+void printErrorFLN(const char*){assert(!masked);}
+}
+constexpr const char* ui_text_home_unknown="Home unknown";
+constexpr const char* ui_text_set_origin="Set origin";
+void showError(const char*,const char*){assert(!masked);}
+namespace EepromZones { bool machineSettingsReady(){return settings;} }
 namespace EEPROM { bool settingsReady(){return settings;} }
 namespace RMath { using std::min; using std::max; }
 enum class ScanAbort { EndstopProtection };
@@ -65,24 +86,46 @@ struct Session {
     void requestAbort(ScanAbort){scanAbort=true;}
 } scanSession;
 }
-struct Extruder { float offsetMM[2]; static Extruder* current; };
-Extruder extruder[2]={{{0,0}},{{2,3}}};
+#include "tool-offsets.inc"
+struct Extruder {
+    ToolOffsets offsetMM;
+    uint8_t id;
+    float advanceL;
+    static Extruder* current;
+    static void applyCurrentSettings() {}
+    static bool selectExtruderById(uint8_t,bool=false);
+};
+Extruder extruder[2]={{{0,0},0,0},{{2,3},1,0}};
+static int expectedYClearance=300;
+static uint8_t toolDivisor[2]={1,1};
+struct ExtrusionOutput {
+    enum class Inhibit { MotorsDisabled };
+    void inhibit(Inhibit) {}
+    void resetDirection() {}
+    void setAdvanceEnabled(bool) {}
+};
 Extruder* Extruder::current=&extruder[0];
 namespace Printer {
-bool blockAll, movementLocked;
+bool blockAll, movementUnlocked_;
+uint8_t flag3;
+void setHomed(int,int,int);
+#include "permissions.inc"
+ExtrusionOutput extrusionOutput;
 struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob;
 struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
-int32_t maxSoftEndstopSteps_[3]={10000,10000,10000};
-float homingFeedrate_[3]={50,50,5},axisStepsPerMM_[3]={100,100,100};
+int32_t maxSoftEndstopSteps_[3]={10000,9876,10000};
+float homingFeedrate_[3]={50,36,5},axisStepsPerMM_[3]={100,100,100};
 // Catch a coordinate conversion read performed under the publication mask.
 struct StepScale { float value; operator float() const { assert(!masked);return value; } };
 StepScale axisMMPerSteps_[3]={{0.01f},{0.01f},{0.01f}};
 float stepsPerMm(int a){return axisStepsPerMM_[a];}
+float mmPerStep(int a){return axisMMPerSteps_[a];}
 char anyHomeDir(uint8_t){return -1;}
 void resetDirectAxis(int){}
 bool isXMinEndstopHit(){return contacts[X_AXIS];}
 bool isYMinEndstopHit(){return contacts[Y_AXIS];}
+bool isMinEndstopHit(uint8_t axis){return contacts[axis];}
 bool isZMinEndstopHit(){return contacts[Z_AXIS];}
 bool zStepperEnabled(){return motorWake.readyFor(4);}
 bool isAxisHomed(int a){return homed[a];}
@@ -90,16 +133,16 @@ bool isZHomeSafe(){return zSafe;}
 bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
 void enableCMPnow();
 void disableCMPnow(){mode=false;targetCmp=0;}
-bool movementUnlocked(){return !movementLocked;}
+int32_t directSteps(int a){return motor[a];}
 void setHomed(int x,int y,int z) {
     assert(!masked);
     int val[]={x,y,z};
-    for(int a=0;a<3;++a)if(val[a]!=-1)
+    for(int a=0;a<3;++a)if(val[a]!=-1) {
         homed[a]=val[a]&&!printJob.commandsBlocked();
+        if(a<Z_AXIS)setXYHomed(1U<<a,homed[a]);
+    }
     if(!areAxisHomed()){mode=false;targetCmp=0;}
 }
-void allowMovement(){movementLocked=false;}
-void lockMovement(){movementLocked=true;}
 void setAxis(int a,int32_t s,float mm){assert(masked&&mm==s*0.01f);nominal[a]=s;++refs[a];}
 void setXAxisSteps(int32_t s,float mm){setAxis(X_AXIS,s,mm);}
 void setYAxisSteps(int32_t s,float mm){setAxis(Y_AXIS,s,mm);}
@@ -141,22 +184,38 @@ bool move(int axis,float distance,bool seek) {
     }
     return true;
 }
-bool queueRelativeStepsCoordinates(long x,long y,long z,long e,float,bool wait,bool seek) {
-    assert(wait&&seek&&!e);
-    return x?move(X_AXIS,x,seek):y?move(Y_AXIS,y,seek):move(Z_AXIS,z,seek);
+bool queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool wait,QueueMoveMode mode) {
+    assert(wait && !e && (bool(x) + bool(y) + bool(z)) == 1);
+    const int axis = x ? X_AXIS : y ? Y_AXIS : Z_AXIS;
+    const float distance = x ? x : y ? y : z;
+    const bool seek = mode == QueueMoveMode::HomingToEndstop;
+    assert(mode == (z > 0 ? QueueMoveMode::Homing : QueueMoveMode::HomingToEndstop));
+    if (moves[axis] == 0) {
+        const int clearance = NUM_EXTRUDER == 1 ? 0 : (x ? 200 : expectedYClearance);
+        const int seekSteps = z ? -10050 : -2 * (maxSoftEndstopSteps_[axis] + 2 * clearance);
+        assert(distance == seekSteps * float(axisMMPerSteps_[axis]));
+        assert(speed == (x ? 50.0f : y ? 36.0f : 5.0f));
+    } else if (z) {
+        assert(distance == (z > 0 ? 0.1f : -1.1f));
+        assert(speed == (z < 0 ? 2.5f : contacts[Z_AXIS] ? 12.5f : 5.0f));
+    } else {
+        const float backoff = x ? 1 : 2;
+        assert(distance == (moves[axis] == 1 ? backoff : -2 * backoff));
+        assert(speed == (x ? 25.0f : 9.0f));
+    }
+    return move(axis,distance,seek);
 }
-bool queueRelativeMMCoordinates(float x,float y,float z,float e,float,bool wait,bool seek=false) {
-    assert(wait&&!e);
-    return x?move(X_AXIS,x,seek):y?move(Y_AXIS,y,seek):move(Z_AXIS,z,seek);
-}
-void offsetRelativeStepsCoordinates(long x,long y,long z,long e) {
+void offsetRelativeStepsCoordinates(long x,long y,long z,long e,DirectMoveMode mode=DirectMoveMode::Configured) {
     assert(!z&&!e&&!masked);
+    assert(mode==(homed[x?X_AXIS:Y_AXIS]?DirectMoveMode::Configured:DirectMoveMode::Homing));
     ++offsetMoves;
-    const int axis=x?X_AXIS:Y_AXIS;
-    motor[axis]+=x?x:y;
-    if(axis==faultAxis&&fault==OffsetShort)--motor[axis];
+    const long steps[]={x,y};
+    for(int axis=0;axis<2;++axis) if(steps[axis]) {
+        if(toolDivisor[axis]) motor[axis]+=steps[axis]/toolDivisor[axis];
+        if(axis==faultAxis&&fault==OffsetShort)--motor[axis];
+    }
 }
-void homeXAxis();void homeYAxis();void homeZAxis();bool homeAxis(bool,bool,bool);
+void homeXYAxis(uint8_t);void homeZAxis();bool homeAxis(bool,bool,bool);
 void homeAxesAndEnableCompensation(bool,bool,bool);
 void homeDigits(){
     ++digits;
@@ -173,7 +232,7 @@ void homeDigits(){
 struct PrintLine { static int32_t guardedAxisPosition(uint8_t a){return motor[a];} };
 namespace Commands {
 enum class MotionWait { AllOutputs };
-enum class PauseWait { Cancel };
+enum class PauseWait { Cancel, Resume };
 bool waitForMotion(MotionWait,PauseWait){
     assert(panel&&!masked);
     modeDuringDrain=mode;
@@ -206,19 +265,22 @@ void reset(int axis,Fault f) {
         motor[a]=nominal[a]=100;
     }
     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
-    Printer::printJob.blocked=Printer::blockAll=false;Printer::movementLocked=true;
+    Printer::printJob.blocked=Printer::blockAll=false;
+    Printer::flag3=PRINTER_FLAG3_X_HOMED|PRINTER_FLAG3_Y_HOMED;
+    Printer::lockMovement();
+    toolDivisor[0]=toolDivisor[1]=1;
 }
 int main(){
     unsigned count=0;
     for(int a=0;a<3;++a) {
         reset(a,None);assert(Printer::homeAxis(a==0,a==1,a==2));
         assert(homed[a]&&refs[a]==1&&nominal[a]==0&&contacts[a]);
-        assert(!Printer::movementLocked&&!panel&&!masked&&reports==1&&modeDuringDrain&&!mode);
+        assert(Printer::movementUnlocked()&&!panel&&!masked&&reports==1&&modeDuringDrain&&!mode);
         assert(moves[a]==(a==Z_AXIS?4:3));
         ++count;
         for(Fault f:{NoSeekContact,StuckClosed,NoRetestContact,QueueReject,DriverLost,MechanicalStop,JobBlocked}) {
             reset(a,f);scan=true;assert(!Printer::homeAxis(a==0,a==1,a==2));
-            assert(!homed[a]&&refs[a]==0&&Printer::movementLocked&&scanAbort&&!masked&&!panel);
+            assert(!homed[a]&&refs[a]==0&&!Printer::movementUnlocked()&&scanAbort&&!masked&&!panel);
             if(f==NoSeekContact||f==QueueReject)assert(moves[a]==1);
             if(f==StuckClosed)assert(moves[a]==(a==Z_AXIS?11:2));
             ++count;
@@ -227,7 +289,7 @@ int main(){
 #if NUM_EXTRUDER > 1
     for(int a:{X_AXIS,Y_AXIS}) {
         reset(a,OffsetShort);assert(!Printer::homeAxis(a==0,a==1,false));
-        assert(!homed[a]&&refs[a]==1&&offsetMoves==1&&Printer::movementLocked);
+        assert(!homed[a]&&refs[a]==1&&offsetMoves==1&&!Printer::movementUnlocked());
         ++count;
     }
 #endif
@@ -235,13 +297,13 @@ int main(){
     assert(!homed[X_AXIS]&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&!digits);
     ++count;
     reset(Y_AXIS,NoSeekContact);zSafe=false;assert(!Printer::homeAxis(false,false,true));
-    assert(!homed[Y_AXIS]&&!moves[Z_AXIS]&&!digits&&Printer::movementLocked);
+    assert(!homed[Y_AXIS]&&!moves[Z_AXIS]&&!digits&&!Printer::movementUnlocked());
     ++count;
     reset(X_AXIS,None);drain=false;assert(!Printer::homeAxis(true,true,true));
-    assert(!moves[0]&&!moves[1]&&!moves[2]&&Printer::movementLocked&&!digits&&!mode);
+    assert(!moves[0]&&!moves[1]&&!moves[2]&&!Printer::movementUnlocked()&&!digits&&!mode);
     ++count;
     reset(X_AXIS,None);GCode request;GCodeCommands::homeAxes(&request);
-    assert(homed[0]&&homed[1]&&homed[2]&&digits==1&&!Printer::movementLocked&&mode);
+    assert(homed[0]&&homed[1]&&homed[2]&&digits==1&&Printer::movementUnlocked()&&mode);
     ++count;
     reset(Z_AXIS,None);scan=true;mode=false;targetCmp=0;
     assert(Printer::homeAxis(true,true,true));
@@ -260,7 +322,7 @@ int main(){
     GCodeCommands::homeAxes(&request);
     assert(homed[X_AXIS]&&!homed[Y_AXIS]&&!mode);
     reset(X_AXIS,NoSeekContact);request.fields=0;GCodeCommands::homeAxes(&request);
-    assert(!mode&&Printer::movementLocked&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&!digits);
+    assert(!mode&&!Printer::movementUnlocked()&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&!digits);
     reset(X_AXIS,None);request.fields=8;GCodeCommands::homeAxes(&request);
     assert(eResets==1&&!moves[X_AXIS]&&!moves[Y_AXIS]&&!moves[Z_AXIS]&&mode&&!reports);
     reset(X_AXIS,None);settings=false;assert(!Printer::homeAxis(true,true,true));
@@ -268,13 +330,70 @@ int main(){
     reset(Z_AXIS,None);stopDuringDigits=true;
     assert(!Printer::homeAxis(true,true,true)&&digits==1&&!mode);
     ++count;
+#if NUM_EXTRUDER > 1
+    // Millimetres at 100 steps/mm; expected motor positions measured from Y-min.
+    // The fractional pairs exercise truncating each absolute origin before subtraction.
+    for(uint8_t divisor : {0,2}) {
+        reset(X_AXIS,None);
+        Extruder::current=extruder;
+        Printer::allowMovement();
+        assert(isMovingAllowed("G1",0));
+        toolDivisor[X_AXIS]=divisor;
+        assert(!Extruder::selectExtruderById(1));
+        assert(Extruder::current==extruder+1 && !homed[X_AXIS] && homed[Y_AXIS]);
+        assert(!Printer::movementUnlocked() && !isMovingAllowed("G1",0));
+        Printer::allowMovement(); // ordinary panel key transition
+        assert(!isMovingAllowed("G1",0));
+        assert(!Extruder::selectExtruderById(1) && !Extruder::selectExtruderById(0));
+        toolDivisor[X_AXIS]=1;
+        assert(Printer::homeAxis(false,true,false) && !isMovingAllowed("G1",0));
+        fault=NoRetestContact;
+        assert(!Printer::homeAxis(true,false,false) && !isMovingAllowed("G1",0));
+        moves[X_AXIS]=0;fault=None;
+        assert(Printer::homeAxis(true,false,false) && isMovingAllowed("G1",0));
+        assert(Extruder::selectExtruderById(1));
+        ++count;
+    }
+    reset(Y_AXIS,None);
+    Extruder::current=extruder;
+    toolDivisor[X_AXIS]=toolDivisor[Y_AXIS]=0;
+    assert(!Extruder::selectExtruderById(1) && !homed[X_AXIS] && !homed[Y_AXIS]);
+    toolDivisor[X_AXIS]=toolDivisor[Y_AXIS]=1;
+    assert(Printer::homeAxis(true,false,false) && !isMovingAllowed("G1",0));
+    assert(Printer::homeAxis(false,true,false) && isMovingAllowed("G1",0));
+    ++count;
+
+    struct Geometry { float y0,y1; int clearance,position0,position1; };
+    for(const Geometry g : {Geometry{0,-1,0,0,100}, {0,1.125f,112,112,0},
+                            {0,-1.125f,0,0,112}, {0.0078125f,0.015625f,1,1,0},
+                            {-0.0078125f,0.0078125f,0,0,0}}) {
+        extruder[0].offsetMM.restoreAxis(Y_AXIS,g.y0);
+        extruder[1].offsetMM.restoreAxis(Y_AXIS,g.y1);
+        expectedYClearance=g.clearance;
+        for(uint8_t first=0;first<2;++first) {
+            reset(Y_AXIS,None);
+            homed[X_AXIS]=homed[Y_AXIS]=false;
+            Extruder::current=extruder;
+            assert(Extruder::selectExtruderById(first));
+            assert(Printer::homeAxis(false,true,false));
+            assert(homed[Y_AXIS] && motor[Y_AXIS]==(first?g.position1:g.position0));
+            assert(Extruder::selectExtruderById(1-first));
+            assert(motor[Y_AXIS]==(first?g.position0:g.position1));
+            assert(Extruder::selectExtruderById(first));
+            assert(motor[Y_AXIS]==(first?g.position1:g.position0));
+            ++count;
+        }
+    }
+#endif
     printf("G28 contact/release/retest, reference and cancellation: %u cases PASS\n",count);
 }
 """
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    p.write_text(prelude+"\n"+enable+"\n"+axes+"\n"+homing
+    (Path(d)/"permissions.inc").write_text(xyBits+xyState+permission)
+    (Path(d)/"tool-offsets.inc").write_text(toolOffsets)
+    p.write_text(prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
                  +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)
     for count in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",

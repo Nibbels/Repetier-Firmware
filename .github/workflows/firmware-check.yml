@@ -67,6 +67,7 @@ jobs:
           python3 tools/task0032/advance_service.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --a73-report "$RUNNER_TEMP/firmware-evidence/a73-linked.json" --tested-merge "${{ github.sha }}" > "$out/advance-service.json"
           python3 tools/task0032/e-demand-window.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --advance-service-report "$out/advance-service.json" --tested-merge "${{ github.sha }}" > "$out/e-demand-window.json"
           python3 tools/task0032/e-service-admission.py --archive-sha256 "$digest" --advance-service-report "$out/advance-service.json" --tested-merge "${{ github.sha }}" > "$out/e-service-admission.json"
+          python3 tools/task0032/slow-e-overflow.py --archive "$RUNNER_TEMP/a73-input.zip" --evidence "$RUNNER_TEMP/firmware-evidence" --out "$out/slow-e-overflow.json"
           # Explicit synthetic count envelope, NOT a proven workload admission.
           python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 --advance-budget 4 100 50 --advance-service-report "$out/advance-service.json" --advance-interval-ticks 36 --lease-expiries 1 > "$out/finite-window-advance-example.json"
       - name: Actual-source queue period and direct-energy host replays

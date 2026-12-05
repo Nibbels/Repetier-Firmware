@@ -77,6 +77,7 @@ unsigned meshDepthReads = 0;
 unsigned strainGaugeReads = 0;
 void (*duringMove)(long, long, long, long) = nullptr;
 void (*duringHeatWait)() = nullptr;
+std::function<void()> thermalWaitTick;
 std::function<void()> duringPeriodicActions;
 std::function<void()> duringQueueAdmission;
 std::function<void()> duringOutputScript;
@@ -200,6 +201,11 @@ struct Com {
 const char* Com::lastLine = nullptr;
 
 template<class... Args> void showWarning(Args...) { ++incompleteReturns; }
+unsigned toolReferenceErrors = 0;
+void showError(const char* operation, const char* cause) {
+    assert(operation == ui_text_set_origin && cause == ui_text_home_unknown);
+    ++toolReferenceErrors;
+}
 template<class... Args> void showError(Args...) { assert(false); }
 template<class... Args> void showInformation(Args...) { assert(false); }
 unsigned pressureStops = 0;
@@ -213,8 +219,7 @@ bool isAnyScanRunning();
 bool heatBedScanRunning() { return g_nHeatBedScanStatus != 0; }
 bool zOffsetScanRunning() { return g_nZOSScanStatus != 0; }
 void discardScans() { g_nHeatBedScanStatus = g_nZOSScanStatus = 0; }
-void setExtruderCurrent(int, int) {}
-namespace Drv8711 { uint8_t configuredCurrent(uint8_t) { return 0; } }
+namespace Drv8711 { void setExtruderStandby(bool) {} }
 
 struct DmsInput {
     bool disconnected = false;
@@ -317,7 +322,16 @@ bool debugInfo() { return infoLogging; }
 bool outputSafetyLatched = false;
 bool heatingInhibited() { return outputSafetyLatched; }
 bool areAxisHomed() { return axesHomed; }
-bool isAxisHomed(int) { return true; }
+bool xyHomed[] = {true, true};
+uint8_t toolRehomeAxes = 0;
+bool toolHomingRequired() { return toolRehomeAxes != 0; }
+void requireToolHoming(uint8_t axes) {
+    toolRehomeAxes |= axes;
+    if(axes&1) xyHomed[X_AXIS]=false;
+    if(axes&2) xyHomed[Y_AXIS]=false;
+}
+bool isAxisHomed(int axis) { return axis < Z_AXIS ? xyHomed[axis] : true; }
+int32_t directSteps(uint8_t axis) { return directCurrentSteps[axis]; }
 bool isMinEndstopHit(uint8_t axis) { return xyMinHit[axis]; }
 bool isXYMaxEndstopHitLocked(uint8_t axis) { return xyMaxHit[axis]; }
 void stopDirectAxis(uint8_t axis) { stoppedDirectAxis = axis; }
@@ -348,18 +362,17 @@ char anyHomeDir(uint8_t axis) {
 }
 inline void disableCMPnow();
 void setHomed(int8_t x, int8_t y, int8_t z) {
-    assert(x == -1 && y == -1);
-    zMotion.setHomed(z);
+    if (x != -1) xyHomed[X_AXIS] = x;
+    if (y != -1) xyHomed[Y_AXIS] = y;
+    if (z != -1) zMotion.setHomed(z);
     if (!z)
         disableCMPnow();
 }
 // Model the endstop contact and backoff used by homeZAxis().
-bool queueRelativeStepsCoordinates(long, long, long z, long, float, bool, bool checkEndstop) {
-    assert(z < 0 && checkEndstop);
-    zMotion.setMotorReference(0);
-    return true;
-}
-bool queueRelativeMMCoordinates(float, float, float z, float, float, bool, bool checkEndstop = false) {
+bool queueRelativeMMCoordinates(float x, float y, float z, float e, float, bool wait, QueueMoveMode mode) {
+    assert(!x && !y && z && !e && wait);
+    assert(mode == (z < 0 ? QueueMoveMode::HomingToEndstop : QueueMoveMode::Homing));
+    const bool checkEndstop = mode == QueueMoveMode::HomingToEndstop;
     const int32_t steps = zMotion.motorSteps() + int32_t(z * axisStepsPerMM_[Z_AXIS]);
     zMotion.setMotorReference(checkEndstop ? std::max(int32_t(0), steps) : steps);
     return true;
@@ -372,7 +385,7 @@ void setOrigin(float,float,float);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
 bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
-bool queueRelativeMMCoordinatesActual(float, float, float, float, float, bool, bool, uint16_t);
+bool queueRelativeMMCoordinatesActual(float, float, float, float, float, bool, QueueMoveMode, uint16_t);
 void offsetRelativeStepsCoordinatesActual(int32_t, int32_t, int32_t, int32_t, DirectMoveMode);
 void unmarkAllSteppersDisabled() {}
 void updateWobbleFixOffsets();
@@ -413,25 +426,26 @@ float max(float a, float b) { return std::max(a, b); }
 int32_t max(int32_t a, int32_t b) { return std::max(a, b); }
 }
 
+#include "tool-offsets.inc"
+struct TemperatureController {
+    bool calibrationValid = true;
+    bool pidCalibrationValid() const { return calibrationValid; }
+    float targetTemperatureC = 200.0f;
+    float currentTemperatureC = 200.0f;
+    uint8_t sensorType = 1;
+    uint8_t paused = 0;
+    bool readingFresh() const { return true; } // Simulated fresh converted temperature.
+    void waitForTargetTemperature(uint8_t = 0, bool resumingPause = false);
+};
+
 struct Extruder {
     static bool allHeatersCalibrated() { return current->tempControl.pidCalibrationValid(); }
-    struct {
-        bool calibrationValid = true;
-        bool pidCalibrationValid() const { return calibrationValid; }
-        float targetTemperatureC = 200.0f;
-        uint8_t paused = 0;
-        void waitForTargetTemperature(int = 0, bool resumingPause = false) {
-            assert(resumingPause && Printer::pause.isReheating());
-            if (duringHeatWait)
-                duringHeatWait();
-            poll();
-        }
-    } tempControl;
+    TemperatureController tempControl;
     int8_t stepperDirection = 0;
     uint8_t id = 0;
     bool enabled = false;
     int deliveredSteps = 0;
-    float offsetMM[2] = {};
+    ToolOffsets offsetMM{0,0};
     float maxEJerk = 6.0f;
     float advanceL = 0.0f;
 
@@ -492,10 +506,12 @@ struct PrintLine {
     int32_t delta[4] = {};
     int32_t stepsRemaining = 0;
 #include "step-profile-firmware.inc"
-    LookaheadData lookahead{};
-    PreparedDirectProfile::Limits directProfile{};
+    union {
+        LookaheadData lookahead{};
+        PreparedDirectProfile::Limits directProfile;
+        GuardedRamp guardedRamp;
+    };
     StepProfile stepProfile{};
-    void fitRampToRemainingSteps();
     float fullSpeed = 0;
     double timeInTicks = 0; // Test-only observed planner duration; not a firmware slot field.
     uint8_t primaryAxis = 0;
@@ -541,11 +557,14 @@ struct PrintLine {
         if (duringQueueAdmission) duringQueueAdmission();
         return !Printer::printJob.commandsBlocked();
     }
-    static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, uint8_t abortAtEndstops,
+    static QueueMoveResult prepareQueueMoveActual(MoveTarget& draft, QueueMoveMode mode,
                                                   uint8_t pathOptimize, float feedrate,
                                                   bool updateWobble=false, uint8_t clearWobbleAxes=0, bool ordinaryHost=false,
                                                   uint16_t xyAccelerationLimit=0);
-    static QueueMoveResult prepareQueueMove(MoveTarget& draft, bool, bool, float feedrate, bool wobble, uint8_t=0, bool ordinaryHost=false, uint16_t xyAccelerationLimit=0) {
+    static bool replayQueuePublication;
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, QueueMoveMode mode, bool optimize, float feedrate, bool wobble, uint8_t clearAxes=0, bool ordinaryHost=false, uint16_t xyAccelerationLimit=0) {
+        if (replayQueuePublication)
+            return prepareQueueMoveActual(draft,mode,optimize,feedrate,wobble,clearAxes,ordinaryHost,xyAccelerationLimit);
         plannedXYAcceleration = xyAccelerationLimit;
         ++plannedMoves;
         plannedFeedrate = feedrate;
@@ -589,6 +608,7 @@ void Printer::queueFloatCoordinates(float x, float y, float z, float e, float sp
 int PrintLine::linesCount = 3;
 QueueTask PrintLine::queuedTask = QueueTask::None;
 int PrintLine::stopRequests = 0;
+bool PrintLine::replayQueuePublication=false;
 unsigned PrintLine::plannedMoves = 0;
 float PrintLine::plannedFeedrate = 0;
 uint16_t PrintLine::plannedXYAcceleration = 0;
@@ -1142,6 +1162,17 @@ void pressureWithFrozenZ() {
 
 bool pauseDuringQueueWait = false;
 void Commands::checkForPeriodicalActions(FirmwareState state) {
+    if (state == WaitHeater) {
+        if (duringHeatWait)
+            duringHeatWait();
+        if (thermalWaitTick)
+            thermalWaitTick();
+        else
+            for (auto& tool : extruder)
+                tool.tempControl.currentTemperatureC = tool.tempControl.targetTemperatureC;
+        poll();
+        return;
+    }
     if (duringPeriodicActions)
         duringPeriodicActions();
     if (state == Processing && Printer::pause.allowsQueueAdvance() && PrintLine::hasLines()) {
@@ -1180,20 +1211,25 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
         directCurrentSteps[Z_AXIS] += z;
         directCurrentSteps[E_AXIS] += e;
         zMotion.setMotorReference(zMotion.motorSteps() + z);
-        if (extrusionOutput.advanceEnabled()) {
-            PrintLine move;
-            move.moveE = true;
-            move.positiveE = e > 0;
-            move.delta[E_AXIS] = 1;
-            for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                executeExtrusionStep(&move, false);
-        } else {
-            PrintLine move;
-            move.moveE = true;
-            move.positiveE = e > 0;
-            move.delta[E_AXIS] = 1;
-            for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                executeSettledNominalSlot(&move, false);
+        {
+            // The foreground jog fixture calls the Timer1 slot body directly.
+            // Emulate ISR entry/RETI around those pulses before resuming the foreground.
+            InterruptProtectedBlock simulatedISR;
+            if (extrusionOutput.advanceEnabled()) {
+                PrintLine move;
+                move.moveE = true;
+                move.positiveE = e > 0;
+                move.delta[E_AXIS] = 1;
+                for (long pulse = 0; pulse < std::labs(e); ++pulse)
+                    executeExtrusionStep(&move, false);
+            } else {
+                PrintLine move;
+                move.moveE = true;
+                move.positiveE = e > 0;
+                move.delta[E_AXIS] = 1;
+                for (long pulse = 0; pulse < std::labs(e); ++pulse)
+                    executeSettledNominalSlot(&move, false);
+            }
         }
         if (duringMove)
             duringMove(x, y, z, e);
@@ -1461,6 +1497,80 @@ void panelSequence() {
     Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
 }
+
+#if NUM_EXTRUDER > 1
+void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    auto& t0 = extruder[0].tempControl;
+    auto& t1 = extruder[1].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+    Extruder::setTemperatureForExtruder(secondHeater ? 210.0f : 0.0f, 1);
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    assert(t1.targetTemperatureC == (secondHeater ? 110.0f : 0.0f));
+    assert(t1.paused == (secondHeater ? 100 : 0));
+    t0.currentTemperatureC = 100.0f;
+    t1.currentTemperatureC = secondHeater ? 110.0f : 85.0f;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
+        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f) && t1.paused == 0);
+        ++ticks;
+        if (abortDuringHeat && ticks == 2) {
+            Printer::stopPrint();
+            return;
+        }
+        t0.currentTemperatureC = ticks >= 3 ? 200.0f : (ticks == 2 ? 150.0f : 100.0f);
+        if (secondHeater && ticks >= 6)
+            t1.currentTemperatureC = 210.0f;
+        // Bound the old erroneous cooling wait: after the correct first Play
+        // has already returned, this fallback must never be reached.
+        if (!secondHeater && ticks >= 8)
+            t1.currentTemperatureC = 32.0f;
+        assert(ticks <= 8);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    std::fprintf(stderr, "dual pause: T1 enabled=%d abort=%d ticks=%u T0=%.0f T1=%.0f warm=%d queue=%d\n",
+                 secondHeater, abortDuringHeat, ticks, t0.currentTemperatureC, t1.currentTemperatureC,
+                 Printer::pause.isWarmPause(), Printer::pause.allowsQueueAdvance());
+    if (abortDuringHeat) {
+        assert(ticks == 2 && Printer::printJob.commandsBlocked());
+        assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        return;
+    }
+    assert(ticks == (secondHeater ? 6u : 3u));
+    assert(t0.currentTemperatureC == 200.0f);
+    assert(t1.currentTemperatureC == (secondHeater ? 210.0f : 85.0f));
+    // Preserve the explicit two-Play standby contract: first Play finishes
+    // heating; only the second requests physical return to the print.
+    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+    assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+    uid.pressPlay();
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::directCurrentSteps[Y_AXIS] == y);
+    assert(Printer::directCurrentSteps[Z_AXIS] == z);
+    assert(Printer::directCurrentSteps[E_AXIS] == 0);
+}
+#endif
 
 void clippedReturn() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
@@ -1970,7 +2080,8 @@ void digitFlowSamples() {
 
     assert(Printer::strainGauge.setZeroFromAverage(1000));
     readAt(112, 5500, 1);
-    assert(Printer::strainGauge.lastKnownDigits() == 4500);
+    int16_t liveDigits;
+    assert(Printer::strainGauge.readDigits(clockMs, liveDigits) && liveDigits == 4500);
     check(3471, 1, 1, 0, 70);
 
     // Disabling correction during a foreground calculation must discard its result.
@@ -2364,7 +2475,7 @@ void scanExtrusionAdmission() {
                 const auto e = Printer::moveTarget.machineMM(E_AXIS);
                 unsigned waits = 0;
                 duringQueueAdmission = [&] { ++waits; *scan = 1; };
-                assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, extrusion, 20, false, false, 0));
+                assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, extrusion, 20, false, QueueMoveMode::Ordinary, 0));
                 duringQueueAdmission = nullptr;
                 assert(waits == unsigned(duringWait));
                 assert(PrintLine::plannedMoves == before && Printer::moveTarget.machineMM(E_AXIS) == e);
@@ -2404,15 +2515,15 @@ void scanExtrusionAdmission() {
     assert(refused == 28);
     // Normal extrusion still reaches the queue with its default policy.
     const auto normal = PrintLine::plannedMoves;
-    assert(Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 0));
+    assert(Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, QueueMoveMode::Ordinary, 0));
     assert(PrintLine::plannedMoves == normal + 1 && PrintLine::plannedXYAcceleration == 0);
     // Only the requested XY move carries the cap through the real Printer API.
     g_nHeatBedScanStatus = 1;
-    assert(Printer::queueRelativeMMCoordinatesActual(1, 2, 0, 0, 40, false, true, 500));
+    assert(Printer::queueRelativeMMCoordinatesActual(1, 2, 0, 0, 40, false, QueueMoveMode::StopAtEndstop, 500));
     assert(PrintLine::plannedXYAcceleration == 500);
     const auto capped = PrintLine::plannedMoves;
-    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 1, 0, 20, false, false, 500));
-    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, false, 500));
+    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 1, 0, 20, false, QueueMoveMode::Ordinary, 500));
+    assert(!Printer::queueRelativeMMCoordinatesActual(0, 0, 0, 1, 20, false, QueueMoveMode::Ordinary, 500));
     assert(PrintLine::plannedMoves == capped);
     g_nHeatBedScanStatus = 0;
     std::puts("Scan extrusion admission: 28 queued/direct refusals before/after wait, normal E and isolated XY cap passed");
@@ -2442,28 +2553,83 @@ void queuedTransaction() {
                Printer::wobbleCorrection.offsetMM(Y_AXIS)==0);
     };
     MoveTarget draft=target;
+#if NUM_EXTRUDER > 1
+    // A panel edit can fail while these callers pump a full queue. Their
+    // eventual publication must observe the new reference requirement.
+    PrintLine::replayQueuePublication=true;
+    GCode hostMove;
+    hostMove.X=1;
+    unsigned waits=0;
+    for (bool duringWait : {false,true}) {
+        for (unsigned source=0;source<4;++source) {
+            Printer::toolRehomeAxes=duringWait?0:1;
+            const auto before=waits;
+            duringQueueAdmission=[&] { ++waits; Printer::toolRehomeAxes=1; };
+            bool published;
+            if(source==0) published=Printer::queueGCodeCoordinates(&hostMove);
+            else if(source==1) published=Printer::queueInternalAxisMove(X_AXIS,1,1200);
+            else published=Printer::queueRelativeMMCoordinatesActual(1,0,0,0,20,false,
+                source==2?QueueMoveMode::Ordinary:QueueMoveMode::StopAtEndstop,0);
+            assert(!published && waits==before+1);
+            untouched();
+        }
+        duringQueueAdmission=nullptr;
+        for(auto mode : {DirectMoveMode::Button,DirectMoveMode::ManualPosition,DirectMoveMode::Configured}) {
+            Printer::toolRehomeAxes=duringWait?0:1;
+            PrintLine::direct.task=duringWait?DIRECT_RUNNING:DIRECT_IDLE;
+            const auto previous=Printer::xyMotion.directPosition(X_AXIS).target();
+            const auto before=waits;
+            duringPeriodicActions=[&] {
+                ++waits;
+                Printer::toolRehomeAxes=1;
+                PrintLine::direct.task=DIRECT_IDLE;
+            };
+            Printer::offsetRelativeStepsCoordinatesActual(1,0,0,0,mode);
+            duringPeriodicActions=nullptr;
+            assert(waits==before+unsigned(duringWait) && !PrintLine::directMoveActive());
+            assert(Printer::xyMotion.directPosition(X_AXIS).target()==previous);
+        }
+    }
+    for(auto mode : {QueueMoveMode::Homing,QueueMoveMode::HomingToEndstop}) {
+        assert(PrintLine::prepareQueueMoveActual(draft,mode,false,20)==QueueMoveResult::NoMotion);
+        untouched();
+    }
+    const auto previous=Printer::xyMotion.directPosition(X_AXIS).target();
+    const auto before=waits;
+    duringPeriodicActions=[&] {
+        assert(PrintLine::directMoveActive());
+        ++waits;
+        PrintLine::direct.task=DIRECT_IDLE;
+    };
+    Printer::offsetRelativeStepsCoordinatesActual(1,0,0,0,DirectMoveMode::Homing);
+    duringPeriodicActions=nullptr;
+    assert(waits==before+1 && Printer::xyMotion.directPosition(X_AXIS).target()==previous+1);
+    Printer::xyMotion.stopDirect(X_AXIS);
+    Printer::toolRehomeAxes=0;
+    PrintLine::replayQueuePublication=false;
+#endif
     draft.setMachineMM(X_AXIS,1);
     draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
-    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);
     untouched();
     draft=target;
     draft.setMachineMM(X_AXIS,1);
     draft.setMachineMM(E_AXIS,std::numeric_limits<float>::max());
-    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Rejected);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);
     untouched();
     draft=target;
     draft.setMachineMM(X_AXIS,1);
-    assert(PrintLine::prepareQueueMoveActual(draft,false,true,std::numeric_limits<float>::denorm_min(),true)
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,std::numeric_limits<float>::denorm_min(),true)
            ==QueueMoveResult::Rejected);
     untouched();
     draft=target;
     draft.setMachineMM(E_AXIS,0.00001f);
-    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20)==QueueMoveResult::NoMotion);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20)==QueueMoveResult::NoMotion);
     assert(q.count()==0 && q.writeIndex()==write && target.machineMM(E_AXIS)==0.00001f);
     assert(Printer::extrusionPlanner.stepRemainder()>0 && Printer::extrusionPlanner.stepRemainder()<.5f);
     draft=target;
     draft.setMachineMM(X_AXIS,1);
-    assert(PrintLine::prepareQueueMoveActual(draft,false,true,20,true)==QueueMoveResult::Published);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Published);
     assert(target.machineMM(X_AXIS)==1 && Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==
            int32_t(Printer::stepsPerMm(X_AXIS)));
     assert(q.count()==5); // four valid warmups, then the preflighted motion
@@ -2491,7 +2657,7 @@ void queuedTransaction() {
     draft=target;
     draft.setMachineMM(X_AXIS,10);
     draft.setMachineMM(Y_AXIS,3);
-    assert(PrintLine::prepareQueueMoveActual(draft,true,false,40,false,0,false,500)==QueueMoveResult::Published);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::StopAtEndstop,false,40,false,0,false,500)==QueueMoveResult::Published);
     assert(q.count()==1);
     tail=q.writeIndex();MoveQueue::previousIndex(tail);
     const auto& capped=q.slot(tail);
@@ -2505,7 +2671,7 @@ void queuedTransaction() {
     for(uint8_t misuse=0;misuse<3;++misuse) {
         draft=target;
         draft.addMM(misuse==0?Z_AXIS:misuse==1?E_AXIS:X_AXIS,1);
-        assert(PrintLine::prepareQueueMoveActual(draft,true,false,40,false,0,misuse==2,500)==QueueMoveResult::Rejected);
+        assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::StopAtEndstop,false,40,false,0,misuse==2,500)==QueueMoveResult::Rejected);
         assert(q.count()==1 && q.writeIndex()==capWrite);
         assert(target.machineMM(X_AXIS)==10 && target.machineMM(Y_AXIS)==3 &&
                target.machineMM(Z_AXIS)==0 && target.machineMM(E_AXIS)==0);
@@ -2515,7 +2681,7 @@ void queuedTransaction() {
     draft=target;
     draft.addMM(X_AXIS,10);
     draft.addMM(Y_AXIS,3);
-    assert(PrintLine::prepareQueueMoveActual(draft,false,false,40)==QueueMoveResult::Published);
+    assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,false,40)==QueueMoveResult::Published);
     assert(q.count()==2);
     tail=q.writeIndex();MoveQueue::previousIndex(tail);
     assert(q.slot(tail).lookahead.accelerationPrim==288000);
@@ -2758,7 +2924,7 @@ void advanceToolChange() {
     advance.setStepInterval(12);
     extruder[0].advanceL = 20;
     extruder[1].id = 1;
-    extruder[1].offsetMM[X_AXIS] = 2.0f;
+    extruder[1].offsetMM.restoreAxis(X_AXIS,2.0f);
     motorWake.reset();
     motorWake.afterAsserted(8,0);
     motorWake.service(27);
@@ -2825,6 +2991,29 @@ void advanceToolChange() {
     assert(Extruder::selectExtruderById(1, true));
     duringPeriodicActions = nullptr;
     assert(Extruder::current == &extruder[1]);
+
+    // T0 -> T1: Y settles, X stops completely or part-way at a limit.
+    // The active tool's X reference must be invalidated in either case.
+    for (bool partial : {false, true}) {
+        assert(Extruder::selectExtruderById(0));
+        extruder[1].offsetMM.restoreAxis(Y_AXIS,0.1f);
+        const auto origin = Printer::directCurrentSteps[X_AXIS];
+        const auto errors = toolReferenceErrors;
+        clipReturn[X_AXIS] = !partial;
+        duringMove = [](long x, long y, long, long) {
+            assert(y == -16 && x == (clipReturn[X_AXIS] ? 0 : -320));
+            Printer::directCurrentSteps[X_AXIS] -= x / 2;
+        };
+        assert(!Extruder::selectExtruderById(1));
+        assert(Extruder::current == extruder + 1 && Printer::toolHomingRequired());
+        assert(!Printer::isAxisHomed(X_AXIS) && Printer::isAxisHomed(Y_AXIS));
+        assert(Printer::directCurrentSteps[X_AXIS] == origin - (partial ? 160 : 0));
+        assert(toolReferenceErrors == errors + 1);
+        duringMove = nullptr;
+        clipReturn[X_AXIS] = false;
+        Printer::xyHomed[X_AXIS] = true;
+        Printer::toolRehomeAxes = 0;
+    }
 }
 #endif
 
@@ -3304,8 +3493,8 @@ void stepClock() {
     StepExecutor::StepClock queued, direct;
     queued.start(100);
     direct.start(125);
-    move.stepProfile.accelSteps = 2;
-    move.stepProfile.decelSteps = 3;
+    move.guardedRamp.accelSteps = 2;
+    move.guardedRamp.decelSteps = 3;
     move.stepsRemaining = 90;
     move.stepProfile.fAcceleration = 1024;
     move.stepProfile.vStart = 100;
@@ -3418,8 +3607,6 @@ void moveReserve() {
     travel.stepProfile.vStart = 4000;
     travel.stepProfile.vEnd = 8000;
     travel.stepProfile.vMax = 16000;
-    travel.stepProfile.accelSteps = 1200;
-    travel.stepProfile.decelSteps = 960;
     queue.publish(true);
     assert(queue.writeIndex() == 0);
 
@@ -3458,7 +3645,7 @@ void moveReserve() {
     const float mixedDistances[] = {3, 4, 0, 10};
     mixed.setSegmentGeometry(mixedDistances);
     assert(MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue));
-    MotionPlanner::prepareStepProfile(mixed);
+    MotionPlanner::updateLookahead(queue);
     queue.publish(true);
     const auto reserve = queue.remainingMotion();
     assert(std::abs(reserve.xyzMm - 5) < 0.001f);
@@ -3477,7 +3664,6 @@ void moveReserve() {
     triangle.lookahead.accelerationPrim=1000;
     triangle.stepProfile.vMax=1000;
     triangle.stepProfile.vStart=triangle.stepProfile.vEnd=0;
-    triangle.stepProfile.accelSteps=triangle.stepProfile.decelSteps=UINT32_MAX;
     queue.publish(true);
     check(1.0f,0.0f,0.2f);
     assert(queue.activateFront()==&triangle);
@@ -3531,7 +3717,7 @@ void substepExtrusionJunctions() {
         MoveTarget draft = Printer::moveTarget;
         draft.setMachineMM(X_AXIS, draft.machineMM(X_AXIS) + xSteps / 128.0f);
         draft.setMachineMM(E_AXIS, draft.machineMM(E_AXIS) + rawESteps / 256.0f);
-        assert(PrintLine::prepareQueueMoveActual(draft, false, true, 20, false, 0, true)
+        assert(PrintLine::prepareQueueMoveActual(draft, QueueMoveMode::Ordinary, true, 20, false, 0, true)
                == QueueMoveResult::Published);
         uint8_t index = queue.writeIndex();
         MoveQueue::previousIndex(index);
@@ -3636,7 +3822,6 @@ void lookaheadMoves() {
         move.lookahead.distance = 0.3f;
         move.timeInTicks = 50000;
         move.fullSpeed = 32.0f;
-        move.lookahead.minSpeed = move.lookahead.startSpeed = move.lookahead.endSpeed = 0.0f;
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
@@ -3669,7 +3854,6 @@ void lookaheadMoves() {
         // consistent with the physical 48 steps, 40000 steps/s^2 and
         // 4000 step/s at 32 mm/s. Keep its old trace below, but test
         // the new planner against the independent physical oracle.
-        assert(previous.lookahead.endSpeed == newest.lookahead.startSpeed);
         assert(previous.stepProfile.vStart==0 && newest.stepProfile.vEnd==0);
         const uint16_t left=previous.stepProfile.vEnd, right=newest.stepProfile.vStart;
         assert(left==right); // equal primary-rate coordinate in this synthetic fixture
@@ -3695,8 +3879,9 @@ void lookaheadMoves() {
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
             auto p = move.stepProfile;
-            MotionPlanner::unfittedRampSteps(move,p.accelSteps,p.decelSteps);
-            MotionNumericDomain::fitRamps(p.accelSteps,p.decelSteps,uint32_t(move.stepsRemaining));
+            PrintLine::GuardedRamp lengths;
+            MotionPlanner::unfittedRampSteps(move,lengths.accelSteps,lengths.decelSteps);
+            MotionNumericDomain::fitRamps(lengths.accelSteps,lengths.decelSteps,uint32_t(move.stepsRemaining));
             const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
             const uint32_t vmax2 = uint32_t(p.vMax)*p.vMax;
             const uint32_t a = p.vStart==p.vMax ? 0 : (vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
@@ -3705,14 +3890,15 @@ void lookaheadMoves() {
             const uint64_t n=move.stepsRemaining;
             const uint64_t excess=uint64_t(a)+d>n?uint64_t(a)+d-n:0;
             const uint64_t ra=std::max(excess>d?excess-d:0,std::min<uint64_t>(a,(excess+1)/2));
-            assert(p.accelSteps==a-ra && p.decelSteps==d-(excess-ra));
-            assert(uint64_t(p.accelSteps)+p.decelSteps<=n);
+            assert(lengths.accelSteps==a-ra && lengths.decelSteps==d-(excess-ra));
+            assert(uint64_t(lengths.accelSteps)+lengths.decelSteps<=n);
             // Preserve the original continuous-lookahead trace using
             // its original endpoints and independent old floor-half
             // refit. Never derive the historical oracle from new rates.
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
+                PrintLine::GuardedRamp lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
                     p.vStart=profile==&previous?500:join;
@@ -3721,13 +3907,13 @@ void lookaheadMoves() {
                     const uint32_t hd=(vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
                     const uint64_t excess=uint64_t(ha)+hd>n?uint64_t(ha)+hd-n:0;
                     const uint32_t oldReduction=excess/2;
-                    p.accelSteps=ha-std::min(ha,oldReduction);
-                    p.decelSteps=hd-std::min(hd,oldReduction);
+                    lengths.accelSteps=ha-std::min(ha,oldReduction);
+                    lengths.decelSteps=hd-std::min(hd,oldReduction);
                     uint32_t aa=ha,dd=hd;
                     MotionNumericDomain::fitRamps(aa,dd,uint32_t(n));
                     const uint64_t ra=std::max(excess>hd?excess-hd:0,std::min<uint64_t>(ha,(excess+1)/2));
                     assert(aa==ha-ra && dd==hd-(excess-ra));
-                    changedProfiles += aa!=p.accelSteps || dd!=p.decelSteps;
+                    changedProfiles += aa!=lengths.accelSteps || dd!=lengths.decelSteps;
                 }
                 StepExecutor::StepClock clock;
                 clock.start(p.vStart);
@@ -3736,7 +3922,7 @@ void lookaheadMoves() {
                 uint32_t done=0;
                 uint16_t peak=p.vStart;
                 bool braking=false;
-                const uint32_t accel=p.accelSteps, decel=p.decelSteps;
+                const uint32_t accel=lengths.accelSteps, decel=lengths.decelSteps;
                 while (actual.stepsRemaining>0) {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
@@ -3811,8 +3997,6 @@ void lookaheadMoves() {
                     } else {
                         const auto& e = expected[n];
                         assert(move.flags == e.flags && move.joinFlags == e.joinFlags);
-                        assert(move.lookahead.startSpeed == e.lookahead.startSpeed);
-                        assert(move.lookahead.endSpeed == e.lookahead.endSpeed);
                         assert(move.stepProfile.vStart == e.stepProfile.vStart);
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
@@ -3864,7 +4048,8 @@ void lookaheadMoves() {
     assert(predecessor->stepProfile.vEnd == fixedEnd);
     assert(shortMove.isStepProfileReady() && !shortMove.isBlocked());
     assert(successor.isStepProfileReady() && !successor.isBlocked());
-    assert(shortMove.lookahead.endSpeed == successor.lookahead.startSpeed);
+    // Each segment quantizes the common path speed in its own step coordinate.
+    assert(successor.stepProfile.vStart == 448);
     const auto& quantized = shortMove.stepProfile;
     const uint64_t required = uint64_t(quantized.vEnd) * quantized.vEnd -
                               uint64_t(quantized.vStart) * quantized.vStart;
@@ -4313,7 +4498,12 @@ void hostStepDomain() {
                    (feed==floor*2 && m.stepProfile.vMax==1)); // binary32 interval quantization
             assert(m.stepProfile.vMax && m.stepsRemaining==n);
             if(feed<=floor)assert(m.timeInTicks==double(F_CPU)*n);
-            assert(m.lookahead.startSpeed==0 && m.lookahead.endSpeed==0);
+            MoveQueue isolated{};
+            auto& first = isolated.writeSlot();
+            first = m;
+            first.stepProfile.vStart = first.stepProfile.vEnd = 1;
+            MotionPlanner::updateLookahead(isolated);
+            assert(first.stepProfile.vStart == 0 && first.stepProfile.vEnd == 0);
             ++cases;
         }
         // No uplift in independent internal preparation.
@@ -4394,8 +4584,13 @@ void shortMovePacing() {
                     uint8_t tail = queue.writeIndex();
                     MoveQueue::previousIndex(tail);
                     const PrintLine& previousMove = queue.slot(tail);
-                    const float join = previousMove.lookahead.maxJunctionSpeed;
-                    limitedJoins += join > 0 && join + 0.001f < std::min(previousMove.fullSpeed, move.fullSpeed);
+                    const float full = std::min(previousMove.fullSpeed, move.fullSpeed);
+                    const uint16_t fullExit = MotionNumericDomain::quantizedProfileRate(
+                        full, previousMove.lookahead.invFullSpeed, previousMove.stepProfile.vMax);
+                    const uint16_t fullEntry = MotionNumericDomain::quantizedProfileRate(
+                        full, move.lookahead.invFullSpeed, move.stepProfile.vMax);
+                    limitedJoins += previousMove.stepProfile.vEnd > 0
+                        && (previousMove.stepProfile.vEnd < fullExit || move.stepProfile.vStart < fullEntry);
                 }
                 queue.publish(true);
                 ++admitted;
@@ -4485,28 +4680,35 @@ void directRamp() {
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
-    assert(move.stepProfile.vStart == move.stepProfile.vEnd &&
-        move.stepProfile.decelSteps >= move.stepProfile.accelSteps &&
-        move.stepProfile.decelSteps - move.stepProfile.accelSteps <= 1 && move.stepProfile.accelSteps > 16);
+    assert(move.stepProfile.vStart == move.stepProfile.vEnd);
     const auto prepared=move.directProfile;
-    assert(prepared.valid && prepared.drop==2*move.lookahead.accelerationPrim);
+    assert(prepared.valid && prepared.drop==2*Printer::accelerationSteps(false)[X_AXIS]);
     assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
     assert(prepared.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
 
-    // Keep generic planner's symmetric short-segment refit covered.
-    // The ordinary direct executor no longer uses that as its stop tail.
-    PrintLine legacyStop = move;
-    legacyStop.stepsRemaining = 32;
-    legacyStop.invalidateStepProfile();
-    MotionPlanner::prepareStepProfile(legacyStop);
-    assert(legacyStop.stepProfile.accelSteps==16 && legacyStop.stepProfile.decelSteps==16);
-    const auto initialRamp=move.stepProfile;
+    // Exercise real direct preparation for the guarded and ordinary alternatives.
+    // Check the short guard at the same configured feedrate as ordinary X motion.
+    const float testFeed=move.fullSpeed;
+    reserve();
+    PrintLine::prepareDirectMove(steps, true, false, testFeed, GuardedStop::Distance);
+    assert(move.guardedRamp.decelSteps>=move.guardedRamp.accelSteps);
+    assert(move.guardedRamp.decelSteps-move.guardedRamp.accelSteps<=1 && move.guardedRamp.accelSteps>16);
+    PrintLine shortGuard{};
+    shortGuard.stepProfile.vMax=1000;
+    shortGuard.lookahead.accelerationPrim=1000;
+    shortGuard.lookahead.invFullSpeed=1;
+    shortGuard.stepsRemaining=32;
+    MotionPlanner::prepareStepProfile(shortGuard);
+    assert(shortGuard.guardedRamp.accelSteps==16 && shortGuard.guardedRamp.decelSteps==16);
+    reserve();
+    PrintLine::prepareDirectMove(steps,true,false,testFeed,GuardedStop::Distance);
+    const auto initialRamp=move.guardedRamp;
     {
         InterruptProtectedBlock lock;
         PrintLine::stopDirectMove();
     }
     assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
-    assert(move.stepProfile.accelSteps==initialRamp.accelSteps && move.stepProfile.decelSteps==initialRamp.decelSteps);
+    assert(move.guardedRamp.accelSteps==initialRamp.accelSteps && move.guardedRamp.decelSteps==initialRamp.decelSteps);
 
     reserve();
     interruptBeforeLock = 1;
@@ -4770,6 +4972,12 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[1], "advance-output"))
         finishAdvanceBeforeAndAfterOutput();
 #if NUM_EXTRUDER > 1
+    else if (!std::strcmp(argv[1], "dual-pause-off-hot"))
+        dualPauseThermal(false, false);
+    else if (!std::strcmp(argv[1], "dual-pause-both-hot"))
+        dualPauseThermal(true, false);
+    else if (!std::strcmp(argv[1], "dual-pause-heat-abort"))
+        dualPauseThermal(true, true);
     else if (!std::strcmp(argv[1], "advance-tool"))
         advanceToolChange();
 #endif

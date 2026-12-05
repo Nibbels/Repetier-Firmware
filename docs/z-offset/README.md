@@ -2,7 +2,7 @@
 
 [Current mesh commands and storage](scans-and-persistence.md#what-changes-a-mesh-or-a-slot) covers scan-owned homing, automatic saves, Off, flat fallback and the M3902 transfer.
 
-**Current scan candidate:** [Beta implementation and qualification](beta-scan-implementation.md), [live checkpoint](update-checkpoint.md), and [retirement/evidence map](beta-retired-paths.md). The historical engineering map below remains the subsystem context; it does not qualify the beta.
+**Integrated scan design (final qualification open):** [Beta implementation and qualification](beta-scan-implementation.md), [live checkpoint](update-checkpoint.md), and [retirement/evidence map](beta-retired-paths.md). The historical engineering map below remains the subsystem context; it does not qualify the beta.
 
 **Contact geometry and fit (2026-12-05):** [Mathematics, series compliance, force/pressure assumptions and uncertainty](contact-curve-mathematics.md) · [A–F research comparison and decision](contact-fit-evaluation-2026-12-05.md). The selected all-point hinge remains unchanged. These are synthetic mathematical studies, not new hardware observations or linked firmware acceptance.
 

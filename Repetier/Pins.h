@@ -488,6 +488,8 @@
 #define HOTEND_COOLER_USES_PIN(pin) \
     (EXT0_EXTRUDER_COOLER_PIN == (pin) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN == (pin)))
 
+#define FET3_IS_ACCESSORY (FET3 >= 0 && CASE_FAN_PIN < 0 && !HOTEND_COOLER_USES_PIN(FET3))
+
 // Optional PWM fans must not acquire pins already owned by another active
 // peripheral. Test digital pin identities, not port numbers or ADC channels.
 // Keep the documented hotend-cooler handoffs on X19/X42/X44; the board fan

@@ -117,7 +117,16 @@ bool PrintPause::resume() {
 }
 
 void PrintPause::cancel() {
-    InterruptProtectedBlock noInts;
+    {
+        InterruptProtectedBlock lock;
+        cancelLocked();
+    }
+    // A terminal stop retains holding torque until reboot.
+    if (!Printer::blockAll)
+        Drv8711::setExtruderStandby(false);
+}
+
+void PrintPause::cancelLocked() {
     // A pause that ended between samples still invalidates the old DMS window.
     parked_ = false;
     extruderReturnSteps_ = 0;
@@ -160,9 +169,9 @@ void PrintPause::serviceStandby(uint32_t now) {
     if (!isWarmPause() || static_cast<int32_t>(now - standbyAt_) <= 0)
         return;
 
+    Drv8711::setExtruderStandby(true);
     Com::printFLN(PSTR("Pause: cooling down"));
     for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        setExtruderCurrent(i, EXTRUDER_CURRENT_PAUSED);
         auto& heater = extruder[i].tempControl;
         if (!heater.paused) {
             const float target = heater.targetTemperatureC;
@@ -311,9 +320,9 @@ bool PrintPause::moveBackToPrintPosition() {
 }
 
 bool PrintPause::restoreExtruderTemperatures() {
+    Drv8711::setExtruderStandby(false);
     bool waitForHeat = false;
     for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        setExtruderCurrent(i, Drv8711::configuredCurrent(E_AXIS + i));
         auto& heater = extruder[i].tempControl;
         if (heater.paused) {
             Extruder::setTemperatureForExtruder(heater.targetTemperatureC + heater.paused, i);
@@ -322,8 +331,11 @@ bool PrintPause::restoreExtruderTemperatures() {
     }
     if (waitForHeat) {
         UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-        for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i)
-            extruder[i].tempControl.waitForTargetTemperature(ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE, true);
+        for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i) {
+            auto& heater = extruder[i].tempControl;
+            if (heater.targetTemperatureC > 0.0f)
+                heater.waitForTargetTemperature(ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE, true);
+        }
     }
     return waitForHeat;
 }

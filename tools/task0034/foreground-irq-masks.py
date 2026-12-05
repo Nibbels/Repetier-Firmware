@@ -16,6 +16,7 @@ import hashlib
 import re
 import networkx as nx
 from terminal_reset_proof import classify_graph, verify as verify_terminal_reset
+from foreground_open_budget import cumulative, self_test as cumulative_self_test
 
 
 
@@ -409,7 +410,12 @@ def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
         refinement.update(unrestrictedContinuousForegroundCycles=continuous,
             conditionalContinuousForegroundCycles=value,
             premises="same valid object and nonterminal running Timer3 scope; original P0 fields unchanged")
+    cumulative_budget = None
+    if continuous is not None:
+        cumulative_budget = cumulative(ins, contexts, cost, closed)
+        assert cumulative_budget["maxForegroundClocksByOpenInstructionCount"][0] == local_max
     return {"contexts":len(contexts),"states":sum(len(v["graph"]) for v in contexts.values()),
+            "cumulativeForeground":cumulative_budget,
             "conditionalTimer3SnapshotRefinement":refinement,
             "closedMaskedCallees":len(closed),"maskedContexts":len(rows),
             "unresolvedContexts":len(unresolved),"changedReturnIContexts":len(changed),
@@ -441,13 +447,15 @@ def inventory(z,board,fg,irq):
 
 
 def self_test(irq):
+    cumulative_self_test()
     from terminal_reset_proof import self_test as terminal_test
     terminal_test()
     from pathlib import Path
     import runpy
     progress_lookup=runpy.run_path(str(Path(__file__).with_name("progress-grant-bound.py")))["helper_address"]
     snapshot_name="(anonymous namespace)::heaterClockSnapshot(unsigned int&)"
-    for name in (snapshot_name,"(anonymous namespace)::watchdogProgressLive()"):
+    for name in (snapshot_name,"(anonymous namespace)::watchdogProgressLive()",
+                 "(anonymous namespace)::checkHeaterLeases()"):
         for suffix in ("", " [clone .lto_priv.624]", " [clone .lto_priv.635]"):
             assert progress_lookup({0x100:name+suffix},name)==0x100
         invalid=[{}, {0x100:name,0x200:name+" [clone .lto_priv.624]"}]

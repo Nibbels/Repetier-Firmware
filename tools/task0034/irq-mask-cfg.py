@@ -67,6 +67,57 @@ def admission_blocked_states(graph, instructions):
 
 
 
+def pending_e_resume_paths(graph, instructions, gates, gate_cli):
+    """Own-cycle bounds from each interrupted context to admission or RETI."""
+    blocked = admission_blocked_states(graph, instructions)
+    def charge(state):
+        return cost(instructions[state[0]][1])
+
+    through_open = {}
+    through_return = {}
+
+    def endpoints(state):
+        successors = list(graph.successors(state))
+        if not successors:
+            assert instructions[state[0]][1] == "reti"
+            return None, charge(state)
+        opening = [0 for nxt in successors if nxt not in blocked]
+        opening.extend(through_open[nxt] for nxt in successors if nxt in through_open)
+        returns = [through_return[nxt] for nxt in successors if nxt in through_return]
+        assert opening or returns
+        return (charge(state) + max(opening) if opening else None,
+                charge(state) + max(returns) if returns else None)
+
+    # Refuse masked cycles, including cycles formed by delayed enables.
+    for state in reversed(list(nx.topological_sort(graph.subgraph(blocked)))):
+        opened, returned = endpoints(state)
+        if opened is not None:
+            through_open[state] = opened
+        if returned is not None:
+            through_return[state] = returned
+
+    def limits(states):
+        # Charge the initial instruction even at an open boundary: a
+        # nested RETI requires this instruction before normal arbitration.
+        costs = [endpoints(state) for state in states]
+        return dict(states=len(costs),
+                    toOpen=max(a for a, b in costs if a is not None),
+                    toReti=max(b for a, b in costs if b is not None))
+
+    after_gate = set(gates)
+    for state in gates:
+        after_gate.update(nx.descendants(graph, state))
+    # Including delayed I=1 states intentionally overapproximates resume PCs.
+    resumable = {s for s in graph if s[-1]}
+    assert resumable <= after_gate
+    # The checked, exclusive pending-E gate permits only Compare A at
+    # its CLI resume PC. A lower vector cannot reach this boundary.
+    non_e = {s for s in resumable if s[0] != gate_cli}
+    assert resumable - non_e
+    return dict(maskedStates=len(blocked), afterGate=limits(after_gate),
+                afterE=limits(resumable), afterLower=limits(non_e))
+
+
 def pending_advance_gate(z, prefix, graph, root, ins):
     """Additional normal-Timer1 pending-Advance admission certificate.
 
@@ -78,7 +129,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
     assert timer.count("asm volatile(") == 2
-    cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
+    cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     assert timer.count(cmp_gate_source)==1
     assert timer.index("StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
         cmp_gate_source) < timer.index("delay = remaining - 1U;")
@@ -115,18 +166,28 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         matches.append((seq, after))
     assert len(matches) == 1, matches
     seq, after = matches[0]
-    cmp_sites=[pc for pc in reached if all(p in reached for p in (pc,pc+2,pc+4,pc+6))
-               and [ins[p][1] for p in (pc,pc+2,pc+4,pc+6)]==["sei","nop","nop","cli"]]
+    cmp_ops = ("sei","nop","nop","nop","cli")
+    cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
+               and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
     cmp_site,=cmp_sites
-    assert all(ins[p][0]==2 for p in (cmp_site,cmp_site+2,cmp_site+4,cmp_site+6))
+    assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
     cmp_states={s for s in graph if s[0]==cmp_site}
     assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
+    # No alternate entrance to an open CMP-gate instruction, and the
+    # final CLI closes I before the next motion transaction.
+    for i in range(1,len(cmp_ops)):
+        parents={p[0] for s in graph if s[0]==cmp_site+2*i for p in graph.predecessors(s)}
+        assert parents=={cmp_site+2*(i-1)}
     for state in cmp_states:
-        for i in range(1,5):
+        for i in range(1,len(cmp_ops)+1):
             succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
             assert len(succ)==1
             state=succ[0]
-            assert bool(state[-1])==(i<4)
+            assert bool(state[-1])==(i<len(cmp_ops))
+    # Rule out alternate entrances to the E-only operand/gate tail.
+    for previous, current in ((0, 1), (1, 3), (3, 5), (5, 6), (6, 7)):
+        parents = {p[0] for s in graph if s[0] == seq[current] for p in graph.predecessors(s)}
+        assert parents == {seq[previous]}, (hex(seq[current]), parents)
     gates = {s for s in graph if s[0] == seq[0]}
     assert gates and all(not s[-1] and not s[1] for s in gates)
 
@@ -169,6 +230,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
             "entryBeforeGateUpperCycles":prefix_cycles,
             "pendingGateThroughNopUpperCycles":pending_gate_cycles,
             "bodyToPendingAdmissionUpperCycles":prefix_cycles+pending_gate_cycles,
+            "resumePaths":pending_e_resume_paths(graph, ins, gates, seq[-1]),
             "prefixStates":len(pre), "gateStates":len(gates),
             "abnormalBypassStates":len(bypass),
             "premises":["normal nonterminal nonmechanical-block Timer1 path",
@@ -427,7 +489,7 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             g.add_edges_from((state, q) for q in nexts)
             todo.extend(nexts)
         assert v == 17 or (not opened and not timsk), (board, v)
-        def masked_bound(mask):
+        def masked_bound(mask, retain_path=False):
             scc = [c for c in nx.strongly_connected_components(mask)
                    if len(c)>1 or any(mask.has_edge(x,x) for x in c)]
             cycles = []
@@ -472,11 +534,14 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             boundaries = None
             if not unresolved:
                 longest = {}
+                predecessor = {}
                 entry = {}
                 for x in nx.topological_sort(bounded_mask):
                     charge = cost(ins[x[0]][1]) + extra.get(x,0)
                     parents = list(bounded_mask.predecessors(x))
                     longest[x] = charge + max((longest[p] for p in parents), default=0)
+                    if retain_path and parents:
+                        predecessor[x] = max(parents, key=longest.get)
                     incoming = [entry[p] for p in parents if p in entry]
                     if x == root:
                         incoming.append(0)
@@ -494,6 +559,36 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                     "includesVectorEntry": False,
                     "includesResumedInstructionAfterReti": False,
                 }
+                if retain_path and longest:
+                    # A maximum path in the conservative CFG, not a
+                    # witnessed execution or an assertion of feasible
+                    # simultaneous data predicates. Keep only the owner
+                    # spans and the exact PCs for targeted mask review.
+                    end = max(longest, key=longest.get)
+                    nodes = [end]
+                    while nodes[-1] in predecessor:
+                        nodes.append(predecessor[nodes[-1]])
+                    nodes.reverse()
+                    assert all(bounded_mask.has_edge(a,b) for a,b in zip(nodes,nodes[1:]))
+                    segments = []
+                    for node in nodes:
+                        pc = node[0]
+                        owner = name(pc).rsplit("+0x",1)[0]
+                        charge = cost(ins[pc][1])+extra.get(node,0)
+                        if not segments or segments[-1]["owner"] != owner:
+                            segments.append(dict(owner=owner,firstPc=hex(pc),
+                                                 lastPc=hex(pc),instructions=0,upperCycles=0))
+                        segment = segments[-1]
+                        segment["lastPc"] = hex(pc)
+                        segment["instructions"] += 1
+                        segment["upperCycles"] += charge
+                    assert sum(row["upperCycles"] for row in segments)==acyclic_cycles
+                    boundaries["maximumMaskedCfgPath"] = dict(
+                        upperCycles=acyclic_cycles, states=len(nodes),
+                        firstPc=hex(nodes[0][0]),lastPc=hex(end[0]),
+                        startsAtVectorRoot=nodes[0]==root,
+                        segments=segments, pcs=[hex(node[0]) for node in nodes],
+                        sourceDataFeasibilityProven=False, releaseProof=False)
             return cycles, len(unresolved), acyclic_cycles, boundaries
 
         cycles, unresolved_count, acyclic_cycles, _ = masked_bound(
@@ -505,7 +600,7 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
         # This catches SEI; CLI as a continuous blackout instead of two
         # independent short intervals.
         admission_cycles, admission_unresolved, admission_bound, admission_boundaries = masked_bound(
-            g.subgraph(admission_blocked_states(g, ins)))
+            g.subgraph(admission_blocked_states(g, ins)), retain_path=(v==17 and timer1_budget))
         results[v] = {"states":len(seen), "explicitSystemRegisterSites": sorted(system_sites), "stackBytesIncludingPc":maxd,
                       "constantTracking":track, "timer3WrapTracking":wrap_track, "pwmOwnedMemoryDiagnostic":memory_track, "interruptOpenSites":len(opened), "maskedDelayReturnChains":[[name(a) for a in t] for t in sorted(delay_entries)],
                       "maskedCycles":cycles, "unresolvedMaskedCycles":unresolved_count, "acyclicMaskedBodyCycles":acyclic_cycles,
@@ -546,6 +641,16 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                     z,p,g,ins,labels,name,target,cost,dump,
                     admission_blocked_states(g,ins))
                 results[v]["pendingAdvanceGate"] = pending_advance_gate(z,p,g,root,ins)
+                from foreground_open_budget import cumulative_vector, settled_queue_cumulative
+                assert not admission_unresolved and admission_bound is not None
+                blocked = admission_blocked_states(g, ins)
+                cumulative = cumulative_vector(ins, g, blocked, cost, root=root)
+                assert cumulative["maxOwnClocksByOpenInstructionCount"][0] == admission_bound
+                results[v]["cumulativeAdmission"] = cumulative
+                path = results[v]["conditionalOwnCpuBudget"]["pathBudget"]
+                assert path["closedConditionalPaths"]
+                results[v]["settledQueueCumulativeAdmission"] = settled_queue_cumulative(
+                    ins,g,blocked,cost,root=root,landmarks=path["landmarks"],unrestricted=cumulative)
         if v == 22 and constant_pwm and not timer3_wrap:
             results[v]["eventCostDiagnostic"] = event_costs(z, p, g, root, ins, labels, cost, target)
         if v == 22 and pwm_sample_state:

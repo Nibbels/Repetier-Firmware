@@ -24,6 +24,7 @@ public:
     void pressPause();
     bool resume();
     void cancel();
+    void cancelLocked(); // Terminal cleanup only. Preserves the programmed holding current.
     void serviceMotion();
     void serviceStandby(uint32_t now);
 

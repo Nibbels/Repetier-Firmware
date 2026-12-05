@@ -6,6 +6,7 @@ scaled legacy reciprocal or a packing threshold. Test the actual arm
 function with a wide integer oracle; physical delivery is checked by
 current-direct-energy-linked.py and current-queue-pack-linked.py.
 """
+import printline_layout as pl
 import argparse
 import importlib.util
 import itertools
@@ -53,20 +54,20 @@ def main():
             img = mod.Image(archive,board)
             offset = scale_offset(a.evidence/board/"build/Repetier.ino.elf")
             assert img.sizes["Printer::digitCompensation"] == offset+2
-            assert img.sizes["PrintLine::queue"] == 2237
+            assert img.sizes["PrintLine::queue"] == pl.QUEUE_SIZE
             rows = []
             arm=img.symbols["StepExecutor::armQueuedEnergy(PrintLine&)"]
             assert "StepExecutor::stepsPerTimerCall" not in img.sizes
             for name, rate, scale, phase in itertools.product(moves, rates, scales, ("rest","cruise","tail")):
                 c,pc,move,errors,o = mod.setup(img,owner=1,delta=moves[name],rate=rate,n=1,
                     phase="cruise",advance=False,ratio=0,zcor=0,remaining=100)
-                assert o == -10
+                assert o == pl.SLOT_SIZE-103
                 accel=228570;drop=2*accel;ceiling=rate**2
                 horizon=(ceiling+drop-1)//drop
                 left=1 if phase=="tail" else max(100,horizon+1)
                 before=0 if phase=="rest" else min(ceiling,drop*left)
-                c.put(move+64,accel,4)
-                c.put(move+88,left,4)
+                c.put(move+pl.ACCELERATION,accel,4)
+                c.put(move+pl.REMAINING,left,4)
                 clock=img.addr("StepExecutor::stepClocks")+11
                 c.put(clock,before,4);c.put(clock+4,horizon,4)
                 c.put(clock+8,math.isqrt(before),2);c.put(clock+10,0)
@@ -98,7 +99,7 @@ def main():
                 assert c.symget("StepExecutor::stepIntervalTicks",4)==expected
                 assert c.symget("StepExecutor::queuedRate",2)==old_rate
                 assert c.symget("Printer::extrusionOutput",2,0,signed=True)==old_debt
-                assert c.get(move+88,4)==left and bytes(c.mem[errors:errors+16])==old_errors
+                assert c.get(move+pl.REMAINING,4)==left and bytes(c.mem[errors:errors+16])==old_errors
                 assert not c.edges and c.sp==0x21ff and c.flag(7)
                 rows.append(dict(move=name,rate=rate,scale=scale,phase=phase,
                     target=target,before=before,end=end,interval=actual,cycles=c.cy))

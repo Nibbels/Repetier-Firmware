@@ -19,7 +19,8 @@ enum class Shuffled : uint8_t {
     LeaseExpired=255,
     WatchdogReset=1,
     CalibrationMismatch=6,
-    InterruptedHeating=54
+    InterruptedHeating=54,
+    SharedFaultCount=130
 };
 template<class C> void check() {
     const C labels[]={C::SensorInvalid,C::StaleSample,C::NoRise,C::ExcessiveRise,C::HoldFailure,C::OverTemperature,C::HeatingWhileOff,C::LeaseExpired,C::WatchdogReset,C::CalibrationMismatch,C::InterruptedHeating};
@@ -27,6 +28,7 @@ template<class C> void check() {
         unsigned expected=0;
         for(unsigned i=0;i<11;++i)
             if(C(raw)==labels[i])expected=i+1;
+        if(C(raw)==C::SharedFaultCount)expected=32;
         assert(EventLog::thermalReason(C(raw))==expected);
     }
 }

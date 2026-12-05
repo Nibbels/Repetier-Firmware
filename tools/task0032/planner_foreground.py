@@ -3,6 +3,7 @@
 The prepared prefix remains explicit prehistory. Only actual foreground
 instructions publish the appended move; Timer1 owns all physical steps.
 """
+import printline_layout as pl
 import struct
 
 LENGTHS={'RF1000':(245.,245.,195.),'RF2000':(180.,245.,200.),'RF2000v2':(170.,290.,185.),'RF2000-X44':(230.,245.,200.)}
@@ -167,12 +168,8 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
 
 def required_layout():
     return {**LAYOUT,
-        'PrintLine': (93, {'joinFlags':0, 'flags':1, 'primaryAxis':2,
-            'dir':3, 'delta':4, 'fullSpeed':20, 'stepProfile':68,
-            'stepsRemaining':88, 'task':92}),
-        'LookaheadData': (44, {'accelerationPrim':40}),
-        'MoveQueue': (2237, {'slots_':0, 'active_':2232,
-            'readIndex_':2234, 'writeIndex_':2235, 'count_':2236})}
+        'PrintLine': pl.PRINT_LINE, 'StepProfile': pl.STEP_PROFILE,
+        'LookaheadData': pl.LOOKAHEAD, 'MoveQueue': pl.MOVE_QUEUE}
 
 
 class PlannerForeground:
@@ -190,8 +187,8 @@ class PlannerForeground:
         self.clock = foreground.clock
         self.initial = initial
         self.base = self.c.img.addr('PrintLine::queue')
-        self.queue = self.base + 24*93
-        self.slot = self.base + 3*93
+        self.queue = self.base + pl.QUEUE_METADATA
+        self.slot = self.base + 3*pl.SLOT_SIZE
         self.count = self.c.get(self.queue+4)
         assert self.count == 3 and self.c.get(self.queue+3) == 3
         self.active_bytes = set()
@@ -224,10 +221,10 @@ class PlannerForeground:
         return dict(address=hex(p), joinFlags=c.get(p), flags=c.get(p+1),
             primaryAxis=c.get(p+2), direction=c.get(p+3),
             delta=[c.get(p+4+4*i,4,signed=True) for i in range(4)],
-            remaining=c.get(p+88,4), maximumRate=c.get(p+80,2),
-            acceleration=c.get(p+64,4),
-            startRate=c.get(p+82,2), endRate=c.get(p+84,2), leadGain=c.get(p+86,2),
-            preparedBytes=bytes(c.mem[p:p+93]).hex())
+            remaining=c.get(p+pl.REMAINING,4), maximumRate=c.get(p+pl.V_MAX,2),
+            acceleration=c.get(p+pl.ACCELERATION,4),
+            startRate=c.get(p+pl.V_START,2), endRate=c.get(p+pl.V_END,2), leadGain=c.get(p+pl.ADVANCE,2),
+            preparedBytes=bytes(c.mem[p:p+pl.SLOT_SIZE]).hex())
 
     def enter(self, row):
         kind = self.kinds.get(row['function'])
@@ -255,10 +252,10 @@ class PlannerForeground:
     def store(self, address, value):
         c, q, now = self.c, self.queue, self.clock.now()
         if self.base <= address < q and self.clock.vector is None:
-            index = (address-self.base)//93
+            index = (address-self.base)//pl.SLOT_SIZE
             active = c.get(q,2)
-            following = self.base+93*((c.get(q+2)+1)%24) if active and c.get(q+4)>=2 else None
-            assert self.base+93*index not in (active, following), ('foreground overwrote reserved move', index)
+            following = self.base+pl.SLOT_SIZE*((c.get(q+2)+1)%24) if active and c.get(q+4)>=2 else None
+            assert self.base+pl.SLOT_SIZE*index not in (active, following), ('foreground overwrote reserved move', index)
             # This finite append enters with fewer than three published slots;
             # no old-tail replan is part of this fixture.
             assert index == 3, ('unexpected old-tail write', index)
@@ -309,7 +306,7 @@ class PlannerForeground:
         else:
             assert self.clock.vector == 17 and value == old_count-1
             if self.last_active == self.slot:
-                assert c.get(self.slot+88,4) == 0 and len(self.steps) in (7,8)
+                assert c.get(self.slot+pl.REMAINING,4) == 0 and len(self.steps) in (7,8)
                 self.retirements.append(dict(cycle=now, remaining=0, countAfter=value,
                     readIndex=c.get(q+2), active=hex(c.get(q,2))))
 

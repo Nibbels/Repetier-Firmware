@@ -9,6 +9,7 @@ T1 retains the single-slot queue and self-mask. Separate TX cases execute
 the actual UDRE consumer. Powered heater leases and general response
 bounds remain outside these finite experiments.
 """
+import printline_layout as pl
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   MotionPathCharge, signed_epoch_trace, other_queue_reason,
@@ -134,10 +135,10 @@ class NestedE:
         if self.vector is None and self.foreground is not None:
             ring=self.foreground.rx_base
             if ring<=addr<ring+128:
-                self.foreground.rx_reads.append(dict(cycle=self.now(),index=addr-ring,value=c.mem[addr]))
+                self.foreground.observe_rx_read(self.instruction_pc,self.now(),addr-ring,c.mem[addr])
         if self.peripherals is not None:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
-            value=self.peripherals.read(addr,self.now(),end,self.instruction[1])
+            value=self.peripherals.read(addr,self.now(),end,self.instruction[1],self.instruction_pc)
             if value is not None:
                 if addr==0x46 and self.instruction_pc in self.arm_sites:
                     assert self.sample is None and self.arm is None
@@ -196,7 +197,7 @@ class NestedE:
                     and c.img.code.get(pc+2,())[1:3]==('out',('0x3d','r28'))):
                 self.previous=True
         if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+129:
-            self.foreground.rx_tails.append(dict(cycle=self.now(),value=value))
+            self.foreground.observe_rx_tail(self.instruction_pc,self.now(),value)
         if addr==0x47:
             assert self.sample is not None and self.arm is None
             if self.masked_start is not None:
@@ -253,7 +254,7 @@ class NestedE:
                 # The electrical direction write precedes this owner-byte
                 # publication, so this is a conservative later timestamp.
                 self.active["directionWrite"]=self.now()
-        if self.peripherals is None or not self.peripherals.write(addr,value,self.now()):
+        if self.peripherals is None or not self.peripherals.write(addr,value,self.now(),self.instruction_pc):
             self.original_write(addr,value)
         if self.vector is None and self.foreground is not None and self.foreground.dms is not None:
             assert self.peripherals.foreground_active
@@ -597,10 +598,13 @@ def receiver_result(c,clock,initial_bytes=()):
     if clock.foreground is not None:
         fg=clock.foreground;ring=c.img.addr('UsbSerial::rx_')
         assert not initial_bytes and not out['lostByteIds']
+        assert fg.pending_rx_read is None, 'unpublished final consumer load'
         expected=[r['value'] for r in rx.reads]
         assert [r['value'] for r in fg.rx_reads]==expected
         assert [r['index'] for r in fg.rx_reads]==[i%128 for i in range(len(expected))]
         assert [r['value'] for r in fg.rx_tails]==[(i+1)%128 for i in range(len(expected))]
+        assert all(udr['readComplete'] <= retired['loadCycle'] < retired['cycle']
+                   for udr,retired in zip(rx.reads,fg.rx_reads))
         assert c.mem[ring+128]==c.mem[ring+129]==len(expected)%128
         assert not c.symget('UsbSerial::lossFlags_')
         out.update(firmwareLossFlags=0,softwareRingNewBytes=len(expected),softwareRingInitialBytes=0,
@@ -699,7 +703,13 @@ def replay_rx_controls(mod,img,transport):
 
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
-          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0):
+          tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
+          rx_witness_window=None):
+    if rx_witness_window is not None:
+        assert rx is not None and peripheral_options is not None
+        assert not foreground and tx is None
+        assert 0<=rx_witness_window[0]<rx_witness_window[1]
+    rx_witness=[]
     assert not dms or foreground
     assert not commands or (foreground and dms and tx is not None and rx is not None)
     assert planner_e_steps in (0,4) and (not planner_e_steps or planner_move)
@@ -802,8 +812,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         before_pending=c.symget(OUTPUT,2,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
         old_active=c.get(q,2);old_count=c.get(q+4)
-        idx=(old_active-base)//93 if old_active else None
-        left=c.get(old_active+88,4) if old_active else None
+        idx=(old_active-base)//pl.SLOT_SIZE if old_active else None
+        left=c.get(old_active+pl.REMAINING,4) if old_active else None
         period=c.symget("StepExecutor::stepIntervalTicks",4)
         wait=c.symget("stepperWait",4)
         before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
@@ -858,7 +868,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             assert len(cmp_rises)<=abs(cmp_target)
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
-            count=left-c.get(old_active+88,4) if old_active else 0
+            count=left-c.get(old_active+pl.REMAINING,4) if old_active else 0
             assert count in (0,1)
             assert sum(name=="X" and value for name,value,_ in c.edges)==count
             base_add=0
@@ -883,15 +893,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
                 if idx+1<len(segments):
                     if not planner_move:
-                        assert new_active==old_active+93
+                        assert new_active==old_active+pl.SLOT_SIZE
                         assert c.symget("StepExecutor::queuedRate",2)==1000
                     elif new_active:
-                        assert new_active==old_active+93
-                        assert c.symget("StepExecutor::queuedRate",2)==c.get(new_active+82,2)
+                        assert new_active==old_active+pl.SLOT_SIZE
+                        assert c.symget("StepExecutor::queuedRate",2)==c.get(new_active+pl.V_START,2)
                     else:
-                        assert c.get(old_active+84,2)==0, 'unreserved nonzero join'
+                        assert c.get(old_active+pl.V_END,2)==0, 'unreserved nonzero join'
                 else:assert not new_active
-            expected_lead=(segments[(new_active-base)//93][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
+            expected_lead=(segments[(new_active-base)//pl.SLOT_SIZE][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
             assert lead==expected_lead
             lead_add=lead-before_lead
             if count:observed_slot_leads.append(lead)
@@ -956,6 +966,39 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert local_pending==pending==net_base+lead-net_e
         assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
         if requests:max_age=max(max_age,now-requests[0][1])
+        if rx_witness_window is not None and entry<rx_witness_window[1] and now>rx_witness_window[0]:
+            # Read-only export of existing vector records and T1 timeline.
+            # Do not rerun an instruction, add cycles, change a flag or
+            # credit hypothetical receive service. Include entire vectors
+            # intersecting the window, not only instructions inside it.
+            witness_services=[
+                dict(vector=21,start=v['start'],end=v['end'],due=v['due'],
+                     rise=v['rise'],fall=v['fall'],alignment=v['alignment'])
+                for v in clock.records]
+            witness_services.extend(dict(vector=25,**v) for v in clock.rx_records)
+            witness_services.extend(clock.peripheral_records)
+            witness_services.sort(key=lambda v:v['start'])
+            assert all(entry<=v['start']<v['end']<=now for v in witness_services)
+            assert all(a['end']<=b['start'] for a,b in zip(witness_services,witness_services[1:]))
+            record=dict(vector=number,start=entry,end=now,services=tuple(witness_services),
+                        pendingBefore=before_pending,pendingAfter=pending,
+                        leadBefore=before_lead,leadAfter=lead)
+            if number==17:
+                exclusive=now-entry-sum(v['end']-v['start'] for v in witness_services)
+                assert exclusive==motion_own[-1]
+                timeline=[(entry+t,pc,int(i),int(ocie),sp,depth)
+                          for t,pc,i,ocie,sp,depth in c.timeline]
+                assert timeline and all(entry<=v[0]<=now for v in timeline)
+                assert all(a[0]<=b[0] for a,b in zip(timeline,timeline[1:]))
+                record.update(ownCycles=exclusive,linkedWork=list(classes[-1][0]),
+                    otherReason=other_reasons[-1],oldTop=old_top,remainingWait=wait,
+                    armedPeriodBefore=period,remainingSlotsBefore=left,
+                    timer1Timeline=timeline)
+            else:
+                only,=witness_services
+                assert only['vector']==number and (only['start'],only['end'])==(entry,now)
+                record['ownCycles']=now-entry
+            rx_witness.append(record)
     assert slots==[s[0] for s in segments] and nominal==[s[1] for s in segments]
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
@@ -1020,6 +1063,29 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         actualRx=receiver_result(c,clock) if rx is not None else None,
         observedPrimaryEdgeTiming=primary_edge_timing(periods,primary_rises,maximum),
         observedWindows=windows,releaseProof=False)
+    if rx_witness_window is not None:
+        lo,hi=rx_witness_window
+        assert rx_witness and all(a['end']<=b['start'] for a,b in zip(rx_witness,rx_witness[1:]))
+        # Validate the final serialized records, not merely their state
+        # at capture; the accumulating E service ledger must not alias
+        # a per-vector record.
+        for v in rx_witness:
+            spans=v['services']
+            assert all(isinstance(s,dict) and v['start']<=s['start']<s['end']<=v['end'] for s in spans)
+            assert all(a['end']<=b['start'] for a,b in zip(spans,spans[1:]))
+            if v['vector']==17:
+                assert v['ownCycles']+sum(s['end']-s['start'] for s in spans)==v['end']-v['start']
+            else:
+                only,=spans
+                assert (only['vector'],only['start'],only['end'])==(v['vector'],v['start'],v['end'])
+        result['rxVectorWitness']=dict(windowCycles=[lo,hi],
+            timelineColumns=['cycle','pc','I','OCIE1A','stackBytes','callDepth'],
+            scope='Observed linked execution, raw I bit not an admission guarantee; idle NOPs omitted; full intersecting top-level vector intervals and service intervals',
+            vectors=rx_witness,
+            fifoTransfers=[v for v in rx.transfers if lo<=v[0]<hi],
+            statusReads=[v for v in rx.status_reads if lo<=v[0]<hi],
+            modeledDrops=[dict(cycle=t,id=i) for t,i in rx.dropped if lo<=t<hi],
+            releaseProof=False)
     if peripherals is not None:
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
@@ -1311,41 +1377,191 @@ def replay_nested_rx(mod,img,irq,transport):
     return rows
 
 
+def timer5_renewal_outcomes(img, p):
+    """Bind this one foreground read/renewal/feed to the running image and finite horizon."""
+    from avr_peripherals import NormalTimer
+    tie, = p['timer16ReadCoincidences']
+    write, = p['timer5DeadlineWrites']
+    reset, = p['watchdogResetInstructions']
+    read_pc = int(tie['readPc'], 16)
+    write_pc = int(write['writePc'], 16)
+    wdr_pc = int(reset['pc'], 16)
+    owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
+    start = img.symbols[owner]
+    assert start <= read_pc < write_pc < wdr_pc < start + img.sizes[owner], 'renewal owner'
+    def instruction(pc):
+        return img.code[pc][1:3]
+    low, high = (instruction(pc)[1][0] for pc in (read_pc, read_pc + 4))
+    assert instruction(read_pc) == ('lds', (low, '0x0124'))
+    assert instruction(read_pc + 4) == ('lds', (high, '0x0125'))
+    assert instruction(write_pc - 8) == ('subi', (low, '0x2C'))
+    assert instruction(write_pc - 6) == ('sbci', (high, '0xCF'))
+    assert instruction(write_pc - 4) == ('sts', ('0x0129', high))
+    assert instruction(write_pc) == ('sts', ('0x0128', low))
+    assert instruction(wdr_pc)[0] == 'wdr'
+    initial = p['initialState']
+    duration = initial['watchdogPermissionTicks']
+    assert duration == 12500 and tie['timer'] == 5
+    first, last = tie['firstCycle'], tie['lastCycle']
+    stamp, fed, stop = write['cycle'], reset['cycle'], p['stopCycle']
+    assert first + 1 == last < stamp < fed <= stop, 'renewal event order'
+    clock = NormalTimer(16, 256, initial['sharedTimerPrescalerPhase'],
+                        initial['timer5Counter'], initial['timer5Ocr'])
+    early, late = clock.counter_at(first - 1), clock.counter_at(last)
+    assert (late - early) & 65535 == 1
+    assert (early, late) == (tie['beforeClock'], tie['afterClock'])
+    before = initial['timer16ReadOrder'] == 'early-before-clock'
+    assert tie['clockOrder'] == ('before' if before else 'after')
+    assert tie['logicalAccessBoundary'] == (first if before else last)
+    assert tie['selected'] == (early if before else late), 'renewal latch'
+    deadline = (tie['selected'] + duration) & 65535
+    timer = p['timer5']
+    assert deadline == write['value'] == reset['deadline'] == timer['ocr'][0], 'renewal deadline'
+    assert reset['counter'] == clock.counter_at(fed) and timer['counter'] == clock.counter_at(stop)
+    assert 4 < (deadline - reset['counter']) & 65535 <= duration
+    assert not (reset['flags'] | timer['flags']) & 2 and timer['occurrences']['2'] == 0
+    outcomes = {}
+    for key, sample in (('earlyCompareFlagCycle', early), ('lateCompareFlagCycle', late)):
+        clock.write_ocr(0, (sample + duration) & 65535, stamp)
+        outcomes[key] = clock.due(2)
+    assert stop < outcomes['earlyCompareFlagCycle'] == outcomes['lateCompareFlagCycle'] - 256, 'renewal horizon'
+    return outcomes
+
+
+def assert_hardware_order_agreement(cases, img):
+    """Retain raw observations and validate each allowed order-sensitive value."""
+    import copy
+    adc_by_order = {}
+    for case in cases:
+        p = case['actualPeripherals']
+        order = p['initialState']['adcStartTieOrder']
+        assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
+        if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
+            p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
+    comparable=copy.deepcopy(cases)
+    for case in comparable:
+        p=case['actualPeripherals']
+        if 'timer5RenewalOutcomes' in p:
+            early = (p['timer16ReadCoincidences'][0]['beforeClock'] + p['initialState']['watchdogPermissionTicks']) & 65535
+            p['timer5']['ocr'][0] = p['timer5DeadlineWrites'][0]['value'] = p['watchdogResetInstructions'][0]['deadline'] = early
+        if 'finalCpuAndSramWithEarlyStampSha256' in p:
+            digest=p.pop('finalCpuAndSramWithEarlyStampSha256')
+            if p['initialState']['timer16ReadOrder']=='early-before-clock' or not p['timer16ReadCoincidences']:
+                assert digest==p['finalCpuAndSramSha256']
+            p['finalCpuAndSramSha256']=digest
+        p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
+        for event in p['timer16ReadCoincidences']:
+            for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
+        adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
+        for event in adc['starts']+adc['completions']:event.pop('cycle')
+    assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported execution'
+
+
 def replay_joint_peripherals(mod,img,irq,transport):
-    """Two declared warm phases; finite same-image T1/E/PWM/OVF/ADC/RX.
+    """Three declared warm phase/schedule cases; finite T1/E/PWM/OVF/ADC/RX.
+
+    Keep both original early RX bursts. The third offers the same byte
+    stream across the second ADC publication and Timer3 wrap. This is
+    explicitly a heater-off chronology test, not powered-lease WCET.
 
     RX capacity is observed, not presumed: extra real interference may
     reject the sufficient FIFO2 certificate without proving silicon loss.
     Heater/fan duties remain off, no foreground consumes posted ticks.
-    Each phase runs both uniform ADC-start/clock tie orders. This is a
-    sensitivity pair, not all mixed per-event choices or a silicon proof.
+    Each phase runs both uniform ADC-start/clock tie orders. When a Timer16
+    low-byte LDS spans a counter transition, replay both existing uniform
+    latch orders, also without foreground. If neither early run encounters
+    such a transition, the late policy is identical by first-divergence
+    induction and needs no duplicate run. No mixed per-event or silicon
+    ordering proof is claimed.
     """
     import copy
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     rows=[]
-    for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
-        for order in ('write-before-edge','edge-before-write'):
-            frames=[(49152+i*640,49152+i*640+616,(73*i+19)&255) for i in range(96)]
-            rx=UsartRx(frames,peripheral_first=True)
-            row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
-                interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
-                peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
-                    timer3_counter=counter,adc_start_tie=order))
-            row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
-                completionAfterStart=616,frames=96,analogSamplingValidated=False)
-            assert row['elapsedCycles']<1920000
-            assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
-            rows.append(row)
-        pair=copy.deepcopy(rows[-2:])
-        for case in pair:
-            p=case['actualPeripherals']
-            p['initialState'].pop('adcStartTieOrder')
-            adc=p['adc']
-            adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:
-                event.pop('cycle')
-        assert pair[0]==pair[1], 'ADC start-order sensitivity changed observed firmware execution'
+    for timer_phase,adc_phase,counter,rx_start in (
+            (0,0,0,49152),(63,37,0xfc00,49152),(63,37,0xfc00,240136)):
+        phase_rows=[]
+        for read_order in ('early-before-clock','late-after-clock'):
+            pair=[]
+            for order in ('write-before-edge','edge-before-write'):
+                frames=[(rx_start+i*640,rx_start+i*640+616,(73*i+19)&255) for i in range(96)]
+                rx=UsartRx(frames,peripheral_first=True)
+                # Diagnose the known delayed-ID14 / dropped-ID16 window
+                # of the late burst, on every board and existing order.
+                # This remains a diagnostic even if a future image repairs
+                # the failure; do not make DOR an expected invariant.
+                witness=(frames[12][1],frames[20][1]+1) if rx_start==240136 else None
+                row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
+                    interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
+                    peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
+                        timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order),
+                    rx_witness_window=witness)
+                row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
+                    completionAfterStart=616,frames=96,analogSamplingValidated=False)
+                assert row['elapsedCycles']<1920000
+                assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
+                if rx_start==240136:
+                    # Regression for S3.155: the prior image lost ID16
+                    # on RF1000/v2. Require complete ordered receipt in
+                    # this finite burst, without changing its schedule.
+                    observed=row['actualRx']
+                    assert observed['udrReads']==96 and not observed['lostByteIds'], (img.board,observed['lostByteIds'])
+                    assert not observed['firmwareLossFlags']
+                    assert observed['fifo2Certificate']['sufficient']
+                    assert [r['id'] for r in observed['byteReads']]==list(range(96))
+                    # Do not silently call a shifted schedule adequate.
+                    # Verify actual conversion consumption and TOV3 clear
+                    # during the offered wire burst, in the same PWM ISR.
+                    p=row['actualPeripherals']
+                    batch=p['adc']['resultReads'][63]
+                    end=frames[-1][1]
+                    wrap,=[event for event in p['timer3']['clears'] if event['bit']==1]
+                    assert rx_start<=batch['highCycle']<=end
+                    assert rx_start<=wrap['firstPending']<=wrap['cycle']<=end
+                    pwm,=[event for event in p['actualPwmServices']
+                          if event['start']<=batch['highCycle']<=wrap['cycle']<=event['end']]
+                    # The prior image's phase is only a target. Report
+                    # actual completions and release endpoints, including
+                    # completions whose byte was lost (not just UDR reads).
+                    # Earlier RX service can shift the motion/PWM schedule.
+                    offered=[i for i,(_,completion,_) in enumerate(frames)
+                             if pwm['start']<=completion<pwm['end']]
+                    read_by_id={v['id']:v for v in row['actualRx']['byteReads']}
+                    row['rxDuringAdcAndWrap']=dict(
+                        batchNumber=2,channel=batch['channel'],adcHighReadCycle=batch['highCycle'],
+                        timer3WrapCycle=wrap['firstPending'],timer3ClearCycle=wrap['cycle'],
+                        pwmStart=pwm['start'],pwmEnd=pwm['end'],
+                        offeredCompletionIdsDuringPwm=offered,
+                        completionToUdrCycles=[
+                            dict(id=i,complete=frames[i][1],
+                                 readComplete=read_by_id[i]['readComplete'] if i in read_by_id else None,
+                                 delay=read_by_id[i]['readComplete']-frames[i][1] if i in read_by_id else None)
+                            for i in offered],
+                        releaseProof=False)
+                pair.append(row)
+            comparable=copy.deepcopy(pair)
+            for case in comparable:
+                p=case['actualPeripherals']
+                p['initialState'].pop('adcStartTieOrder')
+                adc=p['adc']
+                adc.pop('startTieOrder');adc.pop('startClockCoincidences')
+                for event in adc['starts']+adc['completions']:
+                    event.pop('cycle')
+            assert comparable[0]==comparable[1], 'ADC start-order sensitivity changed observed firmware execution'
+            phase_rows.extend(pair)
+            if read_order=='early-before-clock' and not any(
+                    case['actualPeripherals']['timer16ReadCoincidences'] for case in pair):
+                # Before the first differing read the deterministic trace
+                # is identical. With no such read this covers both policies.
+                break
+        assert_hardware_order_agreement(phase_rows, img)
+        for row in phase_rows:
+            row['timer16ReadOrderSensitivity']=dict(
+                executedOrders=2 if len(phase_rows)==4 else 1,
+                bothUniformOrdersCovered=True,
+                identicalWithoutCoincidence=len(phase_rows)==2,
+                releaseProof=False)
+        rows.extend(phase_rows)
     return rows
 
 
@@ -1356,7 +1572,6 @@ def replay_joint_foreground(mod,img,irq,transport):
     executed host/boot path. DMS is actively waiting for its first 120ms
     status check; no sensor conversion or command/TX response is invented.
     """
-    import copy
     from itertools import product
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
@@ -1380,15 +1595,7 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        comparable=copy.deepcopy(rows[-4:])
-        for case in comparable:
-            p=case['actualPeripherals']
-            p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
-            for event in p['timer16ReadCoincidences']:
-                for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
-            adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:event.pop('cycle')
-        assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported main execution'
+        assert_hardware_order_agreement(rows[-4:], img)
     return rows
 
 

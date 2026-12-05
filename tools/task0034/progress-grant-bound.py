@@ -173,7 +173,7 @@ def verify(ins, labels, target, cost, mask):
     pwm = names["__vector_22"]
     vg = graph(pwm, isr=True)
     vp = call_site(vg,progress)
-    check = names["(anonymous namespace)::checkHeaterLeases()"]
+    check = helper_address(labels,"(anonymous namespace)::checkHeaterLeases()")
     vc = call_site(vg,check)
     pc=nxt(vp)
     assert (op(pc),arg(pc))==("cpse","r24, r1")

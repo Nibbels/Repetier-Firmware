@@ -52,7 +52,6 @@ uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 
 uint8_t Printer::flag0 = 0;
 uint8_t Printer::flag1 = 0;
-uint8_t Printer::flag2 = 0;
 uint8_t Printer::flag3 = 0;
 
 
@@ -299,7 +298,7 @@ static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
     if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
     // Only ordinary host G0/G1 requests are eligible for the nominal
     // step-domain floor, after actual physical geometry is prepared.
-    const auto result = PrintLine::prepareQueueMove(draft,false,true,feedrate,isXYZMove,0,!internal);
+    const auto result = PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,!internal);
     if (result == QueueMoveResult::Published && !internal)
         Printer::admitPrintMotion();
     return result;
@@ -383,21 +382,21 @@ void Printer::queueFloatCoordinates(float x, float y, float z, float e, float fe
     if (z != IGNORE_COORDINATE) draft.setMachineMM(Z_AXIS,z);
     if (e != IGNORE_COORDINATE) draft.setMachineMM(E_AXIS,e);
     if (feedrate == IGNORE_COORDINATE) feedrate=Printer::feedrate;
-    if (PrintLine::prepareQueueMove(draft,false,true,feedrate,false,clearWobbleAxes)
+    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,clearWobbleAxes)
         != QueueMoveResult::Rejected)
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 } // queueFloatCoordinates
 
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
-bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, bool abortAtEndstops) {
+bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, QueueMoveMode mode) {
     return queueRelativeMMCoordinates(dx * axisMMPerSteps_[X_AXIS], dy * axisMMPerSteps_[Y_AXIS],
                                       dz * axisMMPerSteps_[Z_AXIS], de * axisMMPerSteps_[E_AXIS],
-                                      feedrate, waitEnd, abortAtEndstops);
+                                      feedrate, waitEnd, mode);
 } // queueRelativeStepsCoordinates
 
 /** \brief Move printer the given number of mm. Puts the move into the queue. */
 bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de, float feedrate, bool waitEnd,
-                                         bool abortAtEndstops, uint16_t xyAccelerationLimit) {
+                                         QueueMoveMode mode, uint16_t xyAccelerationLimit) {
     // A scan-specific XY cap never changes Z/E or persistent calibration.
     if (xyAccelerationLimit && (dz != 0 || de != 0))
         return false;
@@ -418,7 +417,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     draft.addMM(Y_AXIS,dy);
     draft.addMM(Z_AXIS,dz);
     draft.addMM(E_AXIS,de);
-    if (PrintLine::prepareQueueMove(draft,abortAtEndstops,!waitEnd,feedrate,false,0,false,xyAccelerationLimit)
+    if (PrintLine::prepareQueueMove(draft,mode,!waitEnd,feedrate,false,0,false,xyAccelerationLimit)
         == QueueMoveResult::Rejected) return false;
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
@@ -439,9 +438,11 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
         return;
     // Scan-owned homing can position its selected tool in XY. Manual jogs,
     // Z moves and extrusion never share the scan's physical reference.
-    const bool foreignToScan = dz || de || configuration != DirectMoveMode::Configured;
+    const bool homing = configuration == DirectMoveMode::Homing;
+    const bool manual = configuration == DirectMoveMode::Button || configuration == DirectMoveMode::ManualPosition;
+    const bool foreignToScan = dz || de || !homing;
     if ((foreignToScan && isAnyScanRunning()) ||
-        (configuration != DirectMoveMode::Configured && !pause.allowsManualMove()))
+        (manual && !pause.allowsManualMove()))
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -449,10 +450,10 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll || (foreignToScan && isAnyScanRunning()))
+    if (Printer::blockAll || (!homing && toolHomingRequired()) || (foreignToScan && isAnyScanRunning()))
         return;
     const bool stoppable = configuration == DirectMoveMode::Button;
-    const bool feedrateSource = (stoppable || configuration == DirectMoveMode::ManualPosition)
+    const bool feedrateSource = manual
         ? manualMotion.feedrateSource() : FEEDRATE_DIRECTCONFIG;
     const int32_t steps[4] = {dx, dy, dz, de};
     // The direct owner is idle; Timer1 cannot advance these displacement
@@ -718,6 +719,9 @@ void Printer::disableCMPnow(bool wait) {
             break;
         // The full periodic scheduler could re-enter homing or scanning.
         GCodeInput::serviceEmergencyInput();
+        Commands::serviceTemperatureTick();
+        if (!printJob.emergencyLocked() && !blockAll)
+            Commands::serviceStrainGauge();
         HAL::delayMilliseconds(1);
     }
 }
@@ -736,7 +740,7 @@ void Printer::stopTerminalMotionLocked() {
 // Only the foreground may discard slots while it is outside a planner
 // publication transaction. A Timer1 fault can interrupt such a transaction.
 void Printer::discardTerminalMotionLocked() {
-    pause.cancel();
+    pause.cancelLocked();
     PrintLine::abortDirectMoveForEmergency();
     PrintLine::discardQueuedMoves();
 }
@@ -791,8 +795,8 @@ void Printer::stopPrint() {
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
-    pause.cancel();
     noInts.unprotect();
+    pause.cancel();
     // Common stationary fast path. The regular foreground service retries
     // until both motion owners and the Advance balance have settled.
     finishPrintStop();

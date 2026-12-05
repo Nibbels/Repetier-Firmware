@@ -34,7 +34,7 @@ namespace Printer {
 bool blockAll;
 struct {bool emergencyLocked()const{return thermal;}} printJob;
 void lockMovement(){assert(!irq);unlocked=false;}
-struct {void cancel(){assert(!irq);paused=false;}} pause;
+struct {void cancelLocked(){assert(!irq);paused=false;}} pause;
 struct {void cancel(){assert(!irq);idle=false;}} idleStatus;
 struct ExtrusionOutput {
     enum class Inhibit {Emergency};

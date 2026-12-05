@@ -18,10 +18,11 @@ prelude=r"""
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "ManualMotion.h"
 #define PSTR(x) x
 #define UI_TEXT_DO_MHIER_BED_SCAN "ZOS"
 using millis_t=uint32_t;
-enum {Processing,Paused,X_AXIS,Y_AXIS,Z_AXIS};
+enum {Processing,Paused};
 static bool locked,retreatOnlyFlag,retreatFails;
 static uint32_t now;
 static unsigned visits,injectAt,disabled,enabled,discards,finished,reloads,scheduled;
@@ -60,7 +61,7 @@ bool homeAxis(bool,bool,bool){
     Commands::checkForPeriodicalActions();
     return !locked;
 }
-bool queueRelativeMMCoordinates(int,int,int,int,float,bool,bool){
+bool queueRelativeMMCoordinates(int,int,int,int,float,bool,QueueMoveMode){
     assert(!locked);++queueCalls;
     Commands::checkForPeriodicalActions();
     return !locked;
@@ -150,5 +151,5 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text(prelude+"\n"+motion+"\n"+bed+"\n"+offset+"\n"+main)
     for flags in ([],):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                        *flags,str(p),"-o",str(exe)],check=True)
+                        *flags,"-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True)

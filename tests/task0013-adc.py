@@ -22,6 +22,7 @@ def section(source, start, end):
 HARNESS = r'''
 #include <cassert>
 #include <cstdint>
+#include "TemperatureReading.h"
 #include <cstdio>
 #define PROGMEM
 #define _BV(n) (1U << (n))
@@ -218,7 +219,7 @@ def main():
         for extruders, chamber in ((1, 0), (2, 1), (1, 1)):
             exe = work / "replay"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                            f"-DNUM_EXTRUDER={extruders}", f"-DCHAMBER={chamber}",
+                            f"-DNUM_EXTRUDER={extruders}", f"-DCHAMBER={chamber}", "-I", str(FW),
                             str(work / "replay.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10)
 

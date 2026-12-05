@@ -22,12 +22,11 @@ using millis_t=uint32_t;
 struct TemperatureController {uint8_t pwmIndex,sensorType,pidMax;float currentTemperatureC,targetTemperatureC;uint16_t heaterCutoffC;uint16_t effectiveCutoffC() const{return heaterCutoffC;}};
 static TemperatureController acts[3];static uint8_t duties[3];
 static bool locked,autotuneAbortRequested;static uint8_t autotuneIndex,autotuneMethod;
-static float autotuneTargetC;static unsigned latches,stops,marks;
+static float autotuneTargetC;static unsigned latches,stops;
 namespace HAL {uint8_t outputDuty(uint8_t c){return duties[c];}millis_t timeInMilliseconds(){return 12345;}}
 namespace Printer {
 bool isAnyTempsensorDefect(){return locked;}
 void latchOutputInhibit(bool thermal){assert(thermal&&!locked);locked=true;++latches;for(int i=0;i<3;++i){duties[i]=0;acts[i].targetTemperatureC=0;}}
-void markTemperatureReadingsAvailable(){++marks;}
 void stopForThermalFault(){assert(locked);for(int i=0;i<3;++i)assert(!duties[i]&&!acts[i].targetTemperatureC);++stops;}
 }
 namespace ThermalEmergency {Ledger<3> ledger;}
@@ -39,7 +38,7 @@ int main(){using namespace ThermalEmergency;unsigned cases=0;
                  std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity()})
     for(bool supported:{false,true})for(bool raw:{false,true})for(bool enabled:{false,true})
     for(bool previous:{false,true})for(bool tuning:{false,true})for(bool idle:{false,true}){
-        ledger=Ledger<3>{};locked=previous;latches=stops=marks=0;autotuneAbortRequested=false;
+        ledger=Ledger<3>{};locked=previous;latches=stops=0;autotuneAbortRequested=false;
         if(previous)ledger.record(3,Cause::LeaseExpired,Evidence{});
         autotuneIndex=tuning?ch:255;autotuneTargetC=150;autotuneMethod=ch==2?3:1;
         for(uint8_t i=0;i<3;++i){acts[i]={i,60,128,25,previous||idle?0.f:100.f,cutoff};duties[i]=previous||idle?0:128;}
@@ -50,7 +49,7 @@ int main(){using namespace ThermalEmergency;unsigned cases=0;
         const bool fire=valid&&raw&&enabled&&t>cutoff;
         assert(checkAbsoluteCutoff(ch,a,valid,observation)==fire);
         assert(autotuneAbortRequested==fire);
-        assert(latches==unsigned(fire&&!previous)&&stops==latches&&marks==latches);
+        assert(latches==unsigned(fire&&!previous)&&stops==latches);
         if(fire){assert(locked&&ledger.level()==Severity::FireWarning);
             const auto& r=ledger.firstFire();const auto& e=r.evidence;
             assert(r.channel==ch&&r.cause==Cause::OverTemperature&&e.threshold==cutoff&&e.deltaC==t-cutoff);

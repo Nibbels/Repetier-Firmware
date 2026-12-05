@@ -91,124 +91,70 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
     return returned.status == GuardedMoveStatus::PositionReached ? 1 : -1;
 } // checkHome
 
-void Printer::homeXAxis() {
-    char nHomeDir = Printer::anyHomeDir(X_AXIS);
+static __attribute__((noinline,noclone)) bool moveHomeAxis(uint8_t axis, float distance, float speed, QueueMoveMode mode) {
+    float delta[3] = {};
+    delta[axis] = distance;
+    return Printer::queueRelativeMMCoordinates(delta[X_AXIS], delta[Y_AXIS], delta[Z_AXIS], 0, speed, true, mode);
+}
 
-    if (nHomeDir) {
-        UI_STATUS_UPD("Home X");
-        setHomed(false, -1, -1);
-        Printer::resetDirectAxis(X_AXIS);
+static bool moveHomeXY(uint8_t axis, float distance, float speed, bool contact) {
+    return moveHomeAxis(axis, distance, speed, QueueMoveMode::HomingToEndstop) &&
+           Printer::isMinEndstopHit(axis) == contact;
+}
 
-        int32_t offX = 0;
+// Both fitted XY axes home towards the minimum switch. Z has a separate
+// release sequence and compensation transaction.
+__attribute__((noinline)) void Printer::homeXYAxis(uint8_t axis) {
+    const bool x = axis == X_AXIS;
+    const uint8_t channel = x ? 1 : 2;
+    uid.setStatusP(x ? PSTR("Home X") : PSTR("Home Y"));
+    uid.refreshPage();
+    setHomed(x ? 0 : -1, x ? -1 : 0, -1);
+    resetDirectAxis(axis);
+
+    int32_t toolClearance = 0;
 #if NUM_EXTRUDER > 1
-        // Reposition extruder that way, that all extruders can be selected at home pos.
-        for (uint8_t i = 0; i < NUM_EXTRUDER; i++)
-            offX = (nHomeDir == -1)
-                ? RMath::max(offX, int32_t(extruder[i].offsetMM[X_AXIS] * Printer::stepsPerMm(X_AXIS)))
-                : RMath::min(offX, int32_t(extruder[i].offsetMM[X_AXIS] * Printer::stepsPerMm(X_AXIS)));
-#endif // NUM_EXTRUDER>1
+    for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
+        toolClearance = RMath::max(toolClearance,
+            extruder[tool].offsetMM.steps(axis));
+#endif
+    const int32_t seek = -2 * abs(maxSoftEndstopSteps_[axis] + 2 * toolClearance);
+    const float speed = homingFeedrate_[axis];
+    const float backoff = x ? ENDSTOP_X_BACK_MOVE : ENDSTOP_Y_BACK_MOVE;
+    const float retestSpeed = speed / (x ? ENDSTOP_X_RETEST_REDUCTION_FACTOR : ENDSTOP_Y_RETEST_REDUCTION_FACTOR);
+    if (!moveHomeXY(axis, seek * mmPerStep(axis), speed, true) ||
+        !moveHomeXY(axis, backoff, retestSpeed, false) ||
+        !moveHomeXY(axis, -2 * backoff, retestSpeed, true))
+        return;
 
-
-        if (!Printer::queueRelativeStepsCoordinates(long(2 * abs(maxSoftEndstopSteps_[X_AXIS] + 2 * offX) * nHomeDir), 0, 0, 0, homingFeedrate_[X_AXIS], true, true) || !Printer::isXMinEndstopHit())
+    {
+        InterruptProtectedBlock lock;
+        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(channel) || !isMinEndstopHit(axis))
             return;
-        if (!Printer::queueRelativeMMCoordinates(-1 * ENDSTOP_X_BACK_MOVE * nHomeDir, 0, 0, 0, homingFeedrate_[X_AXIS] / ENDSTOP_X_RETEST_REDUCTION_FACTOR, true, true) || Printer::isXMinEndstopHit())
-            return;
-        if (!Printer::queueRelativeMMCoordinates(2 * ENDSTOP_X_BACK_MOVE * nHomeDir, 0, 0, 0, homingFeedrate_[X_AXIS] / ENDSTOP_X_RETEST_REDUCTION_FACTOR, true, true) || !Printer::isXMinEndstopHit()) {
-            setHomed(false, -1, -1);
-            return;
+        // Fixed axis indices keep the reference writes short under the mask.
+        if (x) {
+            xyMotion.setMotorSteps(X_AXIS, 0);
+            setXAxisSteps(0, 0.0f);
+        } else {
+            xyMotion.setMotorSteps(Y_AXIS, 0);
+            setYAxisSteps(0, 0.0f);
         }
-
-        const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[X_AXIS];
-        const float homeMM = homeSteps * axisMMPerSteps_[X_AXIS];
-        // Force conversion before the admission/publication lock on AVR.
-        asm volatile("" : : "m"(homeMM));
-        {
-            InterruptProtectedBlock lock;
-            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1) || !Printer::isXMinEndstopHit())
-                return;
-            xyMotion.setMotorSteps(X_AXIS, homeSteps);
-            setXAxisSteps(homeSteps, homeMM);
-        }
-
-#if NUM_EXTRUDER > 1
-        if (offX) {
-            // Wir halten z.B. von Links soviel Abstand wie der größte Extruder-Offset. Wir fahren aber nur so weit, dass das aktuelle Hotend dort steht.
-            const int32_t delta = -1 * nHomeDir * (offX * axisMMPerSteps_[X_AXIS] - Extruder::current->offsetMM[X_AXIS]) * Printer::stepsPerMm(X_AXIS);
-            Printer::offsetRelativeStepsCoordinates(delta, 0, 0, 0);
-            if (PrintLine::guardedAxisPosition(X_AXIS) != homeSteps + delta)
-                return;
-        }
-#endif // NUM_EXTRUDER>1
-
-        // A stopped tool-offset move must not publish a homed axis.
-        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(1))
-            return;
-
-        // show that we are active
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-        setHomed(true, -1, -1);
-        UI_STATUS_UPD("");
     }
-} // homeXAxis
 
-void Printer::homeYAxis() {
-    char nHomeDir = Printer::anyHomeDir(Y_AXIS);
-
-    if (nHomeDir) {
-        UI_STATUS_UPD("Home Y");
-        setHomed(-1, false, -1);
-        Printer::resetDirectAxis(Y_AXIS);
-
-        int32_t offY = 0;
 #if NUM_EXTRUDER > 1
-        // Reposition extruder that way, that all extruders can be selected at home pos.
-        for (uint8_t i = 0; i < NUM_EXTRUDER; i++)
-            offY = (nHomeDir == -1)
-                ? RMath::max(offY, int32_t(extruder[i].offsetMM[Y_AXIS] * Printer::stepsPerMm(Y_AXIS)))
-                : RMath::min(offY, int32_t(extruder[i].offsetMM[Y_AXIS] * Printer::stepsPerMm(Y_AXIS)));
-#endif // NUM_EXTRUDER>1
-
-
-        if (!Printer::queueRelativeStepsCoordinates(0, long(2 * abs(maxSoftEndstopSteps_[Y_AXIS] + 2 * offY) * nHomeDir), 0, 0, homingFeedrate_[Y_AXIS], true, true) || !Printer::isYMinEndstopHit())
+    const int32_t offset = toolClearance - Extruder::current->offsetMM.steps(axis);
+    if (offset) {
+        offsetRelativeStepsCoordinates(x ? offset : 0, x ? 0 : offset, 0, 0, DirectMoveMode::Homing);
+        if (PrintLine::guardedAxisPosition(axis) != offset)
             return;
-        if (!Printer::queueRelativeMMCoordinates(0, -1 * ENDSTOP_Y_BACK_MOVE * nHomeDir, 0, 0, homingFeedrate_[Y_AXIS] / ENDSTOP_Y_RETEST_REDUCTION_FACTOR, true, true) || Printer::isYMinEndstopHit())
-            return;
-        if (!Printer::queueRelativeMMCoordinates(0, 2 * ENDSTOP_Y_BACK_MOVE * nHomeDir, 0, 0, homingFeedrate_[Y_AXIS] / ENDSTOP_Y_RETEST_REDUCTION_FACTOR, true, true) || !Printer::isYMinEndstopHit()) {
-            setHomed(-1, false, -1);
-            return;
-        }
-
-        const int32_t homeSteps = nHomeDir < 0 ? 0 : maxSoftEndstopSteps_[Y_AXIS];
-        const float homeMM = homeSteps * axisMMPerSteps_[Y_AXIS];
-        // Force conversion before the admission/publication lock on AVR.
-        asm volatile("" : : "m"(homeMM));
-        {
-            InterruptProtectedBlock lock;
-            if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2) || !Printer::isYMinEndstopHit())
-                return;
-            xyMotion.setMotorSteps(Y_AXIS, homeSteps);
-            setYAxisSteps(homeSteps, homeMM);
-        }
-#if NUM_EXTRUDER > 1
-        if (offY) {
-            // Wir halten z.B. von Links soviel Abstand wie der größte Extruder-Offset. Wir fahren aber nur so weit, dass das aktuelle Hotend dort steht.
-            const int32_t delta = -1 * nHomeDir * (offY * axisMMPerSteps_[Y_AXIS] - Extruder::current->offsetMM[Y_AXIS]) * Printer::stepsPerMm(Y_AXIS);
-            Printer::offsetRelativeStepsCoordinates(0, delta, 0, 0);
-            if (PrintLine::guardedAxisPosition(Y_AXIS) != homeSteps + delta)
-                return;
-        }
-#endif // NUM_EXTRUDER>1
-
-        // A stopped tool-offset move must not publish a homed axis.
-        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(2))
-            return;
-
-        // show that we are active
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-        setHomed(-1, true, -1);
-        UI_STATUS_UPD("");
     }
-} // homeYAxis
+#endif
+    if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(channel))
+        return;
+    inactivity.recordActivity(HAL::timeInMilliseconds());
+    setHomed(x ? 1 : -1, x ? -1 : 1, -1);
+    UI_STATUS_UPD("");
+}
 
 void Printer::homeZAxis() {
     char nHomeDir = Printer::anyHomeDir(Z_AXIS);
@@ -235,7 +181,7 @@ void Printer::homeZAxis() {
 
         //1. Schnelles Fahren bis zum Schalterkontakt:
         // Ist der Schalter gedrückt, wird sofort geskipped.
-        if (!Printer::queueRelativeStepsCoordinates(0, 0, (zMotion.maxSteps() + 2 * int32_t(zMotion.minOvertravel())) * nHomeDir, 0, homingFeedrate_[Z_AXIS], true, true) || !Printer::isZMinEndstopHit())
+        if (!moveHomeAxis(Z_AXIS, ((zMotion.maxSteps() + 2 * int32_t(zMotion.minOvertravel())) * nHomeDir) * mmPerStep(Z_AXIS), homingFeedrate_[Z_AXIS], QueueMoveMode::HomingToEndstop) || !Printer::isZMinEndstopHit())
             return;
 
         // Count bounded release attempts in millimetres, not a truncated
@@ -245,12 +191,12 @@ void Printer::homeZAxis() {
             // Faktor *2 und *5 : doppelt/5x so schnell beim Zurücksetzen als nachher beim langsamst hinfahren. Sonst dauert das ewig.
             if (Printer::isZMinEndstopHit()) {
                 // Schalter noch gedrückt, wir müssen weiter aus dem schalter rausfahren, aber keinesfalls mehr als ENDSTOP_Z_BACK_MOVE
-                if (!Printer::queueRelativeMMCoordinates(0, 0, 0.1f * (-1 * nHomeDir), 0, float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR * 5.0f), true))
+                if (!moveHomeAxis(Z_AXIS, 0.1f * (-1 * nHomeDir), float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR * 5.0f), QueueMoveMode::Homing))
                     return;
             } else { // Wir sind aus dem schalterbereich raus, müssten also nicht weiter zurücksetzen:
                      //1) egal ob der schalter zu anfang überfahren war oder nicht: etwas zurücksetzen, nachdem der schalter angefahren wurde.
                      //2) hier wird in jedem Fall etwas weiter weggefahren, sodass man wieder neu auf Z anfahren kann.
-                if (!Printer::queueRelativeMMCoordinates(0, 0, Z_ENDSTOP_MAX_HYSTERESIS * (-1 * nHomeDir), 0, float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR * 2.0f), true))
+                if (!moveHomeAxis(Z_AXIS, Z_ENDSTOP_MAX_HYSTERESIS * (-1 * nHomeDir), float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR * 2.0f), QueueMoveMode::Homing))
                     return;
                 break;
             }
@@ -261,7 +207,7 @@ void Printer::homeZAxis() {
             return;
 
         //3. langsames Fahren bis zum Schalterkontakt:
-        if (!Printer::queueRelativeMMCoordinates(0, 0, (0.1f + ENDSTOP_Z_BACK_MOVE) * nHomeDir, 0, float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR), true, true) || !Printer::isZMinEndstopHit())
+        if (!moveHomeAxis(Z_AXIS, (0.1f + ENDSTOP_Z_BACK_MOVE) * nHomeDir, float(homingFeedrate_[Z_AXIS] / ENDSTOP_Z_RETEST_REDUCTION_FACTOR), QueueMoveMode::HomingToEndstop) || !Printer::isZMinEndstopHit())
             return;
 
 
@@ -324,15 +270,15 @@ __attribute__((noinline)) bool Printer::homeAxis(bool xaxis, bool yaxis, bool za
     // do not approach Z when the preceding clearance-related Y home failed.
     const bool requireY = !yaxis && zaxis && !Printer::isZHomeSafe();
     if (ok && requireY) {
-        homeYAxis();
+        homeXYAxis(Y_AXIS);
         ok = isAxisHomed(Y_AXIS);
     }
     if (ok && xaxis) {
-        homeXAxis();
+        homeXYAxis(X_AXIS);
         ok = isAxisHomed(X_AXIS);
     }
     if (ok && yaxis) {
-        homeYAxis();
+        homeXYAxis(Y_AXIS);
         ok = isAxisHomed(Y_AXIS);
     }
     if (ok && zaxis) {

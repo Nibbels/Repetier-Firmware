@@ -110,8 +110,11 @@ int main() {
             TemperatureController reference{RESERVE_ANALOG_SENSOR_TYPE, ChamberAdcIndex, -123, -999.f};
             reference.updateCurrentTemperature();
             const float expected=reference.currentTemperatureC;
-            const float actual=readOptionalSensorTemperature();
-            assert(std::memcmp(&actual,&expected,sizeof(float))==0);
+            float actual=-9999.0f;
+            const bool reported=readOptionalSensorTemperature(actual);
+            assert(reported==(fresh && raw>0 && raw<4092));
+            if (reported) assert(std::memcmp(&actual,&expected,sizeof(float))==0);
+            else assert(actual==-9999.0f);
             assert(reads==2 && ticketReads==0);
         }
     }

@@ -68,6 +68,34 @@ template<uint8_t C,uint8_t R,uint8_t N> void test(){
             assert((row<C,R>(x,r,false).size()<=C));
         }
     }
+    Ledger<N> mixed;Evidence summary{};summary.valid=Evidence::Uptime;
+    summary.valid|=uint16_t(N==2?5:7)<<12;
+    mixed.recordSharedFault(summary);
+    const char* names=N==2?"E0+BED":"E0+E1+BED";
+    assert((row<C,R>(mixed,0)=="THERMAL ERROR"));
+    assert((row<C,R>(mixed,1)=="SYS:MIXED FAULTS"));
+    assert((row<C,R>(mixed,2)==names));
+    ReportCursor<N> mixedReport;Sink mixedSink;
+    for(unsigned i=0;i<200 && mixedReport.service(mixed,mixedSink)!=ReportProgress::Idle;++i){}
+    assert(mixedSink.text.find(std::string("Thermal first SYSTEM SHARED FAULT COUNT ")+names+"\r\n")!=std::string::npos);
+    assert(mixedSink.text.find(std::string("Thermal affected SYSTEM SHARED FAULT COUNT ")+names+"\r\n")!=std::string::npos);
+    assert(mixedSink.text.find("Thermal affected BED")==std::string::npos);
+    assert(mixedSink.text.find("Thermal first raw_ADC: unknown\r\n")!=std::string::npos);
+    if(N==3) {
+        // A later mixed episode may involve a different group while a report
+        // is in flight. Its participant list must not overwrite the first.
+        Ledger<N> later;ReportCursor<N> cursor;Sink lines;
+        summary.valid=Evidence::Uptime | (uint16_t(3)<<12);
+        later.recordSharedFault(summary);
+        assert(cursor.service(later,lines)==ReportProgress::Sent);
+        summary.valid=Evidence::Uptime | (uint16_t(6)<<12);
+        later.recordSharedFault(summary);
+        for(unsigned i=0;i<200 && cursor.service(later,lines)!=ReportProgress::Idle;++i){}
+        assert((row<C,R>(later,2)=="E0+E1"));
+        assert(std::string(channelNames(6))=="E1+BED");
+        assert(lines.text.find("Thermal affected SYSTEM SHARED FAULT COUNT E0+E1\r\n")!=std::string::npos);
+        assert(lines.text.find("Thermal affected SYSTEM SHARED FAULT COUNT E0+E1+BED\r\n")!=std::string::npos);
+    }
     Ledger<N> reset;
     assert(reset.record(N,Cause::WatchdogReset,Evidence{}));
     assert((row<C,R>(reset,0)=="WATCHDOG RESET"));

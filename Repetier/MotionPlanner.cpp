@@ -234,13 +234,13 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // and profile publication, in the former continuous-energy field.
     lookahead.invFullSpeed = 1.0f / move.fullSpeed;
     if (!positive(lookahead.invFullSpeed)) return false;
-    // Queue tails are genuinely stationary until a published successor
-    // is joined. Retain the established direct/guarded endpoint policy.
-    lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed =
-        queued ? 0.0f : safeSpeed(move, drivingAxis);
-    if (!queued && !positive(lookahead.startSpeed)) return false;
-    if (lookahead.startSpeed > feedrate) {
-        lookahead.startSpeed = lookahead.endSpeed = lookahead.minSpeed = feedrate;
+    // Direct moves enter and exit at the same quantized safe speed.
+    // Queue endpoints are published together by updateLookahead.
+    if (!queued) {
+        const float endpoint = safeSpeed(move, drivingAxis);
+        if (!positive(endpoint)) return false;
+        stepProfile.vStart = stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(
+            RMath::min(endpoint, feedrate), lookahead.invFullSpeed, stepProfile.vMax);
     }
 
     if (!move.isXYZMove() || !(move.joinFlags & FLAG_JOIN_EXTRUDING)) {
@@ -271,17 +271,13 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
 
 // Convert planned entry and exit speeds to a step profile.
 void MotionPlanner::prepareStepProfile(PrintLine& move) {
-    auto& stepProfile = move.stepProfile;
-    const auto& lookahead = move.lookahead;
     if (move.isStepProfileReady() || move.isWarmUp())
         return;
 
-    const float invFullSpeed = lookahead.invFullSpeed;
-    stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
-    stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
-
-    unfittedRampSteps(move, stepProfile.accelSteps, stepProfile.decelSteps);
-    move.fitRampToRemainingSteps();
+    PrintLine::GuardedRamp lengths;
+    unfittedRampSteps(move, lengths.accelSteps, lengths.decelSteps);
+    MotionNumericDomain::fitRamps(lengths.accelSteps, lengths.decelSteps, uint32_t(move.stepsRemaining));
+    move.guardedRamp = lengths;
     move.markStepProfileReady();
 }
 
@@ -292,7 +288,7 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
 // minimum velocity. The executor must reserve the successor before
 // actually using a positive exit.
 inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
-    auto& from=previous.lookahead;
+    const auto& from=previous.lookahead;
     const auto& to=next.lookahead;
     float join=RMath::min(previous.fullSpeed,next.fullSpeed);
 
@@ -328,18 +324,16 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
     uint16_t exitRate = MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax);
     uint16_t entryRate = MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax);
     if (!exitRate || !entryRate) {
-        join=0.0f;
         exitRate=entryRate=0;
     }
     previous.stepProfile.vEnd=exitRate;
     next.stepProfile.vStart=entryRate;
-    from.maxJunctionSpeed=join;
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {
     PrintLine& newest=queue.writeSlot();
-    // New queue moves begin with the stationary endpoint contract set by
-    // prepareCheckedMove. A compatible predecessor can replace their entry.
+    // Unpublished queue endpoints start stationary. A compatible
+    // predecessor can replace the new entry before publication.
     newest.stepProfile.vStart=newest.stepProfile.vEnd=0;
     // Only the foreground publishes or modifies slots. Exclude both
     // current front and its possible reserved successor. With >=3
@@ -371,9 +365,6 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
                 : !(previous->isEMove() && newest.isEMove()
                     && previous->isEPositiveMove()!=newest.isEPositiveMove()))) {
             limitJunction(*previous,newest);
-            const float join=previous->lookahead.maxJunctionSpeed;
-            previous->lookahead.endSpeed=join;
-            newest.lookahead.startSpeed=join;
             previous->setEndSpeedFixed(true);
         }
     }

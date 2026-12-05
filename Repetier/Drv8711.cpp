@@ -26,6 +26,7 @@ namespace {
 // Configuration shadow, not a readback of the write-only driver registers.
 // Only foreground setup, persistence and panel settings access these bytes.
 uint8_t configuredCurrents[DRV8711_NUM_CHANNELS] = { 0 };
+bool extruderStandby = false;
 // X, Y, E0 and E1 have configurable modes. Z has no RAM slot.
 uint8_t adjustableModes[DRV8711_NUM_CHANNELS - 1] = { 0 };
 
@@ -181,12 +182,22 @@ uint8_t configuredCurrent(uint8_t axis) {
     return configuredCurrents[axis];
 }
 
-void stageCurrent(uint8_t axis, uint8_t level) {
-    configuredCurrents[axis] = level;
+uint8_t effectiveCurrent(uint8_t axis) {
+    return axis >= E_AXIS && extruderStandby ? EXTRUDER_CURRENT_PAUSED : configuredCurrents[axis];
 }
 
-void applyConfiguredCurrent(uint8_t axis) {
-    writeMotorCurrent(channelForAxis(axis), configuredCurrents[axis]);
+void setConfiguredCurrent(uint8_t axis, uint8_t level) {
+    configuredCurrents[axis] = level;
+    if (axis < E_AXIS || !extruderStandby)
+        writeMotorCurrent(channelForAxis(axis), level);
+}
+
+void setExtruderStandby(bool standby) {
+    if (extruderStandby == standby)
+        return;
+    extruderStandby = standby;
+    for (uint8_t axis = E_AXIS; axis < E_AXIS + NUM_EXTRUDER; ++axis)
+        writeMotorCurrent(channelForAxis(axis), effectiveCurrent(axis));
 }
 
 uint8_t microstepMode(uint8_t axis) {
@@ -204,6 +215,7 @@ void setMicrostepMode(uint8_t axis, uint8_t mode) {
 
 void drv8711Init() {
     motorWake.reset(); // boot before motion timer setup
+    extruderStandby = false;
     WRITE(DRV_RESET1, LOW);
     SET_OUTPUT(DRV_RESET1);
     configureSerialOutputs();
@@ -261,19 +273,4 @@ void drv8711Init() {
     for (uint8_t axis = 0; axis < 3 + NUM_EXTRUDER; axis++) {
         writeMotorCurrent(channelForAxis(axis), configuredCurrents[axis]);
     }
-}
-
-void setMotorCurrent(unsigned char driver, uint8_t level) {
-    // Invalid raw channels must not clock an unselected bus.
-    if (driver < 1 || driver > DRV8711_NUM_CHANNELS)
-        return;
-    writeMotorCurrent(static_cast<Channel>(driver), level);
-}
-
-void setExtruderCurrent(uint8_t nr, uint8_t current) {
-    if (nr > NUM_EXTRUDER - 1)
-        nr = NUM_EXTRUDER - 1;
-
-    writeMotorCurrent(channelForAxis(E_AXIS + nr), current);
-
 }

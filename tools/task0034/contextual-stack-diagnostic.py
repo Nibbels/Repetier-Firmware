@@ -175,7 +175,8 @@ def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
             if names[b].startswith("UIDisplay::parse("):
                 # The renderer may be inlined into parse by LTO. No other
                 # entry or periodic-pump path belongs to the reviewed bound.
-                assert caller.startswith(("UIDisplay::refreshNormalPage(",
+                assert caller.startswith(("UIDisplay::refreshNormalPage(",  # historical images
+                                          "UIDisplay::renderNormalRow(",
                                           "UIDisplay::renderField(",
                                           "UIDisplay::parse(")), ("unreviewed LCD caller", caller)
             if names[b].startswith(HOST_DISPATCH):
@@ -383,7 +384,7 @@ def inventory(z, board, phase=False, reviewed_owners=False):
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
     split_homing = review_homing_source(z, sketch, motion, board)
-    frame = fg.inventory(z, board, True)
+    frame = fg.inventory(z, board, True, split_lcd_row_tail=True)
     assert not frame["errors"], frame["errors"]
     assert sum(homing_owner(f["name"]) for f in frame["frames"]) == 2, "missing or cloned homing ownership boundary"
     if reviewed_owners:

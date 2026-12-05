@@ -195,11 +195,6 @@ bool StrainGauge::readDigits(uint32_t now, int16_t& digits) const {
     return true;
 }
 
-int16_t StrainGauge::lastKnownDigits() const {
-    Sample sample;
-    return history(0, sample) ? correctedDigits(sample) : 0;
-}
-
 void StrainGauge::clearZeroOffset() {
     InterruptProtectedBlock lock;
     zeroOffset_ = 0;

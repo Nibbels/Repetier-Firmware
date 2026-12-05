@@ -16,6 +16,7 @@ HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
+from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
                              prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
                              transition_window_self_test, zero_correction_other_self_test,
@@ -32,19 +33,35 @@ def review_ack_only_source(root):
     """
     spans=(
         ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
-         "32724b9dad605c618e8eacb7682eeb112b50c9795ac385e09c9b895c2d597c3a"),
+         "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
          "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
         ("BinaryFrame.h","namespace BinaryFrame {","#endif",
-         "b833d31aff47985774dd18073e307a20a5d133b98ec700817ad957c0adf70dbb"),
+         "ab755c2c5dae94b6c3aa04737c87fdefb9f99e1fc5e9625af053ea9dc7beff31"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
          "d130586c9d6dc955881e7dd2ed61e4023454cfc06a1ba3d53c593073c8e7ca3a"),
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
-         "c5598df5e36d9b41487bc7a80e530ae794416b74f4a13bb2efb2325709a4f67f"),
+         "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "c848faa741cad00adb3f4f029a217b45ae66381197df23b8d791ccbf07fe9143"),
+         "77f95068b5a854abc42a20a1d659a33543355bcc9a7423c376d672bb0ab522ec"),
+        # A uint32 has at most ten decimal digits. The ACK buffer reserves
+        # three bytes for its prefix and two for CRLF before publishing once.
+        ("DecimalDigits.h","namespace DecimalDigits {","\n}\n#endif",
+         "c510419d54118bc1d2b63860be5e8dc2f6d788a5299918310495eaf170b31304"),
+        # The ordinary reader pays the byte budget when consuming the ring.
+        # Preview uses the same framer on a local copy with a read-only ring
+        # snapshot. It can enter the terminal reset but cannot publish an ACK,
+        # advance the receive tail, or admit ordinary motion.
+        ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
+         "c635da55f890e17e354fc8d8571579b221ce72de193d7c75a5da6e219032d6a3"),
+        ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
+         "777f0668b807826d91caecfff6174dc5ea7c1fca4106972e250a13d8bf36cbf6"),
+        ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
+         "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
+        ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
+         "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
@@ -126,7 +143,7 @@ def response_cover(irq,foreground,window,timer1_count,timer0a_count,
         releaseProof=False)
 
 def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
-                           motion_blocked, e_cycles, target, endpoint_cycles):
+                           motion_blocked, e_cycles, target, endpoint_cycles, *, motion_own):
     """Sufficient visible-pending deadline, not a utilization inequality.
 
     T1 masks itself. At an eligible open instruction boundary, a
@@ -175,7 +192,24 @@ def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
     visibility=0 if target==22 else 64
     fixed=visibility+endpoint_cycles+carry+motion_blocked+e_cycles+pwm+ovf+older_rx_cost+resumed
     cover=fixed+fg
+    # Preserve the original independent certificate. The cumulative one
+    # charges the same carry/visibility/endpoint/non-T1 work, but allocates
+    # the shared admissible-instruction credits over T1 and foreground.
+    d0=foreground["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
+    d1=irq["17"]["cumulativeAdmission"]["maxOwnClocksByOpenInstructionCount"]
+    assert d0[0]==foreground["largestClosedLocalCycles"]
+    assert d1[0]==irq["17"]["acyclicAdmissionMaskedBodyCycles"]
+    cumulative=joint_open_charge(d0,d1,motion_count,competing-motion_count,
+                                 motion_blocked,motion_own,demand.ENTRY,
+                                 endpoints=irq["17"]["cumulativeAdmission"]["endpointPathClocks"])
+    if cumulative["available"]:
+        upper=fixed-motion_blocked+cumulative["combinedOwnUpperCycles"]
+        cumulative.update(completeConditionalCoverCycles=upper,
+                          conditionalEndpointWithinWindow=upper<=window,
+                          conditionalResponseUpperCycles=upper if upper<=window else None)
+        cumulative["improvesPriorCover"] = upper < cover
     return dict(targetVector=target,windowCycles=window,
+        cumulativePendingCover=cumulative,
         timer1AdmissionBlockedUpperCycles=motion_blocked,
         higherNonTimer1OwnUpperCycles=e_cycles+pwm+ovf,
         conditionalOlderRxOwnUpperCycles=older_rx_cost,
@@ -348,7 +382,7 @@ def review_prepared_queue_source(root):
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM","b45d4ac3f90c74dd81f1ae2594d3f439aa2b2491b7f92f8f434b8ca053255c9e"),
+         "\n// Heater and secondary fan PWM","9a25d55d582e3128c7bef506b0abc3b1fa36dcce388341b40f7a0ace3971ac43"),
         ("CompareDeadline.h","struct CompareDeadline",
          "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
@@ -574,7 +608,8 @@ def fixed_profile_joint_cover(q,fg,interval,e_own,row,rx_read_prefix):
     if n in endpoints:
         target,prefix,deadline=endpoints[n]
         result["conditionalPendingDeadlineCover"]=pending_deadline_cover(q,fg,deadline,
-            t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix)
+            t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix,
+            motion_own=t1_own)
         result["conditionalPendingDeadlineCover"]['arrivalCountWindowCycles']=n
     if n==16384:
         # Preserve the old full-own response diagnostic independently.
@@ -684,6 +719,7 @@ def main():
                 fixedPhaseArithmeticCases=fixed_phase_self_test(),
                 fixedTransitionArithmeticCases=fixed_transition_self_test(),
                 ackSpanArithmeticCases=demand.ack_span_self_test(),
+                cumulativeJointOpenArithmeticCases=joint_open_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",

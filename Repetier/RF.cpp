@@ -30,7 +30,10 @@ namespace {
 char states[] = {
     CASE_LIGHTS_DEFAULT_ON,
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    0, FET1_DEFAULT_ON, FET2_DEFAULT_ON, FET3_DEFAULT_ON
+    0, FET1_DEFAULT_ON, FET2_DEFAULT_ON,
+#if FET3_IS_ACCESSORY
+    FET3_DEFAULT_ON,
+#endif
 #endif
 };
 }
@@ -54,8 +57,7 @@ void apply(Output output) {
 #if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
     case Output::Fet2: WRITE(FET2, state(output)); break;
 #endif
-#if FET3 > -1
-    // Legacy M3300 P3 is a raw override even when CaseFan uses X45.
+#if FET3_IS_ACCESSORY
     case Output::Fet3: WRITE(FET3, state(output)); break;
 #endif
 #endif
@@ -83,7 +85,9 @@ void cutForReset() {
 #if FET2 >= 0 && !HOTEND_COOLER_USES_PIN(FET2)
     WRITE(FET2, LOW);
 #endif
-#if FET3 >= 0
+#if CASE_FAN_PIN >= 0
+    CaseFan::cutForReset();
+#elif FET3_IS_ACCESSORY
     WRITE(FET3, LOW);
 #endif
 #endif
@@ -102,7 +106,7 @@ void initializeBoardOutputs() {
     SET_OUTPUT(FET2);
     apply(Output::Fet2);
 #endif
-#if FET3 > -1 && CASE_FAN_PIN < 0
+#if FET3_IS_ACCESSORY
     SET_OUTPUT(FET3);
     apply(Output::Fet3);
 #endif
@@ -301,7 +305,8 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
     if (!Printer::movementUnlocked()) {
         // A host may keep sending motion commands after a controller reset.
         Com::printF(pszCommand);
-        Com::printFLN(PSTR(": movement locked until homing or panel input"));
+        Com::printFLN(Printer::toolHomingRequired() ? PSTR(": home after tool offset")
+                                                  : PSTR(": movement locked until homing or panel input"));
         return 0;
     }
     if (Printer::blockAll) {
@@ -399,7 +404,7 @@ void doEmergencyStop(StopReason reason) {
         Printer::blockAll = 1;
         Printer::lockMovement();
         Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
-        Printer::pause.cancel();
+        Printer::pause.cancelLocked();
         Printer::idleStatus.cancel();
         PrintLine::abortDirectMoveForEmergency();
         PrintLine::discardQueuedMoves();

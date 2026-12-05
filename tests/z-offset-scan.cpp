@@ -1,11 +1,15 @@
+#include "ManualMotion.h"
 #include "ScanSettings.h"
 #include "ScanRandom.h"
+#include "MotionNumericDomain.h"
+#include "EepromZonePatch.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <utility>
 #include <vector>
 #include "CalibrationScan.h"
@@ -16,13 +20,13 @@
 
 namespace {
 using millis_t = uint32_t;
-enum { X_AXIS, Y_AXIS, Z_AXIS };
 enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
 enum { EEPROM_SECTOR_SIZE = 4096 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
-constexpr int heatBedScanXStartMm = 15, heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
+int heatBedScanXStartMm = 15; // The settings replay also exercises a grid starting at X=0.
+constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
 constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
 #define PSTR(text) text
@@ -148,9 +152,9 @@ bool homeAxis(bool x, bool y, bool z) {
     }
     return std::strcmp(homeFault, "refused");
 }
-bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
+bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, QueueMoveMode mode, uint16_t xyAccelerationLimit = 0) {
     assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
-    assert(wait && endstop && !e && !z);
+    assert(wait && mode == QueueMoveMode::StopAtEndstop && !e && !z);
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
     probePoints.emplace_back(x, y);
@@ -271,8 +275,16 @@ namespace EEPROM {
 bool outputsAdmitted = true;
 bool settingsReady() { return outputsAdmitted && !Printer::blockAll; }
 unsigned pointWrites = 0;
-void storeScanPoint(uint8_t, uint8_t, bool, bool) { ++pointWrites; }
+using EepromZones::Field;
+using EepromZones::Patch;
+std::vector<Patch> pointEdits;
+void persist(const Patch* edits, uint8_t count) {
+    ++pointWrites;
+    pointEdits.assign(edits, edits + count);
 }
+void storeScanPoint(uint8_t x, uint8_t y, bool saveX, bool saveY);
+}
+#include "zos-store-point-firmware.inc"
 namespace PrintLine {
 bool hasLines() { return false; }
 bool directMoveActive() { return false; }
@@ -384,15 +396,16 @@ struct GCode {
     float F = 0;
     long S = 50;
     bool r = false, p = false;
+    bool x = true, y = true, s = true;
     bool hasG() const { return false; }
     bool hasM() const { return true; }
     bool hasT() const { return false; }
     bool hasF() const { return false; }
     bool hasR() const { return r; }
     bool hasP() const { return p; }
-    bool hasX() const { return true; }
-    bool hasY() const { return true; }
-    bool hasS() const { return true; }
+    bool hasX() const { return x; }
+    bool hasY() const { return y; }
+    bool hasS() const { return s; }
     void printCommand() { assert(false); }
 };
 namespace Commands {
@@ -408,6 +421,98 @@ void reportRejectedJob(const char*) {}
 void dispatchMotion(GCode*) { assert(false); }
 }
 #include "zos-host-dispatch-firmware.inc"
+
+static void checkRejectedScanPoint(bool badX) {
+    assert(BedMesh::reloadActive());
+    GCode seed;
+    seed.M = 3901;
+    seed.X = 4;
+    seed.Y = 6;
+    seed.S = 75;
+    Commands::executeGCode(&seed);
+    const auto before = zOffsetScan.settings();
+    assert(before.point.x == 4 && before.point.y == 6 && before.learningRate == 0.75f);
+    assert(EEPROM::pointWrites == 1);
+    EEPROM::pointEdits.clear();
+
+    // With both axes marked present a bad Y must also roll back the valid X.
+    const float belowZero = std::nextafter(0.0f, -1.0f);
+    for (int command : {3901, 3900}) {
+        for (float value : {badX ? 256.0f : -1.0f, badX ? -1.0f : 256.0f, -0.5f, belowZero,
+                            std::nextafter(256.0f, 257.0f), 1e30f, -1e30f,
+                            NAN, -NAN, std::numeric_limits<float>::signaling_NaN(), INFINITY, -INFINITY}) {
+            for (bool withOtherAxis : {false, true}) {
+                GCode code;
+                code.M = command;
+                code.x = badX || withOtherAxis;
+                code.y = !badX || withOtherAxis;
+                code.X = badX ? value : 7;
+                code.Y = badX ? 3 : value;
+                code.S = 10;
+                Commands::executeGCode(&code);
+                const auto after = zOffsetScan.settings();
+                assert(after.point.x == before.point.x && after.point.y == before.point.y);
+                assert(after.learningRate == before.learningRate);
+                assert(EEPROM::pointWrites == 1 && EEPROM::pointEdits.empty());
+                assert(!isAnyScanRunning() && !Calibration::zOffsetHostCommandPending());
+                assert(!homedZ && !homedXY && !xyMoveCount && !moved && !oldOutputsDrained);
+            }
+        }
+    }
+}
+
+static void checkValidScanPoints() {
+    using EepromZones::Field;
+    assert(BedMesh::reloadActive());
+    assert(BedMesh::maxIndex(X_AXIS) == 9 && BedMesh::maxIndex(Y_AXIS) == 9);
+    // The low word 0x5555 gives independent spread samples X=255 and Y=0.
+    HAL::now = 0x5555;
+    auto check = [](GCode code, uint8_t expectedX, uint8_t expectedY, float expectedRate) {
+        const auto writes = EEPROM::pointWrites;
+        EEPROM::pointEdits.clear();
+        Commands::executeGCode(&code);
+        const auto result = zOffsetScan.settings();
+        assert(result.point.x == expectedX && result.point.y == expectedY);
+        assert(result.learningRate == expectedRate);
+        assert(EEPROM::pointWrites == writes + unsigned(code.x || code.y));
+        assert(EEPROM::pointEdits.size() == unsigned(code.x) + unsigned(code.y));
+        unsigned i = 0;
+        const auto checkByte = [&](Field field, uint8_t value) {
+            const auto& edit = EEPROM::pointEdits.at(i++);
+            assert(edit.pos == EepromZones::address(field) && edit.width == 1 && edit.bits == value);
+        };
+        if (code.x) checkByte(Field::F_RF_MOD_ZOS_SCAN_POINT_X, expectedX);
+        if (code.y) checkByte(Field::F_RF_MOD_ZOS_SCAN_POINT_Y, expectedY);
+        assert(zOffsetScan.active() == (code.M == 3900));
+        assert(Calibration::zOffsetHostCommandPending() == (code.M == 3900));
+    };
+
+    GCode code;
+    code.M = 3901;
+    code.X = 4.75f; code.Y = 6.25f; code.S = 25;
+    check(code, 4, 6, 0.25f);
+    code.s = false;
+    code.X = -0.0f; code.Y = 0.0f;
+    check(code, 8, 2, 0.25f);
+    code.y = false; code.Y = NAN;
+    code.X = std::nextafter(1.0f, 0.0f);
+    check(code, 8, 2, 0.25f); // Truncation to zero selects the spread point.
+    code.X = std::nextafter(0.0f, 1.0f);
+    check(code, 8, 2, 0.25f);
+    code.X = 1.0f;
+    check(code, 2, 2, 0.25f); // Skip the initial dummy mesh line.
+    code.x = false; code.X = NAN; code.y = true;
+    code.Y = 255.0f;
+    check(code, 2, 8, 0.25f);
+    code.y = false; code.Y = NAN; code.s = true; code.S = 50;
+    check(code, 2, 8, 0.5f);
+    heatBedScanXStartMm = 0;
+    code.x = code.y = true; code.X = code.Y = 1;
+    check(code, 1, 2, 0.5f); // No leading dummy cell on X; Y still has one.
+    code.X = std::nextafter(256.0f, 0.0f); code.Y = 5.5f;
+    code.M = 3900;
+    check(code, 8, 5, 0.5f);
+}
 
 static void checkEepromScanAdmission() {
     using Commands::executeGCode;
@@ -548,6 +653,14 @@ int main(int argc, char** argv) {
         return 0;
     }
     workingMesh.selectSlot(1);
+    if (!std::strcmp(argv[1], "scan-point-invalid-x") || !std::strcmp(argv[1], "scan-point-invalid-y")) {
+        checkRejectedScanPoint(!std::strcmp(argv[1], "scan-point-invalid-x"));
+        return 0;
+    }
+    if (!std::strcmp(argv[1], "scan-point-valid")) {
+        checkValidScanPoints();
+        return 0;
+    }
     if (!std::strcmp(argv[1], "eeprom-admission")) {
         checkEepromScanAdmission();
         return 0;

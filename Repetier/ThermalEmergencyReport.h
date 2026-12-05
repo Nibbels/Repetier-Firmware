@@ -70,6 +70,7 @@ public:
         case Cause::LeaseExpired: text(RF_THERMAL_TEXT("LEASE EXPIRED"));break;
         case Cause::WatchdogReset: text(RF_THERMAL_TEXT("WATCHDOG RESET"));break;
         case Cause::CalibrationMismatch: text(RF_THERMAL_TEXT("CALIBRATION MISMATCH"));break;
+        case Cause::SharedFaultCount: text(RF_THERMAL_TEXT("SHARED FAULT COUNT"));break;
         case Cause::InterruptedHeating: text(RF_THERMAL_TEXT("HEATING INTERRUPTED"));break;
         default: unknown();break;
         }
@@ -105,7 +106,7 @@ class ReportCursor {
     static constexpr uint8_t causes=uint8_t(Cause::Count)-1;
     static constexpr uint8_t end=1+2*recordLines+(N+1)*causes;
     uint16_t masks_[N+1]{};
-    uint8_t cursor_=0,startedRevision_=0,reportedRevision_=0;
+    uint8_t cursor_=0,startedRevision_=0,reportedRevision_=0,sharedChannels_=0;
     bool running_=false,fire_=false,replay_=false;
 
     static void recordLine(ReportLine& line,const Record& r,bool fire,uint8_t row) {
@@ -113,7 +114,9 @@ class ReportCursor {
         const auto& e=r.evidence;
         switch(row) {
         case 0:
-            line.channel<N>(r.channel);line.character(' ');line.cause(r.cause);break;
+            line.channel<N>(r.channel);line.character(' ');line.cause(r.cause);
+            if (r.cause==Cause::SharedFaultCount && e.contributors()) {line.character(' ');line.text(channelNames(e.contributors()));}
+            break;
         case 1:
             line.text(RF_THERMAL_TEXT("uptime_ms: "));line.optionalNumber(e,Evidence::Uptime,e.uptimeMs);break;
         case 2:
@@ -158,6 +161,7 @@ public:
             startedRevision_=ledger.revision();
             fire_=ledger.level()==Severity::FireWarning;
             for(uint8_t c=0;c<=N;++c)masks_[c]=ledger.reasons(c);
+            sharedChannels_=ledger.sharedChannels();
             cursor_=0;running_=true;replay_=false;
         }
         // Snapshot mask/revision and whether fire evidence existed at start.
@@ -181,6 +185,7 @@ public:
             if(!(masks_[c]&causeBit(why))) {advance();return ReportProgress::Skipped;}
             line.text(RF_THERMAL_TEXT("Thermal affected "));
             line.channel<N>(c);line.character(' ');line.cause(why);
+            if (why==Cause::SharedFaultCount && c==N && sharedChannels_) {line.character(' ');line.text(channelNames(sharedChannels_));}
         }
         if(!line.finish())return ReportProgress::Overflow;
         if(!sink.tryWriteSpan(line.data(),line.size()))return ReportProgress::Blocked;

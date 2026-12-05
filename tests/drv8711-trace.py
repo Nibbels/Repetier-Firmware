@@ -29,6 +29,7 @@ enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
        X_STALL_PIN, Y_STALL_PIN, Z_STALL_PIN, O0_STALL_PIN, O1_STALL_PIN };
 #include "Constants.h"
 #define DRV8711_NUM_CHANNELS 5
+#define EXTRUDER_CURRENT_PAUSED 32
 #define RF_MICRO_STEPS_XY 32
 #define RF_MICRO_STEPS_E 64
 #define MOTOR_CURRENT_NORMAL { 10, 20, 30, 40, 50 }
@@ -105,9 +106,7 @@ int main() {
         const auto channel = static_cast<Channel>(d);
         setChipSelect<true>(channel); if (d>=1 && d<=5) enable(d); check("enable");
         setChipSelect<false>(channel); if (d>=1 && d<=5) select(d,0); check("disable");
-        if (d<1 || d>5) {
-            setMotorCurrent(d,127); current(d,127); check("invalid channel has no bus activity");
-        }
+
     }
     setChipSelect<true, true>(Channel::E1); enableAll(); check("enable all");
     setChipSelect<false, true>(Channel::E1); disableAll(); check("disable all");
@@ -125,18 +124,28 @@ int main() {
             }
         }
         for (int level=0;level<256;++level) {
-            const auto saved = Drv8711::configuredCurrent(d-1);
-            setMotorCurrent(d,level); current(d,level); check("current");
-            assert(Drv8711::configuredCurrent(d-1)==saved);
-            Drv8711::stageCurrent(d-1,level);
-            assert(Drv8711::configuredCurrent(d-1)==level);
-            check("staging has no GPIO side effect");
-            Drv8711::applyConfiguredCurrent(d-1); current(d,level); check("apply saved current");
+            Drv8711::setConfiguredCurrent(d-1,level);
+            assert(Drv8711::configuredCurrent(d-1)==level && Drv8711::effectiveCurrent(d-1)==level);
+            current(d,level); check("configured current");
         }
     }
-    for (int n=0;n<256;++n) {
-        setExtruderCurrent(n,127); current(4+std::min(n,NUM_EXTRUDER-1),127); check("extruder clamp");
+    Drv8711::setExtruderStandby(true);
+    for (int i=0;i<NUM_EXTRUDER;++i) current(4+i,32);
+    check("standby on fitted tools");
+    for (int i=0;i<NUM_EXTRUDER;++i) {
+        Drv8711::setConfiguredCurrent(E_AXIS+i,105-i);
+        assert(Drv8711::configuredCurrent(E_AXIS+i)==105-i);
+        assert(Drv8711::effectiveCurrent(E_AXIS+i)==32);
     }
+    Drv8711::setExtruderStandby(true);
+    check("editing a standby current emits no normal torque write");
+    Drv8711::setConfiguredCurrent(X_AXIS,101);
+    current(1,101); check("independent X current");
+    Drv8711::setExtruderStandby(false);
+    for (int i=0;i<NUM_EXTRUDER;++i) current(4+i,105-i);
+    check("restore latest normal settings");
+    Drv8711::setExtruderStandby(false);
+    check("standby release is idempotent");
     motorWake.afterAsserted(0x1f,0);
     motorWake.service(27);
     assert(motorWake.readyFor(0x1f));

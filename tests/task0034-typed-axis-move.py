@@ -14,12 +14,12 @@ using std::isfinite;
 #include <cstdio>
 #include <initializer_list>
 #include <cstdint>
+#include "ManualMotion.h"
 #include "MoveTarget.h"
 #include "MotionNumericDomain.h"
 #include "GCodeModes.h"
 #define EXTRUDE_MAXLENGTH 100
 #define PSTR(x) x
-enum{X_AXIS,Y_AXIS,Z_AXIS,E_AXIS};
 static bool calibrated,inhibited,publishes,xyzPublished;
 static unsigned planned,admitted,diagnostics;
 static float plannedFeed,flow,digit;
@@ -46,8 +46,8 @@ static bool scanAfterWait,scanActive;
 bool isAnyScanRunning(){return scanActive;}
 namespace PrintLine {
     bool waitForXFreeLines(uint8_t){scanActive=scanAfterWait;return true;}
-    QueueMoveResult prepareQueueMove(MoveTarget& draft,bool a,bool b,float f,bool xyz,uint8_t,bool){
-        assert(!a&&b);++planned;plannedFeed=f;xyzPublished=xyz;
+    QueueMoveResult prepareQueueMove(MoveTarget& draft,QueueMoveMode mode,bool b,float f,bool xyz,uint8_t,bool){
+        assert(mode==QueueMoveMode::Ordinary&&b);++planned;plannedFeed=f;xyzPublished=xyz;
         Printer::moveTarget=draft;
         return publishes?QueueMoveResult::Published:QueueMoveResult::NoMotion;
     }

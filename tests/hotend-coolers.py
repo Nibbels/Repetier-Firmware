@@ -18,7 +18,11 @@ PLATFORM = r"""
 #define EXT0_EXTRUDER_COOLER_SPEED 83
 #define EXT1_EXTRUDER_COOLER_SPEED 177
 
-struct TemperatureController { float currentTemperatureC, targetTemperatureC; };
+struct TemperatureController {
+    float currentTemperatureC, targetTemperatureC;
+    bool stale;
+    bool displayReadingFresh() const { return !stale; }
+};
 struct Extruder { TemperatureController tempControl; };
 extern Extruder extruder[NUM_EXTRUDER];
 extern bool fault;
@@ -88,6 +92,10 @@ int main() {
 #endif
     HotendCoolers::refresh(noTune);
     checkForTools(0,0);
+    extruder[0].tempControl.stale = true;
+    HotendCoolers::refresh(noTune);
+    checkForTools(255,0);
+    extruder[0].tempControl.stale = false;
     extruder[0].tempControl.currentTemperatureC = 50;
     HotendCoolers::refresh(noTune);
     checkForTools(41,0);

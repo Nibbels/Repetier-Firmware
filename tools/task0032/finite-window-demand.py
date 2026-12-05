@@ -133,6 +133,27 @@ def motion_charge(timer1, budget):
                      "chargedCycles":count*(upper+ENTRY)})
     return rows
 
+def pwm_own_upper(pwm, n):
+    """Charge at most n consecutive PWM invocations, including carry-in.
+
+    The caller must independently bound n; this is only an own-work
+    bound using the linked peak and periodic event surcharges.
+    """
+    assert type(n) is int and n >= 0
+    if pwm["unresolvedOwnCpuCycles"] or pwm["ownCpuBodyCycles"] is None:
+        return None
+    events = pwm["eventCostDiagnostic"]
+    assert events["entryCyclesExcluded"]
+    assert events["candidateMinAverageSpacingInvocations"] == {
+        "heaterFrame":128, "compensation":62, "adcPublication":32, "keyScan":2}
+    counts = {"heaterFrame":ceildiv(n,128), "compensation":ceildiv(n,62),
+              "adcPublication":ceildiv(n,32), "keyScan":min(n,ceildiv(n,2)+1)}
+    # Both are upper bounds for the same invocations.
+    return n*ENTRY + min(
+        n*events["peakBodyCycles"],
+        n*events["baseBodyCycles"]+sum(counts[k]*events["eventSurchargeCycles"][k] for k in counts))
+
+
 def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
            motion_budget=None, foreground_cycles=None, advance_timing=None):
     assert window > 0 and min(rx, tx, empty) >= 0
@@ -144,21 +165,11 @@ def ledger(irq, window, rx, tx, empty, advance_budget=None, lease_expiries=None,
             unknown.append(name)
         else:
             known[name] = count*(body+ENTRY)
-    pwm = irq["22"]
-    n = window//4096+3
-    if pwm["unresolvedOwnCpuCycles"] or pwm["ownCpuBodyCycles"] is None:
+    pwm = pwm_own_upper(irq["22"], window//4096+3)
+    if pwm is None:
         unknown.append("pwm")
     else:
-        events = pwm["eventCostDiagnostic"]
-        assert events["entryCyclesExcluded"]
-        assert events["candidateMinAverageSpacingInvocations"] == {
-            "heaterFrame":128, "compensation":62, "adcPublication":32, "keyScan":2}
-        counts = {"heaterFrame":ceildiv(n,128), "compensation":ceildiv(n,62),
-                  "adcPublication":ceildiv(n,32), "keyScan":min(n,ceildiv(n,2)+1)}
-        # Both are upper bounds for the same invocations.
-        known["pwm"] = n*ENTRY + min(
-            n*events["peakBodyCycles"],
-            n*events["baseBodyCycles"]+sum(counts[k]*events["eventSurchargeCycles"][k] for k in counts))
+        known["pwm"] = pwm
     charge("timer0Overflow",23,window//16384+3)
     charge("uartRx",25,rx)
     uart = irq["26"]

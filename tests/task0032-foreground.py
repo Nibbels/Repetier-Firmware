@@ -64,9 +64,9 @@ class PendingPredicate:
         return 0
     def select(self):
         return self.vector
-    def read(self, addr, now, end, operation=None):
+    def read(self, addr, now, end, operation=None, pc=None):
         return None
-    def write(self, addr, value, now):
+    def write(self, addr, value, now, pc=None):
         return False
 
 
@@ -86,7 +86,7 @@ def main():
     sys.path[:0] = [str(args.source/'tools/task0032'), str(args.source/'research/task0032-step-output')]
     lt = load('candidate_loader', args.source/'research/task0032-step-output/linked_timer1.py')
     mod = lt.load_interpreter()
-    from nested_e_linked import NestedE, initialize_rx
+    from nested_e_linked import NestedE, initialize_rx, receiver_result
     from foreground_fixture import Foreground, main_entry, enter_main_frame
     from peripheral_fixture import WarmPeripherals
     sha = lambda data: hashlib.sha256(data).hexdigest()
@@ -139,10 +139,64 @@ def main():
         fg.calls = {}
         fg.thermal = 0x300
         fg.feed = 0x302
-        fg.rx_base = c.img.addr('UsbSerial::rx_')
-        fg.rx_reads, fg.rx_tails = [], []
+        fg.init_rx_observer()
         clock.foreground = fg
         return c, clock, fg
+
+    def rx_payload_retirement():
+        # Same AVR consumer sequence as the linked images. The peek may touch
+        # precisely the byte/value that will be consumed; it never publishes.
+        code = {0x100:(2,'ld',('r20','Z'),''),
+                0x110:(2,'ld',('r22','Z'),''),
+                0x112:(2,'subi',('r24','0xFF'),''),
+                0x114:(2,'andi',('r24','0x7F'),''),
+                0x116:(4,'sts',('0x0381','r24'),'')}
+        def run(fault):
+            c,clock,fg = foreground(code)
+            fg.commands = fg.planner = None
+            rx = clock.rx
+            rx.reads = []
+            rx.report = lambda:{'lostByteIds':[]}
+            for i in range(130):  # Includes slot 127 and wrap to zero.
+                index = i & 127
+                after = (index+1) & 127
+                byte = 35 + i%3
+                start = 10*i
+                rx.reads.append(dict(value=byte,readComplete=start))
+                clock.rx_invocations += 1
+                c.mem[fg.rx_base+index] = byte
+                c.mem[fg.rx_base+128] = after
+                fg.observe_rx_read(0x100,start+1,index,byte)
+                if i==1 and fault=='dropped':
+                    continue
+                if i==1 and fault=='early-load':
+                    rx.reads[-1]['readComplete'] = start+5
+                if not (i==1 and fault=='peek-only'):
+                    fg.observe_rx_read(0x110,start+3,index^int(i==1 and fault=='wrong-index'),byte)
+                if i==1 and fault=='double-load':
+                    fg.observe_rx_read(0x110,start+4,index,byte)
+                if i==129 and fault=='unpublished':
+                    break
+                fg.observe_rx_tail(0x116,start+6,index if i==1 and fault=='wrong-tail' else after)
+                c.mem[fg.rx_base+129] = after
+                if i==1 and fault=='duplicate':
+                    fg.observe_rx_tail(0x116,start+7,after)
+                if i==1 and fault=='wrong-data':
+                    rx.reads[-1]['value'] ^= 1
+            assert receiver_result(c,clock)['softwareRingConsumedBytes']==130
+            assert len(fg.rx_data_reads)==260 and len(fg.rx_reads)==130
+            assert fg.rx_reads[-1]==dict(cycle=1296,index=1,value=35,loadCycle=1293)
+        run(None)
+        faults=('peek-only','dropped','double-load','duplicate','wrong-index','wrong-tail',
+                'wrong-data','early-load','unpublished')
+        for fault in faults:
+            try:
+                run(fault)
+            except AssertionError:
+                continue
+            raise AssertionError(('receiver observer accepted fault',fault))
+        return dict(frames=130, payloadReads=260, retirements=130, rejected=list(faults))
+    record('rx_tail_publication_separates_payload_peeks_and_retirements',rx_payload_retirement)
 
     def warm_main_contract():
         # Minimal real AVR control flow for the two admitted code generations.

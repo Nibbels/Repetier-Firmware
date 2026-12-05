@@ -81,17 +81,30 @@ void Commands::commandLoop() {
     DiagnosticHistory::service();
 } // commandLoop
 
+// Shared by the command loop and non-dispatching foreground waits.
+bool Commands::serviceTemperatureTick() {
+    if (!HAL::takeTemperatureTick())
+        return false;
+    Extruder::manageTemperatures();
+    return true;
+}
+
+void Commands::serviceStrainGauge() {
+    const millis_t now = HAL::timeInMilliseconds();
+    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));
+}
+
 static void serviceThermalEmergency() {
     // No motion, DMS, idle shutdown, pause or normal UI dispatch. Drain
     // old scheduling flags; a real fresh temperature tick owns progress.
     HAL::takeScanTick();
     HAL::takeCompensationTick();
     HAL::takeFeatureTick();
-    if(HAL::takeTemperatureTick()) {
-        Extruder::manageTemperatures();
+    if (Commands::serviceTemperatureTick()) {
         Lighting::serviceAlarm(HAL::timeInMilliseconds());
         uid.refreshEmergencyPage();
     }
+    uid.serviceDisplay();
 }
 
 void Commands::checkForPeriodicalActions(enum FirmwareState state) {
@@ -111,8 +124,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
 
     if (HAL::takeCompensationTick()) {
         if (!HAL::temperatureTickPending()) {
-            const millis_t lastButtonAt = uid.lastButtonTime();
-            if (HAL::timeInMilliseconds() - lastButtonAt < 20000)
+            if (uid.needsFastKeyService(HAL::timeInMilliseconds()))
                 uid.slowAction();
         }
         if(serviceTransportFailure()){serviceThermalEmergency();return;}
@@ -120,8 +132,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     }
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
-    if (HAL::takeTemperatureTick()) {
-        Extruder::manageTemperatures();
+    if (serviceTemperatureTick()) {
         if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}
         if (state == WaitHeater)
             Commands::printTemperatures(); // Selfcontrolling timediff
@@ -130,8 +141,8 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     }
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
-    const millis_t gaugeNow = HAL::timeInMilliseconds();
-    Printer::strainGauge.service(gaugeNow, Calibration::scanPressure.conversionMode(gaugeNow));
+    serviceStrainGauge();
+    uid.serviceDisplay();
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     if (HAL::takeFeatureTick()) {
@@ -214,50 +225,61 @@ void Commands::printTemperatures(bool showRaw) {
     if ((now - lastTemperatureSignal) > 1000) {
         lastTemperatureSignal = now;
 
-        Com::printF(Com::tTColon, Extruder::current->tempControl.currentTemperatureC, 1);
-        Com::printF(Com::tSpaceSlash, Extruder::current->tempControl.targetTemperatureC, 0);
-        // Show output of autotune when tuning!
-        Com::printF(Com::tSpaceAtColon, (HAL::outputDuty(Extruder::current->id)));
-
-        Com::printF(Com::tSpaceBColon, Extruder::getHeatedBedTemperature(), 1);
-        Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
-
-        if (showRaw) {
-            Com::printF(Com::tSpaceRaw, (int)NUM_EXTRUDER);
-            Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - heatedBedController.currentTemperature);
+        const TemperatureController& current = Extruder::current->tempControl;
+        if (current.displayReadingFresh(now)) {
+            Com::printF(Com::tTColon, current.currentTemperatureC, 1);
+            Com::printF(Com::tSpaceSlash, current.targetTemperatureC, 0);
         }
-        Com::printF(Com::tSpaceBAtColon, (HAL::outputDuty(heatedBedController.pwmIndex))); // Show output of autotune when tuning!
+        // Duty remains meaningful even when the channel has no current measurement.
+        Com::printF(Com::tSpaceAtColon, HAL::outputDuty(current.pwmIndex));
+
+        if (heatedBedController.displayReadingFresh(now)) {
+            Com::printF(Com::tSpaceBColon, heatedBedController.currentTemperatureC, 1);
+            Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
+            if (showRaw) {
+                Com::printF(Com::tSpaceRaw, (int)NUM_EXTRUDER);
+                Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - heatedBedController.currentTemperature);
+            }
+        }
+        Com::printF(Com::tSpaceBAtColon, HAL::outputDuty(heatedBedController.pwmIndex));
 
 #if NUM_EXTRUDER > 1
         for (uint8_t i = 0; i < NUM_EXTRUDER; i++) {
-            Com::printF(Com::tSpaceT, (int)i);
-            Com::printF(Com::tColon, extruder[i].tempControl.currentTemperatureC, 1);
-            Com::printF(Com::tSpaceSlash, extruder[i].tempControl.targetTemperatureC, 0);
-
+            const TemperatureController& tool = extruder[i].tempControl;
+            const bool fresh = tool.displayReadingFresh(now);
+            if (fresh) {
+                Com::printF(Com::tSpaceT, (int)i);
+                Com::printF(Com::tColon, tool.currentTemperatureC, 1);
+                Com::printF(Com::tSpaceSlash, tool.targetTemperatureC, 0);
+            }
             Com::printF(Com::tSpaceAt, (int)i);
-            Com::printF(Com::tColon, HAL::outputDuty(extruder[i].tempControl.pwmIndex)); // Show output of autotune when tuning!
+            Com::printF(Com::tColon, HAL::outputDuty(tool.pwmIndex));
 
-            if (showRaw) {
+            if (showRaw && fresh) {
                 Com::printF(Com::tSpaceRaw, (int)i);
-                Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - extruder[i].tempControl.currentTemperature);
+                Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - tool.currentTemperature);
             }
         }
-#endif // NUM_EXTRUDER
+#endif // NUM_EXTRUDER > 1
 
 #ifdef X35_ADC_CHANNEL
-        // Act as heated chamber ambient temperature for Repetier-Server 0.86.2+ ---> Letter C
-        const float chamberTemperature = readOptionalSensorTemperature();
-        Com::printF(Com::tSpaceChamber);
-        Com::printF(Com::tColon, chamberTemperature, 1); //temp
-        Com::printF(Com::tSpaceSlash, 0, 0);                   // ziel-temp
-        Com::printF(Com::tSpaceCAtColon, 0);                   // leistung
+        float chamberTemperature;
+        if (readOptionalSensorTemperature(chamberTemperature)) {
+            Com::printF(Com::tSpaceChamber);
+            Com::printF(Com::tColon, chamberTemperature, 1);
+            Com::printF(Com::tSpaceSlash, 0, 0);
+            Com::printF(Com::tSpaceCAtColon, 0);
+        }
 #endif // X35_ADC_CHANNEL
 
-        Com::printF(Com::tSpace);
-        Com::printF(Com::tF);
-        Com::printF(Com::tColon, (int)Printer::strainGauge.lastKnownDigits()); //Kraft
-        Com::printF(Com::tSpaceSlash, (int)Printer::strainGauge.effectiveZeroOffset());
-        Com::printF(Com::tSpaceAtColon, 0); // Ziel ^^, nein ich halte mich nur an die PWM-Syntax
+        int16_t digits;
+        if (Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), digits)) {
+            Com::printF(Com::tSpace);
+            Com::printF(Com::tF);
+            Com::printF(Com::tColon, (int)digits);
+            Com::printF(Com::tSpaceSlash, (int)Printer::strainGauge.effectiveZeroOffset());
+            Com::printF(Com::tSpaceAtColon, 0);
+        }
         Com::println();
     }
 } // printTemperatures
@@ -277,8 +299,8 @@ void Commands::changeFlowrateMultiply(int32_t percent) {
     Com::printFLN(Com::tFlowMultiply, admitted);
 } // changeFlowrateMultiply
 
-void Commands::setFanSpeed(uint8_t speed, bool recalc) {
-    if (HAL::partFanSpeed() == speed && !recalc)
+void Commands::setFanSpeed(uint8_t speed) {
+    if (HAL::partFanSpeed() == speed)
         return;
 
     Printer::setMenuMode(MENU_MODE_FAN_RUNNING, speed > 0);

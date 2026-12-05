@@ -39,6 +39,16 @@ void initialize() {
     WRITE(CASE_FAN_PIN, LOW);
 }
 
+// M3300 P3 changes only this output. Pending automatic transitions keep their deadline.
+void overrideOutput(bool on) {
+    WRITE(CASE_FAN_PIN, on || ThermalEmergency::faultLedger().active());
+}
+
+void cutForReset() {
+    // The terminal reset owner has stopped the PWM and motion timers.
+    WRITE(CASE_FAN_PIN, LOW);
+}
+
 void turnOn() {
     automaticOnInhibited = false;
     requestOn();
@@ -51,7 +61,7 @@ bool requestOff(bool inhibitAutomatic) {
     if (offPending) {
         offStartedAtMs = HAL::timeInMilliseconds();
     } else {
-        WRITE(CASE_FAN_PIN, LOW);
+        overrideOutput(false);
     }
     return offPending;
 }
@@ -66,11 +76,8 @@ void updateFromHotendTargets() {
         turnOn();
         return;
     }
-    if (automaticOnInhibited) {
-        offPending = false;
-        offDelayMs = 0;
+    if (automaticOnInhibited)
         return;
-    }
     for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
         if (tempController[i]->targetTemperatureC > CASE_FAN_ON_TEMPERATURE) {
             requestOn();
@@ -84,8 +91,7 @@ void service() {
     if (!offPending || HAL::timeInMilliseconds() - offStartedAtMs <= offDelayMs)
         return;
     offPending = false;
-    if (!automaticOnInhibited)
-        WRITE(CASE_FAN_PIN, LOW);
+    overrideOutput(false);
 }
 
 } // namespace CaseFan

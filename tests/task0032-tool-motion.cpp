@@ -97,9 +97,11 @@ TemperatureController heaters[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 TemperatureController& heatedBedController=heaters[NUM_EXTRUDER];
 
+#include "tool-offsets.inc"
 struct Extruder {
     uint8_t id=0;
-    float offsetMM[2]={},stepsPerMM=2,maxAcceleration=10000,maxFeedrate=1,maxEJerk=1,advanceL=0;
+    ToolOffsets offsetMM{0,0};
+    float stepsPerMM=2,maxAcceleration=10000,maxFeedrate=1,maxEJerk=1,advanceL=0;
     TemperatureController tempControl;
     static Extruder* current;
     static void applyCurrentSettings();
@@ -166,6 +168,9 @@ struct Printer {
     static void setAxisMaxFeedrate(unsigned a,float v){maxFeedrate_[a]=v;}
     static bool isMenuMode(unsigned){return menuPaused;}
     static bool isAxisHomed(unsigned){return homed;}
+    static int32_t directSteps(unsigned){assert(false);return 0;}
+    static bool toolHomingRequired(){return false;}
+    static void requireToolHoming(uint8_t){assert(false);}
     static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);++toolOffsetMoves;}
     static void applyAdvanceSettings();
 #include "apply-tool.inc"
@@ -244,6 +249,8 @@ bool invalidateMeshes(){
 #include "store-tool.inc"
 #include "apply-current.inc"
 #include "apply-advance.inc"
+const char ui_text_home_unknown[]="home unknown",ui_text_set_origin[]="set origin";
+void showError(const char*,const char*){assert(false);}
 #include "select-tool.inc"
 #include "ui-tool.inc"
 
@@ -347,7 +354,7 @@ void prepareMicrostep(){
     // captured by a resolution save. The committed bytes are the oracle.
     for(uint8_t t=0;t<NUM_EXTRUDER;++t){
         auto& e=extruder[t];e.maxFeedrate=24-t;e.maxAcceleration=900-100*t;
-        e.maxEJerk=.75f;e.offsetMM[0]=.125f*(t+1);e.offsetMM[1]=-.25f*(t+1);
+        e.maxEJerk=.75f;e.offsetMM.restoreAxis(0,.125f*(t+1));e.offsetMM.restoreAxis(1,-.25f*(t+1));
         e.advanceL=t?30:10;
     }
     Printer::lengths[X_AXIS]+=1;
@@ -682,7 +689,7 @@ int main(int argc,char** argv){
         assert(result==(waitAccepted && !scanActive) && waitCalls==1 && exclusionDepth==0);
         duringWait=nullptr;
         if(result){
-            assert(toolOffsetMoves==1 && Extruder::current==extruder+1 &&
+            assert(!toolOffsetMoves && Extruder::current==extruder+1 &&
                    Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
             assertEffectiveJerk();
             assert(Extruder::selectExtruderById(0));assert(Extruder::motionJerk()==priorJerk && Extruder::current==extruder);

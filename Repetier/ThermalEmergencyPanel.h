@@ -58,6 +58,7 @@ public:
         case Cause::LeaseExpired:text(RF_PANEL_TEXT("LEASE"));break;
         case Cause::WatchdogReset:text(RF_PANEL_TEXT("WDT RESET"));break;
         case Cause::CalibrationMismatch:text(RF_PANEL_TEXT("CALIBRATION"));break;
+        case Cause::SharedFaultCount:text(RF_PANEL_TEXT("MIXED FAULTS"));break;
         case Cause::InterruptedHeating:text(RF_PANEL_TEXT("INTERRUPTED"));break;
         default:text(RF_PANEL_TEXT("LOCKED"));break;
         }
@@ -85,6 +86,8 @@ void panelRow(char (&out)[Cols+1],uint8_t row,const Ledger<N>& ledger,
         else line.text(RF_PANEL_TEXT("THERMAL ERROR"));
     }else if(row==1){
         line.template channel<N>(channel);line.cause(fault.cause);
+    }else if(row==2 && fault.cause==Cause::SharedFaultCount && fault.evidence.contributors()){
+        line.text(channelNames(fault.evidence.contributors()));
     }else if(row==2){
         line.template channel<N>(channel);
         if(channel==N)line.text(RF_PANEL_TEXT("CHECK LOG"));

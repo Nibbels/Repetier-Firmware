@@ -34,18 +34,28 @@ UNIT = 1 << 23
 # limits under its existing lock. The queue retains its publication and retirement
 # transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
 # recompute the existing travel limits outside the queued publication path.
-# Polling for M112 while synchronously draining Z correction observes RX only.
-# It can terminate through reset but cannot publish a move or an E request.
+# The Z-correction drain also services thermal ticks and DMS acquisition. These
+# waits can cancel motion on a fault but do not admit queued geometry or publish
+# nominal E slots. Standby-current restoration likewise writes driver torque only.
+# Guarded ramp lengths now occupy direct planner scratch only after all input
+# reads. Queue endpoint energy, slot count, nominal base publications
+# and readiness ordering do not read or write this direct-only alternative.
+# Removing the four speed scratch fields preserves the two energy-limited integer
+# endpoints, their publication order, segment geometry, vMax and slot capacity.
+# The direct endpoint uses the same two binary32 operations as the predecessor.
+# Queue admission rejects a blocked tool origin before staging any ordinary
+# geometry. Homing-specific modes control only that guard and the endstop flag.
+# Accepted ordinary moves preserve the same nominal and queued E stores.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
+    'Repetier/Printer.cpp': 'fd093e84e0d2582ae83a04fa558fbe8a50f2ed49546c1e41e39da9eb88c5a784',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': '02ee794cb5a73347338b797b22f9ac9a4159d8697d020de52439c9390c43cc58',
+    'Repetier/Motion.h': '4221b16b4bfedf38fd1ce2dd3e11bb4767ba38d70decf430cad230b899cd0f1b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': '7966117e474908f4b5e92ac51600da50e2b0296df898699263ddd601b2ef502d',
-    'Repetier/MotionPlanner.cpp': 'a4b4f820d1c58325b736ae97a1c7f5f063b1da7e3b64c346147da5a83b9e0bfa',
+    'Repetier/Motion.cpp': 'c6a0c6e8c715463009dfa19dfae296a7eec8c048b571dac110957a38385ee07b',
+    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '597d67611206462121786b1479158537458055ab99756e60561db91733c54634',
+    'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

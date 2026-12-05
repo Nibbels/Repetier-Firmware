@@ -119,7 +119,7 @@ The AVR TWI peripheral clocks the I²C bytes at 100 kHz. The foreground handles 
 
 Each new conversion adds its raw digits, sequence number, earliest possible conversion start and read time to an eight-entry ring. A new entry overwrites the oldest when full, and `history(0, sample)` copies the newest without removing it. The bytes of a new entry are written outside the brief publication lock. Foreground modules or an interrupt can copy a published snapshot. The current motion timers use the existing prepared compensation values.
 
-The consumer applies the current Digit Homing offset to the raw sample. Printing controls reuse the latest valid sample between conversions to preserve their service cadence. Reading the cache leaves the print controls untouched. The periodic pressure checks and accepted pressure measurements hand readings to Digit Compensation; automatic filament programs M3913/M3914 and their exclusive state have been removed. The panel and serial `F:` field display the last known value. On bus or converter failure the live result becomes unavailable and the service retries. The last valid value stays in the history. A live result also expires when its age from conversion start exceeds the configured interval plus 200 ms. A stationary scan awaiting a fresh reading may wait instead of aborting if a subsequent conversion is confirmed in flight and has not reached its existing 200 ms timeout. It may not use the expired value or move on that status. The general printing read API, the conversion deadline, actual TWI faults and overload checks retain their original semantics.
+The consumer applies the current Digit Homing offset to the raw sample. Printing controls reuse the latest valid sample between conversions to preserve their service cadence. Reading the cache leaves the print controls untouched. The periodic pressure checks and accepted pressure measurements hand readings to Digit Compensation; automatic filament programs M3913/M3914 and their exclusive state have been removed. The panel displays fresh digits or `-----`. The serial temperature report includes `F:` only while the same cached sample is fresh. Neither read starts a conversion. On bus or converter failure the live result becomes unavailable and the service retries. The last valid value stays in the history. A live result also expires when its age from conversion start exceeds the configured interval plus 200 ms. A stationary scan awaiting a fresh reading may wait instead of aborting if a subsequent conversion is confirmed in flight and has not reached its existing 200 ms timeout. It may not use the expired value or move on that status. The general printing read API, the conversion deadline, actual TWI faults and overload checks retain their original semantics.
 
 Idle references, stability checks and Digit Homing average three fresh conversions by default. The former M3053/M3054/M3055 adjustment commands are retired; see current [dispatch](../../Repetier/GCodeCommands.cpp). The old default of fifteen reads 15 ms apart could reread the same conversion several times. The beta uses two fresh conversions per settled point increment, plus independent raw extrema protection; final clearance and local-zero windows still use three. Noise and physical contact/release repeatability still require printer measurements. [Pressure windows](../../Repetier/PressureMeasurement.h)
 
@@ -186,9 +186,12 @@ settings. M3901 with no parameters reads them back. Both use the selected measur
 
 The highest accepted index on each axis is its last mesh index minus one.
 The minimum requested X index is 1 with two configured extruders and 2
-with one. The minimum Y index is 2. Use whole indices. The handler narrows
-X and Y to a byte before clamping. In-range positive fractions truncate,
-so a value between zero and one invokes the zero-index selection.
+with one. The minimum Y index is 2. Use whole indices. Both commands first check every supplied X and Y. A value must be finite,
+at least zero and less than 256. An invalid axis rejects the whole command
+before either axis or the learning rate changes, before any EEPROM write and
+before M3900 starts a scan. Valid fractions truncate toward zero before
+clamping to the selected mesh. A value between zero and one invokes the
+zero-index selection.
 Other parsed fields such as Z, E and F have no scan option. With no scan
 running, an out-of-range S keeps the previous rate and suppresses M3900's
 start, while valid accompanying X/Y settings can still be stored.
