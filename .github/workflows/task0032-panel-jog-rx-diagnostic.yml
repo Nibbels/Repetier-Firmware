@@ -1,4 +1,4 @@
-name: Task0032 panel-jog RF1000 RX diagnosis
+name: Task0032 panel-jog linked test preflight
 on:
   push:
     branches: [diagnostic/task0032-panel-jog-rx-20261205]
@@ -7,143 +7,93 @@ permissions:
   actions: read
 jobs:
   replay:
-    name: RF1000 late burst (${{ matrix.label }})
+    name: Exact #1963 image (${{ matrix.board }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: pre-correction-gate
-            sha: 87b8f4ca4f566f03423668bf7fa7cf2e5a30426f
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ matrix.sha }}
+          ref: 2ff5dddc84777f000c53f67881c9d04ff6d5df62
           persist-credentials: false
-      - uses: arduino/setup-arduino-cli@v2.0.0
-        with:
-          version: 1.2.2
-      - name: Build exact RF1000 recovery image only
+      - name: Fetch and authenticate existing canonical image
         env:
-          TESTED_SHA: ${{ matrix.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export PYTHONDONTWRITEBYTECODE=1 TZ=UTC
-          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
-          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
-          arduino-cli core update-index
-          arduino-cli core install arduino:avr@1.8.6
-          python3 tests/task0032-long-wait.py
-          python3 - <<'PY'
-          import importlib.util, os, sys
-          spec=importlib.util.spec_from_file_location('baseline','tools/task0003-baseline.py')
-          baseline=importlib.util.module_from_spec(spec);sys.modules[spec.name]=baseline;spec.loader.exec_module(baseline)
-          baseline.TARGETS={'RF1000':baseline.TARGETS['RF1000']}
-          sys.argv=[sys.argv[0],os.environ['RUNNER_TEMP']+'/evidence','--avr-only']
-          sys.exit(baseline.main())
-          PY
-      - name: Audit the linked RF1000 IRQ and UART paths
+          test "$(git rev-parse HEAD)" = "2ff5dddc84777f000c53f67881c9d04ff6d5df62"
+          test "$(git rev-parse HEAD:Repetier)" = "2d1c6f0a91afcadd220790015f992345240071c5"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15949388516/zip" > "$RUNNER_TEMP/input.zip"
+          echo "2d3d7e46c2ef198abe300c3ba9a1f1e1e03237a5b17dd8169205eda4e4d0797d  $RUNNER_TEMP/input.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/diagnosis"
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$RUNNER_TEMP/evidence"
+      - name: Recompute reviewed epoch and execute real main on archived image
+        env:
+          BOARD: ${{ matrix.board }}
         run: |
           set -euo pipefail
           export PYTHONDONTWRITEBYTECODE=1
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install networkx==3.4.2
-          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
-          import importlib.util, os, sys, json, zipfile
+          cat > tools/task0032/.panel_jog_recheck.py <<'PY'
+          import hashlib, importlib.util, json, os, runpy, tempfile
           from pathlib import Path
-          ev=Path(os.environ['RUNNER_TEMP'])/'evidence'
-          dst=ev/'task0032';dst.mkdir()
-          def load(name,path):
-              spec=importlib.util.spec_from_file_location(name,path)
-              mod=importlib.util.module_from_spec(spec);sys.modules[name]=mod;spec.loader.exec_module(mod);return mod
-          sys.path.insert(0,str(Path('tools/task0034').resolve()))
-          cfg=load('irq_cfg','tools/task0034/irq-mask-cfg.py')
-          tmp=Path(os.environ['RUNNER_TEMP'])/'cfg.zip'
-          with zipfile.ZipFile(tmp,'w') as z:
-              for p in (ev/'RF1000').rglob('*'):
-                  if p.is_file(): z.write(p,p.relative_to(ev))
-          with zipfile.ZipFile(tmp) as z:
-              board=cfg.inventory(z,'RF1000',True,timer1_budget=True)
-          assert board[17]['conditionalOwnCpuBudget']['closedConditionalGraph']
-          sha=json.loads((ev/'summary.json').read_text())['sha']
-          (dst/'irq-cpu.json').write_text(json.dumps(dict(testedMerge=sha,boards={'RF1000':board})))
-          t=load('transport','tools/task0032/current-transport-linked.py');t.BOARDS=('RF1000',)
-          result=t.analyze(lambda p:(ev/p).read_bytes())
-          (dst/'linked-transport.json').write_text(json.dumps(result))
-          PY
-      - name: Replay only the frozen RF1000 late burst and both ADC orders
-        env:
-          TESTED_SHA: ${{ matrix.sha }}
-        run: |
-          set -euo pipefail
-          export PYTHONDONTWRITEBYTECODE=1
-          cat > tools/task0032/.panel_jog_rx_diagnostic.py <<'PY'
-          import importlib.util
-          import json, os, tempfile
-          from pathlib import Path
-          from nested_e_linked import trial, MotionPathCharge, receiver_bounds, UsartRx
-          from foreground_fixture import required_layout
+          from zipfile import ZipFile
+          from foreground_fixture import required_layout, main_entry
           from dms_foreground import required_layout as dms_layout
           from command_foreground import required_layout as command_layout
           from planner_foreground import required_layout as planner_layout
+          root=Path(os.environ['RUNNER_TEMP'])
+          ev=root/'evidence'
+          dest=root/'diagnosis'
+          board=os.environ['BOARD']
+          rev='cec83a592144802a15dd1d46693e56581b0c400b'
+          def read(name):
+              return json.loads((ev/name).read_text())
+          summary=read('summary.json')
+          assert not summary['failures'] and summary['sha']==rev
+          irq=read('task0032/irq-cpu.json')
+          advance=read('task0032/advance-service.json')
+          a73=read('a73-linked.json')
+          transport=read('task0032/linked-transport.json')
+          assert irq['testedMerge']==advance['testedMerge']==a73['merge']==transport['candidate_sha']==rev
+          assert a73['archiveSha256']==irq['sha256']==advance['sha256'] and not a73['archiveFailures']
+          elf=hashlib.sha256((ev/board/'build/Repetier.ino.elf').read_bytes()).hexdigest()
+          assert elf==summary['targets'][board]['elf_sha256']==advance['boards'][board]['elfSha256']==a73['boards'][board]['hashes']['build/Repetier.ino.elf']==transport['boards'][board]['elf_sha256']==irq['boards'][board]['17']['conditionalOwnCpuBudget']['elfSha256']
+          slow=runpy.run_path('tools/task0032/slow-e-overflow.py')
+          slow['self_test']();slow['joint_open_self_test']()
+          demand=runpy.run_path('tools/task0032/finite-window-demand.py')
+          with ZipFile(root/'input.zip') as images:
+              pins=slow['source_identity'](images,board)
+          row=slow['board_result'](irq['boards'][board],advance['boards'][board],a73['boards'][board]['foregroundMask'],board,demand)
+          (dest/'epoch.json').write_text(json.dumps(dict(testedMerge=rev,elfSha256=elf,sourceGitBlobs=pins,**row),indent=2))
+          print('Reviewed epoch',board,'PASS',flush=True)
           spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
           debt=importlib.util.module_from_spec(spec);spec.loader.exec_module(debt)
-          root=Path(os.environ['RUNNER_TEMP'])
-          evidence=root/'evidence'
-          dest=root/'diagnosis'
-          board='RF1000'
           el=debt.load_energy()
-          el.sl.lt.BOARDS=('RF1000',)
-          dest.mkdir(exist_ok=True)
+          el.sl.lt.BOARDS=(board,)
+          # The evidence helper validates its exact expected board set;
+          # use the canonical all-board input, not a modified summary.
+          el.sl.lt.BOARDS=('RF1000','RF2000','RF2000v2','RF2000-X44')
           with tempfile.TemporaryDirectory() as d:
               archive=Path(d)/'firmware.zip'
-              sha, metadata=el.sl.evidence(evidence,archive)
-              assert sha==os.environ['TESTED_SHA']
-              irq=json.loads((evidence/'task0032/irq-cpu.json').read_text())
-              transport=json.loads((evidence/'task0032/linked-transport.json').read_text())
-              assert irq['testedMerge']==transport['candidate_sha']==sha
-              board_irq=irq['boards'][board];rx_transport=transport['boards'][board]
-              assert board_irq['17']['conditionalOwnCpuBudget']['elfSha256']==metadata[board]['elf_sha256']==rx_transport['elf_sha256']
-              mod=el.load_interpreter(evidence)
-              el.original_layout(evidence/board/'build/Repetier.ino.elf',
+              sha,metadata=el.sl.evidence(ev,archive)
+              assert sha==rev and metadata[board]['elf_sha256']==elf
+              mod=el.load_interpreter(ev)
+              el.original_layout(ev/board/'build/Repetier.ino.elf',
                   {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
               img=mod.Image(archive,board)
-              frames=[(240136+i*640,240136+i*640+616,(73*i+19)&255) for i in range(96)]
-              all_good=True
-              for order in ('write-before-edge','edge-before-write'):
-                  row=trial(mod,img,MotionPathCharge(board_irq),((96,96,1,1310),)*2,5000,419430/(1<<23),True,
-                      36,False,-32,rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(rx_transport),
-                      peripheral_options=dict(timer_phase=63,adc_phase=37,timer3_counter=0xfc00,
-                          adc_start_tie=order,timer_read_order='early-before-clock'),
-                      rx_witness_window=(frames[12][1],frames[20][1]+1))
-                  (dest/(order+'.json')).write_text(json.dumps(dict(testedMerge=sha,board=board,elfSha256=metadata[board]['elf_sha256'],row=row),indent=2))
-                  rx=row['actualRx'];fifo=rx['fifo2Certificate']
-                  assert rx['udrReads']+len(rx['lostByteIds'])==96
-                  good=rx['udrReads']==96 and not rx['lostByteIds'] and not rx['firmwareLossFlags'] and fifo['sufficient'] and fifo['minimumObservedPairSlackCycles']>0
-                  good=good and [r['id'] for r in rx['byteReads']]==list(range(96))
-                  p=row['actualPeripherals'];batch=p['adc']['resultReads'][63];end=frames[-1][1]
-                  wrap,=[event for event in p['timer3']['clears'] if event['bit']==1]
-                  assert 240136<=batch['highCycle']<=end
-                  assert 240136<=wrap['firstPending']<=wrap['cycle']<=end
-                  pwm,=[event for event in p['actualPwmServices'] if event['start']<=batch['highCycle']<=wrap['cycle']<=event['end']]
-                  all_good=all_good and good
-                  witness=row['rxVectorWitness']
-                  vectors=[{k:v[k] for k in ('vector','start','end','ownCycles','services') if k in v}
-                           for v in witness['vectors'] if v['start']<251100 and v['end']>249712]
-                  print(json.dumps(dict(order=order,reads=rx['udrReads'],lost=rx['lostByteIds'],flags=rx['firmwareLossFlags'],
-                      fifo=fifo,byte14=[r for r in rx['byteReads'] if r['id']==14],vectors=vectors)),flush=True)
-              if not all_good:
-                  raise SystemExit('Finite RF1000 RX witness fails strict receive gate; raw traces retained')
+              print('main_entry',board,main_entry(img),flush=True)
+              for name in ('replay_joint_foreground','replay_joint_dms','replay_joint_tx','replay_joint_commands','replay_joint_planner','replay_joint_planner_extrusion'):
+                  rows=getattr(debt,name)(mod,img,irq['boards'][board],transport['boards'][board])
+                  (dest/(name+'.json')).write_text(json.dumps(dict(testedMerge=rev,elfSha256=elf,rows=rows),indent=2))
+                  print(name,board,len(rows),'PASS',flush=True)
           PY
-          python3 tools/task0032/.panel_jog_rx_diagnostic.py
+          python3 tools/task0032/.panel_jog_recheck.py
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: panel-jog-rx-${{ matrix.label }}-${{ matrix.sha }}
-          path: |
-            ${{ runner.temp }}/diagnosis
-            ${{ runner.temp }}/evidence/summary.json
-            ${{ runner.temp }}/evidence/RF1000/verification.json
-            ${{ runner.temp }}/evidence/task0032
+          name: panel-jog-1963-recheck-${{ matrix.board }}
+          path: ${{ runner.temp }}/diagnosis
           retention-days: 7
