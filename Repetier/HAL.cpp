@@ -1267,10 +1267,16 @@ uint8_t HAL::partFanMode() { return fanMode; }
 uint8_t HAL::partFanMinDuty() { return fanMinDuty; }
 uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
 
+static uint8_t scaledPartFanDuty(uint8_t speed) {
+    if (speed == 0 || speed == 255)
+        return speed;
+    return long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
+}
+
 void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
     fanMinDuty = minimum;
     fanMaxDuty = maximum;
-    setPartFanSpeed(requestedFanSpeed);
+    requestedDuty[partFanChannel] = scaledPartFanDuty(requestedFanSpeed);
 }
 
 void HAL::setPartFanDivisor(uint8_t divisor) {
@@ -1287,14 +1293,11 @@ void HAL::setPartFanMode(uint8_t mode) {
 
 void HAL::setPartFanSpeed(uint8_t speed) {
     requestedFanSpeed = speed;
-    uint8_t duty = speed;
-    if (speed > 0 && speed < 255) {
-        const long scaled = long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
-        duty = constrain(scaled, 0, 255);
-    }
-
+    const uint8_t duty = scaledPartFanDuty(speed);
     InterruptProtectedBlock lock;
-    if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
+    if (!speed)
+        fanKickstart = 0;
+    else if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
         fanKickstart = PART_FAN_KICKSTART_TIME_BOOST / 10;
     requestedDuty[partFanChannel] = duty;
 }
@@ -1400,24 +1403,26 @@ ISR(PWM_TIMER_VECTOR) {
     PART FAN SPEED CONTROL
     */
     if (fanMode == PART_FAN_MODE_PDM) {
-        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[NUM_EXTRUDER + 2]), pwm_pos_set[NUM_EXTRUDER + 2], false);
+        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), pwm_pos_set[partFanChannel], false);
     } else {
         // divide part fan 15.3Hz PWM by factor:
         static int counterSpeed15_3Div = 0;
         if (++counterSpeed15_3Div >= fanDivisor) {
             counterSpeed15_3Div = 0;
+            const uint8_t duty = requestedDuty[partFanChannel];
 
             if (pwm_count_part_fan == 0) {
                 // count = 0 -> AN, wenn Powerlevel über Minimum
                 // Je nach PWM-Mask zählen nur obere bits!
                 // Je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
-                pwm_pos_set[NUM_EXTRUDER + 2] = (requestedDuty[NUM_EXTRUDER + 2] & partFanPwmMask);
-                if (pwm_pos_set[NUM_EXTRUDER + 2] > 0)
+                pwm_pos_set[partFanChannel] = duty & partFanPwmMask;
+                if (pwm_pos_set[partFanChannel] > 0)
                     WRITE(FAN_PIN, 1); //AN
             }
             // count = powerlevel, aber nicht powerlevel == max. -> AUS
-            uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[NUM_EXTRUDER + 2];
-            if (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask)
+            const uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[partFanChannel];
+            // A stop can arrive after this frame's falling edge has passed.
+            if (!duty || (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask))
                 WRITE(FAN_PIN, 0); //AUS
 
             pwm_count_part_fan += partFanPwmStep;

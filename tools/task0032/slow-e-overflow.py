@@ -24,9 +24,10 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # the operating-epoch induction, not merely regenerating linked costs.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
-    # The panel change keeps the raw ADC check at 100 ms and reapplies part-fan
-    # duty in the foreground. Neither changes the isolated-group release.
-    "HAL.cpp": "65c3543ab4065fb32dfb8c13b70893e4145c0281",
+    # Part-fan stop clears kickstart in the foreground and forces the pin low on
+    # its existing divided PWM tick. The compare schedule and E release are
+    # unchanged. Charge the PWM handler using the costs of these exact images.
+    "HAL.cpp": "52fc7a1acd5f099d60b1e7b93915b73512a4b215",
     "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",
