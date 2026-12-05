@@ -31,9 +31,9 @@ bool primeWaitForSpace(uint8_t slots) {
 
 void primePanelEvent() {
     // Exactly 80 extrusion segments have been submitted, plus the approach.
-    // The following production checkPlayKey() reads this actual UI action.
-    if (primeSkip && Printer::startLine.active() && primeMoves >= 81)
-        uid.nextKey = UI_ACTION_RF_CONTINUE;
+    // Dispatch a foreground Play event through its production owner.
+    if (primeSkip && Printer::startLine.active() && !Printer::startLine.skipRequested() && primeMoves >= 81)
+        uid.pressPlay();
 }
 
 static uint32_t nextTimer1 = 0, timer0Phase = 0;
@@ -153,7 +153,6 @@ void primeMotionCase(bool skip) {
     GCode prime;
     prime.M = 3912; prime.I = 1; prime.E = 20; prime.F = 15;
     Printer::startLine.run(prime);
-    uid.nextKey = 0;
     assert(!Printer::startLine.active() && !PrintLine::queue.count());
     assert(primeMoves == (skip ? 81U : 402U));
     assert(Printer::moveTarget.machineMM(E_AXIS) == 10.0f);

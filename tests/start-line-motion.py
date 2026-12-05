@@ -69,8 +69,9 @@ void primePanelEvent();
     else extruderDirect.stop();
 }''')
     cpp = replace(cpp, 'bool needsCMPwait() { return false; }', 'bool needsCMPwait();')
-    cpp = replace(cpp, 'bool checkPlayKey() { return skipPrimeAt && primePolls >= skipPrimeAt; }',
-                  'bool checkPlayKey();\nvoid queueFloatCoordinatesActual(float,float,float,float,float);')
+    cpp = replace(cpp, 'void queueFloatCoordinates(float x, float y, float z, float e, float speed);',
+                  'void queueFloatCoordinates(float x, float y, float z, float e, float speed);\n'
+                  'void queueFloatCoordinatesActual(float,float,float,float,float);')
     cpp = replace(cpp, 'void unmarkAllSteppersDisabled() {}',
         '''void unmarkAllSteppersDisabled() {}
 void assertXStepper() { assert(false); }
@@ -107,7 +108,7 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
         '''    assert(startLine.active() && !printJob.commandsBlocked());
     if (primeMotionFixture) {
         queueFloatCoordinatesActual(x,y,z,e,speed);
-        ++primeMoves;
+        if (!startLine.skipRequested()) ++primeMoves;
         return;
     }
     ++primeMoves;''')
@@ -131,15 +132,6 @@ uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
 }
 ''')
     cpp = cpp.replace('StepExecutor::queueMoving', 'fixtureQueueMoving')
-    # The panel-jog refactoring changes the hardware key read from an out
-    # parameter to a returned action. Bind that actual interface, rather
-    # than duplicating the production checkPlayKey predicate.
-    play_predicate = between(printer, 'bool Printer::checkPlayKey(', '\n}') + '\n}\n'
-    if 'uid.ui_check_keys()' in play_predicate:
-        cpp = replace(cpp, 'struct UIDisplay {', '''struct UIDisplay {
-    int16_t nextKey = 0;
-    int16_t ui_check_keys() const { return nextKey; }
-''')
     cpp = replace(cpp, 'void Commands::checkForPeriodicalActions(FirmwareState state) {',
         '''void Commands::checkForPeriodicalActions(FirmwareState state) {
     if (primeMotionFixture) {
@@ -185,7 +177,6 @@ int main(int argc, char** argv) {
     full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::disableCMPnow(bool wait)')
     full_executor += '\n' + between(printer, 'void Printer::queueFloatCoordinates(', '} // queueFloatCoordinates').replace(
         'Printer::queueFloatCoordinates(', 'Printer::queueFloatCoordinatesActual(', 1) + '}\n'
-    full_executor += '\n' + play_predicate
     # Executor must follow the generated queue class, which it does at the
     # original nextStepSpeed extraction position. Play uses RF action IDs
     # emitted earlier by the common runner.

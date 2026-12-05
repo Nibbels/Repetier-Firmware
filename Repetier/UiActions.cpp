@@ -78,6 +78,11 @@ void UIDisplay::pressPlay() {
         return;
     }
 
+    if (Printer::startLine.requestSkip()) {
+        idlePlayCount = 0;
+        return;
+    }
+
     if (!heatBedScanRunning() && ++idlePlayCount >= 10) {
         idlePlayCount = 0;
         Com::printFLN(PSTR("LCD re-init"));

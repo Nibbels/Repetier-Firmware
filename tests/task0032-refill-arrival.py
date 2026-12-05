@@ -46,9 +46,12 @@ UNIT = 1 << 23
 # Queue admission rejects a blocked tool origin before staging any ordinary
 # geometry. Homing-specific modes control only that guard and the endstop flag.
 # Accepted ordinary moves preserve the same nominal and queued E stores.
+# The prime-only float helper checks a foreground Skip after its free-slot
+# wait; the ordinary G-code queue admission and the physical step owners are
+# unchanged. Removing raw Play polling does not add a nominal E store.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': 'fd093e84e0d2582ae83a04fa558fbe8a50f2ed49546c1e41e39da9eb88c5a784',
+    'Repetier/Printer.cpp': 'bef709d04c4f6481ab7bdd42a91ca725725cbdb5d1ddf05a11640d2a3e379a0f',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '4221b16b4bfedf38fd1ce2dd3e11bb4767ba38d70decf430cad230b899cd0f1b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',

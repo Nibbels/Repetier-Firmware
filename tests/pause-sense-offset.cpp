@@ -396,7 +396,6 @@ int32_t softwareEndstopSteps(uint8_t axis) {
     return axis == Z_AXIS ? zMotion.maxSteps() : maxSoftEndstopSteps_[axis];
 }
 void queueFloatCoordinates(float x, float y, float z, float e, float speed);
-bool checkPlayKey() { return skipPrimeAt && primePolls >= skipPrimeAt; }
 void offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task = DirectMoveMode::Configured);
 }
 
@@ -863,8 +862,10 @@ void withStartLine(const std::function<void()>& action) {
     PrintLine::linesCount = 0;
     skipPrimeAt = primePolls + 1;
     duringPeriodicActions = [&] {
-        if (++primePolls == skipPrimeAt)
+        if (++primePolls == skipPrimeAt) {
             action();
+            uid.pressPlay();
+        }
     };
     GCode command;
     Printer::startLine.run(command);
@@ -2034,6 +2035,7 @@ void primeFlowCleanup(unsigned skipAt, unsigned abortAt) {
         assert(profile.minDigits == 1500 && profile.maxDigits == 4500);
         observedPrimeBrake |= compensation.extrusionFactor() < 0.5f
             && compensation.feedrateFactor() < 1.0f && compensation.intervalScale() > 1024;
+        if (primePolls == skipPrimeAt) uid.pressPlay();
     };
     GCode command;
     Printer::startLine.run(command);

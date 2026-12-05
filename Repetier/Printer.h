@@ -720,7 +720,6 @@ private:
     static void revokeHeaterOutputsLocked();
     static void clearHeaterTargets();
 public:
-    static bool checkPlayKey(void);
     static void showConfiguration();
 
 private:

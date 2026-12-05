@@ -374,7 +374,7 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
 
 /** Move to machine coordinates, retaining the correction on omitted axes. */
 void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (!PrintLine::waitForXFreeLines(1)) return;
+    if (!PrintLine::waitForXFreeLines(1) || startLine.skipRequested()) return;
     MoveTarget draft=moveTarget;
     uint8_t clearWobbleAxes=0;
     if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
@@ -911,13 +911,3 @@ void Printer::showConfiguration() {
     }
 }
 
-bool Printer::checkPlayKey(void) {
-    if (pause.allowsQueueAdvance()) {
-        int16_t activeKeys = 0;
-        uid.ui_check_keys(activeKeys);
-        if (activeKeys == UI_ACTION_RF_CONTINUE) {
-            return true;
-        }
-    }
-    return false;
-}
