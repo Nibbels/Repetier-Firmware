@@ -19,25 +19,45 @@ jobs:
           path: evidence
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 44dc8d50902e4fa9a407a44ef7a8fd157806455e
+          ref: 2d3b164321a34e41ec2d3a1ee325ec5fda55a82e
           path: source
       - name: Fetch pinned successful canonical artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15904444277/zip > "$RUNNER_TEMP/canonical.zip"
-          echo "db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15908960699/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "69049d27e2d053f6418c48c578d7f27b36601dfcb3b8b6f695f0a2e0d77369e6  $RUNNER_TEMP/canonical.zip" | sha256sum -c
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
       - name: Rebind actual stationary Timer1 path
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/zscan-result"
-          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/run.py --repo source --archive "$RUNNER_TEMP/canonical.zip" --sha 44dc8d50902e4fa9a407a44ef7a8fd157806455e --digest db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4 --out "$RUNNER_TEMP/zscan-result/stationary-timer1.json" | tee "$RUNNER_TEMP/zscan-result/run.log"
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/run.py --repo source --archive "$RUNNER_TEMP/canonical.zip" --sha 2d3b164321a34e41ec2d3a1ee325ec5fda55a82e --digest 69049d27e2d053f6418c48c578d7f27b36601dfcb3b8b6f695f0a2e0d77369e6 --out "$RUNNER_TEMP/zscan-result/stationary-timer1.json" | tee "$RUNNER_TEMP/zscan-result/run.log"
+      - name: Rebind numerical fit and collect exact ADC service evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15904444277/zip > "$RUNNER_TEMP/previous.zip"
+          echo "db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4  $RUNNER_TEMP/previous.zip" | sha256sum -c
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/compose.py "$RUNNER_TEMP/previous.zip" "$RUNNER_TEMP/canonical.zip" "$RUNNER_TEMP/zscan-result/stationary-timer1.json" "$RUNNER_TEMP/zscan-result/compose.json"
+      - name: Preserve complete reproducible report in job log
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, hashlib, os, pathlib
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('*.json')):
+              data=p.read_bytes()
+              encoded=base64.b64encode(gzip.compress(data,mtime=0)).decode()
+              print('REPORT',p.name,len(data),hashlib.sha256(data).hexdigest())
+              for i in range(0,len(encoded),2048):
+                  print('REPORT64',p.name,i,encoded[i:i+2048])
+          PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-stationary-timer1-44dc8d50
+          name: zscan-stationary-timer1-2d3b1643
           path: ${{ runner.temp }}/zscan-result
           retention-days: 7
