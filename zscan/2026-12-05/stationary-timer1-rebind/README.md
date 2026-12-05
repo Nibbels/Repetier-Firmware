@@ -36,21 +36,28 @@ Supplemental #876). The evidence is immutable/exact-image, not a release.
   2-comparisons/conversion bound now incorporates full COMPB carry.
   It does not prove complete scan caller deadlines.
 
+- [Targeted UART phases](result-uart-phase-2d3b1643.md): four 21-byte
+  contiguous M117 frames at 250000 baud in the observed first-fit IRQ
+  clusters (maximum observed cluster 943 cycles); actual RX ISR consumed
+  all bytes with zero modeled DOR/lossFlags. This is finite evidence,
+  not a universal bound.
+
+All task-private workflow definitions are preserved in workflows/ and removed
+from the active archive workflow path after completion; do not activate them
+unchanged for a different image. Full raw evidence remains in the linked
+report folders. No integration branch changes.
+
 ## Next
-1. Inspect result of the targeted UART phase probe (archive-only workflow
-   at commit 36dd996f0260db66a395d0d6acd6c5c2a46c9b7b); preserve raw outcome,
-   including any harness limitations. Finite tests are not loss-free UART
-   proofs.
-2. Rebind on a newer fully green canonical image after checking current
+1. Rebind on a newer fully green canonical image after checking current
    Task0032 branch. As of this checkpoint, integration HEAD 4059e4df
    is two commits ahead, with the 85-byte slot/guarded-ramp overlay and
    migrated period replay; #1922/#358 still running when inspected.
    Do not copy old 93-byte transition layout offsets. Use ELF DWARF and
    tools/task0032/printline_layout.py and re-run all relevant proofs.
-3. Establish or bound re-acquisition of COMPB/OVF chronology after actual
+2. Establish or bound re-acquisition of COMPB/OVF chronology after actual
    motion. Close distinct reservation/consumption/lease/progress deadlines
    across fit, actual scheduler, host and foreground. The four-channel
    stationary sample reservation budget is 34.256ms, still not discharged
    by the conservative fit wall bound. Need tighter linked path/window
    proof or a coordinated production change, not a pass from replays.
-4. Full system/hardware release obligations remain open; no flashing.
+3. Full system/hardware release obligations remain open; no flashing.
