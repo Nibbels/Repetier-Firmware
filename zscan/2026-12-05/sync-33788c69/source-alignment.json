@@ -1,0 +1,244 @@
+{
+  "previousProduction": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+  "actualFourImageEvidence": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+  "selectedProduction": "d9424b515673128d2348cba3c93a5c1f74cc2044",
+  "productionEditsByZScan": [],
+  "oldToTested": {
+    "repository_full_name": "Nibbels/Repetier-Firmware",
+    "base": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+    "head": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+    "status": "ahead",
+    "ahead_by": 1,
+    "behind_by": 0,
+    "total_commits": 1,
+    "too_large": null,
+    "base_commit": {
+      "sha": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits/4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/commit/4059e4dfcd00eac86922dc2ba0a830997c2e0aca"
+    },
+    "merge_base_commit": {
+      "sha": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits/4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/commit/4059e4dfcd00eac86922dc2ba0a830997c2e0aca"
+    },
+    "files": [
+      {
+        "filename": "Repetier/Motion.h",
+        "status": "modified",
+        "additions": 0,
+        "deletions": 4,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "Repetier/MotionPlanner.cpp",
+        "status": "modified",
+        "additions": 10,
+        "deletions": 21,
+        "changes": 31,
+        "previous_filename": null
+      },
+      {
+        "filename": "coordination/tasks/Task0032.md",
+        "status": "modified",
+        "additions": 3,
+        "deletions": 3,
+        "changes": 6,
+        "previous_filename": null
+      },
+      {
+        "filename": "research/task0032-step-output/linked_timer1.py",
+        "status": "modified",
+        "additions": 9,
+        "deletions": 9,
+        "changes": 18,
+        "previous_filename": null
+      },
+      {
+        "filename": "tests/pause-sense-offset.cpp",
+        "status": "modified",
+        "additions": 15,
+        "deletions": 8,
+        "changes": 23,
+        "previous_filename": null
+      },
+      {
+        "filename": "tests/task0032-queue-junction.py",
+        "status": "modified",
+        "additions": 4,
+        "deletions": 4,
+        "changes": 8,
+        "previous_filename": null
+      },
+      {
+        "filename": "tests/task0032-refill-arrival.py",
+        "status": "modified",
+        "additions": 5,
+        "deletions": 2,
+        "changes": 7,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/advance-debt-linked.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/advance_chain_linked.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-digitflow-linked.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-direct-energy-linked.py",
+        "status": "modified",
+        "additions": 9,
+        "deletions": 9,
+        "changes": 18,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-queue-pack-linked.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-ramp-linked.py",
+        "status": "modified",
+        "additions": 21,
+        "deletions": 12,
+        "changes": 33,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-z-compare-linked.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/current-z-elapsed-cmp-linked.py",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1,
+        "changes": 2,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/planner_foreground.py",
+        "status": "modified",
+        "additions": 2,
+        "deletions": 2,
+        "changes": 4,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/printline_layout.py",
+        "status": "modified",
+        "additions": 5,
+        "deletions": 2,
+        "changes": 7,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0034/timer1_path_budget.py",
+        "status": "modified",
+        "additions": 6,
+        "deletions": 4,
+        "changes": 10,
+        "previous_filename": null
+      }
+    ]
+  },
+  "testedToSelected": {
+    "repository_full_name": "Nibbels/Repetier-Firmware",
+    "base": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+    "head": "d9424b515673128d2348cba3c93a5c1f74cc2044",
+    "status": "ahead",
+    "ahead_by": 1,
+    "behind_by": 0,
+    "total_commits": 1,
+    "too_large": null,
+    "base_commit": {
+      "sha": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits/33788c6916c447844ebb0a6ed55d0420b091f9e3",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/commit/33788c6916c447844ebb0a6ed55d0420b091f9e3"
+    },
+    "merge_base_commit": {
+      "sha": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/commits/33788c6916c447844ebb0a6ed55d0420b091f9e3",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/commit/33788c6916c447844ebb0a6ed55d0420b091f9e3"
+    },
+    "files": [
+      {
+        "filename": ".github/workflows/firmware-check.yml",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 0,
+        "changes": 1,
+        "previous_filename": null
+      },
+      {
+        "filename": "coordination/tasks/Task0032.md",
+        "status": "modified",
+        "additions": 4,
+        "deletions": 2,
+        "changes": 6,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0032/slow-e-overflow.py",
+        "status": "added",
+        "additions": 225,
+        "deletions": 0,
+        "changes": 225,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0034/foreground-irq-masks.py",
+        "status": "modified",
+        "additions": 7,
+        "deletions": 0,
+        "changes": 7,
+        "previous_filename": null
+      },
+      {
+        "filename": "tools/task0034/foreground_open_budget.py",
+        "status": "added",
+        "additions": 120,
+        "deletions": 0,
+        "changes": 120,
+        "previous_filename": null
+      }
+    ]
+  },
+  "workflowChange": [
+    {
+      "filename": ".github/workflows/firmware-check.yml",
+      "patch": "@@ -67,6 +67,7 @@ jobs:\n           python3 tools/task0032/advance_service.py --archive \"$RUNNER_TEMP/a73-input.zip\" --archive-sha256 \"$digest\" --irq-report \"$out/irq-cpu.json\" --a73-report \"$RUNNER_TEMP/firmware-evidence/a73-linked.json\" --tested-merge \"${{ github.sha }}\" > \"$out/advance-service.json\"\n           python3 tools/task0032/e-demand-window.py --archive \"$RUNNER_TEMP/a73-input.zip\" --archive-sha256 \"$digest\" --advance-service-report \"$out/advance-service.json\" --tested-merge \"${{ github.sha }}\" > \"$out/e-demand-window.json\"\n           python3 tools/task0032/e-service-admission.py --archive-sha256 \"$digest\" --advance-service-report \"$out/advance-service.json\" --tested-merge \"${{ github.sha }}\" > \"$out/e-service-admission.json\"\n+          python3 tools/task0032/slow-e-overflow.py --archive \"$RUNNER_TEMP/a73-input.zip\" --evidence \"$RUNNER_TEMP/firmware-evidence\" --out \"$out/slow-e-overflow.json\"\n           # Explicit synthetic count envelope, NOT a proven workload admission.\n           python3 tools/task0032/finite-window-demand.py --irq-report \"$out/irq-cpu.json\" --archive-sha256 \"$digest\" --tested-merge \"${{ github.sha }}\" --window-cycles 160000 --rx 250 --tx 250 --empty 251 --advance-budget 4 100 50 --advance-service-report \"$out/advance-service.json\" --advance-interval-ticks 36 --lease-expiries 1 > \"$out/finite-window-advance-example.json\"\n       - name: Actual-source queue period and direct-energy host replays"
+    }
+  ],
+  "sourceAndCompilationPolicyIdenticalBetweenTestedAndSelected": true,
+  "completeRepositoryTreeIdenticalBetweenTestedAndSelected": false,
+  "selectedExactImageEvidencePending": true,
+  "releaseProof": false
+}
