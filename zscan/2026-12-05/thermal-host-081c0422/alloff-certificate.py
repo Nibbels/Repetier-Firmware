@@ -28,8 +28,8 @@ def check_report(j,b,read_range,duty_range,release_range):
     assert j['firstBatch']==j['publications'][0]
     assert j['firstBatch']['cycle']>wrap and not j['firstBatch']['state']&3
     assert j['firstBatch']['nextBatchValid']==1
-    assert j['wrapClear']['firstPending']==wrap
-    assert j['wrapClear']['cycle']>=wrap
+    wrap_clear,=j['wrapClear']
+    assert wrap_clear['firstPending']==wrap and wrap_clear['cycle']>=wrap
     n=len(j['passes'][0]['duties']);active=[i for i in range(n) if j['mask']&(1<<i)]
     assert active
     mode=j['mode'];held=j['heldChannel'];writes=j['stateWrites'];pubs=j['publications']
@@ -41,7 +41,7 @@ def check_report(j,b,read_range,duty_range,release_range):
         assert x['raw']>0 and x['raw']<4092
     if mode=='publication':
         assert j['oldSample'] is j['denial'] is None
-        assert j['wrapClear']['cycle']<pubs[0]['cycle']
+        assert wrap_clear['cycle']<pubs[0]['cycle']
     else:
         old=j['oldSample'];denied=j['denial']
         assert old['index']==held and old['cycle']<wrap<denied['cycle']

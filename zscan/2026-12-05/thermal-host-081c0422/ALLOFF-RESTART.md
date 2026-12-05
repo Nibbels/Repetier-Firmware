@@ -22,3 +22,5 @@ Largest measured wrap-to-last-initial-grant 1769735 clocks =110.6084375ms (RF200
 ## Resume
 
 Derive bounded recovery for a healthy stationary all-off wrap with already-live progress clock and established regular pass entry requirements. Verify initial invalidated batch + complete post-wrap ADC rotation, distinct publications between successive actual reads, matching ticket/consume/grant and all-off completed-pass progress without positive authorization. Keep arbitrary physical fault, missed service, initial boot and new wrap outside scope. Then close actual outer service interval with Task0032. releaseProof=false.
+
+Independent archive decoder first attempt (47576822185) stopped on a report-schema mismatch: wrapClear is a singleton list, not a row. Correct only the decoder, no change to executed fixture or assertions. Rerun pending.
