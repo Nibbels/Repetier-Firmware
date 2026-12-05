@@ -111,18 +111,68 @@ def main_entry(img):
         for dest in main_successors(code,pc):
             assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
 
+    # The seeded constant is read-only throughout the loop. Validate its
+    # actual consumers; MUL accepts either operand order. LTO may retain
+    # the loaded byte index across the maintenance-admission calls in a
+    # call-saved zero-extended pair and multiply both bytes separately.
+    predecessors={pc:set() for pc in reachable}
+    for pc in reachable:
+        for dest in main_successors(code,pc):
+            predecessors[dest].add(pc)
+    def linear(*pcs):
+        assert all(pc in reachable for pc in pcs)
+        for a,b in zip(pcs,pcs[1:]):
+            assert a+code[a][0]==b and predecessors[b]=={a},(hex(a),hex(b))
+    def index_load(pc,operand):
+        assert code[pc][:2]==(4,'lds'),(hex(pc),code[pc])
+        loads=code[pc][2]
+        assert loads[0]==operand and int(loads[1],0)==read_index,(hex(pc),loads)
     uses=[]
     for pc in sorted(reachable):
         _,op,args,_=code[pc]
         if op=='movw':
             assert int(args[0][1:])+1!=int(reg[1:]),(hex(pc),'overwritten stride pair')
         if reg in args:
-            assert op=='mul' and args[1]==reg and code[pc-4][:2]==(4,'lds'),(hex(pc),op,args)
-            loads=code[pc-4][2]
-            assert loads[0]==args[0] and int(loads[1],0)==read_index,(hex(pc),loads)
-            assert not any(src!=pc-4 and pc in main_successors(code,src) for src in reachable)
+            assert op=='mul' and args.count(reg)==1,(hex(pc),op,args)
             uses.append(pc)
-    assert len(uses)==2,uses
+    def index_operand(pc):
+        return next(v for v in code[pc][2] if v!=reg)
+    if len(uses)==2:
+        for pc in uses:
+            index_load(pc-4,index_operand(pc))
+            linear(pc-4,pc)
+    else:
+        first,lo,hi,last=uses
+        index=index_operand(first)
+        index_load(first-8,index)
+        pair_lo,pair_hi=index_operand(lo),index_operand(hi)
+        low=int(pair_lo[1:]);high=int(pair_hi[1:])
+        assert 2<=low<high<=17 and high==low+1 and not low%2
+        assert reg not in (pair_lo,pair_hi) and index not in (pair_lo,pair_hi)
+        assert code[first-4][:3]==(2,'mov',(pair_lo,index))
+        assert code[first-2][:3]==(2,'mov',(pair_hi,'r1'))
+        linear(first-8,first-4,first-2,first)
+        # Both multiplications must use the same preserved pair; no other
+        # reachable instruction may read/write it (including implicit MOVW
+        # high bytes). Any path to the pair use must pass its two initializers.
+        assert hi==lo+4 and code[lo+2][:3]==(2,'movw',('r30','r0'))
+        assert code[hi+2][:3]==(2,'add',('r31','r0'))
+        assert code[hi+4][:3]==(2,'eor',('r1','r1'))
+        linear(lo,lo+2,hi,hi+2,hi+4)
+        for pc in reachable:
+            _,op,args,_=code[pc]
+            if op=='movw':
+                assert all(int(v[1:])+1 not in (low,high) for v in args)
+            if set(args)&{pair_lo,pair_hi}:
+                assert pc in (first-4,first-2,lo,hi),(hex(pc),op,args)
+        bypass=set();todo=[head]
+        while todo:
+            pc=todo.pop()
+            if pc==first-4 or pc in bypass:continue
+            bypass.add(pc);todo.extend(main_successors(code,pc))
+        assert lo not in bypass and hi not in bypass
+        index_load(last-4,index_operand(last))
+        linear(last-4,last)
     # GCC's framed main saves Y then allocates three local bytes via RCALL .+0.
     # Reproduce these instructions; the warm fixture skips the remaining setup.
     framed=code[main][1]=='push'

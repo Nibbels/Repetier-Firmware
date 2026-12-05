@@ -23,7 +23,7 @@ def section(s, start, end):
     return s[a:s.index(end,a+len(start))]
 
 vector = section(hal, 'static inline __attribute__((always_inline)) uint16_t setTimer(', '} // ISR(TIMER1_COMPA_vect)')+'}\n'
-# Translate only the two exact AVR-only admission fragments. The host
+# Translate only the three exact AVR-only admission fragments. The host
 # checks their state boundary; the linked image proves instruction timing.
 a=vector.index('    asm volatile(\n')
 b=vector.index('    uint32_t delay = 3000U;',a)
