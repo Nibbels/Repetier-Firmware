@@ -166,6 +166,7 @@ int main(int argc, char** argv) {
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
     full_executor = executor[executor.index('#include "ExactQueuedPeriod.h"'):]
+    full_executor = between(source("RF.h"), '#define UI_ACTION_RF_CONTINUE', '\n') + '\n' + full_executor
     full_executor = replace(full_executor, 'MotorWake motorWake;\n', '')
     # Compile the real Z owner and actual queue admission / panel predicate.
     full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
