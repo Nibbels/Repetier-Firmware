@@ -1,6 +1,15 @@
-# Resumption after S3.144
+# Resumption after S3.145 push
 
-Production integration HEAD 6777a02205dc4cdf0fde2efeea83deda0c2b92cd, proof-only. At this checkpoint #1929 Canonical passed four builds, A73, IRQ/demand (including mixed proof), and host motion replays; linked production replays are still in progress. Native #365 has not completed; supplemental #885 passed. Check exact live status before any production change. Last fully qualified HEAD 62893332 (S3.143). S3.145 is prepared, not pushed: see README.md and exact full-file blobs in this directory. The old/new actual normal dispatch and independent expected-action oracle each passed 1024 local source-extracted C++ cases. No runtime AVR improvement is yet measured.
+Last fully qualified development image: 6777a02205dc4cdf0fde2efeea83deda0c2b92cd, Canonical #1929 / Native #365 / Supplemental #885 all green; 20 image members byteidentical to #1923. [Mixed settled XY/E qualification](../s3-144-mixed-plateau/qualification.json).
+
+Current integration HEAD fd6e7a5dd0414355903c4cb20d938c25202c7b7b is the production owner-dispatch candidate. Canonical [#1933](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47518879643) passed builds, A73, IRQ/demand and host energy checks, linked replays still running at last inspection. Native [#369](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47518879670) in progress; Supplemental [#889](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47518879648) green. Check actual live HEAD and all three exact push statuses; repair failures before further functional changes. Compare actual four-board masks, own costs, Flash/SRAM/stack/recovery and linked motion/transport with #1929. The 1024-case local action/period control is now in the permanent host test.
+
+Independent additional research is archived:
+- [S3.146 artificial cut sensitivity](../s3-146-mask-cut-sensitivity/README.md), exact script compressed as reproduce.py.xz; report.json contains actual results and full report SHA. Two artificial boundaries on #1926 (before slow compare correctionDeadline, after idle CMP) leave 1279/1282/1282/1266 clocks before charging any newly introduced instructions. No new gate implemented. Residual max includes two E arming attempts and CMP.
+- [S3.147 batch E eligibility research](../s3-147-e-batch-research/README.md): 1,572,816 combinations, zero arming-state differences in 786,440 healthy-scope cases, 12 differences outside invariant. Exact source, report and counterexamples preserved. Not a complete clock/reachability proof or production patch.
+- PR #136 is open on its separate worker branch and changes HAL and shared fixtures/pins outside the actual dispatch region. Its eventual integration requires preserving both sets of changes and requalifying the source identities. No writes to that branch made by this worker.
+
+After S3.145, use actual new linked path to choose the smallest meaningful next improvement, not both unqualified runtime alternatives. All general joint response, continuous print E service, foreground throughput and grouping obligations remain open.
 
 ## Other limiting contexts, independently of Timer1
 
