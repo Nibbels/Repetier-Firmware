@@ -1,44 +1,105 @@
-name: Z-scan #1953 all-off evidence and recovery bound (archive only)
+name: Z-scan #1984 all-off wrap and restart (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/alloff-certificate.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/alloff-restart.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  prove:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {board: RF1000, all: 3, n: 2}
+          - {board: RF2000, all: 7, n: 3}
+          - {board: RF2000v2, all: 7, n: 3}
+          - {board: RF2000-X44, all: 3, n: 2}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Verify archived reports and conditional recovery arithmetic
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 157251bf1d01988f58a43f5f9a2b301d6e75ff38
+          path: source
+      - name: Fetch exact #1984
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/canonical.zip"
-          python3 zscan/2026-12-05/thermal-host-081c0422/alloff-certificate.py "$RUNNER_TEMP/canonical.zip" zscan/2026-12-05/thermal-host-081c0422 "$RUNNER_TEMP/alloff-certificate.json"
-      - name: Retain original result
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "b2a2489869517af60c65be32043243ac30543a4fd245dff6d1ee9aa2135d7914  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.6.1
+          mkdir -p "$RUNNER_TEMP/results"
+          unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: Reproduce regular thermal path bounds on new image
+        if: matrix.board == 'RF1000'
+        run: |
+          set -euo pipefail
+          xz -dc evidence/zscan/2026-12-05/thermal-host-081c0422/thermal_bound.py.xz > "$RUNNER_TEMP/thermal-bound-1953.py"
+          python3 - <<'PY'
+          import hashlib,os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'thermal-bound-1953.py'
+          s=p.read_bytes()
+          assert hashlib.sha256(s).hexdigest()=='b5163cbc7c7311765ac2648b5220fe0de9eca6423a784a9811b49b8aaa1c1f84'
+          for x,y in [('acbca7e8a2a9438274995afefa1d8274ec37ad54','157251bf1d01988f58a43f5f9a2b301d6e75ff38'),('154ba731836ef4c5657755a7e6d6132e0a51df6b22771b9d882f703083da0cc0','b2a2489869517af60c65be32043243ac30543a4fd245dff6d1ee9aa2135d7914'),('d9eaf56762379f045327a3a9cfc3f059fd63208b4dc61a7ddf2e09e3b60ce44b','0548fb185ed74aa835e84c3de88f02da5d34669eb612e47f0ae8e090c09d59ca')]:
+              assert s.count(x.encode())==1
+              s=s.replace(x.encode(),y.encode())
+          assert hashlib.sha256(s).hexdigest()=='86a6ede73c5c182144b48bd127f642b09d5a0d28eaad235061a60eea34edcddf'
+          p.with_name('thermal-bound-1984.py').write_bytes(s)
+          PY
+          "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/thermal-bound-1984.py" "$RUNNER_TEMP/canonical.zip" "$RUNNER_TEMP/thermal-bound.json"
+          echo "eb3862212a5aab2ffa8fbddbd90b6bc0fdad44dcdaf60482df78b55e1f18247c  $RUNNER_TEMP/thermal-bound.json" | sha256sum -c
+          python3 - <<'PY'
+          import pathlib,hashlib,lzma,base64,os
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'thermal-bound.json';b=p.read_bytes();c=lzma.compress(b,preset=9)
+          print('THERMAL_REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+          s=base64.b64encode(c).decode()
+          for i in range(0,len(s),2048):print('THERMAL64',i,s[i:i+2048])
+          PY
+      - name: All-off wrap, stale rejection and real regular pass
+        env:
+          BOARD: ${{ matrix.board }}
+          ALL_MASK: ${{ matrix.all }}
+          N: ${{ matrix.n }}
+        run: |
+          set -euo pipefail
+          rc=0
+          run_case() {
+            local label=$1 mode=$2 mask=$3 held=$4
+            shift 4
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/alloff-restart.py --baseline 1984 --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --board "$BOARD" --mode "$mode" --mask "$mask" --held-channel "$held" --out "$RUNNER_TEMP/results/$label.json" "$@"
+          }
+          run_case publication-all publication "$ALL_MASK" 0 || rc=1
+          run_case held-all held "$ALL_MASK" 0 || rc=1
+          for ((i=0;i<N;i++)); do
+            run_case "held-$i" held "$((1<<i))" "$i" || rc=1
+            run_case "held-newer-$i" held-newer "$((1<<i))" "$i" || rc=1
+          done
+          exit "$rc"
+      - name: Retain original reports
         if: always()
         run: |
           python3 - <<'PY'
-          import os,pathlib,hashlib,lzma,base64
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'alloff-certificate.json'
-          if p.exists():
-              b=p.read_bytes()
-              c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
-              print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-              s=base64.b64encode(c).decode()
-              for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
+          import json, pathlib, os, hashlib, base64, gzip
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'results').glob('*.json')):
+              b=p.read_bytes(); j=json.loads(b)
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','mode','mask','heldChannel','wrap','oldSample','denial','diagnostic','newerWhileBusy','firstBatch','passes','wrapClear','maxPwmRearm','stackBytes']}))
+              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+              for i in range(0,len(encoded),2048):print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-alloff-certificate
-          path: ${{ runner.temp }}/alloff-certificate.json*
+          name: zscan-1984-alloff-${{ matrix.board }}
+          path: ${{ runner.temp }}/results
           retention-days: 7

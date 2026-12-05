@@ -13,7 +13,9 @@ TREE='7512d86748562234ac07e8eb643c5f322fee8bad'
 ZIP='154ba731836ef4c5657755a7e6d6132e0a51df6b22771b9d882f703083da0cc0'
 
 def main():
+    global PIN,TREE,ZIP
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--baseline',choices=('1953','1984'),default='1953')
     for name in ('repo','image','elf','out'):p.add_argument('--'+name,required=True,type=Path)
     p.add_argument('--board',required=True)
     p.add_argument('--mode',choices=('held','publication','held-newer'),required=True)
@@ -24,6 +26,7 @@ def main():
     p.add_argument('--read-order',choices=('early-before-clock','late-after-clock'),default='early-before-clock')
     p.add_argument('--defer-sreg',action='store_true')
     a=p.parse_args()
+    if a.baseline=='1984':PIN,TREE,ZIP='157251bf1d01988f58a43f5f9a2b301d6e75ff38','aee9f376760b8545cdc574a6c92d1a64b9d8b249','b2a2489869517af60c65be32043243ac30543a4fd245dff6d1ee9aa2135d7914'
     sha=lambda data:hashlib.sha256(data).hexdigest()
     assert sha(a.image.read_bytes())==ZIP
     git=lambda *x:subprocess.check_output(['git','-C',str(a.repo),*x],text=True).strip()
