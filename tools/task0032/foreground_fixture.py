@@ -52,6 +52,7 @@ def required_layout(board):
             'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
             'tempIState':19,'pidPGain':25,'pidIGain':29,'pidDGain':33,'pidMax':37,
             'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+        'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29}),
@@ -428,12 +429,26 @@ class Foreground:
         controllers=[]
         readings=ram_symbol(c.img,'controllerReadings')
         assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)
+        # Every 32nd ADC high-byte read completes a batch in COMPB. Its
+        # interrupted firmware clock is the source timestamp used by the HAL.
+        batches=[]
+        for sample in self.peripherals.adc.reads[31::32]:
+            service,=(s for s in self.peripherals.services[22] if s['start']<=sample['highCycle']<s['end'])
+            batches.append((sample['channel'],service['end'],service['clockBefore'][0]))
         for i in range(c.img.sizes['tempController']//2):
             ptr=c.get(c.img.addr('tempController')+2*i,2)
-            assert c.symget(readings,1,5*i+4)==c.mem[ptr+1]!=0, 'thermal pass did not publish this sensor'
+            control_state=2  # ReadingState::Control
+            assert c.mem[ptr+1] and c.symget(readings,1,5*i+4)==control_state, 'expected a control-valid converted reading'
+            channel=self.peripherals.channels[c.mem[ptr+2]]
+            source=[(end,stamp) for pin,end,stamp in batches if pin==channel and end<=thermal_call['end']]
+            prior=[item for item in source if item[0]<thermal_call['start']]
+            assert prior
+            possible=[stamp for end,stamp in source if end>=prior[-1][0]]
+            published=c.symget(readings,4,5*i)
+            assert published in possible, ('cached temperature lost its ADC publication time',i,published,possible)
             value=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
             row=dict(index=i,raw=c.get(ptr+5,2),currentC=value(7),targetC=value(11),
-                integral=value(19),
+                integral=value(19),adcPublishedAtMs=published,
                 lastUpdateMs=c.get(ptr+15,4),pidHistoryValid=c.mem[ptr+46],flags=c.mem[ptr+55],
                 tunedSensor=c.mem[ptr+69],tunedPower=c.mem[ptr+70])
             assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
