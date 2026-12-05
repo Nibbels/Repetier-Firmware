@@ -1,0 +1,39 @@
+{
+  "base_commit": "d3af35b5a0c2ac555b307623922154e764ad18b2",
+  "changed_production_files": [
+    "Repetier/HeatBedScan.cpp",
+    "Repetier/ZOffsetScan.cpp"
+  ],
+  "source_files": 177,
+  "size_guard": "failed; oversized diagnostic only",
+  "qualified": false,
+  "stats": {
+    "sections": {
+      ".data": 864,
+      ".text": 259130,
+      ".bss": 5303,
+      ".noinit": 5,
+      ".comment": 17,
+      ".note.gnu.avr.deviceinfo": 64,
+      ".debug_aranges": 1600,
+      ".debug_info": 641138,
+      ".debug_abbrev": 46836,
+      ".debug_line": 135286,
+      ".debug_frame": 24860,
+      ".debug_str": 125080,
+      ".debug_loc": 276407,
+      ".debug_ranges": 34640
+    },
+    "flash_bytes": 259994,
+    "global_sram_bytes": 6172,
+    "sram_remaining_before_stack_bytes": 2020
+  },
+  "elf_sha256": "38352e9bdc7f05dac0f8d81a9217f67d5bbc4abd82ba4018741e82490c84a768",
+  "source_manifest_sha256": "ea913ab55dd4f3d933824ca10621493d66e40af4bb3b3125380a245b95830bc7",
+  "changed_source_sha256": {
+    "Repetier/HeatBedScan.cpp": "143346315480ba0270e51fa5f3551b630b852bf1d64a792cfeceaf15810df213",
+    "Repetier/ZOffsetScan.cpp": "320e07cfa33a13db9110a8804338c508376916813ce22af3c13cc0f2b879704e"
+  },
+  "unchanged_source_base": "d3af35b5a0c2ac555b307623922154e764ad18b2",
+  "source_commit": "024b48551965609ac01bc946588afcd9bad16589"
+}

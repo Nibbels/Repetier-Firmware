@@ -1,0 +1,135 @@
+name: RFx000 native AVR candidate
+on:
+  push:
+    branches: [ai-firmware-review]
+  pull_request:
+    branches: [ai-firmware-review]
+    paths-ignore:
+      - 'coordination/**'
+      - 'docs/**'
+      - '**/*.md'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  # PR updates supersede obsolete candidates; each pushed SHA retains its own pair.
+  group: rfx000-native-pr-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  native:
+    # All PRs targeting the integration branch and all pushes to it qualify.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout and pin reproducible compiler date
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # GCC __DATE__ in M115 must not depend on runner midnight or timezone.
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Provision pinned compiler and bootloader fixture
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          package="$HOME/.arduino15/packages/arduino"
+          cp -a "$package/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7" "$RUNNER_TEMP/avr-toolchain"
+          cp "$package/hardware/avr/1.8.6/bootloaders/stk500v2/stk500boot_v2_mega2560.hex" "$RUNNER_TEMP/bootloader.hex"
+          # The compiler-only build cannot reach the provisioned Arduino core.
+          rm -rf "$package/hardware"
+          test ! -e "$package/hardware"
+      - name: Build four native recovery images
+        run: |
+          python3 tools/task0039-native-build.py "$RUNNER_TEMP/native-evidence" \
+            --avr-bin "$RUNNER_TEMP/avr-toolchain/bin" --bootloader "$RUNNER_TEMP/bootloader.hex"
+      - name: Verify actual CMake recovery build for every board
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-evidence/cmake-reports"
+          for board in RF1000 RF2000 RF2000v2 RF2000_X44; do
+            target="${board//_/-}"
+            cmake -S Repetier -B "$RUNNER_TEMP/cmake-$board" \
+              "-D$board=ON" "-DAVR_BIN_DIR=$RUNNER_TEMP/avr-toolchain/bin" \
+              "-DRFX_BOOTLOADER_HEX=$RUNNER_TEMP/bootloader.hex"
+            cmake --build "$RUNNER_TEMP/cmake-$board"
+            cmp "$RUNNER_TEMP/cmake-$board/Repetier.hex" \
+                "$RUNNER_TEMP/cmake-$board/native-evidence/$target/build/Repetier.ino.hex"
+            cmp "$RUNNER_TEMP/cmake-$board/Repetier.hex" \
+                "$RUNNER_TEMP/native-evidence/$target/build/Repetier.ino.hex"
+            cp "$RUNNER_TEMP/cmake-$board/native-evidence/summary.json" \
+                "$RUNNER_TEMP/native-evidence/cmake-reports/$target.json"
+          done
+          for invalid in none multiple; do
+            flags=()
+            if [ "$invalid" = multiple ]; then flags=(-DRF1000=ON -DRF2000=ON); fi
+            if cmake -S Repetier -B "$RUNNER_TEMP/cmake-invalid-$invalid" "${flags[@]}" \
+              "-DAVR_BIN_DIR=$RUNNER_TEMP/avr-toolchain/bin" \
+              "-DRFX_BOOTLOADER_HEX=$RUNNER_TEMP/bootloader.hex"; then
+              echo "Invalid board selection accepted" >&2
+              exit 1
+            fi
+          done
+      - name: Compare exact canonical and native linked images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Reuse the canonical job's real artifact, never rebuild it here.
+          # The event SHA in its name and both summaries is mandatory.
+          # GitHub can list an artifact just before the download is available.
+          # A failed request can also leave a partial ZIP on stdout.
+          fetch_artifact_api() {
+            local output="$1" attempt
+            shift
+            for attempt in 1 2 3; do
+              if gh api "$@" > "$output"; then return 0; fi
+              if [ "$attempt" -lt 3 ]; then sleep 5; fi
+            done
+            return 1
+          }
+          id=""
+          # Canonical includes linked replays and can be queued independently.
+          # Allow its 45-minute execution budget plus queue skew; still fail
+          # closed if no exact-SHA artifact arrives within 50 minutes.
+          for attempt in $(seq 1 300); do
+            fetch_artifact_api "$RUNNER_TEMP/pair-artifacts.json" -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+              -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
+              --jq '[.artifacts[] | select(.expired == false)]'
+            rows=$(<"$RUNNER_TEMP/pair-artifacts.json")
+            count=$(jq length <<< "$rows")
+            if [ "$count" -gt 0 ]; then
+              id=$(jq -r 'sort_by(.created_at) | last | .id' <<< "$rows")
+              digest=$(jq -r 'sort_by(.created_at) | last | .digest' <<< "$rows")
+              break
+            fi
+            sleep 10
+          done
+          if [ -z "$id" ]; then
+            echo "Timed out waiting for canonical evidence of exact SHA $GITHUB_SHA" >&2
+            exit 1
+          fi
+          fetch_artifact_api "$RUNNER_TEMP/canonical.zip" "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+          actual=$(sha256sum "$RUNNER_TEMP/canonical.zip" | cut -d' ' -f1)
+          test "sha256:$actual" = "$digest"
+          python3 -c 'import os, shutil; t=os.environ["RUNNER_TEMP"]; shutil.make_archive(t+"/native-pair", "zip", t+"/native-evidence")'
+          native=$(sha256sum "$RUNNER_TEMP/native-pair.zip" | cut -d' ' -f1)
+          python3 tools/task0039-compare-builds.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            "$RUNNER_TEMP/native-pair.zip" "$native" > "$RUNNER_TEMP/native-evidence/build-comparison.json"
+          jq -e --arg sha "$GITHUB_SHA" '.testedMerge == $sha' "$RUNNER_TEMP/native-evidence/build-comparison.json" >/dev/null
+          cat "$RUNNER_TEMP/native-evidence/build-comparison.json"
+          python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            > "$RUNNER_TEMP/native-evidence/canonical-library-inventory.json"
+          python3 tools/task0039-linked-inventory.py "$RUNNER_TEMP/native-pair.zip" "$native" \
+            > "$RUNNER_TEMP/native-evidence/native-library-inventory.json"
+          python3 tools/task0039-overflow-readiness.py "$RUNNER_TEMP/canonical.zip" "$actual" \
+            > "$RUNNER_TEMP/native-evidence/overflow-readiness.json"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: native-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/native-evidence
+          retention-days: 7

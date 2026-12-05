@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Controls for delayed-refill transfer of the existing nominal/base envelope.
+
+This checks a numerical/source argument; it does not execute the AVR or supply
+the still-required timer/foreground/host-admission premises. The complete finite
+geometry manifest is input, independent of observed demand or service. Reuse the
+existing compressed envelope; do not make a second arrival implementation.
+"""
+import argparse
+from bisect import bisect_left
+import hashlib
+import json
+from pathlib import Path
+import random
+import sys
+
+sys.dont_write_bytecode = True
+CLOCK = 16000000
+UNIT = 1 << 23
+
+# Source proof at 46db48fa, reviewed for the scan-owned homing revision in
+# docs/z-offset/beta-motion-policy.md. Recheck the proof after any pin changes.
+# At 9c2a842d only Printer::setup's fixed XYZ pin guards changed in Printer.cpp.
+# All four profiles preprocess identically to 943a7625, including move publication.
+# At d259b080 the extra E preview carries pre-rounding pressure intent. The
+# manifest still describes committed integer primary/E counts, direction and
+# vMax. Acceleration and join changes select rates in [0,vMax]. Driver wake
+# can delay activation. Neither path adds nominal Bresenham or ECMP stores.
+# Lead publications and compare response are outside this base-arrival lemma.
+# Reusing the same quantized junction rates preserves both endpoints and the
+# nominal period floor. Queue execution uses the energy recurrence. Computing
+# direct/ETA ramp lengths on demand leaves published base demand unchanged.
+# Foreground snapshots observe XY coordinates, while the executor checks motor
+# limits under its existing lock. The queue retains its publication and retirement
+# transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
+# recompute the existing travel limits outside the queued publication path.
+# The Z-correction drain also services thermal ticks and DMS acquisition. These
+# waits can cancel motion on a fault but do not admit queued geometry or publish
+# nominal E slots. Standby-current restoration likewise writes driver torque only.
+# Guarded ramp lengths now occupy direct planner scratch only after all input
+# reads. Queue endpoint energy, slot count, nominal base publications
+# and readiness ordering do not read or write this direct-only alternative.
+# Removing the four speed scratch fields preserves the two energy-limited integer
+# endpoints, their publication order, segment geometry, vMax and slot capacity.
+# The direct endpoint uses the same two binary32 operations as the predecessor.
+# These source digests do not certify final-image timing.
+PINS = {
+    'Repetier/Printer.cpp': 'b868ce25aad2d9a008e2bb57c9e8f50fdc05cd95c1d39044848d1f0398b75daf',
+    'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
+    'Repetier/Motion.h': '35233c245e8319356dc93f00a60e91f8aa6b63f7d83b125fc91ceffecee5dd40',
+    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
+    'Repetier/Motion.cpp': 'db0d142d33e96b18e0dddda301a2db6dfc12bf12ede605858796524b5708bb1d',
+    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
+    'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
+    'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
+    'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
+    'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
+    'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',
+}
+
+
+def ceildiv(n, d):
+    return (n + d - 1) // d
+
+
+def controls(root):
+    sys.path.insert(0, str(root / 'tools/task0032'))
+    from advance_arrival import NominalChainEnvelope
+
+    digests = {name: hashlib.sha256((root/name).read_bytes()).hexdigest()
+               for name in PINS}
+    assert digests == PINS, 'review changed source before transferring the lemma'
+    rng = random.Random(3213004)
+    chain_count = window_count = terminal_windows = 0
+    # One full finite manifest is generated before any publication delay,
+    # profile pair, nominal store or physical-service schedule is generated.
+    # It may exceed queue capacity: future records are not simultaneously
+    # resident. The test claims no firmware enqueue/retire execution.
+    for case in range(160):
+        count = (1, 2, 4, 25, 49)[case % 5]
+        manifest = []
+        for _ in range(count):
+            n = rng.randint(1, 24)
+            e = rng.choice((0, 1, n, rng.randint(0, n)))
+            sign = rng.choice((-1, 1))
+            vmax = rng.choice((1, 19, 20, 384, 5000, 31250))
+            manifest.append((n, e, sign, vmax))
+        lower = [(n, e, sign, ceildiv(CLOCK, vmax))
+                 for n, e, sign, vmax in manifest]
+        envelope = NominalChainEnvelope(lower)
+        ratio = (0, 1, 419430, UNIT)[case % 4]
+        remainder = rng.randrange(UNIT)
+        first_stores, additions, completed_anchors = [], [], []
+        now = 0
+        for n, e, sign, vmax in manifest:
+            # Arbitrary nonnegative publication/starvation/activation delay.
+            now += rng.choice((0, 1, 3000, 100000, 16000000))
+            error = 0
+            for _ in range(n):
+                # A conservative superset of every admissible energy profile:
+                # roots need only stay inside immutable [0,vMax]. Neither
+                # actual profile reachability nor joint service is asserted.
+                left, right = rng.randrange(vmax+1), rng.randrange(vmax+1)
+                period = (ceildiv(2*CLOCK, left+right) if left+right
+                          else 2*ceildiv(CLOCK, vmax))
+                assert period >= ceildiv(CLOCK, vmax)
+                now += period + rng.randrange(10001)
+                error -= e
+                if error < 0:
+                    error += n
+                    first_stores.append(now)
+                    additions.append((now, sign))
+                    remainder += sign*rng.randrange(ratio+1)
+                    if not 0 <= remainder < UNIT:
+                        additions.append((now+1, sign))
+                        remainder -= sign*UNIT
+                    assert 0 <= remainder < UNIT
+                # Base/extra stores precede the anchor. Arbitrary suffix/IRQ
+                # delays only postpone the following anchored slot.
+                now += 4 + rng.randrange(1001)
+                completed_anchors.append(now)
+            assert 0 <= error < n or e == 0
+
+        assert len(first_stores) == sum(row[1] for row in manifest)
+        add_times = [t for t, _ in additions]
+        prefix = [0]
+        for _, sign in additions:
+            prefix.append(prefix[-1]+sign)
+        choices = first_stores + add_times + [0, now]
+        # A terminal abort ends the whole manifest epoch. Keeping only an
+        # executed prefix cannot create a faster pair of surviving arrivals.
+        # Restarting after discarded rows needs a NEW manifest; it is not
+        # represented by this prefix control.
+        terminal_end = rng.choice(completed_anchors)
+        terminal_nominal_end = bisect_left(first_stores, terminal_end)
+        terminal_addition_end = bisect_left(add_times, terminal_end)
+        for _ in range(128):
+            start = max(0, rng.choice(choices) + rng.choice((-1, 0, 1)))
+            window = rng.choice((1, 2, 64, 640, 4096, 16384, 160000,
+                                 max(1, now-start), rng.randint(1, max(1, now))))
+            end = start+window
+            bound = envelope.base_upper(window, ratio)
+            nominal = bisect_left(first_stores, end)-bisect_left(first_stores, start)
+            a, b = bisect_left(add_times, start), bisect_left(add_times, end)
+            assert nominal <= bound['nominalFirstStoresUpper']
+            assert b-a <= bound['absoluteBaseAdditionsUpper']
+            assert abs(prefix[b]-prefix[a]) <= bound['absoluteNetBaseUpper']
+            window_count += 1
+            terminal_nominal = max(0, min(bisect_left(first_stores,end), terminal_nominal_end)
+                                      - min(bisect_left(first_stores,start), terminal_nominal_end))
+            ta,tb = min(a,terminal_addition_end),min(b,terminal_addition_end)
+            assert terminal_nominal <= bound['nominalFirstStoresUpper']
+            assert tb-ta <= bound['absoluteBaseAdditionsUpper']
+            assert abs(prefix[tb]-prefix[ta]) <= bound['absoluteNetBaseUpper']
+            terminal_windows += 1
+        chain_count += 1
+
+    # Changed immutable ingress is not covered by the original manifest.
+    # Two events at t=0,512 violate the 1000-step/s input in [0,513).
+    original = NominalChainEnvelope([(2, 2, 1, CLOCK//1000)])
+    assert original.count_upper(513) == 1
+    assert 2 > original.count_upper(513)
+    # Removing a declared E-free segment also invalidates the lower time.
+    original = NominalChainEnvelope([(1, 1, 1, 512), (20, 0, 1, 512),
+                                    (1, 1, 1, 512)])
+    assert original.count_upper(513) == 1
+    # Likewise, prematurely retiring the trailing nine non-E slots of a
+    # (10,1) segment and proceeding to the next segment violates the old
+    # manifest. A whole-epoch terminal prefix remains valid; skip-and-resume
+    # is intentionally rejected rather than called a harmless delay.
+    original = NominalChainEnvelope([(10,1,1,512),(1,1,1,512)])
+    assert original.count_upper(513) == 1
+    assert 2 > original.count_upper(513)
+    return dict(manifestControls=chain_count, subwindowControls=window_count,
+                terminalPrefixWindowControls=terminal_windows,
+                counterexampleControls=3, sourceSha256=digests,
+                completeSegmentExecutionRequired=True,
+                terminalPrefixEndsManifestEpoch=True,
+                skipAndResumeOrReusedEntryCovered=False,
+                numericalDelayedRefillTransfer=True,
+                actualAvrExecution=False, hostEAdmissionProven=False,
+                foregroundServiceLowerBoundProven=False,
+                timerEarlyCompareAndTemporaryTopWrapProven=False,
+                leadAndWorkClassTransfer=False, releaseProof=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    print(json.dumps(controls(args.root.resolve()), indent=2))
+
+
+if __name__ == '__main__':
+    main()

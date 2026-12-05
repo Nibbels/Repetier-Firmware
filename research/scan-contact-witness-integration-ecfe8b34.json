@@ -1,0 +1,837 @@
+{
+  "all_required_runs_passed": false,
+  "artifacts": [
+    {
+      "group": "research",
+      "id": 15726921420,
+      "name": "scan-dynamic-caller-ecfe8b340270037de1436e60378869a835fb8dc2",
+      "sha256": "2fb6483db26ca77f001f74b58cec9c3d669e3ca1dbfc9c7af2c136fb4f47793f",
+      "size_in_bytes": 83594,
+      "zip_integrity_ok": true
+    },
+    {
+      "group": "research",
+      "id": 15726572239,
+      "name": "scan-dynamic-model-ecfe8b340270037de1436e60378869a835fb8dc2",
+      "sha256": "3d9ef865226b53105b7d518fbdc46d2f133766c5ad02bac8cf271b42f43619cc",
+      "size_in_bytes": 41207,
+      "zip_integrity_ok": true
+    },
+    {
+      "group": "research",
+      "id": 15725012019,
+      "name": "scan-scaled-caller-ecfe8b340270037de1436e60378869a835fb8dc2",
+      "sha256": "7819c9482aa7aa9adf7e003989a72ed31fe610c355d7703ba6ec16c0a8058b05",
+      "size_in_bytes": 18493,
+      "zip_integrity_ok": true
+    },
+    {
+      "group": "research",
+      "id": 15724722408,
+      "name": "scan-contact-witness-ecfe8b340270037de1436e60378869a835fb8dc2",
+      "sha256": "e50f89b782439d405de43484161dc1635acc8d68a2cb805c20b4f649cc2eeb09",
+      "size_in_bytes": 6340640,
+      "zip_integrity_ok": true
+    },
+    {
+      "group": "supplemental",
+      "id": 15725561570,
+      "name": "task0032-linked-costs-f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+      "sha256": "0b5e6b64d95a09fe7bc14a4bfa6d0402a8bf081ff3d6b5815f4584bec6d634f8",
+      "size_in_bytes": 43437,
+      "zip_integrity_ok": true
+    },
+    {
+      "group": "supplemental",
+      "id": 15724577434,
+      "name": "task0032-compare-phase-clock-f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+      "sha256": "22feda02f9494696b969a7363e49f389800654be23b7e400d2d1c2e1eac1e867",
+      "size_in_bytes": 10549,
+      "zip_integrity_ok": true
+    },
+    {
+      "id": 15731885986,
+      "name": "firmware-evidence-f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+      "sha256": "554f9d46668fa1c1c09f24c0c5e5fd01e2ea6efc29294896c44fc980f1513d2e",
+      "size_in_bytes": 35734018,
+      "zip_integrity_ok": true
+    },
+    {
+      "id": 15730431270,
+      "name": "native-evidence-f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+      "sha256": "a4397bda4a6357cd0a71f49a64dc9087f461aee8f8087cae8678940accc72169",
+      "size_in_bytes": 27026078,
+      "zip_integrity_ok": true
+    }
+  ],
+  "audited_at_utc": "2026-12-03T14:03:06.201371+00:00",
+  "canonical_all_recorded_steps_successful": true,
+  "canonical_cancellation_reason": "Not established by the available complete job log; target advance was observed separately. No inferred cause is asserted.",
+  "canonical_log_sha256": "7189f6d354cdf58cf02a1d191eee95e5bad3762df8aa24e4e0bf2382f5de1bdc",
+  "canonical_run_cancelled": true,
+  "current_gate_passed": false,
+  "firmware_artifact_checks": {
+    "boards": {
+      "RF1000": {
+        "canonical_and_native_resource_totals_equal": true,
+        "cmake_failures": [],
+        "cmake_images_equal_native": true,
+        "cmake_source": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+        "comparisons": {
+          "f086": {
+            "canonical_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "images_equal_within_family": {
+              "canonical": true,
+              "native": true
+            },
+            "native_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "resources_delta": {
+              "flash_bytes": 0,
+              "global_sram_bytes": 0,
+              "sram_remaining_before_stack_bytes": 0
+            }
+          },
+          "target_ab8": {
+            "canonical_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "images_equal_within_family": {
+              "canonical": false,
+              "native": false
+            },
+            "native_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "resources_delta": {
+              "flash_bytes": 1586,
+              "global_sram_bytes": 6,
+              "sram_remaining_before_stack_bytes": -6
+            }
+          }
+        },
+        "image_and_elf_bytes_match_summaries": true,
+        "image_sha256": {
+          "canonical": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "6e8a077d4c729189987a8fac400b9549defc4d5292f714b7b18b8966f5991651",
+            "Repetier.ino.with_bootloader.bin": "f612c89eab6b5acc884baafcb8ee221f34298f11344416b93de8f182e1b8aeec",
+            "Repetier.ino.with_bootloader.hex": "3d98cc678feceae900a2a75210ec079eb5fc79cf59935f4f6d624cb7868b4a72"
+          },
+          "native": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "7e98c2c6ab5f2f7347e55910cf5b56f2e2cffb8489b711d3369bb80d39fca449"
+          }
+        },
+        "pair_all_differences_resolved": true,
+        "pair_byte_identical": false,
+        "pwm_sample_state": {
+          "conditional_body_costs": {
+            "edgeCostBodyCycles": 1098,
+            "inconsistentEdgesPruned": 138,
+            "maxShadowsAtBaseNode": 20,
+            "maxShadowsPc": "0x2cd9c",
+            "productEdgeAdmissions": 15354,
+            "productEdgeAttempts": 15492,
+            "productStates": 13956,
+            "reachableBaseNodes": 10315,
+            "upperCostBodyCycles": 1213
+          },
+          "linked_fragment_cases": 2048,
+          "prior_base_preserved": true,
+          "releaseProof": false,
+          "timer3_prerequisite": {
+            "interruptOpenSites": 0,
+            "noPrivateMemoryTracking": true,
+            "noTimer3WrapTracking": true,
+            "passed": true,
+            "requiredUpperExclusive": 65536,
+            "unrestrictedBodyCycles": 1518
+          },
+          "unrestricted_bound": 1518
+        },
+        "recovery_padding_bytes": 256,
+        "resources": {
+          "flash_bytes": 245616,
+          "global_sram_bytes": 5781,
+          "sram_remaining_before_stack_bytes": 2411
+        }
+      },
+      "RF2000": {
+        "canonical_and_native_resource_totals_equal": true,
+        "cmake_failures": [],
+        "cmake_images_equal_native": true,
+        "cmake_source": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+        "comparisons": {
+          "f086": {
+            "canonical_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "images_equal_within_family": {
+              "canonical": true,
+              "native": true
+            },
+            "native_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "resources_delta": {
+              "flash_bytes": 0,
+              "global_sram_bytes": 0,
+              "sram_remaining_before_stack_bytes": 0
+            }
+          },
+          "target_ab8": {
+            "canonical_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "images_equal_within_family": {
+              "canonical": false,
+              "native": false
+            },
+            "native_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "resources_delta": {
+              "flash_bytes": 1578,
+              "global_sram_bytes": 6,
+              "sram_remaining_before_stack_bytes": -6
+            }
+          }
+        },
+        "image_and_elf_bytes_match_summaries": true,
+        "image_sha256": {
+          "canonical": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "7e402ef2cb2633576f3a857985d9eb710a09900bcb8c74dd9608c19587921b01",
+            "Repetier.ino.with_bootloader.bin": "754fa0cb27d2ad5343b7b455814dad665ddb35a20e8ba62f778458ec303203ba",
+            "Repetier.ino.with_bootloader.hex": "85a376272727611c5d935fb9cee1e11e52951aa28d52859bd27263141cef7867"
+          },
+          "native": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "e5e8def8964749218f43fc663154306487ceb2d8a2bac450690d41f2b5592609"
+          }
+        },
+        "pair_all_differences_resolved": true,
+        "pair_byte_identical": false,
+        "pwm_sample_state": {
+          "conditional_body_costs": {
+            "edgeCostBodyCycles": 1221,
+            "inconsistentEdgesPruned": 2418,
+            "maxShadowsAtBaseNode": 260,
+            "maxShadowsPc": "0x2dcae",
+            "productEdgeAdmissions": 96076,
+            "productEdgeAttempts": 98494,
+            "productStates": 84581,
+            "reachableBaseNodes": 13276,
+            "upperCostBodyCycles": 1375
+          },
+          "linked_fragment_cases": 4096,
+          "prior_base_preserved": true,
+          "releaseProof": false,
+          "timer3_prerequisite": {
+            "interruptOpenSites": 0,
+            "noPrivateMemoryTracking": true,
+            "noTimer3WrapTracking": true,
+            "passed": true,
+            "requiredUpperExclusive": 65536,
+            "unrestrictedBodyCycles": 1799
+          },
+          "unrestricted_bound": 1799
+        },
+        "recovery_padding_bytes": 256,
+        "resources": {
+          "flash_bytes": 251986,
+          "global_sram_bytes": 5745,
+          "sram_remaining_before_stack_bytes": 2447
+        }
+      },
+      "RF2000-X44": {
+        "canonical_and_native_resource_totals_equal": true,
+        "cmake_failures": [],
+        "cmake_images_equal_native": true,
+        "cmake_source": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+        "comparisons": {
+          "f086": {
+            "canonical_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "images_equal_within_family": {
+              "canonical": true,
+              "native": true
+            },
+            "native_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "resources_delta": {
+              "flash_bytes": 0,
+              "global_sram_bytes": 0,
+              "sram_remaining_before_stack_bytes": 0
+            }
+          },
+          "target_ab8": {
+            "canonical_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "images_equal_within_family": {
+              "canonical": false,
+              "native": false
+            },
+            "native_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "resources_delta": {
+              "flash_bytes": 1572,
+              "global_sram_bytes": 6,
+              "sram_remaining_before_stack_bytes": -6
+            }
+          }
+        },
+        "image_and_elf_bytes_match_summaries": true,
+        "image_sha256": {
+          "canonical": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "0226918e49d50776f82c67b7e46b254eb01e5a7afec532c15e4806af428e8e77",
+            "Repetier.ino.with_bootloader.bin": "f5a495129ab9e9e443e934aae64622b90d84e70019e977d62db05dcfb271bada",
+            "Repetier.ino.with_bootloader.hex": "35ddc41776f24e07b7769ada05274558844b57460a2603063119ca019b587ae8"
+          },
+          "native": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "58687b89e570ef98055a30dbd9eed139f44a6cad38d640eb46c2c71ced7657bc"
+          }
+        },
+        "pair_all_differences_resolved": true,
+        "pair_byte_identical": false,
+        "pwm_sample_state": {
+          "conditional_body_costs": {
+            "edgeCostBodyCycles": 1155,
+            "inconsistentEdgesPruned": 594,
+            "maxShadowsAtBaseNode": 68,
+            "maxShadowsPc": "0x200c8",
+            "productEdgeAdmissions": 31671,
+            "productEdgeAttempts": 32265,
+            "productStates": 28380,
+            "reachableBaseNodes": 13055,
+            "upperCostBodyCycles": 1288
+          },
+          "linked_fragment_cases": 3072,
+          "prior_base_preserved": true,
+          "releaseProof": false,
+          "timer3_prerequisite": {
+            "interruptOpenSites": 0,
+            "noPrivateMemoryTracking": true,
+            "noTimer3WrapTracking": true,
+            "passed": true,
+            "requiredUpperExclusive": 65536,
+            "unrestrictedBodyCycles": 1608
+          },
+          "unrestricted_bound": 1608
+        },
+        "recovery_padding_bytes": 256,
+        "resources": {
+          "flash_bytes": 247920,
+          "global_sram_bytes": 5760,
+          "sram_remaining_before_stack_bytes": 2432
+        }
+      },
+      "RF2000v2": {
+        "canonical_and_native_resource_totals_equal": true,
+        "cmake_failures": [],
+        "cmake_images_equal_native": true,
+        "cmake_source": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+        "comparisons": {
+          "f086": {
+            "canonical_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "images_equal_within_family": {
+              "canonical": true,
+              "native": true
+            },
+            "native_source": "30fff6f1e119bd212657d7a56e0449221d63c084",
+            "resources_delta": {
+              "flash_bytes": 0,
+              "global_sram_bytes": 0,
+              "sram_remaining_before_stack_bytes": 0
+            }
+          },
+          "target_ab8": {
+            "canonical_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "images_equal_within_family": {
+              "canonical": false,
+              "native": false
+            },
+            "native_source": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+            "resources_delta": {
+              "flash_bytes": 1578,
+              "global_sram_bytes": 6,
+              "sram_remaining_before_stack_bytes": -6
+            }
+          }
+        },
+        "image_and_elf_bytes_match_summaries": true,
+        "image_sha256": {
+          "canonical": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "13b6ba3c50afd8e4d72b963da7ccbc780e64ea33b885a9851bd3772b292a9bfa",
+            "Repetier.ino.with_bootloader.bin": "9f5e68d4f38cb3de10319a1cbb35aa5c884f4ab9c5b5e039fc2e22c6f9515e59",
+            "Repetier.ino.with_bootloader.hex": "149e293a02795fd80e7365cd5ab9ab1c492e027803324c06a85afa70ae72f244"
+          },
+          "native": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "bea96a41ab09e672c7e9ac858fb1c24925798c465351c863f89ab1bf3956d68e"
+          }
+        },
+        "pair_all_differences_resolved": true,
+        "pair_byte_identical": false,
+        "pwm_sample_state": {
+          "conditional_body_costs": {
+            "edgeCostBodyCycles": 1221,
+            "inconsistentEdgesPruned": 2418,
+            "maxShadowsAtBaseNode": 260,
+            "maxShadowsPc": "0x2c6e8",
+            "productEdgeAdmissions": 96076,
+            "productEdgeAttempts": 98494,
+            "productStates": 84581,
+            "reachableBaseNodes": 13276,
+            "upperCostBodyCycles": 1375
+          },
+          "linked_fragment_cases": 4096,
+          "prior_base_preserved": true,
+          "releaseProof": false,
+          "timer3_prerequisite": {
+            "interruptOpenSites": 0,
+            "noPrivateMemoryTracking": true,
+            "noTimer3WrapTracking": true,
+            "passed": true,
+            "requiredUpperExclusive": 65536,
+            "unrestrictedBodyCycles": 1799
+          },
+          "unrestricted_bound": 1799
+        },
+        "recovery_padding_bytes": 256,
+        "resources": {
+          "flash_bytes": 251990,
+          "global_sram_bytes": 5863,
+          "sram_remaining_before_stack_bytes": 2329
+        }
+      }
+    },
+    "canonical_failures": [],
+    "canonical_zip_sha256": "554f9d46668fa1c1c09f24c0c5e5fd01e2ea6efc29294896c44fc980f1513d2e",
+    "irq_tested_merge": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+    "limits": [
+      "Exact-source software evidence; no physical calibration or release proof.",
+      "SRAM remaining before stack is not proved stack reserve.",
+      "Pair Native input digest belongs to the input archive, not necessarily the final bundled archive."
+    ],
+    "native_failures": [],
+    "native_zip_sha256": "a4397bda4a6357cd0a71f49a64dc9087f461aee8f8087cae8678940accc72169",
+    "pair_canonical_zip_digest_verified": true,
+    "pair_native_input_is_final_bundle": false,
+    "pair_native_input_zip_digest": "8c37ba5a246a04fb36b8d981db0554e0c9bb02cc1a4146e7de9a0bec482b3c77",
+    "pair_tested_merge": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+    "source": "f8581898cb9703a3318e5bae6f4dcf2e01208eab"
+  },
+  "hardware_qualified": false,
+  "head_commit": "ecfe8b340270037de1436e60378869a835fb8dc2",
+  "limits": [
+    "Artifact integrity and successful individual steps do not turn a cancelled Canonical run into a passing gate.",
+    "This evidence is bound only to ecfe/f858/ab8; it cannot qualify the new f4 target or a future merge.",
+    "All firmware image groups equal the independently audited f086 image families; resources are unchanged.",
+    "The negative late-release height challenge remains reproduced; no witness height-accuracy qualification."
+  ],
+  "live_head_when_recorded": "ecfe8b340270037de1436e60378869a835fb8dc2",
+  "live_target_when_superseded": "f4e2f5566666cbe6bb83874c8d60dc592aaea031",
+  "original_download_audit_sha256": "b1087c7609f53b274807e46fa507d3a63c1d8ca084e5641bf5f19e5c974ced54",
+  "release_qualified": false,
+  "research_artifact_checks": {
+    "all_direct_input_sha256_and_git_blobs_verified": true,
+    "all_four_actual_archives_compared": true,
+    "all_six_witness_case_folders_reproduced": true,
+    "artifacts": [
+      {
+        "all_other_summary_fields_identical": true,
+        "artifact": "scan-contact-witness",
+        "byte_identical_files": [
+          "contact-witness-directional_both.log",
+          "contact-witness-directional_repeat_both.log",
+          "contact-witness-late-release-directional_both.log",
+          "contact-witness-late-release-directional_repeat_both.log",
+          "contact-witness-late-release-observe.log",
+          "contact-witness-observe.log",
+          "scan-witness-evidence/directional_both/caller-results.jsonl",
+          "scan-witness-evidence/directional_both/witness-control-observations.jsonl",
+          "scan-witness-evidence/directional_both/witness-controls.json",
+          "scan-witness-evidence/directional_both/witness-observations.jsonl",
+          "scan-witness-evidence/directional_both/witness-outcomes.jsonl",
+          "scan-witness-evidence/directional_repeat_both/caller-results.jsonl",
+          "scan-witness-evidence/directional_repeat_both/witness-control-observations.jsonl",
+          "scan-witness-evidence/directional_repeat_both/witness-controls.json",
+          "scan-witness-evidence/directional_repeat_both/witness-observations.jsonl",
+          "scan-witness-evidence/directional_repeat_both/witness-outcomes.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_both/caller-results.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_both/witness-observations.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_both/witness-outcomes.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_repeat_both/caller-results.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_repeat_both/witness-observations.jsonl",
+          "scan-witness-evidence/late-release-offset/directional_repeat_both/witness-outcomes.jsonl",
+          "scan-witness-evidence/late-release-offset/observe/caller-results.jsonl",
+          "scan-witness-evidence/late-release-offset/observe/witness-observations.jsonl",
+          "scan-witness-evidence/late-release-offset/observe/witness-outcomes.jsonl",
+          "scan-witness-evidence/observe/caller-results.jsonl",
+          "scan-witness-evidence/observe/witness-control-observations.jsonl",
+          "scan-witness-evidence/observe/witness-controls.json",
+          "scan-witness-evidence/observe/witness-observations.jsonl",
+          "scan-witness-evidence/observe/witness-outcomes.jsonl"
+        ],
+        "file_count": 42,
+        "source_updated_summaries_only": [
+          "scan-witness-evidence/directional_both/caller-summary.json",
+          "scan-witness-evidence/directional_both/witness-summary.json",
+          "scan-witness-evidence/directional_repeat_both/caller-summary.json",
+          "scan-witness-evidence/directional_repeat_both/witness-summary.json",
+          "scan-witness-evidence/late-release-offset/directional_both/caller-summary.json",
+          "scan-witness-evidence/late-release-offset/directional_both/witness-summary.json",
+          "scan-witness-evidence/late-release-offset/directional_repeat_both/caller-summary.json",
+          "scan-witness-evidence/late-release-offset/directional_repeat_both/witness-summary.json",
+          "scan-witness-evidence/late-release-offset/observe/caller-summary.json",
+          "scan-witness-evidence/late-release-offset/observe/witness-summary.json",
+          "scan-witness-evidence/observe/caller-summary.json",
+          "scan-witness-evidence/observe/witness-summary.json"
+        ]
+      },
+      {
+        "all_other_summary_fields_identical": true,
+        "artifact": "scan-dynamic-model",
+        "byte_identical_files": [
+          "dynamic-model.log",
+          "scan-model-evidence/dynamic-pairs.csv",
+          "scan-model-evidence/dynamic-results.jsonl"
+        ],
+        "file_count": 4,
+        "source_updated_summaries_only": [
+          "scan-model-evidence/dynamic-summary.json"
+        ]
+      },
+      {
+        "all_other_summary_fields_identical": true,
+        "artifact": "scan-dynamic-caller",
+        "byte_identical_files": [
+          "dynamic-caller.log",
+          "scan-caller-evidence/caller-results.jsonl"
+        ],
+        "file_count": 3,
+        "source_updated_summaries_only": [
+          "scan-caller-evidence/caller-summary.json"
+        ]
+      },
+      {
+        "all_other_summary_fields_identical": true,
+        "artifact": "scan-scaled-caller",
+        "byte_identical_files": [
+          "inputs.sha256",
+          "scaled-caller.csv"
+        ],
+        "file_count": 3,
+        "source_updated_summaries_only": []
+      }
+    ],
+    "baseline_source": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+    "changed_paths_from_qualified_research": [
+      "docs/z-offset/contact-witness-research.md",
+      "docs/z-offset/release-height-bound-research.md",
+      "docs/z-offset/update-checkpoint.md",
+      "research/scan-contact-witness-late-release-ci.json",
+      "research/scan-contact-witness-late-release-results.tar.gz"
+    ],
+    "head": "ecfe8b340270037de1436e60378869a835fb8dc2",
+    "head_and_merge_entire_file_trees_identical": true,
+    "limits": [
+      "Positive CI reproduces the retained height counterexample and does not qualify candidate height accuracy.",
+      "Byte-identical observations and identical oracle input preserve the independently re-evaluated #31 decision evidence."
+    ],
+    "prior_audit_sha256": "eb660c6dc6ff2d9982a5e19e0188cc7e4e411c059bba60509b141b95b120d8b9",
+    "scaled_181_manifest_and_git_blobs_equal_verified_prior": true,
+    "tested_merge": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+    "verified_input_sha256": {
+      "Repetier/BedMesh.cpp": "0892662ecbfff2d89938eea1f8ce0b621aa4b470b04e369ef7895735b80de1f3",
+      "Repetier/BedMesh.h": "68a7dcd0bc560496efa0c4c1cb1278bc2d5b25a523c0eafce9e6a35da05ea009",
+      "Repetier/BedMeshGrid.h": "f2936c675eded8db464d1bbee35beae3231855638b42d31c92b134037cb0aa7e",
+      "Repetier/BedMeshInterpolation.h": "3b87453e8e547f5bbab8cf68a39587fb9ce6bf54ab7a88cefd97355df98a8b32",
+      "Repetier/BedMeshState.h": "8c25d434f34ffac5d99b0c7573c1151fe024019a1efd524e1d21acf6f639dce8",
+      "Repetier/BedMeshStorage.h": "16554333a882566291e6341cc094680adadecce6296369d43188209927ea47b6",
+      "Repetier/CalibrationScan.h": "223001fe489e25ee8c977a9701ce99fcdaaa52881ba68699381c487ea09c8d3c",
+      "Repetier/DiagnosticHistory.h": "b9620f692f20bbeb2627d6e2c7f7fbdd3a06d314ee32f1e2c64583cdeae20dca",
+      "Repetier/HeatBedScan.cpp": "4091c478b1c76e37b256ba2ca0d3f06be36365a22506dabb198102f72e5479b0",
+      "Repetier/PressureMeasurement.h": "742a3712b127f769ed1adfadcd30af24e6ff300afc839feb410963f6f7f791b6",
+      "Repetier/RF.cpp": "17aeb5c36b269853fe6f164ec67c2a4d562ea0348eeb62eea6f56ef43bdd13dc",
+      "Repetier/RF1000.h": "1bfaef9ef6b18c018fe243f8641b17d51cff0f2da3bb0d2c7722ea2d44d315b9",
+      "Repetier/ScanApproachBudget.h": "b53f203bb12edfec57730a408047d01714532cd194b08ae40169f2d5a5cb6896",
+      "Repetier/ScanProbe.cpp": "c23faeda402179c0fb0a4e57cfce9f5ccdbbd11d2119ffef48b2b12a933f0912",
+      "Repetier/ScanProbe.h": "480610a95f25ac40512fc2c97528890f58fca3cf74f6bed890b448623b76ca41",
+      "Repetier/ScanSettings.cpp": "50e820796c3b171a8c3b0f72e357c0c6e84d4940b1e0cd337016ac278a2a1a54",
+      "Repetier/ScanSettings.h": "334af575edfceed438721c9be9fd8dc7b25f896c9d5e1a57d0d0009fd77efaff",
+      "Repetier/StrainGauge.cpp": "c655f73ce511de3eb191601e16f6ae0b9da2301745aa7822be349d3eabcee43b",
+      "Repetier/StrainGauge.h": "353cd3695f0abc790e4b60601c0dcf211ff2326a9f7c672f6ecfaa0b9e518afa",
+      "Repetier/TwiTransfer.h": "6f0e6e4fe4fe67d04d02c3e72223fa54b1823ad557734be43cd4901a8a658550",
+      "research/scan-dynamic-caller-results.jsonl.gz": "a25a42341261b3e079f5b11ad8b9136929e2b2f1f33a690055f4793ecd2ab683",
+      "tests/heat-bed-scan.cpp": "69526dc70d692cde90d27ed406c5f02081c63e29d9aceeed39b17535b7689b29",
+      "tests/scan-contact-witness-observer.h": "4d12227f43cc9fb693530b07f60ad71215fc2049f3178d312c55e5c23ea2528e",
+      "tests/scan-contact-witness-oracle.py": "da5fbbba51b14402c93ff639517463fb5a9005125b940d5e70a8a9f7e782f688",
+      "tests/scan-contact-witness-rule.cpp": "3ced92f8e50f46289e5c3f324ad04710ae6e2d962a9e6d23aeb1f7bfb014687b",
+      "tests/scan-contact-witness-rule.h": "0ea27d47bfccca97640f060bf6b384ed8bd2c4afa1ead3d4745c52f6afb1b71a",
+      "tests/scan-dynamic-model.cpp": "b481fd2c8bbfd7fc3734ee1966e05a0f785ee0676dbc3c8816a09686326bf52e",
+      "tests/scan-dynamic-plant.cpp": "595eca5e268b85051b27d0d4fd4a83abb6cf7f88ab257a22521f29baadd25adc",
+      "tests/scan-dynamic-plant.h": "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827",
+      "tests/scan-traverse-plant.h": "a61b54638361f1d3e290d621ff62e1eb6a07417d52e3b69019134c83f915107d",
+      "tools/scan-contact-witness.py": "00751ad83db702fd733015f18d94e49445f314631a4b42dafbd9906bd98723be",
+      "tools/scan-dynamic-caller.py": "372ecc100bf9f7b842e8dcf6d9528d406f77eb2bb3a282608f5ec5a94c7e922a",
+      "tools/scan-dynamic-model.py": "9fcaf966fa4fe14f2c85c7e6bc1650450b1d5e3eac20483cfde8fc30b694a1f8",
+      "tools/scan-scaled-caller.py": "2f14e46ccbe1795735f20c2a21de8e4e9dedd47e12b176a890beefa40a8ae10a"
+    },
+    "within_envelope_counterexample_reproduced": true
+  },
+  "run_records": [
+    {
+      "conclusion": "cancelled",
+      "event": "pull_request",
+      "head_sha": "ecfe8b340270037de1436e60378869a835fb8dc2",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47116572097",
+      "id": 47116572097,
+      "jobs_cancelled": 1,
+      "jobs_skipped": 0,
+      "jobs_success": 0,
+      "name": "RFx000 firmware",
+      "run_number": 1828,
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "pull_request",
+      "head_sha": "ecfe8b340270037de1436e60378869a835fb8dc2",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47116572016",
+      "id": 47116572016,
+      "jobs_cancelled": 0,
+      "jobs_skipped": 0,
+      "jobs_success": 1,
+      "name": "RFx000 native AVR candidate",
+      "run_number": 264,
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "pull_request",
+      "head_sha": "ecfe8b340270037de1436e60378869a835fb8dc2",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47116572135",
+      "id": 47116572135,
+      "jobs_cancelled": 0,
+      "jobs_skipped": 46,
+      "jobs_success": 2,
+      "name": "Task0032 simulation checks",
+      "run_number": 784,
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "push",
+      "head_sha": "ecfe8b340270037de1436e60378869a835fb8dc2",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47116559629",
+      "id": 47116559629,
+      "jobs_cancelled": 0,
+      "jobs_skipped": 0,
+      "jobs_success": 4,
+      "name": "Scan model research",
+      "run_number": 32,
+      "status": "completed"
+    }
+  ],
+  "schema_version": 1,
+  "source_delta_from_f086": {
+    "ahead_by": 9,
+    "base": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+    "behind_by": 0,
+    "files": [
+      {
+        "changes": 3,
+        "path": ".github/workflows/firmware-check.yml",
+        "status": "modified"
+      },
+      {
+        "changes": 34,
+        "path": ".github/workflows/scan-contact-research.yml",
+        "status": "modified"
+      },
+      {
+        "changes": 111,
+        "path": "coordination/tasks/Task0032-pwm-sample-state.md",
+        "status": "added"
+      },
+      {
+        "changes": 14,
+        "path": "coordination/tasks/Task0032.md",
+        "status": "modified"
+      },
+      {
+        "changes": 324,
+        "path": "docs/z-offset/contact-witness-research.md",
+        "status": "added"
+      },
+      {
+        "changes": 11,
+        "path": "docs/z-offset/dynamic-model-research.md",
+        "status": "modified"
+      },
+      {
+        "changes": 135,
+        "path": "docs/z-offset/empirical-load-observations.md",
+        "status": "added"
+      },
+      {
+        "changes": 232,
+        "path": "docs/z-offset/release-height-bound-research.md",
+        "status": "added"
+      },
+      {
+        "changes": 34,
+        "path": "docs/z-offset/update-checkpoint.md",
+        "status": "modified"
+      },
+      {
+        "changes": 809,
+        "path": "research/scan-contact-witness-active-ci.json",
+        "status": "added"
+      },
+      {
+        "changes": 0,
+        "path": "research/scan-contact-witness-active-results.tar.gz",
+        "status": "added"
+      },
+      {
+        "changes": 839,
+        "path": "research/scan-contact-witness-late-release-ci.json",
+        "status": "added"
+      },
+      {
+        "changes": 0,
+        "path": "research/scan-contact-witness-late-release-results.tar.gz",
+        "status": "added"
+      },
+      {
+        "changes": 219,
+        "path": "research/scan-contact-witness-passive-ci.json",
+        "status": "added"
+      },
+      {
+        "changes": 98,
+        "path": "research/scan-empirical-load-observations.json",
+        "status": "added"
+      },
+      {
+        "changes": 765,
+        "path": "research/scan-model-integration-f086c4c6.json",
+        "status": "added"
+      },
+      {
+        "changes": 138,
+        "path": "tests/scan-contact-witness-observer.h",
+        "status": "added"
+      },
+      {
+        "changes": 298,
+        "path": "tests/scan-contact-witness-oracle.py",
+        "status": "added"
+      },
+      {
+        "changes": 117,
+        "path": "tests/scan-contact-witness-rule.cpp",
+        "status": "added"
+      },
+      {
+        "changes": 122,
+        "path": "tests/scan-contact-witness-rule.h",
+        "status": "added"
+      },
+      {
+        "changes": 389,
+        "path": "tools/scan-contact-witness.py",
+        "status": "added"
+      },
+      {
+        "changes": 14,
+        "path": "tools/scan-dynamic-caller.py",
+        "status": "modified"
+      },
+      {
+        "changes": 20,
+        "path": "tools/task0034/irq-mask-cfg.py",
+        "status": "modified"
+      },
+      {
+        "changes": 400,
+        "path": "tools/task0034/pwm_sample_state.py",
+        "status": "added"
+      },
+      {
+        "changes": 93,
+        "path": "tools/task0034/test-pwm-sample-state.py",
+        "status": "added"
+      }
+    ],
+    "head": "ecfe8b340270037de1436e60378869a835fb8dc2",
+    "merge_base": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+    "status": "ahead"
+  },
+  "stage": "Superseded consolidated attempt; not an all-green qualification",
+  "supplemental_artifact_checks": {
+    "all_14_manifest_input_sha256_and_source_git_blobs_verified": true,
+    "both_checkout_sha_files_verified": true,
+    "compare_phase_clock_log": "compare-phase clock: 3200000 operations, 76836 admitted edges, 991480 deferred, 336149 coalescence cases, 465151 ambiguous samples; no premature admission",
+    "limits": [
+      "Archived linked-cost sweep is a historical model, not matched-workload qualification.",
+      "46 other supplemental jobs are conditional and skipped on this PR."
+    ],
+    "release_qualified": false,
+    "tested_merge": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+    "verified_sources": {
+      ".github/workflows/task0032-simulation.yml": {
+        "git_blob_sha1": "0501248dea974e3209e98c50f60f636ff2716ca5",
+        "sha256": "3876ff5ff2e3851b5aa1c9a0bb6e3d6d417abf6889b92b2e49f054fd6328eeb3"
+      },
+      "tools/task0032/baud-validation.cjs": {
+        "git_blob_sha1": "8b53d90ef95421b5f7fe097291df4c5615d84adc",
+        "sha256": "9c52defa8076ceecec221e808854013fa92371d9036aa53536c988242b425391"
+      },
+      "tools/task0032/compare-phase-clock-replay.cpp": {
+        "git_blob_sha1": "8d7b63e6449b1a1591f04357b20645051cfe3cd5",
+        "sha256": "3eaf376deb68f82210ea60169698fafcfb105cffd51710dd3e9d3aba4b196320"
+      },
+      "tools/task0032/compare-phase-clock.h": {
+        "git_blob_sha1": "f4fdbfeb24f8fd1fa2d36324acad68971a7e148a",
+        "sha256": "01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"
+      },
+      "tools/task0032/demand-model.cjs": {
+        "git_blob_sha1": "1b85e1755df78734f2c09eccd773b4bd07bf9708",
+        "sha256": "779d2608b550aab444d5ad1dcb24ae0140a5f0a51c29e83e5b7b7fb224d29f7c"
+      },
+      "tools/task0032/governor-preview.cjs": {
+        "git_blob_sha1": "ec0408810056996c56380a4aef14459dbdd16df3",
+        "sha256": "c7360c30d7d2d25fff743964352f42ae5366fd8615a71ff41d93300f570df163"
+      },
+      "tools/task0032/link-model.cjs": {
+        "git_blob_sha1": "8d6a3cf0c50c6173f6ff6bfc0a68ff0f844f61fa",
+        "sha256": "b12556e584fef2bedbb5b1730a55f0b98ffa49de5a9c817e2f7783e68d6d7d29"
+      },
+      "tools/task0032/linked-cost-sweep.cjs": {
+        "git_blob_sha1": "2dea03af0a5ef8c2f7f322082714b11fb46c7c2a",
+        "sha256": "1f10d033e818d44a2c167e2383d030518cf4d526eb0b8a3a0b9e1e66c06def6e"
+      },
+      "tools/task0032/measured-cost-sweep.cjs": {
+        "git_blob_sha1": "d95515c5641794cb841faab9b672cc546efd4b9d",
+        "sha256": "06251dce0432c5a399ebd6675cb090206de34c01eea3af4bba52e7fbe292a54a"
+      },
+      "tools/task0032/queue-estimate.cjs": {
+        "git_blob_sha1": "1309231cba690fd0937e4315f91fb69f3e1d010d",
+        "sha256": "10ca04238f5aadacb4ecfa8ba1720bef8a6cf504b73bd943919d6249e27583ba"
+      },
+      "tools/task0032/queue-model.cjs": {
+        "git_blob_sha1": "47acdd867cb13115bc5c346137820a5ab1957ea0",
+        "sha256": "44cb2b50d72b0d66e867959872bf548ec34fd56e7b97426a9f807b836d373f5e"
+      },
+      "tools/task0032/rx-blackout-model.cjs": {
+        "git_blob_sha1": "5dcdabe0cee9e2522fa48398693da56f331d2716",
+        "sha256": "23b910618bed6e08616cf064710f55607e872363b5d53dfb738e38139ed7a45e"
+      },
+      "tools/task0032/rx-service-window.cjs": {
+        "git_blob_sha1": "541a188634ad6e592a472da4494029042579f82f",
+        "sha256": "b879a4ee055f569e28c1a2cd1bd0fa9e5b624ed26423d5b47a748b8b350a14cb"
+      },
+      "tools/task0032/speed-search.cjs": {
+        "git_blob_sha1": "31d2bf2f5aceb6be2dfb918da61d296c82795732",
+        "sha256": "4e1236f0016d8fb7efcff24fab878b400ad7f0b437024121081695e501c9d589"
+      },
+      "tools/task0032/transport-handoff.cjs": {
+        "git_blob_sha1": "f8e63936bea9491920e3223115847e69256877e5",
+        "sha256": "4f26c0ccf1a514302683f703b26c41ff1db29292c6c585920c4ce4fd81926065"
+      }
+    }
+  },
+  "tested_merge": "f8581898cb9703a3318e5bae6f4dcf2e01208eab",
+  "tested_target": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a"
+}

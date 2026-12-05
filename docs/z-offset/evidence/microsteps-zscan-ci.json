@@ -1,0 +1,218 @@
+{
+  "source": "38ae06c42c3ce38c836c72f95ceeae8005607651",
+  "source_tree": "1122564913adf6b68d03c5e809e8ddd3e6f05ca2",
+  "target": "765e372b7e4d699956ec37718c4291a026a23518",
+  "tested_merge": "bfde4412bb892c420d785769e1c38e0b42ae451f",
+  "tested_tree": "0a42756c5178911d4a2f0a24e973c62843364d38",
+  "tested_repetier_tree": "b71bed756cb0719077e5cc27f5e15a0a2ffde56d",
+  "archive": {
+    "commit": "399f895a47415b2b0ba4255f51bf0e99e2eb3901",
+    "path": "zscan/2026-12-04/microsteps-zscan-38ae06c4",
+    "url": "https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4",
+    "compact_zip_bytes": 12366137,
+    "compact_zip_sha256": "9c93a99a64ae759d684c3f9d475127295b2cc7424dc9245ba4eef3f3eee4c914"
+  },
+  "independent_m3013_reproduction_url": "https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/m3013-working-mesh-e95a625a",
+  "separate_advance_debt_report": {
+    "filename": "linked-advance-debt.json.xz",
+    "format": "xz",
+    "compressed_bytes": 9376628,
+    "compressed_sha256": "474642a00bcf80e46f0f26466e1d6c2bc4b11960fcdf6f0d21a03cb80f0c8629",
+    "original_path": "task0032/linked-advance-debt.json",
+    "original_bytes": 304833562,
+    "original_sha256": "d40a288117ab88458e3154a0c440ce5992b91833daaadc9d88a832e194f3d7c3",
+    "source_artifact_id": 15836365615
+  },
+  "hosted_runs": {
+    "native": {
+      "run": 302,
+      "run_id": 47320370857,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370857",
+      "outcome": "success",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15835401205,
+          "name": "native-evidence-bfde4412bb892c420d785769e1c38e0b42ae451f",
+          "bytes": 27302515,
+          "sha256": "f21b14083fbc94cbad191fc58adb60660099b398b0d6e8f363ec0efe05d8d2a9"
+        }
+      ]
+    },
+    "canonical": {
+      "run": 1866,
+      "run_id": 47320370896,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370896",
+      "outcome": "success",
+      "total_jobs": 1,
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15836365615,
+          "name": "firmware-evidence-bfde4412bb892c420d785769e1c38e0b42ae451f",
+          "bytes": 58149407,
+          "sha256": "29923f6c99fd5d9114b168f3c20ab6533b5583371ebe4fdca402cba8f8713ef4"
+        }
+      ]
+    },
+    "supplemental": {
+      "run": 822,
+      "run_id": 47320370901,
+      "attempt": 1,
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47320370901",
+      "outcome": "success",
+      "total_jobs": 48,
+      "skipped_jobs": 46,
+      "artifacts": [
+        {
+          "id": 15833905528,
+          "name": "task0032-compare-phase-clock-bfde4412bb892c420d785769e1c38e0b42ae451f",
+          "bytes": 10549,
+          "sha256": "1513511ad01bf1f19b7367426b40411944e6798abc4ff425f4f49af5456ff86b"
+        },
+        {
+          "id": 15831634694,
+          "name": "task0032-linked-costs-bfde4412bb892c420d785769e1c38e0b42ae451f",
+          "bytes": 43437,
+          "sha256": "b57e650bc991c12299986c2b25fc855792cb34c7c8c6ff08d2cf894efadd4c8e"
+        }
+      ]
+    }
+  },
+  "previous_hosted_attempt": {
+    "tested_merge": "d90ee8651b5a21505a8f53591a468297864da09c",
+    "source": "e95a625a31f877a4cfff42867124443b9fb42235",
+    "archive": "https://github.com/Nibbels/Repetier-Firmware/tree/361c6b91f85a3372f3467f1134f6f9621cbc6add/zscan/2026-12-04/microsteps-zscan-e95a625a"
+  },
+  "derived_fit_replays": [
+    {
+      "input_hosted_run": 1865,
+      "input_tested_merge": "d90ee8651b5a21505a8f53591a468297864da09c",
+      "members": 21,
+      "bytes": 356960,
+      "sha256": "1bc36ef5d1afa3e617cc3792f42fdc6523346b85d05db630ede9019b6988d894",
+      "scope": "73 deterministic inputs per identified ELF. No interrupts injected. These observations are not a timing or complete-stack release bound.",
+      "per_board_fixture_count": 73,
+      "matching_status_result_cases": 292
+    },
+    {
+      "input_hosted_run": 1866,
+      "input_tested_merge": "bfde4412bb892c420d785769e1c38e0b42ae451f",
+      "members": 22,
+      "bytes": 359180,
+      "sha256": "4bb9de1ba24a0f652152bb2fa96ab3f08f130dccc101268134003d24f7166256",
+      "scope": "73 deterministic inputs per identified ELF. No interrupts injected. These observations are not a timing or complete-stack release bound.",
+      "per_board_fixture_count": 73,
+      "matching_status_result_cases": 292
+    }
+  ],
+  "same_application_hex_as_initial": {
+    "RF1000": {
+      "canonical": true,
+      "native": true
+    },
+    "RF2000": {
+      "canonical": true,
+      "native": true
+    },
+    "RF2000v2": {
+      "canonical": true,
+      "native": true
+    },
+    "RF2000-X44": {
+      "canonical": true,
+      "native": true
+    }
+  },
+  "board_resources": {
+    "RF1000": {
+      "sections_bytes": {
+        ".text": 245578,
+        ".data": 732,
+        ".bss": 5316,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 246310,
+      "static_sram_bytes": 6053,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 246566,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 7386
+    },
+    "RF2000": {
+      "sections_bytes": {
+        ".text": 251916,
+        ".data": 840,
+        ".bss": 5176,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 252756,
+      "static_sram_bytes": 6021,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 253012,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 940
+    },
+    "RF2000v2": {
+      "sections_bytes": {
+        ".text": 251920,
+        ".data": 840,
+        ".bss": 5294,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 252760,
+      "static_sram_bytes": 6139,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 253016,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 936
+    },
+    "RF2000-X44": {
+      "sections_bytes": {
+        ".text": 247796,
+        ".data": 736,
+        ".bss": 5295,
+        ".noinit": 5
+      },
+      "raw_flash_bytes": 248532,
+      "static_sram_bytes": 6036,
+      "minimum_additional_saving_for_reserves": 0,
+      "recovery_verified": true,
+      "padded_flash_bytes": 248788,
+      "internal_padding_bytes": 256,
+      "boot_boundary_margin": 5164
+    }
+  },
+  "delta_from_previous_hosted_merge": {
+    "tested_merge": "5431955f3333b01983a3e103dd26bc8aeb3ec02c",
+    "canonical_run": 1864,
+    "raw_flash_bytes": {
+      "RF1000": -936,
+      "RF2000": -952,
+      "RF2000v2": -950,
+      "RF2000-X44": -938
+    },
+    "static_sram_bytes": {
+      "RF1000": -1,
+      "RF2000": -1,
+      "RF2000v2": -1,
+      "RF2000-X44": -1
+    }
+  },
+  "four_cmake_reports_match_native_hex": true,
+  "pair_report_sha256": "67cdc622d7ad83332a5933c753c37030f928c52c4da9890a340850a93fed1b1b",
+  "canonical_failures": [],
+  "native_failures": [],
+  "canonical_host_report_count": 116,
+  "beta_dynamic_rows": {
+    "rows": 46,
+    "sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "hardware_executed": false
+}

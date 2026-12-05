@@ -1,0 +1,193 @@
+"""Exact-image P0 software integration gate; not physical safety certification.
+
+The source review is recorded in coordination/tasks/Task0034.md at #1305,
+#1309 and the final critical review.  Its identity is verified by
+reviewed-image-ownership.py; a new image requires a new review.  The
+arithmetic and linked checks below are independently recomputed by A73.
+No optional lifetime pruning or motion throughput assumption is used.
+"""
+import hashlib
+import json
+import struct
+from lease_response_bound import compose
+
+# Flash, static SRAM, foreground stack, nested IRQ, response clocks.
+REVIEWED_LIMITS = {
+    "RF1000": (242490, 5973, 1599, 104, 22509),
+    "RF2000": (243292, 5941, 1559, 104, 23329),
+    "RF2000v2": (243292, 6059, 1559, 104, 23329),
+    "RF2000-X44": (237726, 5952, 1555, 104, 22740),
+}
+HOST_LOG_INVENTORY = "ab511fb5f19496b76e9063164e6fd3935364c00eaf1c68ba86985de9085ac917"
+BOOTLOADER_HEX = "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
+VECTORS = {17, 21, 22, 23, 25, 26, 32}
+
+
+def elf_sections(data):
+    h = struct.unpack_from("<16sHHIIIIIHHHHHH", data)
+    assert h[0][:6] == b"\x7fELF\x01\x01" and h[2] == 83 and h[11] == 40
+    sections = [struct.unpack_from("<10I", data, h[6]+i*h[11])
+                for i in range(h[12])]
+    names = sections[h[13]]
+    names = data[names[4]:names[4]+names[5]]
+    return {names[s[0]:].split(b"\0",1)[0].decode(): (s[3],s[5])
+            for s in sections}
+
+
+def board_checks(board, row, target, sections, recovery):
+    review = row["reviewedImageOwnership"]
+    fg = row["foreground"]
+    irq = {int(v):d for v,d in row["interrupts"].items()}
+    mask = row["foregroundMask"]
+    renewal = row["renewBound"]
+    # Absence on an unreviewed exact image is an explicit failed gate,
+    # not a reason to suppress every other independently computed check.
+    progress = row.get("progressGrantBound")
+    flash, static, foreground, nested, response = REVIEWED_LIMITS[board]
+    ram = [sections[n] for n in (".data", ".bss", ".noinit")]
+    ram_end = 0x800200
+    contiguous = True
+    for address,size in ram:
+        contiguous &= address == ram_end
+        ram_end = address+size
+    physical_static = sum(size for _,size in ram)
+    physical_flash = sections[".text"][1]+sections[".data"][1]
+    actual_nesting = irq[17]["stackBytesIncludingPc"] + max(
+        d["stackBytesIncludingPc"] for v,d in irq.items() if v != 17)
+    actual_response = compose(row)
+    recovery_detail = target["recovery_verification"]
+    wdr = recovery_detail["watchdog_audit"]
+    wdr_names = [r["function"] for r in wdr["wdr_sites"]]
+    result = {
+        "exactReviewedSourceElfMmio": all(review.get(k) is True for k in (
+            "reviewedImageMatched","gpioTablesMatched","allocatorSymbolsAbsent",
+            "baselineGuardCallersMatched")) and review.get("additionalLifetimeExclusions") is False,
+        "crtAndSwitchTargets": row["crt"]["preMainStackBytes"] == 3
+            and not row["crt"]["interruptsEnabledBeforeMain"]
+            and row["crt"]["mainReturnPcAlreadyCounted"] and row["verifiedSwitchTables"] == 16,
+        "allForegroundAdmissionComponentsClosed":
+            mask["unresolvedContexts"] == mask["changedReturnIContexts"] == 0
+            and mask["maskedCalleesAllClosed"]
+            and all(not r["unknownRestores"] and not r["unclosedMaskedCalls"]
+                    and not r["maskedLocalCycles"] for r in mask["rows"])
+            and mask["continuousForegroundHeaterResponseCycles"] is not None,
+        "terminalOffDominance": len(mask["terminalHeaterOffContexts"]) == 2
+            and all(len(c["sites"]) == 2 for c in mask["terminalHeaterOffContexts"])
+            and mask["terminalHeaterOffProof"]["entryToAllLowCycles"] > 0,
+        "allIrqAdmissionComponentsClosed": set(irq) == VECTORS
+            and irq[17]["selfMask"]["statePairs"] > 0
+            and all(d["unresolvedAdmissionMaskedCycles"] == 0
+                    and d["acyclicAdmissionMaskedBodyCycles"] is not None
+                    and not d["maskedDelayReturnChains"] for d in irq.values())
+            and all(not d["interruptOpenSites"] for v,d in irq.items() if v != 17),
+        "renewalGuard": renewal == target["renewal_bound"]
+            and renewal["clock_hz"] == 16000000 and renewal["guard_cycles"] == 1024
+            and 0 < max(renewal["timer3_cycles"],renewal["timer5_cycles"]) < renewal["guard_cycles"],
+        "progressCheckToPublication": progress is not None
+            and progress["guardSatisfied"]
+            and progress["guardCycles"] == renewal["guard_cycles"]
+            and 0 < max(progress["progressCheckToGrantCycles"],
+                        progress["progressCheckToWdiCycles"],
+                        progress["pwmProgressToLastHighCycles"]) < renewal["guard_cycles"]
+            and len(progress["pwmHighSites"]) == (3 if board in ("RF2000","RF2000v2") else 2),
+        "physicalGpioCutAndComposedResponse": actual_response == row["conditionalLeaseResponse"]
+            and actual_response["fromCompareEqualityCycles"] == response
+            and all(len(d["cyclesFromFirstHandlerInstruction"]) == (3 if board in ("RF2000","RF2000v2") else 2)
+                    for d in [row["leaseGpio"],*row["leaseGpio"]["priorityFallback"].values()]),
+        "conservativeStackAndSram": contiguous and physical_static == static
+            and physical_flash == flash and flash == target["flash_bytes"]
+            and static == target["global_sram_bytes"] and ram_end <= 0x802200
+            and target["sram_remaining_before_stack_bytes"] == 8192-static == row["staticFree"]
+            and not fg["phaseHypothesesApplied"] and not fg["reviewedLifetimeCallers"]
+            and fg["diagnosticBytes"] == foreground and actual_nesting == nested
+            and row["conditionalInterruptBytes"] == nested
+            and row["conditionalFreeBytes"] == 8192-static-foreground-nested > 0,
+        "recoveryAndWatchdog": recovery == {"status":"verified","recovery":True}
+            and recovery_detail["entry_byte_address"] == "0x20000"
+            and int(recovery_detail["last_application_byte"],16) < 0x3e000
+            and flash <= 0x3e000 and recovery_detail["boot_replay"]["cases"] == 36
+            and recovery_detail["bootloader_hex_sha256"] == BOOTLOADER_HEX
+            and wdr["direct_recovery_transfers"] == 0 and len(wdr_names) == 3
+            and "heaterWatchdogEarlyInit" in wdr_names and "main" in wdr_names
+            and sum(n.startswith("tryThermalWatchdogFeed(") for n in wdr_names) == 1,
+        "separateThroughputEvidence": irq[17]["ownCpuBodyCycles"] is None
+            and irq[17]["unresolvedOwnCpuCycles"] == 25
+            and all(d["ownCpuBodyCycles"] is not None and d["unresolvedOwnCpuCycles"] == 0
+                    for v,d in irq.items() if v != 17)
+            and len(irq[22]["eventCostDiagnostic"]["pathClasses"]) == 16
+            and irq[26]["txEventBodyCycles"] == {"emptyRing":54,"byteDelivered":68},
+    }
+    return result
+
+
+def qualify(z, report):
+    summary = json.loads(z.read("summary.json"))
+    names = sorted(n for n in z.namelist() if n.startswith("host/") and n.endswith(".txt"))
+    shared = {
+        "canonicalAllHostAndAvr": summary["host_requested"] is True
+            and summary["avr_requested"] is True and summary["build_profile"] == "standard-recovery"
+            and "compiler_experiment" not in summary and not summary["failures"]
+            and not report["archiveFailures"] and summary["sha"] == report["merge"],
+        "reviewedHostInventory": len(names)==87 and hashlib.sha256("\n".join(names).encode()).hexdigest()==HOST_LOG_INVENTORY,
+        "noAdditionalLifetimeExclusions": report["reviewedOwners"] is False,
+        "completeBoardSet": set(report["boards"]) == set(summary["targets"]) == set(REVIEWED_LIMITS),
+    }
+    boards = {}
+    for board,row in report["boards"].items():
+        if board not in REVIEWED_LIMITS:
+            continue
+        try:
+            sections = elf_sections(z.read(board+"/build/Repetier.ino.elf"))
+            boards[board] = board_checks(board,row,summary["targets"][board],sections,
+                json.loads(z.read(board+"/verification.json")))
+        except (KeyError, ValueError, AssertionError, TypeError, struct.error) as e:
+            boards[board] = {"analysisError":False, "errorDetail":str(e)}
+    passed = all(shared.values()) and set(boards)==set(REVIEWED_LIMITS) and all(
+        all(value is True for value in checks.values()) for checks in boards.values())
+    return {
+        "scope":"Task0034 P0 software integration only; not Task0036 or hardware acceptance",
+        "sharedChecks":shared,"boardChecks":boards,
+        "releaseProof":passed,
+        "physicalAcceptance":False,
+        "clockAndExecutionPremises":[
+            "correct fitted board, supported reset/bootloader contract, awake intact ATmega2560 at nominal 16MHz",
+            "intact clock, CPU, memories, valid object/ABI accesses and functioning GPIO/timer peripherals",
+            "no guarantee against arbitrary corruption, failed-closed power switch, bad reset bias or faulty wiring"],
+        "timer1FullInvocationWcet":None,
+        "task0036StillMandatory":True,
+    }
+
+
+def self_test(z, report):
+    """Fail closed on deliberately invalidated evidence, not just green CI."""
+    from copy import deepcopy
+    if not qualify(z,report)["releaseProof"]:
+        return 0  # changed images remain diagnostic; no positive fixture
+    mutations = [
+        lambda r:r["boards"]["RF2000v2"]["reviewedImageOwnership"].update(reviewedImageMatched=False),
+        lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(unresolvedContexts=1),
+        lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(terminalHeaterOffContexts=[]),
+        lambda r:r["boards"]["RF2000v2"]["foreground"].update(phaseHypothesesApplied=True),
+        lambda r:r["boards"]["RF2000v2"].update(conditionalFreeBytes=0),
+        lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==17)["selfMask"].update(statePairs=0),
+        lambda r:next(d for v,d in r["boards"]["RF2000v2"]["interrupts"].items() if int(v)==22).update(interruptOpenSites=1),
+        lambda r:r["boards"]["RF2000v2"]["renewBound"].update(timer3_cycles=1024),
+        lambda r:r["boards"]["RF2000v2"].pop("progressGrantBound"),
+        lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(progressCheckToGrantCycles=1024),
+        lambda r:r["boards"]["RF2000v2"]["progressGrantBound"].update(pwmProgressToLastHighCycles=1024),
+        lambda r:r["boards"]["RF2000v2"]["conditionalLeaseResponse"].update(fromCompareEqualityCycles=1),
+        lambda r:r["boards"].pop("RF1000"),
+        lambda r:r.update(archiveFailures=["failed required replay"]),
+    ]
+    for mutate in mutations:
+        candidate=deepcopy(report)
+        mutate(candidate)
+        assert not qualify(z,candidate)["releaseProof"], "P0 mutation accepted"
+
+    class MissingHost:
+        def namelist(self):
+            return [n for n in z.namelist() if n!="host/heater-lease-integrated.txt"]
+        def read(self,name):
+            return z.read(name)
+    assert not qualify(MissingHost(),report)["releaseProof"], "missing heater replay accepted"
+    return len(mutations)+1

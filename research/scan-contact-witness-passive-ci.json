@@ -1,0 +1,219 @@
+{
+  "active_veto_qualified": false,
+  "all_four_jobs_passed": true,
+  "artifacts": [
+    {
+      "artifact_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275/artifacts/15720897071",
+      "bytes": 41208,
+      "id": 15720897071,
+      "name": "scan-dynamic-model-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "sha256": "51ffc9115198c96f6e1b9c68fd9304ff600958a316076efb90eff36cf74cb326",
+      "zip_integrity_verified": true
+    },
+    {
+      "artifact_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275/artifacts/15720631551",
+      "bytes": 2859179,
+      "id": 15720631551,
+      "name": "scan-contact-witness-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "sha256": "f4ca46ea76424872fc06b3cc370da31d78efa3b1fd69888081922e9475417b87",
+      "zip_integrity_verified": true
+    },
+    {
+      "artifact_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275/artifacts/15719142438",
+      "bytes": 18493,
+      "id": 15719142438,
+      "name": "scan-scaled-caller-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "sha256": "cb4075a23e28ccf965b6de9e5734f8aed4c72031ab2f73e0af79f39653509698",
+      "zip_integrity_verified": true
+    },
+    {
+      "artifact_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275/artifacts/15718442977",
+      "bytes": 83591,
+      "id": 15718442977,
+      "name": "scan-dynamic-caller-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "sha256": "43504b72359cde884e643f91c4120d03c161175a55aa24a7e23b34e983a6478e",
+      "zip_integrity_verified": true
+    }
+  ],
+  "diff_from_qualified_f086": [
+    {
+      "blob": "9c925f976de59b1c2a7c576101e366161c38babc",
+      "path": ".github/workflows/scan-contact-research.yml",
+      "status": "modified"
+    },
+    {
+      "blob": "6ff85fb958e3e827b82c2b7365909309d7e6c6f3",
+      "path": "docs/z-offset/contact-witness-research.md",
+      "status": "added"
+    },
+    {
+      "blob": "f2c26b346c012e20f32b7973b6aa6dee1c91e23a",
+      "path": "research/scan-model-integration-f086c4c6.json",
+      "status": "added"
+    },
+    {
+      "blob": "a8fe7033c835470dc93832ad1840f1b7f052a6f2",
+      "path": "tests/scan-contact-witness-observer.h",
+      "status": "added"
+    },
+    {
+      "blob": "e0d8dfda19997521449b0d52eb68be02fd4f0bec",
+      "path": "tools/scan-contact-witness.py",
+      "status": "added"
+    }
+  ],
+  "hardware_qualified": false,
+  "jobs": [
+    {
+      "conclusion": "success",
+      "id": 144256324022,
+      "name": "scaled-caller",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 144256324533,
+      "name": "contact-witness",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 144256324577,
+      "name": "dynamic-model",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 144256325061,
+      "name": "dynamic-caller",
+      "status": "completed"
+    }
+  ],
+  "limits": [
+    "Passive observations preserve all 63 previous result rows byte-for-byte; this does not establish contact validity.",
+    "No active contact veto is implemented or qualified by this stage.",
+    "No production or hardware change; consolidated PR qualification is separate from this research push."
+  ],
+  "production_integration_qualified_on_new_head": false,
+  "production_source_changes": [],
+  "result_and_input_proofs": [
+    {
+      "dynamic-results.jsonl": {
+        "matches_golden": true,
+        "rows": 1070,
+        "sha256": "41085682cfa9ee9d657010d13e26a84e5fc7c218e0abf723d4d9e6edb8034942"
+      },
+      "dynamic-summary.json": {
+        "input_mismatches": [],
+        "inputs": 14,
+        "source": "8c26a11394834a4bef0294beb933ec942a0553dc"
+      },
+      "id": 15720897071,
+      "name": "scan-dynamic-model-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "zip_sha256": "51ffc9115198c96f6e1b9c68fd9304ff600958a316076efb90eff36cf74cb326"
+    },
+    {
+      "caller-results.jsonl": {
+        "matches_golden": true,
+        "rows": 63,
+        "sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3"
+      },
+      "caller-summary.json": {
+        "input_mismatches": [],
+        "inputs": 25,
+        "source": "8c26a11394834a4bef0294beb933ec942a0553dc"
+      },
+      "id": 15720631551,
+      "name": "scan-contact-witness-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "witness-observations.jsonl": {
+        "matches_local_diagnostic": true,
+        "rows": 63,
+        "sha256": "8190ab1d1a5d9c2e3d3b8be3e53bd9f6a469f2fa34dde26aa3b09a1d27b465a6"
+      },
+      "witness-summary.json": {
+        "input_mismatches": [],
+        "inputs": 28,
+        "source": "8c26a11394834a4bef0294beb933ec942a0553dc"
+      },
+      "zip_sha256": "f4ca46ea76424872fc06b3cc370da31d78efa3b1fd69888081922e9475417b87"
+    },
+    {
+      "id": 15719142438,
+      "name": "scan-scaled-caller-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "scaled-caller.csv": {
+        "matches_golden": true,
+        "rows": 375,
+        "sha256": "0073365cf2425d82d1436fa246765774d23c0e4f38d9fc2090ff6ba7946ecf8b"
+      },
+      "zip_sha256": "cb4075a23e28ccf965b6de9e5734f8aed4c72031ab2f73e0af79f39653509698"
+    },
+    {
+      "caller-results.jsonl": {
+        "matches_golden": true,
+        "rows": 63,
+        "sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3"
+      },
+      "caller-summary.json": {
+        "input_mismatches": [],
+        "inputs": 25,
+        "source": "8c26a11394834a4bef0294beb933ec942a0553dc"
+      },
+      "id": 15718442977,
+      "name": "scan-dynamic-caller-8c26a11394834a4bef0294beb933ec942a0553dc",
+      "zip_sha256": "43504b72359cde884e643f91c4120d03c161175a55aa24a7e23b34e983a6478e"
+    }
+  ],
+  "run": {
+    "conclusion": "success",
+    "event": "push",
+    "head_branch": "research/zscan-contact-witness",
+    "head_sha": "8c26a11394834a4bef0294beb933ec942a0553dc",
+    "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47107282275",
+    "id": 47107282275,
+    "run_number": 29,
+    "status": "completed"
+  },
+  "scaled_manifest": {
+    "changed_inputs_independently_hashed_against_source": [
+      "Repetier/HAL.cpp"
+    ],
+    "explanation": "HAL target synchronization is in the broad inventory, not compiled or extracted by the scaled caller.",
+    "inputs": 181,
+    "previous_verified_source": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+    "unchanged_input_hashes_and_git_blobs": 180
+  },
+  "schema_version": 1,
+  "source_commit": "8c26a11394834a4bef0294beb933ec942a0553dc",
+  "stage": "passive-observer",
+  "target_observed": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+  "witness": {
+    "all_input_sha256_and_git_blob_identities_verified": true,
+    "baseline_unchanged": true,
+    "compiler_version": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "event_counts_independently_recounted": {
+      "A": 110907,
+      "B": 5982,
+      "D": 4628,
+      "H": 1337,
+      "M": 79935,
+      "P": 4628,
+      "R": 1400,
+      "S": 93757,
+      "T": 4628
+    },
+    "golden_results_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+    "input_count": 28,
+    "limitations": [
+      "Passive instrumentation only; no contact veto or new physical bound",
+      "ADC completion is not observed; only conversion start and result-read times are recorded",
+      "Same sequence reused across a motion-free phase boundary is not an independent sample",
+      "Existing dynamic plant and timing assumptions remain uncalibrated",
+      "Host trace storage is unbounded diagnostic storage, not proposed firmware SRAM"
+    ],
+    "mode": "observe",
+    "observations_equal_local_gcc14_diagnostic": true,
+    "observations_sha256": "8190ab1d1a5d9c2e3d3b8be3e53bd9f6a469f2fa34dde26aa3b09a1d27b465a6",
+    "results_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+    "trials": 63
+  }
+}

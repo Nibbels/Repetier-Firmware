@@ -16,29 +16,321 @@
 */
 
 #include "Repetier.h"
-#include <compat/twi.h>
+#include "TemperatureReading.h"
+#include "HotendCoolers.h"
+#include "ExtruderEnablePins.h"
+#include "PhysicalEClock.h"
+#include "StepExecutor.h"
+#include "MotionNumericDomain.h"
+#include "ExactEnergyRoot.h"
 
-// FEATURE_WATCHDOG
-unsigned long g_uLastCommandLoop = 0;
-unsigned char g_bPingWatchdog = 0;
+// Non-release candidate. AVR CRT .init2 has initialized SP and r1.
+// Capture reset cause before disabling a watchdog inherited from reset.
+// The actual installed bootloader runs before this code and is unqualified.
+#ifndef __AVR_ATmega2560__
+#error Early watchdog reset sequence is specific to ATmega2560.
+#endif
+static_assert(WDRF==3 && WDCE==4 && WDE==3, "watchdog bit mapping");
+extern "C" {
+volatile uint8_t heaterWatchdogResetCause __attribute__((section(".noinit"), used, externally_visible));
+// Best-effort retained evidence: a bootloader may erase MCUSR or use SRAM.
+// A valid cookie from the recovery entry is written AFTER the bootloader.
+// The live-session cookie must never be treated as the only safety barrier.
+volatile uint32_t heaterResetCookie __attribute__((section(".noinit"), used, externally_visible));
+constexpr uint32_t heaterLiveCookie=0xd39a6c51UL;
+constexpr uint32_t heaterRecoveryCookie=0xd39a6c52UL;
 
-HAL::HAL() {
-    //ctor
-} // HAL
+// DO NOT remove or move this apparently unused function. Some Mega2560
+// STK500v2 binaries (Arduino 1.0.5 through AVR core 1.8.6, blob 68d2e18b)
+// set EIND=1 in CRT startup and use EICALL with Z=0 on a watchdog reset.
+// The resulting WORD PC 0x10000 is FLASH BYTE ADDRESS 0x20000. Without a
+// reserved entry the bootloader can execute arbitrary application code
+// after disabling the watchdog. A direct JMP ignores EIND.
+// The generated linker script must KEEP this section exactly at 0x20000,
+// and the ELF/HEX verification must confirm every byte. No bootloader write.
+// See coordination/tasks/Task0034.md A15/A16 and ArduinoCore-avr issue #183.
+// This cannot rescue a bootloader stuck before entering application flash.
+void heaterWatchdogRecoveryEntry() __attribute__((naked, used, externally_visible, section(".rf_watchdog_recovery")));
+void heaterWatchdogRecoveryEntry() {
+    asm volatile(
+        "cli\n\t"
+        // Mark this particular entry even if the bootloader cleared MCUSR.
+        // Do not use stack, C++ objects, or initialize unknown board pins.
+        "ldi r24,0x52\n\t"
+        "sts heaterResetCookie,r24\n\t"
+        "ldi r24,0x6c\n\t"
+        "sts heaterResetCookie+1,r24\n\t"
+        "ldi r24,0x9a\n\t"
+        "sts heaterResetCookie+2,r24\n\t"
+        "ldi r24,0xd3\n\t"
+        "sts heaterResetCookie+3,r24\n\t"
+        "jmp 0\n\t");
+    // No RET: CRT at byte zero resets SP and EIND and initializes RAM.
+}
+void heaterWatchdogEarlyInit() __attribute__((naked, used, externally_visible, section(".init3")));
+void heaterWatchdogEarlyInit() {
+    // Basic assembly only in a naked function. ATmega2560 MCUSR I/O=0x34,
+    // WDTCSR data address=0x60; r1 is zero after CRT .init2.
+    asm volatile(
+        "cli\n\t"
+        "in r24,0x34\n\t"
+        "sts heaterWatchdogResetCause,r24\n\t"
+        "andi r24,0xf7\n\t"
+        "out 0x34,r24\n\t"
+        "wdr\n\t"
+        "ldi r24,0x18\n\t"
+        "sts 0x60,r24\n\t"
+        "sts 0x60,r1\n\t"
+        // Mandatory link guard: a naked startup symbol is always retained.
+        // The special linker script defines this symbol only when the
+        // recovery entry is asserted at the exact flash byte address.
+        "ldi r24,lo8(__rf_watchdog_recovery_link_guard)\n\t");
+    // Fall through to .init4, never RET.
+}
+}
 
-HAL::~HAL() {
-    //dtor
-} // ~HAL
+namespace {
+void beginHeaterLease();
+__attribute__((noinline)) void failHeaterLease();
+inline __attribute__((always_inline)) void expirePendingHeaterLease();
+const uint8_t temperatureAdcChannels[TemperatureAdcCount] PROGMEM = {
+    EXT0_TEMPSENSOR_PIN,
+#if NUM_EXTRUDER > 1
+    EXT1_TEMPSENSOR_PIN,
+#endif
+    HEATED_BED_SENSOR_PIN,
+#ifdef X35_ADC_CHANNEL
+    TEMP_3_PIN,
+#endif
+};
+// Only the currently selected channel accumulates; a complete batch resets both.
+volatile uint8_t temperatureAdcCount = 0;
+volatile uint16_t temperatureAdcSum = 0;
+volatile uint8_t temperatureAdcPosition = 0;
+volatile uint16_t temperatureAdcValues[TemperatureAdcCount] = { 0 };
+volatile uint32_t temperatureAdcPublishedAt[TemperatureAdcCount] = { 0 };
+volatile bool temperatureAdcReady[TemperatureAdcCount] = { false };
+// Timer3 is independent of Arduino millis and owns TOV3 exclusively here.
+enum : uint8_t {
+    SampleValid=1, SampleFresh=2, SampleBusy=4, SampleReserved=8, SampleMatch=16,
+    SamplePrevious=32, ReservationPrevious=64
+};
+bool heaterClockContinuity();
+volatile uint8_t heaterSampleState[TemperatureAdcCount] = {};
+volatile uint16_t heaterSampleStamp[TemperatureAdcCount] = {};
+volatile uint16_t heaterBatchStart=0;
+volatile bool heaterBatchValid=false;
+volatile bool heaterBatchPrevious=false;
+volatile bool heaterLeaseReady=false;
+constexpr uint16_t heaterSampleMaxAge=6250; // experimental 100ms from batch start
+// Exactly the prior per-sample wrap transition, specialized for the
+// fixed ADC channel count. Select continuity once, not for each channel.
+template<bool Continuous>
+inline __attribute__((always_inline)) uint8_t sampleStateAfterWrap(uint8_t s) {
+    if(!Continuous) return s & SampleBusy;
+    if(s&SamplePrevious)
+        s &= uint8_t(~(SampleValid|SampleFresh|SampleMatch|SamplePrevious));
+    else if(s&SampleValid)
+        s |= SamplePrevious;
+    if(s&ReservationPrevious)
+        s &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+    else if(s&SampleReserved)
+        s |= ReservationPrevious;
+    return s;
+}
+template<bool Continuous, uint8_t Count>
+struct HeaterSampleWrap {
+    static inline __attribute__((always_inline)) void apply() {
+        HeaterSampleWrap<Continuous,Count-1>::apply();
+        heaterSampleState[Count-1]=sampleStateAfterWrap<Continuous>(heaterSampleState[Count-1]);
+    }
+};
+template<bool Continuous>
+struct HeaterSampleWrap<Continuous,0> {
+    static inline __attribute__((always_inline)) void apply() {}
+};
+// A live active compare proves less than one wrap since its last grant,
+// which followed a synchronized sample consume. Never clear an active
+// compare flag at renewal. This requires a bounded consume-to-arm path.
+void synchronizeHeaterSamples() {
+    if (!(TIFR3 & _BV(TOV3))) return;
+    const bool continuous=heaterClockContinuity();
+    if(continuous) HeaterSampleWrap<true,TemperatureAdcCount>::apply();
+    else HeaterSampleWrap<false,TemperatureAdcCount>::apply();
+    if(!continuous || heaterBatchPrevious) heaterBatchValid=false;
+    heaterBatchPrevious=heaterBatchValid;
+    TIFR3=_BV(TOV3); // never clear compare expiry flags here
+}
+bool heaterClockSnapshot(uint16_t& now) {
+    // Counter can cross BOTTOM during the register read. Retry once only.
+    for(uint8_t attempt=0;attempt<2;++attempt) {
+        synchronizeHeaterSamples();
+        now=TCNT3;
+        if(!(TIFR3&_BV(TOV3))) return true;
+    }
+    synchronizeHeaterSamples();
+    return false;
+}
+bool heaterAgeLive(uint16_t now,uint16_t stamp,bool previous) {
+    return (previous ? now<stamp : now>=stamp)
+        && uint16_t(now-stamp)<=heaterSampleMaxAge;
+}
+bool heaterSampleLive(uint8_t c) {
+    uint16_t now;
+    if(!heaterClockSnapshot(now) || !(heaterSampleState[c]&SampleValid)) return false;
+    if(!heaterAgeLive(now,heaterSampleStamp[c],heaterSampleState[c]&SamplePrevious)) {
+        heaterSampleState[c] &= SampleBusy|SampleReserved|ReservationPrevious;
+        return false;
+    }
+    return true;
+}
+void publishHeaterSample(uint8_t index, uint16_t raw) {
+    uint16_t now;
+    const bool clockValid=heaterClockSnapshot(now);
+    // Preserve the exact old reservation, not its relation to the latest
+    // publication. An observed ADC rail invalidates it immediately.
+    heaterSampleState[index] &= SampleBusy|SampleReserved|ReservationPrevious;
+    if(raw==0 || raw>=4092) heaterSampleState[index] &= SampleBusy;
+    if(clockValid && heaterLeaseReady && heaterBatchValid &&
+       heaterAgeLive(now,heaterBatchStart,heaterBatchPrevious)) {
+        heaterSampleStamp[index]=heaterBatchStart;
+        heaterSampleState[index] |= SampleValid|SampleFresh|
+            (heaterBatchPrevious?SamplePrevious:0);
+    }
+    // Use the coherent snapshot, before the next conversion begins.
+    // Any later wrap is processed before the next use of these records.
+    heaterBatchStart=now;
+    heaterBatchValid=clockValid && heaterLeaseReady;
+    heaterBatchPrevious=false;
+}
 
-uint16_t HAL::integerSqrt(int32_t a) {
+inline __attribute__((always_inline)) void serviceTemperatureAdc() {
+    // ADSC alone can also be clear when the ADC has been disabled.
+    // ADIF proves a conversion completed since the last acknowledged result.
+    const uint8_t control = ADCSRA;
+    if ((control & (_BV(ADEN) | _BV(ADSC) | _BV(ADIF))) != (_BV(ADEN) | _BV(ADIF)))
+        return;
+
+    const uint16_t sum = temperatureAdcSum + ADCW;
+    const uint8_t count = temperatureAdcCount + 1;
+    if (count >= 32) {
+        const uint8_t index = temperatureAdcPosition;
+        publishHeaterSample(index, sum >> 3);
+        // Scale 32 ten-bit samples to the sensor tables' 12-bit range.
+        temperatureAdcValues[index] = sum >> 3;
+        temperatureAdcPublishedAt[index] = HAL::timeInMilliseconds();
+        temperatureAdcReady[index] = true;
+        temperatureAdcSum = 0;
+        temperatureAdcCount = 0;
+
+        const uint8_t next = index < TemperatureAdcCount - 1 ? index + 1 : 0;
+        temperatureAdcPosition = next;
+        const uint8_t channel = pgm_read_byte(&temperatureAdcChannels[next]);
+        if (channel & 8)
+            ADCSRB |= _BV(MUX5);
+        else
+            ADCSRB &= ~_BV(MUX5);
+        ADMUX = (ADMUX & ~(0x1F)) | (channel & 7);
+    } else {
+        temperatureAdcSum = sum;
+        temperatureAdcCount = count;
+    }
+    // ADIF is write-one-to-clear; acknowledge the old result and start the next.
+    ADCSRA |= _BV(ADIF) | _BV(ADSC);
+}
+
+volatile bool watchdogActive = false;
+
+// Distinguish pre-start boot from a runtime stop. Once armed, the external
+// supervisor must stay driven until a real reset, even on repeated stops.
+// Likewise never restart an expired progress clock via startWatchdog().
+bool watchdogStarted=false;
+
+// Timer5 is borrowed by this experiment as an interrupt-free progress clock.
+// It runs in normal mode with every OC pin disconnected (OC5A is a STEP pin
+// on RF1000!). No Timer5 IRQ and no hardware waveform output are enabled.
+// Compare A is a sticky expiry witness, NOT an ISR. A foreground thermal
+// pass may extend a still-live permission, never clear an expired one.
+// This avoids millis/coalesced-overflow ABA and allows the external reset
+// supervisor to be fed only while a real thermal pass is recent.
+// Timer5 event-driven heater PWM work must coordinate this allocation.
+constexpr uint16_t watchdogProgressDuration=12500; // 200ms at /256, 16MHz
+constexpr uint16_t watchdogProgressGuard=4;
+static_assert(F_CPU==16000000UL,"watchdog progress clock assumes 16MHz");
+bool watchdogProgressLive() {
+    const uint16_t left=uint16_t(OCR5A-TCNT5);
+    return left>watchdogProgressGuard && left<=watchdogProgressDuration
+        && !(TIFR5&_BV(OCF5A));
+}
+void beginWatchdogProgress() {
+    TIMSK5=0;
+    TCCR5B=0;
+    TCCR5A=0;
+    TCCR5C=0;
+    TCNT5=0;
+    OCR5A=watchdogProgressDuration;
+    // Only initial arming after boot may acknowledge this sticky flag.
+    TIFR5=_BV(OCF5A);
+    TCCR5B=_BV(CS52);
+}
+bool renewWatchdogProgress() {
+    if(!watchdogProgressLive()) return false;
+    const uint16_t now=TCNT5;
+    // Recheck the previous deadline using the same coherent clock before
+    // replacing OCR5A. Never clear a pending old compare on renewal.
+    const uint16_t left=uint16_t(OCR5A-now);
+    if(left<=watchdogProgressGuard || left>watchdogProgressDuration
+        || (TIFR5&_BV(OCF5A))) return false;
+    OCR5A=uint16_t(now+watchdogProgressDuration);
+    return watchdogProgressLive();
+}
+
+// Separate bytes allow each ISR to post an event without a shared bit update.
+volatile bool scanTick = false;
+volatile bool compensationTick = false;
+volatile bool featureTick = false;
+volatile bool temperatureTick = false;
+
+bool takeTick(volatile bool& pending) {
+    if (!pending)
+        return false;
+    pending = false;
+    return true;
+}
+
+inline void pingWatchdog() {
+    // TPS3820 needs FALLING edges (nominal 200ms timeout, 112..300ms
+    // in current TI timing table). Alternating 16ms pulses give a falling
+    // edge every ~32ms while thermal progress is authorized. When the
+    // permission expires leave WDI driven and static, never float it.
+    // External reset is intended to precede the 1s nominal internal WDT;
+    // actual oscillator, board routing and reset/power bias are unqualified.
+    if (watchdogActive && watchdogProgressLive())
+        WRITE(WATCHDOG_PIN, READ(WATCHDOG_PIN) ? 0 : 1);
+}
+} // namespace
+
+bool HAL::takeScanTick() { return takeTick(scanTick); }
+bool HAL::takeCompensationTick() { return takeTick(compensationTick); }
+bool HAL::takeFeatureTick() { return takeTick(featureTick); }
+bool HAL::takeTemperatureTick() { return takeTick(temperatureTick); }
+bool HAL::temperatureTickPending() { return temperatureTick; }
+bool HAL::watchdogEnabled() { return watchdogActive; }
+
+// Retain the single shared machine-code owner: the loop-bound audit checks
+// this exact body and all call sites, rather than recognizing arbitrary LTO copies.
+__attribute__((noinline,noclone)) uint16_t HAL::integerSqrt(int32_t a) {
+    const uint32_t x=static_cast<uint32_t>(a);
+    if(x>=0x01000000UL && x<0x40000000UL)
+        return ExactEnergyRoot::fastEnergyRoot(x);
+    // Exact restoring fallback for the remaining nonnegative signed domain.
     // http://www.mikrocontroller.net/articles/AVR_Arithmetik#32_Bit_.2F_32_Bit
     //-----------------------------------------------------------
     // Fast and short 32 bits AVR sqrt routine, avr-gcc ABI compliant
-    // R25:R24 = SQRT (R25:R24:R23:R22) rounded to the
-    // nearest integer (0.5 rounds up)
+    // R25:R24 = floor(SQRT(R25:R24:R23:R22)), nonnegative int32 input.
+    // Last-bit test includes residual bit 15; no nearest-root rounding.
     // Destroys R18-R19,R22-R23,R26-R27
-    // Cycles incl call & ret = 265-310
-    // Stack incl call = 2-3
+    // Exact linked cost is checked by the Timer1 CPU audit.
     //-----------------------------------------------------------
 
     uint16_t b;
@@ -66,161 +358,213 @@ uint16_t HAL::integerSqrt(int32_t a) {
         "rol   %D1 \n\t"    // Shift left remaining argument (C used at 1:)
         "sbrs  %A1, 0 \n\t" // Skip if 15 bits developed
         "rjmp  1b \n\t"     // Develop 15 bits of the sqrt
-        "brcs  4f \n\t"     // C--> Last bits always 1
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t"     // Test for last bit 1
-        "brcc  5f \n\t"           // NC --> bit is 0
-        "4:  sbc   %B1, R19 \n\t" // Subtract C (any value from 1 to 0x7f will do)
-        "sbc   %C1, R26 \n\t"
-        "sbc   %D1, R27 \n\t" // Update argument for test
-        "inc   R26 \n\t"      // Last bit is 1
-        "5:  lsl   %B1 \n\t"  // Only bit 7 matters
-        "rol   %C1 \n\t"
-        "rol   %D1 \n\t" // Remainder * 2 + C
-        "brcs  6f \n\t"  // C --> Always round up
-        "cp    R26, %C1 \n\t"
-        "cpc   R27, %D1 \n\t" // C decides rounding
-        "6:  adc   R26, R19 \n\t"
-        "adc   R27, R19 \n\t" // Round up if C (R19=0)
-        "mov   %B0, R27 \n\t" // return in R25:R24 for avr-gcc ABI compliance
+        "brcs  4f \n\t"     // High carry always admits the final bit
+        "lsl   %B1 \n\t"    // Include residual bit 15 in the strict comparison
+        "cpc   R26, %C1 \n\t"
+        "cpc   R27, %D1 \n\t"
+        "brcc  5f \n\t"
+        "4:  inc   R26 \n\t" // Developing root is even, no high-byte carry
+        "5:  mov   %B0, R27 \n\t" // return in R25:R24
         "mov   %A0, R26 \n\t"
-        : "=r"(b)
-        : "r"(a)
-        : "r18", "r19", "r27", "r26");
+        : "=r"(b), "+r"(a)
+        :
+        : "r18", "r19", "r27", "r26", "cc");
     return b;
 } // integerSqrt
 
-const uint16_t fast_div_lut[17] PROGMEM = { 0, F_CPU / 4096, F_CPU / 8192, F_CPU / 12288, F_CPU / 16384, F_CPU / 20480, F_CPU / 24576, F_CPU / 28672, F_CPU / 32768, F_CPU / 36864, F_CPU / 40960, F_CPU / 45056, F_CPU / 49152, F_CPU / 53248, F_CPU / 57344, F_CPU / 61440, F_CPU / 65536 };
+uint16_t MotionNumericDomain::floorEnergyRoot(uint32_t energy) {
+    if (!energy) return 0;
+    return HAL::integerSqrt(static_cast<int32_t>(energy));
+}
 
-const uint16_t slow_div_lut[257] PROGMEM = { 0, 0, 0, 0, 0, 0, 0, 0, F_CPU / 256, F_CPU / 288, F_CPU / 320, F_CPU / 352, F_CPU / 384, F_CPU / 416, F_CPU / 448, F_CPU / 480, F_CPU / 512, F_CPU / 544, F_CPU / 576, F_CPU / 608, F_CPU / 640, F_CPU / 672, F_CPU / 704, F_CPU / 736, F_CPU / 768, F_CPU / 800, F_CPU / 832, F_CPU / 864, F_CPU / 896, F_CPU / 928, F_CPU / 960, F_CPU / 992, F_CPU / 1024, F_CPU / 1056, F_CPU / 1088, F_CPU / 1120, F_CPU / 1152, F_CPU / 1184, F_CPU / 1216, F_CPU / 1248, F_CPU / 1280, F_CPU / 1312, F_CPU / 1344, F_CPU / 1376, F_CPU / 1408, F_CPU / 1440, F_CPU / 1472, F_CPU / 1504, F_CPU / 1536, F_CPU / 1568, F_CPU / 1600, F_CPU / 1632, F_CPU / 1664, F_CPU / 1696, F_CPU / 1728, F_CPU / 1760, F_CPU / 1792, F_CPU / 1824, F_CPU / 1856, F_CPU / 1888, F_CPU / 1920, F_CPU / 1952, F_CPU / 1984, F_CPU / 2016, F_CPU / 2048, F_CPU / 2080, F_CPU / 2112, F_CPU / 2144, F_CPU / 2176, F_CPU / 2208, F_CPU / 2240, F_CPU / 2272, F_CPU / 2304, F_CPU / 2336, F_CPU / 2368, F_CPU / 2400, F_CPU / 2432, F_CPU / 2464, F_CPU / 2496, F_CPU / 2528, F_CPU / 2560, F_CPU / 2592, F_CPU / 2624, F_CPU / 2656, F_CPU / 2688, F_CPU / 2720, F_CPU / 2752, F_CPU / 2784, F_CPU / 2816, F_CPU / 2848, F_CPU / 2880, F_CPU / 2912, F_CPU / 2944, F_CPU / 2976, F_CPU / 3008, F_CPU / 3040, F_CPU / 3072, F_CPU / 3104, F_CPU / 3136, F_CPU / 3168, F_CPU / 3200, F_CPU / 3232, F_CPU / 3264, F_CPU / 3296, F_CPU / 3328, F_CPU / 3360, F_CPU / 3392, F_CPU / 3424, F_CPU / 3456, F_CPU / 3488, F_CPU / 3520, F_CPU / 3552, F_CPU / 3584, F_CPU / 3616, F_CPU / 3648, F_CPU / 3680, F_CPU / 3712, F_CPU / 3744, F_CPU / 3776, F_CPU / 3808, F_CPU / 3840, F_CPU / 3872, F_CPU / 3904, F_CPU / 3936, F_CPU / 3968, F_CPU / 4000, F_CPU / 4032, F_CPU / 4064, F_CPU / 4096, F_CPU / 4128, F_CPU / 4160, F_CPU / 4192, F_CPU / 4224, F_CPU / 4256, F_CPU / 4288, F_CPU / 4320, F_CPU / 4352, F_CPU / 4384, F_CPU / 4416, F_CPU / 4448, F_CPU / 4480, F_CPU / 4512, F_CPU / 4544, F_CPU / 4576, F_CPU / 4608, F_CPU / 4640, F_CPU / 4672, F_CPU / 4704, F_CPU / 4736, F_CPU / 4768, F_CPU / 4800, F_CPU / 4832, F_CPU / 4864, F_CPU / 4896, F_CPU / 4928, F_CPU / 4960, F_CPU / 4992, F_CPU / 5024, F_CPU / 5056, F_CPU / 5088, F_CPU / 5120, F_CPU / 5152, F_CPU / 5184, F_CPU / 5216, F_CPU / 5248, F_CPU / 5280, F_CPU / 5312, F_CPU / 5344, F_CPU / 5376, F_CPU / 5408, F_CPU / 5440, F_CPU / 5472, F_CPU / 5504, F_CPU / 5536, F_CPU / 5568, F_CPU / 5600, F_CPU / 5632, F_CPU / 5664, F_CPU / 5696, F_CPU / 5728, F_CPU / 5760, F_CPU / 5792, F_CPU / 5824, F_CPU / 5856, F_CPU / 5888, F_CPU / 5920, F_CPU / 5952, F_CPU / 5984, F_CPU / 6016, F_CPU / 6048, F_CPU / 6080, F_CPU / 6112, F_CPU / 6144, F_CPU / 6176, F_CPU / 6208, F_CPU / 6240, F_CPU / 6272, F_CPU / 6304, F_CPU / 6336, F_CPU / 6368, F_CPU / 6400, F_CPU / 6432, F_CPU / 6464, F_CPU / 6496, F_CPU / 6528, F_CPU / 6560, F_CPU / 6592, F_CPU / 6624, F_CPU / 6656, F_CPU / 6688, F_CPU / 6720, F_CPU / 6752, F_CPU / 6784, F_CPU / 6816, F_CPU / 6848, F_CPU / 6880, F_CPU / 6912, F_CPU / 6944, F_CPU / 6976, F_CPU / 7008, F_CPU / 7040, F_CPU / 7072, F_CPU / 7104, F_CPU / 7136, F_CPU / 7168, F_CPU / 7200, F_CPU / 7232, F_CPU / 7264, F_CPU / 7296, F_CPU / 7328, F_CPU / 7360, F_CPU / 7392, F_CPU / 7424, F_CPU / 7456, F_CPU / 7488, F_CPU / 7520, F_CPU / 7552, F_CPU / 7584, F_CPU / 7616, F_CPU / 7648, F_CPU / 7680, F_CPU / 7712, F_CPU / 7744, F_CPU / 7776, F_CPU / 7808, F_CPU / 7840, F_CPU / 7872, F_CPU / 7904, F_CPU / 7936, F_CPU / 7968, F_CPU / 8000, F_CPU / 8032, F_CPU / 8064, F_CPU / 8096, F_CPU / 8128, F_CPU / 8160, F_CPU / 8192 };
+// Task0025 period tables: preserve the legacy interpolation exactly.
+namespace {
+static_assert(F_CPU == 16000000UL, "Period table encoding requires the RFx000 16 MHz clock");
 
-/** \brief approximates division of F_CPU/divisor
-In the stepper interrupt a division is needed, which is a slow operation.
-The result is used for timer calculation where small errors are ok. This
-function uses lookup tables to find a fast approximation of the result.
-*/
+// The legacy interval used an exact division below 512 and linear interpolation
+// between integer quotients above it. All calculations here are compile-time.
+constexpr uint32_t interpolatedPeriod(uint32_t d, uint32_t width) {
+    return F_CPU / (d / width * width) -
+           ((F_CPU / (d / width * width) - F_CPU / (d / width * width + width))
+            * (d % width)) / width;
+}
+constexpr uint32_t legacyPeriod(uint32_t d) {
+    return d < 512 ? F_CPU / (d ? d : 1) :
+           interpolatedPeriod(d, d < 8192 ? 32 : 4096);
+}
+
+// On the three upper ranges the period decreases by at most one tick over
+// a block of 4, 8 or 16 divisors respectively. Pack the final (lower) period
+// in 12 bits and the number of leading entries one tick higher in 4 bits.
+// These are compile-time calculations, not an ISR search or interpolation.
+constexpr uint16_t leadingHigher(uint32_t start, uint32_t last) {
+    return legacyPeriod(start) == last ? 0 : 1 + leadingHigher(start + 1, last);
+}
+constexpr uint16_t packedPeriod(uint32_t start, uint32_t width) {
+    return static_cast<uint16_t>(legacyPeriod(start + width - 1) |
+           (leadingHigher(start, legacyPeriod(start + width - 1)) << 12));
+}
+constexpr uint32_t lowPeriod(uint32_t d) { return legacyPeriod(d); }
+constexpr uint16_t midPeriod(uint32_t d) { return static_cast<uint16_t>(legacyPeriod(d)); }
+constexpr uint16_t high4Period(uint32_t d) { return packedPeriod(d, 4); }
+constexpr uint16_t high8Period(uint32_t d) { return packedPeriod(d, 8); }
+constexpr uint16_t high16Period(uint32_t d) { return packedPeriod(d, 16); }
+
+// Expand regular compile-time table entries without a generated source dump.
+#define RF_PERIOD_1(F, B, S) F(B)
+#define RF_PERIOD_2(F, B, S) RF_PERIOD_1(F, B, S), RF_PERIOD_1(F, (B) + 1UL * (S), S)
+#define RF_PERIOD_4(F, B, S) RF_PERIOD_2(F, B, S), RF_PERIOD_2(F, (B) + 2UL * (S), S)
+#define RF_PERIOD_8(F, B, S) RF_PERIOD_4(F, B, S), RF_PERIOD_4(F, (B) + 4UL * (S), S)
+#define RF_PERIOD_16(F, B, S) RF_PERIOD_8(F, B, S), RF_PERIOD_8(F, (B) + 8UL * (S), S)
+#define RF_PERIOD_32(F, B, S) RF_PERIOD_16(F, B, S), RF_PERIOD_16(F, (B) + 16UL * (S), S)
+#define RF_PERIOD_64(F, B, S) RF_PERIOD_32(F, B, S), RF_PERIOD_32(F, (B) + 32UL * (S), S)
+#define RF_PERIOD_128(F, B, S) RF_PERIOD_64(F, B, S), RF_PERIOD_64(F, (B) + 64UL * (S), S)
+#define RF_PERIOD_256(F, B, S) RF_PERIOD_128(F, B, S), RF_PERIOD_128(F, (B) + 128UL * (S), S)
+#define RF_PERIOD_512(F, B, S) RF_PERIOD_256(F, B, S), RF_PERIOD_256(F, (B) + 256UL * (S), S)
+static const uint32_t lowPeriods[512] PROGMEM = {
+    RF_PERIOD_512(lowPeriod, 0UL, 1UL),
+};
+
+static const uint16_t midPeriods[7680] PROGMEM = {
+    RF_PERIOD_512(midPeriod, 512UL, 1UL),
+    RF_PERIOD_512(midPeriod, 1024UL, 1UL),
+    RF_PERIOD_512(midPeriod, 1536UL, 1UL),
+    RF_PERIOD_512(midPeriod, 2048UL, 1UL),
+    RF_PERIOD_512(midPeriod, 2560UL, 1UL),
+    RF_PERIOD_512(midPeriod, 3072UL, 1UL),
+    RF_PERIOD_512(midPeriod, 3584UL, 1UL),
+    RF_PERIOD_512(midPeriod, 4096UL, 1UL),
+    RF_PERIOD_512(midPeriod, 4608UL, 1UL),
+    RF_PERIOD_512(midPeriod, 5120UL, 1UL),
+    RF_PERIOD_512(midPeriod, 5632UL, 1UL),
+    RF_PERIOD_512(midPeriod, 6144UL, 1UL),
+    RF_PERIOD_512(midPeriod, 6656UL, 1UL),
+    RF_PERIOD_512(midPeriod, 7168UL, 1UL),
+    RF_PERIOD_512(midPeriod, 7680UL, 1UL),
+};
+
+static const uint16_t high4Periods[1024] PROGMEM = {
+    RF_PERIOD_512(high4Period, 8192UL, 4UL),
+    RF_PERIOD_512(high4Period, 10240UL, 4UL),
+};
+
+static const uint16_t high8Periods[512] PROGMEM = {
+    RF_PERIOD_512(high8Period, 12288UL, 8UL),
+};
+
+static const uint16_t high16Periods[3072] PROGMEM = {
+    RF_PERIOD_512(high16Period, 16384UL, 16UL),
+    RF_PERIOD_512(high16Period, 24576UL, 16UL),
+    RF_PERIOD_512(high16Period, 32768UL, 16UL),
+    RF_PERIOD_512(high16Period, 40960UL, 16UL),
+    RF_PERIOD_512(high16Period, 49152UL, 16UL),
+    RF_PERIOD_512(high16Period, 57344UL, 16UL),
+};
+
+#undef RF_PERIOD_512
+#undef RF_PERIOD_256
+#undef RF_PERIOD_128
+#undef RF_PERIOD_64
+#undef RF_PERIOD_32
+#undef RF_PERIOD_16
+#undef RF_PERIOD_8
+#undef RF_PERIOD_4
+#undef RF_PERIOD_2
+#undef RF_PERIOD_1
+
+// AVR-GCC -Os expands the 16-bit shift by four into a loop. Exchange
+// nibbles explicitly; seven instructions, independent of the divisor.
+inline uint16_t periodIndex16(uint16_t divisor) {
+#if defined(__AVR__)
+    uint8_t upperLow;
+    __asm__ volatile(
+        "swap %A[value] \n\t"
+        "swap %B[value] \n\t"
+        "andi %A[value],0x0f \n\t"
+        "mov %[tmp],%B[value] \n\t"
+        "andi %[tmp],0xf0 \n\t"
+        "or %A[value],%[tmp] \n\t"
+        "andi %B[value],0x0f"
+        : [value] "+d"(divisor), [tmp] "=&d"(upperLow)
+        :
+        : "cc");
+    return divisor;
+#else
+    return divisor >> 4;
+#endif
+}
+
+// AVR-GCC emits a counted loop for >> 3 at -Os. Six straight-line
+// single-cycle shifts are faster and have no cyclic CFG component.
+inline uint16_t periodIndex8(uint16_t divisor) {
+#if defined(__AVR__)
+    __asm__ volatile(
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value] \n\t"
+        "lsr %B[value] \n\t"
+        "ror %A[value]"
+        : [value] "+r"(divisor)
+        :
+        : "cc");
+    return divisor;
+#else
+    return divisor >> 3;
+#endif
+}
+
+inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
+    const uint8_t threshold = packed >> 12;
+    uint16_t period = packed & 0x0fffU;
+#if defined(__AVR__)
+    // Add the comparison carry directly: fixed cost, no conditional branch.
+    __asm__ volatile(
+        "cp %[offset],%[threshold] \n\t"
+        "adc %A[period],__zero_reg__ \n\t"
+        "adc %B[period],__zero_reg__"
+        : [period] "+&r"(period)
+        : [offset] "r"(offset), [threshold] "r"(threshold)
+        : "cc");
+#else
+    period += offset < threshold;
+#endif
+    return period;
+}
+} // namespace
+
+// Convert step frequency into the prepared timer interval. Positive rates
+// 1..9 use their real reciprocal; zero retains a finite one-step/s legacy
+// ramp fallback, not permission to move during a stop. The tables
+// live in program memory; no SRAM, variable-length division or interpolation.
 int32_t HAL::CPUDivU2(unsigned int divisor) {
-    int32_t res;
-    unsigned short table;
-
-    if (divisor < 8192) {
-        if (divisor < 512) {
-            if (divisor < 10)
-                divisor = 10;
-            return Div4U2U(F_CPU, divisor); // These entries have overflows in lookuptable!
-        }
-        table = (unsigned short)&slow_div_lut[0];
-        __asm volatile( // needs 64 ticks neu 49 Ticks
-            "mov r18,%A1 \n\t"
-            "andi r18,31 \n\t" // divisor & 31 in r18
-            "lsr %B1 \n\t"     // divisor >> 4
-            "ror %A1 \n\t"
-            "lsr %B1 \n\t"
-            "ror %A1 \n\t"
-            "lsr %B1 \n\t"
-            "ror %A1 \n\t"
-            "lsr %B1 \n\t"
-            "ror %A1 \n\t"
-            "andi %A1,254 \n\t"
-            "add %A2,%A1 \n\t" // table+divisor>>3
-            "adc %B2,%B1 \n\t"
-            "lpm %A0,Z+ \n\t"  // y0 in res
-            "lpm %B0,Z+ \n\t"  // %C0,%D0 are 0
-            "movw r4,%A0 \n\t" // y0 nach gain (r4-r5)
-            "lpm r0,Z+ \n\t"   // gain = gain-y1
-            "sub r4,r0 \n\t"
-            "lpm r0,Z+ \n\t"
-            "sbc r5,r0 \n\t"
-            "mul r18,r4 \n\t"  // gain*(divisor & 31)
-            "movw %A1,r0 \n\t" // divisor not needed any more, use for byte 0,1 of result
-            "mul r18,r5 \n\t"
-            "add %B1,r0 \n\t"
-            "mov %A2,r1 \n\t"
-            "lsl %A1 \n\t"
-            "rol %B1 \n\t"
-            "rol %A2 \n\t"
-            "lsl %A1 \n\t"
-            "rol %B1 \n\t"
-            "rol %A2 \n\t"
-            "lsl %A1 \n\t"
-            "rol %B1 \n\t"
-            "rol %A2 \n\t"
-            "sub %A0,%B1 \n\t"
-            "sbc %B0,%A2 \n\t"
-            "clr %C0 \n\t"
-            "clr %D0 \n\t"
-            "clr r1 \n\t"
-            : "=&r"(res), "=&d"(divisor), "=&z"(table)
-            : "1"(divisor), "2"(table)
-            : "r18", "r4", "r5");
-        return res;
-        /*unsigned short adr0 = (unsigned short)&slow_div_lut+(divisor>>4)&1022;
-        long y0=    pgm_read_dword_near(adr0);
-        long gain = y0-pgm_read_dword_near(adr0+2);
-        return y0-((gain*(divisor & 31))>>5);*/
-    } else {
-        table = (unsigned short)&fast_div_lut[0];
-        __asm volatile( // needs 49 ticks
-            "movw r18,%A1 \n\t"
-            "andi r19,15 \n\t" // divisor & 4095 in r18,r19
-            "lsr %B1 \n\t"     // divisor >> 3, then %B1 is 2*(divisor >> 12)
-            "lsr %B1 \n\t"
-            "lsr %B1 \n\t"
-            "andi %B1,254 \n\t"
-            "add %A2,%B1 \n\t" // table+divisor>>11
-            "adc %B2,r1 \n\t"  //
-            "lpm %A0,Z+ \n\t"  // y0 in res
-            "lpm %B0,Z+ \n\t"
-            "movw r4,%A0 \n\t" // y0 to gain (r4-r5)
-            "lpm r0,Z+ \n\t"   // gain = gain-y1
-            "sub r4,r0 \n\t"
-            "lpm r0,Z+ \n\t"
-            "sbc r5,r0 \n\t"   // finished - result has max. 16 bit
-            "mul r18,r4 \n\t"  // gain*(divisor & 4095)
-            "movw %A1,r0 \n\t" // divisor not needed any more, use for byte 0,1 of result
-            "mul r19,r5 \n\t"
-            "mov %A2,r0 \n\t" // %A2 = byte 3 of result
-            "mul r18,r5 \n\t"
-            "add %B1,r0 \n\t"
-            "adc %A2,r1 \n\t"
-            "mul r19,r4 \n\t"
-            "add %B1,r0 \n\t"
-            "adc %A2,r1 \n\t"
-            "andi %B1,240 \n\t" // >> 12
-            "swap %B1 \n\t"
-            "swap %A2 \r\n"
-            "mov %A1,%A2 \r\n"
-            "andi %A1,240 \r\n"
-            "or %B1,%A1 \r\n"
-            "andi %A2,15 \r\n"
-            "sub %A0,%B1 \n\t"
-            "sbc %B0,%A2 \n\t"
-            "clr %C0 \n\t"
-            "clr %D0 \n\t"
-            "clr r1 \n\t"
-            : "=&r"(res), "=&d"(divisor), "=&z"(table)
-            : "1"(divisor), "2"(table)
-            : "r18", "r19", "r4", "r5");
-        return res;
-        /*
-        // The asm mimics the following code
-        unsigned short adr0 = (unsigned short)&fast_div_lut+(divisor>>11)&254;
-        unsigned short y0=  pgm_read_word_near(adr0);
-        unsigned short gain = y0-pgm_read_word_near(adr0+2);
-        return y0-(((long)gain*(divisor & 4095))>>12);*/
-    }
-
+    if (divisor >= 16384)
+        return unpackPeriod(pgm_read_word(&high16Periods[periodIndex16(divisor) - 1024]), divisor & 15);
+    if (divisor >= 12288)
+        return unpackPeriod(pgm_read_word(&high8Periods[periodIndex8(divisor) - 1536]), divisor & 7);
+    if (divisor >= 8192)
+        return unpackPeriod(pgm_read_word(&high4Periods[(divisor >> 2) - 2048]), divisor & 3);
+    if (divisor >= 512)
+        return pgm_read_word(&midPeriods[divisor - 512]);
+    return pgm_read_dword(&lowPeriods[divisor]);
 } // CPUDivU2
 
 void HAL::setupTimer() {
-#if USE_ADVANCE
-    EXTRUDER_TCCR = 0;                      // need Normal not fastPWM set by arduino init
-    EXTRUDER_TIMSK |= (1 << EXTRUDER_OCIE); // Activate compa interrupt on timer 0
-#endif                                      // USE_ADVANCE
+    beginHeaterLease();
+    EXTRUDER_TCCR = 0;                       // Normal mode on the shared timer.
+    // Timer0 supplies both PWM and Advance. Establish its clock explicitly;
+    // do not inherit CS02 or WGM02 from an earlier boot stage.
+    TCCR0B = _BV(CS01) | _BV(CS00);          // Normal mode, clk/64.
+    EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);   // Arm Compare A when Advance has work.
 
     PWM_TCCR = 0; // Setup PWM interrupt
-    PWM_OCR = 64;
-    PWM_TIMSK |= (1 << PWM_OCIE);
+    {
+        // Timer0 has been counting during setup. Discard the old match and
+        // enable delivery together. A new match after the clear stays pending.
+        InterruptProtectedBlock lock;
+        TIFR0 = _BV(OCF0B);
+        PWM_TIMSK |= (1 << PWM_OCIE);
+    }
 
     TCCR1A = 0; // Stepper timer 1 interrupt to no prescale CTC mode
     TCCR1C = 0;
@@ -229,84 +573,12 @@ void HAL::setupTimer() {
     OCR1A = 65500;                     // start off with a slow frequency.
     TIMSK1 |= (1 << OCIE1A);           // Enable interrupt
 
-#if FEATURE_RGB_LIGHT_EFFECTS
-    // Configure Timer 4 for RGB-PWM
-    TCCR4A = 0; // clear Register
-    TCCR4B = 0;
-
-    ICR4 = 20480; // set frequency to 100Hz = 10ms
-
-    TCCR4A |= (1 << WGM41);                              // Fast PWM
-    TCCR4B |= (1 << WGM42) | (1 << WGM43) | (1 << CS41); // Prescaler = 8
-
-    SET_OUTPUT(RGB_LIGHT_R_PIN); // PH3 - Pin 15 ( OC4A )
-    SET_OUTPUT(RGB_LIGHT_G_PIN); // PH4 - Pin 16 ( OC4B )
-    SET_OUTPUT(RGB_LIGHT_B_PIN); // PH5 - Pin 17 ( OC4C )
-
-    TCCR4A |= (1 << COM4A1) | (1 << COM4B1) | (1 << COM4C1); // enable fast PWM
-
-    OCR4A = 0; // default R = 0 at startup
-    OCR4B = 0; // default G = 0 at startup
-    OCR4C = 0; // default B = 0 at startup
-#endif         // FEATURE_RGB_LIGHT_EFFECTS
-
-#if FEATURE_SERVO && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2)
-    //Configure Timer 5
-    TCCR5A = 0; // clear Register
-    TCCR5B = 0;
-
-    ICR5 = 39999; // set frequency to 50Hz = 20ms
-
-    TCCR5A |= (1 << WGM51);                              // Fast PWM
-    TCCR5B |= (1 << WGM52) | (1 << WGM53) | (1 << CS51); // Prescaler = 8
-
-    SET_OUTPUT(SERVO1_PIN); // PL3 - Pin 38 ( OC5A )
-    SET_OUTPUT(SERVO2_PIN); // PL4 - Pin 39 ( OC5B )
-    SET_OUTPUT(SERVO3_PIN); // PL5 - Pin 40 ( OC5C )
-
-    TCCR5A |= (1 << COM5A1) | (1 << COM5B1) | (1 << COM5C1); // enable Fast PWM
-
-    OCR5A = 1600; // default ( 800 [uS] )
-    OCR5B = 1600; // default ( 800 [uS] )
-    OCR5C = 1600; // default ( 800 [uS] )
-#endif            // FEATURE_SERVO && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2)
-
-#if FEATURE_SERVO && MOTHERBOARD == DEVICE_TYPE_RF1000
-#if SERVO0_PIN > -1
-    SET_OUTPUT(SERVO0_PIN);
-    WRITE(SERVO0_PIN, LOW);
-#endif // SERVO0_PIN>-1
-
-#if SERVO1_PIN > -1
-    SET_OUTPUT(SERVO1_PIN);
-    WRITE(SERVO1_PIN, LOW);
-#endif // SERVO1_PIN>-1
-
-#if SERVO2_PIN > -1
-    SET_OUTPUT(SERVO2_PIN);
-    WRITE(SERVO2_PIN, LOW);
-#endif // SERVO2_PIN>-1
-
-    TCCR3A = 0;         // normal counting mode
-    TCCR3B = _BV(CS31); // set prescaler of 8
-    TCNT3 = 0;          // clear the timer count
-
-#if defined(__AVR_ATmega128__)
-    TIFR |= _BV(OCF3A);    // clear any pending interrupts;
-    ETIMSK |= _BV(OCIE3A); // enable the output compare interrupt
-#else
-    TIFR3 = _BV(OCF3A);   // clear any pending interrupts;
-    TIMSK3 = _BV(OCIE3A); // enable the output compare interrupt
-#endif // defined(__AVR_ATmega128__)
-#endif // FEATURE_SERVO && MOTHERBOARD == DEVICE_TYPE_RF1000
-
 } // setupTimer
 
 void HAL::showStartReason() {
     // Check startup - does nothing if bootloader sets MCUSR to 0
-    uint8_t mcu = MCUSR;
-
-    if (MCUSR != 0) //Printer::debugInfo()
+    uint8_t mcu = heaterWatchdogResetCause;
+    if (mcu != 0)
     {
         if (mcu & 1)
             Com::printInfoFLN(Com::tPowerUp);
@@ -324,560 +596,709 @@ void HAL::showStartReason() {
     MCUSR = 0;
 } // showStartReason
 
-int HAL::getFreeRam() {
-    int freeram = 0;
-    InterruptProtectedBlock noInts; //BEGIN_INTERRUPT_PROTECTED
-    uint8_t *heapptr, *stackptr;
-    heapptr = (uint8_t*)malloc(4); // get heap pointer
-    free(heapptr);                 // free up the memory again (sets heapptr to 0)
-    stackptr = (uint8_t*)(SP);     // save value of stack pointer
-    freeram = (int)stackptr - (int)heapptr;
-    //END_INTERRUPT_PROTECTED
-    return freeram;
+// AVR linker symbol: first byte beyond static storage. The weak allocator
+// frontier is optional, so diagnostics alone do not pull malloc into the image.
+extern "C" {
+extern char __heap_start;
+extern char* __brkval __attribute__((weak));
+}
 
+int HAL::getFreeRam() {
+    InterruptProtectedBlock lock;
+    uintptr_t heapEnd = reinterpret_cast<uintptr_t>(&__heap_start);
+    if (&__brkval && __brkval)
+        heapEnd = reinterpret_cast<uintptr_t>(__brkval);
+    // Contiguous stack-to-heap gap, not total free blocks or an ISR watermark.
+    return static_cast<int>(SP) - static_cast<int>(heapEnd);
 } // getFreeRam
 
 void (*resetFunc)(void) = 0; // declare reset function @ address 0
 
-void HAL::resetHardware() {
+namespace {
+// Only the deliberate restart releases Z holding torque. Thermal, transport
+// and motion faults have a separate latched stop that keeps the motors held.
+__attribute__((noinline, noclone)) void cutMachineOutputsForReset() {
+    TIMSK1 = 0; // coordinated/guarded XYZ movement
+    TIMSK0 = 0; // Advance, software PWM and clock
+    WRITE(X_STEP_PIN, LOW);
+    WRITE(Y_STEP_PIN, LOW);
+    WRITE(Z_STEP_PIN, LOW);
+    WRITE(EXT0_STEP_PIN, LOW);
+#if NUM_EXTRUDER > 1
+    WRITE(EXT1_STEP_PIN, LOW);
+#endif
+    WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
+    WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
+    WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+    ExtruderEnablePins::write(0, false);
+#if NUM_EXTRUDER > 1
+    ExtruderEnablePins::write(1, false);
+#endif
+    WRITE(FAN_PIN, LOW);
+#if FAN_BOARD_PIN >= 0
+    WRITE(FAN_BOARD_PIN, LOW);
+#endif
+    AccessoryOutputs::cutForReset();
+    // PWM service has stopped. Commit full cooling to the assigned pins now.
+    HotendCoolers::holdPinsHighForReset();
+}
+}
+
+void HAL::resetHardwareLocked() {
+    // Commands::emergencyStop holds the terminal-admission lock through reset.
+    // Terminal transition: neither this invocation nor an interrupted
+    // caller may resume. Use the same fixed all-pin cut as lease expiry,
+    // not the reversible per-channel cancellation/renewal checks.
+    watchdogActive=false;
+    failHeaterLease();
+    TCCR3B = 0; // failHeaterLease already disabled all Timer3 interrupts
+    cutMachineOutputsForReset();
+    // Prefer an actual peripheral reset after emergency shutdown. Do not
+    // jump into CRT with live timers; no WDI pulses or WDR here. External
+    // supervisor should win, internal WDT is independent backup. During
+    // pre-watchdog boot retain the legacy safe-output fallback.
+    if(watchdogStarted) for(;;) {}
     resetFunc();
-} // resetHardware
+    // A restart must not return to an interrupted print.
+    for (;;) {}
+} // resetHardwareLocked
+
+uint16_t HAL::temperatureAdcSample(uint8_t index) {
+    // The PWM interrupt can publish between the two byte loads on AVR.
+    InterruptProtectedBlock lock;
+    return temperatureAdcValues[index];
+}
+
+bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample
+                              , uint32_t* publication
+) {
+    if (index >= TemperatureAdcCount) {
+        sample = 0;
+        return false;
+    }
+    uint32_t publishedAt;
+    {
+        // Value, readiness and timestamp describe the same complete batch.
+        InterruptProtectedBlock lock;
+        sample = temperatureAdcValues[index];
+        if (!temperatureAdcReady[index])
+            return false;
+        publishedAt = temperatureAdcPublishedAt[index];
+    }
+    // Read the clock after the snapshot so a just-published timestamp is not
+    // in the future. Unsigned subtraction works across ordinary millis wrap.
+    if (temperaturePublicationFresh(timeInMilliseconds(), publishedAt)) {
+        if(publication)*publication=publishedAt;
+        return true;
+    }
+    {
+        // Expired data must not become valid again on a later clock wrap.
+        // Do not invalidate a newer batch published since the snapshot.
+        InterruptProtectedBlock lock;
+        if (temperatureAdcPublishedAt[index] == publishedAt)
+            temperatureAdcReady[index] = false;
+    }
+    return false;
+}
+
+HAL::HeaterSample::~HeaterSample() { release(); }
+void HAL::HeaterSample::release() {
+    InterruptProtectedBlock lock;
+    if(index_!=255) {
+        heaterSampleState[index_] &= SampleValid|SampleFresh|SamplePrevious;
+        index_=255;
+    }
+}
+bool HAL::HeaterSample::read(uint8_t index,uint16_t& raw
+                            , uint32_t* publication
+) {
+    InterruptProtectedBlock lock;
+    raw=0;
+    if(index_!=255 || index>=TemperatureAdcCount || !heaterLeaseReady) return false;
+    // Preserve diagnostic validity independently from grant eligibility.
+    // In particular a conservative wrap invalidation must not impersonate
+    // a broken sensor during a healthy autotune. No valid ticket, no renewal.
+    if(!HAL::temperatureAdcSample(index,raw
+                                  ,publication
+    )) return false;
+    if(raw>0 && raw<4092 && heaterSampleLive(index) &&
+       (heaterSampleState[index] & (SampleFresh|SampleBusy))==SampleFresh) {
+        heaterSampleState[index] |= SampleBusy|SampleReserved|SampleMatch;
+        if(heaterSampleState[index]&SamplePrevious) heaterSampleState[index] |= ReservationPrevious;
+        stamp_=heaterSampleStamp[index];
+        index_=index;
+    }
+    return true;
+}
+bool HAL::HeaterSample::consume(uint8_t channel) {
+    // Caller holds the IRQ lock through grant publication.
+    if(index_!=channel || index_==255) return false;
+    uint16_t now;
+    if(!heaterClockSnapshot(now) || !(heaterSampleState[index_]&SampleReserved)) return false;
+    const bool young=heaterAgeLive(now,stamp_,heaterSampleState[index_]&ReservationPrevious);
+    // Consume only the reserved batch. A newer batch retains its eligibility.
+    if(heaterSampleState[index_]&SampleMatch)
+        heaterSampleState[index_] &= uint8_t(~SampleFresh);
+    heaterSampleState[index_] &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+    return young;
+}
 
 void HAL::analogStart() {
-#if ANALOG_INPUTS > 0
-    ADMUX = ANALOG_REF; // refernce voltage
-    for (uint8_t i = 0; i < ANALOG_INPUTS; i++) {
-        osAnalogInputCounter[i] = 0;
-        osAnalogInputBuildup[i] = 0;
-        osAnalogInputValues[i] = 0;
+    // Called during boot before enabling Timer0 COMPB.
+    ADMUX = _BV(REFS0); // Use AVCC as the temperature ADC reference.
+    temperatureAdcPosition = 0;
+    temperatureAdcCount = 0;
+    temperatureAdcSum = 0;
+    for (uint8_t i = 0; i < TemperatureAdcCount; i++) {
+        temperatureAdcValues[i] = 0;
+        temperatureAdcPublishedAt[i] = 0;
+        temperatureAdcReady[i] = false;
+        heaterSampleState[i]=0;
     }
-    ADCSRA = _BV(ADEN) | _BV(ADSC) | ANALOG_PRESCALER;
-    //ADCSRA |= _BV(ADSC);                  // start ADC-conversion
+    heaterBatchValid=false;
+    heaterBatchPrevious=false;
+    ADCSRA = _BV(ADEN) | _BV(ADSC) | _BV(ADIF) | ANALOG_PRESCALER;
     while (ADCSRA & _BV(ADSC)) { } // wait for conversion
     /* ADCW must be read once, otherwise the next result is wrong. */
-    uint dummyADCResult;
+    uint16_t dummyADCResult;
     dummyADCResult = ADCW;
     (void)dummyADCResult;
-    // Enable interrupt driven conversion loop
-    uint8_t channel = pgm_read_byte(&osAnalogInputChannels[osAnalogInputPos]);
+    // The Timer0 COMPB handler services the conversion loop.
+    uint8_t channel = pgm_read_byte(&temperatureAdcChannels[temperatureAdcPosition]);
 
-#if defined(ADCSRB) && defined(MUX5)
     if (channel & 8) // Reading channel 0-7 or 8-15?
         ADCSRB |= _BV(MUX5);
     else
         ADCSRB &= ~_BV(MUX5);
-#endif // defined(ADCSRB) && defined(MUX5)
 
     ADMUX = (ADMUX & ~(0x1F)) | (channel & 7);
-    ADCSRA |= _BV(ADSC); // start conversion without interrupt!
-#endif                   // ANALOG_INPUTS>0
+    ADCSRA |= _BV(ADIF) | _BV(ADSC); // Discard dummy result and start the first channel.
 
 } // analogStart
 
-/*************************************************************************
-* Title:    I2C master library using hardware TWI interface
-* Author:   Peter Fleury <pfleury@gmx.ch>  http://jump.to/fleury
-* File:     $Id: twimaster.c,v 1.3 2005/07/02 11:14:21 Peter Exp $
-* Software: AVR-GCC 3.4.3 / avr-libc 1.2.3
-* Target:   any AVR device with hardware TWI
-* Usage:    API compatible with I2C Software Library i2cmaster.h
-**************************************************************************/
-#if (__GNUC__ * 100 + __GNUC_MINOR__) < 304
-#error "This library requires AVR-GCC 3.4 or later, update to newer AVR-GCC compiler !"
-#endif
-
-/*************************************************************************
- Initialization of the I2C bus interface. Need to be called only once
-*************************************************************************/
-void HAL::i2cInit(unsigned long clockSpeedHz) {
-    // initialize TWI clock: 100 kHz clock, TWPS = 0 => prescaler = 1
-    TWSR = 0;                                 // no prescaler
-    TWBR = ((F_CPU / clockSpeedHz) - 16) / 2; // must be > 10 for stable operation
-
-} // i2cInit
-
-/*************************************************************************
-  Issues a start condition and sends address and transfer direction.
-  return 0 = device accessible, 1= failed to access device
-*************************************************************************/
-unsigned char HAL::i2cStart(unsigned char address) {
-    uint8_t twst;
-
-    // send START condition
-    TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
-
-    // wait until transmission completed
-    while (!(TWCR & (1 << TWINT)))
-        ;
-
-    // check value of TWI Status Register. Mask prescaler bits.
-    twst = TW_STATUS & 0xF8;
-    if ((twst != TW_START) && (twst != TW_REP_START))
-        return 1;
-
-    // send device address
-    TWDR = address;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-
-    // wail until transmission completed and ACK/NACK has been received
-    while (!(TWCR & (1 << TWINT)))
-        ;
-
-    // check value of TWI Status Register. Mask prescaler bits.
-    twst = TW_STATUS & 0xF8;
-    if ((twst != TW_MT_SLA_ACK) && (twst != TW_MR_SLA_ACK))
-        return 1;
-
-    return 0;
-
-} // i2cStart
-
-/*************************************************************************
- Issues a start condition and sends address and transfer direction.
- If device is busy, use ack polling to wait until device is ready
-
- Input:   address and transfer direction of I2C device
-*************************************************************************/
-void HAL::i2cStartWait(unsigned char address) {
-    uint8_t twst;
-    while (1) {
-        // send START condition
-        TWCR = (1 << TWINT) | (1 << TWSTA) | (1 << TWEN);
-
-        // wait until transmission completed
-        while (!(TWCR & (1 << TWINT)))
-            ;
-
-        // check value of TWI Status Register. Mask prescaler bits.
-        twst = TW_STATUS & 0xF8;
-        if ((twst != TW_START) && (twst != TW_REP_START))
-            continue;
-
-        // send device address
-        TWDR = address;
-        TWCR = (1 << TWINT) | (1 << TWEN);
-
-        // wail until transmission completed
-        while (!(TWCR & (1 << TWINT)))
-            ;
-
-        // check value of TWI Status Register. Mask prescaler bits.
-        twst = TW_STATUS & 0xF8;
-        if ((twst == TW_MT_SLA_NACK) || (twst == TW_MR_DATA_NACK)) {
-            /* device busy, send stop condition to terminate write operation */
-            TWCR = (1 << TWINT) | (1 << TWEN) | (1 << TWSTO);
-
-            // wait until stop condition is executed and bus released
-            while (TWCR & (1 << TWSTO))
-                ;
-
-            continue;
-        }
-        //if( twst != TW_MT_SLA_ACK) return 1;
-        break;
-    }
-
-} // i2cStartWait
-
-/*************************************************************************
- Terminates the data transfer and releases the I2C bus
-*************************************************************************/
-void HAL::i2cStop(void) {
-    // send stop condition
-    TWCR = (1 << TWINT) | (1 << TWEN) | (1 << TWSTO);
-    // wait until stop condition is executed and bus released
-    while (TWCR & (1 << TWSTO))
-        ;
-} // i2cStop
-
-/*************************************************************************
-  Send one byte to I2C device
-
-  Input:    byte to be transfered
-  Return:   0 write successful
-            1 write failed
-*************************************************************************/
-void HAL::i2cWrite(unsigned char data) {
-    //uint8_t   twst;
-    // send data to the previously addressed device
-    TWDR = data;
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    // wait until transmission completed
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    // check value of TWI Status Register. Mask prescaler bits
-    //twst = TW_STATUS & 0xF8;
-    //if( twst != TW_MT_DATA_ACK) return 1;
-    //return 0;
-} // i2cWrite
-
-/*************************************************************************
- Read one byte from the I2C device, request more data from device
- Return:  byte read from I2C device
-*************************************************************************/
-unsigned char HAL::i2cReadAck(void) {
-    TWCR = (1 << TWINT) | (1 << TWEN) | (1 << TWEA);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    return TWDR;
-
-} // i2cReadAck
-
-/*************************************************************************
- Read one byte from the I2C device, read is followed by a stop condition
-
- Return:  byte read from I2C device
-*************************************************************************/
-unsigned char HAL::i2cReadNak(void) {
-    TWCR = (1 << TWINT) | (1 << TWEN);
-    while (!(TWCR & (1 << TWINT)))
-        ;
-    return TWDR;
-} // i2cReadNak
-
-#if FEATURE_SERVO && MOTHERBOARD == DEVICE_TYPE_RF1000
-#if defined(__AVR_ATmega1280__) || defined(__AVR_ATmega2560__) || defined(__AVR_AT90USB646__) || defined(__AVR_AT90USB1286__) || defined(__AVR_ATmega128__) || defined(__AVR_ATmega1281__) || defined(__AVR_ATmega2561__)
-#define SERVO2500US F_CPU / 3200
-#define SERVO5000US F_CPU / 1600
-unsigned int HAL::servoTimings[4] = { 0, 0, 0, 0 };
-static uint8_t servoIndex = 0;
-
-void HAL::servoMicroseconds(uint8_t servo, int ms) {
-    if (ms < 500)
-        ms = 0;
-    if (ms > 2500)
-        ms = 2500;
-    servoTimings[servo] = (unsigned int)(((F_CPU / 1000000) * (long)ms) >> 3);
-
-} // servoMicroseconds
-
-SIGNAL(TIMER3_COMPA_vect) {
-    switch (servoIndex) {
-    case 0: {
-        TCNT3 = 0;
-        if (HAL::servoTimings[0]) {
-#if SERVO0_PIN > -1
-            WRITE(SERVO0_PIN, HIGH);
-#endif // SERVO0_PIN>-1
-
-            OCR3A = HAL::servoTimings[0];
-        } else {
-            OCR3A = SERVO2500US;
-        }
-        break;
-    }
-    case 1: {
-#if SERVO0_PIN > -1
-        WRITE(SERVO0_PIN, LOW);
-#endif // SERVO0_PIN>-1
-
-        OCR3A = SERVO5000US;
-        break;
-    }
-    case 2: {
-        TCNT3 = 0;
-        if (HAL::servoTimings[1]) {
-#if SERVO1_PIN > -1
-            WRITE(SERVO1_PIN, HIGH);
-#endif // SERVO1_PIN>-1
-
-            OCR3A = HAL::servoTimings[1];
-        } else {
-            OCR3A = SERVO2500US;
-        }
-        break;
-    }
-    case 3: {
-#if SERVO1_PIN > -1
-        WRITE(SERVO1_PIN, LOW);
-#endif // SERVO1_PIN>-1
-
-        OCR3A = SERVO5000US;
-        break;
-    }
-    case 4: {
-        TCNT3 = 0;
-        if (HAL::servoTimings[2]) {
-#if SERVO2_PIN > -1
-            WRITE(SERVO2_PIN, HIGH);
-#endif // SERVO2_PIN>-1
-
-            OCR3A = HAL::servoTimings[2];
-        } else {
-            OCR3A = SERVO2500US;
-        }
-        break;
-    }
-    case 5: {
-#if SERVO2_PIN > -1
-        WRITE(SERVO2_PIN, LOW);
-#endif // SERVO2_PIN>-1
-
-        OCR3A = SERVO5000US;
-        break;
-    }
-    }
-    servoIndex++;
-    if (servoIndex > 5)
-        servoIndex = 0;
-}
-#else
-#error No servo support for your board, please disable FEATURE_SERVO
-#endif // defined(__AVR_ATmega1280__) || defined(__AVR_ATmega2560__) || defined(__AVR_AT90USB646__) || defined(__AVR_AT90USB1286__) || defined(__AVR_ATmega128__) ||defined(__AVR_ATmega1281__)||defined(__AVR_ATmega2561__)
-#endif // #if FEATURE_SERVO && MOTHERBOARD == DEVICE_TYPE_RF1000
-
 //initialize watchdog
 void HAL::WDT_Init(void) {
-    // Just to be safe since we can not clear WDE if WDRF is set
-    MCUSR &= ~(1 << WDRF);
-    //disable interrupts
-    cli();
-    //reset watchdog
-    wdt_reset();
-    //set up WDT interrupt
-    WDTCSR = (1 << WDCE) | (1 << WDE);
-    // timeout in XXX millisecond, disable reset mode. Must be done in one operation --> S66  http://www.atmel.com/Images/Atmel-2549-8-bit-AVR-Microcontroller-ATmega640-1280-1281-2560-2561_datasheet.pdf
-    //WDTCSR = 1<<WDP0; //32ms
-    WDTCSR = 0; //16ms
-    //Enable global interrupts
-    sei();
-
-    // enable watchdog interrupt only mode
-    WDTCSR |= _BV(WDIE);
+    // avr-libc emits the timed WDTCSR unlock sequence. Reset-only, not WDIE.
+    // 1s nominal independent fallback, deliberately slower than the external
+    // TPS3820 path (progress permission ~200ms + supervisor ~200ms nominal).
+    // This is a research setting, not a guaranteed ordering or hard bound.
+    wdt_enable(WDTO_1S);
 }
 
-//Watchdog timeout ISR
-ISR(WDT_vect) {
-    HAL::pingWatchdog();
-    WDTCSR |= (1 << WDIE); //Nibbels: nächstes mal kein Reset durch internen Watchdog, sondern wieder dieser interrupt.
-    DEBUG_MEMORY
-    execute16msPeriodical = 1; //Tell commandloop that 16ms have passed
-}
 
-// Watchdog support FEATURE_WATCHDOG
+// Watchdog support
 void HAL::startWatchdog() {
+    if(watchdogStarted) return;
     Com::printFLN(Com::tStartWatchdog);
     // external watchdog
+    // A known recovery entry or interrupted heating session is not normal
+    // continuation. At this point board identification and safe GPIO setup
+    // have completed; no command has been admitted yet. MCUSR alone is
+    // insufficient: the known Arduino bootloaders erase it.
+    const uint32_t cookie=heaterResetCookie;
+    const bool resetDuringHeat=cookie==heaterLiveCookie
+        && !(heaterWatchdogResetCause&_BV(PORF));
+    if(cookie==heaterRecoveryCookie || resetDuringHeat
+        || (heaterWatchdogResetCause&_BV(WDRF))) {
+        // The live cookie alone cannot distinguish a watchdog from another
+        // reset. Only WDRF or the known watchdog recovery entry is evidence.
+        ThermalEmergency::latchSystemFault(
+            cookie==heaterRecoveryCookie || (heaterWatchdogResetCause&_BV(WDRF))
+            ? ThermalEmergency::Cause::WatchdogReset
+            : ThermalEmergency::Cause::InterruptedHeating);
+        Printer::stopForThermalFault();
+    }
+    // One-shot retained marker. An unrecognized power cycle may latch once
+    // if SRAM survives and MCUSR is lost; the next restart can clear it.
+    // No stale target or duty is restored on any boot.
+    heaterResetCookie=0;
+    InterruptProtectedBlock lock;
+    WRITE(WATCHDOG_PIN,LOW);
     SET_OUTPUT(WATCHDOG_PIN);
-    g_bPingWatchdog = 1; //allow pinging
-    tellWatchdogOk();    //Nibbels: Init für g_uLastCommandLoop
-    pingWatchdog();      //Nibbels: Hier macht der mehr sinn!
-    HAL::WDT_Init();     //Nibbels: use watchdogtimer to test var and trigger
+    beginWatchdogProgress();
+    watchdogStarted=true;
+    watchdogActive=true;
+    pingWatchdog();
+    HAL::WDT_Init();
 } // startWatchdog
 
 void HAL::stopWatchdog() {
-    g_bPingWatchdog = 0;      //disallow pinging
+    // Only pre-start boot may float WDI. A runtime stop must not disable
+    // the external supervisor or feed the internal one.
+    if(watchdogStarted) {
+        InterruptProtectedBlock lock;
+        watchdogActive=false;
+        revokeAllHeaters();
+        return;
+    }
+    watchdogActive = false;
                               // external watchdog
-    WRITE(WATCHDOG_PIN, LOW); //Nibbels: In case you stop the watchdog it has to be set floating. thatwhy disable internal pullup as this will make the state like OUTPUT-high. This is not really needed as this function does not do anything when starting the arduino. rightnow at start it sets a pin to input which is already input.
+    WRITE(WATCHDOG_PIN, LOW); // Nibbels: In case you stop the watchdog it has to be set floating. thatwhy disable internal pullup as this will make the state like OUTPUT-high. This is not really needed as this function does not do anything when starting the arduino. rightnow at start it sets a pin to input which is already input.
     SET_INPUT(WATCHDOG_PIN);
 } // stopWatchdog
-
-void HAL::tellWatchdogOk() {
-    g_uLastCommandLoop = HAL::timeInMilliseconds();
-} // pingWatchdog
 
 // ================== Interrupt handling ======================
 /** \brief Sets the timer 1 compare value to delay ticks.
 This function sets the OCR1A compare counter to get the next interrupt
 at delay ticks measured from the last interrupt. delay must be << 2^24 */
-inline void setTimer(uint32_t delay) {
-    __asm volatile(
-        "cli \n\t"
-        "tst %C[delay] \n\t" //if(delay<65536) {
-        "brne else%= \n\t"   // Still > 65535
-        "cpi %B[delay],255 \n\t"
-        "breq else%= \n\t"        // delay <65280
-        "sts stepperWait,r1 \n\t" // stepperWait = 0;
-        "sts stepperWait+1,r1 \n\t"
-        "sts stepperWait+2,r1 \n\t"
-        "lds %C[delay],%[time] \n\t" // Read TCNT1
-        "lds %D[delay],%[time]+1 \n\t"
-        "ldi r18,100 \n\t" // Add 100 to TCNT1
-        "add %C[delay],r18 \n\t"
-        "adc %D[delay],r1 \n\t"
-        "cp %A[delay],%C[delay] \n\t" // delay<TCNT1+1
-        "cpc %B[delay],%D[delay] \n\t"
-        "brcc exact%= \n\t"
-        "sts %[ocr]+1,%D[delay] \n\t" //  OCR1A = TCNT1+100;
-        "sts %[ocr],%C[delay] \n\t"
-        "rjmp end%= \n\t"
-        "exact%=: sts %[ocr]+1,%B[delay] \n\t" //  OCR1A = delay;
-        "sts %[ocr],%A[delay] \n\t"
-        "rjmp end%= \n\t"
-        "else%=: subi   %B[delay], 0x80 \n\t" //} else { stepperWait = delay-32768;
-        "sbci   %C[delay], 0x00 \n\t"
-        "sts stepperWait,%A[delay] \n\t"
-        "sts stepperWait+1,%B[delay] \n\t"
-        "sts stepperWait+2,%C[delay] \n\t"
-        "ldi    %D[delay], 0x80 \n\t" //OCR1A = 32768;
-        "sts    %[ocr]+1, %D[delay] \n\t"
-        "sts    %[ocr], r1 \n\t"
-        "end%=: \n\t"
-        : [ delay ] "=&d"(delay)                                                            // Output
-        : "0"(delay), [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A)), [ time ] "i"(_SFR_MEM_ADDR(TCNT1)) // Input
-        : "r18");                                                                           // Clobber
-
-    /* // Assembler above replaced this code
-      if(delay<65280) {
-        stepperWait = 0;
-        unsigned int count = TCNT1+100;
-        if(delay<count)
-          OCR1A = count;
-        else
-          OCR1A = delay;
-      } else {
-        stepperWait = delay-32768;
-        OCR1A = 32768;
-      }*/
-
+static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
+    HAL::forbidInterrupts();
+    // Linked #310 compare-tail bound: 128 cycles, including RETI.
+    // Recheck the bound on each recovery image after every change.
+    const uint16_t earliest = TCNT1 + 128U;
+    if (top < earliest) top = earliest;
+    OCR1A = top;
+    ZMotion::observeTopWrite();
+    return top;
 } // setTimer
 
+// Reuse the legacy long-delay storage; positive means the next vector
+// services a subevent and the nominal event still has this many ticks left.
 volatile long __attribute__((used)) stepperWait = 0;
+
+void HAL::discardMotionWaitLocked() {
+    // The retired slot cannot own a future compare. No physical edge or
+    // OCR/flag write here; the next Timer1 service chooses the live owner.
+    stepperWait = 0;
+}
+#include "CompareDeadline.h"
+
+inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool serviceContinuation = false) {
+    // Fast ordinary intervals already offer frequent CMP opportunities.
+    // Use the existing idle service cadence as the split boundary, not a
+    // new motion rate/packing threshold. Idle explicitly uses this path.
+    if (!serviceContinuation && delay < 3000U) {
+        // A normal vector is admitted only with zero remainder. Avoid
+        // redundant four-byte stores on every physical step. Retain the
+        // whole delay if a sticky compare predates the new TOP.
+        setTimer(uint16_t(delay));
+        if (TIFR1 & _BV(OCF1A))
+            stepperWait = delay + 1U;
+        return;
+    }
+    HAL::forbidInterrupts();
+    const uint32_t correction = StepExecutor::correctionDeadline();
+    const uint16_t first = CompareDeadline::firstTop(delay, correction);
+    const uint16_t actual = setTimer(first);
+    // Account the actual programmed TOP (including lateness clamp).
+    // A sticky flag may refer to a preceding TOP; retain the whole wait.
+    stepperWait = CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A));
+}
 
 /** \brief Timer interrupt routine to drive the stepper motors.
 */
 ISR(TIMER1_COMPA_vect) {
-    uint8_t doExit;
-    __asm volatile(
-        "ldi %[ex],0 \n\t"
-        "lds r23,stepperWait+2 \n\t"
-        "tst r23 \n\t"     //if(stepperWait<65536) {
-        "brne else%= \n\t" // Still > 65535
-        "lds r23,stepperWait+1 \n\t"
-        "tst r23 \n\t"
-        "brne last%= \n\t" // Still not 0, go ahead
-        "lds r22,stepperWait \n\t"
-        "breq end%= \n\t" // stepperWait is 0, do your work
-        "last%=: \n\t"
-        "sts %[ocr]+1,r23 \n\t" //  OCR1A = stepper wait;
-        "sts %[ocr],r22 \n\t"
-        "sts stepperWait,r1 \n\t"
-        "sts stepperWait+1,r1 \n\t"
-        "rjmp end1%= \n\t"
-        "else%=: lds r22,stepperWait+1 \n\t" //} else { stepperWait = stepperWait-32768;
-        "subi   r22, 0x80 \n\t"
-        "sbci   r23, 0x00 \n\t"
-        "sts stepperWait+1,r22 \n\t" // ocr1a stays 32768
-        "sts stepperWait+2,r23 \n\t"
-        "end1%=: ldi %[ex],1 \n\t"
-        "end%=: \n\t"
-        : [ ex ] "=&d"(doExit)
-        : [ ocr ] "i"(_SFR_MEM_ADDR(OCR1A))
-        : "r22", "r23");
-    if (doExit)
+    // Higher-priority motion may be repeatedly admitted before Timer3.
+    // Observe the same sticky hardware expiry before any motion work.
+    expirePendingHeaterLease();
+    // A terminal thermal stop is not a normal queue drain. No new STEP
+    // output or queued control task, even if an old caller republishes work.
+    if(Printer::printJob.emergencyLocked()) {
+        cbi(TIMSK1,OCIE1A);
         return;
-
-    cbi(TIMSK1, OCIE1A); // prevent retrigger timer by disabling timer interrupt. Should be faster than guarding with insideTimer1.
-
+    }
+    // Account before every possible OCR1A rewrite. The terminal thermal
+    // guard above remains prior to motion accounting.
+    ZMotion::accountCompare(OCR1A);
+    // Mechanical block is also a motion fence. No stale queued, direct,
+    // compensation or control task may run while the foreground unwinds.
+    if (Printer::blockAll && !PrintLine::mechanicalRetreatActive()) {
+        stepperWait = 0;
+        OCR1A = 3000;
+        ZMotion::observeTopWrite();
+        return;
+    }
+    uint32_t remaining = stepperWait;
+    // A long queue-candidate wait may be interrupted at a service-only
+    // compare. No physical slot is consumed; a resumed queue re-arms.
+    if (remaining && (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
+        StepExecutor::suspendQueuedEnergy()) {
+        remaining=0;
+        stepperWait=0;
+    }
+    cbi(TIMSK1, OCIE1A); // prevent retrigger; Timer1 owns the scheduler.
     OCR1A = 61000;
+    ZMotion::observeTopWrite();
 
-#if FEATURE_HEAT_BED_Z_COMPENSATION || FEATURE_WORK_PART_Z_COMPENSATION
-    if (PrintLine::cur == NULL && PrintLine::direct.task == TASK_NO_TASK) {
-        PrintLine::stepSlowedZCompensation(); // Z is free here.
-        // Wait if the z-CMP is under heavy workload
-        if (PrintLine::needCmpWait()) {
-            HAL::forbidInterrupts();
-            setTimer(3000);
-            DEBUG_MEMORY;
-            sbi(TIMSK1, OCIE1A);
+    // Admit a pending Advance compare even on paths that emit no XYZ slot.
+    // Timer1 is self-masked and the temporary TOP is committed; no new
+    // STEP transaction has begun. With the reviewed IRQ priorities,
+    // a visible, enabled Compare A is now the highest pending vector.
+    // SEI's following NOP permits one admission; CLI is the first
+    // resumed instruction. With no enabled pending Advance, stay masked.
+    asm volatile(
+        "lds r0, %0\n\t"
+        "sbrs r0, %1\n\t"
+        "rjmp 1f\n\t"
+        "sbis %2, %3\n\t"
+        "rjmp 1f\n\t"
+        "sei\n\t"
+        "nop\n\t"
+        "cli\n\t"
+        "1:"
+        :
+        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
+          "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
+        : "r0", "memory");
 
-            return;
+    uint32_t delay = 3000U;
+    if (remaining) {
+        // A CMP subevent must never consume the nominal slot.
+        StepExecutor::serviceCorrectionBetweenSlots();
+        // CMP has finished its pulse and committed the position/clock.
+        // Timer1 is still self-masked and the temporary TOP is live.
+        // Two admission points: after one higher-priority nested RETI,
+        // a resumed NOP permits another pending vector before CLI.
+        asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
+        delay = remaining - 1U;
+    } else {
+        // The idle CMP transaction cannot publish a queue activation or
+        // direct request. Decide the active motion owners before it, while
+        // Timer1 is self-masked and interrupts are still closed.
+        const bool directActive = PrintLine::directMoveActive();
+        if (!Printer::blockAll &&
+            (Printer::printJob.stopBraking() || directActive || !Printer::pause.allowsQueueAdvance()) &&
+            StepExecutor::queuedMotionMoving()) {
+            // Pending direct/pause is not yet a physical owner: finish
+            // the admitted boundary and brake the queue first.
+            delay = StepExecutor::performQueueMove();
+        } else if (directActive) {
+            StepExecutor::suspendQueuedEnergy();
+            delay = StepExecutor::performDirectMove();
+        } else {
+            bool cmpWait = false;
+            if (!PrintLine::hasActiveQueuedMove()) {
+                StepExecutor::stepSlowedZCompensation();
+                cmpWait = StepExecutor::needCmpWait();
+            }
+            if (!cmpWait) {
+                if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())
+                    delay = StepExecutor::performQueueMove();
+                else {
+                    StepExecutor::suspendQueuedEnergy();
+                    Printer::extrusionOutput.onIdleTick();
+                }
+            }
         }
     }
-#endif // FEATURE_HEAT_BED_Z_COMPENSATION || FEATURE_WORK_PART_Z_COMPENSATION
-
-    if (PrintLine::direct.task) {
-        setTimer(PrintLine::performDirectMove());
-        DEBUG_MEMORY;
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-    if (PrintLine::hasLines() && !g_pauseMode) {
-        setTimer(PrintLine::performQueueMove());
-        DEBUG_MEMORY;
-        sbi(TIMSK1, OCIE1A);
-
-        return;
-    }
-
-#if USE_ADVANCE
-    if (waitRelax == 0) {
-        if (Printer::advanceStepsSet) {
-            Printer::extruderStepsNeeded -= Printer::advanceStepsSet;
-            Printer::advanceStepsSet = 0;
-        }
-    } else
-        waitRelax--;
-#endif // USE_ADVANCE
-
-    stepperWait = 0; // Important because of optimization in asm at begin
-    OCR1A = 3000;
-
-    DEBUG_MEMORY;
+    // One final compare commit for all nonterminal owners.
+    setMotionTimer(delay, remaining != 0);
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)
 
-/**
-* HEATER CONFIGURATION
-*/
-
-#if !defined(HEATER_PWM_SPEED)
-#define HEATER_PWM_SPEED 0
-#endif
-#if HEATER_PWM_SPEED < 0
-#define HEATER_PWM_SPEED 0
-#endif
-#if HEATER_PWM_SPEED > 4
-#define HEATER_PWM_SPEED 4
-#endif
-
-#if HEATER_PWM_SPEED == 0
-#define HEATER_PWM_STEP 1   // 2^0 == 0000 0001 == 1 << 0
-#define HEATER_PWM_MASK 255 //1111 1111 = (255 << 0) & 0xff
-#elif HEATER_PWM_SPEED == 1
-#define HEATER_PWM_STEP 2   // 2^1 == 0000 0010 == 1 << 1
-#define HEATER_PWM_MASK 254 //1111 1110 = (255 << 1) & 0xff
-#else
-#define HEATER_PWM_STEP 4   // 2^2 == 0000 0100 == 1 << 2
-#define HEATER_PWM_MASK 252 //1111 1100 = (255 << 2) & 0xff
-#endif                      // HEATER_PWM_SPEED
-
-/**
-* SECONDARY FAN / EXTRUDER FAN CONFIGURATION
-*/
-//by this logic/code the higher frequency is used the less steps are commandable.
-//we have to use small frequencys and "it is only a partfan" thatwhy that matter is acceptable.
-#if !defined(COOLER_PWM_SPEED)
-#define COOLER_PWM_SPEED 0
-#endif
-
-#if COOLER_PWM_SPEED == 0
-#define COOLER_PWM_STEP 1   // 2^0 == 0000 0001 == 1 << 0
-#define COOLER_PWM_MASK 255 //1111 1111 = (255 << 0) & 0xff
-#elif COOLER_PWM_SPEED == 1
-#define COOLER_PWM_STEP 2   // 2^1 == 0000 0010 == 1 << 1
-#define COOLER_PWM_MASK 254 //1111 1110 = (255 << 1) & 0xff
-#else
-#define COOLER_PWM_STEP 4   // 2^2 == 0000 0100 == 1 << 2
-#define COOLER_PWM_MASK 252 //1111 1100 = (255 << 2) & 0xff
-#endif                      // COOLER_PWM_SPEED
+// Heater and secondary fan PWM use the stock duty cycle resolution.
+constexpr uint8_t heaterPwmStep = 2;
+constexpr uint8_t heaterPwmMask = 0xFE;
+constexpr uint8_t coolerPwmStep = 1;
+constexpr uint8_t coolerPwmMask = 0xFF;
+constexpr uint8_t partFanPwmStep = 1;
+constexpr uint8_t partFanPwmMask = 0xFF;
+static_assert(PART_FAN_DEFAULT_PWM_SPEED_DIVISOR > 0, "Part fan divisor must be positive");
 
 /**
 * PART FAN CONFIGURATION
 */
-uint8_t part_fan_frequency_modulation = PART_FAN_MODE_PWM;
-
-//default 15.3 hz and downscaleable by factor via "part_fan_pwm_speed"
-#define PART_FAN_PWM_STEP 1
-#define PART_FAN_PWM_MASK 255
-#if PART_FAN_DEFAULT_PWM_SPEED_DIVISOR <= 0
-#error PART_FAN_DEFAULT_PWM_SPEED_DIVISOR has to be 1 or higher.
+namespace {
+// Hotends, bed, board fan and part fan, in the existing PWM channel order.
+volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];
+constexpr uint8_t boardFanChannel = NUM_EXTRUDER + 1;
+constexpr uint8_t partFanChannel = NUM_EXTRUDER + 2;
+uint8_t requestedFanSpeed = 0;
+volatile uint8_t fanKickstart = 0;
+volatile uint8_t fanMode = PART_FAN_MODE_PWM;
+volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+uint8_t fanMaxDuty = PART_FAN_PWM_MAX;
+uint8_t fanMinDuty = PART_FAN_PWM_MIN;
+// Non-release candidate: /256, 16us/tick, nominal 200ms lease.
+// Deadline and guard require full-system timing qualification.
+constexpr uint16_t heaterLeaseDuration = 12500;
+constexpr uint16_t heaterLeaseGuard = 4;
+volatile bool heaterLeaseFailed = false;
+volatile uint8_t heaterGrantProgress = 0;
+static_assert(F_CPU == 16000000UL && NUM_EXTRUDER <= 2, "lease clock assumptions");
+static_assert(OCIE3A == OCF3A && OCIE3B == OCF3B && OCIE3C == OCF3C
+              && OCIE3B == OCIE3A+1 && OCIE3C == OCIE3A+2, "compare bit mapping");
+// Callers validate the channel. Keep the compare-bit selection acyclic on AVR.
+inline uint8_t leaseMask(uint8_t channel) {
+    if(channel==0) return _BV(OCIE3A);
+    if(channel==1) return _BV(OCIE3B);
+#if NUM_EXTRUDER > 1
+    if(channel==2) return _BV(OCIE3C);
 #endif
-uint8_t part_fan_pwm_speed = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
-uint8_t part_fan_pwm_max = PART_FAN_PWM_MAX; //this is calculated as 99%
-uint8_t part_fan_pwm_min = PART_FAN_PWM_MIN; //this is calculated as 1%
+    return 0;
+}
+inline uint16_t leaseDeadline(uint8_t channel) {
+    switch (channel) { case 0: return OCR3A; case 1: return OCR3B; default: return OCR3C; }
+}
+inline void writeLeaseDeadline(uint8_t channel, uint16_t deadline) {
+    switch (channel) { case 0: OCR3A=deadline; break; case 1: OCR3B=deadline; break; default: OCR3C=deadline; break; }
+}
+void beginHeaterLease() {
+    InterruptProtectedBlock lock;
+    TIMSK3=0;
+    TCCR3B=0;
+    TCCR3A=0;
+    TCCR3C=0;
+    TCNT3=0;
+    OCR3A=OCR3B=OCR3C=0;
+    TIFR3=_BV(OCF3A)|_BV(OCF3B)|_BV(OCF3C)|_BV(TOV3);
+    TCCR3B=_BV(CS32);
+    heaterLeaseReady=true;
+}
+// IRQs masked by caller. No serial, no float, no motion calls.
+inline __attribute__((always_inline)) void cutExpiredHeaterLease() {
+    heaterLeaseFailed=true;
+    heaterGrantProgress=0;
+#if EXT0_HEATER_PIN > -1
+    WRITE(EXT0_HEATER_PIN, LOW);
+#endif
+#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
+    WRITE(EXT1_HEATER_PIN, LOW);
+#endif
+    WRITE(HEATED_BED_HEATER_PIN, LOW);
+    requestedDuty[0]=0;
+    requestedDuty[1]=0;
+#if NUM_EXTRUDER > 1
+    requestedDuty[2]=0;
+#endif
+    TIMSK3=0;
+}
+
+// Share the identical failure body. Timer3 and larger handlers keep the
+// out-of-line leaf; the small Advance ISR can inline the cold branch
+// without saving every call-clobbered register on its normal path.
+__attribute__((noinline)) void failHeaterLease() { cutExpiredHeaterLease(); }
+
+// IRQs masked. An inactive channel can have a stale compare flag, so
+// intersect the hardware flag with the *enabled* lease vector bits.
+// Never acknowledge a pending flag or touch a deadline here; the same
+// terminal all-off leaf handles both this path and the Timer3 vectors.
+inline __attribute__((always_inline)) bool pendingHeaterExpiry() {
+    constexpr uint8_t compareMask = _BV(OCIE3A) | _BV(OCIE3B)
+#if NUM_EXTRUDER > 1
+        | _BV(OCIE3C)
+#endif
+        ;
+    return (TIFR3 & TIMSK3 & compareMask) != 0;
+}
+inline __attribute__((always_inline)) void expirePendingHeaterLease() {
+    if (pendingHeaterExpiry()) failHeaterLease();
+}
+
+inline __attribute__((always_inline)) bool leaseWindowLive(uint16_t deadline,uint8_t mask,uint16_t now) {
+    const uint16_t left=uint16_t(deadline-now);
+    return left>heaterLeaseGuard && left<=heaterLeaseDuration && !(TIFR3 & mask);
+}
+bool leaseLive(uint8_t c,uint16_t now) {
+    return leaseWindowLive(leaseDeadline(c),leaseMask(c),now);
+}
+// Fixed channels in the frame and clock-continuity checks avoid the variable
+// register selection and bit shifts in the generic grant/renewal path.
+template<uint8_t c>
+inline __attribute__((always_inline)) bool fixedLeaseLive(uint16_t now) {
+    static_assert(c<=NUM_EXTRUDER,"heater channel");
+    return leaseWindowLive(leaseDeadline(c),leaseMask(c),now);
+}
+template<uint8_t c>
+inline __attribute__((always_inline)) bool continuityChannel(uint16_t now) {
+    return requestedDuty[c] && (TIMSK3&leaseMask(c)) && fixedLeaseLive<c>(now);
+}
+template<uint8_t c>
+inline __attribute__((always_inline)) bool validActiveChannel(uint16_t now) {
+    return !requestedDuty[c] || fixedLeaseLive<c>(now);
+}
+bool heaterClockContinuity() {
+    if(!heaterLeaseReady || heaterLeaseFailed) return false;
+    const uint16_t now=TCNT3;
+    return continuityChannel<0>(now) || continuityChannel<1>(now)
+#if NUM_EXTRUDER > 1
+        || continuityChannel<2>(now)
+#endif
+        ;
+}
+bool checkHeaterLeases() {
+    if (!heaterLeaseReady || heaterLeaseFailed) return false;
+    const uint16_t now=TCNT3;
+    if(validActiveChannel<0>(now) && validActiveChannel<1>(now)
+#if NUM_EXTRUDER > 1
+        && validActiveChannel<2>(now)
+#endif
+        ) return true;
+    failHeaterLease();
+    return false;
+}
+} // namespace
+
+bool HAL::heaterLeaseFault() { return heaterLeaseFailed; }
+// The regular thermal pass and autotune may complete in either order.
+// Bit 7 is consumed once with the per-channel grant bits. Autotune cannot
+// keep the watchdog alive on its own if the regular service is stalled.
+constexpr uint8_t thermalPassComplete=0x80;
+static void tryThermalWatchdogFeed(bool heatDemand,bool regularPass) {
+    InterruptProtectedBlock lock;
+    if(!watchdogActive || !heaterLeaseReady) return;
+    checkHeaterLeases(); // expired demands are removed before considering feed
+    if(regularPass) heaterGrantProgress |= thermalPassComplete;
+    if(!(heaterGrantProgress&thermalPassComplete)) return;
+    const uint8_t powered=(requestedDuty[0] ? _BV(0) : 0)
+                         | (requestedDuty[1] ? _BV(1) : 0)
+#if NUM_EXTRUDER > 1
+                         | (requestedDuty[2] ? _BV(2) : 0)
+#endif
+                         ;
+    if((heaterGrantProgress & powered)!=powered) return;
+    const bool anyPower=powered!=0;
+    if(Printer::isAnyTempsensorDefect()) {
+        // Retain diagnostics only while the real completed thermal pass
+        // demonstrates all software heater outputs off. Read GPIO, not
+        // current: a failed-closed MOSFET/triac is outside this proof.
+        if(!regularPass || anyPower || TIMSK3 || READ(EXT0_HEATER_PIN)
+#if NUM_EXTRUDER > 1
+            || READ(EXT1_HEATER_PIN)
+#endif
+            || READ(HEATED_BED_HEATER_PIN))return;
+    }
+    // Do not resurrect a missed hardware progress deadline, even if a
+    // delayed foreground pass now looks healthy. Both watchdogs must expire.
+    if(!renewWatchdogProgress()) return;
+    // Feed only after a complete foreground thermal pass and fresh grants
+    // for all currently powered channels since the previous feed.
+    // A latched all-off fault may retain diagnostics if progress is timely.
+    heaterGrantProgress=0;
+    if(heatDemand || anyPower) heaterResetCookie=heaterLiveCookie;
+    else if(!heaterLeaseFailed && !Printer::heatingInhibited()) heaterResetCookie=0;
+    wdt_reset();
+}
+void HAL::completeThermalWatchdogPass(bool heatDemand) {
+    tryThermalWatchdogFeed(heatDemand,true);
+}
+void HAL::completeAutotuneWatchdogPass() {
+    tryThermalWatchdogFeed(true,false);
+}
+ISR(TIMER3_COMPA_vect) { failHeaterLease(); }
+ISR(TIMER3_COMPB_vect, ISR_ALIASOF(TIMER3_COMPA_vect));
+#if NUM_EXTRUDER > 1
+ISR(TIMER3_COMPC_vect, ISR_ALIASOF(TIMER3_COMPA_vect));
+#endif
+
+void HAL::resetPwmOutputs() {
+    for (auto& duty : requestedDuty)
+        duty = 0;
+}
+
+uint8_t HAL::outputDuty(uint8_t channel) { return requestedDuty[channel]; }
+// Valid heater channel, IRQs masked by caller. Preserve the lease check
+// even on zero duty: an expired peer must still latch the global fault.
+static void revokeHeaterLocked(uint8_t channel) {
+    const uint8_t compareBit=leaseMask(channel);
+    const uint8_t grantBit=compareBit >> OCIE3A;
+    checkHeaterLeases();
+    // A pending decision made before this revoke cannot rearm the heater.
+    if(heaterSampleState[channel]&SampleMatch)
+        heaterSampleState[channel] &= uint8_t(~SampleFresh);
+    heaterSampleState[channel] &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+    TIMSK3 &= uint8_t(~compareBit);
+    heaterGrantProgress &= uint8_t(~grantBit);
+
+    // Revoke the requested duty and the active output together. The PWM
+    // handler can only raise a heater at frame start, from requestedDuty.
+    requestedDuty[channel] = 0;
+    switch (channel) {
+#if EXT0_HEATER_PIN > -1
+        case 0: WRITE(EXT0_HEATER_PIN, LOW); break;
+#endif
+#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
+        case 1: WRITE(EXT1_HEATER_PIN, LOW); break;
+#endif
+        case NUM_EXTRUDER: WRITE(HEATED_BED_HEATER_PIN, LOW); break;
+    }
+}
+
+void HAL::revokeAllHeaters() {
+    InterruptProtectedBlock lock;
+    // The fitted physical outputs are fixed, independent of controller
+    // pointers. Retain the expiry check before each channel cancellation.
+    revokeHeaterLocked(0);
+    revokeHeaterLocked(1);
+#if NUM_EXTRUDER > 1
+    revokeHeaterLocked(2);
+#endif
+}
+
+void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
+    , HeaterSample* sample
+) {
+    if (channel > NUM_EXTRUDER)
+        return;
+    if (!duty) {
+        InterruptProtectedBlock lock;
+        revokeHeaterLocked(channel);
+        return;
+    }
+    const uint8_t compareBit=leaseMask(channel);
+    const uint8_t grantBit=compareBit >> OCIE3A;
+    InterruptProtectedBlock lock;
+    const bool allowed=checkHeaterLeases();
+    // No positive grant after the progress clock has expired, even if
+    // an old heater deadline still happens to be live.
+    if(!watchdogActive || !watchdogProgressLive()) { failHeaterLease(); return; }
+    if (!allowed || Printer::heatingInhibited()) return;
+    // No new grant from a diagnostic read, expired or consumed reservation.
+    // Existing power can only survive until its previous deadline.
+    if(!sample || !sample->consume(channel)) return;
+    const bool active=requestedDuty[channel]!=0;
+    const uint16_t now=TCNT3;
+    if(active && !leaseLive(channel,now)) { failHeaterLease(); return; }
+    writeLeaseDeadline(channel,uint16_t(now+heaterLeaseDuration));
+    // W1C only while previously inactive.
+    if(!active) TIFR3=compareBit;
+    if(!leaseLive(channel,TCNT3)) { failHeaterLease(); return; }
+    // Retain interruption evidence before publishing any positive duty.
+    // This is diagnostic redundancy, not the sole reset protection.
+    heaterResetCookie=heaterLiveCookie;
+    heaterGrantProgress |= grantBit;
+    requestedDuty[channel]=duty;
+    TIMSK3 |= compareBit;
+}
+void HAL::setBoardFan(bool enabled) { requestedDuty[boardFanChannel] = enabled ? 255 : 0; }
+uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }
+uint8_t HAL::partFanDivisor() { return fanDivisor; }
+uint8_t HAL::partFanMode() { return fanMode; }
+uint8_t HAL::partFanMinDuty() { return fanMinDuty; }
+uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
+
+void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
+    fanMinDuty = minimum;
+    fanMaxDuty = maximum;
+    setPartFanSpeed(requestedFanSpeed);
+}
+
+void HAL::setPartFanDivisor(uint8_t divisor) {
+    // Single foreground writer, ISR byte reader: no read/modify/write.
+    // Normalize before the one atomic volatile uint8_t publication.
+    if (!divisor)
+        divisor = 1;
+    fanDivisor = divisor <= PART_FAN_MODE_MAX ? divisor : PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+}
+
+void HAL::setPartFanMode(uint8_t mode) {
+    fanMode = mode ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
+}
+
+void HAL::setPartFanSpeed(uint8_t speed) {
+    requestedFanSpeed = speed;
+    uint8_t duty = speed;
+    if (speed > 0 && speed < 255) {
+        const long scaled = long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
+        duty = constrain(scaled, 0, 255);
+    }
+
+    InterruptProtectedBlock lock;
+    if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
+        fanKickstart = PART_FAN_KICKSTART_TIME_BOOST / 10;
+    requestedDuty[partFanChannel] = duty;
+}
+
 
 #define pulseDensityModulate(pin, density, error, invert) \
     { \
@@ -890,703 +1311,253 @@ uint8_t part_fan_pwm_min = PART_FAN_PWM_MIN; //this is calculated as 1%
 This timer is called 3906 times per second. It is used to update pwm values for heater and some other frequent jobs.
 */
 ISR(PWM_TIMER_VECTOR) {
+    // Even if PWM wins priority over Timer3, never wait for the next
+    // frame boundary to act on an already-expired armed lease.
+    expirePendingHeaterLease();
     static uint8_t pwm_count_heater = 0;
     static uint8_t pwm_count_cooler = 0;
     static uint8_t pwm_count_part_fan = 0;
 
     static uint8_t pwm_pos_set[NUM_EXTRUDER + 3];
-#if NUM_EXTRUDER > 0 && ((defined(EXT0_HEATER_PIN) && EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN))
-    static uint8_t pwm_cooler_pos_set[NUM_EXTRUDER];
-#endif
     PWM_OCR += 64;
 
+    // Move the legacy nominal 16ms compensation/WDI event away from WDT.
+    // Alternate 62/63 serviced compares: 125 * 256us = 32ms.
+    // Coalescence/overload can delay this event; WDT reset is independent.
+    static uint8_t compensationCountdown=62;
+    static bool longCompensationPeriod=false;
+    if(--compensationCountdown==0) {
+        longCompensationPeriod=!longCompensationPeriod;
+        compensationCountdown=longCompensationPeriod?63:62;
+        compensationTick=true;
+        pingWatchdog();
+    }
+
     if (pwm_count_heater == 0) {
+        // PWM timer starts before startWatchdog() during setup. There is
+        // no heater demand then; do not latch a boot-time false fault.
+        if(watchdogActive && !watchdogProgressLive()) failHeaterLease();
+        // A failed/unavailable lease check cannot enter the rising-edge
+        // block, even if a stale duty byte is unexpectedly nonzero.
+        if (checkHeaterLeases()) {
 #if EXT0_HEATER_PIN > -1
-        if ((pwm_pos_set[0] = (pwm_pos[0] & HEATER_PWM_MASK)) > 0)
-            WRITE(EXT0_HEATER_PIN, !HEATER_PINS_INVERTED);
+        if ((pwm_pos_set[0] = (requestedDuty[0] & heaterPwmMask)) > 0)
+            WRITE(EXT0_HEATER_PIN, HIGH);
 #endif // EXT0_HEATER_PIN>-1
 
 #if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-        if ((pwm_pos_set[1] = (pwm_pos[1] & HEATER_PWM_MASK)) > 0)
-            WRITE(EXT1_HEATER_PIN, !HEATER_PINS_INVERTED);
+        if ((pwm_pos_set[1] = (requestedDuty[1] & heaterPwmMask)) > 0)
+            WRITE(EXT1_HEATER_PIN, HIGH);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
-#if HEATED_BED_HEATER_PIN > -1 && HAVE_HEATED_BED
-        if ((pwm_pos_set[NUM_EXTRUDER] = (pwm_pos[NUM_EXTRUDER] & HEATER_PWM_MASK)) > 0)
-            WRITE(HEATED_BED_HEATER_PIN, !HEATER_PINS_INVERTED);
-#endif // HEATED_BED_HEATER_PIN>-1 && HAVE_HEATED_BED
+        if ((pwm_pos_set[NUM_EXTRUDER] = (requestedDuty[NUM_EXTRUDER] & heaterPwmMask)) > 0)
+            WRITE(HEATED_BED_HEATER_PIN, HIGH);
+        } else {
+            // The ordinary count-zero falling-edge tests below drive all
+            // heaters LOW. Do not copy stale positive duty into this frame.
+            pwm_pos_set[0] = 0;
+#if NUM_EXTRUDER > 1
+            pwm_pos_set[1] = 0;
+#endif
+            pwm_pos_set[NUM_EXTRUDER] = 0;
+        }
     }
 
     if (pwm_count_cooler == 0) {
-#if EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1
-        if ((pwm_cooler_pos_set[0] = extruder[0].coolerPWM) > 0)
-            WRITE(EXT0_EXTRUDER_COOLER_PIN, 1);
-#endif // EXT0_HEATER_PIN > -1 && EXT0_EXTRUDER_COOLER_PIN > -1
-
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-#if EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-        if ((pwm_cooler_pos_set[1] = extruder[1].coolerPWM) > 0)
-            WRITE(EXT1_EXTRUDER_COOLER_PIN, 1);
-#endif // EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-#endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-
+        HotendCoolers::beginPwmFrame();
 #if FAN_BOARD_PIN > -1
-        if ((pwm_pos_set[NUM_EXTRUDER + 1] = (pwm_pos[NUM_EXTRUDER + 1] & COOLER_PWM_MASK)) > 0)
+        if ((pwm_pos_set[NUM_EXTRUDER + 1] = (requestedDuty[NUM_EXTRUDER + 1] & coolerPwmMask)) > 0)
             WRITE(FAN_BOARD_PIN, 1);
 #endif // FAN_BOARD_PIN>-1
     }
 
 #if EXT0_HEATER_PIN > -1
-    if (pwm_pos_set[0] == pwm_count_heater && pwm_pos_set[0] != HEATER_PWM_MASK)
-        WRITE(EXT0_HEATER_PIN, HEATER_PINS_INVERTED);
-#if EXT0_EXTRUDER_COOLER_PIN > -1
-    if (pwm_cooler_pos_set[0] == pwm_count_cooler && pwm_cooler_pos_set[0] != COOLER_PWM_MASK)
-        WRITE(EXT0_EXTRUDER_COOLER_PIN, 0);
-#endif // #if EXT0_EXTRUDER_COOLER_PIN > -1
+    if (pwm_pos_set[0] == pwm_count_heater && pwm_pos_set[0] != heaterPwmMask)
+        WRITE(EXT0_HEATER_PIN, LOW);
 #endif // #if EXT0_HEATER_PIN>-1
 
 #if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-    if (pwm_pos_set[1] == pwm_count_heater && pwm_pos_set[1] != HEATER_PWM_MASK)
-        WRITE(EXT1_HEATER_PIN, HEATER_PINS_INVERTED);
-#if EXT1_EXTRUDER_COOLER_PIN > -1 && EXT1_EXTRUDER_COOLER_PIN != EXT0_EXTRUDER_COOLER_PIN
-    if (pwm_cooler_pos_set[1] == pwm_count_cooler && pwm_cooler_pos_set[1] != COOLER_PWM_MASK)
-        WRITE(EXT1_EXTRUDER_COOLER_PIN, 0);
-#endif // EXT1_EXTRUDER_COOLER_PIN>-1 && EXT1_EXTRUDER_COOLER_PIN!=EXT0_EXTRUDER_COOLER_PIN
+    if (pwm_pos_set[1] == pwm_count_heater && pwm_pos_set[1] != heaterPwmMask)
+        WRITE(EXT1_HEATER_PIN, LOW);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
-#if HEATED_BED_HEATER_PIN > -1 && HAVE_HEATED_BED
-    if (pwm_pos_set[NUM_EXTRUDER] == pwm_count_heater && pwm_pos_set[NUM_EXTRUDER] != HEATER_PWM_MASK)
-        WRITE(HEATED_BED_HEATER_PIN, HEATER_PINS_INVERTED);
-#endif // HEATED_BED_HEATER_PIN>-1 && HAVE_HEATED_BED
+    HotendCoolers::applyOffEdges(pwm_count_cooler);
+
+    if (pwm_pos_set[NUM_EXTRUDER] == pwm_count_heater && pwm_pos_set[NUM_EXTRUDER] != heaterPwmMask)
+        WRITE(HEATED_BED_HEATER_PIN, LOW);
 
 #if FAN_BOARD_PIN > -1
-    if (pwm_pos_set[NUM_EXTRUDER + 1] == pwm_count_cooler && pwm_pos_set[NUM_EXTRUDER + 1] != COOLER_PWM_MASK)
+    if (pwm_pos_set[NUM_EXTRUDER + 1] == pwm_count_cooler && pwm_pos_set[NUM_EXTRUDER + 1] != coolerPwmMask)
         WRITE(FAN_BOARD_PIN, 0);
 #endif // #if FAN_BOARD_PIN>-1
 
     // run the heater PWM speed like we were used to:
-    pwm_count_heater += HEATER_PWM_STEP;
+    pwm_count_heater += heaterPwmStep;
     // run alle the secondary cooler PWM speed like we were used to:
-    pwm_count_cooler += COOLER_PWM_STEP;
+    pwm_count_cooler += coolerPwmStep;
 
-#if FAN_PIN > -1 && FEATURE_FAN_CONTROL
     /**
     PART FAN SPEED CONTROL
     */
-    if (part_fan_frequency_modulation == PART_FAN_MODE_PDM) {
-        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : pwm_pos[NUM_EXTRUDER + 2]), pwm_pos_set[NUM_EXTRUDER + 2], false);
+    if (fanMode == PART_FAN_MODE_PDM) {
+        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[NUM_EXTRUDER + 2]), pwm_pos_set[NUM_EXTRUDER + 2], false);
     } else {
         // divide part fan 15.3Hz PWM by factor:
         static int counterSpeed15_3Div = 0;
-        if (++counterSpeed15_3Div >= part_fan_pwm_speed) {
+        if (++counterSpeed15_3Div >= fanDivisor) {
             counterSpeed15_3Div = 0;
 
             if (pwm_count_part_fan == 0) {
-                //count = 0 -> AN, wenn Powerlevel über Minimum
-                //je nach PWM-Mask zählen nur obere bits!
-                //je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
-                pwm_pos_set[NUM_EXTRUDER + 2] = (pwm_pos[NUM_EXTRUDER + 2] & PART_FAN_PWM_MASK);
+                // count = 0 -> AN, wenn Powerlevel über Minimum
+                // Je nach PWM-Mask zählen nur obere bits!
+                // Je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
+                pwm_pos_set[NUM_EXTRUDER + 2] = (requestedDuty[NUM_EXTRUDER + 2] & partFanPwmMask);
                 if (pwm_pos_set[NUM_EXTRUDER + 2] > 0)
                     WRITE(FAN_PIN, 1); //AN
             }
-            //count = powerlevel, aber nicht powerlevel == max. -> AUS
+            // count = powerlevel, aber nicht powerlevel == max. -> AUS
             uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[NUM_EXTRUDER + 2];
-            if (powerlevel == pwm_count_part_fan && powerlevel != PART_FAN_PWM_MASK)
+            if (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask)
                 WRITE(FAN_PIN, 0); //AUS
 
-            pwm_count_part_fan += PART_FAN_PWM_STEP;
+            pwm_count_part_fan += partFanPwmStep;
         }
     }
     /**
     END PART FAN SPEED CONTROL
     */
-#endif // FAN_PIN>-1 && FEATURE_FAN_CONTROL
 
     static int counter100Periodical = 0; // Approximate a 100ms timer :: blocks pingwatchdog s commandloop if not working
     counter100Periodical++;
-    if (counter100Periodical == 196) //halbe 100ms Zeit -> Ping 50ms
+    if (counter100Periodical == 196) // Halbe 100ms Zeit -> Ping 50ms
     {
-        execute50msPeriodical = 1;
+        featureTick = true;
     } else if (counter100Periodical >= 391) //(int)(F_CPU/40960))
     {
         counter100Periodical = 0;
-        execute100msPeriodical = 1;
-        execute50msPeriodical = 1; //volle 100ms Zeit -> Ping 50ms
+        temperatureTick = true;
+        featureTick = true; // Volle 100ms Zeit -> Ping 50ms
     }
 
-#if FEATURE_RGB_LIGHT_EFFECTS
-    bool rgb_10ms_change_should_be_now = false;
-#endif // FEATURE_RGB_LIGHT_EFFECTS
 
     static char counter10Periodical = 0; // Approximate a 10ms timer :: blocks pingwatchdog s commandloop if not working
     if (++counter10Periodical >= 39) {
         counter10Periodical = 0;
-        execute10msPeriodical = 1;
-#if FEATURE_RGB_LIGHT_EFFECTS
-        rgb_10ms_change_should_be_now = true;
-#endif // FEATURE_RGB_LIGHT_EFFECTS
+        scanTick = true;
 
-#if FAN_PIN > -1 && FEATURE_FAN_CONTROL
-        //hier her versetzt, um 10ms einstell-auflösung zu erhalten. Darum /10 statt bisher /100 beim Init in setFanSpeed().
-        //fan anfangs auf high zum anlaufen, aber das muss beendet werden:
+        // Hier her versetzt, um 10ms einstell-auflösung zu erhalten. Darum /10 statt bisher /100 beim Init in setFanSpeed().
+        // Fan anfangs auf high zum anlaufen, aber das muss beendet werden:
         if (fanKickstart)
             fanKickstart--;
-#endif // FAN_PIN>-1 && FEATURE_FAN_CONTROL
     }
 
-    // read analog values
-#if ANALOG_INPUTS > 0
-    if ((ADCSRA & _BV(ADSC)) == 0) // Conversion finished?
-    {
-        osAnalogInputBuildup[osAnalogInputPos] += ADCW;
-        if (++osAnalogInputCounter[osAnalogInputPos] >= _BV(ANALOG_INPUT_SAMPLE)) {
-#if ANALOG_INPUT_BITS + ANALOG_INPUT_SAMPLE < 12
-            osAnalogInputValues[osAnalogInputPos] = osAnalogInputBuildup[osAnalogInputPos] << (12 - ANALOG_INPUT_BITS - ANALOG_INPUT_SAMPLE);
-#endif // ANALOG_INPUT_BITS+ANALOG_INPUT_SAMPLE<12
+    serviceTemperatureAdc();
 
-#if ANALOG_INPUT_BITS + ANALOG_INPUT_SAMPLE > 12
-            osAnalogInputValues[osAnalogInputPos] = osAnalogInputBuildup[osAnalogInputPos] >> (ANALOG_INPUT_BITS + ANALOG_INPUT_SAMPLE - 12);
-#endif // ANALOG_INPUT_BITS+ANALOG_INPUT_SAMPLE>12
+    if (pwm_count_heater & 4)
+        uid.fastAction();
 
-#if ANALOG_INPUT_BITS + ANALOG_INPUT_SAMPLE == 12
-            osAnalogInputValues[osAnalogInputPos] = osAnalogInputBuildup[osAnalogInputPos];
-#endif // ANALOG_INPUT_BITS+ANALOG_INPUT_SAMPLE==12
-
-            osAnalogInputBuildup[osAnalogInputPos] = 0;
-            osAnalogInputCounter[osAnalogInputPos] = 0;
-            // Start next conversion
-            if (osAnalogInputPos < ANALOG_INPUTS - 1)
-                osAnalogInputPos++;
-            else
-                osAnalogInputPos = 0;
-            uint8_t channel = pgm_read_byte(&osAnalogInputChannels[osAnalogInputPos]);
-
-#if defined(ADCSRB) && defined(MUX5)
-            if (channel & 8) // Reading channel 0-7 or 8-15?
-                ADCSRB |= _BV(MUX5);
-            else
-                ADCSRB &= ~_BV(MUX5);
-#endif // #if defined(ADCSRB) && defined(MUX5)
-
-            ADMUX = (ADMUX & ~(0x1F)) | (channel & 7);
-        }
-        ADCSRA |= _BV(ADSC); // start next conversion
-    }
-#endif // ANALOG_INPUTS>0
-
-    UI_FAST; // Short timed user interface action
-
-#if FEATURE_RGB_LIGHT_EFFECTS
-    if (rgb_10ms_change_should_be_now) {
-        char change = 0;
-        if (g_uRGBTargetR > g_uRGBCurrentR) {
-            g_uRGBCurrentR++;
-            change = 1;
-        } else if (g_uRGBTargetR < g_uRGBCurrentR) {
-            g_uRGBCurrentR--;
-            change = 1;
-        }
-        if (g_uRGBTargetG > g_uRGBCurrentG) {
-            g_uRGBCurrentG++;
-            change = 1;
-        } else if (g_uRGBTargetG < g_uRGBCurrentG) {
-            g_uRGBCurrentG--;
-            change = 1;
-        }
-        if (g_uRGBTargetB > g_uRGBCurrentB) {
-            g_uRGBCurrentB++;
-            change = 1;
-        } else if (g_uRGBTargetB < g_uRGBCurrentB) {
-            g_uRGBCurrentB--;
-            change = 1;
-        }
-
-        if (change) {
-            setRGBLEDs(g_uRGBCurrentR, g_uRGBCurrentG, g_uRGBCurrentB);
-        }
-    }
-#endif // FEATURE_RGB_LIGHT_EFFECTS
 } // ISR(PWM_TIMER_VECTOR)
 
-#if USE_ADVANCE
-static int8_t extruderLastDirection = 0;
-#ifndef ADVANCE_DIR_FILTER_STEPS
-#define ADVANCE_DIR_FILTER_STEPS 2
-#endif
+namespace {
+constexpr uint8_t advanceCompareGuard = 2;
 
-void HAL::resetExtruderDirection() {
-    extruderLastDirection = 0;
+// Compute the full-width bookkeeping before sampling the 8-bit hardware
+// counter. The shortest offset is two ticks; the linked sample/write/clear
+// path still needs its own <64 CPU-cycle qualification.
+inline uint8_t nextPhysicalEOffset(uint32_t& remaining) {
+    return remaining ? PhysicalEClock::takeOffset(remaining) : advanceCompareGuard;
 }
-/** \brief Timer routine for extruder stepper.
-Several methods need to move the extruder. To get a optima result,
-all methods update the printer_state.extruderStepsNeeded with the
-number of additional steps needed. During this interrupt, one step
-is executed. This will keep the extruder moving, until the total
-wanted movement is achieved. This will be done with the maximum
-allowable speed for the extruder.
-*/
-ISR(EXTRUDER_TIMER_VECTOR) {
-    uint8_t timer = EXTRUDER_OCR;
-    if (!Printer::isAdvanceActivated())
-        return; // currently no need
 
-    if (Printer::extruderStepsNeeded > 0 && extruderLastDirection != 1) {
-        if (Printer::extruderStepsNeeded >= ADVANCE_DIR_FILTER_STEPS) {
-            Extruder::setDirection(true);
-            extruderLastDirection = 1;
-            timer += 40; // Add some more wait time to prevent blocking
-        }
-    } else if (Printer::extruderStepsNeeded < 0 && extruderLastDirection != -1) {
-        if (-Printer::extruderStepsNeeded >= ADVANCE_DIR_FILTER_STEPS) {
-            Extruder::setDirection(false);
-            extruderLastDirection = -1;
-            timer += 40; // Add some more wait time to prevent blocking
-        }
-    } else if (Printer::extruderStepsNeeded != 0) {
-        Extruder::step();
-        Printer::extruderStepsNeeded -= extruderLastDirection;
-#if STEPPER_HIGH_DELAY > 0
-        HAL::delayMicroseconds(STEPPER_HIGH_DELAY);
-#endif // #if STEPPER_HIGH_DELAY>0
-        Extruder::unstep();
+inline void schedulePhysicalECompare(uint32_t& remaining) {
+    const uint8_t offset = nextPhysicalEOffset(remaining);
+    EXTRUDER_OCR = TCNT0 + offset;
+    TIFR0 = _BV(OCF0A);
+}
+} // namespace
+
+void ExtrusionOutput::setStepInterval(uint32_t ticks) {
+    InterruptProtectedBlock lock;
+    if (stepInterval_ == ticks)
+        return;
+    stepInterval_ = ticks;
+    // A changed calibration cannot inherit a shorter remaining wait.
+    // Preparation was foreground-only; publish the integer atomically.
+    resetClock();
+    armTimer(pendingSteps_);
+}
+
+void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
+    if (!pending || blocked() || !stepInterval_ ||
+        heaterLeaseFailed || Printer::blockAll)
+        return;
+
+    const int8_t direction = pending > 0 ? 1 : -1;
+    if (direction_ != direction && !canChangeDirection(pending))
+        return;
+
+    // OCIE0A is masked. Clear stale flags before testing whether the old
+    // target is already equal or will be reached on the next timer tick.
+    // In either case its natural match wakes the owner and the full
+    // remaining cooldown is still due. Replacing that target could let
+    // its delayed flag service a cooldown we had just subtracted.
+    TIFR0 = _BV(OCF0A);
+    const uint8_t counter = TCNT0;
+    if (uint8_t(EXTRUDER_OCR - counter) > 1) {
+        // The linked path must finish before the earliest possible old
+        // or new equality (65 CPU cycles from this one counter sample).
+        EXTRUDER_OCR = counter + nextPhysicalEOffset(cooldownRemaining_);
+        TIFR0 = _BV(OCF0A);
     }
-    EXTRUDER_OCR = timer + Printer::maxExtruderSpeed;
+    EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);
 }
-#endif // USE_ADVANCE
 
-#if FEATURE_USER_INT3
-volatile unsigned long g_uCOUNT_INT3 = 0; //dummy variable for dummy function!
-
-void USER_INTERRUPT3_HOOK() {
-    g_uCOUNT_INT3++; //dummy function!
+void ExtrusionOutput::stopTimer() {
+    EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);
 }
-#endif //FEATURE_USER_INT3
 
-#if FEATURE_READ_CALIPER
-volatile long caliper_um = 0;
-
-//auswertevariablen:
-uint16_t caliper_filament_standard = 2850; //Std: 2,85er Filament -> Siehe EEPROM-Wert.
-uint32_t caliper_collect_um = 0;           //alle werte die in ein filament-raster passen, kommen hier rein für Durchschnitt.
-uint32_t caliper_collect_count = 0;        //Anzahl werte die in ein filament-raster passen, kommen hier rein für Durchschnitt.
-int8_t caliper_collect_adjust = 0;         //+-127 um wertekorrektur möglich. Wenn mehr dann macht int16_t draus: Ich brauche nicht mehr und werde vermutlich der Einzige sein, der diesen Code je nutzt ^^
-                                           //Ein Federchen zieht am Messchieber, darum leicht falsche Werte, die hier ausgeglichen werden.
-
-void FEATURE_READ_CALIPER_HOOK() {
-    // read in one bit of calipers 24bit protocol
-    // when falling edge on clock is detected
-    // http://www.instructables.com/id/Reading-Digital-Callipers-with-an-Arduino-USB/
-    static uint8_t bitnr = 1;
-    static millis_t lasttime = 0;  //time of last int
-    static uint16_t bit_cache = 0; //bits for calipers message * 100
-    static bool sign = 0;          //is positive?
-
-    millis_t time = micros();
-
-    millis_t tdiff = time - lasttime;
-    if (tdiff > 2000) { // longest diff should be 0.5ms
-        // new message arrived:
-        // - this happens if we begin to read within half a message -> we drop everything and read the new one.
-        // - this happens if a new message begins
-        bit_cache = 0x0000;
-        bitnr = 1;
-    } else if (tdiff < 100) { // must be some spike triggering int?
+void ExtrusionOutput::serviceTimerCompare() {
+    // Lease expiry is latched before entering this method. Do not emit
+    // another pulse while the foreground terminal transaction catches up.
+    if (blocked() || heaterLeaseFailed || Printer::blockAll || !stepInterval_) {
+        resetClock();
+        return;
+    }
+    if (cooldownRemaining_) {
+        schedulePhysicalECompare(cooldownRemaining_);
         return;
     }
 
-    uint8_t readdata = READ(FEATURE_READ_CALIPER_DATA_PIN);
-    readdata += READ(FEATURE_READ_CALIPER_DATA_PIN);
-    readdata += READ(FEATURE_READ_CALIPER_DATA_PIN);
-
-    if (bitnr <= 16) {
-        //bits nacheinander von links reinschieben:
-        bit_cache = bit_cache >> 1; // shift bits to left
-        if (readdata > 1)
-            bit_cache |= 0x8000; //write one to start
-    } else if (bitnr == 22) {
-        //welches Vorzeichen?
-        sign = (readdata > 1 ? true : false); //remember plus or minus bit sign
-    } else if (bitnr >= 24) {
-        //auswerten:
-        bit_cache >>= 1;                                  //lowest bit is not necessary
-        caliper_um = (long)bit_cache * (sign ? -10 : 10); //auflösung ist 10um
-
-        if (abs(caliper_um) + caliper_collect_adjust > caliper_filament_standard - (caliper_filament_standard >> 4) && abs(caliper_um) + caliper_collect_adjust < caliper_filament_standard + (caliper_filament_standard >> 4)) {
-            //Korrigierter Messwert: Grenze der Gültigkeit: Filamentstandard *1,062 .. *0,9375 -> zwischen 2,67mm und 3,026mm
-            caliper_collect_count++;
-            caliper_collect_um += abs(caliper_um) + caliper_collect_adjust;
-            if (caliper_collect_count > 1000) { //alte Messwerte beim Dauersammeln verblassen lassen.
-                caliper_collect_count >>= 1;
-                caliper_collect_um >>= 1;
-            }
+    const int16_t pending = pendingSteps();
+    if (pending) {
+        const int8_t direction = pending > 0 ? 1 : -1;
+        if (direction_ == direction) {
+            const int16_t remaining = pending - direction;
+            Extruder::timedStep(pendingSteps_, remaining);
+            // Even the last pulse owns its complete physical cooldown.
+            // New debt during this wait must not pull the deadline forward.
+            cooldownRemaining_ = stepInterval_;
+            schedulePhysicalECompare(cooldownRemaining_);
+            return;
+        } else if (canChangeDirection(pending)) {
+            Extruder::setDirection(direction > 0);
+            direction_ = direction;
+            cooldownRemaining_ = advanceDirectionDelay;
+            schedulePhysicalECompare(cooldownRemaining_);
+            return;
         }
     }
-
-    bitnr++;
-    lasttime = time;
-}
-#endif //FEATURE_READ_CALIPER
-
-#ifndef EXTERNALSERIAL
-// Implement serial communication for one stream only!
-/*
-  HardwareSerial.h - Hardware serial library for Wiring
-  Copyright (c) 2006 Nicholas Zambetti.  All right reserved.
-
-  This library is free software; you can redistribute it and/or
-  modify it under the terms of the GNU Lesser General Public
-  License as published by the Free Software Foundation; either
-  version 2.1 of the License, or (at your option) any later version.
-
-  This library is distributed in the hope that it will be useful,
-  but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-  Lesser General Public License for more details.
-
-  You should have received a copy of the GNU Lesser General Public
-  License along with this library; if not, write to the Free Software
-  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-
-  Modified 28 September 2010 by Mark Sproul
-
-  Modified to use only 1 queue with fixed length by Repetier
-*/
-
-ring_buffer_rx rx_buffer = { { 0 }, 0, 0 };
-ring_buffer_tx tx_buffer = { { 0 }, 0, 0 };
-
-inline void rf_store_char(unsigned char c, ring_buffer_rx* buffer) {
-    uint8_t i = (buffer->head + 1) & SERIAL_BUFFER_MASK;
-
-    // if we should be storing the received character into the location
-    // just before the tail (meaning that the head would advance to the
-    // current location of the tail), we're about to overflow the buffer
-    // and so we don't write the character or advance the head.
-    if (i != buffer->tail) {
-        buffer->buffer[buffer->head] = c;
-        buffer->head = i;
-    }
-} // rf_store_char
-
-#if !defined(USART0_RX_vect) && defined(USART1_RX_vect)
-// do nothing - on the 32u4 the first USART is USART1
-#else
-void rfSerialEvent() __attribute__((weak));
-void rfSerialEvent() { }
-#define serialEvent_implemented
-#if defined(USART_RX_vect)
-SIGNAL(USART_RX_vect)
-#elif defined(USART0_RX_vect)
-SIGNAL(USART0_RX_vect)
-#else
-#if defined(SIG_USART0_RECV)
-SIGNAL(SIG_USART0_RECV)
-#elif defined(SIG_UART0_RECV)
-SIGNAL(SIG_UART0_RECV)
-#elif defined(SIG_UART_RECV)
-SIGNAL(SIG_UART_RECV)
-#else
-#error "Don't know what the Data Received vector is called for the first UART"
-#endif // defined(SIG_USART0_RECV)
-#endif // defined(USART_RX_vect)
-{
-#if defined(UDR0)
-    unsigned char c = UDR0;
-#elif defined(UDR)
-    unsigned char c = UDR;
-#else
-#error UDR not defined
-#endif // defined(UDR0)
-    rf_store_char(c, &rx_buffer);
-}
-#endif // !defined(USART0_RX_vect) && defined(USART1_RX_vect)
-
-#if !defined(USART0_UDRE_vect) && defined(USART1_UDRE_vect)
-// do nothing - on the 32u4 the first USART is USART1
-#else
-#if !defined(UART0_UDRE_vect) && !defined(UART_UDRE_vect) && !defined(USART0_UDRE_vect) && !defined(USART_UDRE_vect)
-#error "Don't know what the Data Register Empty vector is called for the first UART"
-#else
-#if defined(UART0_UDRE_vect)
-ISR(UART0_UDRE_vect)
-#elif defined(UART_UDRE_vect)
-ISR(UART_UDRE_vect)
-#elif defined(USART0_UDRE_vect)
-ISR(USART0_UDRE_vect)
-#elif defined(USART_UDRE_vect)
-ISR(USART_UDRE_vect)
-#endif // defined(UART0_UDRE_vect)
-{
-    if (tx_buffer.head == tx_buffer.tail) {
-        // Buffer empty, so disable interrupts
-#if defined(UCSR0B)
-        bit_clear(UCSR0B, UDRIE0);
-#else
-        bit_clear(UCSRB, UDRIE);
-#endif // defined(UCSR0B)
-    } else {
-        // There is more data in the output buffer. Send the next byte
-        uint8_t c = tx_buffer.buffer[tx_buffer.tail];
-        tx_buffer.tail = (tx_buffer.tail + 1) & SERIAL_TX_BUFFER_MASK;
-#if defined(UDR0)
-        UDR0 = c;
-#elif defined(UDR)
-        UDR = c;
-#else
-#error UDR not defined
-#endif // defined(UDR0)
-    }
-}
-#endif // !defined(UART0_UDRE_vect) && !defined(UART_UDRE_vect) && !defined(USART0_UDRE_vect) && !defined(USART_UDRE_vect)
-#endif // !defined(USART0_UDRE_vect) && defined(USART1_UDRE_vect)
-
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-#if !(defined(__AVR_ATmega1280__) || defined(__AVR_ATmega2560__) || defined(__AVR_ATmega1284P__) || defined(__AVR_ATmega1284__) || defined(__AVR_ATmega2561__) || defined(__AVR_ATmega1281__) || defined(__AVR_ATmega644__) || defined(__AVR_ATmega644P__))
-#error BlueTooth option cannot be used with your mainboard
-#endif
-#if BLUETOOTH_SERIAL > 1 && !(defined(__AVR_ATmega1280__) || defined(__AVR_ATmega2560__))
-#error BlueTooth serial 2 or 3 can be used only with boards based on ATMega2560 or ATMega1280
-#endif
-#if (BLUETOOTH_SERIAL == 1)
-#if defined(USART1_RX_vect)
-#define SIG_USARTx_RECV USART1_RX_vect
-#define USARTx_UDRE_vect USART1_UDRE_vect
-#else
-#define SIG_USARTx_RECV SIG_USART1_RECV
-#define USARTx_UDRE_vect SIG_USART1_DATA
-#endif
-#define UDRx UDR1
-#define UCSRxA UCSR1A
-#define UCSRxB UCSR1B
-#define UBRRxH UBRR1H
-#define UBRRxL UBRR1L
-#define U2Xx U2X1
-#define UARTxENABLE ((1 << RXEN1) | (1 << TXEN1) | (1 << RXCIE1) | (1 << UDRIE1))
-#define UDRIEx UDRIE1
-#define RXxPIN 19
-#elif (BLUETOOTH_SERIAL == 2)
-#if defined(USART2_RX_vect)
-#define SIG_USARTx_RECV USART2_RX_vect
-#define USARTx_UDRE_vect USART2_UDRE_vect
-#else
-#define SIG_USARTx_RECV SIG_USART2_RECV
-#define USARTx_UDRE_vect SIG_USART2_DATA
-#endif
-#define UDRx UDR2
-#define UCSRxA UCSR2A
-#define UCSRxB UCSR2B
-#define UBRRxH UBRR2H
-#define UBRRxL UBRR2L
-#define U2Xx U2X2
-#define UARTxENABLE ((1 << RXEN2) | (1 << TXEN2) | (1 << RXCIE2) | (1 << UDRIE2))
-#define UDRIEx UDRIE2
-#define RXxPIN 17
-#elif (BLUETOOTH_SERIAL == 3)
-#if defined(USART3_RX_vect)
-#define SIG_USARTx_RECV USART3_RX_vect
-#define USARTx_UDRE_vect USART3_UDRE_vect
-#else
-#define SIG_USARTx_RECV SIG_USART3_RECV
-#define USARTx_UDRE_vect SIG_USART3_DATA
-#endif
-#define UDRx UDR3
-#define UCSRxA UCSR3A
-#define UCSRxB UCSR3B
-#define UBRRxH UBRR3H
-#define UBRRxL UBRR3L
-#define U2Xx U2X3
-#define UARTxENABLE ((1 << RXEN3) | (1 << TXEN3) | (1 << RXCIE3) | (1 << UDRIE3))
-#define UDRIEx UDRIE3
-#define RXxPIN 15
-#else
-#error Wrong serial port number for BlueTooth
-#endif
-
-SIGNAL(SIG_USARTx_RECV) {
-    uint8_t c = UDRx;
-    rf_store_char(c, &rx_buffer);
+    // Only a completed cooldown may leave the compare masked and ready.
+    stopTimer();
 }
 
-volatile uint8_t txx_buffer_tail = 0;
-
-ISR(USARTx_UDRE_vect) {
-    if (tx_buffer.head == txx_buffer_tail) {
-        // Buffer empty, so disable interrupts
-        bit_clear(UCSRxB, UDRIEx);
-    } else {
-        // There is more data in the output buffer. Send the next byte
-        uint8_t c = tx_buffer.buffer[txx_buffer_tail];
-        txx_buffer_tail = (txx_buffer_tail + 1) & SERIAL_TX_BUFFER_MASK;
-        UDRx = c;
-    }
+// Inline the direction path so the interrupt only saves the registers it uses.
+ISR(EXTRUDER_TIMER_VECTOR, __attribute__((flatten))) {
+    // Advance outranks PWM and Timer3. Do not rely on either gaining
+    // admission during a stream of advance compares and resumed masks.
+    if (pendingHeaterExpiry()) cutExpiredHeaterLease();
+    Printer::extrusionOutput.serviceTimerCompare();
 }
-#endif
 
-// Constructors ////////////////////////////////////////////////////////////////
-
-RFHardwareSerial::RFHardwareSerial(ring_buffer_rx* rx_buffer, ring_buffer_tx* tx_buffer,
-                                   volatile uint8_t* ubrrh, volatile uint8_t* ubrrl,
-                                   volatile uint8_t* ucsra, volatile uint8_t* ucsrb,
-                                   volatile uint8_t* udr,
-                                   uint8_t rxen, uint8_t txen, uint8_t rxcie, uint8_t udrie, uint8_t u2x) {
-    _rx_buffer = rx_buffer;
-    _tx_buffer = tx_buffer;
-    _ubrrh = ubrrh;
-    _ubrrl = ubrrl;
-    _ucsra = ucsra;
-    _ucsrb = ucsrb;
-    _udr = udr;
-    _rxen = rxen;
-    _txen = txen;
-    _rxcie = rxcie;
-    _udrie = udrie;
-    _u2x = u2x;
-
-} // RFHardwareSerial
-
-// Public Methods //////////////////////////////////////////////////////////////
-
-void RFHardwareSerial::begin(unsigned long baud) {
-    uint16_t baud_setting;
-    bool use_u2x = true;
-
-#if F_CPU == 16000000UL
-    // hardcoded exception for compatibility with the bootloader shipped
-    // with the Duemilanove and previous boards and the firmware on the 8U2
-    // on the Uno and Mega 2560.
-    if (baud == 57600) {
-        use_u2x = false;
-    }
-#endif // F_CPU == 16000000UL
-
-try_again:
-
-    if (use_u2x) {
-        *_ucsra = 1 << _u2x;
-        baud_setting = (F_CPU / 4 / baud - 1) / 2;
-    } else {
-        *_ucsra = 0;
-        baud_setting = (F_CPU / 8 / baud - 1) / 2;
-    }
-
-    if ((baud_setting > 4095) && use_u2x) {
-        use_u2x = false;
-        goto try_again;
-    }
-
-    // assign the baud_setting, a.k.a. ubbr (USART Baud Rate Register)
-    *_ubrrh = baud_setting >> 8;
-    *_ubrrl = baud_setting;
-
-    bit_set(*_ucsrb, _rxen);
-    bit_set(*_ucsrb, _txen);
-    bit_set(*_ucsrb, _rxcie);
-    bit_clear(*_ucsrb, _udrie);
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-#define BLUETOOTH_BAUD 115200 // communication speed
-
-    WRITE(RXxPIN, 1); // Pullup on RXDx
-    UCSRxA = (1 << U2Xx);
-    UBRRxH = (uint8_t)(((F_CPU / 4 / BLUETOOTH_BAUD - 1) / 2) >> 8);
-    UBRRxL = (uint8_t)(((F_CPU / 4 / BLUETOOTH_BAUD - 1) / 2) & 0xFF);
-    UCSRxB |= UARTxENABLE;
-#endif
-} // begin
-
-void RFHardwareSerial::end() {
-    // wait for transmission of outgoing data
-    while (_tx_buffer->head != _tx_buffer->tail)
-        ;
-
-    bit_clear(*_ucsrb, _rxen);
-    bit_clear(*_ucsrb, _txen);
-    bit_clear(*_ucsrb, _rxcie);
-    bit_clear(*_ucsrb, _udrie);
-
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-    UCSRxB = 0;
-#endif
-
-    // clear a  ny received data
-    _rx_buffer->head = _rx_buffer->tail;
-
-} // end
-
-int RFHardwareSerial::available(void) {
-    return (unsigned int)(SERIAL_BUFFER_SIZE + _rx_buffer->head - _rx_buffer->tail) & SERIAL_BUFFER_MASK;
-} // available
-
-int RFHardwareSerial::outputUnused(void) {
-    return SERIAL_TX_BUFFER_SIZE - (unsigned int)((SERIAL_TX_BUFFER_SIZE + _tx_buffer->head - _tx_buffer->tail) & SERIAL_TX_BUFFER_MASK);
-} // outputUnused
-
-int RFHardwareSerial::peek(void) {
-    if (_rx_buffer->head == _rx_buffer->tail) {
-        return -1;
-    }
-
-    return _rx_buffer->buffer[_rx_buffer->tail];
-} // peek
-
-int RFHardwareSerial::read(void) {
-    // if the head isn't ahead of the tail, we don't have any characters
-    if (_rx_buffer->head == _rx_buffer->tail) {
-        return -1;
-    }
-    unsigned char c = _rx_buffer->buffer[_rx_buffer->tail];
-    _rx_buffer->tail = (_rx_buffer->tail + 1) & SERIAL_BUFFER_MASK;
-
-    return c;
-} // read
-
-void RFHardwareSerial::flush() {
-    while (_tx_buffer->head != _tx_buffer->tail)
-        ;
-
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-    while (_tx_buffer->head != txx_buffer_tail)
-        ;
-#endif
-} // flush
-
-size_t RFHardwareSerial::write(uint8_t c) {
-    uint8_t i = (_tx_buffer->head + 1) & SERIAL_TX_BUFFER_MASK;
-
-    // If the output buffer is full, there's nothing for it other than to
-    // wait for the interrupt handler to empty it a bit
-    while (i == _tx_buffer->tail)
-        ;
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-    while (i == txx_buffer_tail) { }
-#endif
-
-    _tx_buffer->buffer[_tx_buffer->head] = c;
-    _tx_buffer->head = i;
-
-    bit_set(*_ucsrb, _udrie);
-#if defined(BLUETOOTH_SERIAL) && BLUETOOTH_SERIAL > 0
-    bit_set(UCSRxB, UDRIEx);
-#endif
-
-    return 1;
-} // write
-
-// Preinstantiate Objects //////////////////////////////////////////////////////
-
-#if defined(UBRRH) && defined(UBRRL)
-RFHardwareSerial RFSerial(&rx_buffer, &tx_buffer, &UBRRH, &UBRRL, &UCSRA, &UCSRB, &UDR, RXEN, TXEN, RXCIE, UDRIE, U2X);
-#elif defined(UBRR0H) && defined(UBRR0L)
-RFHardwareSerial RFSerial(&rx_buffer, &tx_buffer, &UBRR0H, &UBRR0L, &UCSR0A, &UCSR0B, &UDR0, RXEN0, TXEN0, RXCIE0, UDRIE0, U2X0);
-#elif defined(USBCON)
-// do nothing - Serial object and buffers are initialized in CDC code
-#else
-#error no serial port defined (port 0)
-#endif // defined(UBRRH) && defined(UBRRL)
-
-#endif // EXTERNALSERIAL
-
-#if FEATURE_CASE_LIGHT
 #if !defined CASE_LIGHT_PIN || CASE_LIGHT_PIN < 0
 #error The case light pin must be defined in case the case light feature shall be used.
 #endif //!defined CASE_LIGHT_PIN || CASE_LIGHT_PIN < 0
-#endif // FEATURE_CASE_LIGHT
