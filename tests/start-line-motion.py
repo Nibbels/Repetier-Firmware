@@ -95,7 +95,8 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
     bool isXPositiveMove() const { return isPositiveMoveOfAxis(X_AXIS); }
     bool isYPositiveMove() const { return isPositiveMoveOfAxis(Y_AXIS); }
     bool isZPositiveMove() const { return isPositiveMoveOfAxis(Z_AXIS); }
-''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()'))
+''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()')
+        + between(motion, '    static bool directStopping(', '    static bool directRunningStoppable('))
     cpp = replace(cpp, 'static bool hasLines() { return linesCount; }',
                   'static bool hasLines() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
     cpp = replace(cpp, 'static int queuedMoveCount() { return linesCount; }',
