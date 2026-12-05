@@ -404,7 +404,7 @@ void doEmergencyStop(StopReason reason) {
 
     Printer::stopPrint(); // And tell usb senders to stop
 
-    Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5), true);
+    Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5), true);
     // Thermal emergency takes precedence even during the retreat. Its
     // holding-torque policy must not be overridden by this older frame.
     if (Printer::printJob.emergencyLocked())

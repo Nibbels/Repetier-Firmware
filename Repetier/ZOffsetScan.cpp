@@ -364,7 +364,7 @@ void ZOffsetScan::abort() {
 
     // The scan's physical ledger owns the clearance lift, including abort.
     // Never rehome unless the bounded common-drive retreat actually completed.
-    const bool retreated = Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5));
+    const bool retreated = Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5));
     if (retreated && !ScanSession::retreatOnly(reason))
         Printer::homeAxis(true, true, true);
 

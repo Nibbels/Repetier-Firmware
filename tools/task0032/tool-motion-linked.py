@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Finite actual-AVR tool initialization, Direct-start and pressure-only wake regression.
+"""Linked AVR regressions for tool initialization, Direct starts, pressure-only wake and Z withdrawal.
 
 Declared admitted warm configuration and selected tool; real compiled Apply,
 prepareDirectMove and armDirectStep instructions. No boot/EEPROM/UI admission,
 interrupt chronology, physical E delivery, mechanical or release claim.
 The stop check is cancellation after real startup and before the first
 logical step, not moving deceleration or a wall-time stop-latency certificate.
+The Z withdrawal check observes the four 5 mm arguments at Calibration::moveZ entry.
 """
 import argparse
 import hashlib
@@ -117,7 +118,7 @@ def pressure_only_wake(mod, img, snap, prepare_chain, tool):
     output = 'Printer::extrusionOutput'
     clock = '(anonymous namespace)::elapsedMs'
     assert img.sizes['motorWake'] == 6 and img.sizes[output] == 17
-    c.symput('Extruder::current', img.addr('extruder') + 102 * tool, 2)
+    c.symput('Extruder::current', img.addr('extruder') + LAYOUT['Extruder'][0] * tool, 2)
     assert c.get(selected(c)) == tool
     c.put(move + 3, 0x11)  # a positive X move with zero base E
     c.symput('motorWake', 1, 1, 4)
@@ -266,11 +267,12 @@ def main():
     from foreground_fixture import prepare_image, ui_layout
     from advance_chain_linked import prepare_chain
     import planner_foreground as snap
+    from z_retreat_linked import retreat_arguments
     input_files=list((root/'tools/task0032').glob('*.py'))
     input_files+=list((root/'tools/avr-motion-diagnostics').glob('*.py'))
     input_files+=[root/'Repetier'/n for n in ('Extruder.cpp','Extruder.h','Printer.h',
         'Motion.cpp','MotionPlanner.cpp','StepExecutor.cpp','PreparedDirectProfile.h','DirectPosition.h',
-        'EepromZoneValidation.h','ExtrusionCompensation.h','Ui.h')]
+        'EepromZoneValidation.h','ExtrusionCompensation.h','Ui.h','HeatBedScan.cpp','ZOffsetScan.cpp','RF.cpp')]
     inputs={str(path.relative_to(root)):sha(path.read_bytes()) for path in input_files}
     summary=json.loads((evidence/'summary.json').read_text())
     assert not summary['failures'] and summary['build_profile']=='standard-recovery'
@@ -279,6 +281,7 @@ def main():
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()==candidate
     rows=[];reset=[];images={}
     wake=[]
+    retreats={}
     with tempfile.TemporaryDirectory(prefix='tool-motion-avr-') as td:
         archive=Path(td)/'firmware.zip'
         with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED) as z:
@@ -298,21 +301,26 @@ def main():
             mod=el.load_interpreter(evidence)
             img=prepare_image(mod,mod.Image(archive,board))
             assert img.sizes[CACHE]==4
+            listing=(evidence/board/'disassembly.txt').read_bytes()
+            retreats[board]=retreat_arguments(mod,img,listing.decode('utf-8'))
             images[board]=dict(elfSha256=sha(elf.read_bytes()),layout=layout,cacheSymbol=CACHE,
                 symbolsSha256=sha((evidence/board/'symbols.txt').read_bytes()),
-                disassemblySha256=sha((evidence/board/'disassembly.txt').read_bytes()))
+                disassemblySha256=sha(listing))
             for feed,jerk in ((1.,1.),(.75,.1)):
                 rows.append(run_direct(mod,img,snap,prepare_chain,0,feed,jerk))
-            if img.sizes['extruder']==2*LAYOUT['Extruder'][0]:
+            tool_count, remainder = divmod(img.sizes['extruder'], LAYOUT['Extruder'][0])
+            assert remainder == 0 and tool_count == (2 if board in ('RF2000', 'RF2000v2') else 1), board
+            if tool_count == 2:
                 rows.append(run_direct(mod,img,snap,prepare_chain,1,1.,1.))
-            for tool in range(img.sizes['extruder']//102):
+            for tool in range(tool_count):
                 wake.append(pressure_only_wake(mod,img,snap,prepare_chain,tool))
             reset.append(run_reset(mod,img,snap,prepare_chain))
             print(board,len([r for r in rows if r['board']==board]),
-                  'real tool/Direct starts, first-step cancellations and reset PASS',flush=True)
+                  'real tool/Direct starts, first-step cancellations, reset and four Z withdrawal calls PASS',flush=True)
     assert inputs=={str(path.relative_to(root)):sha(path.read_bytes()) for path in input_files}
     result=dict(scope=__doc__,candidate_sha=candidate,sourceSha256=inputs,
-                images=images,directCases=rows,resetCases=reset,pressureOnlyWakeCases=wake,releaseProof=False)
+                images=images,directCases=rows,resetCases=reset,pressureOnlyWakeCases=wake,
+                zWithdrawalArguments=retreats,releaseProof=False)
     a.out.write_text(json.dumps(result,indent=2)+'\n')
     print('Tool-motion linked regression: elapsed_seconds=%.3f' % (time.perf_counter()-started),flush=True)
 

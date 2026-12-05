@@ -203,7 +203,7 @@ void HeatBedScan::abort() {
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::HeatBed);
     Calibration::showAbortScanReason((void*)ui_text_heat_bed_scan, reason);
 
-    const bool retreated = Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5));
+    const bool retreated = Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5));
     if (retreated && !ScanSession::retreatOnly(reason))
         Printer::homeAxis(true, true, true);
     // A nested move/homing wait can latch the terminal stop. Let the
@@ -521,7 +521,7 @@ void HeatBedScan::advanceGrid() {
 
 void HeatBedScan::homeAfterMesh() {
     // avoid to crash the extruder against the heat bed during the following homing
-    if (!Calibration::moveZ(int(Printer::stepsPerMm(Z_AXIS) * 5)))
+    if (!Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5)))
         return;
 
     // move back to the home position
