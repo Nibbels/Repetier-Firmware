@@ -1,11 +1,11 @@
 # ZScan current #137 integration rebind
 
-## Active checkpoint — #1984 / #1995 synchronization
+## Active checkpoint — #1984 qualified; #1995 pending
 
-- **Goal/open acceptance:** actual healthy outer service interval to ADC reservation and complete grants during Z-scan. General parser/transport and production changes belong to Task0032.
-- **Qualified reference:** integration 157251bf1 / Canonical #1984. [Analytical rebind](REBIND-1984.md) green; [host and format](HOST-REBIND-1984.md) green; [16 connected replays](SERVICE-ENTRY-1984.md), 32 actual accepted service endpoints, no deadline failure. 28 all-off cases and 90 independent grant pairings on #1984. Narrowest measured separation from conservative accepted-entry requirement 1809 clocks, not general headroom.
-- **Current work:** all #1984 analytic and finite reports retained; no production edits. Independent decoding of 16 connected bundles still open. Main 0afc391aa42777429463150e60e5a7ded05bd1a3 (PR #141 pause reheat), new production add8985aa8c132370862d843abed3bbab0c2b217. #1995/#431 running, #951 green at start of session. Do not infer new timing qualification.
-- **Next:** verify connected report payloads, bind #1995 if green, provide concrete shared service ownership/remaining caller evidence. Do not keep repeating already closed scan-specific experiments or alter safety intervals.
+- **Goal/open acceptance:** actual healthy outer service interval, including parser/preview, admitted dispatch and remaining scan/periodic tails; complete shared motion/thermal/transport/stack qualification still Task0032-owned.
+- **Qualified reference:** 157251bf1 / #1984. All four analytic rebinds and host/formatter checks green. [Independent connected certificate](SERVICE-ENTRY-1984.md): 16/16 original reports matched byte-for-byte, 32 actual accepted services, 80 positive grants paired. [All-off](REBIND-1984.md): 28 cases and 90 grants, conditional upper bounds unchanged.
+- **Current result:** [source/ownership interface](SERVICE-OWNER-INTERFACE.md) applies to both inspected main revisions; M360 contributes 42.744125ms of worst observed 51.355125ms entry delay. No demonstrated deadline miss, no global WCET or production change. Preserve documented asymmetric panel/host scan semantics; broader policy change requires owner decision.
+- **Next:** actual shared production partition/ordinary-parser bound with Task0032; latest main 0afc391a (PR #141), #1995/#431 running and #951 green at final check. Green test merge has identical full tree, but wait for exact push qualification before carrying linked timing. Do not repeat scan-algorithm experiments absent a specific defect. No hardware/release acceptance.
 
 
 Owner requested refresh from Task0032/main. Actual integration 081c0422d16bba5119c3ca2b09a934d7e8b7cd8a, whole tree b8581a0043d519085222e4a20aab85071284cc57, production 10aeb310bf944fa61bea745984499ef5890b650a. Sole production owner remains Task0032. The archive branch deliberately does not merge production sources; current CI checks out exactly that integration revision. No firmware or hardware change.
