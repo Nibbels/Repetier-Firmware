@@ -563,7 +563,7 @@ int main(int argc, char** argv) {
         pidPanel.finishAction(UI_ACTION_CHOOSE_PID_ROBUST);
         assert(pidPanel.menuLevel==0 && pidPanel.menuPos[0]==3);
         assert(stores==1 && visits>0 && observedPeakDuty>0 && autotuneIndex==255);
-        allOff();
+        for(auto* h:tempController)assert(h->targetTemperatureC==0 && HAL::outputDuty(h->pwmIndex)==0);
         assert(!Printer::isAnyTempsensorDefect());
         const float newGains[]={c.pidPGain,c.pidIGain,c.pidDGain};
         assert(newGains[0]!=77 && newGains[1]!=7 && newGains[2]!=111);
@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
             assert(dialogTag && !std::strcmp(dialogTag,"EEPROM recovery"));
             assert(!std::strcmp(pidPanel.statusMsg,"EEPROM check/OK"));
         }
-        allOff();
+        for(auto* h:tempController)assert(h->targetTemperatureC==0 && HAL::outputDuty(h->pwmIndex)==0);
         std::printf("%s restart: PID=%g,%g,%g calibrated=%d alerts=%08lx LCD=%s\n",
             name,c.pidPGain,c.pidIGain,c.pidDGain,c.pidCalibrationValid(),(unsigned long)pending,pidPanel.statusMsg);
     } else if (!std::strcmp(name,"lcd-reset-sensors")) {
