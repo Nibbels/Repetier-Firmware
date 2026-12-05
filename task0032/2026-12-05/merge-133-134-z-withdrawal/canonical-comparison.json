@@ -1,0 +1,225 @@
+{
+  "scope": "Exact-hosted push Canonical standard-recovery artifacts, argument observations at moveZ entry and finite pressure-only motor wake fixture. Resource delta is 1916 minus 1915. Raw Flash is text + data minus recovery padding. Static SRAM is data + bss + noinit.",
+  "runs": [
+    {
+      "runId": 47454393885,
+      "runNumber": 1915,
+      "event": "push",
+      "runStatus": "completed",
+      "conclusion": "success",
+      "headSha": "79fb4928aa7df01ca796c825f3c03a6b0d4d2692",
+      "name": "firmware-evidence-79fb4928aa7df01ca796c825f3c03a6b0d4d2692",
+      "artifactId": 15905145637,
+      "digest": "sha256:b95672f263112c5b7fdd7d9d55c0086e23cc7d3cf23b800cc615d120e4e60722",
+      "sizeBytes": 58437518,
+      "memberSha256": {
+        "summary.json": "00d1ade20a0a93dc95ac758f739983e3c5669dba5c1d21a02f7164de8a5dd094",
+        "task0032/tool-motion-linked.json": "c4df8ae00097ae10fb843c633e1ed7b50fbeb5e2beb725c54725d73bcedcd7f3",
+        "RF1000/build/Repetier.ino.elf": "7398d6f93403ed213344ce5adfb25a5a01e70e36b6b8259c9df260fd7aa40ab2",
+        "RF1000/build/Repetier.ino.hex": "589d00a224fa775ac01d17a11eaba13c26ec05353b853b01f77d80127f1a559d",
+        "RF1000/symbols.txt": "941d9041be995d7eb1a9c26014789fef5792c143c903888bd27e388fa8782626",
+        "RF1000/disassembly.txt": "ba371307f614aa13c57e07034429a7e528498c015ec95db3abef2c5c471bb36c",
+        "RF2000/build/Repetier.ino.elf": "b2699087e9c11fba401430f912dbaac116a002c8c5d96c40a36ed5eecbed428c",
+        "RF2000/build/Repetier.ino.hex": "969206696dda8be3bc03ee815f1de28b39c34b5682457babb12d82c07238253c",
+        "RF2000/symbols.txt": "f042e488a17fc7df5628a14cf20ccd819d4fa04cf14df7d75b9871bccaabb9b2",
+        "RF2000/disassembly.txt": "45356fcbf56205c6f9204a7fe8983c0111182d9cff089df1c8393555063cc5e4",
+        "RF2000v2/build/Repetier.ino.elf": "1ac58ea3f5910745481068caac94a4cdb772dcee5fe04890bb77de9f6897e9dd",
+        "RF2000v2/build/Repetier.ino.hex": "e168c6a2aabb4ac9701d30d94f9efd09f7a94b41d5bd8462518696f32310a1e4",
+        "RF2000v2/symbols.txt": "6d1bf30a4e0cead82bd9e517974be734c9df8c7ff1d4f5fc4947b9917b5e3f5e",
+        "RF2000v2/disassembly.txt": "1dd8dd07bf0d67f304e18df4ee7ca9a490dd9292be1fe11fe5ab4c1d3cde4a59",
+        "RF2000-X44/build/Repetier.ino.elf": "f43e2dcac934c20c081990be38310dfa922350995d67240423f3e4c7de1e5ed7",
+        "RF2000-X44/build/Repetier.ino.hex": "785ef458c15c712d8d856da695ecc0aff19e70e715dc51aa82d959ac97c8fa43",
+        "RF2000-X44/symbols.txt": "e937705c06135e8045ca083eb5f60dd0a9287cb7cd832b06e911afb3aeb72449",
+        "RF2000-X44/disassembly.txt": "44fd0939f74207eba9bf3eb64f8e94f74bbbedf3d3e0b1b6fe48314416142b91"
+      },
+      "boards": {
+        "RF1000": {
+          "rawFlashBytes": 245612,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 245868,
+          "staticSramBytes": 6033
+        },
+        "RF2000": {
+          "rawFlashBytes": 252416,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 252672,
+          "staticSramBytes": 6001
+        },
+        "RF2000v2": {
+          "rawFlashBytes": 252420,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 252676,
+          "staticSramBytes": 6119
+        },
+        "RF2000-X44": {
+          "rawFlashBytes": 248170,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 248426,
+          "staticSramBytes": 6017
+        }
+      },
+      "previousWakeCases": [
+        {
+          "board": "RF2000",
+          "tool": 0
+        },
+        {
+          "board": "RF2000v2",
+          "tool": 0
+        }
+      ]
+    },
+    {
+      "runId": 47454472844,
+      "runNumber": 1916,
+      "event": "push",
+      "runStatus": "completed",
+      "conclusion": "success",
+      "headSha": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+      "name": "firmware-evidence-44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+      "artifactId": 15904444277,
+      "digest": "sha256:db0d6beb15298dba03227a9035e7d57a1fef13c9da163e17d0bd2f07dac0efc4",
+      "sizeBytes": 58433344,
+      "memberSha256": {
+        "summary.json": "26be71e8e41cea49607978553e1cf75f784b7a33f5314a0cb0f28c1c5f5d114c",
+        "task0032/tool-motion-linked.json": "0ab1451f5ea312658012b244a2ba1df0ff2c6f2b8cfa2205d173adf93b7d7f3f",
+        "RF1000/build/Repetier.ino.elf": "156023b0c218c120006eadc4ee87635a051a4c24cb30c0b453f85197e71a4943",
+        "RF1000/build/Repetier.ino.hex": "429a99804e1437ae6922fae5f695978447b3b045799a4ff1de88a5f611a442da",
+        "RF1000/symbols.txt": "cf5cb216f0af18f3473690048d3b9d2ee696453950698cd3623cff2a7e6f6c77",
+        "RF1000/disassembly.txt": "ed119c2ec0dcc52f33c3f8175005fd0900ab497262b4f33b66154b71869079c3",
+        "RF2000/build/Repetier.ino.elf": "becd7c0e379878b1455c8fe132939d037c8a7ce3e105e8686b178d3768cdd4e7",
+        "RF2000/build/Repetier.ino.hex": "86105e6f4fa673c1a503d080aefc3dc8e230bb04930b377ac018ad1411b06169",
+        "RF2000/symbols.txt": "0e924b25730ec22f5ca7996097066f9119d0d21a8621de5768435e61c7ede26d",
+        "RF2000/disassembly.txt": "039f8e7212dd8f7f74623a4fc28c68333e5b462200f4113ef583edc3480f0eb8",
+        "RF2000v2/build/Repetier.ino.elf": "dad6fa861984c3751342fe14d708d2d3181f47c9bfb5d3f1816f2c7be475de47",
+        "RF2000v2/build/Repetier.ino.hex": "140ed2c9fb2fc9fc3833e373ef47814eb64ddf2ac10bbfedf43fe95fce46e024",
+        "RF2000v2/symbols.txt": "eb43fd418ba57e5b7da9cf3581f2d2e3ebf751112ec4dede9447cc1ff5487c26",
+        "RF2000v2/disassembly.txt": "0a7db31651a130f54afd1e397cf0f400a1fb6731fe376511b5c9e4f0702c59e1",
+        "RF2000-X44/build/Repetier.ino.elf": "e8ccc23492d7555d4cb1e5ebfc79862ff80c87d307b08b5f082d66da7c9791eb",
+        "RF2000-X44/build/Repetier.ino.hex": "f3a02829212f2462840290f3b8a1cc477f46c2d4f430d3bd02a52b7ec4bb1cbf",
+        "RF2000-X44/symbols.txt": "bcfe9ae3b92a1df5f8cd93fe9eefa226008d169e4bee1e6653106d3802744792",
+        "RF2000-X44/disassembly.txt": "5e5b49b0eda31e9ced6f5e145e5b363240654213accf88806976dffa6c4b9814"
+      },
+      "boards": {
+        "RF1000": {
+          "rawFlashBytes": 245580,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 245836,
+          "staticSramBytes": 6033
+        },
+        "RF2000": {
+          "rawFlashBytes": 252384,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 252640,
+          "staticSramBytes": 6001
+        },
+        "RF2000v2": {
+          "rawFlashBytes": 252388,
+          "recoveryPaddingBytes": 256,
+          "flashIncludingPaddingBytes": 252644,
+          "staticSramBytes": 6119
+        },
+        "RF2000-X44": {
+          "rawFlashBytes": 248138,
+          "recoveryPaddingBytes": 258,
+          "flashIncludingPaddingBytes": 248396,
+          "staticSramBytes": 6017
+        }
+      },
+      "zWithdrawalArguments": {
+        "cases": 48,
+        "casesByBoard": {
+          "RF1000": 12,
+          "RF2000": 12,
+          "RF2000v2": 12,
+          "RF2000-X44": 12
+        },
+        "callers": [
+          "HeatBedScan::abort",
+          "HeatBedScan::homeAfterMesh",
+          "ZOffsetScan::abort",
+          "doEmergencyStop"
+        ],
+        "scaleToRequestedSteps": {
+          "1280": 6400,
+          "8000": 40000,
+          "12000": 60000
+        },
+        "emergencyFlagOnlyFor": "doEmergencyStop"
+      },
+      "pressureOnlyWakeCases": {
+        "cases": 6,
+        "checkedRows": [
+          {
+            "board": "RF1000",
+            "tool": 0,
+            "settledAtMs": 27,
+            "readyMask": 9,
+            "remainingInhibit": 8
+          },
+          {
+            "board": "RF2000",
+            "tool": 0,
+            "settledAtMs": 27,
+            "readyMask": 9,
+            "remainingInhibit": 8
+          },
+          {
+            "board": "RF2000",
+            "tool": 1,
+            "settledAtMs": 27,
+            "readyMask": 17,
+            "remainingInhibit": 8
+          },
+          {
+            "board": "RF2000v2",
+            "tool": 0,
+            "settledAtMs": 27,
+            "readyMask": 9,
+            "remainingInhibit": 8
+          },
+          {
+            "board": "RF2000v2",
+            "tool": 1,
+            "settledAtMs": 27,
+            "readyMask": 17,
+            "remainingInhibit": 8
+          },
+          {
+            "board": "RF2000-X44",
+            "tool": 0,
+            "settledAtMs": 27,
+            "readyMask": 9,
+            "remainingInhibit": 8
+          }
+        ]
+      }
+    }
+  ],
+  "deltaBytes": {
+    "RF1000": {
+      "rawFlashBytes": -32,
+      "recoveryPaddingBytes": 0,
+      "flashIncludingPaddingBytes": -32,
+      "staticSramBytes": 0
+    },
+    "RF2000": {
+      "rawFlashBytes": -32,
+      "recoveryPaddingBytes": 0,
+      "flashIncludingPaddingBytes": -32,
+      "staticSramBytes": 0
+    },
+    "RF2000v2": {
+      "rawFlashBytes": -32,
+      "recoveryPaddingBytes": 0,
+      "flashIncludingPaddingBytes": -32,
+      "staticSramBytes": 0
+    },
+    "RF2000-X44": {
+      "rawFlashBytes": -32,
+      "recoveryPaddingBytes": 2,
+      "flashIncludingPaddingBytes": -30,
+      "staticSramBytes": 0
+    }
+  }
+}
