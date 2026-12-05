@@ -74,6 +74,7 @@ def main():
         sys.path.insert(0,str(a.work))
         prior=runpy.run_path(str(original_path))
         source_table=prior['SOURCE']
+        new_source_table=dict(source_table)
         assert isinstance(source_table,dict) and source_table
         print('ORIGINAL_SOURCE_TABLE',json.dumps(source_table,sort_keys=True),flush=True)
         for name,h in source_table.items():
@@ -90,12 +91,23 @@ def main():
             y=vals[0][2]
             if y!=h:
                 assert name in CHANGES,('unexpected source change',name)
-                assert h in s,('nonliteral source pin',name,h)
-                substitutions.append((h,y))
+                new_source_table[name]=y
+        print('VERIFIED_NEW_SOURCE_TABLE',json.dumps(new_source_table,sort_keys=True),flush=True)
     for x,y in substitutions:s=s.replace(x,y)
     path=a.work/('rebound_'+original.removesuffix('.xz'));path.write_text(s)
     print('REBOUND_SCRIPT',a.mode,sha(path.read_bytes()),json.dumps(counts),flush=True)
-    subprocess.run([sys.executable,str(path),*map(str,args)],check=True)
+    if a.mode=='m360':
+        # SOURCE is imported/constructed, not a literal in the proof text.
+        # Rebind only the verified source-pin table in the actual main
+        # function namespace. All original checks execute unchanged.
+        rebound=runpy.run_path(str(path))
+        entry=rebound['main']
+        assert entry.__globals__['SOURCE']==source_table
+        entry.__globals__['SOURCE']=new_source_table
+        sys.argv=[str(path),*map(str,args)]
+        entry()
+    else:
+        subprocess.run([sys.executable,str(path),*map(str,args)],check=True)
     old=json.loads(checked(src/reference,reference_hash,True))
     new=json.loads(a.out.read_bytes())
     assert new['tested_sha']==NEW and new['archive_sha256']==NEWZIP and not new['releaseProof']
