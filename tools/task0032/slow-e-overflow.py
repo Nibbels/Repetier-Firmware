@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import re
 from zipfile import ZipFile
 from irq_response_cover import joint_open_charge, whole_group_work, self_test as joint_open_self_test
 
@@ -26,6 +27,7 @@ PINS = {
     # The panel change keeps the raw ADC check at 100 ms and reapplies part-fan
     # duty in the foreground. Neither changes the isolated-group release.
     "HAL.cpp": "65c3543ab4065fb32dfb8c13b70893e4145c0281",
+    "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
@@ -50,6 +52,20 @@ def source_identity(images, board):
         assert first.startswith(b'#line 1 "') and first.endswith(('/Repetier/' + name + '"').encode())
         actual[name] = hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
     assert actual == PINS, (board, "re-review source epoch", actual)
+    # Pin all current symbolic OCR0B references, not just the two
+    # writers. As with the existing source pins, a new owner or alias
+    # needs review of the timer register access invariant.
+    refs = []
+    for path in images.namelist():
+        if path.startswith(prefix) and path.endswith((".cpp", ".h", ".ino", ".c", ".S")):
+            refs.extend((path[len(prefix):], line.strip())
+                        for line in images.read(path).decode().splitlines()
+                        if re.search(r"\b(OCR0B|PWM_OCR)\b", line))
+    assert sorted(refs) == [
+        ("FirmwareMain.cpp", "OCR0B = 64; // Keep the first PWM target stable from before the clock starts."),
+        ("HAL.cpp", "PWM_OCR += 64;"),
+        ("HAL.h", "#define PWM_OCR OCR0B"),
+    ], (board, "re-review PWM register ownership", refs)
     return actual
 
 
@@ -57,6 +73,21 @@ def compatible_horizon(window):
     # COMPB compares have fixed 4096-clock equality phase. Visibility can
     # add one timer tick (64 clocks). Keep the existing count conservative.
     return window // 4096 == (window + 64) // 4096
+
+
+def wrap_phase_pwm_count(window):
+    """Conditional PWM count at physical TCNT0 wrap, including carry.
+
+    OCR0B starts at 64 and advances by 64 modulo 256, so every
+    equality lies on the 4096-clock grid relative to wrap. If the
+    preceding event rearmed before this wrap, at most one older PWM
+    invocation is still in flight, with no older unselected flag.
+    Include equality at the horizon and ignore flag delay. Future
+    missed rearm cannot add new events to that grid; this does NOT
+    prove the preceding rearm or a future rearm deadline.
+    """
+    assert 0 < window < WRAP
+    return 2 + window//4096
 
 
 def period_range(normal_horizon, tail, response, groups):
@@ -81,6 +112,11 @@ def self_test():
     assert period_range(20000, 14800, 15000, 2) == [20129, 45279]
     assert period_range(25000, 35000, 15000, 1) is None
     assert compatible_horizon(10000) and not compatible_horizon(16383)
+    # Independent enumeration of the inclusive equality grid plus one
+    # possible carry-in invocation, including all exact boundaries.
+    for h in range(1, WRAP):
+        assert wrap_phase_pwm_count(h) == 1+sum(
+            equality <= h for equality in range(0, WRAP, 4096))
     # A normalized Q23 accumulator with the regular positive fade
     # bound has at most one extra in two consecutive nominal groups.
     unit, ratio = 1 << 23, 419430
@@ -120,7 +156,11 @@ def board_result(q, e, fg, board, demand):
         assert set(row["unknownDemand"]) == {"advance", "motionTimer1", "foreground"}
         return row["knownConditionalUpperCycles"]
 
-    assert q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]["compareSpacingCycles"] == 4096
+    pwm_phase = q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]
+    assert pwm_phase["compareSpacingCycles"] == 4096
+    assert pwm_phase["compareFlagDelayCycles"] == 64
+    assert pwm_phase["visibleFlagToNextEqualityCycles"] == 4032
+    assert pwm_phase["rearmMustPrecedeNextEquality"]
     assert not q["22"]["interruptOpenSites"] and not q["22"]["unresolvedOwnCpuCycles"]
     assert fg["unresolvedContexts"] == fg["changedReturnIContexts"] == 0
     assert fg["maskedCalleesAllClosed"] and fg["maxInFlightInstructionCycles"] <= 5
@@ -192,24 +232,36 @@ def board_result(q, e, fg, board, demand):
     # Reuse the cumulative path budgets also for general conditional
     # count envelopes, WITHOUT assuming that arbitrary G1 profiles satisfy
     # these counts. Search the same visibility-compatible PWM horizons.
-    def cumulative_response(n1, ne, blocked, own_upper):
-        for n in range(3, 7):
-            lo = max(1, (n-3)*4096)
-            hi = min(WRAP-1, (n-2)*4096-65)
+    def cumulative_response(n1, ne, blocked, own_upper, *, wrap_phase=False):
+        # Keep the prior arbitrary-phase cover as the default. The
+        # sharper count is a separate conditional diagnostic requiring
+        # the previous PWM rearm before the physical wrap.
+        offset = 2 if wrap_phase else 3
+        for n in range(offset, offset+4):
+            lo = max(1, (n-offset)*4096)
+            hi = min(WRAP-1, (n-offset+1)*4096-65)
             shared = joint_open_charge(cumulative, d1, n1, ne+n,
                                        blocked, own_upper, demand["ENTRY"],
                                        endpoints=q["17"]["cumulativeAdmission"]["endpointPathClocks"])
             if not shared["available"]:
                 continue
+            pwm_cost = demand["pwm_own_upper"](q["22"], n)
+            assert pwm_cost is not None
+            if not wrap_phase:
+                assert pwm_cost == known(lo)["pwm"]
             charges = dict(visibility=64, targetEntry=10, lowerCarry=lower,
-                           advance=ne*own(21), pwm=known(lo)["pwm"],
+                           advance=ne*own(21), pwm=pwm_cost,
                            timer1AndForeground=shared["combinedOwnUpperCycles"],
                            resumedInstructions=5*shared["openInstructionsUpper"])
             h = max(lo, sum(charges.values()))
             if h <= hi:
-                assert compatible_horizon(h) and h//4096+3 == n
-                return dict(horizon=h, upper=sum(charges.values()),
-                            pwmInvocations=n, jointOpenAllocation=shared, charges=charges)
+                assert compatible_horizon(h)
+                assert (wrap_phase_pwm_count(h) if wrap_phase else h//4096+3) == n
+                result = dict(horizon=h, upper=sum(charges.values()),
+                              pwmInvocations=n, jointOpenAllocation=shared, charges=charges)
+                if wrap_phase:
+                    result["requiresPrecedingPwmRearmAtWrap"] = True
+                return result
         return None
 
     # Find the smallest strict full-wire normal-vector cover in the
@@ -264,12 +316,19 @@ def board_result(q, e, fg, board, demand):
         totalAdmissionBlockedOwnUpperIncludingEntry=masked,
         maximumContiguousAdmissionBlackoutBodyCycles=d1[0],
         maxGroup=1, countsAreIndependentPremises=True, releaseProof=False)
-    frontier = []
+    frontier, phase_frontier = [], []
     for n1 in range(7):
         for ne in range(11):
             candidate = cumulative_response(n1, ne, n1*masked, n1*full)
+            phase_candidate = cumulative_response(n1, ne, n1*masked, n1*full,
+                                                  wrap_phase=True)
+            assert candidate is None or (phase_candidate is not None and
+                phase_candidate["upper"] <= candidate["upper"] and
+                phase_candidate["horizon"] <= candidate["horizon"])
             frontier.append(dict(timer1Count=n1, timer0aCount=ne,
                 conditionalCover=candidate, releaseProof=False))
+            phase_frontier.append(dict(timer1Count=n1, timer0aCount=ne,
+                conditionalCover=phase_candidate, releaseProof=False))
     # Same induction extended to one steady positive-material XY segment.
     # No nominal Z; no pending correction throughout; ready motors,
     # no geometry/lead/scale change, no transition. A constant nonzero
@@ -328,6 +387,14 @@ def board_result(q, e, fg, board, demand):
                 refinedSameEpochCertificates=refined_certificates,
                 generalConditionalCountFrontierInputs=frontier_inputs,
                 generalConditionalCountFrontier=frontier,
+                wrapPhaseConditionalCountFrontier=phase_frontier,
+                wrapPhasePwmPremises=(
+                    "Physical Timer0 wrap; OCR0B congruent to zero modulo 64; "
+                    "steady PWM timer ownership with the preceding comparison rearmed "
+                    "before this equality; no older unselected PWM flag. One in-flight "
+                    "PWM carry charged in full; all later equalities at multiples of "
+                    "4096 clocks including horizon. No proof of prior or future PWM "
+                    "rearm; independent T1/COMPA arrival envelopes still required."),
                 eInvocationUpper=own(21), pendingSelectionUpper=latency,
                 afterAnchorCycles=tails, response=response, certificates=certificates,
                 releaseProof=False)
