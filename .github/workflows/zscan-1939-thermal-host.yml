@@ -1,30 +1,56 @@
-name: Z-scan #1984 independent replay witness verification (archive only)
+name: Z-scan #1984 stationary and thermal proof rebind (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/verify-alloff-1984.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/rebind1984.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  verify:
+  prove:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Fetch and verify exact #1984 linked image
+        with:
+          ref: ${{ github.sha }}
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 157251bf1d01988f58a43f5f9a2b301d6e75ff38
+          path: source
+      - name: Recover reviewed sources and exact archives
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/canonical.zip"
-          python3 zscan/2026-12-05/thermal-host-081c0422/verify-alloff-1984.py "$RUNNER_TEMP/canonical.zip" zscan/2026-12-05/thermal-host-081c0422/ "$RUNNER_TEMP/verified.json"
+          python3 evidence/zscan/2026-12-05/thermal-host-081c0422/recover-stationary.py evidence/zscan/2026-12-05 "$RUNNER_TEMP/recovered"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/old.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/new.zip"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1
+      - name: Recompute and compare exact linked certificates
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/rebind1984.py "$PWD/evidence" "$PWD/source" "$RUNNER_TEMP/recovered" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/report"
+      - name: Preserve original results
+        if: always()
+        run: |
           python3 - <<'PY'
-          import pathlib,hashlib,lzma,base64,os
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'verified.json';b=p.read_bytes();c=lzma.compress(b,preset=9)
-          print('VERIFY_REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-          s=base64.b64encode(c).decode()
-          for i in range(0,len(s),2048):print('VERIFY64',i,s[i:i+2048])
+          import os,pathlib,hashlib,lzma,base64
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'report'
+          for p in sorted(root.glob('*.json')):
+              b=p.read_bytes();c=lzma.compress(b,preset=9)
+              p.with_suffix('.json.xz').write_bytes(c)
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+              s=base64.b64encode(c).decode()
+              for i in range(0,len(s),2048):print('REPORT64',p.name,i,s[i:i+2048])
           PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: zscan-1984-rebind
+          path: ${{ runner.temp }}/report
+          retention-days: 7
