@@ -77,6 +77,7 @@ unsigned meshDepthReads = 0;
 unsigned strainGaugeReads = 0;
 void (*duringMove)(long, long, long, long) = nullptr;
 void (*duringHeatWait)() = nullptr;
+std::function<void()> thermalWaitTick;
 std::function<void()> duringPeriodicActions;
 std::function<void()> duringQueueAdmission;
 std::function<void()> duringOutputScript;
@@ -426,20 +427,20 @@ int32_t max(int32_t a, int32_t b) { return std::max(a, b); }
 }
 
 #include "tool-offsets.inc"
+struct TemperatureController {
+    bool calibrationValid = true;
+    bool pidCalibrationValid() const { return calibrationValid; }
+    float targetTemperatureC = 200.0f;
+    float currentTemperatureC = 200.0f;
+    uint8_t sensorType = 1;
+    uint8_t paused = 0;
+    bool readingFresh() const { return true; } // Simulated fresh converted temperature.
+    void waitForTargetTemperature(uint8_t = 0, bool resumingPause = false);
+};
+
 struct Extruder {
     static bool allHeatersCalibrated() { return current->tempControl.pidCalibrationValid(); }
-    struct {
-        bool calibrationValid = true;
-        bool pidCalibrationValid() const { return calibrationValid; }
-        float targetTemperatureC = 200.0f;
-        uint8_t paused = 0;
-        void waitForTargetTemperature(int = 0, bool resumingPause = false) {
-            assert(resumingPause && Printer::pause.isReheating());
-            if (duringHeatWait)
-                duringHeatWait();
-            poll();
-        }
-    } tempControl;
+    TemperatureController tempControl;
     int8_t stepperDirection = 0;
     uint8_t id = 0;
     bool enabled = false;
@@ -1161,6 +1162,17 @@ void pressureWithFrozenZ() {
 
 bool pauseDuringQueueWait = false;
 void Commands::checkForPeriodicalActions(FirmwareState state) {
+    if (state == WaitHeater) {
+        if (duringHeatWait)
+            duringHeatWait();
+        if (thermalWaitTick)
+            thermalWaitTick();
+        else
+            for (auto& tool : extruder)
+                tool.tempControl.currentTemperatureC = tool.tempControl.targetTemperatureC;
+        poll();
+        return;
+    }
     if (duringPeriodicActions)
         duringPeriodicActions();
     if (state == Processing && Printer::pause.allowsQueueAdvance() && PrintLine::hasLines()) {
@@ -1485,6 +1497,80 @@ void panelSequence() {
     Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
 }
+
+#if NUM_EXTRUDER > 1
+void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    auto& t0 = extruder[0].tempControl;
+    auto& t1 = extruder[1].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+    Extruder::setTemperatureForExtruder(secondHeater ? 210.0f : 0.0f, 1);
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    assert(t1.targetTemperatureC == (secondHeater ? 110.0f : 0.0f));
+    assert(t1.paused == (secondHeater ? 100 : 0));
+    t0.currentTemperatureC = 100.0f;
+    t1.currentTemperatureC = secondHeater ? 110.0f : 85.0f;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
+        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f) && t1.paused == 0);
+        ++ticks;
+        if (abortDuringHeat && ticks == 2) {
+            Printer::stopPrint();
+            return;
+        }
+        t0.currentTemperatureC = ticks >= 3 ? 200.0f : (ticks == 2 ? 150.0f : 100.0f);
+        if (secondHeater && ticks >= 6)
+            t1.currentTemperatureC = 210.0f;
+        // Bound the old erroneous cooling wait: after the correct first Play
+        // has already returned, this fallback must never be reached.
+        if (!secondHeater && ticks >= 8)
+            t1.currentTemperatureC = 32.0f;
+        assert(ticks <= 8);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    std::fprintf(stderr, "dual pause: T1 enabled=%d abort=%d ticks=%u T0=%.0f T1=%.0f warm=%d queue=%d\n",
+                 secondHeater, abortDuringHeat, ticks, t0.currentTemperatureC, t1.currentTemperatureC,
+                 Printer::pause.isWarmPause(), Printer::pause.allowsQueueAdvance());
+    if (abortDuringHeat) {
+        assert(ticks == 2 && Printer::printJob.commandsBlocked());
+        assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        return;
+    }
+    assert(ticks == (secondHeater ? 6u : 3u));
+    assert(t0.currentTemperatureC == 200.0f);
+    assert(t1.currentTemperatureC == (secondHeater ? 210.0f : 85.0f));
+    // Preserve the explicit two-Play standby contract: first Play finishes
+    // heating; only the second requests physical return to the print.
+    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+    assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+    uid.pressPlay();
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::directCurrentSteps[Y_AXIS] == y);
+    assert(Printer::directCurrentSteps[Z_AXIS] == z);
+    assert(Printer::directCurrentSteps[E_AXIS] == 0);
+}
+#endif
 
 void clippedReturn() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
@@ -4886,6 +4972,12 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[1], "advance-output"))
         finishAdvanceBeforeAndAfterOutput();
 #if NUM_EXTRUDER > 1
+    else if (!std::strcmp(argv[1], "dual-pause-off-hot"))
+        dualPauseThermal(false, false);
+    else if (!std::strcmp(argv[1], "dual-pause-both-hot"))
+        dualPauseThermal(true, false);
+    else if (!std::strcmp(argv[1], "dual-pause-heat-abort"))
+        dualPauseThermal(true, true);
     else if (!std::strcmp(argv[1], "advance-tool"))
         advanceToolChange();
 #endif
