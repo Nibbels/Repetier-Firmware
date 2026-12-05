@@ -885,11 +885,22 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         updateTempControlVars();
                         EEPROM::storePidCalibration(controllerId);
                         if(Printer::printJob.emergencyLocked())return;
+                        if(!EEPROM::lastOperationSucceeded()) {
+                            Com::printErrorFLN(PSTR("PID determined; EEPROM save failed"));
+                            // The settings owner has already published a terminal EEPROM fault.
+                            if(!Printer::blockAll) UI_STATUS_UPD("PID not saved");
+                            return;
+                        }
                     }
                     reportRelayObservation(relayObservation.completedProfile(),
                                            autotuneSensorType,autotunePowerLimit,temp,uint8_t(method));
-                    Com::printInfoFLN(Com::tAPIDFinished);
-                    UI_STATUS_UPD(UI_TEXT_AUTODETECT_PID_DONE);
+                    if(storeValues) {
+                        Com::printInfoFLN(PSTR("PID autotune finished; saved"));
+                        UI_STATUS_UPD("PID saved");
+                    } else {
+                        Com::printInfoFLN(Com::tAPIDFinished);
+                        UI_STATUS_UPD(UI_TEXT_AUTODETECT_PID_DONE);
+                    }
                     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
                     return;
                 }
