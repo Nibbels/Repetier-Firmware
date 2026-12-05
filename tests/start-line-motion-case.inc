@@ -21,19 +21,142 @@ void WRITE(int pin, bool high) {
 
 int primeQueueCount() { return PrintLine::queue.count(); }
 
+static unsigned pauseQueueMode=0; // 0 ordinary, 1 full, 2 deliberately low
+static bool primeAdmissionWait=false, panelEventInProgress=false;
+static bool returnedFromPause=false, verifiedHeldResume=false, skipInAdmission=false;
+static unsigned resumedAtMoves=0, skipPublishedMoves=0;
+
 bool primeWaitForSpace(uint8_t slots) {
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
         if (PrintLine::queue.count() + slots <= MoveQueue::capacity) return true;
-        primeTimerTick();
+        // The real admission wait pumps the foreground. Test a new Play
+        // inside that wait, not only between two generation iterations.
+        assert(!primeAdmissionWait);
+        primeAdmissionWait=true;
+        Commands::checkForPeriodicalActions(Processing);
+        primeAdmissionWait=false;
     }
     return false;
 }
 
+// Supply the stable/debounced PWM key snapshot; dispatch is actual slowAction.
+// A release followed by another press is distinct from the same held key.
+static void key(int action) {
+    uid.lastButtonAction=action;
+    uid.lastButtonStart=clockMs-UI_KEY_BOUNCETIME-1;
+    uid.slowAction();
+}
+
+struct PositionAtPause {
+    int32_t x,y,z;
+};
+static PositionAtPause motorPosition() {
+    return {Printer::xyMotion.motorSteps(X_AXIS), Printer::xyMotion.motorSteps(Y_AXIS),
+            Printer::zMotion.motorSteps()};
+}
+static void expectMotor(PositionAtPause p) {
+    const auto now=motorPosition();
+    assert(now.x==p.x && now.y==p.y && now.z==p.z);
+}
+
+static void pauseParkResume() {
+    auto& q=PrintLine::queue;
+    auto& pause=Printer::pause;
+    auto& output=Printer::extrusionOutput;
+    const auto requested=motorPosition();
+    const auto requestCount=q.count();
+    assert(StepExecutor::queuedMotionMoving() && !pause.isPaused());
+    assert(requestCount==(pauseQueueMode==1?MoveQueue::capacity:1));
+    panelEventInProgress=true;
+    key(UI_ACTION_RF_PAUSE); // real controlled brake/retract in place
+    assert(pause.isWarmPause() && !StepExecutor::queuedMotionMoving());
+    assert(!PrintLine::directMoveActive() && !output.pendingSteps() && !output.leadSteps_);
+    const auto stopped=motorPosition();
+    assert(stopped.x!=requested.x || stopped.y!=requested.y);
+    const auto nominal=Printer::xyMotion.nominalSnapshot();
+    assert(stopped.x==nominal.x+Printer::directSteps(X_AXIS));
+    assert(stopped.y==nominal.y+Printer::directSteps(Y_AXIS));
+    const auto stoppedCount=q.count();
+    const auto read=q.readIndex();
+    const auto remaining=q.active()?q.active()->stepsRemaining:0;
+    const int retractedE=extruder[1].deliveredSteps;
+    const auto xPulses=xyPulseRise[X_AXIS], yPulses=xyPulseRise[Y_AXIS];
+
+    key(0);
+    key(UI_ACTION_RF_PAUSE); // second press parks the stopped print
+    assert(pause.isWarmPause() && !PrintLine::directMoveActive());
+    expectMotor({stopped.x+1120,stopped.y+1280,stopped.z+640});
+    assert(extruder[1].deliveredSteps==retractedE && !output.pendingSteps());
+    assert(q.count()==stoppedCount && q.readIndex()==read);
+    key(0);
+    key(UI_ACTION_RF_CONTINUE); // returns, while the key remains held
+    assert(pause.allowsQueueAdvance() && !PrintLine::directMoveActive());
+    expectMotor(stopped);
+    assert(xyPulseRise[X_AXIS]-xPulses==2240 && xyPulseRise[Y_AXIS]-yPulses==2560);
+    assert(Printer::xyMotion.nominalSteps(X_AXIS)==nominal.x &&
+           Printer::xyMotion.nominalSteps(Y_AXIS)==nominal.y);
+    assert(q.count()==stoppedCount && q.readIndex()==read);
+    assert((q.active()?q.active()->stepsRemaining:0)==remaining);
+    assert(extruder[1].deliveredSteps==retractedE+56 && !output.pendingSteps() && !output.leadSteps_);
+    assert(Printer::startLine.active() && !Printer::startLine.skipRequested());
+    assert(uid.lastButtonAction==UI_ACTION_RF_CONTINUE);
+    resumedAtMoves=primeMoves;
+    returnedFromPause=true;
+    panelEventInProgress=false;
+    std::printf("M3912 pause %s requestQueue=%u stoppedQueue=%u request motor=%ld,%ld,%ld stopped/returned=%ld,%ld,%ld park=+1120,+1280,+640 E-return=56 remaining=%ld PASS\n",
+        pauseQueueMode==1?"FULL":"LOW",unsigned(requestCount),unsigned(stoppedCount),
+        long(requested.x),long(requested.y),long(requested.z),
+        long(stopped.x),long(stopped.y),long(stopped.z),long(remaining));
+}
+
 void primePanelEvent() {
-    // Exactly 80 extrusion segments have been submitted, plus the approach.
-    // Dispatch a foreground Play event through its production owner.
-    if (primeSkip && Printer::startLine.active() && !Printer::startLine.skipRequested() && primeMoves >= 81)
-        uid.pressPlay();
+    if (!Printer::startLine.active() || Printer::startLine.skipRequested()) return;
+    if (panelEventInProgress) {
+        // Nested physical waits still run the real panel exclusion.
+        uid.slowAction();
+        return;
+    }
+    if (pauseQueueMode && !returnedFromPause && primeMoves>=41) {
+        if (pauseQueueMode==1) {
+            if (!primeAdmissionWait || PrintLine::queue.count()!=MoveQueue::capacity ||
+                !StepExecutor::queuedMotionMoving()) return;
+        } else {
+            // Deliberate producer delay: one active slot at the pause.
+            // Every retired slot was executed, not removed by the fixture.
+            while (PrintLine::queue.count()>1 ||
+                   (PrintLine::queue.count()==1 && !StepExecutor::queuedMotionMoving()))
+                primeTimerTick();
+            assert(PrintLine::queue.count()==1 && StepExecutor::queuedMotionMoving());
+        }
+        pauseParkResume();
+    }
+    if (pauseQueueMode && returnedFromPause && !verifiedHeldResume) {
+        // Keep the same physical Play snapshot while generation continues.
+        uid.slowAction();
+        assert(!Printer::startLine.skipRequested() && Printer::pause.allowsQueueAdvance());
+        assert(uid.lastButtonAction==UI_ACTION_RF_CONTINUE);
+        if (primeMoves>=resumedAtMoves+8) {
+            verifiedHeldResume=true;
+            key(0);
+            std::printf("held Resume generated %u further prime segments without Skip PASS\n",
+                        primeMoves-resumedAtMoves);
+        }
+        return;
+    }
+    if (primeSkip && primeMoves>=81 && (!pauseQueueMode || verifiedHeldResume)) {
+        if (pauseQueueMode==1 && !primeAdmissionWait) return;
+        if (pauseQueueMode==2) {
+            if (primeAdmissionWait) return;
+            while (PrintLine::queue.count()>1) primeTimerTick();
+            assert(PrintLine::queue.count()==1);
+        }
+        skipPublishedMoves=primeMoves;
+        skipInAdmission=primeAdmissionWait;
+        key(UI_ACTION_RF_CONTINUE);
+        assert(Printer::startLine.skipRequested());
+        std::printf("new Play: submitted=%u queue=%d insideAdmission=%d PASS\n",
+                    primeMoves,primeQueueCount(),skipInAdmission);
+    }
 }
 
 static uint32_t nextTimer1 = 0, timer0Phase = 0;
@@ -70,13 +193,8 @@ void primeTimerTick() {
     // catch up only in the following elapsed interval, not instantaneously.
     serviceEUntil(nextTimer1);
     HAL::forbidInterrupts();
-    long delay;
-    if (PrintLine::directMoveActive()) delay = StepExecutor::performDirectMove();
-    else if (PrintLine::queue.count()) delay = StepExecutor::performQueueMove();
-    else {
-        StepExecutor::stepSlowedZCompensation();
-        delay = 1000;
-    }
+    uint32_t delay=3000U;
+#include "prime-timer-dispatch.inc"
     HAL::allowInterrupts();
     assert(delay > 0 && !Printer::blockAll && !Printer::printJob.commandsBlocked());
     nextTimer1 = uint32_t(delay);
@@ -105,9 +223,16 @@ static void expectPosition(int32_t x, int32_t y, int32_t offsetX, int32_t offset
     assert(!Printer::xyMotion.hasQueuedOvertravel());
 }
 
-void primeMotionCase(bool skip) {
+void primeMotionCase(bool skip, unsigned pauseMode) {
     primeMotionFixture = true;
     primeSkip = skip;
+    pauseQueueMode = pauseMode;
+    if (pauseMode) {
+        Printer::pause.setParkSteps(X_AXIS,1120);
+        Printer::pause.setParkSteps(Y_AXIS,1280);
+        Printer::pause.setParkSteps(Z_AXIS,640);
+        Printer::pause.setParkSteps(E_AXIS,56);
+    }
     PrintLine::linesCount = 0;
     PrintLine::replayQueuePublication = true;
     Printer::zMotion.configureTravel(zStepsPerMm, 200);
@@ -154,7 +279,10 @@ void primeMotionCase(bool skip) {
     prime.M = 3912; prime.I = 1; prime.E = 20; prime.F = 15;
     Printer::startLine.run(prime);
     assert(!Printer::startLine.active() && !PrintLine::queue.count());
-    assert(primeMoves == (skip ? 81U : 402U));
+    if (pauseMode) {
+        assert(returnedFromPause && verifiedHeldResume && skipPublishedMoves==primeMoves);
+        assert(skipInAdmission==(pauseMode==1));
+    } else assert(primeMoves == (skip ? 81U : 402U));
     assert(Printer::moveTarget.machineMM(E_AXIS) == 10.0f);
     assert(Printer::extrusionPlanner.stepRemainder() == 0.375f);
     assert(!Printer::extrusionOutput.leadSteps_);
@@ -163,10 +291,15 @@ void primeMotionCase(bool skip) {
     // Independent geometry: nominal start is (15,24); length=170-30-34
     // =106; Y rises 5. Full adds 2.5 mm spacing, Play after 20% does not.
     // Binary32 progress stays sufficiently far from all rounding boundaries.
-    const int32_t primeX = skip ? 5792 : 19360;
-    const int32_t primeY = skip ? 4000 : 5040;
+    // For the full-queue admission event the exact accepted segment count
+    // is observed independently of the endpoint. Compare to the geometric
+    // rational oracle, not the planner's retained target.
+    const unsigned segments=skip?primeMoves-1:400;
+    assert(!skip || (segments>=80 && segments<400));
+    const int32_t primeX = std::lround(2400.0 + 16960.0*segments/400.0);
+    const int32_t primeY = std::lround(3840.0 + 800.0*segments/400.0) + (skip?0:400);
     expectPosition(primeX,primeY,0,160);
-    const int32_t primeExpectedE = skip ? 594 : 2968;
+    const int32_t primeExpectedE = std::lround(2968.0*segments/400.0+0.375);
     const int primeDelivered = extruder[1].deliveredSteps - beforePrimeE;
     const int primeDebt = Printer::extrusionOutput.pendingSteps();
     assert(primeDelivered + primeDebt == primeExpectedE);

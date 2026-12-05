@@ -43,7 +43,7 @@ bool primeSkip = false;
 void primeTimerTick();
 bool primeWaitForSpace(uint8_t slots);
 int primeQueueCount();
-void primeMotionCase(bool skip);
+void primeMotionCase(bool skip, unsigned pauseMode);
 void primePanelEvent();
 ''')
     cpp = replace(cpp, 'enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };',
@@ -53,6 +53,12 @@ void primePanelEvent();
     cpp = replace(cpp, '    const int32_t motor = Printer::zMotion.motorSteps();',
         '    if (pin >= Z_DIR_PIN && pin != Z_MAX_PIN) return gpioLevels[pin];\n'
         '    const int32_t motor = Printer::zMotion.motorSteps();')
+    cpp = replace(cpp, 'DirectDisplacement directPosition(uint8_t axis) { return {directCurrentSteps[axis]}; }',
+        '''DirectDisplacement directPosition(uint8_t axis) {
+    if (!primeMotionFixture) return {directCurrentSteps[axis]};
+    return {axis < Z_AXIS ? xyMotion.directPosition(axis).steps() :
+            axis == Z_AXIS ? zMotion.directPosition().steps() : extruderDirect.steps()};
+}''')
     cpp = replace(cpp, 'int32_t directSteps(uint8_t axis) { return directCurrentSteps[axis]; }',
         '''int32_t directSteps(uint8_t axis) {
     if (!primeMotionFixture) return directCurrentSteps[axis];
@@ -99,7 +105,8 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
 ''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()')
         + between(motion, '    static bool directStopping(', '    static bool directRunningStoppable('))
     cpp = replace(cpp, 'static bool hasLines() { return linesCount; }',
-                  'static bool hasLines() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
+                  'static bool hasLines() { return primeMotionFixture ? primeQueueCount() : linesCount; }\n'
+                  '    static bool hasActiveQueuedMove();')
     cpp = replace(cpp, 'static int queuedMoveCount() { return linesCount; }',
                   'static int queuedMoveCount() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
     cpp = replace(cpp, 'static bool waitForXFreeLines(uint8_t=1) {',
@@ -132,11 +139,39 @@ uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
 }
 ''')
     cpp = cpp.replace('StepExecutor::queueMoving', 'fixtureQueueMoving')
+    # The physical keypad is the fixture. The debounced, nonrepeatable
+    # foreground action selection and Pause/Play handlers are actual source.
+    # No menu maintenance session is opened in these scenarios.
+    ui = source("Ui.cpp")
+    ui_actions = source("UiActions.cpp")
+    ui_header = source("Ui.h")
+    cpp = replace(cpp, '    void unprotect() { interruptsEnabled = previousState; }',
+                  '    void unprotect() { interruptsEnabled = previousState; }\n'
+                  '    void protect() { interruptsEnabled = false; }')
+    cpp = replace(cpp, 'void unmarkAllSteppersDisabled() {}',
+                  'void unmarkAllSteppersDisabled() {}\nvoid allowMovement() {}')
+    panel_fields = '''struct UIDisplay {
+    int lastAction=0, repeatDuration=0, activeAction=0;
+    millis_t acceptedButtonStart_=0, nextRepeat=0, autoReturnTime_=0, lastSwitch=0, lastRefresh=0;
+    bool autoReturnMessage_=false;
+    void* menu[2]={};
+    void slowAction();
+    void executeAction(int action);
+    void refreshEmergencyPage() { assert(false); }
+'''
+    if 'int lastButtonAction = 0' not in cpp:
+        panel_fields += '    int lastButtonAction=0;\n    millis_t lastButtonStart=0;\n'
+    if 'serviceMaintenanceKeys(buttonAction, buttonStart)' in ui:
+        panel_fields += '''    bool serviceMaintenanceKeys(int, millis_t) { return false; }
+    bool maintenanceOpen() const { return false; }
+'''
+    cpp = replace(cpp, 'struct UIDisplay {', 'static int ui_menu_message;\n' + panel_fields)
     cpp = replace(cpp, 'void Commands::checkForPeriodicalActions(FirmwareState state) {',
         '''void Commands::checkForPeriodicalActions(FirmwareState state) {
     if (primeMotionFixture) {
         primePanelEvent();
         primeTimerTick();
+        Printer::pause.serviceMotion();
         return;
     }''')
     direct_fixture = between(cpp,
@@ -153,7 +188,11 @@ uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
 int main(int argc, char** argv) {
     assert(argc == 2);
     if (!std::strcmp(argv[1],"prime-motion-complete") || !std::strcmp(argv[1],"prime-motion-play")) {
-        primeMotionCase(!std::strcmp(argv[1],"prime-motion-play"));
+        primeMotionCase(!std::strcmp(argv[1],"prime-motion-play"),0);
+        return 0;
+    }
+    if (!std::strcmp(argv[1],"prime-motion-pause-full") || !std::strcmp(argv[1],"prime-motion-pause-low")) {
+        primeMotionCase(true,!std::strcmp(argv[1],"prime-motion-pause-full") ? 1 : 2);
         return 0;
     }''')
     # The common replay extracts just individual executor functions for its
@@ -170,7 +209,19 @@ int main(int argc, char** argv) {
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
     full_executor = executor[executor.index('#include "ExactQueuedPeriod.h"'):]
-    full_executor = between(source("RF.h"), '#define UI_ACTION_RF_CONTINUE', '\n') + '\n' + full_executor
+    full_executor = ('\n'.join(between(source("RF.h"), '#define ' + action, '\n')
+                     for action in ('UI_ACTION_RF_PAUSE', 'UI_ACTION_RF_CONTINUE')) + '\n'
+                     + between(ui_header, '#define UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
+                     + full_executor)
+    full_executor += '\nbool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }\n'
+    full_executor += '\n' + between(ui, 'void UIDisplay::slowAction() {', '} // slowAction') + '}\n'
+    full_executor += ('\nvoid UIDisplay::executeAction(int action) {\n'
+                      '    assert(!Printer::blockAll && !Printer::printJob.emergencyLocked());\n'
+                      '    switch (action) {\n'
+                      + between(ui_actions, '    case UI_ACTION_RF_PAUSE:', '\n\n    /*')
+                      + '\n    default: assert(false);\n    }\n}\n')
+    timer_dispatch = between(source("HAL.cpp"), '        const bool directActive = PrintLine::directMoveActive();',
+                             '\n    }\n    // One final compare commit')
     full_executor = replace(full_executor, 'MotorWake motorWake;\n', '')
     # Compile the real Z owner and actual queue admission / panel predicate.
     full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
@@ -183,7 +234,8 @@ int main(int argc, char** argv) {
     start = py.index('        subprocess.run([*compile_replay, "-o", str(executable)], check=True)')
     end = py.index('\n\n\nif __name__', start)
     py = py[:start] + '''        subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("prime-motion-complete", "prime-motion-play"):
+        for scenario in ("prime-motion-complete", "prime-motion-play",
+                         "prime-motion-pause-full", "prime-motion-pause-low"):
             subprocess.run([str(executable), scenario], check=True, timeout=30)
 ''' + py[end:]
     with TemporaryDirectory(prefix="rfx-m3912-motion-") as directory:
@@ -199,6 +251,7 @@ int main(int argc, char** argv) {
                 (overlay / fixture.name).symlink_to(fixture)
         (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")
         (overlay / "prime-executor.inc").write_text(full_executor, encoding="utf-8")
+        (overlay / "prime-timer-dispatch.inc").write_text(timer_dispatch, encoding="utf-8")
         (overlay / "start-line-motion-case.inc").write_text(
             (tests / "start-line-motion-case.inc").read_text(encoding="utf-8"), encoding="utf-8")
         (overlay / "run.py").write_text(py, encoding="utf-8")
