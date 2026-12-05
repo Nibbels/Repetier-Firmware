@@ -25,7 +25,7 @@ def main():
         (work / "part-fan-state.inc").write_text(state, encoding="utf-8")
         settings = fan[fan.index("static void resetPartFanLocked("):modulator]
         pdm = fan[modulator:fan.index("/**", modulator)]
-        tick = fan[fan.index("    if (fanMode == PART_FAN_MODE_PDM)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
+        tick = fan[fan.index("    if (fanCarrier == 0)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
         (work / "part-fan.inc").write_text(settings + pdm, encoding="utf-8")
         (work / "part-fan-tick.inc").write_text(tick, encoding="utf-8")
         commands = (FW / "Commands.cpp").read_text(encoding="utf-8")

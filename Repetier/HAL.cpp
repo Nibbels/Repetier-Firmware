@@ -1008,8 +1008,8 @@ constexpr uint8_t boardFanChannel = NUM_EXTRUDER + 1;
 constexpr uint8_t partFanChannel = NUM_EXTRUDER + 2;
 uint8_t requestedFanSpeed = 0;
 volatile uint8_t fanKickstart = 0;
-volatile uint8_t fanMode = PART_FAN_MODE_PWM;
-volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+// Carrier 0 is PDM; carriers 1..7 are PWM divisors.
+volatile uint8_t fanCarrier = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
 PartFanControl::StoredProfile fanProfile{0, PART_FAN_DEFAULT_PWM_SPEED_DIVISOR, PART_FAN_PWM_MIN, PART_FAN_PWM_MAX};
 volatile uint8_t fanPulseState = 0, pwm_count_part_fan = 0, counterSpeed15_3Div = 0;
 constexpr uint8_t fanCeilings[8] = {PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling};
@@ -1274,8 +1274,7 @@ static void resetPartFanLocked(PartFanControl::Carrier carrier) {
     fanKickstart = 0;
     WRITE(FAN_PIN, LOW);
     fanPulseState = pwm_count_part_fan = counterSpeed15_3Div = 0;
-    fanMode = carrier == PartFanControl::Carrier::Pdm ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
-    fanDivisor = carrier == PartFanControl::Carrier::Pdm ? PART_FAN_DEFAULT_PWM_SPEED_DIVISOR : uint8_t(carrier);
+    fanCarrier = uint8_t(carrier);
 }
 
 void PartFanControl::PreviewPort::preview(Carrier carrier, uint8_t raw) {
@@ -1428,11 +1427,11 @@ ISR(PWM_TIMER_VECTOR) {
     /**
     PART FAN SPEED CONTROL
     */
-    if (fanMode == PART_FAN_MODE_PDM) {
+    if (fanCarrier == 0) {
         pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), fanPulseState, false);
     } else {
         // divide part fan 15.3Hz PWM by factor:
-        if (++counterSpeed15_3Div >= fanDivisor) {
+        if (++counterSpeed15_3Div >= fanCarrier) {
             counterSpeed15_3Div = 0;
             const uint8_t duty = requestedDuty[partFanChannel];
 

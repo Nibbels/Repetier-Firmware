@@ -260,7 +260,7 @@ static void zoneOwnerRoundTrip(){
         for(uint8_t earlier=0;earlier<carrier;++earlier)assert(sequences[carrier]!=sequences[earlier]);
     }
     PartFanControl::endSetup();
-    assert(!fanPinHigh && fanMode==PART_FAN_MODE_PWM && fanDivisor==3);
+    assert(!fanPinHigh && fanCarrier==3);
     assert(setup.begin(Carrier::Pwm3));
     for(int n=0;n<24;++n)assert(setup.adjust(1));
     assert(setup.acceptCarrier() && setup.stopForStartTest());
