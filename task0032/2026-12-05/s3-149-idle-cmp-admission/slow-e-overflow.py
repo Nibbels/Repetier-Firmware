@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Conditional Timer0 wrap-to-ack certificates for isolated pure-E groups.
+
+Reuses exact-image IRQ, E and cumulative foreground reports. The source
+premises are the reviewed S3.140 slow plateau epoch, not general printing.
+A shorter ready-clock wake and up to two intersecting groups extend the
+conditional coverage. Neither this calculation nor an empty result selects
+a firmware rate, waives a safety gate or establishes release readiness.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import runpy
+from zipfile import ZipFile
+from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
+
+CLOCK = 16_000_000
+WRAP = 16384
+BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
+TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
+# Exact reviewed source identity. Changes to these paths require reviewing
+# the operating-epoch induction, not merely regenerating linked costs.
+PINS = {
+    "HAL.cpp": "8008b73559db9a9b77c5f985c50a0ce4cf3028cb",
+    "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",
+    "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
+    "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
+    "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
+    "Motion.h": "f34152151a7fb0271cd7bc54b97eab6f2806f76b",
+    "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
+    "ZMotion.cpp": "17b1e383a96b00a07cbbf92a7eeb8393924a7d7c",
+    "ZMotion.h": "2033fc4e67ba9932265fb11e5654eb94ad645e5e",
+    "PreparedQueuedProfile.h": "b2b30b9ff2332ee8a30ca083a866851e2441f084",
+    "ExtrusionCompensation.h": "1d8b28c3921ca6152e124570315076d38dc30dd0",
+}
+
+
+def source_identity(images, board):
+    prefix = board + "/build/sketch/"
+    actual = {}
+    for name in PINS:
+        # Arduino builder prepends one provenance #line directive.
+        # Strip only the verified generated prefix, retaining all source bytes.
+        first, data = images.read(prefix + name).split(b"\n", 1)
+        assert first.startswith(b'#line 1 "') and first.endswith(('/Repetier/' + name + '"').encode())
+        actual[name] = hashlib.sha1(("blob %d\0" % len(data)).encode() + data).hexdigest()
+    assert actual == PINS, (board, "re-review source epoch", actual)
+    return actual
+
+
+def compatible_horizon(window):
+    # COMPB compares have fixed 4096-clock equality phase. Visibility can
+    # add one timer tick (64 clocks). Keep the existing count conservative.
+    return window // 4096 == (window + 64) // 4096
+
+
+def period_range(normal_horizon, tail, response, groups):
+    assert groups in (1, 2)
+    # Strictly no old TOP repetition, no temporary 61000 wrap, no split
+    # at 65280, and no leftover E callback at the next normal group.
+    end = max(normal_horizon, tail)
+    if groups == 1:
+        lower = max(normal_horizon + 129, end + response + 1)
+    else:
+        # A window shorter than P can intersect at most two separated
+        # clusters: the next two releases are at least P apart, and
+        # the previous cluster ends strictly before the first release.
+        lower = max(normal_horizon + 129, end + 1, response + 1)
+    upper = 65279 - normal_horizon
+    return [lower, upper] if lower <= upper else None
+
+
+def self_test():
+    assert period_range(20000, 31054, 10000, 1) == [41055, 45279]
+    assert period_range(20000, 14800, 10000, 1) == [30001, 45279]
+    assert period_range(20000, 14800, 15000, 2) == [20129, 45279]
+    assert period_range(25000, 35000, 15000, 1) is None
+    assert compatible_horizon(10000) and not compatible_horizon(16383)
+    # A normalized Q23 accumulator with the regular positive fade
+    # bound has at most one extra in two consecutive nominal groups.
+    unit, ratio = 1 << 23, 419430
+    assert 20*ratio < unit
+    for a in (0, 1, ratio-1, ratio):
+        for b in (0, 1, ratio-1, ratio):
+            for r in (0, 1, unit-a-1, unit-a, unit-a-b-1, unit-a-b, unit-1):
+                if 0 <= r < unit:
+                    extra1, rem = divmod(r+a, unit)
+                    extra2, rem = divmod(rem+b, unit)
+                    assert 0 <= rem < unit and extra1+extra2 <= 1
+    # Exact prescaler-grid visibility for both retained targets (distance
+    # 0 or 1) and the fresh offset 2 with zero remaining cooldown.
+    for phase in range(64):
+        for distance in (0, 1, 2):
+            assert 0 < (distance + 1)*64 - phase <= 192
+
+
+def board_result(q, e, fg, board, demand):
+    assert sorted(q, key=int) == ["17", "21", "22", "23", "25", "26", "32"]
+    path = q["17"]["conditionalOwnCpuBudget"]["pathBudget"]
+    assert path["closedConditionalPaths"] and q["17"]["selfMask"]["statePairs"] > 0
+    assert TAGS <= set(path["landmarks"])
+    rows = path["byAssumedMaxGroup"]["1"]["classes"]
+    body = max(r["bodyUpperCycles"] for r in rows if set(r["visitedLinkedWork"]) <= TAGS)
+    motion = demand["ENTRY"] + body
+
+    def own(vector):
+        r = q[str(vector)]
+        assert not r["unresolvedOwnCpuCycles"] and not r["interruptOpenSites"]
+        return r["ownCpuBodyCycles"] + demand["ENTRY"]
+
+    def known(window):
+        assert compatible_horizon(window)
+        row = demand["ledger"](q, window, **demand["uart_wire_envelope"](window),
+                               lease_expiries=0)
+        assert set(row["unknownDemand"]) == {"advance", "motionTimer1", "foreground"}
+        return row["knownConditionalUpperCycles"]
+
+    assert q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]["compareSpacingCycles"] == 4096
+    assert not q["22"]["interruptOpenSites"] and not q["22"]["unresolvedOwnCpuCycles"]
+    assert fg["unresolvedContexts"] == fg["changedReturnIContexts"] == 0
+    assert fg["maskedCalleesAllClosed"] and fg["maxInFlightInstructionCycles"] <= 5
+    cumulative = fg["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
+    assert cumulative[0] == fg["largestClosedLocalCycles"] and len(cumulative) >= 15
+    d1 = q["17"]["cumulativeAdmission"]["maxOwnClocksByOpenInstructionCount"]
+    assert d1[0] == q["17"]["acyclicAdmissionMaskedBodyCycles"]
+    assert e["ownInvocationUpperCycles"] == own(21)
+    assert e["elapsedArrivalSourceReview"]["reviewed"]
+    assert e["flagToRearmOrDisarmUpperCycles"] < e["flagToNextUnchangedEqualityCycles"]
+    keep, = (r["retainedTarget"] for r in e["linkedComparePaths"] if "retainedTarget" in r)
+    assert keep["oldDistanceTicks"] == [0, 1]
+    assert keep["preclearThroughSampleUpperCycles"] <= 2 and keep["readThroughEnableUpperCycles"] <= 9
+    assert all(r["readThroughClearUpperCycles"] < 65 for r in e["linkedComparePaths"])
+    lower = max(own(v) for v in (23, 25, 26, 32))
+    interval = 40 if board == "RF2000v2" else 36
+    latency = e["pendingAdmission"]["pendingToSelectionUpperCycles"]
+    tail_common = 2*(latency + own(21)) + (interval + 2)*64
+    # Original independent proof allowed a whole timer revolution.
+    # The sharper alternative starts only in the same settled, aligned,
+    # zero-cooldown state. startTimer retains distance 0/1 or installs
+    # offset 2; the checked W1C path finishes before a fresh equality.
+    tails = {"fullRevolution": 257*64 + tail_common,
+             "settledReadyClock": 192 + tail_common}
+
+    normal = None
+    for h in range(20000, 30001):
+        if not compatible_horizon(h):
+            continue
+        charges = {**known(h), "foregroundInitialBlackout": fg["continuousForegroundHeaterResponseCycles"],
+                   "timer1IncludingLead": motion, "bothAdvanceInvocations": 2*own(21),
+                   "additionalInitialReserve": max(120, lower)}
+        if sum(charges.values()) < h:
+            normal = dict(horizon=h, charges=charges, upper=sum(charges.values()))
+            break
+
+    response = {}
+    # Once TOV0 is visible, only 17,21,22 can newly win. Count one
+    # lower/equal carry and the mandatory foreground instruction after
+    # each possible return. Including the lead tag is conservative even
+    # when zero gain and an enabled Advance mode coexist.
+    for groups in (1, 2):
+        for n in range(3, 7):
+            lo = max(1, (n-3)*4096)
+            hi = min(WRAP-1, (n-2)*4096-65)
+            k = 2 + 3*groups + n
+            assert k < len(cumulative)
+            charges = dict(visibility=64, targetEntry=10, lowerCarry=lower,
+                           timer1=groups*motion, advance=2*groups*own(21),
+                           pwm=known(lo)["pwm"], foreground=cumulative[k],
+                           resumedInstructions=5*k)
+            h = max(lo, sum(charges.values()))
+            if h <= hi:
+                assert compatible_horizon(h) and h//4096+3 == n
+                response[groups] = dict(horizon=h, upper=sum(charges.values()),
+                                        pwmInvocations=n, foregroundOpenInstructions=k,
+                                        charges=charges)
+                break
+    certificates = []
+    if normal:
+        for clock, tail in tails.items():
+            for groups, row in response.items():
+                period = period_range(normal["horizon"], tail, row["horizon"], groups)
+                if period:
+                    certificates.append(dict(clock=clock, maximumIntersectingGroups=groups,
+                                             periodCycles=period,
+                                             conditionalMaximumNominalRate=CLOCK/period[0],
+                                             wrapToAckUpperCycles=row["upper"]))
+    # Reuse the cumulative path budgets also for general conditional
+    # count envelopes, WITHOUT assuming that arbitrary G1 profiles satisfy
+    # these counts. Search the same visibility-compatible PWM horizons.
+    def cumulative_response(n1, ne, blocked, own_upper):
+        for n in range(3, 7):
+            lo = max(1, (n-3)*4096)
+            hi = min(WRAP-1, (n-2)*4096-65)
+            shared = joint_open_charge(cumulative, d1, n1, ne+n,
+                                       blocked, own_upper, demand["ENTRY"])
+            if not shared["available"]:
+                continue
+            charges = dict(visibility=64, targetEntry=10, lowerCarry=lower,
+                           advance=ne*own(21), pwm=known(lo)["pwm"],
+                           timer1AndForeground=shared["combinedOwnUpperCycles"],
+                           resumedInstructions=5*shared["openInstructionsUpper"])
+            h = max(lo, sum(charges.values()))
+            if h <= hi:
+                assert compatible_horizon(h) and h//4096+3 == n
+                return dict(horizon=h, upper=sum(charges.values()),
+                            pwmInvocations=n, jointOpenAllocation=shared, charges=charges)
+        return None
+
+    # Find the smallest strict full-wire normal-vector cover in the
+    # original operating epoch. Each term is nondecreasing with h, so
+    # no skipped h <= the failed charge can satisfy the strict inequality.
+    def minimum_normal_cover(motion_cost, callbacks, cap=30000):
+        fixed_normal = (fg["continuousForegroundHeaterResponseCycles"] +
+                        motion_cost + callbacks*own(21) + max(120, lower))
+        h = 1
+        while h <= cap:
+            if not compatible_horizon(h):
+                h = (h//4096+1)*4096
+                continue
+            upper = sum(known(h).values()) + fixed_normal
+            if upper < h:
+                return dict(horizon=h, upper=upper, fixed=fixed_normal)
+            h = upper+1
+        return None
+
+    minimum_normal = minimum_normal_cover(motion, 2, normal["horizon"]) if normal else None
+    if normal:
+        assert minimum_normal is not None
+
+    refined_response = {}
+    refined_certificates = []
+    for groups in (1, 2):
+        new = cumulative_response(groups, 2*groups, groups*motion, groups*motion)
+        old = response.get(groups)
+        candidates = [r for r in (old, new) if r is not None]
+        if not candidates or minimum_normal is None:
+            continue
+        selected = min(candidates, key=lambda r: (r["horizon"],r["upper"]))
+        refined_response[groups] = dict(cumulative=new, selected=selected)
+        for clock, tail in tails.items():
+            period = period_range(minimum_normal["horizon"], tail,
+                                  selected["horizon"], groups)
+            if period:
+                refined_certificates.append(dict(clock=clock,
+                    maximumIntersectingGroups=groups, periodCycles=period,
+                    conditionalMaximumNominalRate=CLOCK/period[0],
+                    wrapToAckUpperCycles=selected["upper"]))
+
+    # Whole linked Timer1 graph, no pure-E path exclusion. Only the
+    # one-slot executor contract and independent count bounds remain.
+    full = demand["motion_charge"](q["17"], [dict(count=1,maxGroup=1)])[0]["chargedCycles"]
+    masked = d1[0] + demand["ENTRY"]
+    frontier = []
+    for n1 in range(7):
+        for ne in range(11):
+            candidate = cumulative_response(n1, ne, n1*masked, n1*full)
+            frontier.append(dict(timer1Count=n1, timer0aCount=ne,
+                conditionalCover=candidate, releaseProof=False))
+    # Same induction extended to one steady positive-material XY segment.
+    # No nominal Z; no pending correction throughout; ready motors,
+    # no geometry/lead/scale change, no transition. A constant nonzero
+    # pressure lead is permitted if already attained at epoch entry.
+    # Each slot has zero or one positive base step, and at most one
+    # normalized ECMP extra. Across two consecutive slots there is at
+    # most one extra in total (regular Q23 fade premise).
+    mixed = {}
+    for axis, allowed in (("X", TAGS | {"correctionService"}),
+                          ("XY", TAGS | {"correctionService", "queueNominalY"})):
+        assert allowed <= set(path["landmarks"])
+        selected_rows = [r for r in rows if set(r["visitedLinkedWork"]) <= allowed]
+        assert selected_rows
+        body_cost = demand["ENTRY"]+max(r["bodyUpperCycles"] for r in selected_rows)
+        blocked_cost = demand["ENTRY"]+max(r["admissionBlockedBodyUpperCycles"] for r in selected_rows)
+        axis_rows = {}
+        for extra in (0, 1):
+            # One normal base pulse plus optional extra, followed by one
+            # final cooldown callback. Zero-base slots may have no E work.
+            pulses, callbacks = 1+extra, 2+extra
+            cover = minimum_normal_cover(body_cost, callbacks)
+            tail = 192+callbacks*(latency+own(21))+pulses*(interval+2)*64
+            # From the first base store charge the full mask through
+            # effective arming; then one ready-clock wait, one response
+            # and body per pulse, and each intervening full cooldown.
+            store_to_last_pulse = (q["17"]["acyclicAdmissionMaskedBodyCycles"]+demand["ENTRY"]+
+                                  192+pulses*(latency+own(21))+extra*(interval+2)*64)
+            mixed_certificates = []
+            for groups in (1, 2):
+                # Intersecting groups are consecutive in this epoch.
+                # The single extra is shared; it is not one per group.
+                ne = 2*groups+extra
+                rr = cumulative_response(groups, ne, groups*blocked_cost, groups*body_cost)
+                if rr is None or cover is None:
+                    continue
+                period = period_range(cover["horizon"], tail, rr["horizon"], groups)
+                if period:
+                    mixed_certificates.append(dict(maximumIntersectingGroups=groups,
+                        timer0aCountUpper=ne, periodCycles=period,
+                        conditionalMaximumNominalRate=CLOCK/period[0],
+                        wrapToAckUpperCycles=rr["upper"], response=rr,
+                        conditionalSignedPressureDebtSteps=[0,pulses],
+                        finalDebtBeforeNextNormalRelease=0))
+            axis_rows["regularFade" if extra else "noEcmp"] = dict(
+                maxPulseBatch=pulses, normalVector=cover,
+                settledReadyAfterAnchorCycles=tail,
+                firstBaseStoreToLastPhysicalPulseUpperCycles=store_to_last_pulse,
+                certificates=mixed_certificates, releaseProof=False)
+        mixed[axis] = dict(allowedLinkedTags=sorted(allowed),
+                           timer1OwnUpperIncludingEntry=body_cost,
+                           timer1BlockedUpperIncludingEntry=blocked_cost,
+                           modes=axis_rows)
+    return dict(physicalEIntervalTicks=interval, normalVector=normal,
+                settledMixedPlateau=mixed,
+                minimumNormalVector=minimum_normal, cumulativeResponse=refined_response,
+                refinedSameEpochCertificates=refined_certificates,
+                generalConditionalCountFrontier=frontier,
+                eInvocationUpper=own(21), pendingSelectionUpper=latency,
+                afterAnchorCycles=tails, response=response, certificates=certificates,
+                releaseProof=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--evidence", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    self_test()
+    joint_open_self_test()
+    digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
+    def read(name):
+        return json.loads((args.evidence/name).read_text())
+    a73, irq, advance = (read(p) for p in ("a73-linked.json", "task0032/irq-cpu.json",
+                                           "task0032/advance-service.json"))
+    demand = runpy.run_path(str(Path(__file__).with_name("finite-window-demand.py")))
+    assert a73["archiveSha256"] == irq["sha256"] == advance["sha256"] == digest
+    assert not a73["archiveFailures"]
+    result = dict(archiveSha256=digest, boards={}, releaseProof=False,
+                  mixedScope="Steady positive-material X or XY segment, settled aligned E at each normal release, "
+                             "zero pending/cooldown and disabled COMPA, stable attained pressure lead (possibly nonzero), "
+                             "unchanged gain/scale/calibration, valid normalized nonnegative ECMP ratio <=419430 Q23, "
+                             "at most one base E per slot, no nominal Z and pending correction always zero, "
+                             "ready drivers, no clipping/overtravel, no transitions or independent E writer; "
+                             "all prior TOP, visibility, nonterminal and timer-owner premises retained. "
+                             "No foreground completion or general print admission proof.",
+                  scope="Warm ordinary one-slot positive pure-E plateau: settled aligned direction, "
+                        "zero pending/lead/cooldown and disabled COMPA at every normal release; "
+                        "zero lead gain and no ECMP additions; unchanged calibration, active owner, "
+                        "steady cache outside stopping horizon, no terminal/pause/direct transition, "
+                        "At entry: normal Timer1 compare, prior TOP at least the certified normal horizon, "
+                        "no earlier Timer1/E service active, stepperWait zero, TOV0 clear and TOIE0 enabled. "
+                        "Free-running Timer0 /64 and Timer1 CTC /1, no independent timing writer. "
+                        "Keep warm eligible extrusion and live nonterminal lease, no extra E or CMP work. "
+                        "Valid source/ABI/timer ownership; full RX/TX wire-count envelopes. "
+                        "No claim beyond an epoch maintained through each response horizon.")
+    with ZipFile(args.archive) as images:
+        meta = json.loads(images.read("summary.json"))
+        rev = meta["sha"]
+        assert rev == a73["merge"] == irq["testedMerge"] == advance["testedMerge"]
+        result["testedMerge"] = rev
+        for board in BOARDS:
+            pins = source_identity(images, board)
+            elf = hashlib.sha256(images.read(board + "/build/Repetier.ino.elf")).hexdigest()
+            assert elf == meta["targets"][board]["elf_sha256"] == advance["boards"][board]["elfSha256"]
+            assert elf == a73["boards"][board]["hashes"]["build/Repetier.ino.elf"]
+            row = board_result(irq["boards"][board], advance["boards"][board],
+                               a73["boards"][board]["foregroundMask"], board, demand)
+            result["boards"][board] = dict(elfSha256=elf, sourceGitBlobs=pins, **row)
+            # Keep full evidence in the artifact, print only compact witnesses.
+            print(board, json.dumps(row["certificates"], separators=(",", ":")))
+    args.out.write_text(json.dumps(result, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

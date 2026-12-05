@@ -1,0 +1,9 @@
+{
+  "testedMerge": "fd6e7a5dd0414355903c4cb20d938c25202c7b7b",
+  "archiveSha256": "20b7eeb3f4caa6f6b92606a2c51676bc9469adc8267a86ff404d483eeb45c7c8",
+  "originalGitBlob": "b854066a2dda023a2d5676b0c03bfa8407bb1dcf",
+  "candidateGitBlob": "8008b73559db9a9b77c5f985c50a0ce4cf3028cb",
+  "hostResult": "Actual old/new normal Timer1 dispatch: 1024 equivalent action/period cases, 64 correct idle gate selections PASS",
+  "scope": "Actual extracted dispatch, stable motion-owner state across modeled gate; no timing or IRQ writer proof",
+  "releaseProof": false
+}
