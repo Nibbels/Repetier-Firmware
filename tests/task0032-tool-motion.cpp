@@ -615,6 +615,16 @@ int main(int argc,char** argv){
         assertHealthy();
         if(name=="ui-subunit-down")assert(snapshot()==prior && device.programs==before);
         else assert(lastOk && extruder[0].maxEJerk==.75f && stored(0,4)==.75f);
+    }else if(name=="panel-e-calibration"){
+        assert(storeTool(0,Setting::Steps,282));
+        assert(Printer::manualExtrusionSteps()==71 && -Printer::manualExtrusionSteps()==-71);
+#if NUM_EXTRUDER > 1
+        assert(storeTool(1,Setting::Steps,406));
+        assert(Printer::manualExtrusionSteps()==71);
+        assert(Extruder::selectExtruderById(1) && Printer::manualExtrusionSteps()==102);
+        assert(Extruder::selectExtruderById(0) && Printer::manualExtrusionSteps()==71);
+#endif
+        assertHealthy();
     }else if(name=="repeat-apply"){
         const auto count=messages.size();
         Extruder::applyCurrentSettings();Extruder::applyCurrentSettings();

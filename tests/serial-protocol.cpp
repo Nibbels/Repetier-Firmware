@@ -35,6 +35,7 @@ unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
 bool legacyRejected = false, settingsBlocked = false;
 bool hostZOffsetScan = false;
 bool maintenanceOpen = false, jogMoving = false, printPaused = false, pauseSettled = false;
+bool idlePanelExtruding = false, checkPanelDuringHost = false;
 unsigned hostTakeovers = 0;
 unsigned scanStarts = 0, calibratingVisits = 0;
 std::vector<int> internalEvents;
@@ -150,6 +151,7 @@ struct {
 } printJob;
 struct {
     bool isPaused() const { return printPaused; }
+    bool blocksCalibration() const { return printPaused || idlePanelExtruding; }
     bool isSettled() const { return pauseSettled; }
 } pause;
 }
@@ -242,6 +244,10 @@ constexpr unsigned NUM_TEMPERATURE_LOOPS=1, MAX_ROOM_TEMPERATURE=30, TEMP_TOLERA
 void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}
 void selectAbsolutePositioningWithSource(bool internal){assert(internal && GCodeInput::flashScriptActive());internalEvents.push_back(90);}
 void dispatchMotion(GCode* code) {
+    if (checkPanelDuringHost) {
+        assert(GCodeInput::peekCurrentCommand() == code);
+        assert(!Commands::panelJogEntryAllowed());
+    }
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
     assert(!code->internalCommand);
@@ -1246,6 +1252,7 @@ void postStopOutputBoundary() {
 
 void panelMotionHandoff() {
     assert(Commands::panelJogEntryAllowed());
+    checkPanelDuringHost = true;
     maintenanceOpen = jogMoving = true;
     feed("M105\n");
     canonicalLoop();
@@ -1264,6 +1271,19 @@ void panelMotionHandoff() {
     canonicalLoop();
     assert(dispatchedCommands == 2 && !GCodeInput::peekCurrentCommand());
 
+    // A physical E hardkey may run outside the maintenance page. Its final
+    // timer pulse still owns motion after the direct slot has retired.
+    idlePanelExtruding = true;
+    feed("G28\n");
+    canonicalLoop();
+    auto* const homing = GCodeInput::peekCurrentCommand();
+    assert(homing && homing->G == 28 && dispatchedCommands == 2);
+    canonicalLoop();
+    assert(homing == GCodeInput::peekCurrentCommand() && dispatchedCommands == 2);
+    idlePanelExtruding = false;
+    canonicalLoop();
+    assert(!GCodeInput::peekCurrentCommand() && dispatchedCommands == 3);
+
     maintenanceOpen = jogMoving = printPaused = pauseSettled = true;
     feed("G1 X30\nM115\n");
     canonicalLoop();
@@ -1274,12 +1294,27 @@ void panelMotionHandoff() {
     canonicalLoop();
     jogMoving = false;
     canonicalLoop();
-    assert(dispatchedCommands == 2 && statusCommands == 1);
+    assert(dispatchedCommands == 3 && statusCommands == 1);
     assert(!Commands::panelJogEntryAllowed());
     printPaused = false;
     canonicalLoop();
     canonicalLoop();
-    assert(dispatchedCommands == 3 && statusCommands == 2);
+    assert(dispatchedCommands == 4 && statusCommands == 2);
+
+    maintenanceOpen = jogMoving = true;
+    rxFeed(numbered("N1 G1 X40") + numbered("N2 G1 X41"));
+    canonicalLoop();
+    canonicalLoop();
+    assert(commandQueue.full() && !maintenanceOpen && hostTakeovers == 2);
+    rxFeed(numbered("N3 M112"));
+    try {
+        for (unsigned visit=0; visit<UsbSerial::receiveCapacity; ++visit)
+            canonicalLoop();
+    } catch (const EmergencyReached&) {
+        assert(dispatchedCommands == 4 && commandQueue.full());
+        return;
+    }
+    assert(false && "Emergency reset must precede the jog handoff");
 }
 
 void zOffsetHostBarrier() {

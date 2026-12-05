@@ -34,6 +34,7 @@ prelude=r"""
 #include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "MotorWake.h"
 MotorWake motorWake;
@@ -402,7 +403,7 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    (Path(d)/"permissions.inc").write_text(xyBits+xyState+permission)
+    (Path(d)/"permissions.inc").write_text(xyBits+"\n"+xyState+permission)
     (Path(d)/"tool-offsets.inc").write_text(toolOffsets)
     p.write_text(prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
                  +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)

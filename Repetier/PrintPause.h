@@ -28,7 +28,6 @@ public:
     void serviceMotion();
     void serviceStandby(uint32_t now);
 
-    bool allowsManualMove() const;
     bool manualExtrusionActive() const { return phase_ >= Phase::ManualExtrusion; }
     int32_t limitZJog(int32_t steps) const;
     void extrudeManually(int32_t steps);

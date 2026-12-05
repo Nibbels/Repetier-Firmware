@@ -19,6 +19,7 @@ prelude=r"""
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "Constants.h"
 #include "ManualMotion.h"
 #define PSTR(x) x
 #define UI_TEXT_DO_MHIER_BED_SCAN "ZOS"

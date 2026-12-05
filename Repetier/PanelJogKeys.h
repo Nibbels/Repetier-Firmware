@@ -11,10 +11,11 @@ public:
     static constexpr uint16_t HoldMs = 250;
 
     bool active() const { return state_ >= State::WaitNeutral; }
+    bool watching() const { return state_ != State::Off; }
     bool leaving() const { return state_ == State::Leaving; }
     bool braking() const { return brake_; }
     void acknowledgeBrake() { brake_ = false; }
-    bool holding(int raw) const { return state_ == State::Hold && key_ == raw; }
+    bool holding(int raw) const { return state_ == State::Hold && raw; }
     void enter(int raw) { disarm(raw); }
     void leave(int raw) {
         clear();
@@ -26,16 +27,16 @@ public:
     }
 
     void edge(int previous, int next, uint32_t elapsed, uint8_t debounceMs) {
-        if (state_ == State::Leaving) {
+        const State state = state_;
+        if (state == State::Leaving) {
             if (!next) state_ = State::Off;
-        } else if (active()) {
-            if (state_ == State::Hold) brake_ = true;
+        } else if (state >= State::WaitNeutral) {
+            if (state == State::Hold) brake_ = true;
             if (!next) {
-                if (state_ == State::Press && !tap_ && elapsed > debounceMs && elapsed < HoldMs)
-                    tap_ = key_;
+                if (state == State::Press && !tap_ && elapsed > debounceMs && elapsed < HoldMs)
+                    tap_ = previous;
                 state_ = State::Ready;
-            } else if (!previous && state_ == State::Ready) {
-                key_ = next;
+            } else if (!previous && state == State::Ready) {
                 state_ = State::Press;
             } else {
                 // A chord or direct key change cannot become a fresh tap or hold.
@@ -48,11 +49,11 @@ public:
     // Only called when the motor owner can accept the next move. A late poll
     // after release never turns an unserviced long press into an unheld move.
     int take(int raw, uint32_t elapsed, bool& held) {
-        if (state_ == State::Press && key_ == raw && elapsed >= HoldMs) {
+        if (state_ == State::Press && raw && elapsed >= HoldMs) {
             state_ = State::Hold;
             tap_ = 0;
             held = true;
-            return key_;
+            return raw;
         }
         const int tap = tap_;
         tap_ = 0;
@@ -63,7 +64,6 @@ private:
     void clear() { tap_ = 0; brake_ = false; }
     volatile State state_ = State::Off;
     volatile bool brake_ = false;
-    volatile int key_ = 0;
     volatile int tap_ = 0;
 };
 

@@ -7,7 +7,7 @@ void overlappingJog() {
     Printer::pause.request(PrintPause::Destination::Park);
     Printer::pause.serviceMotion();
     PrintLine::direct.task = DIRECT_RUNNING;
-    assert(!Printer::pause.resume() && !Printer::pause.allowsManualMove());
+    assert(!Printer::pause.resume() && !Printer::canStartPanelJog());
 
     Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
@@ -21,7 +21,7 @@ void overlappingJog() {
 
     unsigned polls = 0;
     duringPeriodicActions = [&] {
-        assert(Printer::jogReleased && !Printer::pause.allowsManualMove());
+        assert(Printer::jogReleased && !Printer::canStartPanelJog());
         if (++polls == 1)
             assert(PrintLine::directMoveActive());
         else {
@@ -31,7 +31,7 @@ void overlappingJog() {
     };
     duringHeatWait = [] {
         assert(!Printer::jogOwnsDirect && !PrintLine::directMoveActive());
-        assert(!Printer::pause.allowsManualMove() && !Printer::pause.resume());
+        assert(!Printer::canStartPanelJog() && !Printer::pause.resume());
     };
     assert(Printer::pause.resume() && Printer::pause.isWarmPause());
     duringHeatWait = nullptr;
@@ -70,7 +70,7 @@ void stopManualExtrusionAtPlay(bool advance) {
     duringPeriodicActions = [&] {
         if (!braked) {
             assert(PrintLine::direct.task == DIRECT_RUNNING_STOPPING);
-            assert(pause.manualExtrusionActive() && !pause.isReheating() && !pause.allowsManualMove());
+            assert(pause.manualExtrusionActive() && !pause.isReheating() && !Printer::canStartPanelJog());
             PrintLine::direct.task = DIRECT_IDLE;
             Printer::offsetRelativeStepsCoordinates(0, 0, 0, 3);
             braked = true;
@@ -82,4 +82,68 @@ void stopManualExtrusionAtPlay(bool advance) {
     duringPeriodicActions = nullptr;
     assert(braked && !pause.manualExtrusionActive() && !Printer::extrusionOutput.pendingSteps());
     assert(motor() == parkedE + 3);
+}
+
+void assertIdlePanelEOwnership() {
+    assert(!PrintLine::directMoveActive() && Printer::pause.blocksCalibration());
+    assert(!Printer::canStartPanelJog());
+    clockMs += 5;
+    handleStartStandby(clockMs);
+    assert(!Printer::inactivity.shutdownTimeoutExpired(clockMs));
+    assert(!Printer::inactivity.stepperTimeoutExpired(clockMs) && motorShutdowns == 0);
+}
+
+void panelExtrusionOwnership() {
+    auto& output = Printer::extrusionOutput;
+    auto& timeout = Printer::inactivity;
+    const long e = Printer::directCurrentSteps[E_AXIS];
+    const auto pulses = Extruder::stepPulses;
+    assert(Printer::printJob.isPrinting());
+    PrintLine::linesCount = 1;
+    extrudeFromPanel();
+    PrintLine::linesCount = 0; // Between host refill packets the job still owns the printer.
+    extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
+    uid.menuLevel = 0;
+    uid.menuPos[0] = 1;
+    extrudeFromPanel();
+    assert(Commands::panelFeedrateRequest == Printer::feedrateMultiplier() + 1);
+    extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
+    assert(Commands::panelFeedrateRequest == Printer::feedrateMultiplier() - 1);
+    uid.menuLevel = 1;
+    Printer::printJob.finishPrintMotion();
+    GCode homing;
+    hostFrame = &homing; // An active homing/heating frame can pump this same UI.
+    extrudeFromPanel();
+    assert(Printer::directCurrentSteps[E_AXIS] == e && Extruder::stepPulses == pulses);
+    hostFrame = nullptr;
+
+    output.setAdvanceEnabled(true);
+    timeout.setShutdownTimeout(2);
+    timeout.setStepperTimeout(1);
+    bool lastPulse = false;
+    duringMove = [](long, long, long, long steps) {
+        assert(steps == Printer::manualExtrusionSteps() && Printer::extrusionOutput.pendingSteps() == steps);
+        assertIdlePanelEOwnership(); // Before the first foreground drain().
+    };
+    duringPeriodicActions = [&] {
+        assert(output.pendingSteps() > 0);
+        assertIdlePanelEOwnership();
+        if (output.pendingSteps() == 1) {
+            hostFrame = &homing; // FIFO receives a new command while the last pulse is due.
+            lastPulse = true;
+        }
+        fireAdvanceCompare();
+    };
+    extrudeFromPanel();
+    duringMove = nullptr;
+    duringPeriodicActions = nullptr;
+    assert(lastPulse && !output.pendingSteps() && !Printer::pause.blocksCalibration());
+    assert(Extruder::stepPulses == pulses + Printer::manualExtrusionSteps());
+    assert(!Printer::canStartPanelJog());
+    hostFrame = nullptr;
+    assert(Printer::canStartPanelJog());
+    timeout.setShutdownTimeout(0);
+    clockMs += 5;
+    handleStartStandby(clockMs);
+    assert(motorShutdowns == 1);
 }

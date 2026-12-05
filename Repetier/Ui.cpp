@@ -452,11 +452,13 @@ void UIDisplay::ui_init_keys() {
     UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E6); // PINH.2, 86, X12.7 - push button, connects gnd to pin
 } // ui_init_keys
 
-void UIDisplay::ui_check_keys(int16_t& action) {
+int16_t UIDisplay::ui_check_keys() const {
+    int16_t action = 0;
     // Keep the normal menu priority. In maintenance two directional contacts
     // are neutral until released; Play, Pause and the E keys keep priority.
+    uint8_t pressed = 0;
 #define PANEL_AXIS_KEY(pin, code) \
-    if (READ(pin) == 0) action = action && maintenanceOpen() ? UI_ACTION_DUMMY : code;
+    if (READ(pin) == 0) { ++pressed; action = code; }
     PANEL_AXIS_KEY(ENABLE_KEY_1, UI_ACTION_OK);       // push button, connects gnd to pin
     PANEL_AXIS_KEY(ENABLE_KEY_2, UI_ACTION_NEXT);     // push button, connects gnd to pin
     PANEL_AXIS_KEY(ENABLE_KEY_5, UI_ACTION_PREVIOUS); // push button, connects gnd to pin
@@ -466,10 +468,12 @@ void UIDisplay::ui_check_keys(int16_t& action) {
     PANEL_AXIS_KEY(ENABLE_KEY_E1, UI_ACTION_RF_HEAT_BED_UP);      // PINJ.2, 80, X12.1 - push button, connects gnd to pin
     PANEL_AXIS_KEY(ENABLE_KEY_E2, UI_ACTION_RF_HEAT_BED_DOWN);    // PINJ.4, 81, X12.2 - push button, connects gnd to pin
 #undef PANEL_AXIS_KEY
+    if (pressed > 1 && maintenanceOpen()) action = UI_ACTION_DUMMY;
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E3, UI_ACTION_RF_EXTRUDER_RETRACT); // PINJ.5, 82, X12.3 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E4, UI_ACTION_RF_EXTRUDER_OUTPUT);  // PINJ.6, 83, X12.4 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E5, UI_ACTION_RF_CONTINUE);         // PINH.7, 85, X12.6 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E6, UI_ACTION_RF_PAUSE);            // PINH.2, 86, X12.7 - push button, connects gnd to pin
+    return action;
 } // ui_check_keys
 
 #define BIGC0 "\001\002\003    " UI_SPACER "Renkforce"
@@ -1086,6 +1090,10 @@ void UIDisplay::nextPreviousAction(int8_t next) {
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
 } // nextPreviousAction
 
+static bool isPanelExtrusionKey(int action) {
+    return action == UI_ACTION_RF_EXTRUDER_OUTPUT || action == UI_ACTION_RF_EXTRUDER_RETRACT;
+}
+
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
@@ -1109,6 +1117,10 @@ void UIDisplay::executeAction(int action) {
         if (Printer::panelJogActive()) {
             Printer::releasePanelJog();
             pendingMaintenanceAction_ = action;
+            return;
+        }
+        if (isPanelExtrusionKey(action) && Printer::pause.manualExtrusionActive()) {
+            if (!pendingMaintenanceAction_) pendingMaintenanceAction_ = action;
             return;
         }
         if (action == UI_ACTION_OK) {
@@ -1164,22 +1176,28 @@ bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
         return true;
     }
     const int8_t direction = maintenanceDirection(raw);
+    const bool settled = !Printer::panelJogActive() && !Printer::pause.manualExtrusionActive();
     if (pendingMaintenanceAction_) {
-        if (!Printer::panelJogActive()) {
+        // An approaching Play/Pause may cancel a second E click even on the
+        // poll where the previous motor stroke finishes.
+        const bool interruptExtrusion = isPanelExtrusionKey(pendingMaintenanceAction_) &&
+                                       (raw == UI_ACTION_RF_PAUSE || raw == UI_ACTION_RF_CONTINUE);
+        if (settled && !interruptExtrusion) {
             const int next = pendingMaintenanceAction_;
             pendingMaintenanceAction_ = 0;
             executeAction(next);
+            return true;
         }
-        // An ordinary directional key never enters navigation from this page.
-        // Another debounced non-motion action can still replace the pending one.
-        return direction || raw == UI_ACTION_DUMMY;
+        // Once accepted, Pause and Play take precedence over E and navigation.
+        // A later Pause can still supersede Play before the axes have stopped.
+        return direction || raw == UI_ACTION_DUMMY || pendingMaintenanceAction_ == UI_ACTION_RF_PAUSE ||
+               (pendingMaintenanceAction_ == UI_ACTION_RF_CONTINUE && raw != UI_ACTION_RF_PAUSE);
     }
 
     bool held = false;
     bool brake;
     int input = 0;
     const millis_t now = HAL::timeInMilliseconds();
-    const bool settled = !Printer::panelJogActive() && !Printer::pause.manualExtrusionActive();
     {
         InterruptProtectedBlock lock;
         if (raw != lastButtonAction || started != lastButtonStart) return true;
@@ -1221,7 +1239,7 @@ void UIDisplay::slowAction() {
             // Jog edges and post-exit held keys must never enter menu autorepeat.
             lastAction = 0;
         } else if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
-            // Bei beliebiger user interaktion oder Homing soll G1 etc. erlaubt werden. Dann ist der Drucker nicht abgestürzt, sondern bedient worden.
+            // A local key acknowledges the panel. Host travel also requires homing.
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
@@ -1290,12 +1308,12 @@ void UIDisplay::fastAction() {
     // Keep an interrupt lock for the key snapshot and direct-stop operation,
     // but do not modify the foreground-only menu dispatch flag.
     InterruptProtectedBlock noInts;
-    int16_t nextAction = 0;
-    ui_check_keys(nextAction);
+    const int16_t nextAction = ui_check_keys();
 
     if (lastButtonAction != nextAction) {
         const millis_t now = HAL::timeInMilliseconds();
-        jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, UI_KEY_BOUNCETIME);
+        if (jogKeys_.watching())
+            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, UI_KEY_BOUNCETIME);
         lastButtonStart = now;
         lastButtonAction = nextAction;
     }

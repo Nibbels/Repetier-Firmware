@@ -234,8 +234,28 @@ __attribute__((noinline)) bool Printer::prepareDestinationSteps(uint8_t axis, Mo
     if (axis < Z_AXIS) {
         const float corrected = targetMM + correction.offsetMM(axis);
         if (!finite(corrected) || !finite(corrected + direct)) return false;
-        targetMM = correction.applyToTarget(axis, targetMM, direct, limit);
+        bool clipped = false;
+        targetMM = correction.applyToTarget(axis, targetMM, direct, limit, &clipped);
+        if (clipped) target.clearJogReference(axis);
         if (!finite(correction.offsetMM(axis))) return false;
+    }
+    if (target.hasJogReference(axis)) {
+        // A jog has an exact integer endpoint. Carry its quantization difference
+        // through subsequent relative/Wobble changes until an absolute target.
+        const float previousMM = moveTarget.machineMM(axis) +
+            (axis < Z_AXIS ? wobbleCorrection.offsetMM(axis) : 0);
+        const int32_t endpoint = cartesianPlanner.lastQueuedSteps(axis);
+        if (targetMM == previousMM) {
+            result = endpoint;
+            return true;
+        }
+        int32_t previous, bias;
+        if (!roundStep(previousMM * axisStepsPerMM_[axis], previous) ||
+            !delta(previous,endpoint,bias) ||
+            !roundStep(targetMM * axisStepsPerMM_[axis],result) ||
+            !DirectPosition::requestFits(result,bias)) return false;
+        result += bias;
+        return true;
     }
     return roundStep(targetMM * axisStepsPerMM_[axis], result);
 }
@@ -285,8 +305,8 @@ static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, ui
         ? (relative ? draft.previewRelative(axis,value) : MoveTarget::Coordinate{value,0.0f})
         : draft.previewGCodeMM(axis,value,relative);
     if (!isfinite(target.mm) || !isfinite(target.remainder)) return false;
-    if (!relative || value != 0.0f)
-        draft.setMachineMM(axis,target.mm,target.remainder);
+    if (!relative) draft.setMachineMM(axis,target.mm,target.remainder);
+    else if (value != 0.0f) draft.setRelativeMM(axis,target);
     return true;
 }
 
@@ -906,8 +926,7 @@ void Printer::showConfiguration() {
 
 bool Printer::checkPlayKey(void) {
     if (pause.allowsQueueAdvance()) {
-        int16_t activeKeys = 0;
-        uid.ui_check_keys(activeKeys);
+        const int16_t activeKeys = uid.ui_check_keys();
         if (activeKeys == UI_ACTION_RF_CONTINUE) {
             return true;
         }

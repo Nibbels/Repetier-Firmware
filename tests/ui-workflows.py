@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -240,7 +240,7 @@ void eprSetInt32(unsigned p, int32_t v) {
 }
 }
 enum { Processing };
-namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} }
+namespace Commands { void checkForPeriodicalActions(int) {} }
 template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
 bool panelExcluded();
 namespace PrintLine {
@@ -303,11 +303,6 @@ uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
 bool isUIErrorMessage() { return uiError; }
 void setUIErrorMessage(bool v) { uiError=v; }
-float menuExtrusionFactor=1.0f, lastE=0;
-float flowMultiplier() { return menuExtrusionFactor; }
-void queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool wait) {
-    assert(x==0 && y==0 && z==0 && speed==UI_SET_EXTRUDER_FEEDRATE && wait); lastE=e;
-}
 struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
@@ -812,7 +807,6 @@ void navigation() {
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
     HAL::writes.clear(); uid.changeSwitchCase(UI_ACTION_STOP_ACK,1); assert(uid.confirmation_==1);
     uid.changeSwitchCase(UI_ACTION_STOP_ACK,-1); assert(uid.confirmation_==0);
-    uid.changeSwitchCase(UI_ACTION_EPOSITION,-2); assert(Printer::lastE==-2);
     assert(HAL::writes.empty());
 }
 // Enumerate the structural tree and every combination of the four actual
@@ -851,6 +845,27 @@ void visibility() {
     auditMenus(&ui_menu_main,seen);
     assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
+    Printer::activeModes=0;
+    // Position and Extruder each have a single working route to the same
+    // maintenance page. Enter and leave through the actual menu records.
+    for (UIMenu* parent : {&ui_menu_positions,&ui_menu_extruder}) {
+        unsigned jogEntries=0;
+        for (int i=0;i<parent->numEntries;++i) {
+            const auto* entry=menuEntry(parent,i);
+            if (entry->menuType!=2 || entry->action!=uintptr_t(&ui_menu_maintenance)) continue;
+            ++jogEntries;
+            assert(entry->showEntry());
+            show(parent,i); uid.okAction();
+            assert(uid.maintenanceOpen() && uid.menu[2]==&ui_menu_maintenance);
+            uid.menuEsc();
+            assert(!uid.maintenanceOpen() && uid.menu[1]==parent);
+        }
+        assert(jogEntries==1);
+    }
+    for (uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED}) {
+        Printer::activeModes=mode;
+        assert(!ui_menu_ext_maintenance.showEntry());
+    }
     Printer::activeModes=0;
     assert(menuEntry(&ui_menu_z,0)==&ui_menu_heat_bed_scan);
     assert(menuEntry(&ui_menu_z,1)==&ui_menu_mhier_z_scan);

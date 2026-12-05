@@ -43,7 +43,6 @@
 #define UI_ACTION_DUMMY 10000
 #define UI_ACTION_BACK 1000
 #define UI_ACTION_OK 1001
-#define UI_ACTION_EPOSITION 1008
 #define UI_ACTION_HOME_ALL 1021
 #define UI_ACTION_HOME_X 1022
 #define UI_ACTION_HOME_Y 1023
@@ -248,7 +247,7 @@ class UIDisplay {
 public:
     UIDisplay();
 
-    void ui_check_keys(int16_t& action);
+    int16_t ui_check_keys() const;
     bool needsFastKeyService(millis_t now) const;
     bool maintenanceOpen() const { return jogKeys_.active(); }
     bool maintenanceHoldCurrentLocked() const { return jogKeys_.holding(lastButtonAction); }

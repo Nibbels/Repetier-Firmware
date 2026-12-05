@@ -60,7 +60,7 @@ struct UIDisplay {
     PanelJogKeys jogKeys_;
     bool serviceMaintenanceKeys(int,uint32_t){return false;}
     bool maintenanceOpen()const{return false;}
-    void ui_check_keys(int16_t& action) { action=physicalKey; }
+    int16_t ui_check_keys()const { return physicalKey; }
     void fastAction();
     bool needsFastKeyService(millis_t now) const;
     uint8_t menuLevel=0;
@@ -178,9 +178,10 @@ def end_function(first, end):
     return section(ui, first, end) + "}\n"
 
 jog_bodies = (
-    end_function("void UIDisplay::ui_check_keys(", "} // ui_check_keys")
+    end_function("int16_t UIDisplay::ui_check_keys(", "} // ui_check_keys")
     + section(ui, "void UIDisplay::captureJogOrigin()", "// The durable acknowledgment")
     + end_function("void UIDisplay::exitmenu()", "} // unlock")
+    + section(ui, "static bool isPanelExtrusionKey(", "// Actions are events")
     + end_function("void UIDisplay::executeAction(", "} // executeAction")
     + section(ui, "static int8_t maintenanceDirection(", "void UIDisplay::slowAction()")
     + slow + end_function("void UIDisplay::fastAction()", "} // fastAction")

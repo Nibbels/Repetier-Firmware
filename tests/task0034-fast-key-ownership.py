@@ -44,7 +44,7 @@ struct UIDisplay {
     uint8_t flags;
     int16_t lastButtonAction; PanelJogKeys jogKeys_;
     uint32_t lastButtonStart;
-    void ui_check_keys(int16_t& action){assert(!irq);++reads;action=rawKey;}
+    int16_t ui_check_keys()const{assert(!irq);++reads;return rawKey;}
     void fastAction();
 };
 ''' + body + r'''

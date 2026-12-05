@@ -204,7 +204,7 @@ void handleStartStandby(millis_t uTime) {
      */
     // A preceding service may have recorded activity after the initial clock sample.
     const millis_t inactivityTime = HAL::timeInMilliseconds();
-    if (PrintLine::hasLines() || PrintLine::directMoveActive() || Printer::printJob.isBusy() || Printer::pause.isPaused()) {
+    if (PrintLine::hasLines() || PrintLine::directMoveActive() || Printer::printJob.isBusy() || Printer::pause.blocksCalibration()) {
         Printer::inactivity.recordActivity(inactivityTime);
     } else {
         if (Printer::inactivity.shutdownTimeoutExpired(inactivityTime)) {
@@ -306,7 +306,7 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
         // A host may keep sending motion commands after a controller reset.
         Com::printF(pszCommand);
         Com::printFLN(Printer::toolHomingRequired() ? PSTR(": home after tool offset")
-                                                  : PSTR(": movement locked until homing or panel input"));
+                                                  : PSTR(": home axes first"));
         return 0;
     }
     if (Printer::blockAll) {

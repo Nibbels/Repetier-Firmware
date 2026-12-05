@@ -168,7 +168,6 @@ struct { int32_t nominalSteps(uint8_t axis) const { return axis == X_AXIS ? 8 : 
 int32_t directSteps(uint8_t axis) { return axis == X_AXIS ? 4 : -8; }
 float currentZ = -1.5;
 float currentZPositionMM() { return currentZ; }
-struct { float machineMM(uint8_t axis) const { assert(axis == E_AXIS); return 16.25; } } moveTarget;
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
 bool blockAll = false;
 int displayMode = Z_VALUE_MODE_Z_MIN;
@@ -283,12 +282,12 @@ int main() {
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     const char* positions[] = {
 #if UI_COLS <= 16
-        "1.00","4.00","-1.50","0.50","-2.00","mm","16.25"
+        "1.00","4.00","-1.50","0.50","-2.00","mm"
 #else
-        "  1.00","  4.00","- 1.50","  0.50","- 2.00","mm"," 16.25"
+        "  1.00","  4.00","- 1.50","  0.50","- 2.00","mm"
 #endif
     };
-    for (unsigned n = 0; n < 7; ++n) {
+    for (unsigned n = 0; n < 6; ++n) {
         const std::string field = std::string("%x") + char('0' + n);
         Printer::blockAll = false; check(field, positions[n]);
         Printer::blockAll = true; check(field, " def");
@@ -309,7 +308,7 @@ int main() {
     check(travelRows[0], "X -< >+ -123.45");
     check(travelRows[1], "Y ^- v+ 7.00");
     check(travelRows[2], "Z -^ v+ -0.15");
-    check(travelRows[3], "mm Z:Bett OK:<");
+    check(travelRows[3], "mm Bett E+- OK:<");
     for (unsigned i = 0; i < NUM_TEMPERATURE_LOOPS; ++i) {
         tempController[i]->pidDriveMin = 13 + 14*i;
         tempController[i]->pidDriveMax = 137 + 30*i;

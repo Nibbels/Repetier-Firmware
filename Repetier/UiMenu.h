@@ -103,7 +103,6 @@ List of placeholder:
 %hX : X homed (? or :)
 %hY : Y homed (? or :)
 %hZ : Z homed (? or :)
-%x6 : Current extruder position
 %sC : State of the z compensation
 %sS : State of the z compensation -> SensiblePressure
 %sM : State of the z compensation -> SensiblePressureDigits
@@ -307,9 +306,8 @@ ok sets the value if not already done and goes back to previous menu.
 UI_MENU_ACTION4(ui_menu_message,UI_ACTION_DUMMY,"%m1","%m2","%m3","%m4")
 
 // First symbol is negative travel, second is positive. Z uses the two bed keys.
-UI_TEXT4(ui_menu_maintenance,3,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Z:Bett OK:<")
+UI_TEXT4(ui_menu_maintenance,3,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
 UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
-UI_MENU_ACTION2(ui_menu_epos,UI_ACTION_EPOSITION, UI_TEXT_ACTION_EPOSITION_FAST2a, UI_TEXT_ACTION_EPOSITION_FAST2b)
 
 /* Next step is to define submenus leading to the action. */
 
@@ -321,10 +319,7 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_y,UI_TEXT_HOME_Y,UI_ACTION_HOME_Y, 0, 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_z,UI_TEXT_HOME_Z,UI_ACTION_HOME_Z, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_HOME_COND &ui_menu_home_all, &ui_menu_home_x, &ui_menu_home_y, &ui_menu_home_z,
 
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_go_epos, UI_TEXT_E_POSITION, ui_menu_epos, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_E_POSITION_COND &ui_menu_go_epos
-
-#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance, UI_E_POSITION_COND}
+#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance}
 UI_MENU(ui_menu_positions, UI_MENU_POSITIONS)
 UI_MENU_ACTIONCOMMAND(ui_menu_z_mode,UI_TEXT_Z_MODE,UI_ACTION_ZMODE)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -375,7 +370,8 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_S
 
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Quick menu */
 

@@ -13,7 +13,7 @@ from peripheral_fixture import ram_symbol
 
 
 # ATmega2560 layout, independently checked against each linked image below.
-PANEL_JOG_KEY_LAYOUT = (3, {'state_': 0, 'key_': 1})
+PANEL_JOG_KEY_LAYOUT = (4, {'state_': 0, 'brake_': 1, 'tap_': 2})
 
 
 @lru_cache(maxsize=4)

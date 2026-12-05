@@ -30,17 +30,17 @@ bool Commands::panelJogEntryAllowed() {
 }
 
 static bool deferHostForPanel(GCode* code) {
-    const bool paused = Printer::pause.isPaused();
-    if (!paused && !uid.maintenanceOpen() && !Printer::panelJogActive())
+    const bool pauseOwner = Printer::pause.blocksCalibration();
+    if (!pauseOwner && !uid.maintenanceOpen() && !Printer::panelJogActive())
         return false;
     // These reports are immediate and read-only. Never pass a blocked
     // command in the FIFO to reach a report behind it.
     if (!code->hasG() && code->hasM() &&
         (code->M == 105 || code->M == 114 || code->M == 115))
         return false;
-    // A buffered print move belongs to the paused job. Only Play can
-    // give it the machine after the return to the print position.
-    if (paused)
+    // A paused print retains its FIFO through return. An idle panel extrusion
+    // releases its foreground owner after the final physical E pulse.
+    if (pauseOwner)
         return true;
     if (uid.maintenanceOpen())
         uid.leaveMaintenanceForHost();

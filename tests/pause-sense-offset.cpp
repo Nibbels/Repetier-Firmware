@@ -297,6 +297,7 @@ MachineInactivity inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME *
 IdleStatus idleStatus;
 bool jogOwnsDirect = false, jogReleased = false;
 bool panelJogActive() { return jogOwnsDirect; }
+bool canStartPanelJog();
 void releasePanelJog();
 constexpr float maxXYJerk = 8.0f, maxZJerk = 0.5f;
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM_[axis]; }
@@ -648,12 +649,15 @@ struct UIDisplay {
 } uid;
 
 enum FirmwareState { Paused, Processing, WaitHeater };
+struct TemperatureController { static bool autotuneActive() { return false; } };
 namespace Commands {
+bool panelJogEntryAllowed();
 void checkForPeriodicalActions(FirmwareState);
 enum class MotionWait { QueueAndZ, AllOutputs };
 enum class PauseWait { Resume, Cancel };
 bool waitForMotion(MotionWait motion, PauseWait pause);
-void changeFeedrateMultiply(int) { assert(false); }
+int panelFeedrateRequest = 0;
+void changeFeedrateMultiply(int percent) { panelFeedrateRequest = percent; }
 void printCurrentPosition() {}
 void setFanSpeed(uint8_t) {}
 }
@@ -665,21 +669,23 @@ struct GCode {
     bool internalCommand = false;
     long S = 0, P = 0;
     float E = 0, F = 0, I = 1, X = 0, Y = 0, Z = 0;
-    bool explicitP = false, explicitS = false, explicitY = false;
+    bool explicitP = false, explicitS = false, explicitX = false, explicitY = false;
     bool hasS() const { return explicitS || S != 0; }
     bool hasP() const { return explicitP || P != 0; }
     bool hasE() const { return E != 0; }
     bool hasF() const { return F != 0; }
     bool hasI() const { return I != 0; }
     float getI() const { return I; }
-    bool hasX() const { return X != 0; }
+    bool hasX() const { return explicitX || X != 0; }
     bool hasY() const { return explicitY || Y != 0; }
     bool hasZ() const { return Z != 0; }
     bool hasNoXYZ() const { return !hasX() && !hasY() && !hasZ(); }
 
 };
 
+GCode* hostFrame = nullptr;
 struct GCodeInput {
+    static GCode* peekCurrentCommand() { return hostFrame; }
     static void readFromSerial() {
         assert(Printer::printJob.commandsBlocked());
         ++incomingReads;
@@ -2589,6 +2595,157 @@ void queuedTransaction() {
     std::puts("Actual queue cap: unequal XY calibration, three unpublished refusals and following default-zero move passed");
 }
 
+// The physical jog is covered in panel-jog.cpp. Start here at its two
+// foreground ledger writes and inspect the real G-code publication that follows.
+void queuedMoveAfterPanelJog() {
+    auto& target = Printer::moveTarget;
+    auto& planner = Printer::cartesianPlanner;
+    auto& correction = Printer::wobbleCorrection;
+    auto& queue = PrintLine::queue;
+    PrintLine::replayQueuePublication = true;
+    const auto publish = [&](GCode command) -> const PrintLine& {
+        queue.clear();
+        assert(Printer::queueGCodeCoordinates(&command));
+        uint8_t last = queue.writeIndex();
+        MoveQueue::previousIndex(last);
+        return queue.slot(last);
+    };
+    const auto transfer = [&](uint8_t axis, int32_t steps) {
+        target.addJogMM(axis, steps * Printer::mmPerStep(axis));
+        planner.transferJog(axis, steps);
+    };
+
+    for (const uint8_t axis : {X_AXIS, Z_AXIS}) {
+        for (const int displacement : {-9, 7}) {
+            const float scale = Printer::stepsPerMm(axis);
+            const int start = displacement < 0 ? 54 : 53;
+            const float halfStep = (start + 0.5f) / scale;
+            GCode first;
+            if (axis == X_AXIS) first.X = halfStep;
+            else first.Z = halfStep;
+            publish(first);
+            const int physical = start + 1 + displacement;
+            assert(planner.lastQueuedSteps(axis) == start + 1);
+            transfer(axis, displacement);
+            assert(planner.lastQueuedSteps(axis) == physical);
+            // The retained binary32 position rounds one step below the
+            // actual endpoint for BOTH signs at these ordinary calibrations.
+            assert(std::lround(target.machineMM(axis) * scale) == physical - 1);
+            const float fraction = target.remainderMM(axis);
+
+            GCode e;
+            e.E = target.machineMM(E_AXIS) + 1;
+            assert(publish(e).isEOnlyMove());
+            assert(planner.lastQueuedSteps(axis) == physical);
+            assert(target.remainderMM(axis) == fraction);
+            GCode y;
+            y.Y = target.machineMM(Y_AXIS) + 1;
+            const auto& line = publish(y);
+            assert(line.isYMove() && !line.isXMove() && !line.isZMove());
+            assert(planner.lastQueuedSteps(axis) == physical);
+        }
+    }
+
+    // G92 changes only the work origin. A tiny relative command carries
+    // through the existing half step, then the next crosses one full step.
+    GCode origin;
+    origin.X = 7;
+    setLogicalPosition(&origin);
+    const float workOffset = target.workOffsetMM(X_AXIS);
+    const double exactBefore = double(target.machineMM(X_AXIS)) + target.remainderMM(X_AXIS);
+    const int32_t xBefore = planner.lastQueuedSteps(X_AXIS);
+    Printer::gcodeModes.setRelativeXYZ(true);
+    GCode zero;
+    zero.explicitX = true;
+    queue.clear();
+    assert(!Printer::queueGCodeCoordinates(&zero) && !queue.count());
+    assert(planner.lastQueuedSteps(X_AXIS) == xBefore);
+    GCode tiny;
+    tiny.X = 1.0f / (1UL << 30);
+    assert(!Printer::queueGCodeCoordinates(&tiny) && !queue.count());
+    assert(planner.lastQueuedSteps(X_AXIS) == xBefore);
+    GCode step;
+    step.X = 1.0f / 256;
+    const auto& relative = publish(step);
+    assert(relative.delta[X_AXIS] == 1 && !relative.isXNegativeMove());
+    assert(planner.lastQueuedSteps(X_AXIS) == xBefore + 1);
+    assert(std::fabs(double(target.machineMM(X_AXIS)) + target.remainderMM(X_AXIS) -
+                     (exactBefore + tiny.X + step.X)) < 1e-12);
+    Printer::gcodeModes.setRelativeXYZ(false);
+    GCode absolute;
+    absolute.X = workOffset + 1;
+    publish(absolute);
+    assert(planner.lastQueuedSteps(X_AXIS) == 160 && target.workOffsetMM(X_AXIS) == workOffset);
+
+    // G1 Y recalculates XY wobble. An unchanged correction must keep the
+    // transported X endpoint; changing the correction must still move X.
+    target.setWorkOffsetMM(X_AXIS, 0);
+    Printer::zMotion.setMotorReference(0);
+    correction.setProfile({0, 125, 0, 0});
+    GCode withWobble;
+    withWobble.X = 53.5f / 160;
+    publish(withWobble);
+    transfer(X_AXIS, 7);
+    assert(planner.lastQueuedSteps(X_AXIS) == 81 && correction.offsetMM(X_AXIS) == 0.125f);
+    GCode y;
+    y.Y = target.machineMM(Y_AXIS) + 1;
+    assert(!publish(y).isXMove() && planner.lastQueuedSteps(X_AXIS) == 81);
+    correction.setXAmplitude(250);
+    y.Y += 1;
+    const auto& corrected = publish(y);
+    assert(corrected.isYMove() && corrected.delta[X_AXIS] == 20 && !corrected.isXNegativeMove());
+    assert(planner.lastQueuedSteps(X_AXIS) == 101 && correction.offsetMM(X_AXIS) == 0.25f);
+    // An explicitly commanded absolute X now selects the usual absolute
+    // projection, even though its retained nominal mm value is identical.
+    GCode same;
+    same.X = target.machineMM(X_AXIS);
+    const auto& absoluteAgain = publish(same);
+    assert(absoluteAgain.delta[X_AXIS] == 1 && absoluteAgain.isXNegativeMove());
+    assert(planner.lastQueuedSteps(X_AXIS) == 100);
+
+    // A changed tool offset can move the same retained nominal position
+    // beyond the physical limit. Exercise both a wobble-only clamp and a
+    // nominal clamp; the physical upper endpoint is the same in both cases.
+    correction.setXAmplitude(125);
+    GCode nearMax;
+    nearMax.X = 169.5f;
+    for (const int offsetSteps : {80, 96}) {
+        Printer::directCurrentSteps[X_AXIS] = 0;
+        publish(nearMax);
+        transfer(X_AXIS, 7);
+        const int32_t before = planner.lastQueuedSteps(X_AXIS);
+        Printer::directCurrentSteps[X_AXIS] = offsetSteps;
+        GCode prime;
+        prime.E = target.machineMM(E_AXIS) + 1;
+        const auto& clipped = publish(prime);
+        const int32_t limited = 27216 - offsetSteps; // 170.1 mm including direct
+        assert(clipped.isEMove() && clipped.isXNegativeMove());
+        assert(clipped.delta[X_AXIS] == before - limited);
+        assert(planner.lastQueuedSteps(X_AXIS) == limited);
+        assert(!target.hasJogReference(X_AXIS));
+        if (offsetSteps == 80)
+            assert(target.machineMM(X_AXIS) == 169.5f + 7 * Printer::mmPerStep(X_AXIS));
+        else
+            assert(target.machineMM(X_AXIS) == 169.5f);
+        prime.E += 1;
+        assert(publish(prime).isEOnlyMove());
+    }
+    Printer::directCurrentSteps[X_AXIS] = 0;
+
+    // This admitted Y coordinate cannot represent its next single step in a
+    // binary32 absolute mm field. The independent physical ledger still can.
+    Printer::setStepsPerMm(Y_AXIS, 1);
+    Printer::axisMMPerSteps_[Y_AXIS] = 1;
+    Printer::maxSoftEndstopSteps_[Y_AXIS] = 20000000;
+    target.setMachineMM(Y_AXIS, 16777216.0f);
+    planner.setAxisSteps(Y_AXIS, 16777216);
+    transfer(Y_AXIS, 1);
+    assert(target.machineMM(Y_AXIS) == 16777216.0f && target.remainderMM(Y_AXIS) == 1);
+    GCode e;
+    e.E = target.machineMM(E_AXIS) + 1;
+    assert(publish(e).isEOnlyMove() && planner.lastQueuedSteps(Y_AXIS) == 16777217);
+}
+
 void wobbleTarget() {
     auto& target = Printer::moveTarget;
     Printer::zMotion.setMotorReference(0);
@@ -3238,7 +3395,7 @@ void manualExtrusionDuringPause(bool advance) {
     assert(Printer::pause.isSettled() && motor() == -parkE);
 
     extrudeFromPanel();
-    assert(Printer::pause.manualExtrusionActive() && !Printer::pause.allowsManualMove());
+    assert(Printer::pause.manualExtrusionActive() && !Printer::canStartPanelJog());
     while (Printer::pause.manualExtrusionActive())
         Commands::checkForPeriodicalActions(Paused);
     extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
@@ -4789,6 +4946,8 @@ int main(int argc, char** argv) {
     }
     if (!std::strcmp(argv[1], "park"))
         parkAndResume();
+    else if (!std::strcmp(argv[1], "panel-e-ownership"))
+        panelExtrusionOwnership();
     else if (!std::strcmp(argv[1], "pause-manual-e"))
         manualExtrusionDuringPause(false);
     else if (!std::strcmp(argv[1], "pause-manual-e-advance"))
@@ -4855,6 +5014,8 @@ int main(int argc, char** argv) {
         scanExtrusionAdmission();
     else if (!std::strcmp(argv[1], "queued-transaction"))
         queuedTransaction();
+    else if (!std::strcmp(argv[1], "queued-panel-jog"))
+        queuedMoveAfterPanelJog();
     else if (!std::strcmp(argv[1], "wobble-target"))
         wobbleTarget();
     else if (!std::strcmp(argv[1], "cartesian-planning"))

@@ -80,6 +80,8 @@ def main():
         probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
         section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
         pressure[pressure.index("static void serviceSenseOffset("):],
+        section(commands, "bool Commands::panelJogEntryAllowed()", "\nstatic bool deferHostForPanel("),
+        section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
@@ -215,21 +217,21 @@ def main():
         ]
         subprocess.run([*compile_replay, "-o", str(executable)], check=True)
         for scenario in (
-            "park", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
+            "park", "panel-e-ownership", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
             "jog", "cancel", "queue", "home", "layer-fade",
             "layer-scale", "compensation-bounds", "pre-layer-fade",
             "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
-            "gcode-target", "queued-transaction", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "gcode-target", "queued-transaction", "queued-panel-jog", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile", "substep-extrusion",
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("queued-transaction", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

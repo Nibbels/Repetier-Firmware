@@ -512,7 +512,7 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
 void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'x': {
-            if (c2 < '0' || c2 > '6')
+            if (c2 < '0' || c2 > '5')
                 break;
             if (Printer::blockAll) {
                 addStringP(PSTR(" def"));
@@ -530,7 +530,7 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
                                                      : Printer::directSteps(Y_AXIS);
                 fvalue = steps * Printer::mmPerStep(axis);
-            } else if (c2 == '5') {
+            } else {
                 // Z-min shows the unit after the main value; other modes show
                 // the motor offset with its separate leading space.
                 if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) {
@@ -540,8 +540,6 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
-            } else {
-                fvalue = Printer::moveTarget.machineMM(E_AXIS);
             }
             // The RF1000 needs the full coordinate and offset on 16 columns.
             // Omit alignment padding there; both models retain two decimals.

@@ -12,13 +12,20 @@ public:
     float machineMM(uint8_t axis) const { return machineMM_[axis]; }
     float remainderMM(uint8_t axis) const { return remainderMM_[axis]; }
     float workOffsetMM(uint8_t axis) const { return workOffsetMM_[axis]; }
+    bool hasJogReference(uint8_t axis) const { return jogReference_[axis]; }
+    void clearJogReference(uint8_t axis) { jogReference_[axis] = false; }
 
     void setMachineMM(uint8_t axis, float mm, float remainder = 0.0f) {
-        machineMM_[axis] = mm;
-        remainderMM_[axis] = remainder;
+        setRelativeMM(axis,{mm,remainder});
+        clearJogReference(axis);
     }
 
     struct Coordinate { float mm, remainder; };
+
+    void setRelativeMM(uint8_t axis, Coordinate target) {
+        machineMM_[axis] = target.mm;
+        remainderMM_[axis] = target.remainder;
+    }
 
     // Preview the exact historical binary32 TwoSum, without changing
     // either half of the retained coordinate. Foreground may validate
@@ -42,14 +49,17 @@ public:
 
     void addMM(uint8_t axis, float distance) {
         if (distance == 0.0f) return;
-        const auto target = previewRelative(axis, distance);
-        setMachineMM(axis, target.mm, target.remainder);
+        setRelativeMM(axis,previewRelative(axis,distance));
+    }
+
+    void addJogMM(uint8_t axis, float distance) {
+        addMM(axis,distance);
+        jogReference_[axis] = true;
     }
 
     void setFromGCodeMM(uint8_t axis, float mm, bool relative) {
-        if (relative && mm == 0.0f) return;
-        const auto target = previewGCodeMM(axis, mm, relative);
-        setMachineMM(axis, target.mm, target.remainder);
+        if (relative) addMM(axis,mm);
+        else setMachineMM(axis,mm-workOffsetMM_[axis]);
     }
 
     void setWorkOffsetMM(uint8_t axis, float offset) { workOffsetMM_[axis] = offset; }
@@ -58,6 +68,9 @@ private:
     volatile float machineMM_[4] = {};
     float remainderMM_[4] = {};
     float workOffsetMM_[3] = {};
+    // A settled panel jog ends on an exact integer step. Absolute coordinates
+    // replace that reference; relative coordinates retain it across drafts.
+    bool jogReference_[4] = {};
 };
 
 #endif

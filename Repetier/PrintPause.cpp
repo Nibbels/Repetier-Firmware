@@ -202,12 +202,6 @@ void PrintPause::serviceStandby(uint32_t now) {
     phase_ = Phase::Standby;
 }
 
-bool PrintPause::allowsManualMove() const {
-    if (allowsQueueAdvance())
-        return true;
-    return isSettled() && !PrintLine::directMoveActive();
-}
-
 int32_t PrintPause::limitZJog(int32_t steps) const {
     if (steps >= 0 || allowsQueueAdvance())
         return steps;
@@ -219,13 +213,15 @@ int32_t PrintPause::limitZJog(int32_t steps) const {
 }
 
 void PrintPause::extrudeManually(int32_t steps) {
-    if (!steps || !allowsManualMove() || Printer::panelJogActive())
+    if (!steps || !Printer::canStartPanelJog())
         return;
 
     if (!isSettled()) {
+        // Keep the idle machine through Timer1 completion and the final COMPA pulse.
+        servicingMotion_ = true;
         Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps);
-        if (!PrintLine::hasLines() && Printer::printJob.isIdle())
-            finishExtrusion(Phase::Running);
+        finishExtrusion(Phase::Running);
+        servicingMotion_ = false;
         return;
     }
 

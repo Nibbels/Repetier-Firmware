@@ -64,7 +64,7 @@ struct UIDisplay {
     std::vector<int> actions;
     bool maintenanceOpen()const{return jogKeys_.active();}
     bool maintenanceHoldCurrentLocked()const{return jogKeys_.holding(lastButtonAction);}
-    void ui_check_keys(int16_t&);void slowAction();void fastAction();void executeAction(int);
+    int16_t ui_check_keys() const;void slowAction();void fastAction();void executeAction(int);
     void closeMaintenance();void leaveMaintenanceForHost();void captureJogOrigin();
     bool serviceMaintenanceKeys(int,millis_t);float maintenanceMM(uint8_t)const;
     void pushMenu(void*);void menuEsc();void exitmenu();
@@ -140,6 +140,36 @@ int main(){
     extruding=false;sample(u,0);assert(moves.size()==n+1);
     sample(u,pin(ENABLE_KEY_E5));sample(u,pin(ENABLE_KEY_E5),20);assert(u.maintenanceOpen());
     moving=false;sample(u,pin(ENABLE_KEY_E5));assert(!u.maintenanceOpen() && u.actions.back()==UI_ACTION_RF_CONTINUE);
+    // Play stays pending through a second E press while XYZ brakes. A later
+    // Pause can still supersede Play; each action is dispatched exactly once.
+    for (int following : {ENABLE_KEY_E4,ENABLE_KEY_E6}) {
+        sample(u,0);page(u);tap(u,ENABLE_KEY_3);
+        sample(u,pin(ENABLE_KEY_E5));sample(u,pin(ENABLE_KEY_E5),20);
+        const auto actionsBefore=u.actions.size();
+        sample(u,0);sample(u,pin(following));sample(u,pin(following),20);
+        moving=false;sample(u,pin(following));sample(u,pin(following),600);
+        assert(!u.maintenanceOpen() && u.actions.size()==actionsBefore+1);
+        assert(u.actions.back()==(following==ENABLE_KEY_E6?UI_ACTION_RF_PAUSE:UI_ACTION_RF_CONTINUE));
+    }
+    for (bool resume : {false,true}) {
+        sample(u,0);page(u);
+        const auto first=u.actions.size();
+        sample(u,pin(ENABLE_KEY_E4));sample(u,pin(ENABLE_KEY_E4),20);
+        assert(u.actions.size()==first+1);extruding=true;sample(u,0);
+        sample(u,pin(ENABLE_KEY_E3));sample(u,pin(ENABLE_KEY_E3),20);sample(u,0);
+        if (resume) {
+            sample(u,pin(ENABLE_KEY_E5));extruding=false;
+            sample(u,pin(ENABLE_KEY_E5),20);sample(u,0);
+            assert(!u.maintenanceOpen() && u.actions.back()==UI_ACTION_RF_CONTINUE);
+        } else {
+            // One pending retract; further E taps cannot replace it or accumulate.
+            sample(u,pin(ENABLE_KEY_E4));sample(u,pin(ENABLE_KEY_E4),20);sample(u,0);
+            extruding=false;sample(u,0);sample(u,0);
+            assert(u.actions.back()==UI_ACTION_RF_EXTRUDER_RETRACT);
+            u.leaveMaintenanceForHost();
+        }
+        assert(u.actions.size()==first+2);
+    }
     sample(u,0);page(u);paused=false;sample(u,0);assert(!u.maintenanceOpen());
     idle=true;page(u);terminal=true;sample(u,pin(ENABLE_KEY_3));assert(!u.maintenanceOpen());
 }

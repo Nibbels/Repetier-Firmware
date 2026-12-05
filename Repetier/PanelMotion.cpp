@@ -66,7 +66,7 @@ bool Printer::canStartPanelJog() {
         TemperatureController::autotuneActive() || startLine.active() ||
         PrintLine::directMoveActive() || !Commands::panelJogEntryAllowed())
         return false;
-    return pause.isSettled() || (printJob.isIdle() && !pause.isPaused() && !PrintLine::hasLines());
+    return pause.isSettled() || (printJob.isIdle() && !pause.blocksCalibration() && !PrintLine::hasLines());
 }
 
 bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
@@ -102,8 +102,9 @@ bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
             (axis == Z_AXIS && zMotion.motorSteps() != motor))
             return false;
         jogLedger = paused ? uint8_t(axis | pausedJogBit) : axis;
-        if (axis == Z_AXIS) zMotion.requestDirectMove(distance);
-        else xyMotion.requestDirect(axis,distance);
+        if (axis == X_AXIS) xyMotion.requestDirect(X_AXIS,distance);
+        else if (axis == Y_AXIS) xyMotion.requestDirect(Y_AXIS,distance);
+        else zMotion.requestDirectMove(distance);
         PrintLine::reserveDirectMove(true);
     }
     inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -137,11 +138,12 @@ void Printer::servicePanelJog() {
         // A pre-existing tool offset, work offset, wobble and E carry survive.
         const int32_t displacement = directSteps(axis) - directBeforeJog;
         if (displacement) {
-            moveTarget.addMM(axis,displacement * mmPerStep(axis));
-            cartesianPlanner.setAxisSteps(axis,cartesianPlanner.lastQueuedSteps(axis)+displacement);
+            moveTarget.addJogMM(axis,displacement * mmPerStep(axis));
+            cartesianPlanner.transferJog(axis,displacement);
             InterruptProtectedBlock lock;
-            if (axis == Z_AXIS) zMotion.transferJogToNominal(directBeforeJog,displacement);
-            else xyMotion.transferJogToNominal(axis,directBeforeJog,displacement);
+            if (axis == X_AXIS) xyMotion.transferJogToNominal(X_AXIS,directBeforeJog,displacement);
+            else if (axis == Y_AXIS) xyMotion.transferJogToNominal(Y_AXIS,directBeforeJog,displacement);
+            else zMotion.transferJogToNominal(directBeforeJog,displacement);
         }
     }
     jogLedger = noJog;
@@ -154,7 +156,10 @@ void Printer::invalidatePanelJog() {
     InterruptProtectedBlock lock;
     if (panelJogActive()) {
         PrintLine::abortDirectMoveForEmergency();
-        stopDirectAxis(jogLedger & ~pausedJogBit);
+        const uint8_t axis = jogLedger & ~pausedJogBit;
+        if (axis == X_AXIS) xyMotion.stopDirect(X_AXIS);
+        else if (axis == Y_AXIS) xyMotion.stopDirect(Y_AXIS);
+        else zMotion.stopDirectMove();
         jogLedger = noJog;
     }
 }

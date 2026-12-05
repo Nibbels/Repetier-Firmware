@@ -14,6 +14,7 @@ using std::isfinite;
 #include <cstdio>
 #include <initializer_list>
 #include <cstdint>
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "MoveTarget.h"
 #include "MotionNumericDomain.h"

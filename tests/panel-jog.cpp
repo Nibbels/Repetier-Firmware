@@ -70,6 +70,7 @@ namespace Printer {
         int32_t back=-50000;
         bool isSettled()const{return stable;}
         bool isPaused()const{return paused;}
+        bool blocksCalibration()const{return paused;}
         int32_t limitZJog(int32_t s)const{return stable?std::max(back,s):s;}
     } pause;
     struct { bool active_=false;bool active(){return active_;} } startLine;
@@ -135,6 +136,35 @@ int main() {
         assert(std::fabs(moveTarget.machineMM(a)+moveTarget.remainderMM(a)-
                          (10.00001f+closed/calibration[a]))<1e-5f);
     }
+    // Three clipped queue slots at Y-max have advanced only the nominal
+    // ledger. A negative jog moves the motor immediately and keeps that debt
+    // available for the next queued reversal. X retains its own direct offset.
+    const int32_t yMax=softwareEndstopSteps(Y_AXIS);
+    const int32_t xNominal=xyMotion.nominalSteps(X_AXIS);
+    const int32_t xMotor=xyMotion.motorSteps(X_AXIS);
+    xyMotion.setMotorSteps(Y_AXIS,yMax);
+    xyMotion.setNominalSteps(Y_AXIS,yMax-3);
+    for(int i=0;i<3;++i){
+        xyMotion.recordSkippedStep(Y_AXIS,1);
+        xyMotion.advanceNominal(Y_AXIS,1);
+    }
+    cartesianPlanner.setAxisSteps(Y_AXIS,yMax);
+    moveTarget.setMachineMM(Y_AXIS,200.0f);
+    assert(startPanelJog(0,-1,0,true));
+    deliver(Y_AXIS,6);releasePanelJog();deliver(Y_AXIS,2);finish(Y_AXIS);
+    assert(xyMotion.nominalSteps(Y_AXIS)==yMax-8 && xyMotion.motorSteps(Y_AXIS)==yMax-8);
+    assert(cartesianPlanner.lastQueuedSteps(Y_AXIS)==yMax-8 && directSteps(Y_AXIS)==3);
+    assert(xyMotion.queuedOvertravel(Y_AXIS)==3);
+    for(int i=0;i<5;++i){
+        const bool consumed=xyMotion.repayQueuedOvertravel(Y_AXIS,-1);
+        assert(consumed==(i<3));
+        if(!consumed)xyMotion.recordMotorStep(Y_AXIS,-1);
+        xyMotion.advanceNominal(Y_AXIS,-1);
+    }
+    assert(xyMotion.queuedOvertravel(Y_AXIS)==0 && xyMotion.motorSteps(Y_AXIS)==yMax-10);
+    assert(xyMotion.nominalSteps(Y_AXIS)==yMax-13 && directSteps(Y_AXIS)==3);
+    assert(xyMotion.nominalSteps(X_AXIS)==xNominal && xyMotion.motorSteps(X_AXIS)==xMotor &&
+           directSteps(X_AXIS)==3 && directPosition(X_AXIS).target()==3);
     // A held request on an unknown Z axis stays relative. RF1000 has a
     // software upper bound, whereas RF2000/v2 sample the physical switch.
     zMotion.setHomed(false);

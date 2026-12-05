@@ -526,7 +526,7 @@ public:
         if (!areAllSteppersDisabled()) {
             UI_STATUS_UPD(UI_TEXT_STEPPER_DISABLED);
         }
-        lockMovement(); // Homing or a panel key authorizes the next move.
+        lockMovement();
         disableXStepper();
         disableYStepper();
         disableZStepper();
