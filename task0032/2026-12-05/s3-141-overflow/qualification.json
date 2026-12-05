@@ -1,0 +1,311 @@
+{
+  "sha": "d9424b515673128d2348cba3c93a5c1f74cc2044",
+  "run": 47508935084,
+  "native": 47508935082,
+  "supplemental": 47508935094,
+  "artifact": 15928687196,
+  "sha256": "1817df454c8209b516d4c4df06aa65213e23bf36467938b7dc7276cc6d9039c3",
+  "a73InputSha256": "7b11bbc85dbfae0c518bb726c7c6a64400a3da3b2344f858fe3a105fcadbbd9b",
+  "reports": {
+    "task0032/slow-e-overflow.json": "512786e03dd04f5b54d6368f2e49490a07dc554b1cf2bc935c5644b79adce02f",
+    "a73-linked.json": "a2e7c93b8d4e4d2548e82df58089bead0d39c468040f756777ee403a148f88c2",
+    "task0032/irq-cpu.json": "a2243fc443b3d42dffe255f1c3b5053b40e951887d565bf41ec1efbe4db28a91",
+    "task0032/advance-service.json": "33f266c7b10615680f2432f2f1c7537a0d8625a487e19ea41643a66b3a0e0b86",
+    "summary.json": "0678f90b381d7e0305f78d4036cb1e9e93e38e9010da29929641a1fb6956ee1f"
+  },
+  "boards": {
+    "RF1000": {
+      "elf": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "identicalImageFiles": 5,
+      "foreground": {
+        "states": 90453,
+        "edges": 103315,
+        "blockedStates": 5807,
+        "maxForegroundClocksByOpenInstructionCount": [
+          919,
+          921,
+          923,
+          925,
+          927,
+          929,
+          931,
+          933,
+          935,
+          937,
+          939,
+          941,
+          943,
+          945,
+          950,
+          953
+        ],
+        "releaseProof": false
+      },
+      "normalUpper": 18400,
+      "normalHorizon": 20000,
+      "pendingSelectionUpper": 5243,
+      "afterAnchor": {
+        "fullRevolution": 29896,
+        "settledReadyClock": 13640
+      },
+      "certificates": [
+        [
+          "fullRevolution",
+          1,
+          [
+            37896,
+            45279
+          ],
+          7999
+        ],
+        [
+          "fullRevolution",
+          2,
+          [
+            29897,
+            45279
+          ],
+          12688
+        ],
+        [
+          "settledReadyClock",
+          1,
+          [
+            28000,
+            45279
+          ],
+          7999
+        ],
+        [
+          "settledReadyClock",
+          2,
+          [
+            20129,
+            45279
+          ],
+          12688
+        ]
+      ]
+    },
+    "RF2000": {
+      "elf": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "identicalImageFiles": 5,
+      "foreground": {
+        "states": 93704,
+        "edges": 107057,
+        "blockedStates": 5930,
+        "maxForegroundClocksByOpenInstructionCount": [
+          1192,
+          1194,
+          1196,
+          1198,
+          1200,
+          1202,
+          1204,
+          1206,
+          1208,
+          1210,
+          1212,
+          1214,
+          1216,
+          1218,
+          1223,
+          1226
+        ],
+        "releaseProof": false
+      },
+      "normalUpper": 19356,
+      "normalHorizon": 20000,
+      "pendingSelectionUpper": 5804,
+      "afterAnchor": {
+        "fullRevolution": 31054,
+        "settledReadyClock": 14798
+      },
+      "certificates": [
+        [
+          "fullRevolution",
+          1,
+          [
+            40637,
+            45279
+          ],
+          9582
+        ],
+        [
+          "fullRevolution",
+          2,
+          [
+            31055,
+            45279
+          ],
+          13938
+        ],
+        [
+          "settledReadyClock",
+          1,
+          [
+            29583,
+            45279
+          ],
+          9582
+        ],
+        [
+          "settledReadyClock",
+          2,
+          [
+            20129,
+            45279
+          ],
+          13938
+        ]
+      ]
+    },
+    "RF2000v2": {
+      "elf": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "identicalImageFiles": 5,
+      "foreground": {
+        "states": 93703,
+        "edges": 107056,
+        "blockedStates": 5930,
+        "maxForegroundClocksByOpenInstructionCount": [
+          1192,
+          1194,
+          1196,
+          1198,
+          1200,
+          1202,
+          1204,
+          1206,
+          1208,
+          1210,
+          1212,
+          1214,
+          1216,
+          1218,
+          1223,
+          1226
+        ],
+        "releaseProof": false
+      },
+      "normalUpper": 19356,
+      "normalHorizon": 20000,
+      "pendingSelectionUpper": 5804,
+      "afterAnchor": {
+        "fullRevolution": 31310,
+        "settledReadyClock": 15054
+      },
+      "certificates": [
+        [
+          "fullRevolution",
+          1,
+          [
+            40893,
+            45279
+          ],
+          9582
+        ],
+        [
+          "fullRevolution",
+          2,
+          [
+            31311,
+            45279
+          ],
+          13938
+        ],
+        [
+          "settledReadyClock",
+          1,
+          [
+            29583,
+            45279
+          ],
+          9582
+        ],
+        [
+          "settledReadyClock",
+          2,
+          [
+            20129,
+            45279
+          ],
+          13938
+        ]
+      ]
+    },
+    "RF2000-X44": {
+      "elf": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "identicalImageFiles": 5,
+      "foreground": {
+        "states": 91505,
+        "edges": 104608,
+        "blockedStates": 5793,
+        "maxForegroundClocksByOpenInstructionCount": [
+          993,
+          995,
+          997,
+          999,
+          1001,
+          1003,
+          1005,
+          1007,
+          1009,
+          1011,
+          1013,
+          1015,
+          1017,
+          1019,
+          1024,
+          1027
+        ],
+        "releaseProof": false
+      },
+      "normalUpper": 18642,
+      "normalHorizon": 20000,
+      "pendingSelectionUpper": 5380,
+      "afterAnchor": {
+        "fullRevolution": 30164,
+        "settledReadyClock": 13908
+      },
+      "certificates": [
+        [
+          "fullRevolution",
+          1,
+          [
+            39020,
+            45279
+          ],
+          8855
+        ],
+        [
+          "fullRevolution",
+          2,
+          [
+            30165,
+            45279
+          ],
+          12877
+        ],
+        [
+          "settledReadyClock",
+          1,
+          [
+            28856,
+            45279
+          ],
+          8855
+        ],
+        [
+          "settledReadyClock",
+          2,
+          [
+            20129,
+            45279
+          ],
+          12877
+        ]
+      ]
+    }
+  },
+  "releaseProof": false
+}
