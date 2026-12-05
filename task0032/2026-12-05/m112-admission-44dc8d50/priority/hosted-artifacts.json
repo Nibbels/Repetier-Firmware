@@ -1,0 +1,1441 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "branch": "ai-firmware-review",
+  "scope": "Exact GitHub push artifacts. The two archived-cost supplemental jobs are listed separately from direct interpreter runs on executable bytes. Local matches compare the same firmware source and pinned profiles; build paths and debug or preprocessing metadata can differ.",
+  "commits": {
+    "54f96171dee572792060b9da4ae5a99065f9aa22": "output cutoff before runtime watchdog park",
+    "a5637004fd9194afb0d6b116b4cee91b5f27c34d": "serial M112 priority including LCD foreground waits"
+  },
+  "directReplaySources": {
+    "cutoffSha256": "b17313488370cca0ea93a54c2415913530e1dba00fe0e1f18465bb0a6ea9584c",
+    "prioritySha256": "567388143648689e3f193692c55b81f3dd946b60a38322a641e631483ae2fb26"
+  },
+  "workflowRuns": [
+    {
+      "run": 47459131307,
+      "number": 873,
+      "commit": "54f96171dee572792060b9da4ae5a99065f9aa22",
+      "name": "Task0032 simulation checks",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145480021084,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        },
+        {
+          "id": 145480021654,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15906627352,
+          "name": "task0032-compare-phase-clock-54f96171dee572792060b9da4ae5a99065f9aa22",
+          "bytes": 10549,
+          "sha256": "272441f2a184f9e128af1de144358a1f51e7c3607d5b4e83699cb22e4fb4ab54",
+          "members": 4,
+          "membersSha256": {
+            "replay": "5f493f08cdfeb3ca37eb6382d453b4ebc3b80b4f58bdd826c41d214a0cdae158",
+            "replay.log": "4cf9963f04b8a15daa0fc9a151856541a710af51d3a200966105e46b537c9e4e",
+            "checkout-sha.txt": "335f5c9315e78ee7ca9160cc7121e665398180d52ff74bf6ff8bf4007caff18b",
+            "tool-sha256.txt": "d07146fb0edfee7b05c6ff8b755e7e2b5c6636889c98aa8a8fcf11b6c3d0aff8"
+          }
+        },
+        {
+          "id": 15906607443,
+          "name": "task0032-linked-costs-54f96171dee572792060b9da4ae5a99065f9aa22",
+          "bytes": 43437,
+          "sha256": "2ddf8d35c138ea3c13ce8dfa5de9136fba18a282564f2435477a54fcedb1ef97",
+          "members": 4,
+          "membersSha256": {
+            "checkout-sha.txt": "335f5c9315e78ee7ca9160cc7121e665398180d52ff74bf6ff8bf4007caff18b",
+            "linked-cost-sweep.json": "e8bebb7bef53d93d0fc5915c34b12147cf4bdcc492f4e151c9776ea08b9d8056",
+            "node-version.txt": "416b218013b71477307e84ef2cfa1173d9927619c25853a601a18fe93db9c90a",
+            "source-sha256.txt": "21330ac8c8212ed9cb21b5976f53a806b2f6e3726a32b0af95add7d96e3e0a95"
+          }
+        }
+      ]
+    },
+    {
+      "run": 47459131300,
+      "number": 353,
+      "commit": "54f96171dee572792060b9da4ae5a99065f9aa22",
+      "name": "RFx000 native AVR candidate",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145480020419,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907281953,
+          "name": "native-evidence-54f96171dee572792060b9da4ae5a99065f9aa22",
+          "bytes": 27624224,
+          "sha256": "949f0a4645d4d1cc64d01e8ee36c8f9d082e504039ce992f2625c450f5ea38e1",
+          "members": 730,
+          "summarySha256": "8ec7f7256bf2905c4e0658fb62151d49e72af451ce28f6a1b3be98dca7ddf3a6",
+          "boards": {
+            "RF1000": {
+              "members": {
+                "summarySha256": "8ec7f7256bf2905c4e0658fb62151d49e72af451ce28f6a1b3be98dca7ddf3a6",
+                "build/Repetier.ino.elf": "2bbd117ba356bf1bfb5df01690ac17952dcf6936158e05546475646050be4131",
+                "build/Repetier.ino.hex": "abefe7b9abb9c24bc61ae2e8d306f835e58187845cf4cb5bf62b038ed2750b20",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "c43cb78181630fe604dd0ec4474c703f7ef52e4b5bf6991f2da18afb03205364",
+                "symbols.txt": "99df0a12b9192e35911332e780610e6e761db601269f18b95f93021c1f26fd62",
+                "disassembly.txt": "aa4cb30cf9c7b6d16b136b0dc9cc10c73a6be490fd852ec58ecdc8c22f0e108b"
+              },
+              "derivedFromElf": {
+                "rawFlash": 245614,
+                "staticSram": 6033,
+                "padding": 256,
+                "bootHeadroom": 8082
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 245614,
+                "staticSram": 6033,
+                "padding": 256,
+                "bootHeadroom": 8082
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000": {
+              "members": {
+                "summarySha256": "8ec7f7256bf2905c4e0658fb62151d49e72af451ce28f6a1b3be98dca7ddf3a6",
+                "build/Repetier.ino.elf": "ff2cd660f270f264320dc9301b7c043e29418e43d315fe2da7263ae6f64f323b",
+                "build/Repetier.ino.hex": "1e0f6d20eb7da30418a1d512888658c24a89bba1904053bbaead4d7a035dc120",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "8b0ed24b1731166109759f391afbfb955def3ac5b52a7ee60bf3b663a7190eb8",
+                "symbols.txt": "57c02bd4d9453ccc0435d03c29d472717df0d1451e7773597abd5f08a2add3ea",
+                "disassembly.txt": "46f610c34a4ba23ce01ff2be287532e9edbaac0bfa6401ef851395272f9fad39"
+              },
+              "derivedFromElf": {
+                "rawFlash": 252442,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 1254
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 252442,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 1254
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000v2": {
+              "members": {
+                "summarySha256": "8ec7f7256bf2905c4e0658fb62151d49e72af451ce28f6a1b3be98dca7ddf3a6",
+                "build/Repetier.ino.elf": "4f9fa6b799b36bebd3a5a62caab0f85798301f57b47501f12aadc93f5036aaef",
+                "build/Repetier.ino.hex": "7d46a4bc6c0dc980e8b3c55246910bd63a5899e92caa6a6a2337da17bd9f4e69",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "74e0cca2968bedcb8e5b00ade681d14be48435c6ba457495bc244a9ceb73ea2d",
+                "symbols.txt": "465b2411932d0bd47c6d9008113430f12fa0f4fcfc5d5fd97cb9fd185e984dbb",
+                "disassembly.txt": "aa54614a289dda4aaa073b9e427a7e89f87d27b2a176f036110c5084274eef14"
+              },
+              "derivedFromElf": {
+                "rawFlash": 252446,
+                "staticSram": 6119,
+                "padding": 256,
+                "bootHeadroom": 1250
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 252446,
+                "staticSram": 6119,
+                "padding": 256,
+                "bootHeadroom": 1250
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000-X44": {
+              "members": {
+                "summarySha256": "8ec7f7256bf2905c4e0658fb62151d49e72af451ce28f6a1b3be98dca7ddf3a6",
+                "build/Repetier.ino.elf": "22a5f31119aaeb5821c3f2a7a0d588a020acdf75886aae89dbbcb740bc24c623",
+                "build/Repetier.ino.hex": "b0ac74aa7fea3910ca164f427d6b61d92787feb7fa369a48e62e614aee25efc8",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "3b1a37f0976283161e7f27b7d0cc43f485e661968d1e1936af3cd6e50000e4d8",
+                "symbols.txt": "e6a72ace6a1ba91aa7486073f2a6d39be51f2c55709a3b29adc3c13864456153",
+                "disassembly.txt": "00301d068a02717ac54a944eef9301e38e30bbf1c278b0e16ef1f55e7e37d2b8"
+              },
+              "derivedFromElf": {
+                "rawFlash": 248192,
+                "staticSram": 6017,
+                "padding": 256,
+                "bootHeadroom": 5504
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 248192,
+                "staticSram": 6017,
+                "padding": 256,
+                "bootHeadroom": 5504
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ],
+                "dedicatedCoolerX44High": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "run": 47459131311,
+      "number": 1917,
+      "commit": "54f96171dee572792060b9da4ae5a99065f9aa22",
+      "name": "RFx000 firmware",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145480020480,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907520381,
+          "name": "firmware-evidence-54f96171dee572792060b9da4ae5a99065f9aa22",
+          "bytes": 58459316,
+          "sha256": "e640e2f4c9ec8d8bf64e73da6571f764e1616154d5d22aa1cd5903bb14fad01b",
+          "members": 1620,
+          "summarySha256": "821889a6b90ccc2277c1c81b6b5d464e26bba078d51bbca50932d1377ef16dd3",
+          "boards": {
+            "RF1000": {
+              "members": {
+                "summarySha256": "821889a6b90ccc2277c1c81b6b5d464e26bba078d51bbca50932d1377ef16dd3",
+                "build/Repetier.ino.elf": "95b2362ca25f1f2c9bc2f1b968e748e83e92d28753207b824a98a172db31b72f",
+                "build/Repetier.ino.hex": "a2fad493090022293543b9073f9c59e02f78e751bd32234c9093b2e26cac535d",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "7dace6044fbe24ea24a47898834828ae1322188869f1d73b872b120c200f6b57",
+                "symbols.txt": "99df0a12b9192e35911332e780610e6e761db601269f18b95f93021c1f26fd62",
+                "disassembly.txt": "2875e00985a7b51effcf564bfd4a62f946af4ff90c1951cbb85374e692d3fd7f"
+              },
+              "derivedFromElf": {
+                "rawFlash": 245614,
+                "staticSram": 6033,
+                "padding": 256,
+                "bootHeadroom": 8082
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 245614,
+                "staticSram": 6033,
+                "padding": 256,
+                "bootHeadroom": 8082
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000": {
+              "members": {
+                "summarySha256": "821889a6b90ccc2277c1c81b6b5d464e26bba078d51bbca50932d1377ef16dd3",
+                "build/Repetier.ino.elf": "bba930b8499f0c826855b89eade2ceffc3fb5adb92c3eadef8e818109d1be40e",
+                "build/Repetier.ino.hex": "f2aed21202b73abe8427be61cbea14fcda788c5a54feaa5f0e11e61f238afab8",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "dfef521694657fad599a02b0e107f3227cb1a7dd95db157ddd87eae630c8d64a",
+                "symbols.txt": "57c02bd4d9453ccc0435d03c29d472717df0d1451e7773597abd5f08a2add3ea",
+                "disassembly.txt": "a248af719bf429aee20fd81366751ee7aeffb7db331f69425db4c98bbd9a0ad6"
+              },
+              "derivedFromElf": {
+                "rawFlash": 252442,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 1254
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 252442,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 1254
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000v2": {
+              "members": {
+                "summarySha256": "821889a6b90ccc2277c1c81b6b5d464e26bba078d51bbca50932d1377ef16dd3",
+                "build/Repetier.ino.elf": "c816fa2c99398b527d9531e9bfd638c5a7351116327b2749b96c9dfc1246c966",
+                "build/Repetier.ino.hex": "d8683401f6ac6a510d9a57f46ffa0850fac0ff984e9715874825e51175ad20d2",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "9c9ee3ccd4bdc955bb5660c272531fc0d5c1b3c9728dbb8b5b35b64cbf9b7b8e",
+                "symbols.txt": "465b2411932d0bd47c6d9008113430f12fa0f4fcfc5d5fd97cb9fd185e984dbb",
+                "disassembly.txt": "bc24a7bb16bba10ca12b1b4bda624994cedeeaeba1b1bead8af9a716a5959c7e"
+              },
+              "derivedFromElf": {
+                "rawFlash": 252446,
+                "staticSram": 6119,
+                "padding": 256,
+                "bootHeadroom": 1250
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 252446,
+                "staticSram": 6119,
+                "padding": 256,
+                "bootHeadroom": 1250
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              }
+            },
+            "RF2000-X44": {
+              "members": {
+                "summarySha256": "821889a6b90ccc2277c1c81b6b5d464e26bba078d51bbca50932d1377ef16dd3",
+                "build/Repetier.ino.elf": "1d2b8bb8222d31546d10fa06719fa6751638e1fec5e03ad384e275ba318c6a1b",
+                "build/Repetier.ino.hex": "2b2cdfbc0ad889c6774a2d32a9090e787ddc77540c7c59d41b90fc76e31ffa4c",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "008543dc02218910d0c8973722609c6de8f4e40e856d5e8d69cfdd18e5f067fe",
+                "symbols.txt": "e6a72ace6a1ba91aa7486073f2a6d39be51f2c55709a3b29adc3c13864456153",
+                "disassembly.txt": "cf63617fba08c782ba00dc4a6dd49c56752eb9b30dac180ee7f24d7705a8bc98"
+              },
+              "derivedFromElf": {
+                "rawFlash": 248192,
+                "staticSram": 6017,
+                "padding": 256,
+                "bootHeadroom": 5504
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 248192,
+                "staticSram": 6017,
+                "padding": 256,
+                "bootHeadroom": 5504
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ],
+                "dedicatedCoolerX44High": true
+              }
+            }
+          },
+          "linkedMotionReplay": {
+            "member": "task0032/tool-motion-linked.json",
+            "sha256": "3199a49f76415698156fb10c581ab1ee9f10fc388414bf38d2ce3f72296a96c7",
+            "fiveMillimetreArguments": 48,
+            "pressureOnlyWakes": 6
+          }
+        }
+      ]
+    },
+    {
+      "run": 47460397912,
+      "number": 874,
+      "commit": "a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+      "name": "Task0032 simulation checks",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145484243820,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        },
+        {
+          "id": 145484244706,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907040267,
+          "name": "task0032-compare-phase-clock-a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+          "bytes": 10550,
+          "sha256": "7510455ba7ae7634f489950d6204d617f43462066cd8abd54afa479f2582189a",
+          "members": 4,
+          "membersSha256": {
+            "checkout-sha.txt": "6c2abc337851fb2554513234ca95632c8ac3b5091c99c1a024defaa186e9a11e",
+            "replay": "5f493f08cdfeb3ca37eb6382d453b4ebc3b80b4f58bdd826c41d214a0cdae158",
+            "replay.log": "4cf9963f04b8a15daa0fc9a151856541a710af51d3a200966105e46b537c9e4e",
+            "tool-sha256.txt": "d07146fb0edfee7b05c6ff8b755e7e2b5c6636889c98aa8a8fcf11b6c3d0aff8"
+          }
+        },
+        {
+          "id": 15906870817,
+          "name": "task0032-linked-costs-a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+          "bytes": 43438,
+          "sha256": "862f9e5692b48b351f071184ddffa4f30e97e573a105aaa33b46e957213851d0",
+          "members": 4,
+          "membersSha256": {
+            "checkout-sha.txt": "6c2abc337851fb2554513234ca95632c8ac3b5091c99c1a024defaa186e9a11e",
+            "node-version.txt": "416b218013b71477307e84ef2cfa1173d9927619c25853a601a18fe93db9c90a",
+            "linked-cost-sweep.json": "e8bebb7bef53d93d0fc5915c34b12147cf4bdcc492f4e151c9776ea08b9d8056",
+            "source-sha256.txt": "21330ac8c8212ed9cb21b5976f53a806b2f6e3726a32b0af95add7d96e3e0a95"
+          }
+        }
+      ]
+    },
+    {
+      "run": 47460397856,
+      "number": 1918,
+      "commit": "a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+      "name": "RFx000 firmware",
+      "status": "completed",
+      "conclusion": "failure",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145484242860,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "failure",
+          "steps": [
+            "Linked production motion and transport replays on the same four images"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907496542,
+          "name": "firmware-evidence-a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+          "bytes": 35494872,
+          "sha256": "43b67bffb477d609e8230bd26e4832d8a7116fc4e8e69b5c864456cfb3b98e6a",
+          "members": 1622,
+          "summarySha256": "b38cb6b1a4cb0a5199b77dfb3b6f5ae6e37d90207b965ff07bdbcce17b037277",
+          "boards": {
+            "RF1000": {
+              "members": {
+                "summarySha256": "b38cb6b1a4cb0a5199b77dfb3b6f5ae6e37d90207b965ff07bdbcce17b037277",
+                "build/Repetier.ino.elf": "3af2e287efb55923b7dca13521032a3285a9f3857388a1f83800ae0121ba790c",
+                "build/Repetier.ino.hex": "fd24779c7e9a94211dd019fefe008c79d664ac8073873bd440f6da5f14bd97dd",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "a41e5edc24043966076e6670ef72c3eb567b0248b33f13dd9a94a9c3edc58c76",
+                "symbols.txt": "3faf3c3c0e9faed4b6e9d6a7aa3a3a8e6d69247c499aba2fecf66ad270c4eb06",
+                "disassembly.txt": "568ef102e7ebb385eea0576f8b668b2ce3d18956966667b67b4b95be6e744696"
+              },
+              "derivedFromElf": {
+                "rawFlash": 246362,
+                "staticSram": 6035,
+                "padding": 256,
+                "bootHeadroom": 7334
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 246362,
+                "staticSram": 6035,
+                "padding": 256,
+                "bootHeadroom": 7334
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "3af2e287efb55923b7dca13521032a3285a9f3857388a1f83800ae0121ba790c",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61712,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000": {
+              "members": {
+                "summarySha256": "b38cb6b1a4cb0a5199b77dfb3b6f5ae6e37d90207b965ff07bdbcce17b037277",
+                "build/Repetier.ino.elf": "d1cf5bde53fd5e0dfc36a9793621caf8b858a7ba745a763d83aa29104217ef77",
+                "build/Repetier.ino.hex": "786273d38f6e2178710ee89eb3acbe781a7faf1283677d8916e1a774589fcae5",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "0722886623e3a9a493f6ef824c5dcf16b31c09f1d3063bc2e1299fa1d3ec77dc",
+                "symbols.txt": "790c5db62e03f4183bacbf707a2557c527f1625fb69130ea9fb83ec05b26ab20",
+                "disassembly.txt": "8eb3965adf4cdc3af62e02e0eeb734d69dca274464c1cf6e495fc885e4a12942"
+              },
+              "derivedFromElf": {
+                "rawFlash": 253204,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 492
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 253204,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 492
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "d1cf5bde53fd5e0dfc36a9793621caf8b858a7ba745a763d83aa29104217ef77",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61737,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000v2": {
+              "members": {
+                "summarySha256": "b38cb6b1a4cb0a5199b77dfb3b6f5ae6e37d90207b965ff07bdbcce17b037277",
+                "build/Repetier.ino.elf": "8d4ba5e69d560aefa02be58800acd0c3a57c3478646cbeac6c876d86560a0119",
+                "build/Repetier.ino.hex": "c9067c0c971c7e168b09012a7adeae2b8bc471c9faa06345cba8100780bed20d",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "6777f2625aad07517177f5fe13e9ff185f333d1c331ac56f6c05a8a917d44609",
+                "symbols.txt": "262b1ef826d9263ec291367f3fd09eb4beeebc9fe20e75e4f45a6f86722b06c6",
+                "disassembly.txt": "2c320e0cc4ea2d903c62aafc11cd655e13eda40acf4378453d75510942935b21"
+              },
+              "derivedFromElf": {
+                "rawFlash": 253208,
+                "staticSram": 6119,
+                "padding": 258,
+                "bootHeadroom": 486
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 253208,
+                "staticSram": 6119,
+                "padding": 258,
+                "bootHeadroom": 486
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "8d4ba5e69d560aefa02be58800acd0c3a57c3478646cbeac6c876d86560a0119",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61737,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000-X44": {
+              "members": {
+                "summarySha256": "b38cb6b1a4cb0a5199b77dfb3b6f5ae6e37d90207b965ff07bdbcce17b037277",
+                "build/Repetier.ino.elf": "818da4e56abb530c13f40f6e6f3e3d56e1a7946555d16567991299cf77e81adb",
+                "build/Repetier.ino.hex": "ce81bf6e9176f2da0b8bfefef2fe6f91d6c0fd1bf639984d3d260e41396f38c5",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "a5fbf5f3e133ee844966233bf88db962a904b55bfc5ad1ab848d0539fc46bc55",
+                "symbols.txt": "408deea856f8eb15b63da119ef9cc8d4b5c2f7086a39770f76f825e4dd32a233",
+                "disassembly.txt": "ddc5004fb5edde9788f84b5874f5be2189080bd36128d0b477a1c779c96673a7"
+              },
+              "derivedFromElf": {
+                "rawFlash": 248940,
+                "staticSram": 6019,
+                "padding": 256,
+                "bootHeadroom": 4756
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 248940,
+                "staticSram": 6019,
+                "padding": 256,
+                "bootHeadroom": 4756
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ],
+                "dedicatedCoolerX44High": true
+              },
+              "queueIndependentM112": {
+                "elfSha256": "818da4e56abb530c13f40f6e6f3e3d56e1a7946555d16567991299cf77e81adb",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61724,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            }
+          },
+          "linkedMotionReplay": {
+            "member": "task0032/tool-motion-linked.json",
+            "sha256": "3d7c7665773386770d5d7dc3a7bffcfb1c0f9d2f3bdbccdc74cdcde22659bce5",
+            "fiveMillimetreArguments": 48,
+            "pressureOnlyWakes": 6
+          }
+        }
+      ],
+      "failureWitness": {
+        "jobLogUrl": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47460397856/job/145484242860",
+        "gate": "advance-debt-linked.py",
+        "frame": "nested_e_linked.py:601, receiver_result",
+        "assertion": "[r['value'] for r in fg.rx_reads]==expected"
+      }
+    },
+    {
+      "run": 47460398119,
+      "number": 354,
+      "commit": "a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+      "name": "RFx000 native AVR candidate",
+      "status": "completed",
+      "conclusion": "success",
+      "branch": "ai-firmware-review",
+      "jobs": [
+        {
+          "id": 145484244495,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": []
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907581539,
+          "name": "native-evidence-a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+          "bytes": 27776481,
+          "sha256": "fb2f437279900c559360ced0f6bcfa9d1647ecd042de6fb636446fd78bcb4899",
+          "members": 730,
+          "summarySha256": "116c6097c1d6e3c3bfb2e41f26085b4946957958fa838b6b5021a72d27a78b09",
+          "boards": {
+            "RF1000": {
+              "members": {
+                "summarySha256": "116c6097c1d6e3c3bfb2e41f26085b4946957958fa838b6b5021a72d27a78b09",
+                "build/Repetier.ino.elf": "6289655665159ed65ab8fc485512a95993a9561d8a1e5e398a1cd43a038a5898",
+                "build/Repetier.ino.hex": "dcea7d0bf63b213e0f6f96e7df6e88af68aed4afd5b0eb1e293348f42cac7cc4",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "63cae8d8965e41a8e0041af0e859ebcd2083070886a78c4b106d5a539e1e88d6",
+                "symbols.txt": "3faf3c3c0e9faed4b6e9d6a7aa3a3a8e6d69247c499aba2fecf66ad270c4eb06",
+                "disassembly.txt": "4faeff84d15b7e7e47f4f78e4a02f767bba4e803614850f499a4923ba500f91a"
+              },
+              "derivedFromElf": {
+                "rawFlash": 246362,
+                "staticSram": 6035,
+                "padding": 256,
+                "bootHeadroom": 7334
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 246362,
+                "staticSram": 6035,
+                "padding": 256,
+                "bootHeadroom": 7334
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "6289655665159ed65ab8fc485512a95993a9561d8a1e5e398a1cd43a038a5898",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61712,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000": {
+              "members": {
+                "summarySha256": "116c6097c1d6e3c3bfb2e41f26085b4946957958fa838b6b5021a72d27a78b09",
+                "build/Repetier.ino.elf": "4f90b97957017383bf99f884454359e81bb8e1b5d263da749fbf35c865b314bf",
+                "build/Repetier.ino.hex": "9d89e35e3d9fb2ac9fd6ee6410dc8ebdd385493ca814047b52f41ff75cc5f24e",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "a3566a0affc3768cf5a1acb76c9ac546e7a88fbff791a9c803b3a42b34b273b8",
+                "symbols.txt": "790c5db62e03f4183bacbf707a2557c527f1625fb69130ea9fb83ec05b26ab20",
+                "disassembly.txt": "0b0e27c95036024e6888e4a005356027c038d2bc3db6f5b507097591c6484426"
+              },
+              "derivedFromElf": {
+                "rawFlash": 253204,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 492
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 253204,
+                "staticSram": 6001,
+                "padding": 256,
+                "bootHeadroom": 492
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "4f90b97957017383bf99f884454359e81bb8e1b5d263da749fbf35c865b314bf",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61737,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000v2": {
+              "members": {
+                "summarySha256": "116c6097c1d6e3c3bfb2e41f26085b4946957958fa838b6b5021a72d27a78b09",
+                "build/Repetier.ino.elf": "b4e51df7ba08f737ccf7e95564af57b38df3c295c2a88956c50f1931509e6db9",
+                "build/Repetier.ino.hex": "64d70b05a1af8e0a42aa123381670517a052cbce2ecead0885e214244db50ddc",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "4f05371c90382caff17bdc21ca830cbc83ede60f3213698f593deec6c982c010",
+                "symbols.txt": "262b1ef826d9263ec291367f3fd09eb4beeebc9fe20e75e4f45a6f86722b06c6",
+                "disassembly.txt": "8472771cc0cc7bce4f93afcb2f570cbd2990ac2bd0a6a2894b16308ef809100a"
+              },
+              "derivedFromElf": {
+                "rawFlash": 253208,
+                "staticSram": 6119,
+                "padding": 258,
+                "bootHeadroom": 486
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 253208,
+                "staticSram": 6119,
+                "padding": 258,
+                "bootHeadroom": 486
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "queueIndependentM112": {
+                "elfSha256": "b4e51df7ba08f737ccf7e95564af57b38df3c295c2a88956c50f1931509e6db9",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61737,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            },
+            "RF2000-X44": {
+              "members": {
+                "summarySha256": "116c6097c1d6e3c3bfb2e41f26085b4946957958fa838b6b5021a72d27a78b09",
+                "build/Repetier.ino.elf": "f89d74a32f6ad489b6d975009fa8dc7ec2dd46f1c0a85c1605c4241af1698344",
+                "build/Repetier.ino.hex": "e9a0f337d8e9a2147013238fae8725827c4e300849f323716a34db8383d23173",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "24570583320a0a890846b30ac32e37f1c9a5539651deeacafd1c20b0af19956c",
+                "symbols.txt": "408deea856f8eb15b63da119ef9cc8d4b5c2f7086a39770f76f825e4dd32a233",
+                "disassembly.txt": "41fdd4e57be6497f11a608a89ae0088e236b6b78066522708157a04b1c8d6bc6"
+              },
+              "derivedFromElf": {
+                "rawFlash": 248940,
+                "staticSram": 6019,
+                "padding": 256,
+                "bootHeadroom": 4756
+              },
+              "equalsPriorLocalResourceLayout": true,
+              "local": {
+                "rawFlash": 248940,
+                "staticSram": 6019,
+                "padding": 256,
+                "bootHeadroom": 4756
+              },
+              "localElfIdentical": false,
+              "localHexIdentical": true,
+              "localEepromIdentical": true,
+              "localProgrammedHexComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "outputCutoff": {
+                "heatersHigh": 0,
+                "stepLatchesHigh": 0,
+                "driveEnablesHigh": 0,
+                "accessoriesHigh": 0,
+                "risingStepEdges": 0,
+                "timer0Mask": 0,
+                "timer1Mask": 0,
+                "timer3Mask": 0,
+                "timer4PwmConnectedMask": 0,
+                "toolAndBedTargetsAtBoot": [
+                  0,
+                  0
+                ],
+                "dedicatedCoolerX44High": true
+              },
+              "queueIndependentM112": {
+                "elfSha256": "f89d74a32f6ad489b6d975009fa8dc7ec2dd46f1c0a85c1605c4241af1698344",
+                "cases": 88,
+                "uniqueWireCases": 44,
+                "irqInjections": 6,
+                "irqInjectionCases": [
+                  {
+                    "case": "normal-extra-byte",
+                    "stopped": true,
+                    "stickyLoss": 0
+                  },
+                  {
+                    "case": "extra-byte-overflow",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "first-stop-byte-rejected",
+                    "stopped": false,
+                    "stickyLoss": 1
+                  },
+                  {
+                    "case": "late-framing-error",
+                    "stopped": false,
+                    "stickyLoss": 16
+                  },
+                  {
+                    "case": "late-overrun",
+                    "stopped": false,
+                    "stickyLoss": 8
+                  },
+                  {
+                    "case": "late-parity-error",
+                    "stopped": false,
+                    "stickyLoss": 4
+                  }
+                ],
+                "emptyPollCycles": [
+                  26
+                ],
+                "maxObservedCycles": 61724,
+                "maxCase": "long-N-split-then-stop",
+                "maxObservedStackBytes": 195,
+                "scope": "Instruction interpreter, selected single-poll frames or partial frames and six explicit UART ISR arrival schedules. Observation, not a system-wide latency bound."
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "nativeCanonicalComparison": {
+    "54f96171dee572792060b9da4ae5a99065f9aa22": {
+      "allFourLinkedImagesEquivalent": true,
+      "negativeChecks": 6,
+      "canonicalNativeDifferences": {
+        "RF1000": 614,
+        "RF2000": 516,
+        "RF2000v2": 639,
+        "RF2000-X44": 613
+      },
+      "comparisonSha256": "e59b424a716e0d366c16c3ac94252277c72f8c93734c5dadb7b64382a96bd854"
+    },
+    "a5637004fd9194afb0d6b116b4cee91b5f27c34d": {
+      "allFourLinkedImagesEquivalent": true,
+      "negativeChecks": 6,
+      "canonicalNativeDifferences": {
+        "RF1000": 526,
+        "RF2000": 655,
+        "RF2000v2": 574,
+        "RF2000-X44": 555
+      },
+      "comparisonSha256": "1909386353c3dbcab9079f7c2ded356eb20cbaa5e13694b8eaee3d86995ba34f"
+    }
+  }
+}
