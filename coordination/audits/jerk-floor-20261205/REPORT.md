@@ -1,6 +1,8 @@
 # Jerk lower bound: provenance, verified defect and isolated replacement
 
-**Status: research candidate; source replays and four AVR recovery builds PASS. Not integration-qualified. No direct writes to ai-firmware-review, no hardware experiment or release authorization. Task0032 owns integration.**
+**CURRENT — 2026-12-05, cadence review correction.** The independent four-board `--check-cadence` gate and 112 extended linked cases PASS on the exact four images of `bf0b3074f0e8a72d1cb7a4775d83d3272c0dce4d` ([CI #5](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47581788508)). The corrected Z guard admits the actual edge against its previous physical deadline, not a guessed ISR-prefix compensation. All isolated M3028 and fixed-scan plateaus are 3,201 clocks. The pinned RF2000v2 RX-loss witness now passes. Full integration qualification remains OPEN: extra warm retry vectors, X/Y guarded cadence, whole-system linked timing, test/layout migration and final combined images. No merge or hardware experiment. Task0032 owns integration. See [current correction evidence and next step](CADENCE-CORRECTION.md).
+
+The following sections preserve the historical first-candidate record; the current evidence supersedes its unqualified cadence and resource claims.
 
 ## Exact source and evidence
 
