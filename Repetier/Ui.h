@@ -323,7 +323,7 @@ private:
     void pressPlay();
     void changeSwitchCase(int action, int8_t increment);
     void mainSwitchCase(int action);
-    void pushMenu(void* men, bool refresh);
+    void pushMenu(void* men);
     void adjustMenuPos();
 
     void renderNormalRow(uint8_t row);
@@ -331,6 +331,8 @@ private:
     void serviceLcdReset();
     void loadNormalCharacter(uint8_t slot);
     void showConfirmation();
+    void invalidatePage();
+    bool rowNeedsFormatting_ = false;
     uint8_t nextRow_ = 0;
     uint8_t transmitColumn_ = 0;
     uint8_t rowsRemaining_ = 0;

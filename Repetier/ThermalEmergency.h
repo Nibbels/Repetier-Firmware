@@ -1,5 +1,8 @@
 #pragma once
 #include <stdint.h>
+#ifdef __AVR__
+#include <avr/pgmspace.h>
+#endif
 
 // Task0034: compact fault evidence shared by emergency LCD and serial reports.
 // Not a heater controller or an actuator interlock. The caller must revoke
@@ -11,7 +14,7 @@ namespace ThermalEmergency {
 enum class Cause : uint8_t {
     None, SensorInvalid, StaleSample, NoRise, ExcessiveRise, HoldFailure,
     OverTemperature, HeatingWhileOff, LeaseExpired, WatchdogReset,
-    CalibrationMismatch, InterruptedHeating, Count
+    CalibrationMismatch, InterruptedHeating, SharedFaultCount, Count
 };
 enum class Severity : uint8_t { None, ThermalError, FireWarning };
 
@@ -43,6 +46,8 @@ struct Evidence {
     uint8_t powerLimit;
     uint8_t profile; // J0..J3, or unavailable
     uint16_t valid;
+    // The top three evidence bits identify E0, E1 and BED in a shared trip.
+    uint8_t contributors() const { return valid>>12; }
     enum : uint16_t {
         Measured=1, Target=2, Delta=4, Threshold=8, Raw=16,
         Requested=32, Admitted=64, Profile=128, Uptime=256,
@@ -81,7 +86,7 @@ class Ledger {
     Record fire_{};
     uint16_t masks_[HeaterCount+1]{}; // final slot: system/unknown heater
     // At most (HeaterCount+1)*(Count-1) unique observations, never wraps.
-    uint8_t revision_=0;
+    uint8_t revision_=0, sharedChannels_=0;
 public:
     static constexpr uint8_t System=HeaterCount;
     bool active() const { return first_.cause!=Cause::None; }
@@ -94,6 +99,16 @@ public:
     const Record& firstFire() const { return fire_; }
     uint16_t reasons(uint8_t channel) const {
         return channel<=System ? masks_[channel] : 0;
+    }
+    // Stable across tool counts and EEPROM replays: E0=1, E1=2, BED=4.
+    static constexpr uint8_t channelBit(uint8_t channel) {
+        return 1u << (channel==HeaterCount-1 ? 2 : channel);
+    }
+    uint8_t sharedChannels() const { return sharedChannels_; }
+    void recordSharedFault(const Evidence& evidence) {
+        const uint8_t combined=sharedChannels_ | evidence.contributors();
+        if (!record(System,Cause::SharedFaultCount,evidence) && combined!=sharedChannels_) ++revision_;
+        sharedChannels_=combined;
     }
     // False means invalid cause/channel or repeated observation; original
     // records are never overwritten by consequences of the shutdown.
@@ -108,4 +123,22 @@ public:
         return true;
     }
 };
+// These are the four possible sets of participating physical channels.
+inline const char* channelNames(uint8_t channels) {
+#ifdef __AVR__
+    static const char labels[] PROGMEM="?\0E0+E1+BED\0E0+BED\0E0+E1";
+#else
+    static const char labels[]="?\0E0+E1+BED\0E0+BED\0E0+E1";
+#endif
+    constexpr uint8_t all=sizeof("?");
+    constexpr uint8_t e0Bed=all+sizeof("E0+E1+BED");
+    constexpr uint8_t hotends=e0Bed+sizeof("E0+BED");
+    switch(channels) {
+    case 3: return labels+hotends;
+    case 5: return labels+e0Bed;
+    case 6: return labels+all+3; // "E1+BED" suffix of all three
+    case 7: return labels+all;
+    default: return labels;
+    }
+}
 }

@@ -598,7 +598,7 @@ bool moveXY(float dx, float dy, float feedrate) {
     // Scan traversal uses a moderate XY profile without changing the saved
     // axis configuration or the guarded Z contact moves.
     const bool settled = Printer::queueRelativeMMCoordinates(dx, dy, 0, 0,
-        RMath::min(feedrate, 40.0f), true, true, 500);
+        RMath::min(feedrate, 40.0f), true, QueueMoveMode::StopAtEndstop, 500);
     if (!settled || !Printer::areAxisHomed() ||
         uint32_t(PrintLine::guardedAxisPosition(X_AXIS)) - uint32_t(startX) !=
             uint32_t(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)) - uint32_t(planX) ||

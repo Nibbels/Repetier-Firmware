@@ -170,7 +170,8 @@ static Evidence invalidEvidence(uint8_t channel) {
 static bool confirm(uint8_t channel, Cause cause, const Evidence& e) {
     const bool first=!Printer::isAnyTempsensorDefect();
     if(first) Printer::latchOutputInhibit(true);
-    ledger.record(channel,cause,e);
+    if (cause==Cause::SharedFaultCount) ledger.recordSharedFault(e);
+    else ledger.record(channel,cause,e);
     return first;
 }
 // The existing absolute measured cutoff is independent of learned
@@ -202,6 +203,35 @@ static bool checkAbsoluteCutoff(uint8_t channel, TemperatureController& act,
 void latchSystemFault(Cause cause) {
     confirm(Ledger<NUM_TEMPERATURE_LOOPS>::System,cause,Evidence{});
 }
+// Keep the original machine-wide score: every counted event increments it,
+// a clean pass removes one. Remember which channels contributed since zero.
+class FaultDebounce {
+    uint8_t score=0, channels=0;
+public:
+    bool add(uint8_t channel) {
+        channels |= ledger.channelBit(channel);
+        return ++score > 10;
+    }
+    void cleanPass() {
+        if (score && !--score) channels=0;
+    }
+    void confirmFault(TemperatureController& act, Cause cause, Evidence& evidence) {
+        const uint8_t participants=channels;
+        score=channels=0;
+        uint8_t channel=act.pwmIndex;
+        if (participants==ledger.channelBit(channel)) {
+            if (cause==Cause::SensorInvalid || cause==Cause::StaleSample) act.setSensorDefect(true);
+            else act.setSensorDecoupled(true);
+        } else {
+            // The tripping channel's readings do not describe the group.
+            channel=ledger.System;
+            cause=Cause::SharedFaultCount;
+            evidence.uptimeMs=HAL::timeInMilliseconds();
+            evidence.valid=Evidence::Uptime | (uint16_t(participants)<<12);
+        }
+        if (confirm(channel,cause,evidence)) Printer::stopForThermalFault();
+    }
+};
 bool liveTemperatureValid(uint8_t channel) {
     return channel < NUM_TEMPERATURE_LOOPS && tempController[channel]->displayReadingFresh();
 }
@@ -329,7 +359,7 @@ static void finishAutotune(TemperatureController& controller) {
 Is called every 100ms.
 */
 void Extruder::manageTemperatures() {
-    static uint8_t extruderTempErrors = 0;
+    static ThermalEmergency::FaultDebounce faults;
     // Expiry ISR has already removed power. Defer the print/UI/serial work.
     if (HAL::heaterLeaseFault() && !Printer::isAnyTempsensorDefect()) {
         ThermalEmergency::latchSystemFault(ThermalEmergency::Cause::LeaseExpired);
@@ -369,20 +399,11 @@ void Extruder::manageTemperatures() {
             continue; // Autotune owns this heater's duty request.
         }
 
-        if (!act->isSensorDefect() && !sampleValid) // Count faults separately from immediate duty inhibition.
-        {
-            extruderTempErrors++; // Pro sensor. max +10+1+1+1.... bleibt also < 255
+        if (!act->isSensorDefect() && !sampleValid) {
             errorDetected = 1;
-
-            if (extruderTempErrors > 10) // Ignore short temporary failures
-            {
-                act->setSensorDefect(true);
-                if (ThermalEmergency::confirm(controller,ThermalEmergency::invalid[controller].cause,
-                                             ThermalEmergency::invalidEvidence(controller))) {
-
-                    Printer::stopForThermalFault();
-
-                }
+            if (faults.add(controller)) {
+                auto evidence=ThermalEmergency::invalidEvidence(controller);
+                faults.confirmFault(*act,ThermalEmergency::invalid[controller].cause,evidence);
             }
         }
         if (!sampleValid || act->sensorType == 0 || Printer::heatingInhibited())
@@ -403,53 +424,34 @@ void Extruder::manageTemperatures() {
         millis_t time = HAL::timeInMilliseconds(); // compare time for decouple tests
         // Run test if heater and sensor are decoupled
         bool decoupleTestRequired = !errorDetected && act->decoupleTestPeriod > 0 && (time - act->lastDecoupleTest) > act->decoupleTestPeriod; // time enough for temperature change?
-        if (decoupleTestRequired) {                                                                                                            // Only test when powered
-            if (act->isDecoupleFull()) {                                                                                                       // Phase 1: Heating fully until target range is reached
-                if (act->currentTemperatureC - act->lastDecoupleTemp < DECOUPLING_TEST_MIN_TEMP_RISE) {                                        // failed test
-                    extruderTempErrors++;
-                    errorDetected = 1;
-
-                    if (extruderTempErrors > 10) { // Ignore short temporary failures
-                        act->setSensorDecoupled(true);
-                        auto evidence=ThermalEmergency::capture(*act,true,time);
-                        observation.apply(evidence);
-                        evidence.windowMs=time-act->lastDecoupleTest;
-                        evidence.deltaC=act->currentTemperatureC-act->lastDecoupleTemp;
-                        evidence.threshold=DECOUPLING_TEST_MIN_TEMP_RISE;
-                        evidence.valid|=ThermalEmergency::Evidence::Window|ThermalEmergency::Evidence::Delta|ThermalEmergency::Evidence::Threshold;
-                        if (ThermalEmergency::confirm(controller,ThermalEmergency::Cause::NoRise,evidence)) {
-
-                            Printer::stopForThermalFault();
-
-                        }
-                    }
-                } else {
-                    // Wir ziehen hier die zeit und die temperatur hoch: starten einen neuen test auf einer neuen stufe.
-                    act->stopDecouple();              // Without stop no clean start.
-                    act->startFullDecoupleTest(time); // Set new time and current temp
+        if (decoupleTestRequired) {
+            using ThermalEmergency::Cause;
+            Cause cause=Cause::None;
+            float delta, threshold;
+            if (act->isDecoupleFull()) {
+                delta=act->currentTemperatureC-act->lastDecoupleTemp;
+                threshold=DECOUPLING_TEST_MIN_TEMP_RISE;
+                if (delta<threshold) cause=Cause::NoRise;
+                else {
+                    act->stopDecouple();
+                    act->startFullDecoupleTest(time);
                 }
-            } else if (act->isDecoupleHold()) {                                                                     // Phase 2: Holding temperature inside a target corridor
-                if (fabs(act->currentTemperatureC - act->targetTemperatureC) > DECOUPLING_TEST_MAX_HOLD_VARIANCE) { // failed test
-                    extruderTempErrors++;
-                    errorDetected = 1;
-
-                    if (extruderTempErrors > 10) { // Ignore short temporary failures
-                        act->setSensorDecoupled(true);
-                        auto evidence=ThermalEmergency::capture(*act,true,time);
-                        observation.apply(evidence);
-                        evidence.windowMs=time-act->lastDecoupleTest;
-                        evidence.deltaC=act->currentTemperatureC-act->targetTemperatureC;
-                        evidence.threshold=DECOUPLING_TEST_MAX_HOLD_VARIANCE;
-                        evidence.valid|=ThermalEmergency::Evidence::Window|ThermalEmergency::Evidence::Delta|ThermalEmergency::Evidence::Threshold;
-                        if (ThermalEmergency::confirm(controller,ThermalEmergency::Cause::HoldFailure,evidence)) {
-
-                            Printer::stopForThermalFault();
-
-                        }
-                    }
-                } else {
-                    // This test ignores decoupleTestPeriod in configuration: "- act->decoupleTestPeriod" and runs every second. But not at first hold-start-time.
-                    act->lastDecoupleTest = time - act->decoupleTestPeriod + 1000; // once running test every second
+            } else if (act->isDecoupleHold()) {
+                delta=act->currentTemperatureC-act->targetTemperatureC;
+                threshold=DECOUPLING_TEST_MAX_HOLD_VARIANCE;
+                if (fabs(delta)>threshold) cause=Cause::HoldFailure;
+                else act->lastDecoupleTest=time-act->decoupleTestPeriod+1000;
+            }
+            if (cause!=Cause::None) {
+                errorDetected=1;
+                if (faults.add(controller)) {
+                    auto evidence=ThermalEmergency::capture(*act,true,time);
+                    observation.apply(evidence);
+                    evidence.windowMs=time-act->lastDecoupleTest;
+                    evidence.deltaC=delta;
+                    evidence.threshold=threshold;
+                    evidence.valid|=ThermalEmergency::Evidence::Window|ThermalEmergency::Evidence::Delta|ThermalEmergency::Evidence::Threshold;
+                    faults.confirmFault(*act,cause,evidence);
                 }
             }
         }
@@ -503,8 +505,7 @@ void Extruder::manageTemperatures() {
     }  // for controller
     HotendCoolers::refresh(autotuneIndex);
 
-    if (errorDetected == 0 && extruderTempErrors > 0)
-        extruderTempErrors--;
+    if (!errorDetected) faults.cleanPass();
 
     if(Printer::isAnyTempsensorDefect()) {
 #if defined(THERMAL_ALARM_PIN) && THERMAL_ALARM_PIN >= 0

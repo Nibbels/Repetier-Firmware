@@ -1,3 +1,4 @@
+#include "ManualMotion.h"
 #include "ScanSettings.h"
 #include "ScanRandom.h"
 #include "MotionNumericDomain.h"
@@ -19,7 +20,6 @@
 
 namespace {
 using millis_t = uint32_t;
-enum { X_AXIS, Y_AXIS, Z_AXIS };
 enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
 enum { EEPROM_SECTOR_SIZE = 4096 };
 template<class T>
@@ -152,9 +152,9 @@ bool homeAxis(bool x, bool y, bool z) {
     }
     return std::strcmp(homeFault, "refused");
 }
-bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
+bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, QueueMoveMode mode, uint16_t xyAccelerationLimit = 0) {
     assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
-    assert(wait && endstop && !e && !z);
+    assert(wait && mode == QueueMoveMode::StopAtEndstop && !e && !z);
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
     probePoints.emplace_back(x, y);

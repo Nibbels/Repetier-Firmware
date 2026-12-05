@@ -58,18 +58,25 @@ namespace HAL {
     uint8_t eprGetByte(int p){return get<uint8_t>(p);} int16_t eprGetInt16(int p){return get<int16_t>(p);} int32_t eprGetInt32(int p){return get<int32_t>(p);} float eprGetFloat(int p){return get<float>(p);}
     void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
     millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
-    uint8_t mode=0,divisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+    uint8_t fanMode=0,fanDivisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
     uint8_t fanMinDuty=PART_FAN_PWM_MIN,fanMaxDuty=PART_FAN_PWM_MAX;
     uint8_t requestedFanSpeed=0, fanKickstart=0, requestedDuty[1]={};
     constexpr uint8_t partFanChannel=0;
     struct InterruptProtectedBlock {};
-    uint8_t partFanMode(){return mode;} uint8_t partFanDivisor(){return divisor;}
+    uint8_t partFanMode(){return fanMode;} uint8_t partFanDivisor(){return fanDivisor;}
     uint8_t partFanMinDuty(){return fanMinDuty;} uint8_t partFanMaxDuty(){return fanMaxDuty;}
-    void setPartFanSpeed(uint8_t speed);
     #include "part-fan.inc"
+    bool fanPinHigh = false;
+    void partFanTick() {
+        static uint8_t pwm_count_part_fan = 0, pwm_pos_set[1] = {};
+        constexpr uint8_t partFanPwmStep = 1, partFanPwmMask = 255;
+        #define WRITE(pin, value) do { assert(pin == FAN_PIN); fanPinHigh = (value); } while (0)
+        #include "part-fan-tick.inc"
+        #undef WRITE
+    }
 }
 constexpr int Processing=0;
-namespace Commands {void checkForPeriodicalActions(int){} void adjustFanFrequency(uint8_t v){HAL::divisor=v;} void adjustFanMode(uint8_t v){HAL::mode=v;}}
+namespace Commands {void checkForPeriodicalActions(int){} void adjustFanFrequency(uint8_t v){HAL::setPartFanDivisor(v);} void adjustFanMode(uint8_t v){HAL::setPartFanMode(v);}}
 namespace Com { const char* tEPRConfigResetDefaults="defaults"; const char* tEPRProtocolChanged="version"; void printInfoFLN(const char*){} void printErrorFLN(const char*){} void printF(const char*){} void printFLN(const char*){} void println(){} }
 #define UI_TEXT_CONFIGURATION "config"
 #define UI_TEXT_UPDATE "update"
@@ -175,15 +182,50 @@ static void zoneOwnerRoundTrip(){
     fan.u8(Field::F_RF_PART_FAN_PWM_MAX,220);
     assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
     HAL::setPartFanSpeed(128);
-    assert(HAL::requestedDuty[0]==120);
-    BlockEncoder changedFan(PartFan,before[PartFan],length(PartFan));
-    changedFan.u8(Field::F_RF_PART_FAN_PWM_MIN,100);
-    assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
+    assert(HAL::requestedDuty[0]==120 && !HAL::fanKickstart);
+    auto setFanMinimum = [&](uint8_t minimum) {
+        BlockEncoder changedFan(PartFan,before[PartFan],length(PartFan));
+        changedFan.u8(Field::F_RF_PART_FAN_PWM_MIN,minimum);
+        assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
+    };
+    setFanMinimum(100);
     assert(HAL::requestedFanSpeed==128 && HAL::requestedDuty[0]==160);
+    // At low speed, editing the curve must neither start nor extend a kick.
+    HAL::setPartFanSpeed(0);
+    HAL::setPartFanSpeed(64);
+    assert(HAL::fanKickstart==PART_FAN_KICKSTART_TIME_BOOST/10);
+    HAL::fanKickstart=3;
+    setFanMinimum(20);
+    assert(HAL::requestedDuty[0]==70 && HAL::fanKickstart==3);
+    HAL::fanKickstart=0;
+    setFanMinimum(100);
+    assert(HAL::requestedDuty[0]==130 && !HAL::fanKickstart);
+    HAL::setPartFanSpeed(80);
+    assert(HAL::fanKickstart==PART_FAN_KICKSTART_TIME_BOOST/10);
     for (uint8_t end : {0,255}) {
         HAL::setPartFanSpeed(end);
         assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
         assert(HAL::requestedDuty[0]==end);
+    }
+
+    // Stop during a kick after the ordinary PWM falling edge has passed.
+    for (uint8_t mode : {PART_FAN_MODE_PWM,PART_FAN_MODE_PDM}) {
+        HAL::setPartFanMode(mode);
+        HAL::setPartFanDivisor(7);
+        HAL::setPartFanDutyRange(1,220);
+        HAL::setPartFanSpeed(0);
+        HAL::setPartFanSpeed(1);
+        assert(HAL::requestedDuty[0]==1 && HAL::fanKickstart);
+        for (int tick=0;tick<8*7;++tick) HAL::partFanTick();
+        assert(HAL::fanPinHigh);
+        HAL::setPartFanSpeed(0);
+        assert(!HAL::fanKickstart);
+        const int stopTicks = mode==PART_FAN_MODE_PWM ? 7 : 1;
+        for (int tick=0;tick<stopTicks;++tick) HAL::partFanTick();
+        for (int tick=0;tick<256*7+1;++tick) {
+            assert(!HAL::fanPinHigh);
+            HAL::partFanTick();
+        }
     }
 
     // Loading independently calibrated Z steps/mm and jog never programs the fixed Z16 driver.

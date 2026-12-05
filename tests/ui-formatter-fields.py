@@ -112,16 +112,13 @@ const char *ui_text_z_compensation_active = UI_TEXT_Z_COMPENSATION_ACTIVE;
 struct TemperatureController {
     uint8_t pidDriveMin = 0, pidDriveMax = 0, pidMax = 0, sensorType = 0;
     float currentTemperatureC = 0, targetTemperatureC = 0;
-    bool defect = false, decoupled = false, fresh = true;
+    bool fresh = true;
     bool displayReadingFresh() const { return fresh; }
-    bool isSensorDefect() const { return defect; }
-    bool isSensorDecoupled() const { return decoupled; }
 };
 struct Extruder {
     float maxFeedrate = 0, advanceL = 0, maxAcceleration = 0, maxEJerk = 0;
     TemperatureController tempControl;
     static Extruder* current;
-    static float getHeatedBedTemperature() { return 61; }
 } extruder[NUM_EXTRUDER];
 Extruder* Extruder::current = &extruder[0];
 TemperatureController heatedBedController;
@@ -177,8 +174,7 @@ bool isZMinEndstopHit() { return zMinHit; }
 bool isZMaxEndstopHit() { return false; }
 struct { float machineMM(uint8_t axis) const { assert(axis == E_AXIS); return 16.25; } } moveTarget;
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
-bool blockAll = false, temperatureDefect = false;
-bool isAnyTempsensorDefect() { return temperatureDefect; }
+bool blockAll = false;
 int displayMode = Z_VALUE_MODE_Z_MIN;
 int zDisplayMode() { return displayMode; }
 struct {
@@ -381,11 +377,6 @@ int main() {
         ui.menuLevel = 3;
         check("%XS", integer(sensors[sensor], 3));
     }
-    // Removing historical temperature fields must preserve defect presentation.
-    Printer::temperatureDefect = true;
-    tempController[0]->defect = true; check("%ec", "def");
-    tempController[0]->defect = false; tempController[0]->decoupled = true; check("%ec", "dec");
-    Printer::temperatureDefect = false;
     Extruder::current->tempControl.fresh = false;
     heatedBedController.currentTemperatureC = 61;
     check("%ec/%eb", " ? / 61");

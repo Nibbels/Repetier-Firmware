@@ -10,8 +10,12 @@
 #define MOVE_MODE_50_MM 4
 #define MOVE_MODE_SINGLE_MOVE 5
 
+// Only a G28 leg may move with an unresolved tool origin. Its endstop
+// handling is independent: Z release moves use the ordinary travel policy.
+enum class QueueMoveMode : uint8_t { Ordinary, StopAtEndstop, Homing, HomingToEndstop };
+
 // Foreground direct-move admission and feedrate selection, not a queued command.
-enum class DirectMoveMode : uint8_t { Configured = 0, Button = 10, ManualPosition = 11 };
+enum class DirectMoveMode : uint8_t { Configured = 0, Homing, Button = 10, ManualPosition = 11 };
 
 class ManualMotion {
 public:

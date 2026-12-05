@@ -221,6 +221,12 @@ public:
     float operator[](uint8_t axis) const { return mm_[axis]; }
     void restoreAxis(uint8_t axis, float value) { mm_[axis] = value; }
 #if NUM_EXTRUDER > 1
+    // Quantize each stored tool origin toward zero once; differences between
+    // these integer origins telescope across home, tool changes and live edits.
+    static int32_t toSteps(float mm, float stepsPerMM) {
+        return static_cast<int32_t>(mm * stepsPerMM);
+    }
+    int32_t steps(uint8_t axis) const;
     static void adjustSecondary(bool yAxis, int8_t increment);
 #endif
 };

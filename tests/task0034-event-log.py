@@ -78,7 +78,7 @@ void inject(Store& s,uint8_t slot,uint32_t seq,const Payload& p){
 enum class Cause : uint8_t {
     None, SensorInvalid, StaleSample, NoRise, ExcessiveRise, HoldFailure,
     OverTemperature, HeatingWhileOff, LeaseExpired, WatchdogReset,
-    CalibrationMismatch, InterruptedHeating
+    CalibrationMismatch, InterruptedHeating, SharedFaultCount
 };
 struct Evidence {
     uint32_t uptimeMs=0,windowMs=0;

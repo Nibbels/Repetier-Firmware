@@ -164,6 +164,19 @@ int main() {
     assert(tx.find("LOG #4 ZOS CODE:31")!=std::string::npos);
     assert(tx.find("Relax or wait DMS keeps moving")!=std::string::npos);
     assert(launches==w&&!inactive.active());
+    Evidence mixed{};mixed.valid=Evidence::Uptime;mixed.uptimeMs=1420;
+    mixed.valid|=uint16_t(5)<<12;
+    inactive.recordSharedFault(mixed);
+    for(unsigned i=0;i<500;++i){reboot.service(store,inactive);complete();}
+    assert(reboot.ring().latestSequence()==5);
+    assert(cells[0xe9f]==eventId(Channel::System,32));
+    assert((cells[0xe9e]>>4)==5); // E0 + BED on both one- and two-hotend firmware.
+    EventLog::Service<16,NUM_TEMPERATURE_LOOPS,ReportLine,Cause,UsbSerial> nextBoot(newSink);
+    Ledger<NUM_TEMPERATURE_LOOPS> fresh;
+    tx.clear();nextBoot.requestHistory();
+    for(unsigned i=0;i<700;++i)nextBoot.service(store,fresh);
+    assert(tx.find("LOG #5 SYSTEM SHARED FAULT COUNT E0+BED")!=std::string::npos);
+    assert(tx.find("uptime_ms:1420")!=std::string::npos);
     std::printf("Actual diagnostic binding: %d heaters, idle/owner/IRQ exclusion, one byte, fault escalation, immutable settings, drift31 decode/persistence, reset history PASS\n",NUM_TEMPERATURE_LOOPS);
 }
 '''

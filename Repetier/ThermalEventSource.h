@@ -3,7 +3,7 @@
 
 namespace EventLog {
 // Stable wire reason IDs, independent of production enum order. 1..11
-// reserved for thermal events; other families need an explicit assignment.
+// are the original thermal events; shared fault count has its own later ID.
 template<class Cause> uint8_t thermalReason(Cause c) {
     // Use an arithmetic identity only if every named wire assignment agrees.
     // Retain the explicit switch for other enum layouts; unknowns stay zero.
@@ -19,6 +19,7 @@ template<class Cause> uint8_t thermalReason(Cause c) {
         Cause::WatchdogReset == static_cast<Cause>(9) &&
         Cause::CalibrationMismatch == static_cast<Cause>(10) &&
         Cause::InterruptedHeating == static_cast<Cause>(11);
+    if(c==Cause::SharedFaultCount)return sharedThermalFaultReason;
     if(identity)
         return c>=Cause::SensorInvalid && c<=Cause::InterruptedHeating ? uint8_t(c) : 0;
     switch(c) {
@@ -69,7 +70,7 @@ template<class Record,uint8_t HeaterCount> class ThermalSource {
         }
     }
     uint16_t validity() const {
-        uint16_t mask=r_.evidence.valid&0x0fff;
+        uint16_t mask=r_.evidence.valid&0x7fff;
         int16_t v;
         if(!value(0,v))mask&=uint16_t(~E::Measured);
         if(!value(1,v))mask&=uint16_t(~E::Target);

@@ -638,6 +638,11 @@ void UIDisplay::refreshPage() {
     rowsRemaining_ = UI_ROWS;
 } // refreshPage
 
+void UIDisplay::invalidatePage() {
+    rowNeedsFormatting_ = true;
+    refreshPage();
+}
+
 // A newly presented confirmation must be visible before the physical OK
 // may accept it. Ordinary navigation and periodic telemetry remain independent.
 void UIDisplay::showConfirmation() {
@@ -670,8 +675,7 @@ void UIDisplay::serviceDisplay() {
         resetPhase_ = 3;
         return;
     }
-    if (!transmitColumn_) {
-        --rowsRemaining_;
+    if (!transmitColumn_ || rowNeedsFormatting_) {
         if (emergencyPage_)
             renderEmergencyRow(nextRow_);
         else
@@ -680,9 +684,14 @@ void UIDisplay::serviceDisplay() {
         while (end < UI_COLS)
             printCols[end++] = ' ';
         printCols[UI_COLS] = 0;
-        lcdWriteByte(128 + pgm_read_byte(&LCDLineOffsets[nextRow_]), 0);
+        rowNeedsFormatting_ = false;
+        if (!transmitColumn_) {
+            --rowsRemaining_;
+            lcdWriteByte(128 + pgm_read_byte(&LCDLineOffsets[nextRow_]), 0);
+        }
     }
-    // printCols belongs to this transfer until the row is complete. Four
+    // Navigation replaces the unsent suffix at the existing physical cursor.
+    // The full redraw also replaces the old prefix on the next pass. Four
     // characters plus at most one address keep the LCD waits at <= 1.6 ms.
     for (uint8_t n = 0; n < 4; ++n) {
         lcdPutChar(printCols[transmitColumn_++]);
@@ -763,7 +772,7 @@ void UIDisplay::showMessage(const void* line1, const void* line2, const void* li
     messageLine2 = line2;
     messageLine3 = line3;
     messageLine4 = line4;
-    pushMenu((void*)&ui_menu_message, true);
+    pushMenu((void*)&ui_menu_message);
     if (menu[menuLevel] == &ui_menu_message) {
         if (line2 == EEPROM::recoveryDialogTag())
             showConfirmation();
@@ -778,9 +787,9 @@ void UIDisplay::scheduleMessageReturn(millis_t deadline) {
     autoReturnTime_ = deadline;
 }
 
-void UIDisplay::pushMenu(void* men, bool refresh) {
+void UIDisplay::pushMenu(void* men) {
     if (men == menu[menuLevel]) {
-        refreshPage();
+        invalidatePage(); // the active message can receive new text
         return;
     }
     if (menuLevel == (MAX_MENU_LEVELS - 1)) {
@@ -796,10 +805,7 @@ void UIDisplay::pushMenu(void* men, bool refresh) {
     menu[menuLevel] = men;
     menuTop[menuLevel] = menuPos[menuLevel] = 0;
 
-
-    if (refresh)
-        refreshPage();
-
+    invalidatePage();
 } // pushMenu
 
 void UIDisplay::menuEsc() {
@@ -808,8 +814,10 @@ void UIDisplay::menuEsc() {
         // Der würde in das modmenü zurückgehen, da sind aber die rechtst links tasten anders belegt, daher nicht da rein! sonst evtl. verstellen von DigitLimit.
         menuPos[0] = 0;
     }
-    if (menuLevel > 0)
+    if (menuLevel > 0) {
         menuLevel--;
+        invalidatePage();
+    }
 }
 
 // The durable acknowledgment can service periodic work and owns a storage
@@ -831,9 +839,7 @@ void UIDisplay::okAction() {
 
     if (menuLevel == 0) // Enter menu
     {
-        menuLevel = 1;
-        menuTop[1] = menuPos[1] = 0;
-        menu[1] = (void*)&ui_menu_main;
+        pushMenu((void*)&ui_menu_main);
         return;
     }
 
@@ -879,7 +885,7 @@ void UIDisplay::okAction() {
 
 
     if (entType == 2) { // Enter submenu
-        pushMenu((void*)action, false);
+        pushMenu((void*)action);
         return;
     }
     if (entType == 3) {
@@ -962,6 +968,7 @@ void UIDisplay::adjustMenuPos() {
         }
 
         uint8_t& top = menuTop[menuLevel];
+        const uint8_t oldTop = top;
         if (top > position)
             top = position;
         uint8_t skipped = 0;
@@ -972,6 +979,8 @@ void UIDisplay::adjustMenuPos() {
         }
         if (top + skipped + UI_ROWS - 1 < position)
             top = position + 1 - UI_ROWS;
+        if (top != oldTop)
+            invalidatePage();
         return;
     }
 } // adjustMenuPos
@@ -1012,6 +1021,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
         } else {
             menuPos[0] = (menuPos[0] == 0 ? panelPageCount - 1 : menuPos[0] - 1);
         }
+        invalidatePage();
         return;
     }
 
@@ -1188,9 +1198,11 @@ void UIDisplay::fastAction() {
 
 void UIDisplay::exitmenu() {
     confirmationRows_ = 0;
+    if (menuPos[0] == 1 || menuPos[0] > 3)
+        menuPos[0] = 0;
+    else if (!menuLevel)
+        return;
     menuLevel = 0;
-    if (uid.menuPos[menuLevel] == 1 || uid.menuPos[menuLevel] > 3)
-        uid.menuPos[menuLevel] = 0;
-    return;
+    invalidatePage();
 } // unlock
 

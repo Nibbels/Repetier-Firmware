@@ -200,7 +200,7 @@ class WarmPeripherals:
         self.services[vector].append(row)
         self.current = None
 
-    def read(self, addr, now, end, operation=None):
+    def read(self, addr, now, end, operation=None, pc=None):
         """Return None for non-owned registers; never delegate owned timers."""
         if addr >= 0x200 or addr < 32:
             return None
@@ -236,6 +236,8 @@ class WarmPeripherals:
                         beforeClock=early,afterClock=late,selected=sample,
                         logicalAccessBoundary=now if self.timer_read_order=='early-before-clock' else end,
                         clockOrder='before' if self.timer_read_order=='early-before-clock' else 'after'))
+                    if number == 5 and pc is not None:
+                        self.timer_read_ties[-1]['readPc'] = hex(pc)
                 # This pure counter preview never advances the hardware clock
                 # or its flags past now. CPU execution reaches end before the
                 # next boundary. Both bytes come from the same declared latch.
@@ -252,7 +254,7 @@ class WarmPeripherals:
         assert addr >= 0x200 or addr < 32 or addr in allowed, ('unsupported MMIO read', hex(addr))
         return None
 
-    def write(self, addr, value, now):
+    def write(self, addr, value, now, pc=None):
         if addr >= 0x200 or addr < 32:
             return False
         self.advance(now)
@@ -295,6 +297,8 @@ class WarmPeripherals:
                 deadline=self.temp[5]*256+value
                 self.t5.write_ocr(0,deadline,now)
                 self.deadline_writes.append(dict(cycle=now,value=deadline))
+                if pc is not None:
+                    self.deadline_writes[-1]['writePc'] = hex(pc)
         elif addr in (0x7a, 0x7b, 0x7c):
             self.adc.write(addr, value, now)
         else:

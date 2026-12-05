@@ -73,13 +73,13 @@ def main():
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
-              + section(fmt, "        case 'H':", "        case 'e':"))
+              + section(fmt, "        case 'H':", "        case 'e':")
+              + section(fmt, "        case 'm':", "        case 'M':"))
     parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
     ok = section(ui, "void UIDisplay::pushMenu(", "} // okAction") + "}\n"
     ok = ok.replace("menu[menuLevel] = men;", "menu[menuLevel] = static_cast<UIMenu*>(men);")
-    ok = ok.replace("menu[1] = (void*)&ui_menu_main;", "menu[1] = &ui_menu_main;")
     ok = ok.replace("(void*)action", "(void*)(intptr_t)action")
     generated = (
         section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
@@ -92,8 +92,7 @@ def main():
         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
         + section(ui, "void UIDisplay::adjustMenuPos()", "} // adjustMenuPos") + "}\n"
         + section(ui, "void UIDisplay::navigateMenuItems(", "} // nextPreviousAction") + "}\n"
-        + section(ui, "void UIDisplay::refreshPage()", "__attribute__((noinline)) void UIDisplay::renderEmergencyRow")
-        + section(ui, "__attribute__((noinline)) void UIDisplay::renderNormalRow", "} // renderNormalRow") + "}\n"
+        + section(ui, "void UIDisplay::refreshPage()", "} // renderNormalRow") + "}\n"
         + section(act, "void UIDisplay::zOffsetPlusAction()", "void UIDisplay::pressPlay()")
         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
         + section(act, "    case UI_ACTION_OK: {", "    case UI_ACTION_BACK: {")
@@ -120,7 +119,7 @@ def main():
         + "\n}\n#endif\n"
         + section(read("Printer.cpp"), "void Printer::updateXYTravelLimits()", "void Printer::updateDerivedParameter()")
         + "#if NUM_EXTRUDER > 1\n"
-        + section(read("Extruder.cpp"), "static bool moveToolOffset(", "\n#endif")
+        + section(read("Extruder.cpp"), "__attribute__((noinline)) int32_t ToolOffsets::steps(", "\n#endif")
         + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
         + "\n#endif\n"
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
@@ -177,9 +176,11 @@ using millis_t = uint32_t;
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
+#include "ThermalEmergencyPanel.h"
 struct TemperatureController {
     static uint8_t commissionedBedCutoff(){return 0;}
     int ceiling, targetTemperatureC;
+    float currentTemperatureC;
     int maximumTargetC() const { return ceiling; }
 };
 #define PROGMEM
@@ -193,12 +194,17 @@ constexpr unsigned offsetPos=EepromZones::address(EepromZones::Field::F_RF_Z_OFF
 constexpr unsigned sensePos=EepromZones::address(EepromZones::Field::F_RF_MOD_SENSEOFFSET_DIGITS);
 constexpr unsigned preheatPos=EepromZones::address(EepromZones::Field::F_RF_PREHEAT_A_BED);
 constexpr int bedMax=140;
-TemperatureController heatedBedController{bedMax,0}, hotends[2]={{260,0},{245,0}};
+TemperatureController heatedBedController{bedMax,0,0}, hotends[2]={{260,0,0},{245,0,0}};
 TemperatureController* tempController[] = {&hotends[0],
 #if NUM_EXTRUDER > 1
     &hotends[1],
 #endif
     &heatedBedController};
+namespace ThermalEmergency {
+Ledger<NUM_EXTRUDER+1> faults;
+const Ledger<NUM_EXTRUDER+1>& faultLedger() { return faults; }
+bool liveTemperatureValid(uint8_t) { return false; }
+}
 template<class T> T pgm_read_word(const T* p) { return *p; }
 template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
 namespace RMath { using std::max; template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
@@ -248,7 +254,7 @@ bool flashScriptActive(){return script;}
 }
 namespace Printer {
 bool locked=false;
-void lockMovement(){locked=true;}
+bool toolHomingRequired(){return locked;}
 unsigned disables=0, eOrigins=0;
 void disableAllSteppersNow(){ ++disables; }
 void setEPositionMM(float value){assert(value==0); ++eOrigins;}
@@ -257,6 +263,8 @@ struct {
     bool idle=true, blocked=false, terminal=false;
     bool isIdle()const{return idle && !blocked;}
     bool emergencyLocked()const{return terminal;}
+    bool nonThermalEmergency()const{return false;}
+    bool transportEmergency()const{return false;}
     bool commandsBlocked()const{return blocked;}
 } printJob;
 struct {bool blocked=false; bool blocksCalibration()const{return blocked;}} pause;
@@ -268,7 +276,11 @@ int32_t lastX=0, lastY=0, position[2]={}, maxSoftEndstopSteps_[2]={};
 float axisStepsPerMM_[2]={83,79}, axisLengthMM_[2]={150,140};
 void updateXYTravelLimits();
 int32_t directSteps(int axis){return position[axis];}
-void setHomed(int x,int y,int z){assert(z==-1);if(x!=-1)homed[0]=x; if(y!=-1)homed[1]=y;}
+void requireToolHoming(uint8_t axes) {
+    if(axes&1) homed[X_AXIS]=false;
+    if(axes&2) homed[Y_AXIS]=false;
+    locked=true;
+}
 enum class Correction { Full, Refused, Clipped, StopBefore, StopAfter };
 Correction correction=Correction::Full;
 bool isAxisHomed(int axis){return homed[axis];}
@@ -407,7 +419,6 @@ struct UIDisplay {
     }
     unsigned bytes=0;
     int postTemperatureAfterRow=-1;
-    unsigned emergencyFrames=0;
     void lcdPutChar(char c) {
         ++bytes; assert(row>=0 && lcd[row].size()<UI_COLS);
         lcd[row]+=c;
@@ -436,7 +447,7 @@ struct UIDisplay {
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
     }
     void finishAction(int action) { finished=action; }
-    void pushMenu(void*,bool);
+    void pushMenu(void*);
     void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
     bool normalCharacters_=true;
     void loadNormalCharacters() { normalCharacters_=true; }
@@ -447,6 +458,8 @@ struct UIDisplay {
     bool emergencyPage_=false;
     std::vector<uint8_t> visited;
     void showConfirmation();
+    void invalidatePage();
+    bool rowNeedsFormatting_=false;
     void showMessage(const void*,const void*,const void*,const void*);
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
@@ -456,7 +469,7 @@ struct UIDisplay {
         for(unsigned i=0;i<UI_ROWS*(UI_COLS/4);++i) serviceDisplay();
         assert(rowsRemaining_==0);
     }
-    void renderEmergencyRow(uint8_t row){assert(Printer::printJob.emergencyLocked());++emergencyFrames;(void)row;strcpy(printCols,"EMERGENCY");}
+    void renderEmergencyRow(uint8_t);
     void refreshEmergencyPage();
     void zOffsetPlusAction(); void zOffsetMinusAction();
     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
@@ -465,7 +478,7 @@ unsigned bedScanRequests=0;
 bool denyBedScan=false;
 void startHeatBedScan() {
     ++bedScanRequests;
-    if(denyBedScan)uid.pushMenu((void*)&ui_menu_message,false);
+    if(denyBedScan)uid.pushMenu((void*)&ui_menu_message);
 }
 #define FSTRINGPARAM(name) const char* name
 const char ui_text_off[]=UI_TEXT_OFF, ui_text_z_compensation[]="Z", ui_text_operation_denied[]="Denied";
@@ -696,13 +709,18 @@ void offset() {
     assert(Printer::position[X_AXIS]==-10 && Printer::locked && !Printer::homed[X_AXIS] && Printer::homed[Y_AXIS] &&
            extruder[1].offsetMM[X_AXIS]==32 && EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
 
+    const auto movesAfterClip=Printer::offsetMoves;
+    turn(false,1); // A later edit cannot silently update or persist the lost X reference.
+    assert(Printer::offsetMoves==movesAfterClip && extruder[1].offsetMM[X_AXIS]==32 &&
+           EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
     Printer::locked=false; Printer::homed[X_AXIS]=true; Printer::position[X_AXIS]=0;
     Printer::correction=Correction::StopAfter; turn(false,1);
     assert(Printer::position[X_AXIS]==-20 && extruder[1].offsetMM[X_AXIS]==32.25f &&
            Printer::printJob.blocked && EEPROM::toolStores==6 && HAL::eeprom==toolSaved);
     Printer::printJob.blocked=false;
     Printer::correction=Correction::Full; EEPROM::failNext=true; turn(false,1);
-    assert(Printer::position[X_AXIS]==-40 && extruder[1].offsetMM[X_AXIS]==32.5f &&
+    // The second quarter millimetre crosses 21 step boundaries at 83 steps/mm.
+    assert(Printer::position[X_AXIS]==-41 && extruder[1].offsetMM[X_AXIS]==32.5f &&
            !EEPROM::ready && EEPROM::toolStores==7 && HAL::eeprom==toolSaved);
     const auto moves=Printer::offsetMoves;
     turn(false,1); assert(Printer::offsetMoves==moves && EEPROM::toolStores==7);
@@ -711,9 +729,14 @@ void offset() {
     extruder[1].offsetMM.restoreAxis(X_AXIS,34);
     extruder[1].offsetMM.restoreAxis(Y_AXIS,0);
     assert(Printer::offsetMoves==moves && EEPROM::toolStores==7);
-    // A real sub-step edit from a stored fractional offset changes only geometry.
+    // Even a small edit can cross an integer step boundary (157 -> 158).
     extruder[1].offsetMM.restoreAxis(Y_AXIS,1.999f); edit(true,1,2);
-    assert(Printer::offsetMoves==moves && EEPROM::toolStores==8);
+    assert(Printer::lastY==-1 && Printer::offsetMoves==moves+1 && EEPROM::toolStores==8);
+    // With both origins in step 158 the same edit updates geometry alone.
+    Printer::axisStepsPerMM_[Y_AXIS]=79.25f;
+    extruder[1].offsetMM.restoreAxis(Y_AXIS,1.999f); edit(true,1,2);
+    assert(Printer::offsetMoves==moves+1 && EEPROM::toolStores==9);
+    Printer::axisStepsPerMM_[Y_AXIS]=79;
     before=HAL::eeprom;
 #endif
     for(int i=1;i<=40;i++) {
@@ -1050,7 +1073,7 @@ static void physicalConfirmation() {
     assert(EEPROM::ackCalls==1 && panel.menuLevel==1);
     EEPROM::pending=EEPROM::ackOK=false;
 
-    panel.pushMenu((void*)&ui_menu_bed_cutoff_edit,true);
+    panel.pushMenu((void*)&ui_menu_bed_cutoff_edit);
     panel.mainSwitchCase(UI_ACTION_OK);
     assert(panel.menuLevel==2 && panel.finished!=UI_ACTION_BED_CUTOFF);
     panel.redraw();
@@ -1059,6 +1082,68 @@ static void physicalConfirmation() {
     panel.redraw();
     panel.mainSwitchCase(UI_ACTION_OK);
     assert(panel.menuLevel==1 && panel.finished==UI_ACTION_BED_CUTOFF);
+}
+
+UI_PAGE4(oldPage,"aaaaaaaaaaaaaaaaaaaa","aaaaaaaaaaaaaaaaaaaa","aaaaaaaaaaaaaaaaaaaa","aaaaaaaaaaaaaaaaaaaa")
+UI_PAGE4(newPage,"bbbbbbbbbbbbbbbbbbbb","bbbbbbbbbbbbbbbbbbbb","bbbbbbbbbbbbbbbbbbbb","bbbbbbbbbbbbbbbbbbbb")
+static void partialPageChanges() {
+    visibilityRendering=true;
+    // Change the real menu stack with an LCD transfer already in progress.
+    // Back and repeated open/close at every block must never send an old suffix.
+    UIDisplay panel;
+    panel.pushMenu((void*)&oldPage);
+    panel.serviceDisplay();
+    assert(panel.lcd[0]=="aaaa");
+    for (unsigned block = 1; block < 2*UI_ROWS*(UI_COLS/4); ++block) {
+        const bool open = block & 1;
+        if (open) panel.pushMenu((void*)&newPage);
+        else panel.menuEsc();
+        panel.refreshPage(); // ordinary telemetry must preserve navigation invalidation
+        panel.serviceDisplay();
+        const unsigned row = (block / (UI_COLS/4)) % UI_ROWS;
+        const unsigned column = (block % (UI_COLS/4)) * 4;
+        assert(panel.visited.back()==row);
+        assert(panel.lcd[row].substr(column,4)==std::string(4, open ? 'b' : 'a'));
+    }
+    panel.redraw();
+    for (const auto& line : panel.lcd) assert(line==std::string(UI_COLS,'b'));
+
+    // Compare the next bus payload with a fresh independent render of that view.
+    const auto checkNextBlock=[](UIDisplay& actual) {
+        const unsigned row=actual.nextRow_, column=actual.transmitColumn_;
+        assert(column && actual.rowNeedsFormatting_);
+        UIDisplay expected=actual;
+        expected.renderNormalRow(row);
+        std::string text=expected.printCols;
+        text.resize(UI_COLS,' ');
+        actual.serviceDisplay();
+        assert(actual.lcd[row].substr(column,4)==text.substr(column,4));
+    };
+    UIDisplay status;
+    status.pushMenu((void*)&oldPage);
+    status.serviceDisplay();
+    status.exitmenu();
+    checkNextBlock(status);
+    status.mainSwitchCase(UI_ACTION_NEXT);
+    checkNextBlock(status);
+    status.mainSwitchCase(UI_ACTION_OK); // enter the main menu from a status page
+    checkNextBlock(status);
+
+    UIDisplay message;
+    message.showMessage("Info", "Heat bed scan", "Measuring pressure", nullptr);
+    for (unsigned i=0; i<2*(UI_COLS/4)+1; ++i) message.serviceDisplay();
+    assert(message.lcd[2]=="Meas");
+    message.showMessage("Error", "Heat bed scan", "Scan aborted", nullptr);
+    checkNextBlock(message);
+    assert(message.lcd[2].substr(4)==" abo");
+
+    UIDisplay scrolling;
+    scrolling.pushMenu((void*)&ui_menu_main);
+    scrolling.serviceDisplay();
+    for (unsigned i=0; !scrolling.menuTop[1] && i<20; ++i)
+        scrolling.mainSwitchCase(UI_ACTION_NEXT);
+    assert(scrolling.menuTop[1]);
+    checkNextBlock(scrolling);
 }
 
 static void displayServiceOrder() {
@@ -1092,15 +1177,19 @@ static void displayServiceOrder() {
     panel.refreshPage(); panel.serviceDisplay();
     assert(panel.transmitColumn_==4);
     Printer::printJob.terminal=true;
+    assert(ThermalEmergency::faults.record(0, ThermalEmergency::Cause::SensorInvalid, {}));
+    const char* faultRows[] = {"THERMAL ERROR", "E0:SENSOR", "E0:?/? C", "CHECK SERIAL LOG"};
     for(unsigned row=0;row<UI_ROWS;++row){
         for(unsigned block=0;block<UI_COLS/4;++block){
             panel.refreshEmergencyPage(); panel.serviceDisplay();
-            assert(panel.emergencyFrames==row+1 && panel.visited.back()==row);
+            assert(panel.visited.back()==row);
         }
-        assert(panel.lcd[row].substr(0,9)=="EMERGENCY");
+        auto expected = std::string(faultRows[row]);
+        expected.resize(UI_COLS, ' ');
+        assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); physicalConfirmation(); displayServiceOrder(); }
+int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 

@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include "ManualMotion.h"
 #include "ScanSettings.h"
 #include <algorithm>
 #include <cassert>
@@ -16,7 +17,6 @@ using millis_t = uint32_t;
 #include "scan-traverse-plant.h"
 
 namespace {
-enum { X_AXIS, Y_AXIS, Z_AXIS };
 enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
 enum { EEPROM_SECTOR_SIZE = 1536 };
 template<class T>
@@ -147,9 +147,9 @@ bool homeAxis(bool x, bool y, bool z) {
     return std::strcmp(homeFault, "refused");
 }
 void disableAllSteppersNow() { ++disabled; }
-bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, bool endstop, uint16_t xyAccelerationLimit = 0) {
+bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool wait, QueueMoveMode mode, uint16_t xyAccelerationLimit = 0) {
     assert(feedrate > 0 && feedrate <= 40 && xyAccelerationLimit == 500);
-    assert(!z && !e && wait && endstop);
+    assert(!z && !e && wait && mode == QueueMoveMode::StopAtEndstop);
     const bool fail=++xyMoveCount==failXYAt;
     if(fail&&!truncateXY) return false;
     const int32_t dx=std::lround(x*stepsPerMm(X_AXIS)),dy=std::lround(y*stepsPerMm(Y_AXIS));

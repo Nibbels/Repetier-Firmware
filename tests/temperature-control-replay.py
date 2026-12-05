@@ -804,6 +804,52 @@ int main(int argc, char** argv) {
         }
         assert(diagnosticLines>2&&ordinaryServices==initialOrdinary);
         assert(GCodeInput::emergencyInputVisits==initialInput);
+    } else if (!std::strcmp(name, "fault-mixed") || !std::strcmp(name, "fault-partial-decay") ||
+               !std::strcmp(name, "fault-full-decay")) {
+        using namespace ThermalEmergency;
+        for(auto* h:tempController) h->setTargetTemperature(0);
+        const bool full=!std::strcmp(name,"fault-full-decay");
+        const uint8_t clean=full ? 10 : !std::strcmp(name,"fault-partial-decay") ? 3 : 0;
+        temperatureAdcValues[c.sensorPin]=0;
+        for(uint8_t n=0;n<10;++n) {service();assert(!Printer::heatingInhibited());}
+        temperatureAdcValues[c.sensorPin]=102;
+        for(uint8_t n=0;n<clean;++n) {service();assert(!Printer::heatingInhibited());}
+        temperatureAdcValues[bed.sensorPin]=4092;
+        for(uint8_t n=0;n<clean;++n) {service();assert(!Printer::heatingInhibited());}
+        service(); // The original global score crosses ten on this exact pass.
+        allOff();
+        const auto& ledger=faultLedger();
+        const auto& first=ledger.first();
+        if(full) {
+            assert(first.channel==bed.pwmIndex && first.cause==Cause::SensorInvalid);
+            assert(first.evidence.rawAdc==4092 && bed.isSensorDefect());
+            assert(!ledger.reasons(0));
+        } else {
+            assert(first.channel==ledger.System && first.cause==Cause::SharedFaultCount);
+            assert((first.evidence.valid&0x0fff)==Evidence::Uptime && first.evidence.contributors()==5);
+            assert(ledger.reasons(ledger.System)==causeBit(Cause::SharedFaultCount));
+            assert(ledger.sharedChannels()==5 && !ledger.reasons(0) && !ledger.reasons(bed.pwmIndex));
+            assert(!c.isSensorDefect() && !bed.isSensorDefect());
+            if(NUM_EXTRUDER==2) assert(ledger.reasons(1)==0);
+            for(uint8_t n=0;n<11;++n) service();
+            assert(bed.isSensorDefect() && ledger.first().evidence.contributors()==5);
+        }
+    } else if (!std::strcmp(name,"fault-hold-plus-bed")) {
+        using namespace ThermalEmergency;
+        for(auto* h:tempController) if(h!=&c) h->setTargetTemperature(0);
+        temperatureAdcValues[c.sensorPin]=410;
+        service();
+        assert(c.isDecoupleHold());
+        temperatureAdcValues[c.sensorPin]=318;
+        now+=EXT0_DECOUPLE_TEST_PERIOD;
+        for(uint8_t n=0;n<10;++n) {service();assert(!Printer::heatingInhibited());}
+        c.setTargetTemperature(0);
+        temperatureAdcValues[bed.sensorPin]=4092;
+        service();
+        allOff();
+        const auto& first=faultLedger().first();
+        assert(first.cause==Cause::SharedFaultCount && first.evidence.contributors()==5);
+        assert(!c.isSensorDecoupled() && !bed.isSensorDefect());
     } else if (!std::strcmp(name, "emergency-recovery")) {
         using namespace ThermalEmergency;
         latchSystemFault(Cause::InterruptedHeating);
@@ -1401,6 +1447,7 @@ def main():
         *(f"autotune-bed-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-success-store-j{j}" for j in range(6)),
         *(f"autotune-bed-success-store-j{j}" for j in range(6)),
+        "fault-mixed", "fault-partial-decay", "fault-full-decay", "fault-hold-plus-bed",
         "emergency-invalid-episode", "emergency-stale-episode", "emergency-recovery", "emergency-scheduler",
         "absolute-hotend", "absolute-bed", "absolute-idle", "absolute-escalation", "bed-limit",
         "autotune-entry-absolute", "autotune-cutoff-periodic",

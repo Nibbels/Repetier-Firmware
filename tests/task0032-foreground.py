@@ -64,9 +64,9 @@ class PendingPredicate:
         return 0
     def select(self):
         return self.vector
-    def read(self, addr, now, end, operation=None):
+    def read(self, addr, now, end, operation=None, pc=None):
         return None
-    def write(self, addr, value, now):
+    def write(self, addr, value, now, pc=None):
         return False
 
 

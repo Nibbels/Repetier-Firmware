@@ -138,7 +138,7 @@ class NestedE:
                 self.foreground.observe_rx_read(self.instruction_pc,self.now(),addr-ring,c.mem[addr])
         if self.peripherals is not None:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
-            value=self.peripherals.read(addr,self.now(),end,self.instruction[1])
+            value=self.peripherals.read(addr,self.now(),end,self.instruction[1],self.instruction_pc)
             if value is not None:
                 if addr==0x46 and self.instruction_pc in self.arm_sites:
                     assert self.sample is None and self.arm is None
@@ -254,7 +254,7 @@ class NestedE:
                 # The electrical direction write precedes this owner-byte
                 # publication, so this is a conservative later timestamp.
                 self.active["directionWrite"]=self.now()
-        if self.peripherals is None or not self.peripherals.write(addr,value,self.now()):
+        if self.peripherals is None or not self.peripherals.write(addr,value,self.now(),self.instruction_pc):
             self.original_write(addr,value)
         if self.vector is None and self.foreground is not None and self.foreground.dms is not None:
             assert self.peripherals.foreground_active
@@ -1315,12 +1315,73 @@ def replay_nested_rx(mod,img,irq,transport):
     return rows
 
 
-def assert_hardware_order_agreement(cases):
-    """Keep the original observations, compare everything except modeled input ordering."""
+def timer5_renewal_outcomes(img, p):
+    """Bind this one foreground read/renewal/feed to the running image and finite horizon."""
+    from avr_peripherals import NormalTimer
+    tie, = p['timer16ReadCoincidences']
+    write, = p['timer5DeadlineWrites']
+    reset, = p['watchdogResetInstructions']
+    read_pc = int(tie['readPc'], 16)
+    write_pc = int(write['writePc'], 16)
+    wdr_pc = int(reset['pc'], 16)
+    owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
+    start = img.symbols[owner]
+    assert start <= read_pc < write_pc < wdr_pc < start + img.sizes[owner], 'renewal owner'
+    def instruction(pc):
+        return img.code[pc][1:3]
+    low, high = (instruction(pc)[1][0] for pc in (read_pc, read_pc + 4))
+    assert instruction(read_pc) == ('lds', (low, '0x0124'))
+    assert instruction(read_pc + 4) == ('lds', (high, '0x0125'))
+    assert instruction(write_pc - 8) == ('subi', (low, '0x2C'))
+    assert instruction(write_pc - 6) == ('sbci', (high, '0xCF'))
+    assert instruction(write_pc - 4) == ('sts', ('0x0129', high))
+    assert instruction(write_pc) == ('sts', ('0x0128', low))
+    assert instruction(wdr_pc)[0] == 'wdr'
+    initial = p['initialState']
+    duration = initial['watchdogPermissionTicks']
+    assert duration == 12500 and tie['timer'] == 5
+    first, last = tie['firstCycle'], tie['lastCycle']
+    stamp, fed, stop = write['cycle'], reset['cycle'], p['stopCycle']
+    assert first + 1 == last < stamp < fed <= stop, 'renewal event order'
+    clock = NormalTimer(16, 256, initial['sharedTimerPrescalerPhase'],
+                        initial['timer5Counter'], initial['timer5Ocr'])
+    early, late = clock.counter_at(first - 1), clock.counter_at(last)
+    assert (late - early) & 65535 == 1
+    assert (early, late) == (tie['beforeClock'], tie['afterClock'])
+    before = initial['timer16ReadOrder'] == 'early-before-clock'
+    assert tie['clockOrder'] == ('before' if before else 'after')
+    assert tie['logicalAccessBoundary'] == (first if before else last)
+    assert tie['selected'] == (early if before else late), 'renewal latch'
+    deadline = (tie['selected'] + duration) & 65535
+    timer = p['timer5']
+    assert deadline == write['value'] == reset['deadline'] == timer['ocr'][0], 'renewal deadline'
+    assert reset['counter'] == clock.counter_at(fed) and timer['counter'] == clock.counter_at(stop)
+    assert 4 < (deadline - reset['counter']) & 65535 <= duration
+    assert not (reset['flags'] | timer['flags']) & 2 and timer['occurrences']['2'] == 0
+    outcomes = {}
+    for key, sample in (('earlyCompareFlagCycle', early), ('lateCompareFlagCycle', late)):
+        clock.write_ocr(0, (sample + duration) & 65535, stamp)
+        outcomes[key] = clock.due(2)
+    assert stop < outcomes['earlyCompareFlagCycle'] == outcomes['lateCompareFlagCycle'] - 256, 'renewal horizon'
+    return outcomes
+
+
+def assert_hardware_order_agreement(cases, img):
+    """Retain raw observations and validate each allowed order-sensitive value."""
     import copy
+    adc_by_order = {}
+    for case in cases:
+        p = case['actualPeripherals']
+        order = p['initialState']['adcStartTieOrder']
+        assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
+        if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
+            p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
     comparable=copy.deepcopy(cases)
     for case in comparable:
         p=case['actualPeripherals']
+        if 'timer5RenewalOutcomes' in p:
+            early = (p['timer16ReadCoincidences'][0]['beforeClock'] + p['initialState']['watchdogPermissionTicks']) & 65535
+            p['timer5']['ocr'][0] = p['timer5DeadlineWrites'][0]['value'] = p['watchdogResetInstructions'][0]['deadline'] = early
         if 'finalCpuAndSramWithEarlyStampSha256' in p:
             digest=p.pop('finalCpuAndSramWithEarlyStampSha256')
             if p['initialState']['timer16ReadOrder']=='early-before-clock' or not p['timer16ReadCoincidences']:
@@ -1382,7 +1443,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
                 # Before the first differing read the deterministic trace
                 # is identical. With no such read this covers both policies.
                 break
-        assert_hardware_order_agreement(phase_rows)
+        assert_hardware_order_agreement(phase_rows, img)
         for row in phase_rows:
             row['timer16ReadOrderSensitivity']=dict(
                 executedOrders=2 if len(phase_rows)==4 else 1,
@@ -1423,7 +1484,7 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        assert_hardware_order_agreement(rows[-4:])
+        assert_hardware_order_agreement(rows[-4:], img)
     return rows
 
 
