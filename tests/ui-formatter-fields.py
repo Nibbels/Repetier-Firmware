@@ -24,18 +24,19 @@ def main():
     header = (fw / "Ui.h").read_text()
     menu = (fw / "UiMenu.h").read_text()
     definitions = "\n".join((fw / name).read_text() for name in
-                            ("ManualMotion.h", "Printer.h", "Constants.h", "Ui.h"))
+                            ("Printer.h", "Constants.h", "Ui.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:MOVE_MODE_\w+|KOSYS_\w+|[XYZE]_AXIS)\s+[^\n]+",
+        r"^#define (?:[XYZE]_AXIS)\s+[^\n]+",
         definitions, re.M))
     macros += "\n" + section(header, "#define UI_ROWS 4", "//mtype usw.")
     menus = section(header, "typedef struct UIMenuData", "// Key codes")
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
-    menus += "\n".join(re.findall(r"^#define UI_ACTION_[XYZ]POSITION\s+[^\n]+", header, re.M)) + "\n"
-    menus += section(menu, "/** \\brief Positions submenus */", "UI_MENU_ACTION2(ui_menu_epos")
+    menus += "#define UI_ACTION_DUMMY 10000\n"
+    menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance")
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.
     selected = "".join(section(source, first, last) for first, last in (
+        ("        case 'j':", "        case '%':"),
         ("        case 'a':", "        case 'H':"),
         ("        case 'e':", "        case 'F':"),
         ("        case 'f':", "        case 'i':"),
@@ -60,7 +61,7 @@ def main():
                           "void UIDisplay::renderCompensationField(")
     generated += "void UIDisplay::renderCalibrationField(char c1, char c2) { switch (c1) {\n"
     generated += section(calibration, "        case 's':", "            if (c2 == 'S')")
-    generated += section(calibration, "            if (c2 == '1')", "            if (c2 == 'k')")
+    generated += section(calibration, "            if (c2 == '1')", "            break;")
     generated += "break; }\n"
     generated += calibration[calibration.index("        case 'p':"):]
     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
@@ -167,12 +168,6 @@ struct { int32_t nominalSteps(uint8_t axis) const { return axis == X_AXIS ? 8 : 
 int32_t directSteps(uint8_t axis) { return axis == X_AXIS ? 4 : -8; }
 float currentZ = -1.5;
 float currentZPositionMM() { return currentZ; }
-bool zMinHit = false;
-bool isXMinEndstopHit() { return false; }
-bool isYMinEndstopHit() { return false; }
-bool isZMinEndstopHit() { return zMinHit; }
-bool isZMaxEndstopHit() { return false; }
-struct { float machineMM(uint8_t axis) const { assert(axis == E_AXIS); return 16.25; } } moveTarget;
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
 bool blockAll = false;
 int displayMode = Z_VALUE_MODE_Z_MIN;
@@ -182,13 +177,6 @@ struct {
     bool isPaused() const { return paused; }
     bool isWarmPause() const { return warm; }
 } pause;
-struct {
-    uint8_t modes[3] = {1,1,1};
-    bool coordinate = KOSYS_GCODE;
-    uint8_t mode(uint8_t axis) const { return modes[axis]; }
-    uint16_t steps(uint8_t) const { return 4; }
-    bool coordinateSystem() const { return coordinate; }
-} manualMotion;
 struct Limits { int32_t minimum, maximum; };
 struct {
     Limits pauseLimits() const { return {-12345,23456}; }
@@ -197,6 +185,8 @@ struct {
 }
 
 struct UIDisplay {
+    float travel[3] = {0,0,0};
+    float maintenanceMM(uint8_t axis) const {return travel[axis];}
     uint8_t col = 0, menuLevel = 0, menuPos[6] = {};
     uint8_t left = 0xa5;
     char printCols[UI_COLS + 1] = {};
@@ -292,12 +282,12 @@ int main() {
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     const char* positions[] = {
 #if UI_COLS <= 16
-        "1.00","4.00","-1.50","0.50","-2.00","mm","16.25"
+        "1.00","4.00","-1.50","0.50","-2.00","mm"
 #else
-        "  1.00","  4.00","- 1.50","  0.50","- 2.00","mm"," 16.25"
+        "  1.00","  4.00","- 1.50","  0.50","- 2.00","mm"
 #endif
     };
-    for (unsigned n = 0; n < 7; ++n) {
+    for (unsigned n = 0; n < 6; ++n) {
         const std::string field = std::string("%x") + char('0' + n);
         Printer::blockAll = false; check(field, positions[n]);
         Printer::blockAll = true; check(field, " def");
@@ -313,43 +303,12 @@ int main() {
     check("%x5", UI_COLS <= 16 ? " -0.50" : " - 0.50");
     check("%pl", "-12345"); check("%ph", " 23456");
     check("%pL", "-30000"); check("%pH", " 30000");
-    // Real action-page templates, including their indentation. A signed motor
-    // offset, Min state and full compensation label must remain readable.
-    const auto* zRows = static_cast<const char* const*>(ui_menu_zpos.entries);
-    const auto* xRows = static_cast<const char* const*>(ui_menu_xpos.entries);
-    const auto* yRows = static_cast<const char* const*>(ui_menu_ypos.entries);
-    Printer::homed = 7; Printer::currentZ = 123.45;
-    Printer::zMotion.offset = -16; Printer::zMotion.compensation = true;
-#if UI_COLS <= 16
-    check(zRows[0], "Z:123.45 -1.00");
-    check(zRows[1], " mm Min:Off Cmp");
-    Printer::zMinHit = true; check(zRows[1], " mm Min:On Cmp");
-    Printer::zMotion.offset = 16; check(zRows[0], "Z:123.45 1.00");
-    check(xRows[0], "X:1.00 0.50"); check(xRows[1], " [mm] Min:Off");
-    check(yRows[0], "Y:4.00 -2.00"); check(yRows[1], " [mm] Min:Off");
-#else
-    check(zRows[0], " Z:123.45 - 1.00 Cmp");
-    check(zRows[1], " Min:Off Max:Off");
-    (void)xRows; (void)yRows;
-#endif
-    const char* modes[3][5] = {
-        {"500 um","1 mm","10 mm","50 mm","Move"},
-        {"1000 um","1 mm","10 mm","50 mm","Move"},
-        {"250.0 um","1 mm","10 mm","50 mm","Move"}};
-    for (unsigned axis = 0; axis < 3; ++axis) {
-        for (unsigned mode = 1; mode <= 5; ++mode) {
-            Printer::manualMotion.modes[axis] = mode;
-            for (bool paused : {false,true}) for (bool gcode : {false,true}) {
-                Printer::pause.paused = paused;
-                Printer::manualMotion.coordinate = gcode;
-                const std::string label = axis == 2 && paused ? "Move" : modes[axis][mode-1];
-                const bool usesGcode = axis < 2 && mode < 5 && !paused && gcode;
-                const std::string suffix = UI_COLS <= 16
-                    ? (usesGcode ? " GCode" : " Offset") : (usesGcode ? " (GCode)" : " (Offset)");
-                check(std::string("%p") + char('x' + axis), label + suffix);
-            }
-        }
-    }
+    const auto* travelRows = static_cast<const char* const*>(ui_menu_maintenance.entries);
+    ui.travel[0]=-123.45f;ui.travel[1]=7.0f;ui.travel[2]=-0.15f;
+    check(travelRows[0], "X -< >+ -123.45");
+    check(travelRows[1], "Y ^- v+ 7.00");
+    check(travelRows[2], "Z -^ v+ -0.15");
+    check(travelRows[3], "mm Bett E+- OK:<");
     for (unsigned i = 0; i < NUM_TEMPERATURE_LOOPS; ++i) {
         tempController[i]->pidDriveMin = 13 + 14*i;
         tempController[i]->pidDriveMax = 137 + 30*i;

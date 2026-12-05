@@ -69,12 +69,6 @@
 #define PRINTER_FLAG3_X_HOMED 1  // flag3 alike original repetier
 #define PRINTER_FLAG3_Y_HOMED 2  // flag3 alike original repetier
 
-#define KOSYS_GCODE true
-#define KOSYS_DIRECTOFFSET false
-
-#define FEEDRATE_GCODE true
-#define FEEDRATE_DIRECTCONFIG false
-
 namespace EepromZones {bool machineSettingsReady();}
 class Printer {
     static uint8_t menuMode_;
@@ -179,7 +173,7 @@ public:
     static PrintJob printJob;
     static MachineInactivity inactivity;
     static IdleStatus idleStatus;
-    static ManualMotion manualMotion;
+    static int32_t manualExtrusionSteps();
 
     static volatile char blockAll;
 
@@ -528,10 +522,11 @@ public:
     }  // unmarkAllSteppersDisabled
 
     static void disableAllSteppersNow() {
+        invalidatePanelJog();
         if (!areAllSteppersDisabled()) {
             UI_STATUS_UPD(UI_TEXT_STEPPER_DISABLED);
         }
-        lockMovement(); // Homing or a panel key authorizes the next move.
+        lockMovement();
         disableXStepper();
         disableYStepper();
         disableZStepper();
@@ -662,6 +657,12 @@ public:
     static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd,
                                            QueueMoveMode mode = QueueMoveMode::Ordinary, uint16_t xyAccelerationLimit = 0);
     static void offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration = DirectMoveMode::Configured);
+    static bool canStartPanelJog();
+    static bool startPanelJog(int8_t x, int8_t y, int8_t z, bool held);
+    static bool panelJogActive();
+    static void releasePanelJog();
+    static void servicePanelJog();
+    static void invalidatePanelJog();
     static void homeDigits();
     static bool homeAxis(bool xaxis, bool yaxis, bool zaxis);
     static void homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis);

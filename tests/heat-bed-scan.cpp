@@ -1,5 +1,6 @@
 #include <array>
 #include <cmath>
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "ScanSettings.h"
 #include <algorithm>

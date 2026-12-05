@@ -22,6 +22,30 @@
 #include "DiagnosticHistory.h"
 #include "ScanProbe.h"
 
+// A host command retains its FIFO slot for the full execution, including
+// nested heater, queue and homing waits that also service the panel.
+bool Commands::panelJogEntryAllowed() {
+    return !GCodeInput::flashScriptActive() &&
+           (Printer::pause.isSettled() || !GCodeInput::peekCurrentCommand());
+}
+
+static bool deferHostForPanel(GCode* code) {
+    const bool pauseOwner = Printer::pause.blocksCalibration();
+    if (!pauseOwner && !uid.maintenanceOpen() && !Printer::panelJogActive())
+        return false;
+    // These reports are immediate and read-only. Never pass a blocked
+    // command in the FIFO to reach a report behind it.
+    if (!code->hasG() && code->hasM() &&
+        (code->M == 105 || code->M == 114 || code->M == 115))
+        return false;
+    // A paused print retains its FIFO through return. An idle panel extrusion
+    // releases its foreground owner after the final physical E pulse.
+    if (pauseOwner)
+        return true;
+    if (uid.maintenanceOpen())
+        uid.leaveMaintenanceForHost();
+    return Printer::panelJogActive();
+}
 
 static bool serviceTransportFailure() {
     GCodeInput::serviceTransportTx();
@@ -57,6 +81,10 @@ void Commands::commandLoop() {
     }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
+        if (!blocked && deferHostForPanel(code)) {
+            Commands::checkForPeriodicalActions(Printer::pause.isPaused() ? Paused : Processing);
+            return;
+        }
         if (!blocked)
             Commands::executeGCode(code);
         GCodeInput::popCurrentCommand();
@@ -121,6 +149,8 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     const bool scanTickDue = HAL::takeScanTick();
+    if (Printer::panelJogActive())
+        Printer::servicePanelJog();
 
     if (HAL::takeCompensationTick()) {
         if (!HAL::temperatureTickPending()) {

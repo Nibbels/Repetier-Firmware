@@ -124,32 +124,13 @@ void UIDisplay::executeCommandAction(int action) {
         if(EEPROM::recoveryPending())EEPROM::reportRecovery();
         else UI_STATUS_UPD("EEPROM OK");
         break;
-    case UI_ACTION_RF_HEAT_BED_UP: {
-        // show that we are active
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-
-        // DO NOT MOVE Z: ALTER Z-OFFSET
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1) {
-            // Wenn im Mod-Menü für Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
-            zOffsetMinusAction();
-        } //ELSE DO MOVE Z:
-        else {
-            moveZAction(-1);
+    case UI_ACTION_RF_HEAT_BED_UP:
+    case UI_ACTION_RF_HEAT_BED_DOWN:
+        if (menuLevel == 0 && menuPos[0] == 1) {
+            if (action == UI_ACTION_RF_HEAT_BED_UP) zOffsetMinusAction();
+            else zOffsetPlusAction();
         }
         break;
-    }
-    case UI_ACTION_RF_HEAT_BED_DOWN: {
-        // show that we are active
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-                                                         // DO NOT MOVE Z: ALTER Z-OFFSET
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1) { // Wenn im Mod-Menü für Z-Offset/Mesh Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
-            zOffsetPlusAction();
-        } //ELSE DO MOVE Z:
-        else {
-            moveZAction(1);
-        }
-        break;
-    }
     case UI_ACTION_RF_EXTRUDER_OUTPUT:
     case UI_ACTION_RF_EXTRUDER_RETRACT: {
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -157,7 +138,7 @@ void UIDisplay::executeCommandAction(int action) {
         if (uid.menuLevel == 0 && uid.menuPos[0] == 1)
             Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
         else
-            Printer::pause.extrudeManually(int32_t(Printer::manualMotion.steps(E_AXIS)) * direction);
+            Printer::pause.extrudeManually(Printer::manualExtrusionSteps() * direction);
         break;
     }
     case UI_ACTION_RF_PAUSE: {
@@ -225,25 +206,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 #endif // FET2 accessory output
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-
-    case UI_ACTION_CONFIG_SINGLE_STEPS: {
-        configureMANUAL_STEPS_Z(1);
-        break;
-    }
-
-    case UI_ACTION_CONFIG_SINGLE_STEPS_KOSYS: {
-        Printer::manualMotion.setCoordinateSystem(!Printer::manualMotion.coordinateSystem());
-
-        EEPROM::storeJogCoordinates(Printer::manualMotion.coordinateSystem());
-        break;
-    }
-
-    case UI_ACTION_CONFIG_POSITION_FEEDRATE: {
-        Printer::manualMotion.setFeedrateSource(!Printer::manualMotion.feedrateSource());
-
-        EEPROM::storeJogFeedrate(Printer::manualMotion.feedrateSource());
-        break;
-    }
 
     case UI_ACTION_ZMODE: {
         Printer::toggleZDisplayMode();

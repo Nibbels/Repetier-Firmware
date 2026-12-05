@@ -279,7 +279,7 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         Printer::stopDirectAxis(E_AXIS);
         reserveDirectMove(false);
     }
-    prepareDirectMove(steps, false, FEEDRATE_DIRECTCONFIG, feedrate, stop);
+    prepareDirectMove(steps, false, feedrate, stop);
     while (directMoveActive())
         Commands::checkForPeriodicalActions(Calibrating);
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -368,8 +368,8 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
     return {actual == target ? GuardedMoveStatus::PositionReached : GuardedMoveStatus::Limit, actual};
 }
 
-void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
-                                  float explicitFeedrate, GuardedStop guard) {
+void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float explicitFeedrate,
+                                  GuardedStop guard, bool panelJog) {
     // The magnitude of INT32_MIN cannot be represented in a slot.
     // Reject before setAxisSteps could negate it. Cancel the reservation
     // and all requested direct targets using the existing owner lock.
@@ -406,17 +406,12 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
     direct.setSegmentGeometry(axisDistanceMM);
 
     float feedrate = (direct.isXOrYMove() ? STANDARD_POSITION_FEEDRATE_XY : direct.isZMove() ? STANDARD_POSITION_FEEDRATE_Z : STANDARD_POSITION_FEEDRATE_E);
-    if (feedrateSource == FEEDRATE_GCODE) {
-        feedrate = Printer::requestedFeedrate();
-        // Menu positioning means only one axis moves at once. Hoever this is not valid for continue moves etc. but they should not have gcode feedrates at all.
-        if (direct.isZMove() && feedrate > STANDARD_POSITION_FEEDRATE_Z) {
-            feedrate = STANDARD_POSITION_FEEDRATE_Z;
-        }
-    }
-
-    if (guard != GuardedStop::Normal)
+    if (panelJog || guard != GuardedStop::Normal)
         feedrate = explicitFeedrate;
-    if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count())) {
+    // At one step/s the first slot from rest needs 32,000,000 ticks,
+    // beyond the direct executor's 24-bit period. Reject before publication.
+    if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count()) ||
+        (panelJog && direct.stepProfile.vMax < 2)) {
         InterruptProtectedBlock publish;
         Printer::stopDirectAxis(X_AXIS);
         Printer::stopDirectAxis(Y_AXIS);
@@ -430,18 +425,19 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
     MotionPlanner::prepareStepProfile(direct);
     if (guard == GuardedStop::Normal) {
         const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
-        direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
-        direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
+        // A maintenance jog owns both endpoints. A key release uses the same
+        // stopping envelope as reaching the requested travel limit.
+        const uint16_t endpoint = panelJog ? 0 : RMath::min(maximum,direct.stepProfile.vEnd);
+        direct.stepProfile.vStart = direct.stepProfile.vEnd = endpoint;
         direct.stepProfile.vMax = maximum;
         // Compute exact stopping horizon before the publication mask.
-        const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
-                                                         primaryAcceleration);
+        const auto limits=PreparedDirectProfile::prepare(maximum,endpoint,primaryAcceleration,panelJog);
         direct.directProfile=limits;
     }
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll
-        || Printer::printJob.emergencyLocked()
+        || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
     ) {
         abortDirectMoveForEmergency();
         // Fixed physical axes: no variable index/stride calculation under IRQ mask.

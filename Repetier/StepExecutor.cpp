@@ -484,7 +484,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
             else if (before>cap) end=cap;
             else {
                 const uint32_t diff=cap-before;
-                end=diff<=limits.drop?cap:before+limits.drop;
+                end=diff<=limits.rise?cap:before+limits.rise;
             }
         }
         uint16_t nextRoot=clock.peak;
@@ -495,8 +495,8 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
                 end==limits.exitEnergy?move.stepProfile.vEnd:root(end);
             uint16_t denom=uint16_t(clock.peak+nextRoot);
             if (!denom) {
-                const uint32_t halfDrop=limits.drop/2;
-                denom=root(limits.ceiling<halfDrop?limits.ceiling:halfDrop);
+                const uint32_t halfRise=limits.rise/2;
+                denom=root(limits.ceiling<halfRise?limits.ceiling:halfRise);
             }
             if (denom)
                 ticks=before==limits.ceiling && end==before

@@ -14,6 +14,7 @@ using std::isfinite;
 #include <cstdio>
 #include <initializer_list>
 #include <cstdint>
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "MoveTarget.h"
 #include "MotionNumericDomain.h"
@@ -30,6 +31,8 @@ struct GCode {
     bool hasF(){return mask&16;}bool hasNoXYZ(){return !(mask&7);}
 };
 namespace Printer {
+    bool homed = true;
+    bool areAxisHomed(){return homed;}
     MoveTarget moveTarget;GCodeModes gcodeModes;float feedrate;int feedrateMultiply;
     float requestedFeedrate(){return feedrate;}
     float flowMultiplier(){return flow;}bool heatingInhibited(){return inhibited;}
@@ -42,10 +45,14 @@ namespace Printer {
 namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
 enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
-static bool scanAfterWait,scanActive;
+static bool scanAfterWait,scanActive,loseHomeDuringWait;
 bool isAnyScanRunning(){return scanActive;}
 namespace PrintLine {
-    bool waitForXFreeLines(uint8_t){scanActive=scanAfterWait;return true;}
+    bool waitForXFreeLines(uint8_t){
+        scanActive=scanAfterWait;
+        if(loseHomeDuringWait) Printer::homed=false;
+        return true;
+    }
     QueueMoveResult prepareQueueMove(MoveTarget& draft,QueueMoveMode mode,bool b,float f,bool xyz,uint8_t,bool){
         assert(mode==QueueMoveMode::Ordinary&&b);++planned;plannedFeed=f;xyzPublished=xyz;
         Printer::moveTarget=draft;
@@ -139,6 +146,13 @@ int main(){
     GCode waiting{1,10,0,0,0,0,false};
     scanAfterWait=true;
     assert(!Printer::queueGCodeCoordinates(&waiting) && !planned && !admitted);
+    scanAfterWait=false;
+    loseHomeDuringWait=true;
+    const Result beforeLoss=capture(false);
+    assert(!Printer::queueGCodeCoordinates(&waiting) && !Printer::homed);
+    assert(diagnostics==beforeLoss.d+1);
+    diagnostics=beforeLoss.d;
+    equal(beforeLoss,capture(false));
     assert(hostCases==516096 && typedCases==32256);
     std::printf("%u host + %u typed motion comparisons PASS\n",hostCases,typedCases);
 }

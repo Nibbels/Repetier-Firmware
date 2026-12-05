@@ -102,6 +102,8 @@ ComparePhaseClock ZMotion::clock;
 namespace Calibration { struct { unsigned conversionMode(uint32_t) const {return 0;} } scanPressure; }
 namespace Printer {
     PrintJob printJob;
+    bool panelJogActive(){return false;}
+    void servicePanelJog(){assert(false);}
     bool blockAll=false;
     struct Pause {enum class Destination{InPlace,Park};bool running=true;
         bool allowsQueueAdvance(){return running;}void request(Destination){running=false;}}pause;

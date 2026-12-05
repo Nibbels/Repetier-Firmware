@@ -1,0 +1,149 @@
+// The panel movement fixture covers the direct-slot owner. Drive its two
+// externally visible steps here: braking tail, then foreground accounting.
+void overlappingJog() {
+    const long x = Printer::directCurrentSteps[X_AXIS];
+    const long y = Printer::directCurrentSteps[Y_AXIS];
+    const long z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    PrintLine::direct.task = DIRECT_RUNNING;
+    assert(!Printer::pause.resume() && !Printer::canStartPanelJog());
+
+    Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    Printer::jogOwnsDirect = true;
+    PrintLine::direct.task = DIRECT_RUNNING_STOPPABLE;
+    Printer::directCurrentSteps[X_AXIS] += 350;
+    Printer::directCurrentSteps[Y_AXIS] -= 170;
+    const long e = Printer::directCurrentSteps[E_AXIS];
+    Printer::pause.extrudeManually(8);
+    assert(Printer::directCurrentSteps[E_AXIS] == e && !Printer::pause.manualExtrusionActive());
+
+    unsigned polls = 0;
+    duringPeriodicActions = [&] {
+        assert(Printer::jogReleased && !Printer::canStartPanelJog());
+        if (++polls == 1)
+            assert(PrintLine::directMoveActive());
+        else {
+            assert(polls == 2 && !PrintLine::directMoveActive());
+            Printer::jogOwnsDirect = false;
+        }
+    };
+    duringHeatWait = [] {
+        assert(!Printer::jogOwnsDirect && !PrintLine::directMoveActive());
+        assert(!Printer::canStartPanelJog() && !Printer::pause.resume());
+    };
+    assert(Printer::pause.resume() && Printer::pause.isWarmPause());
+    duringHeatWait = nullptr;
+    duringPeriodicActions = nullptr;
+    assert(polls == 2 && PrintLine::stopRequests == 1);
+    // The fixture emitted another 32 Z steps while braking. Play must
+    // return from the actual physical endpoint on all axes.
+    assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[X_AXIS] == x && Printer::directCurrentSteps[Y_AXIS] == y);
+    assert(Printer::directCurrentSteps[Z_AXIS] == z && Printer::directCurrentSteps[E_AXIS] == 0);
+}
+
+void tickAdvanceInterrupt();
+
+void stopManualExtrusionAtPlay(bool advance) {
+    auto& pause = Printer::pause;
+    const auto motor = [&] {
+        return advance ? long(Extruder::current->deliveredSteps) : Printer::directCurrentSteps[E_AXIS];
+    };
+    pause.request(PrintPause::Destination::Park);
+    pause.serviceMotion();
+    const long parkedE = motor();
+    // The test slot remains in flight after admission. The plant delivers
+    // only its three-step tail below, rather than the whole 100-step request.
+    clipReturn[E_AXIS] = true;
+    duringMove = [](long, long, long, long e) {
+        assert(!e && Printer::pause.manualExtrusionActive());
+        PrintLine::direct.task = DIRECT_RUNNING;
+    };
+    pause.extrudeManually(100);
+    duringMove = nullptr;
+    clipReturn[E_AXIS] = false;
+    assert(PrintLine::directMoveActive() && motor() == parkedE);
+
+    bool braked = false;
+    duringPeriodicActions = [&] {
+        if (!braked) {
+            assert(PrintLine::direct.task == DIRECT_RUNNING_STOPPING);
+            assert(pause.manualExtrusionActive() && !pause.isReheating() && !Printer::canStartPanelJog());
+            PrintLine::direct.task = DIRECT_IDLE;
+            Printer::offsetRelativeStepsCoordinates(0, 0, 0, 3);
+            braked = true;
+        }
+        if (advance)
+            tickAdvanceInterrupt();
+    };
+    assert(pause.resume() && pause.allowsQueueAdvance());
+    duringPeriodicActions = nullptr;
+    assert(braked && !pause.manualExtrusionActive() && !Printer::extrusionOutput.pendingSteps());
+    assert(motor() == parkedE + 3);
+}
+
+void assertIdlePanelEOwnership() {
+    assert(!PrintLine::directMoveActive() && Printer::pause.blocksCalibration());
+    assert(!Printer::canStartPanelJog());
+    clockMs += 5;
+    handleStartStandby(clockMs);
+    assert(!Printer::inactivity.shutdownTimeoutExpired(clockMs));
+    assert(!Printer::inactivity.stepperTimeoutExpired(clockMs) && motorShutdowns == 0);
+}
+
+void panelExtrusionOwnership() {
+    auto& output = Printer::extrusionOutput;
+    auto& timeout = Printer::inactivity;
+    const long e = Printer::directCurrentSteps[E_AXIS];
+    const auto pulses = Extruder::stepPulses;
+    assert(Printer::printJob.isPrinting());
+    PrintLine::linesCount = 1;
+    extrudeFromPanel();
+    PrintLine::linesCount = 0; // Between host refill packets the job still owns the printer.
+    extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
+    uid.menuLevel = 0;
+    uid.menuPos[0] = 1;
+    extrudeFromPanel();
+    assert(Commands::panelFeedrateRequest == Printer::feedrateMultiplier() + 1);
+    extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
+    assert(Commands::panelFeedrateRequest == Printer::feedrateMultiplier() - 1);
+    uid.menuLevel = 1;
+    Printer::printJob.finishPrintMotion();
+    GCode homing;
+    hostFrame = &homing; // An active homing/heating frame can pump this same UI.
+    extrudeFromPanel();
+    assert(Printer::directCurrentSteps[E_AXIS] == e && Extruder::stepPulses == pulses);
+    hostFrame = nullptr;
+
+    output.setAdvanceEnabled(true);
+    timeout.setShutdownTimeout(2);
+    timeout.setStepperTimeout(1);
+    bool lastPulse = false;
+    duringMove = [](long, long, long, long steps) {
+        assert(steps == Printer::manualExtrusionSteps() && Printer::extrusionOutput.pendingSteps() == steps);
+        assertIdlePanelEOwnership(); // Before the first foreground drain().
+    };
+    duringPeriodicActions = [&] {
+        assert(output.pendingSteps() > 0);
+        assertIdlePanelEOwnership();
+        if (output.pendingSteps() == 1) {
+            hostFrame = &homing; // FIFO receives a new command while the last pulse is due.
+            lastPulse = true;
+        }
+        fireAdvanceCompare();
+    };
+    extrudeFromPanel();
+    duringMove = nullptr;
+    duringPeriodicActions = nullptr;
+    assert(lastPulse && !output.pendingSteps() && !Printer::pause.blocksCalibration());
+    assert(Extruder::stepPulses == pulses + Printer::manualExtrusionSteps());
+    assert(!Printer::canStartPanelJog());
+    hostFrame = nullptr;
+    assert(Printer::canStartPanelJog());
+    timeout.setShutdownTimeout(0);
+    clockMs += 5;
+    handleStartStandby(clockMs);
+    assert(motorShutdowns == 1);
+}

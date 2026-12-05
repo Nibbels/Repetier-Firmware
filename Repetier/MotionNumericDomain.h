@@ -193,7 +193,7 @@ constexpr float xyOffsetMmLimit(float maximumAcceleration) {
 inline bool xyToolOffset(float offset,float maximumAcceleration) {
     return fabsf(offset)<=xyOffsetMmLimit(maximumAcceleration);
 }
-inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length,float jogMM,float zOvertravelMM) {
+inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length,float zOvertravelMM) {
     if(!normalPositive(steps) || !normalPositive(length)) return false;
     const float maximum=steps*length;
     if(zOvertravelMM>0) {
@@ -201,8 +201,9 @@ inline __attribute__((noinline)) bool cartesianGeometry(float steps,float length
         return steps>=1.0f && steps<65536.0f && over>=1.0f && over<65536.0f &&
             maximum>=1.0f && maximum+2.0f*over<2147483648.0f;
     }
-    const float jog=steps*jogMM;
-    return jog>=0.5f && jog<65535.5f && maximum>=1.0f && maximum<=xyTravelStepsLimit;
+    // Retain the qualified schema-4 XY resolution interval (binary32).
+    const float scaledResolution=steps*0.1f;
+    return scaledResolution>=0.5f && scaledResolution<65535.5f && maximum>=1.0f && maximum<=xyTravelStepsLimit;
 }
 
 // Exact binary32 preflight of the *derived* step acceleration before any

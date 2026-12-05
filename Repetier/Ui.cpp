@@ -452,19 +452,28 @@ void UIDisplay::ui_init_keys() {
     UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E6); // PINH.2, 86, X12.7 - push button, connects gnd to pin
 } // ui_init_keys
 
-void UIDisplay::ui_check_keys(int& action) {
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_1, UI_ACTION_OK);       // push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_2, UI_ACTION_NEXT);     // push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_5, UI_ACTION_PREVIOUS); // push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_4, UI_ACTION_BACK);     // push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_3, UI_ACTION_RIGHT);    // push button, connects gnd to pin
+int16_t UIDisplay::ui_check_keys() const {
+    int16_t action = 0;
+    // Keep the normal menu priority. In maintenance two directional contacts
+    // are neutral until released; Play, Pause and the E keys keep priority.
+    uint8_t pressed = 0;
+#define PANEL_AXIS_KEY(pin, code) \
+    if (READ(pin) == 0) { ++pressed; action = code; }
+    PANEL_AXIS_KEY(ENABLE_KEY_1, UI_ACTION_OK);       // push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_2, UI_ACTION_NEXT);     // push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_5, UI_ACTION_PREVIOUS); // push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_4, UI_ACTION_BACK);     // push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_3, UI_ACTION_RIGHT);    // push button, connects gnd to pin
 
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E1, UI_ACTION_RF_HEAT_BED_UP);      // PINJ.2, 80, X12.1 - push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E2, UI_ACTION_RF_HEAT_BED_DOWN);    // PINJ.4, 81, X12.2 - push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_E1, UI_ACTION_RF_HEAT_BED_UP);      // PINJ.2, 80, X12.1 - push button, connects gnd to pin
+    PANEL_AXIS_KEY(ENABLE_KEY_E2, UI_ACTION_RF_HEAT_BED_DOWN);    // PINJ.4, 81, X12.2 - push button, connects gnd to pin
+#undef PANEL_AXIS_KEY
+    if (pressed > 1 && maintenanceOpen()) action = UI_ACTION_DUMMY;
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E3, UI_ACTION_RF_EXTRUDER_RETRACT); // PINJ.5, 82, X12.3 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E4, UI_ACTION_RF_EXTRUDER_OUTPUT);  // PINJ.6, 83, X12.4 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E5, UI_ACTION_RF_CONTINUE);         // PINH.7, 85, X12.6 - push button, connects gnd to pin
     UI_KEYS_BUTTON_LOW(ENABLE_KEY_E6, UI_ACTION_RF_PAUSE);            // PINH.2, 86, X12.7 - push button, connects gnd to pin
+    return action;
 } // ui_check_keys
 
 #define BIGC0 "\001\002\003    " UI_SPACER "Renkforce"
@@ -652,6 +661,7 @@ void UIDisplay::showConfirmation() {
 }
 
 void UIDisplay::refreshEmergencyPage() {
+    leaveMaintenanceForHost();
     refreshPage();
 }
 
@@ -787,6 +797,37 @@ void UIDisplay::scheduleMessageReturn(millis_t deadline) {
     autoReturnTime_ = deadline;
 }
 
+// These are executed motor coordinates, including direct displacement. Capture all
+// three before dispatching the first jog and render only the current physical row.
+void UIDisplay::captureJogOrigin() {
+    InterruptProtectedBlock lock;
+    jogOrigin_[X_AXIS] = Printer::xyMotion.motorStepsLocked(X_AXIS);
+    jogOrigin_[Y_AXIS] = Printer::xyMotion.motorStepsLocked(Y_AXIS);
+    jogOrigin_[Z_AXIS] = Printer::zMotion.motorSteps();
+}
+
+float UIDisplay::maintenanceMM(uint8_t axis) const {
+    const int32_t now = axis == Z_AXIS ? Printer::zMotion.motorSteps() : Printer::xyMotion.motorSteps(axis);
+    const int32_t steps = int32_t(uint32_t(now) - uint32_t(jogOrigin_[axis]));
+    return steps * Printer::mmPerStep(axis);
+}
+
+void UIDisplay::closeMaintenance() {
+    if (!maintenanceOpen()) return;
+    {
+        InterruptProtectedBlock lock;
+        jogKeys_.leave(lastButtonAction);
+    }
+    pendingMaintenanceAction_ = 0;
+    Printer::releasePanelJog();
+}
+
+void UIDisplay::leaveMaintenanceForHost() {
+    if (!maintenanceOpen()) return;
+    menuPos[0] = 0;
+    exitmenu();
+}
+
 void UIDisplay::pushMenu(void* men) {
     if (men == menu[menuLevel]) {
         invalidatePage(); // the active message can receive new text
@@ -794,6 +835,19 @@ void UIDisplay::pushMenu(void* men) {
     }
     if (menuLevel == (MAX_MENU_LEVELS - 1)) {
         return;
+    }
+    if (men == &ui_menu_maintenance) {
+        const bool paused = Printer::pause.isSettled();
+        if (!Printer::canStartPanelJog()) return;
+        captureJogOrigin();
+        maintenanceFromPause_ = paused;
+        {
+            InterruptProtectedBlock lock;
+            jogKeys_.enter(lastButtonAction);
+        }
+    } else if (maintenanceOpen()) {
+        // A message replacing the page must never return into an old jog session.
+        leaveMaintenanceForHost();
     }
     menuLevel++;
     confirmationRows_ = 0;
@@ -809,6 +863,7 @@ void UIDisplay::pushMenu(void* men) {
 } // pushMenu
 
 void UIDisplay::menuEsc() {
+    closeMaintenance();
     confirmationRows_ = 0;
     if (menuLevel == 1 && menuPos[0] == 1) {
         // Der würde in das modmenü zurückgehen, da sind aber die rechtst links tasten anders belegt, daher nicht da rein! sonst evtl. verstellen von DigitLimit.
@@ -896,26 +951,7 @@ void UIDisplay::okAction() {
 } // okAction
 
 void UIDisplay::rightAction() {
-    if (menuLevel == 0 && menuPos[0] == 1) {
-        senseOffsetUpAction();
-        return;
-    }
-
-    uint8_t axis;
-    const auto* currentMenu = menu[menuLevel];
-    if (currentMenu == &ui_menu_xpos) {
-        axis = X_AXIS;
-    } else if (currentMenu == &ui_menu_ypos) {
-        axis = Y_AXIS;
-    } else if (currentMenu == &ui_menu_zpos) {
-        axis = Z_AXIS;
-    } else {
-        return;
-    }
-
-    Printer::manualMotion.cycleMode(axis);
-    refreshPage();
-    EEPROM::storeJogMode(axis,Printer::manualMotion.mode(axis));
+    if (menuLevel == 0 && menuPos[0] == 1) senseOffsetUpAction();
 }
 
 void UIDisplay::backAction() {
@@ -1054,6 +1090,10 @@ void UIDisplay::nextPreviousAction(int8_t next) {
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
 } // nextPreviousAction
 
+static bool isPanelExtrusionKey(int action) {
+    return action == UI_ACTION_RF_EXTRUDER_OUTPUT || action == UI_ACTION_RF_EXTRUDER_RETRACT;
+}
+
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
@@ -1068,6 +1108,28 @@ void UIDisplay::executeAction(int action) {
         return;
     }
 
+    if (maintenanceOpen()) {
+        // Navigation, E and Pause/Play supersede buffered XYZ gestures.
+        {
+            InterruptProtectedBlock lock;
+            jogKeys_.disarm(lastButtonAction);
+        }
+        if (Printer::panelJogActive()) {
+            Printer::releasePanelJog();
+            pendingMaintenanceAction_ = action;
+            return;
+        }
+        if (isPanelExtrusionKey(action) && Printer::pause.manualExtrusionActive()) {
+            if (!pendingMaintenanceAction_) pendingMaintenanceAction_ = action;
+            return;
+        }
+        if (action == UI_ACTION_OK) {
+            menuEsc();
+            return;
+        }
+        if (action == UI_ACTION_RF_PAUSE || action == UI_ACTION_RF_CONTINUE)
+            leaveMaintenanceForHost();
+    }
     if (action & UI_ACTION_TOPMENU) // Go to start menu
     {
         action -= UI_ACTION_TOPMENU;
@@ -1091,6 +1153,73 @@ void UIDisplay::executeMenuCommand(int action) {
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
 }
 
+// Physical arrows select one XY axis; the two bed keys use the bed's marked
+// direction (bed-up is negative Z). A key change needs a neutral interval.
+static int8_t maintenanceDirection(int action) {
+    switch (action) {
+    case UI_ACTION_BACK: return -1;
+    case UI_ACTION_RIGHT: return 1;
+    case UI_ACTION_NEXT: return 2;
+    case UI_ACTION_PREVIOUS: return -2;
+    case UI_ACTION_RF_HEAT_BED_UP: return -3;
+    case UI_ACTION_RF_HEAT_BED_DOWN: return 3;
+    default: return 0;
+    }
+}
+
+bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
+    if (!maintenanceOpen()) return jogKeys_.leaving();
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+        (maintenanceFromPause_ ? !(Printer::pause.isSettled() || Printer::pause.manualExtrusionActive())
+                               : !Printer::printJob.isIdle())) {
+        leaveMaintenanceForHost();
+        return true;
+    }
+    const int8_t direction = maintenanceDirection(raw);
+    const bool settled = !Printer::panelJogActive() && !Printer::pause.manualExtrusionActive();
+    if (pendingMaintenanceAction_) {
+        // An approaching Play/Pause may cancel a second E click even on the
+        // poll where the previous motor stroke finishes.
+        const bool interruptExtrusion = isPanelExtrusionKey(pendingMaintenanceAction_) &&
+                                       (raw == UI_ACTION_RF_PAUSE || raw == UI_ACTION_RF_CONTINUE);
+        if (settled && !interruptExtrusion) {
+            const int next = pendingMaintenanceAction_;
+            pendingMaintenanceAction_ = 0;
+            executeAction(next);
+            return true;
+        }
+        // Once accepted, Pause and Play take precedence over E and navigation.
+        // A later Pause can still supersede Play before the axes have stopped.
+        return direction || raw == UI_ACTION_DUMMY || pendingMaintenanceAction_ == UI_ACTION_RF_PAUSE ||
+               (pendingMaintenanceAction_ == UI_ACTION_RF_CONTINUE && raw != UI_ACTION_RF_PAUSE);
+    }
+
+    bool held = false;
+    bool brake;
+    int input = 0;
+    const millis_t now = HAL::timeInMilliseconds();
+    {
+        InterruptProtectedBlock lock;
+        if (raw != lastButtonAction || started != lastButtonStart) return true;
+        brake = jogKeys_.braking();
+        if (brake) jogKeys_.acknowledgeBrake();
+        if (settled && (direction || !raw)) input = jogKeys_.take(raw, now - started, held);
+    }
+    if (brake) Printer::releasePanelJog();
+    if (input) {
+        const int8_t move = maintenanceDirection(input);
+        if (move) {
+            const int8_t sign = move < 0 ? -1 : 1;
+            const uint8_t axis = move < 0 ? -move : move;
+            Printer::startPanelJog(axis == 1 ? sign : 0, axis == 2 ? sign : 0,
+                                  axis == 3 ? sign : 0, held);
+            autoReturnTime_ = now + menuAutoReturnDelayMs;
+            refreshPage();
+        }
+    }
+    return direction || raw == UI_ACTION_DUMMY;
+}
+
 void UIDisplay::slowAction() {
     if(Printer::printJob.emergencyLocked()){refreshEmergencyPage();return;}
     millis_t time = HAL::timeInMilliseconds();
@@ -1106,8 +1235,11 @@ void UIDisplay::slowAction() {
         const millis_t buttonStart = lastButtonStart;
         noInts.unprotect();
         // A release and another press of the same key can occur between foreground polls.
-        if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
-            // Bei beliebiger user interaktion oder Homing soll G1 etc. erlaubt werden. Dann ist der Drucker nicht abgestürzt, sondern bedient worden.
+        if (serviceMaintenanceKeys(buttonAction, buttonStart)) {
+            // Jog edges and post-exit held keys must never enter menu autorepeat.
+            lastAction = 0;
+        } else if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
+            // A local key acknowledges the panel. Host travel also requires homing.
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
@@ -1119,7 +1251,7 @@ void UIDisplay::slowAction() {
                 nextRepeat = time + UI_KEY_FIRST_REPEAT;
                 repeatDuration = UI_KEY_FIRST_REPEAT;
             }
-        } else if (lastAction < 1000 && lastAction) // Repeatable key
+        } else if (lastAction < 1000 && lastAction && !maintenanceOpen()) // Repeatable menu key
         {
             if (static_cast<int32_t>(time - nextRepeat) >= 0) {
                 executeAction(lastAction);
@@ -1150,7 +1282,7 @@ void UIDisplay::slowAction() {
             refresh = 1;
         } else if (time - lastRefresh >= 1000)
             refresh = 1;
-    } else if (time - lastRefresh >= 800) {
+    } else if (time - lastRefresh >= (maintenanceOpen() ? 100U : 800U)) {
         //UIMenu *men = (UIMenu*)menu[menuLevel];
         //uint8_t mtype = pgm_read_byte((void*)&(men->menuType));
         //(void)mtype; //ignore unused error Nibbels -> ignore all by repetier  https://github.com/repetier/Repetier-Firmware/commit/57c21814d8f8946852fa27af2a7c31831b493ec1
@@ -1171,32 +1303,27 @@ bool UIDisplay::needsFastKeyService(millis_t now) const {
     return now - lastEdge < 20000;
 }
 
-int UIDisplay::activeButton() const {
-    InterruptProtectedBlock lock;
-    return lastButtonAction;
-}
-
 void UIDisplay::fastAction() {
     // The PWM ISR is the sole production caller and does not nest itself.
     // Keep an interrupt lock for the key snapshot and direct-stop operation,
     // but do not modify the foreground-only menu dispatch flag.
     InterruptProtectedBlock noInts;
-    int16_t nextAction = 0;
-    ui_check_keys(nextAction);
+    const int16_t nextAction = ui_check_keys();
 
     if (lastButtonAction != nextAction) {
-        lastButtonStart = HAL::timeInMilliseconds();
+        const millis_t now = HAL::timeInMilliseconds();
+        if (jogKeys_.watching())
+            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, UI_KEY_BOUNCETIME);
+        lastButtonStart = now;
         lastButtonAction = nextAction;
     }
 
-    const bool jogKeyStillPressed = nextAction && nextAction == jogButtonAction;
-    if (PrintLine::hasStoppableDirectMove() && !jogKeyStillPressed) {
-        // Releasing the jog key or selecting another key ends the jog.
+    if (jogKeys_.braking() && PrintLine::hasStoppableDirectMove())
         PrintLine::stopDirectMove();
-    }
 } // fastAction
 
 void UIDisplay::exitmenu() {
+    closeMaintenance();
     confirmationRows_ = 0;
     if (menuPos[0] == 1 || menuPos[0] > 3)
         menuPos[0] = 0;

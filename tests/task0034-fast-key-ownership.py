@@ -22,6 +22,9 @@ harness=r'''
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include "PanelJogKeys.h"
+using millis_t=uint32_t;
+constexpr int UI_KEY_BOUNCETIME=10;
 static bool irq,stoppable;
 static int16_t rawKey;
 static unsigned stops,reads,clockReads;
@@ -39,9 +42,9 @@ namespace PrintLine {
 }
 struct UIDisplay {
     uint8_t flags;
-    int16_t lastButtonAction,jogButtonAction;
+    int16_t lastButtonAction; PanelJogKeys jogKeys_;
     uint32_t lastButtonStart;
-    void ui_check_keys(int16_t& action){assert(!irq);++reads;action=rawKey;}
+    int16_t ui_check_keys()const{assert(!irq);++reads;return rawKey;}
     void fastAction();
 };
 ''' + body + r'''
@@ -55,13 +58,19 @@ int main(){
                         for(int16_t next:{0,1,1001,1002}){
                             irq=enabled;stoppable=moving;rawKey=next;
                             stops=reads=clockReads=0;
-                            UIDisplay u{uint8_t(flags),old,jog,0x12345678u};
+                            UIDisplay u{uint8_t(flags),old,{},0x12345678u};
+                            if (jog) {
+                                u.jogKeys_.enter(0);
+                                u.jogKeys_.edge(0,jog,0,UI_KEY_BOUNCETIME);
+                                bool held=false;assert(u.jogKeys_.take(jog,250,held)==jog && held);
+                                if(old!=jog)u.jogKeys_.edge(jog,old,300,UI_KEY_BOUNCETIME);
+                            }
                             u.fastAction();
                             assert(irq==enabled && reads==1 && u.flags==flags);
                             assert(u.lastButtonAction==next);
                             assert(clockReads==unsigned(old!=next));
                             assert(u.lastButtonStart==(old==next?0x12345678u:0xabcdef01u));
-                            assert(stops==unsigned(moving && !(next && next==jog)));
+                            assert(stops==unsigned(moving && jog && (old!=jog || next!=jog)));
                             ++count;
                         }
     assert(count==49152);
@@ -71,6 +80,6 @@ with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"fast.cpp";exe=Path(d)/"fast"
     p.write_text(harness)
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                    str(p),"-o",str(exe)],check=True)
+                    "-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 print("Task0034 fast key ownership: 49152 state combinations, both entry I states PASS")

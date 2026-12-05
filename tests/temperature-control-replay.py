@@ -206,6 +206,8 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(){return true;} }
 namespace Printer {
+    bool panelJogActive(){return false;}
+    void servicePanelJog(){assert(false);}
     static uint8_t flag0;
     static ExtrusionOutput extrusionOutput;
     static bool isAnyTempsensorDefect();

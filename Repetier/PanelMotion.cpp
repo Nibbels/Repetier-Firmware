@@ -16,332 +16,150 @@
 */
 
 #include "Repetier.h"
+#include "MotionNumericDomain.h"
 
-FSTRINGVALUE(ui_text_min_reached_unhomed, UI_TEXT_MIN_REACHED_UNHOMED)
+namespace {
+// Only the foreground transfers a completed jog. Timer0 may request release
+// between reservation and the last edge; it never writes a position.
+constexpr uint8_t pausedJogBit = 4;
+constexpr uint8_t noJog = 0xff;
+volatile uint8_t jogLedger = noJog;
+int32_t directBeforeJog;
 
-/* Diese Funktion soll die Step_Size eines Z-Steps einstellbar machen. */
-/* Noch ist das statisch über eine Tabelle, aber man könnte das später auch berechnen */
+int32_t panelTravel(uint8_t axis, bool positive, bool held, float speed, int32_t motor) {
+    const bool z = axis == Z_AXIS;
+    const bool homed = Printer::isAxisHomed(axis);
+    const int32_t maximum = Printer::softwareEndstopSteps(axis);
+    if (positive ? (z ? Printer::isZMaxEndstopHit() : motor >= maximum)
+                 : Printer::isMinEndstopHit(axis))
+        return 0;
 
-void configureMANUAL_STEPS_Z(int8_t increment) {
-    static const unsigned short stepsize_table[NUM_ACCEPTABLE_STEP_SIZE_TABLE] PROGMEM = ACCEPTABLE_STEP_SIZE_TABLE;
-
-    int loop = 0;
-    // Suche die aktuelle Einstellungsposition (oder aufgerundet) in der Tabelle:
-    for (loop = 0; loop < NUM_ACCEPTABLE_STEP_SIZE_TABLE; loop++)
-        if (pgm_read_word(&stepsize_table[loop]) >= Printer::manualMotion.steps(Z_AXIS))
-            break;
-
-    // Ändere die Position in die Wunschposition:
-    if (increment >= 0)
-        loop += 1;
-    else
-        loop -= 1;
-
-    // Begrenze ringmenge
-    if (loop > NUM_ACCEPTABLE_STEP_SIZE_TABLE - 1)
-        loop = 0;
-    else if (loop < 0)
-        loop = NUM_ACCEPTABLE_STEP_SIZE_TABLE - 1;
-
-    // Nutze neuen Wert:
-    Printer::manualMotion.setSteps(Z_AXIS, pgm_read_word(&stepsize_table[loop]));
-
-    EEPROM::storeZJogSteps(Printer::manualMotion.steps(Z_AXIS));
-} // configureMANUAL_STEPS_Z()
-
-void moveXAction(int8_t direction) {
-    bool moveKosys = Printer::manualMotion.coordinateSystem();
-
-    if (Printer::pause.isPaused()) {
-        moveKosys = KOSYS_DIRECTOFFSET;
-    } else if (PrintLine::hasLines() || isAnyScanRunning()) {
-        // this operation is not allowed while a printing or scanning is in progress
-        return;
-    }
-
-    if (direction < 0 && Printer::isXMinEndstopHit()) {
-        // we shall move to the left but the x-min-endstop is hit already, so we do nothing
-        showInformation((void*)ui_text_x_axis, (void*)ui_text_min_reached);
-        return;
-    }
-
-    if (direction > 0 && Printer::isXMaxEndstopHit()) {
-        // we shall move to the right but the end of the x-axis has been reached already, so we do nothing
-        showInformation((void*)ui_text_x_axis, (void*)ui_text_max_reached);
-        return;
-    }
-
-    // show that we are active
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-
-    switch (Printer::manualMotion.mode(X_AXIS)) {
-    case MOVE_MODE_SINGLE_STEPS: {
-        int32_t steps = int32_t(Printer::manualMotion.steps(X_AXIS)) * direction;
-
-        if (direction < 0 && Printer::isAxisHomed(X_AXIS)) {
-            const int32_t position = Printer::xyMotion.motorSteps(X_AXIS);
-            if (position < -steps)
-                steps = -position;
-        }
-
-        if (moveKosys == KOSYS_GCODE) {
-            float feedrate = STANDARD_POSITION_FEEDRATE_XY;
-            if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) {
-                feedrate = Printer::requestedFeedrate();
-            }
-            Printer::queueRelativeStepsCoordinates(steps, 0, 0, 0, feedrate, true);
-            Commands::printCurrentPosition();
-        } else /*if (Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET) */
-        {
-            Printer::offsetRelativeStepsCoordinates(steps, 0, 0, 0, DirectMoveMode::ManualPosition);
-        }
-
-        break;
-    }
-    case MOVE_MODE_1_MM:
-    case MOVE_MODE_10_MM:
-    case MOVE_MODE_50_MM: {
-        uint8_t distanceMM = 1;
-        if (Printer::manualMotion.mode(X_AXIS) == MOVE_MODE_10_MM)
-            distanceMM = 10;
-        if (Printer::manualMotion.mode(X_AXIS) == MOVE_MODE_50_MM)
-            distanceMM = 50;
-
-        int32_t plannedDestination = Printer::getPlannedDirectAxisSteps(X_AXIS) + (int32_t)(direction * distanceMM * Printer::stepsPerMm(X_AXIS));
-        if (plannedDestination > Printer::xyMaxSteps(X_AXIS)) {
-            showInformation((void*)ui_text_x_axis, (void*)ui_text_max_reached);
-            return;
-        }
-
-        if (moveKosys == KOSYS_GCODE) {
-            float feedrate = STANDARD_POSITION_FEEDRATE_XY;
-            if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) {
-                feedrate = Printer::requestedFeedrate();
-            }
-            Printer::queueRelativeMMCoordinates(distanceMM * direction, 0, 0, 0, feedrate, true);
-            Commands::printCurrentPosition();
-        } else /*if (Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET) */
-        {
-            Printer::offsetRelativeStepsCoordinates(distanceMM * Printer::stepsPerMm(Y_AXIS) * direction, 0, 0, 0, DirectMoveMode::ManualPosition);
-        }
-
-        break;
-    }
-    case MOVE_MODE_SINGLE_MOVE: {
-        if (PrintLine::directMoveActive()) {
-            // we are moving already, there is nothing more to do
-            return;
-        }
-
-        int32_t steps;
-        // Errate homed möglichst den erzwungenen stop-punkt wegen dem bonus der decelleration
-        if (direction < 0)
-            steps = (Printer::isAxisHomed(X_AXIS) ? -Printer::xyMotion.motorSteps(X_AXIS) : -Printer::xyMaxSteps(X_AXIS));
-        else
-            steps = (Printer::isAxisHomed(X_AXIS) ? Printer::xyMaxSteps(X_AXIS) - Printer::xyMotion.motorSteps(X_AXIS) : Printer::xyMaxSteps(X_AXIS));
-
-        Printer::offsetRelativeStepsCoordinates(steps, 0, 0, 0, DirectMoveMode::Button);
-        break;
-    }
-    }
-} // moveXAction
-
-void moveYAction(int8_t direction) {
-    bool moveKosys = Printer::manualMotion.coordinateSystem();
-
-    if (Printer::pause.isPaused()) {
-        moveKosys = KOSYS_DIRECTOFFSET;
-    } else if (PrintLine::hasLines() || isAnyScanRunning()) {
-        // this operation is not allowed while a printing or scanning is in progress
-        return;
-    }
-
-    if (direction < 0 && Printer::isYMinEndstopHit()) {
-        // we shall move to the back but the y-min-endstop is hit already, so we do nothing
-        showInformation((void*)ui_text_y_axis, (void*)ui_text_min_reached);
-        return;
-    }
-
-    if (direction > 0 && Printer::isYMaxEndstopHit()) {
-        // we shall move to the front but the end of the y-axis has been reached already, so we do nothing
-        showInformation((void*)ui_text_y_axis, (void*)ui_text_max_reached);
-        return;
-    }
-
-    // show that we are active
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-
-    switch (Printer::manualMotion.mode(Y_AXIS)) {
-    case MOVE_MODE_SINGLE_STEPS: {
-        int32_t steps = int32_t(Printer::manualMotion.steps(Y_AXIS)) * direction;
-
-        if (direction < 0 && Printer::isAxisHomed(Y_AXIS)) {
-            const int32_t position = Printer::xyMotion.motorSteps(Y_AXIS);
-            if (position < -steps)
-                steps = -position;
-        }
-
-        if (moveKosys == KOSYS_GCODE) {
-            float feedrate = STANDARD_POSITION_FEEDRATE_XY;
-            if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) {
-                feedrate = Printer::requestedFeedrate();
-            }
-            Printer::queueRelativeStepsCoordinates(0, steps, 0, 0, feedrate, true);
-            Commands::printCurrentPosition();
-        } else /*if (Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET) */
-        {
-            Printer::offsetRelativeStepsCoordinates(0, steps, 0, 0, DirectMoveMode::ManualPosition);
-        }
-
-        break;
-    }
-    case MOVE_MODE_1_MM:
-    case MOVE_MODE_10_MM:
-    case MOVE_MODE_50_MM: {
-        uint8_t distanceMM = 1;
-        if (Printer::manualMotion.mode(Y_AXIS) == MOVE_MODE_10_MM)
-            distanceMM = 10;
-        if (Printer::manualMotion.mode(Y_AXIS) == MOVE_MODE_50_MM)
-            distanceMM = 50;
-
-        int32_t plannedDestination = Printer::getPlannedDirectAxisSteps(Y_AXIS) + (int32_t)(direction * distanceMM * Printer::stepsPerMm(Y_AXIS));
-        if (plannedDestination > Printer::xyMaxSteps(Y_AXIS)) {
-            showInformation((void*)ui_text_y_axis, (void*)ui_text_max_reached);
-            return;
-        }
-
-        if (moveKosys == KOSYS_GCODE) {
-            float feedrate = STANDARD_POSITION_FEEDRATE_XY;
-            if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) {
-                feedrate = Printer::requestedFeedrate();
-            }
-            Printer::queueRelativeMMCoordinates(0, distanceMM * direction, 0, 0, feedrate, true);
-            Commands::printCurrentPosition();
-        } else /*if (Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET) */
-        {
-            Printer::offsetRelativeStepsCoordinates(0, distanceMM * Printer::stepsPerMm(Y_AXIS) * direction, 0, 0, DirectMoveMode::ManualPosition);
-        }
-
-        break;
-    }
-    case MOVE_MODE_SINGLE_MOVE: {
-        if (PrintLine::directMoveActive()) {
-            // we are moving already, there is nothing more to do
-            return;
-        }
-
-        int32_t steps;
-        // Errate homed möglichst den erzwungenen stop-punkt wegen dem bonus der decelleration
-        if (direction < 0)
-            steps = (Printer::isAxisHomed(Y_AXIS) ? -Printer::xyMotion.motorSteps(Y_AXIS) : -Printer::xyMaxSteps(Y_AXIS));
-        else
-            steps = (Printer::isAxisHomed(Y_AXIS) ? Printer::xyMaxSteps(Y_AXIS) - Printer::xyMotion.motorSteps(Y_AXIS) : Printer::xyMaxSteps(Y_AXIS));
-
-        Printer::offsetRelativeStepsCoordinates(0, steps, 0, 0, DirectMoveMode::Button);
-        break;
-    }
-    }
-} // moveYAction
-
-void moveZAction(int8_t direction) {
-    if (isAnyScanRunning() || !Printer::pause.allowsManualMove()) {
-        // this operation is not allowed while some scan is in progress
-        return;
-    }
-
-    // show that we are active
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-
-    char moveMode = Printer::manualMotion.mode(Z_AXIS);
-
-    const int button = uid.activeButton();
-    if (button == UI_ACTION_RF_HEAT_BED_DOWN || button == UI_ACTION_RF_HEAT_BED_UP) {
-        // Es wäre evtl. cooler die variable durchzuschleifen, aber so gehts auch!
-        // VORSICHT: ES könnte evtl. sein dass sich lastbuttonaction während der ausführung ändert. (??)
-
-        // Sollte diese Aktion durch die Knöpfe ausgeführt worden sein, dann in der Sprungweite limitieren:
-        if (PrintLine::hasLines()) {
-            // there is some printing in progress at the moment - do not allow single move in this case
-            moveMode = MOVE_MODE_SINGLE_STEPS;
+    // A held request is finite even without a position reference. The panel
+    // rearms only on a fresh press. Reserve a bounded nominal time as well.
+    const float distanceMM = !held ? (z ? 0.1f : 1.0f)
+        : !homed ? (z ? 3.0f : 10.0f) : 60.0f * speed;
+    int32_t magnitude;
+    if (!MotionNumericDomain::roundStep(distanceMM * Printer::stepsPerMm(axis), magnitude) || magnitude <= 0)
+        return 0;
+    if (homed) {
+        // Software maxima and references remain in their normal owners.
+        // An existing negative offset may always retreat into valid travel.
+        if (positive) {
+            if (motor >= maximum) return 0;
+            if (motor > 0) magnitude = RMath::min(magnitude, maximum - motor);
+            else magnitude = RMath::min(magnitude, maximum);
         } else {
-            moveMode = MOVE_MODE_SINGLE_MOVE;
+            if (motor <= 0) return 0;
+            magnitude = RMath::min(magnitude, motor);
         }
     }
+    const int32_t steps = positive ? magnitude : -magnitude;
+    return z ? Printer::pause.limitZJog(steps) : steps;
+}
+}
 
-    if (Printer::pause.isPaused()) {
-        moveMode = MOVE_MODE_SINGLE_MOVE;
-    } else if (PrintLine::hasLines()) {
-        // in case we are printing at the moment, only the single step movements are allowed
-        moveMode = MOVE_MODE_SINGLE_STEPS;
+bool Printer::panelJogActive() { return jogLedger != noJog; }
+
+bool Printer::canStartPanelJog() {
+    if (panelJogActive() || blockAll || printJob.commandsBlocked() ||
+        !EEPROM::settingsReady() || toolHomingRequired() || isAnyScanRunning() ||
+        TemperatureController::autotuneActive() || startLine.active() ||
+        PrintLine::directMoveActive() || !Commands::panelJogEntryAllowed())
+        return false;
+    return pause.isSettled() || (printJob.isIdle() && !pause.blocksCalibration() && !PrintLine::hasLines());
+}
+
+bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
+    if (!canStartPanelJog()) return false;
+    // One physical panel axis per press. Mixed/opposed keys cannot leave an
+    // unchecked secondary axis travelling when the primary meets a switch.
+    if (uint8_t(bool(x)) + bool(y) + bool(z) != 1) return false;
+    const uint8_t axis = x ? X_AXIS : y ? Y_AXIS : Z_AXIS;
+    const int8_t direction = x ? x : y ? y : z;
+    if (direction != 1 && direction != -1) return false;
+    const bool homed = isAxisHomed(axis);
+    const float speed = axis == Z_AXIS ? (homed ? 4.0f : 1.0f) : (homed ? 30.0f : 5.0f);
+    const int32_t motor = axis == Z_AXIS ? zMotion.motorSteps() : xyMotion.motorSteps(axis);
+    const int32_t distance = panelTravel(axis,direction > 0,held,speed,motor);
+    if (!distance || !directPosition(axis).canRequest(distance) ||
+        !DirectPosition::requestFits(motor,distance)) return false;
+
+    const bool paused = pause.isSettled();
+    const int32_t nominal = axis == Z_AXIS ? zMotion.nominalSteps() : xyMotion.nominalSteps(axis);
+    // Preflight every integer ledger which can receive the accepted prefix.
+    // The direct slot is idle and the nominal queue stationary at admission.
+    if (!paused && (!DirectPosition::requestFits(nominal,distance) ||
+        !DirectPosition::requestFits(cartesianPlanner.lastQueuedSteps(axis),distance)))
+        return false;
+    int32_t steps[4] = {};
+    steps[axis] = distance;
+    directBeforeJog = directSteps(axis);
+    {
+        InterruptProtectedBlock lock;
+        if (blockAll || printJob.commandsBlocked() || PrintLine::directMoveActive() ||
+            (paused ? !pause.isSettled() : pause.isPaused()) ||
+            (held && !uid.maintenanceHoldCurrentLocked()) ||
+            (axis == Z_AXIS && zMotion.motorSteps() != motor))
+            return false;
+        jogLedger = paused ? uint8_t(axis | pausedJogBit) : axis;
+        if (axis == X_AXIS) xyMotion.requestDirect(X_AXIS,distance);
+        else if (axis == Y_AXIS) xyMotion.requestDirect(Y_AXIS,distance);
+        else zMotion.requestDirectMove(distance);
+        PrintLine::reserveDirectMove(true);
     }
+    inactivity.recordActivity(HAL::timeInMilliseconds());
+    PrintLine::prepareDirectMove(steps,true,speed,GuardedStop::Normal,true);
+    if (PrintLine::directMoveActive()) return true;
+    // Preparation can refuse a calibrated rate/geometry. An already finished
+    // short request is distinguishable by its accepted displacement.
+    const bool moved = !blockAll && directSteps(axis) != directBeforeJog;
+    servicePanelJog();
+    return moved;
+}
 
-    // Limits für die Bewegung in Z
-    if (direction > 0 && Printer::isZMaxEndstopHit()) {
-        // we shall move to the front but the end of the y-axis has been reached already, so we do nothing
-        showInformation((void*)ui_text_z_axis, (void*)ui_text_max_reached);
+void Printer::releasePanelJog() {
+    InterruptProtectedBlock lock;
+    if (panelJogActive()) PrintLine::stopDirectMove();
+}
+
+void Printer::servicePanelJog() {
+    const uint8_t ledger = jogLedger;
+    if (ledger == noJog) return;
+    const bool paused = ledger & pausedJogBit;
+    if (PrintLine::directMoveActive()) {
+        if (paused ? !pause.isSettled() : !printJob.isIdle() || pause.isPaused())
+            releasePanelJog();
         return;
     }
-
-    if (direction < 0 && Printer::isZMinEndstopHit()) {
-        if (!Printer::isAxisHomed(Z_AXIS)) {
-            return;
-        } else {
-            // Fall down to Single Steps @Endstop
-            moveMode = MOVE_MODE_SINGLE_STEPS;
+    if (!paused && !blockAll && !printJob.emergencyLocked()) {
+        const uint8_t axis = ledger;
+        // Queue admission is fenced until this foreground transaction ends.
+        // Subtract only this request's accepted prefix from the direct ledger.
+        // A pre-existing tool offset, work offset, wobble and E carry survive.
+        const int32_t displacement = directSteps(axis) - directBeforeJog;
+        if (displacement) {
+            moveTarget.addJogMM(axis,displacement * mmPerStep(axis));
+            cartesianPlanner.transferJog(axis,displacement);
+            InterruptProtectedBlock lock;
+            if (axis == X_AXIS) xyMotion.transferJogToNominal(X_AXIS,directBeforeJog,displacement);
+            else if (axis == Y_AXIS) xyMotion.transferJogToNominal(Y_AXIS,directBeforeJog,displacement);
+            else zMotion.transferJogToNominal(directBeforeJog,displacement);
         }
     }
+    jogLedger = noJog;
+}
 
-    switch (moveMode) {
-    case MOVE_MODE_SINGLE_STEPS: {
-        int32_t steps = int32_t(Printer::manualMotion.steps(Z_AXIS)) * direction;
-
-        if (Printer::zMotion.manualStepExceedsMinimum(steps)) {
-            showInformation((void*)ui_text_z_axis, (void*)ui_text_min_reached);
-            return;
-        }
-
-        steps = Printer::pause.limitZJog(steps);
-
-        Printer::offsetRelativeStepsCoordinates(0, 0, steps, 0, DirectMoveMode::ManualPosition);
-        break;
+void Printer::invalidatePanelJog() {
+    // All-axis power-off invalidates references even on a previously unhomed
+    // machine. No stale jog target may start or publish after the reset.
+    uid.leaveMaintenanceForHost();
+    InterruptProtectedBlock lock;
+    if (panelJogActive()) {
+        PrintLine::abortDirectMoveForEmergency();
+        const uint8_t axis = jogLedger & ~pausedJogBit;
+        if (axis == X_AXIS) xyMotion.stopDirect(X_AXIS);
+        else if (axis == Y_AXIS) xyMotion.stopDirect(Y_AXIS);
+        else zMotion.stopDirectMove();
+        jogLedger = noJog;
     }
-    case MOVE_MODE_1_MM:
-    case MOVE_MODE_10_MM:
-    case MOVE_MODE_50_MM: {
-        uint8_t distanceMM = 1;
-        if (moveMode == MOVE_MODE_10_MM)
-            distanceMM = 10;
-        if (moveMode == MOVE_MODE_50_MM)
-            distanceMM = 50;
-
-        const long motorZ = Printer::zMotion.motorSteps();
-        if (!Printer::isAxisHomed(Z_AXIS)
-            || direction > 0
-            || motorZ * Printer::mmPerStep(Z_AXIS) >= distanceMM) {
-            Printer::offsetRelativeStepsCoordinates(0, 0, distanceMM * Printer::stepsPerMm(Z_AXIS) * direction, 0, DirectMoveMode::ManualPosition);
-            return;
-        }
-
-        // Approach the switch coordinate first, then allow small single moves.
-        const long steps = motorZ > 0 ? -motorZ : -int32_t(Printer::manualMotion.steps(Z_AXIS));
-        Printer::offsetRelativeStepsCoordinates(0, 0, steps, 0, DirectMoveMode::ManualPosition);
-        break;
-    }
-    case MOVE_MODE_SINGLE_MOVE: {
-        if (PrintLine::directMoveActive()) {
-            // we are moving already, there is nothing more to do
-            return;
-        }
-
-        // Plan to the estimated stop so a homed jog decelerates near it.
-        long steps = direction < 0 ? -Printer::zMotion.maxSteps() : Printer::zMotion.maxSteps();
-        if (Printer::isAxisHomed(Z_AXIS))
-            steps = (direction < 0 ? 0L : Printer::zMotion.maxSteps()) - Printer::zMotion.motorSteps();
-
-        steps = Printer::pause.limitZJog(steps);
-
-        Printer::offsetRelativeStepsCoordinates(0, 0, steps, 0, DirectMoveMode::Button);
-        break;
-    }
-    }
-} // moveZAction
+}
