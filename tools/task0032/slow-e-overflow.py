@@ -112,7 +112,7 @@ def intersecting_release_clusters(window, cluster_span, period_min):
     return 1+(window+cluster_span)//period_min
 
 
-def pwm_busy_chain_case(q, fg, demand, completed, n1, ne, blocked, full):
+def pwm_busy_chain_case(q, fg, demand, completed, n1, ne, blocked, full, *, timer1_paths=None):
     """Sufficient rearm cover for one of three exhaustive carry histories.
 
     Starting with a correctly phased, settled PWM flag, induct on prior
@@ -139,7 +139,7 @@ def pwm_busy_chain_case(q, fg, demand, completed, n1, ne, blocked, full):
     carry_and_pwm = lower+pwm(q["22"], completed)
     if completed == 2:
         carry_and_pwm = max(carry_and_pwm, pwm(q["22"], completed+1))
-    d = q["17"]["cumulativeAdmission"]
+    d = q["17"]["cumulativeAdmission"] if timer1_paths is None else timer1_paths
     shared = joint_open_charge(
         fg["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"],
         d["maxOwnClocksByOpenInstructionCount"], n1, ne+completed,
@@ -322,17 +322,18 @@ def board_result(q, e, fg, board, demand):
     # Reuse the cumulative path budgets also for general conditional
     # count envelopes, WITHOUT assuming that arbitrary G1 profiles satisfy
     # these counts. Search the same visibility-compatible PWM horizons.
-    def cumulative_response(n1, ne, blocked, own_upper, *, wrap_phase=False):
+    def cumulative_response(n1, ne, blocked, own_upper, *, wrap_phase=False, timer1_paths=None):
         # Keep the prior arbitrary-phase cover as the default. The
         # sharper count is a separate conditional diagnostic requiring
         # the previous PWM rearm before the physical wrap.
         offset = 2 if wrap_phase else 3
+        d = q["17"]["cumulativeAdmission"] if timer1_paths is None else timer1_paths
         for n in range(offset, offset+4):
             lo = max(1, (n-offset)*4096)
             hi = min(WRAP-1, (n-offset+1)*4096-65)
-            shared = joint_open_charge(cumulative, d1, n1, ne+n,
+            shared = joint_open_charge(cumulative,d["maxOwnClocksByOpenInstructionCount"],n1,ne+n,
                                        blocked, own_upper, demand["ENTRY"],
-                                       endpoints=q["17"]["cumulativeAdmission"]["endpointPathClocks"])
+                                       endpoints=d["endpointPathClocks"])
             if not shared["available"]:
                 continue
             pwm_cost = demand["pwm_own_upper"](q["22"], n)
@@ -428,6 +429,7 @@ def board_result(q, e, fg, board, demand):
     # most one extra in total (regular Q23 fade premise).
     mixed = {}
     no_extrusion = {}
+    material = {}
     for axis, allowed in (("X", TAGS | {"correctionService"}),
                           ("XY", TAGS | {"correctionService", "queueNominalY"})):
         assert allowed <= set(path["landmarks"])
@@ -462,6 +464,10 @@ def board_result(q, e, fg, board, demand):
                         wrapTimer1CountUpper=count, wrapToAckResponse=rr,
                         releaseProof=False)
         axis_rows = {}
+        material_rows = {}
+        restricted = q["17"]["settledQueueCumulativeAdmission"][axis]
+        assert set(restricted["allowedLinkedTags"])==allowed
+        assert restricted["requiresCompleteInvocationsWithOnlyAllowedTags"]
         for extra in (0, 1):
             # One normal base pulse plus optional extra, followed by one
             # final cooldown callback. Zero-base slots may have no E work.
@@ -489,11 +495,42 @@ def board_result(q, e, fg, board, demand):
                         wrapToAckUpperCycles=rr["upper"], response=rr,
                         conditionalSignedPressureDebtSteps=[0,pulses],
                         finalDebtBeforeNextNormalRelease=0))
-            axis_rows["regularFade" if extra else "noEcmp"] = dict(
+            mode = "regularFade" if extra else "noEcmp"
+            # For the same settled epoch as the existing mixed certificate:
+            # let A be the sampled primary anchor in each normal vector.
+            # All work from this group ends by A+max(H,tail); next normal
+            # release >= A+P. Therefore P>=max(H,tail)+4032 excludes two
+            # groups from a 4031-clock window. P>=WRAP and settlement
+            # before the next release exclude three from any longer
+            # response window here, even if the anchors have jitter.
+            # Prior TOP and compare split constraints remain unchanged.
+            if cover is not None:
+                H = cover["horizon"]
+                end = max(H,tail)
+                pmin,pmax = max(WRAP,H+129,end+4032),65279-H
+                if pmin<=pmax:
+                    cases = []
+                    for k,count in enumerate((1,2,2)):
+                        ne = 2*count+extra
+                        cases.append(pwm_busy_chain_case(q,fg,demand,k,count,ne,
+                            count*blocked_cost,count*body_cost,timer1_paths=restricted))
+                    if all(c["conditionalEndpointWithinWindow"] for c in cases):
+                        rr = cumulative_response(2,4+extra,2*blocked_cost,2*body_cost,
+                            wrap_phase=True,timer1_paths=restricted)
+                        material_rows[mode] = dict(
+                            periodCycles=[pmin,pmax], normalVector=cover,
+                            settledReadyAfterAnchorCycles=tail,
+                            conditionalMaximumNominalRate=CLOCK/pmin,
+                            pwmBusyChainCases=cases,
+                            pwmVisibleToWriteUpperCycles=max(c["visibleToWriteUpperCycles"] for c in cases),
+                            wrapTimer1CountUpper=2, wrapTimer0aCountUpper=4+extra,
+                            wrapToAckResponse=rr, releaseProof=False)
+            axis_rows[mode] = dict(
                 maxPulseBatch=pulses, normalVector=cover,
                 settledReadyAfterAnchorCycles=tail,
                 firstBaseStoreToLastPhysicalPulseUpperCycles=store_to_last_pulse,
                 certificates=mixed_certificates, releaseProof=False)
+        material[axis] = material_rows
         mixed[axis] = dict(allowedLinkedTags=sorted(allowed),
                            timer1OwnUpperIncludingEntry=body_cost,
                            timer1BlockedUpperIncludingEntry=blocked_cost,
@@ -503,6 +540,17 @@ def board_result(q, e, fg, board, demand):
         for k in range(3) for n1 in range(5) for ne in range(11)]
     return dict(physicalEIntervalTicks=interval, normalVector=normal,
                 settledMixedPlateau=mixed,
+                settledMaterialPwmEpoch=material,
+                settledMaterialPwmScope=(
+                    "Same stable mixed X/XY source epoch as settledMixedPlateau, including "
+                    "constant attained lead, zero pending correction, ready drive and no "
+                    "transition; every intersecting T1 invocation is a complete allowed work "
+                    "class in that maintained epoch. Regular fade extra shared across two "
+                    "consecutive groups; full normal-vector/settled tail and TOP premises "
+                    "unchanged. Start with correctly phased first visible PWM flag without "
+                    "older PWM carry. Subsequent wrap cover requires prior rearm within "
+                    "this epoch and TOV0 initially clear/enabled. No foreground completion, "
+                    "general print or UART acceptance proof."),
                 conditionalPwmBusyChainCases=busy_frontier,
                 pwmBusyChainScope=(
                     "Initially correctly phased visible PWM flag, no older live/pending PWM; "

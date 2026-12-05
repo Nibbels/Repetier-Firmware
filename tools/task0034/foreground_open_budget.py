@@ -201,3 +201,101 @@ def cumulative_vector(ins, graph, blocked, cost, *, root, limit=OPEN_INSTRUCTION
                 endpointPathClocks=dict(entryPrefix=prefix, returnSuffix=suffix,
                                         completeInvocation=complete),
                 excludesVectorEntry=True, releaseProof=False)
+
+
+def complete_path_subgraph(graph, root, forbidden):
+    """Keep only states on allowed walks from the real entry to real RETI.
+
+    A landmark exclusion removes every context of that instruction.
+    Dead ends introduced by removal are NOT successful returns. Preserve
+    all cycles and all surviving edges, with no pruning of data branches.
+    """
+    assert root in graph and set(forbidden) <= set(graph)
+    terminals = {state for state in graph if graph.out_degree(state) == 0}
+    allowed = graph.subgraph(set(graph)-set(forbidden))
+
+    def closure(seeds, neighbors):
+        seen = set(seeds)
+        todo = list(seen)
+        while todo:
+            for other in neighbors(todo.pop()):
+                if other not in seen:
+                    seen.add(other)
+                    todo.append(other)
+        return seen
+
+    if root not in allowed:
+        raise ValueError("Excluded vector entry")
+    reachable = closure([root], allowed.successors)
+    returnable = closure(terminals & reachable, allowed.predecessors)
+    result = allowed.subgraph(reachable & returnable)
+    if root not in result:
+        raise ValueError("No complete allowed vector path")
+    assert all(state in terminals for state in result if result.out_degree(state) == 0)
+    return result
+
+
+def complete_path_self_test():
+    """Independent reachability oracle, including loops and cut-created sinks."""
+    import networkx as nx
+    import random
+    rng = random.Random(321540)
+    for _ in range(300):
+        n = rng.randrange(2, 9)
+        graph = nx.DiGraph()
+        graph.add_nodes_from(range(n))
+        graph.add_edges_from((a,b) for a in range(n-1) for b in range(n)
+                             if rng.randrange(4)==0)
+        forbidden = {a for a in graph if rng.randrange(4)==0}
+        allowed = set(graph)-forbidden
+        ends = {a for a in allowed if graph.out_degree(a)==0}
+        # Boolean transitive closure is independent of the two graph walks.
+        reach = {(a,b): (a==b or graph.has_edge(a,b)) for a in allowed for b in allowed}
+        for c in sorted(allowed):
+            for a in allowed:
+                for b in allowed:
+                    reach[a,b] |= reach[a,c] and reach[c,b]
+        expected = {a for a in allowed if 0 in allowed and reach[0,a]
+                    and any(reach[a,b] for b in ends)}
+        try:
+            got = complete_path_subgraph(graph,0,forbidden)
+        except ValueError:
+            assert not expected
+        else:
+            assert expected == set(got)
+            assert set(got.edges)=={(a,b) for a,b in graph.edges if a in expected and b in expected}
+    # Removing a forbidden instruction must not retain its costly prefix
+    # or detached suffix as arbitrary fragments of a completing vector.
+    g = nx.DiGraph([(0,1),(1,2),(2,3),(3,4),(0,5),(5,4)])
+    assert set(complete_path_subgraph(g,0,{2})) == {0,4,5}
+
+
+def settled_queue_cumulative(ins, graph, blocked, cost, *, root, landmarks, unrestricted):
+    """Separate diagnostic curves for the already reviewed X/XY work classes.
+
+    These curves have an explicit whole-invocation landmark-exclusion
+    premise. They are NOT valid for arbitrary motion, a changed owner,
+    terminal interruption, cold activation or any transition.
+    Source epoch admission remains the consumer's obligation.
+    """
+    complete_path_self_test()
+    base = {"queueExecutor","queueEnergyPlan","correctionDeadline","advanceLead","correctionService"}
+    result = {}
+    for axis, allowed in (("X",base),("XY",base | {"queueNominalY"})):
+        assert allowed <= set(landmarks)
+        forbidden_pcs = {int(pc,16) for tag,pcs in landmarks.items() if tag not in allowed for pc in pcs}
+        forbidden = {state for state in graph if state[0] in forbidden_pcs}
+        assert {state[0] for state in forbidden} == forbidden_pcs
+        restricted = complete_path_subgraph(graph,root,forbidden)
+        curves = cumulative_vector(ins,restricted,blocked & set(restricted),cost,root=root)
+        def check(new,old):
+            assert len(new)==len(old)
+            assert all(a is None or (b is not None and a<=b) for a,b in zip(new,old))
+        check(curves["maxOwnClocksByOpenInstructionCount"],
+              unrestricted["maxOwnClocksByOpenInstructionCount"])
+        for key, values in curves["endpointPathClocks"].items():
+            check(values,unrestricted["endpointPathClocks"][key])
+        curves["allowedLinkedTags"] = sorted(allowed)
+        curves["requiresCompleteInvocationsWithOnlyAllowedTags"] = True
+        result[axis] = curves
+    return result
