@@ -1,9 +1,9 @@
-name: Z-scan #1953 thermal interval composition (archive only)
+name: Z-scan #1953 thermal authorization (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-compose-1953.py.xz'
+      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-authorization-1953.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
@@ -16,39 +16,35 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Recover pinned analyses and exact canonical input
+      - name: Recover pinned analysis and exact archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/compose"
-          cd "$RUNNER_TEMP/compose"
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal_bound.py.xz" > thermal_bound.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-compose-1953.py.xz" > thermal-compose-1953.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-bound-1953.json.xz" > thermal.json
+          mkdir -p "$RUNNER_TEMP/authorization"
+          cd "$RUNNER_TEMP/authorization"
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-authorization-1953.py.xz" > thermal-authorization-1953.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-composition-1953.json.xz" > composition.json
           xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/reentry-1953-reports/stationary-rebind.json.xz" > stationary.json
-          echo "b5163cbc7c7311765ac2648b5220fe0de9eca6423a784a9811b49b8aaa1c1f84  thermal_bound.py" | sha256sum -c
-          echo "0b491ac5ca4837ba330226307e72937fecda19b5ea6a55aff192370e5084d898  thermal-compose-1953.py" | sha256sum -c
+          echo "0c1cd8674a7dc04723dd14b73437660a793dc373f187f0ef91bed7dafb47e490  thermal-authorization-1953.py" | sha256sum -c
           gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > canonical.zip
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1
-      - name: Reproduce sparse-event response and thermal interval requirements
+      - name: Reproduce conditional authorization arithmetic
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/compose"
-          "$RUNNER_TEMP/venv/bin/python" thermal-compose-1953.py canonical.zip thermal.json stationary.json composition.json
+          cd "$RUNNER_TEMP/authorization"
+          python3 thermal-authorization-1953.py canonical.zip composition.json stationary.json authorization.json
           python3 - <<'PY'
           import pathlib,hashlib,lzma,base64
-          p=pathlib.Path('composition.json'); b=p.read_bytes()
+          p=pathlib.Path('authorization.json'); b=p.read_bytes()
           c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
           print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
           s=base64.b64encode(c).decode()
           for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
-          assert hashlib.sha256(b).hexdigest()=='793b2310f133ba479ed83719a619f5838ae850b812328c1de1861564599866a8'
+          assert hashlib.sha256(b).hexdigest()=='0f0ea656fc143cfe08c44d9961c4d0217166eeff75e9f4a4ef7c282988809e66'
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-thermal-composition
-          path: ${{ runner.temp }}/compose/composition.json*
+          name: zscan-1953-thermal-authorization
+          path: ${{ runner.temp }}/authorization/authorization.json*
           retention-days: 7

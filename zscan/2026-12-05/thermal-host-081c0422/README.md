@@ -159,3 +159,7 @@ See [PREVIEW-BOUND.md](PREVIEW-BOUND.md). Own-work upper 106744 clocks (empty pa
 ## Current thermal completion / service interval
 
 See [THERMAL-COMPOSE.md](THERMAL-COMPOSE.md). New event-sparse pass duration bound RF2000/v2 267671 clocks, last reserve prefix wall 191560. Conditional accepted thermal service entry <=823491 clocks after actual tick post ensures complete pass before next release under documented premises. Full fit + one worst preview leaves only 4026 clocks in joint illustrative outer budget, including actual thermal prefix and explicit TX assumptions. No production patch or proof of actual entry delay. [Hosted reproduction 47572868472](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572868472) green with SHA256-identical raw result; [compressed result](thermal-composition-1953.json.xz).
+
+## Current conditional thermal authorization
+
+[THERMAL-AUTHORIZATION.md](THERMAL-AUTHORIZATION.md): numeric freshness, lease and local guard prerequisites at the conditional entry limit, for an already continuously powered healthy stationary epoch. All four boards pass local calculation; minimum headroom beyond guard 900 lease ticks, diagnostic age <=39ms. Does not prove actual grant sequence, service admission or all-off recovery. Hosted reproduction pending.
