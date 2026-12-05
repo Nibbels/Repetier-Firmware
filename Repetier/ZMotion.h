@@ -177,7 +177,9 @@ private:
 #ifdef __AVR__
     // Only the single-axis accelerated Z guard requests the full period.
     // Retry means no pulse or position advance has occurred.
-    uint32_t startGuardedPulse(int8_t direction, uint16_t period);
+    static constexpr uint16_t guardedEdgeLead = 9;
+    static uint32_t prepareGuardedEdge(uint16_t period);
+    uint32_t startGuardedPulse(int8_t direction, uint16_t period, uint32_t earliest);
     static ComparePhaseClock physicalClock_;
     static CmpCadence correctionCadence_;
 #endif

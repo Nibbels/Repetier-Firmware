@@ -245,16 +245,21 @@ def main():
         for cut in (0,1,110,239,240):
             for reason in ("reference","stop"):
                 rows[f"{reason}-{cut}"]=simulate(lt,mod,img,guard=64,cancel=(reason,cut))
-        # RX burst across a real measured plateau, with warm PWM/OVF/ADC.
-        first=rows["distance"]["rises"][110]-616
-        for phase in (0,63):
-            frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
-            rows[f"warm-{phase}"]=simulate(lt,mod,img,frames=frames,
-                warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
-                          adc_start_tie="write-before-edge",timer_read_order="early-before-clock"))
+        # Preserve the exact absolute event schedule which lost byte 4
+        # on RF2000v2. Also exercise the current-image relative plateau
+        # when its phase changes. Never hide a failure by shifting a burst.
+        pinned=636984 if board=="RF1000" else 636965
+        aligned=rows["distance"]["rises"][110]-616
+        for label,first in (("warm",pinned),("aligned",aligned)):
+            if label=="aligned" and first==pinned:continue
+            for phase in (0,63):
+                frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
+                rows[f"{label}-{phase}"]=simulate(lt,mod,img,frames=frames,
+                    warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
+                              adc_start_tie="write-before-edge",timer_read_order="early-before-clock"))
         result["boards"][board]=rows
         args.output.write_text(json.dumps(result,indent=2)+"\n")
         print(board, len(rows), "linked cases PASS; late retry", rows["late-entry"]["retries"],
-              "warm nested",[(x["rx"]["nestedRxInvocations"],x["nestedPeripheralCounts"],len(x["retries"])) for k,x in rows.items() if k.startswith("warm-")],
+              "warm nested",[(x["rx"]["nestedRxInvocations"],x["nestedPeripheralCounts"],len(x["retries"])) for k,x in rows.items() if k.startswith(("warm-","aligned-"))],
               "max vector",max(r["maxTimer1Elapsed"] for r in rows.values()),flush=True)
 if __name__=="__main__":main()
