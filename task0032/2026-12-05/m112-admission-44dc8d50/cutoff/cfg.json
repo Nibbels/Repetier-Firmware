@@ -1,0 +1,98 @@
+{
+  "RF1000": {
+    "unresolvedContexts": 0,
+    "changedReturnIContexts": 0,
+    "terminalHeaterOffContexts": [
+      {
+        "function": "Commands::emergencyStop()+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xfd30",
+          "0xfd36"
+        ]
+      },
+      {
+        "function": "UIDisplay::finishAction(int) [clone .constprop.147]+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xfd30",
+          "0xfd36"
+        ]
+      }
+    ],
+    "continuousForegroundHeaterResponseCycles": 924,
+    "maskedCalleesAllClosed": true
+  },
+  "RF2000": {
+    "unresolvedContexts": 0,
+    "changedReturnIContexts": 0,
+    "terminalHeaterOffContexts": [
+      {
+        "function": "Commands::emergencyStop()+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xe73e",
+          "0xe744"
+        ]
+      },
+      {
+        "function": "UIDisplay::finishAction(int) [clone .constprop.144]+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xe73e",
+          "0xe744"
+        ]
+      }
+    ],
+    "continuousForegroundHeaterResponseCycles": 1197,
+    "maskedCalleesAllClosed": true
+  },
+  "RF2000v2": {
+    "unresolvedContexts": 0,
+    "changedReturnIContexts": 0,
+    "terminalHeaterOffContexts": [
+      {
+        "function": "UIDisplay::finishAction(int) [clone .constprop.144]+0x0",
+        "entryI": 1,
+        "sites": [
+          "0x222e8",
+          "0x222ee"
+        ]
+      },
+      {
+        "function": "Commands::emergencyStop()+0x0",
+        "entryI": 1,
+        "sites": [
+          "0x222e8",
+          "0x222ee"
+        ]
+      }
+    ],
+    "continuousForegroundHeaterResponseCycles": 1197,
+    "maskedCalleesAllClosed": true
+  },
+  "RF2000-X44": {
+    "unresolvedContexts": 0,
+    "changedReturnIContexts": 0,
+    "terminalHeaterOffContexts": [
+      {
+        "function": "UIDisplay::finishAction(int) [clone .constprop.146]+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xe572",
+          "0xe578"
+        ]
+      },
+      {
+        "function": "Commands::emergencyStop()+0x0",
+        "entryI": 1,
+        "sites": [
+          "0xe572",
+          "0xe578"
+        ]
+      }
+    ],
+    "continuousForegroundHeaterResponseCycles": 998,
+    "maskedCalleesAllClosed": true
+  }
+}

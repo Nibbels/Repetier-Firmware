@@ -1,0 +1,62 @@
+{
+  "RF1000": {
+    "oldFailsCompleteCutoff": "('RF1000', 'missing machine output cut')",
+    "baselineFlash": 245836,
+    "baselineStaticRAM": 6033,
+    "cutoff": {
+      "entryToAllLowCycles": 30,
+      "entryToAllStepsLowCycles": 67,
+      "entryToAllEnablesLowCycles": 80,
+      "entryToAllOutputsSetCycles": 84
+    },
+    "fixedFlash": 245870,
+    "fixedStaticRAM": 6033,
+    "deltaFlash": 34,
+    "deltaStaticRAM": 0
+  },
+  "RF2000": {
+    "oldFailsCompleteCutoff": "('RF2000', 'missing machine output cut')",
+    "baselineFlash": 252640,
+    "baselineStaticRAM": 6001,
+    "cutoff": {
+      "entryToAllLowCycles": 32,
+      "entryToAllStepsLowCycles": 68,
+      "entryToAllEnablesLowCycles": 83,
+      "entryToAllOutputsSetCycles": 109
+    },
+    "fixedFlash": 252698,
+    "fixedStaticRAM": 6001,
+    "deltaFlash": 58,
+    "deltaStaticRAM": 0
+  },
+  "RF2000v2": {
+    "oldFailsCompleteCutoff": "('RF2000v2', 'missing machine output cut')",
+    "baselineFlash": 252644,
+    "baselineStaticRAM": 6119,
+    "cutoff": {
+      "entryToAllLowCycles": 32,
+      "entryToAllStepsLowCycles": 68,
+      "entryToAllEnablesLowCycles": 83,
+      "entryToAllOutputsSetCycles": 109
+    },
+    "fixedFlash": 252702,
+    "fixedStaticRAM": 6119,
+    "deltaFlash": 58,
+    "deltaStaticRAM": 0
+  },
+  "RF2000-X44": {
+    "oldFailsCompleteCutoff": "('RF2000-X44', 'missing machine output cut')",
+    "baselineFlash": 248396,
+    "baselineStaticRAM": 6017,
+    "cutoff": {
+      "entryToAllLowCycles": 25,
+      "entryToAllStepsLowCycles": 57,
+      "entryToAllEnablesLowCycles": 70,
+      "entryToAllOutputsSetCycles": 96
+    },
+    "fixedFlash": 248448,
+    "fixedStaticRAM": 6017,
+    "deltaFlash": 52,
+    "deltaStaticRAM": 0
+  }
+}

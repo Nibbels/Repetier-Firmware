@@ -1,0 +1,146 @@
+{
+  "RF1000": {
+    "kinds": {
+      "rearmPwm": 1,
+      "w1cCompareA": 3,
+      "armAdvance": 1,
+      "disarmAdvance": 4,
+      "terminalDisarmAll": 1,
+      "normalMode": 2,
+      "sameClock": 1,
+      "w1cCompareB": 1,
+      "armPwm": 1
+    },
+    "checkedSourceOwners": [
+      "HAL.h",
+      "HAL.cpp",
+      "FirmwareMain.cpp",
+      "ExtrusionOutput.h",
+      "AvrClock.cpp"
+    ],
+    "boot": {
+      "mainAddress": "0x36b48",
+      "firstSeiAddress": "0x36c48",
+      "uartDisableAddress": "0x36c16",
+      "peripheralInitEnd": "0x36c20",
+      "applicationZeroToWdtDisableCycles": 23,
+      "recoveryEntryToWdtDisableCycles": 39,
+      "wdtTimedWriteCompletionSeparationCycles": 2,
+      "mainFrameBytesBeforeCli": 5,
+      "mainFrameCyclesBeforeCli": 10,
+      "mainToFirstAdmissionCycles": 138,
+      "timer0StartToFirstAdmissionCycles": 27,
+      "soleTimerIrqAtAdmission": 23,
+      "requestedDutyBytesZeroed": 4,
+      "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+    }
+  },
+  "RF2000": {
+    "kinds": {
+      "disarmAdvance": 4,
+      "w1cCompareA": 3,
+      "rearmPwm": 1,
+      "armAdvance": 1,
+      "normalMode": 2,
+      "sameClock": 1,
+      "w1cCompareB": 1,
+      "armPwm": 1,
+      "terminalDisarmAll": 1
+    },
+    "checkedSourceOwners": [
+      "HAL.h",
+      "HAL.cpp",
+      "FirmwareMain.cpp",
+      "ExtrusionOutput.h",
+      "AvrClock.cpp"
+    ],
+    "boot": {
+      "mainAddress": "0x378c2",
+      "firstSeiAddress": "0x379c6",
+      "uartDisableAddress": "0x37990",
+      "peripheralInitEnd": "0x3799a",
+      "applicationZeroToWdtDisableCycles": 23,
+      "recoveryEntryToWdtDisableCycles": 39,
+      "wdtTimedWriteCompletionSeparationCycles": 2,
+      "mainFrameBytesBeforeCli": 5,
+      "mainFrameCyclesBeforeCli": 10,
+      "mainToFirstAdmissionCycles": 140,
+      "timer0StartToFirstAdmissionCycles": 29,
+      "soleTimerIrqAtAdmission": 23,
+      "requestedDutyBytesZeroed": 5,
+      "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+    }
+  },
+  "RF2000v2": {
+    "kinds": {
+      "normalMode": 2,
+      "sameClock": 1,
+      "disarmAdvance": 4,
+      "w1cCompareB": 1,
+      "armPwm": 1,
+      "terminalDisarmAll": 1,
+      "w1cCompareA": 3,
+      "rearmPwm": 1,
+      "armAdvance": 1
+    },
+    "checkedSourceOwners": [
+      "HAL.h",
+      "HAL.cpp",
+      "FirmwareMain.cpp",
+      "ExtrusionOutput.h",
+      "AvrClock.cpp"
+    ],
+    "boot": {
+      "mainAddress": "0xc7da",
+      "firstSeiAddress": "0xc8de",
+      "uartDisableAddress": "0xc8a8",
+      "peripheralInitEnd": "0xc8b2",
+      "applicationZeroToWdtDisableCycles": 23,
+      "recoveryEntryToWdtDisableCycles": 39,
+      "wdtTimedWriteCompletionSeparationCycles": 2,
+      "mainFrameBytesBeforeCli": 5,
+      "mainFrameCyclesBeforeCli": 10,
+      "mainToFirstAdmissionCycles": 140,
+      "timer0StartToFirstAdmissionCycles": 29,
+      "soleTimerIrqAtAdmission": 23,
+      "requestedDutyBytesZeroed": 5,
+      "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+    }
+  },
+  "RF2000-X44": {
+    "kinds": {
+      "disarmAdvance": 4,
+      "w1cCompareA": 3,
+      "rearmPwm": 1,
+      "armAdvance": 1,
+      "terminalDisarmAll": 1,
+      "normalMode": 2,
+      "sameClock": 1,
+      "w1cCompareB": 1,
+      "armPwm": 1
+    },
+    "checkedSourceOwners": [
+      "HAL.h",
+      "HAL.cpp",
+      "FirmwareMain.cpp",
+      "ExtrusionOutput.h",
+      "AvrClock.cpp"
+    ],
+    "boot": {
+      "mainAddress": "0x371f8",
+      "firstSeiAddress": "0x372f8",
+      "uartDisableAddress": "0x372c6",
+      "peripheralInitEnd": "0x372d0",
+      "applicationZeroToWdtDisableCycles": 23,
+      "recoveryEntryToWdtDisableCycles": 39,
+      "wdtTimedWriteCompletionSeparationCycles": 2,
+      "mainFrameBytesBeforeCli": 5,
+      "mainFrameCyclesBeforeCli": 10,
+      "mainToFirstAdmissionCycles": 138,
+      "timer0StartToFirstAdmissionCycles": 27,
+      "soleTimerIrqAtAdmission": 23,
+      "requestedDutyBytesZeroed": 4,
+      "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+    }
+  }
+}

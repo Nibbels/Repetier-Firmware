@@ -1,0 +1,76 @@
+{
+  "44dc8d50-native": {
+    "RF1000": {
+      "build/Repetier.ino.elf": "203dea255bd6e9e176d865bbeeb8560dd68ded8a4789c2e6a573c8dcdbfb89bd",
+      "build/Repetier.ino.hex": "4d8f4be4242c6d17220ef474ed75394d945f76ecbb8ca6ab6cdde042c0b38249",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000": {
+      "build/Repetier.ino.elf": "2983bb3b5ac49e41c4a1b390fb23a4468583661ca7ddcb733fbdb52b41e90dec",
+      "build/Repetier.ino.hex": "505b31643aefb7ebbf7f2ccec23089838cbbf674405340112ba1d5ece5d84c44",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000v2": {
+      "build/Repetier.ino.elf": "c8a3cad384fc88c93b720559e068efc7858b9bf7a9f4da479a24daea5dd956ca",
+      "build/Repetier.ino.hex": "eb9e825897ee575c6f5a6c5bbbe232e8f078f9b4cafc6b96c2a54727843240df",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000-X44": {
+      "build/Repetier.ino.elf": "8ddcc25faf525295437970baef6c4eca714aafc92401a544b6b6fe85c964ffe8",
+      "build/Repetier.ino.hex": "21329667c5409c567a8b75ff9fa0530a2d33c0801a51f78309b66c633017675d",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    }
+  },
+  "54f96171-native": {
+    "RF1000": {
+      "build/Repetier.ino.elf": "8551f65ae87e4fff58772ff68aca1d5c9172e444e471bcaa8105593289afc190",
+      "build/Repetier.ino.hex": "abefe7b9abb9c24bc61ae2e8d306f835e58187845cf4cb5bf62b038ed2750b20",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000": {
+      "build/Repetier.ino.elf": "3274f3766008fe3c104fa75f47a0b464262e6465dd272c97e24a50e5a13d67e7",
+      "build/Repetier.ino.hex": "1e0f6d20eb7da30418a1d512888658c24a89bba1904053bbaead4d7a035dc120",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000v2": {
+      "build/Repetier.ino.elf": "2ddc774111735ccfe13eb2504ce770c5781ea1c339b7083880c99e4f2d884ddf",
+      "build/Repetier.ino.hex": "7d46a4bc6c0dc980e8b3c55246910bd63a5899e92caa6a6a2337da17bd9f4e69",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    },
+    "RF2000-X44": {
+      "build/Repetier.ino.elf": "3967e53cac6a20572eef58c641279c999a4d9a39903a81822009a3230767745b",
+      "build/Repetier.ino.hex": "b0ac74aa7fea3910ca164f427d6b61d92787feb7fa369a48e62e614aee25efc8",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6"
+    }
+  },
+  "54f96171-canonical": {
+    "RF1000": {
+      "build/Repetier.ino.elf": "bc2e55d3f4db03359b3aa856bfd3e504daaa19dbb8747b49e51efdfda1871adb",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "build/Repetier.ino.hex": "a2fad493090022293543b9073f9c59e02f78e751bd32234c9093b2e26cac535d",
+      "build/Repetier.ino.with_bootloader.hex": "3c02f91cdb2f8aa857b1933af73d877aaec227d106e6377e63a288547e960760",
+      "build/Repetier.ino.with_bootloader.bin": "dae739811bcbe8d6d7dcffee2b0a832cd6374f851d2cf1fa0ecc14633fea5b86"
+    },
+    "RF2000": {
+      "build/Repetier.ino.elf": "ea7f5b14130fdd8b73fb5156cf1e2457791a3aa728d8688c09b00094cb4f1cae",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "build/Repetier.ino.hex": "f2aed21202b73abe8427be61cbea14fcda788c5a54feaa5f0e11e61f238afab8",
+      "build/Repetier.ino.with_bootloader.hex": "de253cda6673eb84b2a1eab3acb259dc6d23febd68f58ebb6ad0c00afec4ab3c",
+      "build/Repetier.ino.with_bootloader.bin": "78e786dd07d68084af434ea33597e52e26cee58ae4e47125f17183f0ee13cca8"
+    },
+    "RF2000v2": {
+      "build/Repetier.ino.elf": "30559c794166175056740b5ed3313c1ac7d0d4bb14779c50bddb0fd7db909b1d",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "build/Repetier.ino.hex": "d8683401f6ac6a510d9a57f46ffa0850fac0ff984e9715874825e51175ad20d2",
+      "build/Repetier.ino.with_bootloader.hex": "9d09834ec9ac3be6c9479bade64c0678d4e6bdf0eb68aca8653594a4a788bf5e",
+      "build/Repetier.ino.with_bootloader.bin": "0be66568aefb977a098fd991396ce904352b2a157b4e5e5afe5d9334b9f336a8"
+    },
+    "RF2000-X44": {
+      "build/Repetier.ino.elf": "9fef1875a20fec7cf01c5b347d2698c9c167172dfd5ad5799ffbc7d3a178ba99",
+      "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+      "build/Repetier.ino.hex": "2b2cdfbc0ad889c6774a2d32a9090e787ddc77540c7c59d41b90fc76e31ffa4c",
+      "build/Repetier.ino.with_bootloader.hex": "925ad8fdf82ef0a3f177445dcc530e7c81b2c4a12bfac08d54fd9350b4244235",
+      "build/Repetier.ino.with_bootloader.bin": "2bcc9b7a91cd73ca741e7eb2b80bfd10651f5984537493717143197c422e14da"
+    }
+  }
+}
