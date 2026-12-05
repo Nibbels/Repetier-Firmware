@@ -13,9 +13,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
-from lcd_reset_fixture import reset_source
+sys.dont_write_bytecode = True  # Evidence capture requires a pristine source tree.
+from fixtures.lcd_reset import reset_source
 
 FW = Path(__file__).resolve().parents[1] / "Repetier"
 

@@ -4,8 +4,10 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import sys
 import tempfile
-from lcd_reset_fixture import reset_source
+sys.dont_write_bytecode = True  # Evidence capture requires a pristine source tree.
+from fixtures.lcd_reset import reset_source
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 source=(fw/"Ui.cpp").read_text()
