@@ -94,3 +94,7 @@ For the specific healthy, uninterrupted, non-resync window, the firmware itself 
 ## Resume
 
 21 successful connected cases across four runs (4+5+6+6). Prior partially archived numerical proof remains as recorded. Next generalize the exact-image warm fixture to additional powered heater combinations and review transition/foreground worst-case contracts; no unconditional proof, hardware or release authorization. No need to rerun the six burst cases on unchanged inputs.
+
+## Active multiple powered channels
+
+Generalized exact #1939 warm fixture from bed-only to each nonempty logical heater mask. Use actual controller addresses, board PWM/ADC mapping and physical output assignments, positive tuned targets in declared warm prehistory. Check two actual positive grants **per selected channel**, every fresh ticket separately including intervening publication semantics and retire age, then both actual Timer5 progress/WDR completions with all grants preceding each. No inactive heater armed, no expired Timer3/5. Four jobs cover 3/7/7/3 masks, dense conditional 24-point panel-ZOS fit, 127-byte diagnostic burst, M360 and LCD. The starting phase and sample values are finite fixtures, not a proof over all temperatures, PID states, phases or acquisition prehistory. Await CI and retain actual results; no production modification.

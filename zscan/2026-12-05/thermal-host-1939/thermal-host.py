@@ -33,6 +33,7 @@ def main():
     p.add_argument('--display-age', type=int, default=100)
     p.add_argument('--dense', action='store_true', help='conditional 24-point sealed trace, NOT mechanical acquisition proof')
     p.add_argument('--burst', choices=('none','ascii127','binary120'), default='none', help='finite ordinary diagnostic stream, no credit refill')
+    p.add_argument('--heat-mask', type=lambda s:int(s,0), default=None, help='logical powered-channel bits, defaults to bed only')
     a=p.parse_args()
     assert a.wire_offset > 0
     if a.burst!='none': assert a.dense and a.host=='M360'
@@ -111,13 +112,22 @@ def main():
             self.bed=c.get(bed+ctl['pwmIndex'])
             assert self.bed==c.get(bed+ctl['sensorPin'])==(2 if a.board in ('RF2000','RF2000v2') else 1)
             assert self.channels[self.bed]==15
-            self.bed_mask=2<<self.bed
-            self.bed_ocr=0x98+2*self.bed
-            self.bed_pin=(0x100,5) if a.board=='RF1000' else (0x2c,2)
-            assert self.bed_pin in self.off_outputs
-            self.off_outputs.remove(self.bed_pin)
+            self.heat_mask=(1<<self.bed) if a.heat_mask is None else a.heat_mask
+            assert 0<self.heat_mask<(2<<self.bed)
+            self.active_channels=[i for i in range(self.bed+1) if self.heat_mask&(1<<i)]
+            self.reference=self.bed if self.bed in self.active_channels else self.active_channels[0]
+            self.compare_mask=self.heat_mask<<1
+            self.heater_pins=[(0x23,4)]+([(0x100,6)] if self.bed==2 else [])+[(0x100,5) if a.board=='RF1000' else (0x2c,2)]
+            self.ocr_by_addr={0x98+2*i:i for i in self.active_channels}
+            for i in self.active_channels:
+                pin=self.heater_pins[i]
+                assert pin in self.off_outputs
+                self.off_outputs.remove(pin)
+            # RF1000 LED_PIN 13 = PB7, foreground temperature status only.
+            self.led_writes=[]
+            if a.board=='RF1000': c.mem[0x24]|=0x80
             a_phase=a.timer_phase
-            ocr=[0,0,0];ocr[self.bed]=12500
+            ocr=[12500 if i in self.active_channels else 0 for i in range(3)]
             self.t3=NormalTimer(16,256,a_phase,previous_age_ticks,ocr)
             self.t5=NormalTimer(16,256,a_phase,previous_age_ticks,(12500,0,0))
             self.t3_writes=[]
@@ -125,10 +135,11 @@ def main():
             self.lcd=({0x31:0x20,0x108:0x1e,0x10b:0x20} if a.board=='RF1000'
                       else {0x22:0x02,0x31:0x20,0x105:0x08,0x108:0x0e})
             self.lcd_writes=[]
-            c.mem[0x71]=self.bed_mask
-            c.put(self.bed_ocr,12500,2)
+            c.mem[0x71]=self.compare_mask
             c.put(0x124, previous_age_ticks,2)
-            c.symput(self.names['requestedDuty'],255,offset=self.bed)
+            for i in self.active_channels:
+                c.put(0x98+2*i,12500,2)
+                c.symput(self.names['requestedDuty'],255,offset=i)
             c.symput(ram_symbol(c.img,'heaterResetCookie'),0xd39a6c51,4)
             self.adc.inputs.update({13:980,14:980,15:918,12:980})
             for i,ch in enumerate(self.channels):
@@ -140,9 +151,10 @@ def main():
             # A uint16_t batch stamp, not the legacy fixture's low-byte seed.
             c.symput(ram_symbol(c.img,'heaterBatchStart'),previous_age_ticks,2)
             c.symput(ram_symbol(c.img,'heaterBatchValid'),1)
-            self.initial.update(powerScope='bed-only active, valid distinct cached tickets and plausible raw values',
+            self.initial.update(powerScope='selected powered channels, valid cached tickets and plausible raw values',
                                 timer3Counter=previous_age_ticks,timer5Counter=previous_age_ticks,
-                                timer3Ocr=ocr,timer3Mask=self.bed_mask,bedIndex=self.bed,bedPin=self.bed_pin,
+                                timer3Ocr=ocr,timer3Mask=self.compare_mask,bedIndex=self.bed,
+                                heaterPins=self.heater_pins,activeChannels=self.active_channels,
                                 channelInput10bit=self.adc.inputs,
                                 ticketAgeTicks=1024)
 
@@ -155,26 +167,34 @@ def main():
                     self.lcd_writes.append(dict(cycle=now,addr=addr,old=current,value=value))
                     self.c.mem[addr]=value
                     return True
-            if addr not in (0x71,self.bed_ocr,self.bed_ocr+1):
+            if a.board=='RF1000' and self.current is None and self.foreground_active and addr==0x25:
+                changed=self.c.mem[addr]^value
+                if changed and not changed&~0x80:
+                    self.advance(now)
+                    self.led_writes.append(dict(cycle=now,old=self.c.mem[addr],value=value))
+                    self.c.mem[addr]=value
+                    return True
+            if addr!=0x71 and (addr&~1) not in self.ocr_by_addr:
                 return super().write(addr,value,now)
             assert self.current is None and self.foreground_active and not self.c.flag(7)
             self.advance(now)
             if addr==0x71:
-                assert value in (0,self.bed_mask),('heater other than bed armed',value)
+                assert not value&~self.compare_mask,('unexpected heater armed',value)
                 self.c.mem[addr]=value
-            elif addr==self.bed_ocr+1:
+            elif addr&1:
                 self.temp[3]=value
             else:
+                channel=self.ocr_by_addr[addr]
                 deadline=(self.temp[3]<<8)|value
-                assert 4 < (self.t3.ocr[self.bed]-self.t3.counter)&65535 <= 12500
-                assert self.t3.flags & self.bed_mask == 0
-                self.t3.write_ocr(self.bed,deadline,now)
-                self.t3_writes.append(dict(cycle=now,value=deadline,counter=self.t3.counter))
+                assert 4 < (self.t3.ocr[channel]-self.t3.counter)&65535 <= 12500
+                assert self.t3.flags & (2<<channel) == 0
+                self.t3.write_ocr(channel,deadline,now)
+                self.t3_writes.append(dict(cycle=now,value=deadline,counter=self.t3.counter,channel=channel))
             return True
 
         def advance(self,now):
             super().advance(now)
-            assert not (self.t3.flags & self.c.mem[0x71] & self.bed_mask), ('unexpected active heater expiry',now)
+            assert not (self.t3.flags & self.c.mem[0x71] & self.compare_mask), ('unexpected active heater expiry',now)
             assert not (self.t5.flags&2), ('unexpected progress expiry',now)
 
     class ScanForeground(Foreground):
@@ -184,7 +204,7 @@ def main():
             self.fit=c.img.find('ProbeTrace::advanceFit(')
             self.seal=c.img.find('ProbeTrace::beginFit(')
             self.seals=[]
-            self.bed_sample_publications=[]
+            self.sample_publications={i:[] for i in self.peripherals.active_channels}
             renders = [addr for name, addr in c.img.symbols.items()
                        if re.match(r'^UIDisplay::renderNormalRow\(unsigned char\)(?:$| \[clone)', name)]
             self.render, = renders
@@ -267,7 +287,7 @@ def main():
     fg=ScanForeground(c,clock)
     observed_write=c.write
     temp_flag=image.addr(peripherals.names['temperatureTick'])
-    bed_sample_state=image.addr(peripherals.names['heaterSampleState'])+peripherals.bed
+    active_sample_states={image.addr(peripherals.names['heaterSampleState'])+i:i for i in peripherals.active_channels}
     def observe_write(addr,value):
         if addr==temp_flag:
             old=c.mem[addr]
@@ -276,13 +296,14 @@ def main():
                 assert peripherals.current is not None
                 row['origin']=peripherals.current['due']
             fg.temperature_flag_stores.append(row)
-        if addr==bed_sample_state:
-            stamp=c.symget(ram_symbol(image,'heaterSampleStamp'),2,offset=2*peripherals.bed)
+        if addr in active_sample_states:
+            channel=active_sample_states[addr]
+            stamp=c.symget(ram_symbol(image,'heaterSampleStamp'),2,offset=2*channel)
             old=c.mem[addr]
             if clock.vector==22 and (value&3)==3:
-                fg.bed_sample_publications.append(dict(cycle=clock.now(),timer3_batch_start=stamp))
+                fg.sample_publications[channel].append(dict(cycle=clock.now(),timer3_batch_start=stamp))
             if clock.vector is None and (old^value)&8:
-                fg.ticket_changes.append(dict(cycle=clock.now(),pc=hex(clock.instruction_pc),old=old,value=value,stamp=stamp,kind='reserve' if value&8 else 'retire'))
+                fg.ticket_changes.append(dict(cycle=clock.now(),pc=hex(clock.instruction_pc),old=old,value=value,stamp=stamp,channel=channel,kind='reserve' if value&8 else 'retire'))
         observed_write(addr,value)
         if addr in (fg.rx_base+128,fg.rx_base+129):
             count=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127
@@ -351,15 +372,20 @@ def main():
     gauge=image.addr('Printer::strainGauge')
     c.put(gauge+11,-130,4);c.put(gauge+15,-1,4);c.put(gauge+19,165,2);c.put(gauge+21,500,2)
     c.put(gauge+131,165,2);c.put(gauge+133,125,2);c.put(gauge+137,1);c.put(gauge+138,1);c.put(gauge+139,1)
-    bed=image.addr('heatedBedController')
     ctl=fields('TemperatureController')
     float_bits=lambda v:int.from_bytes(struct.pack('<f',v),'little')
-    fieldput(c,bed,ctl,'targetTemperatureC',float_bits(50),4)
-    fieldput(c,bed,ctl,'pidHistoryValid',1)
-    c.put(bed+ctl['tunedSensorType'],c.get(bed+ctl['sensorType']))
-    c.put(bed+ctl['tunedPowerLimit'],c.get(bed+ctl['pidMax']))
-    fieldput(c,bed,ctl,'lastTemperatureUpdate',-100,4)
-    fieldput(c,bed,ctl,'previousTemperature',float_bits(45),4)
+    controllers=[c.get(image.addr('tempController')+2*i,2) for i in range(image.sizes['tempController']//2)]
+    assert len(controllers)==peripherals.bed+1
+    for channel,controller in enumerate(controllers):
+        assert c.get(controller+ctl['pwmIndex'])==channel==c.get(controller+ctl['sensorPin'])
+        if channel not in peripherals.active_channels: continue
+        target=50 if channel==peripherals.bed else 180
+        fieldput(c,controller,ctl,'targetTemperatureC',float_bits(target),4)
+        fieldput(c,controller,ctl,'pidHistoryValid',1)
+        c.put(controller+ctl['tunedSensorType'],c.get(controller+ctl['sensorType']))
+        c.put(controller+ctl['tunedPowerLimit'],c.get(controller+ctl['pidMax']))
+        fieldput(c,controller,ctl,'lastTemperatureUpdate',-100,4)
+        fieldput(c,controller,ctl,'previousTemperature',float_bits(45),4)
     c.symput('__vector_22::counter100Periodical',a.compb,2)
     c.put(0x88,3000,2)
     now=0;t1_due=a.first_t1
@@ -379,13 +405,17 @@ def main():
         else:
             assert vector in (22,23,25,26)
             now=clock.run(vector,now,interrupted=True)
-    assert fg.fit_starts and peripherals.watchdog_resets and len(peripherals.t3_writes)==2
-    assert not c.symget(peripherals.names['heaterLeaseFailed']) and peripherals.t3.ocr[peripherals.bed]!=12500
-    assert c.symget(peripherals.names['requestedDuty'],offset=peripherals.bed)>0
-    assert all(c.symget(peripherals.names['requestedDuty'],offset=i)==0 for i in range(peripherals.bed))
+    active=peripherals.active_channels;reference=peripherals.reference
+    assert fg.fit_starts and len(peripherals.watchdog_resets)==2 and len(peripherals.t3_writes)==2*len(active)
+    assert not c.symget(peripherals.names['heaterLeaseFailed'])
+    assert all(peripherals.t3.ocr[i]!=12500 for i in active)
+    assert all(bool(c.symget(peripherals.names['requestedDuty'],offset=i))==(i in active) for i in range(peripherals.bed+1))
+    assert c.mem[0x71]==peripherals.compare_mask
+    reference_grants=[g for g in peripherals.t3_writes if g['channel']==reference]
+    assert len(reference_grants)==2
     assert peripherals.t5.ocr[0]!=12500
     first_fit=fg.calls[fg.fit]['completed'][0]
-    first_heat=peripherals.t3_writes[-1]
+    first_heat=reference_grants[-1]
     executions=fg.calls[fg.execute]['completed']
     queue=image.addr(ram_symbol(image,'commandQueue'))
     queue_count=c.get(queue+fields('::CommandQueue')['count_'])
@@ -415,21 +445,21 @@ def main():
         assert fg.rx_ring_peak==len(wire) and fg.rx_at_first_fit_return==len(wire)
         assert fg.rx_ring_peak_cycle<first_fit['end']
     first_watch=peripherals.deadline_writes[-1]
-    previous_heat,previous_watch=peripherals.t3_writes[0],peripherals.deadline_writes[0]
+    previous_heat,previous_watch=reference_grants[0],peripherals.deadline_writes[0]
     assert previous_heat['cycle'] < previous_watch['cycle'] < fg.seals[0] < first_fit['start'] < first_fit['end'] < first_heat['cycle'] < first_watch['cycle'], (fg.seals, first_fit, peripherals.t3_writes, peripherals.deadline_writes, fg.temperature_flag_stores)
-    assert any(p['cycle']<previous_heat['cycle'] for p in fg.bed_sample_publications)
-    assert any(previous_heat['cycle']<p['cycle']<first_heat['cycle'] for p in fg.bed_sample_publications)
+    assert any(p['cycle']<previous_heat['cycle'] for p in fg.sample_publications[reference])
+    assert any(previous_heat['cycle']<p['cycle']<first_heat['cycle'] for p in fg.sample_publications[reference])
     assert c.get(trace+tm['count_'])==len(source_points)
     assert c.get(trace+4*(len(source_points)-1),2,signed=True)==source_points[-1][0]
     assert c.get(trace+4*(len(source_points)-1)+2,2,signed=True)==source_points[-1][1]
-    r=dict(scope='Conditional finite warm linked clearance replay on #1939. Stationary Timer1, partial pressure window and active converter; two settled conversions in declared prehistory. Actual main, TWI, fit, LCD row rendering and RX/TX, bed-only tuned target and two regular bed/progress renewals. One ASCII frame starts at a selected offset after first fit entry. No unrestricted host/phase/motion or release proof.',
+    r=dict(scope='Conditional finite warm linked clearance replay on #1939. Stationary Timer1, partial pressure window and active converter; two settled conversions in declared prehistory. Actual main, TWI, fit, LCD row rendering and RX/TX, selected tuned powered channels and two regular grant/progress renewals. A finite diagnostic stream starts after first fit entry. No unrestricted host/phase/motion or release proof.',
            board=image.board,source_sha=summary['sha'],build_profile=summary.get('profile',summary.get('build_profile')),
            sha_elf=digest(elf),sha_hex=digest(hex_image),sha_disassembly=digest(disassembly),capture=source_points,
            temperature_counter_start=a.compb,first_timer1_release=a.first_t1,
-           first_fit=first_fit,heater_commits=peripherals.t3_writes,progress_commits=peripherals.deadline_writes,
+           first_fit=first_fit,heater_commits=reference_grants,all_heater_commits=peripherals.t3_writes,progress_commits=peripherals.deadline_writes,
            watchdog_feeds=peripherals.watchdog_resets,compare_tail_bound_observed=max(peripherals.rearms),
            thermal_calls=fg.calls[fg.thermal]['completed'],temperature_flag_stores=fg.temperature_flag_stores,
-           pressure_seal=fg.seals[0],bed_sample_publications=fg.bed_sample_publications,
+           pressure_seal=fg.seals[0],sample_publications=fg.sample_publications,
            twi_completed_reads=[dict(start=t['startWrite'],stopComplete=t['stopComplete'],
                                      data=[x['value'] for x in t['received']]) for t in peripherals.twi.transactions
                                 if 'startWrite' in t and 'stopComplete' in t and t['received']],
@@ -443,7 +473,9 @@ def main():
                                    final_point=source_points[-1],ads_ready_cycle=a.ads_ready_cycle),
            heater_commit_after_fit_return_cycles=first_heat['cycle']-first_fit['end'],
            progress_commit_after_fit_return_cycles=first_watch['cycle']-first_fit['end'],
-           active_heater_duty=c.symget(peripherals.names['requestedDuty'],offset=peripherals.bed),
+           active_heater_duty=c.symget(peripherals.names['requestedDuty'],offset=reference),
+           heat_mask=peripherals.heat_mask,active_channels=active,reference_channel=reference,
+           active_heater_duties={i:c.symget(peripherals.names['requestedDuty'],offset=i) for i in active},
            interrupts=len(fg.interruptions),foreground_max_observed_mask_cycles=max(end-begin for begin,end in fg.masked_intervals),
            initial_peripherals=peripherals.initial)
     # Associate each completed bed renewal with the actual originating COMPB equality,
@@ -452,44 +484,47 @@ def main():
     # The sufficient reservation/consume/progress limits are from thermal-service-f92f669b.
     origins=[x for x in fg.temperature_flag_stores if 'origin' in x]
     clears=[x for x in fg.temperature_flag_stores if x['value']==0 and x['old']==1]
-    reserves=[x for x in fg.ticket_changes if x['kind']=='reserve']
-    retires=[x for x in fg.ticket_changes if x['kind']=='retire']
-    assert len(origins)==len(clears)==len(reserves)==len(retires)==len(peripherals.t3_writes)==len(peripherals.deadline_writes)==2,(origins,clears,reserves,retires)
-    assert reserves[0]['stamp']!=reserves[1]['stamp']
+    assert len(origins)==len(clears)==len(peripherals.deadline_writes)==2
     assert not any(peripherals.t0.coalesced[k] for k in (1,4))
     duty=image.find('HAL::setHeaterDuty(')
     duty_name=next(n for n,v in image.symbols.items() if v==duty and n.startswith('HAL::setHeaterDuty('))
-    endpoints=[]
-    for t,clear,res,ret,grant,progress in zip(origins,clears,reserves,retires,peripherals.t3_writes,peripherals.deadline_writes):
-        assert t['old']==0 and t['origin']<=t['cycle']<=clear['cycle']<=res['cycle']<ret['cycle']<grant['cycle']<progress['cycle']
-        assert duty<=int(ret['pc'],16)<duty+image.sizes[duty_name],ret
-        age_at_retire=(peripherals.t3.counter_at(ret['cycle'])-res['stamp'])&65535
-        # HAL::HeaterSample::read captures the old stamp under its reservation
-        # lock. publishHeaterSample may update the global stamp before consume,
-        # clearing SampleMatch but preserving SampleReserved. Consume must not
-        # retire the new publication. The reserved stamp is the one captured
-        # at the actual reservation store, not the current publication stamp.
-        assert age_at_retire<=6250,(ret,res,age_at_retire)
-        newer=[p for p in fg.bed_sample_publications if res['cycle']<p['cycle']<ret['cycle']]
-        if newer:
-            assert ret['stamp']==newer[-1]['timer3_batch_start']!=res['stamp']
-            assert not ret['old']&16 and ret['value']&2,(ret,newer)
-        else:
-            assert ret['stamp']==res['stamp'] and ret['old']&16 and not ret['value']&2,(ret,res)
-        assert not ret['value']&(8|16|64)
-        reserve_limit={'RF1000':1306776,'RF2000':1019528,'RF2000v2':1019528,'RF2000-X44':1167343}[a.board]
-        assert clear['cycle']-t['origin']<1601536
-        assert res['cycle']-t['origin']<=reserve_limit
-        assert progress['cycle']-t['origin']<=1597183
-        endpoints.append(dict(origin=t['origin'],post=t['cycle'],clear=clear['cycle'],reserve=res,retire=ret,grant=grant,progress=progress,
-            age_at_retire_timer3_ticks=age_at_retire,reserve_limit_cycles=reserve_limit,
-            intervening_new_publications=newer,
-            tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
+    all_endpoints={}
+    for channel in active:
+        reserves=[x for x in fg.ticket_changes if x['kind']=='reserve' and x['channel']==channel]
+        retires=[x for x in fg.ticket_changes if x['kind']=='retire' and x['channel']==channel]
+        grants=[x for x in peripherals.t3_writes if x['channel']==channel]
+        assert len(reserves)==len(retires)==len(grants)==2,(channel,reserves,retires,grants)
+        assert reserves[0]['stamp']!=reserves[1]['stamp']
+        assert any(p['cycle']<grants[0]['cycle'] for p in fg.sample_publications[channel])
+        assert any(grants[0]['cycle']<p['cycle']<grants[1]['cycle'] for p in fg.sample_publications[channel])
+        endpoints=[]
+        for t,clear,res,ret,grant,progress in zip(origins,clears,reserves,retires,grants,peripherals.deadline_writes):
+            assert t['old']==0 and t['origin']<=t['cycle']<=clear['cycle']<=res['cycle']<ret['cycle']<grant['cycle']<progress['cycle']
+            assert duty<=int(ret['pc'],16)<duty+image.sizes[duty_name],ret
+            age_at_retire=(peripherals.t3.counter_at(ret['cycle'])-res['stamp'])&65535
+            assert age_at_retire<=6250,(ret,res,age_at_retire)
+            newer=[p for p in fg.sample_publications[channel] if res['cycle']<p['cycle']<ret['cycle']]
+            if newer:
+                assert ret['stamp']==newer[-1]['timer3_batch_start']!=res['stamp']
+                assert not ret['old']&16 and ret['value']&2,(ret,newer)
+            else:
+                assert ret['stamp']==res['stamp'] and ret['old']&16 and not ret['value']&2,(ret,res)
+            assert not ret['value']&(8|16|64)
+            reserve_limit={'RF1000':1306776,'RF2000':1019528,'RF2000v2':1019528,'RF2000-X44':1167343}[a.board]
+            assert clear['cycle']-t['origin']<1601536
+            assert res['cycle']-t['origin']<=reserve_limit
+            assert progress['cycle']-t['origin']<=1597183
+            endpoints.append(dict(channel=channel,origin=t['origin'],post=t['cycle'],clear=clear['cycle'],reserve=res,retire=ret,grant=grant,progress=progress,
+                age_at_retire_timer3_ticks=age_at_retire,reserve_limit_cycles=reserve_limit,intervening_new_publications=newer,
+                tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
+        all_endpoints[channel]=endpoints
+    endpoints=all_endpoints[reference]
     phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
     r.update(owner=a.owner, releaseProof=False, tick_endpoints=endpoints, queue_count_at_stop=queue_count,
              tick_origin_relation_to_first_fit=phase, display_initial_age_ms=a.display_age,
              capture_origin='synthetic interpolated 24-point sealed trace' if a.dense else 'earlier source replay 9-point capture',
-             observed_distinct_reservation_interval_cycles=reserves[1]['cycle']-reserves[0]['cycle'],
+             observed_distinct_reservation_interval_cycles=endpoints[1]['reserve']['cycle']-endpoints[0]['reserve']['cycle'],
+             all_channel_endpoints=all_endpoints,
              host_command=a.host, host_wire_start=frames[0][0], host_dispatch=execute,
              thermal_grant_relative_to_dispatch=relation,
              rx_accepted=len(rx.reads),burst=a.burst,offered_wire_hex=wire.hex(),

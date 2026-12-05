@@ -14,15 +14,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: ascii-hbs
-            board: RF2000v2
-            owner: panel-hbs
+          - id: rf1000
+            board: RF1000
+            owner: panel-zos
             host: M360
             offset: 2000
             compb: 255
             age: 665
             dense: '--dense --burst ascii127'
-          - id: ascii-zos
+            masks: '1 2 3'
+          - id: rf2000
+            board: RF2000
+            owner: panel-zos
+            host: M360
+            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense --burst ascii127'
+            masks: '1 2 3 4 5 6 7'
+          - id: rf2000v2
             board: RF2000v2
             owner: panel-zos
             host: M360
@@ -30,40 +40,18 @@ jobs:
             compb: 255
             age: 665
             dense: '--dense --burst ascii127'
-          - id: ascii-host
-            board: RF2000v2
-            owner: host-zos
-            host: M360
-            offset: 2000
-            compb: 255
-            age: 665
-            dense: '--dense --burst ascii127'
-          - id: binary-hbs
-            board: RF2000v2
-            owner: panel-hbs
-            host: M360
-            offset: 2000
-            compb: 255
-            age: 665
-            dense: '--dense --burst binary120'
-          - id: binary-zos
-            board: RF2000v2
+            masks: '1 2 3 4 5 6 7'
+          - id: x44
+            board: RF2000-X44
             owner: panel-zos
             host: M360
             offset: 2000
             compb: 255
             age: 665
-            dense: '--dense --burst binary120'
-          - id: binary-host
-            board: RF2000v2
-            owner: host-zos
-            host: M360
-            offset: 2000
-            compb: 255
-            age: 665
-            dense: '--dense --burst binary120'
+            dense: '--dense --burst ascii127'
+            masks: '1 2 3'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -93,22 +81,27 @@ jobs:
           COMPB: ${{ matrix.compb }}
           AGE: ${{ matrix.age }}
           DENSE: ${{ matrix.dense }}
+          MASKS: ${{ matrix.masks }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --board "$BOARD" --owner "$OWNER" --wire-offset "$OFFSET" --compb "$COMPB" --display-age "$AGE" $DENSE --out "$RUNNER_TEMP/zscan-result/report.json"
+          rc=0
+          for mask in $MASKS; do
+            echo "HEAT MASK $mask"
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --board "$BOARD" --owner "$OWNER" --wire-offset "$OFFSET" --compb "$COMPB" --display-age "$AGE" $DENSE --heat-mask "$mask" --out "$RUNNER_TEMP/zscan-result/mask-$mask.json" || rc=1
+          done
+          exit "$rc"
       - name: Summarize and retain evidence
         if: always()
         run: |
           python3 - <<'PY'
           import json, pathlib, os, hashlib, base64, gzip
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result/report.json'
-          if p.exists():
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('mask-*.json')):
               b=p.read_bytes()
               j=json.loads(b)
-              print('REPORT',len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop','tick_origin_relation_to_first_fit','display_initial_age_ms','capture_origin','first_fit','lcd','burst','rx_ring_peak','rx_at_first_fit_return','rx_ring_at_stop','rx_foreground_consumed']}))
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','rx_ring_peak','rx_ring_at_stop','rx_foreground_consumed','tick_origin_relation_to_first_fit']}))
               encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
-              for i in range(0,len(encoded),2048): print('REPORT64',i,encoded[i:i+2048])
+              for i in range(0,len(encoded),2048): print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
