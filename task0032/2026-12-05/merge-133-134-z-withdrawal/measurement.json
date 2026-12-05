@@ -1,0 +1,201 @@
+{
+  "scope": "Native AVR recovery images. Signed r22:r25 and emergency flag r20 sampled at Calibration::moveZ entry after executing each caller’s linked distance calculation.",
+  "replayArchiveCommit": "cf27087458910422644b585c86ae6ba2c85399e2",
+  "replayPath": "zscan/2026-12-05/pr133-review-7641eb3d/retreat/replay.py",
+  "replaySha256": "4600d90865c7144062ce5f3ad3a2a8a87b13d691af290df68953fe9e072650ef",
+  "baselineSource": "7641eb3d179086c147e46bd938c8764c5ddb85a6",
+  "localFixedSource": "56423fb620786680415eec8e080dd13495105dc3",
+  "toolchainSha256": {
+    "avr-addr2line": "1d1d7411cb36d93d60fed097a0e609fe5a2ce930a40d6a794d23fe85e71a4949",
+    "avr-ar": "5b6c80ebaa68de5368dc30b384543dea8b7474726f271c400fdb3d1a6ef058d5",
+    "avr-as": "63819f3cfb9f79f1183b00230c43983beaf42813be5ce4f4c13aa3d13053071b",
+    "avr-c++": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+    "avr-c++filt": "36cea0fddca8ca420b3993c339b3095378900ee2e3d7b7a837d56fe18c000fa1",
+    "avr-cpp": "346863bf00cd654d5bde9251cdf8fd0496b6d1ddfd382c81e215476efd4f2fcc",
+    "avr-elfedit": "9eb2064aa33af37a81c0399e8aa459c22322f0e635bf8561b0f738b6cc9d7e6d",
+    "avr-g++": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+    "avr-gcc": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+    "avr-gcc-7.3.0": "8b9885fe307984cb8b5802a652567c9d01d2d91649a66ea8ee93b9b88cfce804",
+    "avr-gcc-ar": "cc04586757fd910e51f7816c07b8f0383ef2f86b1604798e4d81ee863854cb41",
+    "avr-gcc-nm": "246df5fa547427e5678f2fa35d8c3f4f6e88549e321eb9b314efddf03b18dd19",
+    "avr-gcc-ranlib": "5386faffaea264b2e7e9a211e6be671295970d4a36530f21be79834312e29098",
+    "avr-gcov": "54c0ad6362dfe012dfcecd4354a45dbf9fd7e78279a72e182aea8a968f30691d",
+    "avr-gcov-dump": "ba5ab30288a2b56d5df03653c538570bb7c39537f4c74621d85e2b0d1fd48ef0",
+    "avr-gcov-tool": "184d4662bc7716d5440ffcd6b46981a325803c15fb072a4c5d29f900e6c73fe5",
+    "avr-gprof": "951a048c3281b9cef5fbb5a3f22877152c1f542b7e0608b1741ca88ac397f7e0",
+    "avr-ld": "4471746d1b8abe1862ecd647ff418bf1cd3819da5da76dca454531b1fc196bdd",
+    "avr-ld.bfd": "4471746d1b8abe1862ecd647ff418bf1cd3819da5da76dca454531b1fc196bdd",
+    "avr-man": "3ac3d56c0133b5ec0a3f272503be951715fdb8d5e30a1d39a8510d7c697f0e24",
+    "avr-nm": "f9543d7711464389af3096cc5ed883ebf152460d95dd0b66a9030158f83876d0",
+    "avr-objcopy": "8863def21c72adc22e14241de6bb76b13e9c74734778114afd9c1a3154c3b552",
+    "avr-objdump": "13c4ffa412cee486da9b4a55293e5db5800f1f3984b277165de98e3120b977a2",
+    "avr-ranlib": "41c6dc0fb205f7692c2e077d895e632908511a7f8f838fa883dba5a44e7a309c",
+    "avr-readelf": "19b5b9966b1dcb7927f462b289c47c57b756f664bb39c244aea7bf26df731db7",
+    "avr-size": "36399ad9b7dcfd85f5a84f1ef22fb237a9379f14232b6e1af9b27d88d864da7b",
+    "avr-strings": "4fd123511b2217f6a88f14b8bff72a9507670f79dd12550af35d233aff96d1ac",
+    "avr-strip": "be5f2bd3ccad11c817bcdf6271a38f1cecd502755ae753d9af1b399ffda02fea"
+  },
+  "stepsPerMm": [
+    1280,
+    6553,
+    6554,
+    8000,
+    12000
+  ],
+  "requestedStepsAtEveryPathOnEachBoard": {
+    "before": [
+      6400,
+      32765,
+      -32766,
+      -25536,
+      -5536
+    ],
+    "after": [
+      6400,
+      32765,
+      32770,
+      40000,
+      60000
+    ]
+  },
+  "emergencyFlagAtEveryScaleBeforeAndAfter": {
+    "mesh-abort": false,
+    "mesh-before-home": false,
+    "offset-abort": false,
+    "mechanical-emergency": true
+  },
+  "boards": {
+    "RF1000": {
+      "before": {
+        "pc": {
+          "mesh-abort": "0xf9d4",
+          "mesh-before-home": "0x101b6",
+          "offset-abort": "0x1dcca",
+          "mechanical-emergency": "0x32f3e"
+        },
+        "elfSha256": "c9f353ada852739dcf49a216e31b8a48fb5c8a4448427a99065826d4ed9149b9",
+        "applicationHexSha256": "76ea8dac03e9e1da495596b6ec69463b50fe9e22f5e1b481570fd3412aca94d0",
+        "rawFlashBytes": 245612,
+        "staticSramBytes": 6033,
+        "recoveryPaddingBytes": 256
+      },
+      "after": {
+        "pc": {
+          "mesh-abort": "0x15c28",
+          "mesh-before-home": "0x16402",
+          "mechanical-emergency": "0x1e180",
+          "offset-abort": "0x31064"
+        },
+        "elfSha256": "203dea255bd6e9e176d865bbeeb8560dd68ded8a4789c2e6a573c8dcdbfb89bd",
+        "applicationHexSha256": "4d8f4be4242c6d17220ef474ed75394d945f76ecbb8ca6ab6cdde042c0b38249",
+        "rawFlashBytes": 245580,
+        "staticSramBytes": 6033,
+        "recoveryPaddingBytes": 256
+      },
+      "delta": {
+        "rawFlashBytes": -32,
+        "staticSramBytes": 0,
+        "recoveryPaddingBytes": 0
+      }
+    },
+    "RF2000": {
+      "before": {
+        "pc": {
+          "mesh-abort": "0x163b0",
+          "mesh-before-home": "0x16b92",
+          "mechanical-emergency": "0x1fb78",
+          "offset-abort": "0x39f68"
+        },
+        "elfSha256": "ead1d330d3231b46d0bfd91b73e076fbfd71132f76006704b07d00d64288e402",
+        "applicationHexSha256": "325dfacea0cb1903d965b0bc062d437dd5d0590233826880407d1a768b884784",
+        "rawFlashBytes": 252416,
+        "staticSramBytes": 6001,
+        "recoveryPaddingBytes": 256
+      },
+      "after": {
+        "pc": {
+          "mechanical-emergency": "0x1dc00",
+          "mesh-abort": "0x2657e",
+          "mesh-before-home": "0x26d58",
+          "offset-abort": "0x35c9a"
+        },
+        "elfSha256": "2983bb3b5ac49e41c4a1b390fb23a4468583661ca7ddcb733fbdb52b41e90dec",
+        "applicationHexSha256": "505b31643aefb7ebbf7f2ccec23089838cbbf674405340112ba1d5ece5d84c44",
+        "rawFlashBytes": 252384,
+        "staticSramBytes": 6001,
+        "recoveryPaddingBytes": 256
+      },
+      "delta": {
+        "rawFlashBytes": -32,
+        "staticSramBytes": 0,
+        "recoveryPaddingBytes": 0
+      }
+    },
+    "RF2000v2": {
+      "before": {
+        "pc": {
+          "mesh-abort": "0x13ab0",
+          "mesh-before-home": "0x14292",
+          "offset-abort": "0x333e2",
+          "mechanical-emergency": "0x3528a"
+        },
+        "elfSha256": "d46d8797fced5d4f4bf2dfaeeba398830e815a9732ee27e0a8fbd04b0cb6bf25",
+        "applicationHexSha256": "25c678677d17074474dd953a9d1b6e853f8315b6554aad7fdb09624a489a1e1e",
+        "rawFlashBytes": 252420,
+        "staticSramBytes": 6119,
+        "recoveryPaddingBytes": 256
+      },
+      "after": {
+        "pc": {
+          "mesh-abort": "0x15ec0",
+          "mesh-before-home": "0x1669a",
+          "offset-abort": "0x31dcc",
+          "mechanical-emergency": "0x33c6c"
+        },
+        "elfSha256": "c8a3cad384fc88c93b720559e068efc7858b9bf7a9f4da479a24daea5dd956ca",
+        "applicationHexSha256": "eb9e825897ee575c6f5a6c5bbbe232e8f078f9b4cafc6b96c2a54727843240df",
+        "rawFlashBytes": 252388,
+        "staticSramBytes": 6119,
+        "recoveryPaddingBytes": 256
+      },
+      "delta": {
+        "rawFlashBytes": -32,
+        "staticSramBytes": 0,
+        "recoveryPaddingBytes": 0
+      }
+    },
+    "RF2000-X44": {
+      "before": {
+        "pc": {
+          "mesh-abort": "0xfdbc",
+          "mesh-before-home": "0x1059e",
+          "mechanical-emergency": "0x1fb8c",
+          "offset-abort": "0x34344"
+        },
+        "elfSha256": "3cee7d69c8b90b49b69db7b4c3354c8eb39eadaf457a2e30ebdaf8a34d6b7210",
+        "applicationHexSha256": "bcea8aa32c9bc78de0f7b9c13847f1853b3c235f2e8214e8bda05381135288bb",
+        "rawFlashBytes": 248170,
+        "staticSramBytes": 6017,
+        "recoveryPaddingBytes": 256
+      },
+      "after": {
+        "pc": {
+          "mesh-abort": "0x137ca",
+          "mesh-before-home": "0x13fa4",
+          "offset-abort": "0x3436c",
+          "mechanical-emergency": "0x36210"
+        },
+        "elfSha256": "8ddcc25faf525295437970baef6c4eca714aafc92401a544b6b6fe85c964ffe8",
+        "applicationHexSha256": "21329667c5409c567a8b75ff9fa0530a2d33c0801a51f78309b66c633017675d",
+        "rawFlashBytes": 248138,
+        "staticSramBytes": 6017,
+        "recoveryPaddingBytes": 258
+      },
+      "delta": {
+        "rawFlashBytes": -32,
+        "staticSramBytes": 0,
+        "recoveryPaddingBytes": 2
+      }
+    }
+  }
+}
