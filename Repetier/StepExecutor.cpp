@@ -361,6 +361,30 @@ static inline __attribute__((always_inline)) bool canStepXY(PrintLine* move) {
     return true;
 }
 
+#ifdef __AVR__
+// The only caller is M3028's single-axis guarded slot. No CMP or queue
+// can emit a pulse during this reservation. Use the same exact edge
+// gate as guarded Z, and preserve the ordinary XY directional limits.
+template<uint8_t axis>
+static inline uint32_t guardedXYStep(PrintLine* move,int8_t direction,uint16_t period) {
+    const uint32_t earliest=ZMotion::prepareGuardedEdge(period);
+    asm volatile("" : : "r"(earliest) : "memory");
+    const bool allowed=canStepXY<axis,FOR_DIRECT>(move);
+    HAL::forbidInterrupts();
+    if (!allowed) return 0;
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis)) {
+        move->setMoveOfAxisFinished(axis);
+        Printer::stopDirectAxis(axis);
+        return 0;
+    }
+    const uint32_t retry=axis==X_AXIS
+        ? ZMotion::guardedRise(&IO_PORT(X_STEP_PIN),_BV(IO_BIT(X_STEP_PIN)),period,earliest)
+        : ZMotion::guardedRise(&IO_PORT(Y_STEP_PIN),_BV(IO_BIT(Y_STEP_PIN)),period,earliest);
+    if (!retry) Printer::xyMotion.recordMotorStep(axis,direction);
+    return retry;
+}
+#endif
+
 /**
   Processes the one-and-only direct move and moves the stepper motors one step.
   The function must be called from a timer loop. It returns the time for the next call. */
@@ -387,7 +411,8 @@ long StepExecutor::performDirectMove() {
         }
         if (!(direct.flags & FLAG_SCAN_PATH) &&
             (Printer::blockAll || (guardedStartup &&
-             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis))))) {
+             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis) ||
+              Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()))))) {
             finishMove(direct, false);
             return 1000;
         }
@@ -745,10 +770,9 @@ long StepExecutor::performMove(PrintLine* move) {
     const bool energyDirect = !forQueue && !scan;
     constexpr bool energyQueued = forQueue == FOR_QUEUE;
 #ifdef __AVR__
-    // M3028 reserves a single axis, never a mixed XYZ/E slot. Its short
-    // Z periods can use the exact edge-relative gate instead of the
-    // ordinary direct path's conservative whole-vector phase allowance.
-    const bool guardedZ = energyDirect && guarded && move->primaryAxis==Z_AXIS;
+    // M3028 reserves a single axis, never a mixed XYZ/E slot.
+    // Its exact physical gate is shared across the three axes.
+    const bool guardedAxis = energyDirect && guarded;
 #endif
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
@@ -875,6 +899,17 @@ long StepExecutor::performMove(PrintLine* move) {
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
+#ifdef __AVR__
+                if (guardedAxis) {
+                    const uint16_t period=guardedIntervalTicks<=65535UL
+                        ? uint16_t(guardedIntervalTicks) : minimumStepIntervalTicks;
+                    const uint32_t retry=guardedXYStep<X_AXIS>(move,dir,period);
+                    if (retry) {
+                        errors.value[X_AXIS] += move->delta[X_AXIS];
+                        return retry;
+                    }
+                } else
+#endif
                 if (canStepXY<X_AXIS, forQueue>(move)) {
                     Printer::startXStep(dir);
                 }
@@ -900,6 +935,17 @@ long StepExecutor::performMove(PrintLine* move) {
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
+#ifdef __AVR__
+                if (guardedAxis) {
+                    const uint16_t period=guardedIntervalTicks<=65535UL
+                        ? uint16_t(guardedIntervalTicks) : minimumStepIntervalTicks;
+                    const uint32_t retry=guardedXYStep<Y_AXIS>(move,dir,period);
+                    if (retry) {
+                        errors.value[Y_AXIS] += move->delta[Y_AXIS];
+                        return retry;
+                    }
+                } else
+#endif
                 if (canStepXY<Y_AXIS, forQueue>(move)) {
                     Printer::startYStep(dir);
                 }
@@ -928,7 +974,7 @@ long StepExecutor::performMove(PrintLine* move) {
                        (guarded || PrintLine::directRunningStoppable(move->task) ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
 #ifdef __AVR__
                 uint32_t retry=0;
-                const uint16_t period=guardedZ && guardedIntervalTicks<=65535UL
+                const uint16_t period=guardedAxis && guardedIntervalTicks<=65535UL
                     ? uint16_t(guardedIntervalTicks) : 0;
                 const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1,period,&retry);
                 if (retry) {
@@ -948,8 +994,10 @@ long StepExecutor::performMove(PrintLine* move) {
                     errors.account(Z_AXIS, directPrimarySteps);
             }
         }
-        else if (move->isXOrYMove()) {
-            StepExecutor::stepSlowedZCompensation(); // Z is free here. This is no Z-Move
+        else if (!guarded && move->isXOrYMove()) {
+            // M3028 explicitly reserves a correction-free single axis.
+            // Other XY owners retain their existing CMP service.
+            StepExecutor::stepSlowedZCompensation();
         }
 
         move->stepsRemaining--;
@@ -1017,7 +1065,7 @@ long StepExecutor::performMove(PrintLine* move) {
         // path, so it is not a representative steady phase. Prediction
         // cannot authorize a pulse: Z's physical deadline still gates
         // it, including any earlier-than-predicted entry or sticky match.
-        if (guardedZ && delay<=65535UL) {
+        if (guardedAxis && delay<=65535UL) {
             if (guardedIntervalTicks<=65535UL && clock.steps>1 && primaryAnchor) {
                 if (primaryAnchor<guardedPhaseFloor) guardedPhaseFloor=primaryAnchor;
                 guardedIntervalTicks=delay;
@@ -1027,7 +1075,7 @@ long StepExecutor::performMove(PrintLine* move) {
             guardedIntervalTicks=delay;
             return delay;
         }
-        if (guardedZ) guardedPhaseFloor=UINT16_MAX;
+        if (guardedAxis) guardedPhaseFloor=UINT16_MAX;
 #endif
         if (guarded) guardedIntervalTicks=delay;
         // The next Timer1 rising edge cannot precede the unconditional

@@ -105,6 +105,13 @@ public:
     static INLINE void observeTopWrite() {
         physicalClock_.afterTopWrite(TIFR1 & _BV(OCF1A));
     }
+    // The guarded single-axis owner excludes queue and CMP. Recording
+    // an XY guard edge in this clock is conservative for physical Z:
+    // it can only reduce the age since the last Z edge. While a guard
+    // owns XY it also bounds that axis's previous physical edge.
+    static uint32_t prepareGuardedEdge(uint16_t period);
+    static uint32_t guardedRise(volatile uint8_t* port, uint8_t bitMask,
+                                uint16_t period, uint32_t earliest);
     // Zero = admitted. Otherwise return a compare-relative retry time.
     // The sample precedes all logical mutations of a potentially Z slot.
     static INLINE uint32_t physicalRetryAt(uint16_t minimumTicks) {
@@ -175,10 +182,9 @@ private:
     }
 
 #ifdef __AVR__
-    // Only the single-axis accelerated Z guard requests the full period.
+    // A single-axis accelerated guard can request the full period.
     // Retry means no pulse or position advance has occurred.
     static constexpr uint16_t guardedEdgeLead = 9;
-    static uint32_t prepareGuardedEdge(uint16_t period);
     uint32_t startGuardedPulse(int8_t direction, uint16_t period, uint32_t earliest);
     static ComparePhaseClock physicalClock_;
     static CmpCadence correctionCadence_;
