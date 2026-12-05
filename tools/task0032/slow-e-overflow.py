@@ -77,6 +77,17 @@ def self_test():
     assert period_range(20000, 14800, 15000, 2) == [20129, 45279]
     assert period_range(25000, 35000, 15000, 1) is None
     assert compatible_horizon(10000) and not compatible_horizon(16383)
+    # A normalized Q23 accumulator with the regular positive fade
+    # bound has at most one extra in two consecutive nominal groups.
+    unit, ratio = 1 << 23, 419430
+    assert 20*ratio < unit
+    for a in (0, 1, ratio-1, ratio):
+        for b in (0, 1, ratio-1, ratio):
+            for r in (0, 1, unit-a-1, unit-a, unit-a-b-1, unit-a-b, unit-1):
+                if 0 <= r < unit:
+                    extra1, rem = divmod(r+a, unit)
+                    extra2, rem = divmod(rem+b, unit)
+                    assert 0 <= rem < unit and extra1+extra2 <= 1
     # Exact prescaler-grid visibility for both retained targets (distance
     # 0 or 1) and the fresh offset 2 with zero remaining cooldown.
     for phase in range(64):
@@ -199,21 +210,22 @@ def board_result(q, e, fg, board, demand):
     # Find the smallest strict full-wire normal-vector cover in the
     # original operating epoch. Each term is nondecreasing with h, so
     # no skipped h <= the failed charge can satisfy the strict inequality.
-    minimum_normal = None
-    if normal:
-        fixed_normal = sum(normal["charges"][k] for k in
-                           ("foregroundInitialBlackout", "timer1IncludingLead",
-                            "bothAdvanceInvocations", "additionalInitialReserve"))
+    def minimum_normal_cover(motion_cost, callbacks, cap=30000):
+        fixed_normal = (fg["continuousForegroundHeaterResponseCycles"] +
+                        motion_cost + callbacks*own(21) + max(120, lower))
         h = 1
-        while h <= normal["horizon"]:
+        while h <= cap:
             if not compatible_horizon(h):
                 h = (h//4096+1)*4096
                 continue
             upper = sum(known(h).values()) + fixed_normal
             if upper < h:
-                minimum_normal = dict(horizon=h, upper=upper, fixed=fixed_normal)
-                break
+                return dict(horizon=h, upper=upper, fixed=fixed_normal)
             h = upper+1
+        return None
+
+    minimum_normal = minimum_normal_cover(motion, 2, normal["horizon"]) if normal else None
+    if normal:
         assert minimum_normal is not None
 
     refined_response = {}
@@ -245,7 +257,60 @@ def board_result(q, e, fg, board, demand):
             candidate = cumulative_response(n1, ne, n1*masked, n1*full)
             frontier.append(dict(timer1Count=n1, timer0aCount=ne,
                 conditionalCover=candidate, releaseProof=False))
+    # Same induction extended to one steady positive-material XY segment.
+    # No nominal Z; no pending correction throughout; ready motors,
+    # no geometry/lead/scale change, no transition. A constant nonzero
+    # pressure lead is permitted if already attained at epoch entry.
+    # Each slot has zero or one positive base step, and at most one
+    # normalized ECMP extra. Across two consecutive slots there is at
+    # most one extra in total (regular Q23 fade premise).
+    mixed = {}
+    for axis, allowed in (("X", TAGS | {"correctionService"}),
+                          ("XY", TAGS | {"correctionService", "queueNominalY"})):
+        assert allowed <= set(path["landmarks"])
+        selected_rows = [r for r in rows if set(r["visitedLinkedWork"]) <= allowed]
+        assert selected_rows
+        body_cost = demand["ENTRY"]+max(r["bodyUpperCycles"] for r in selected_rows)
+        blocked_cost = demand["ENTRY"]+max(r["admissionBlockedBodyUpperCycles"] for r in selected_rows)
+        axis_rows = {}
+        for extra in (0, 1):
+            # One normal base pulse plus optional extra, followed by one
+            # final cooldown callback. Zero-base slots may have no E work.
+            pulses, callbacks = 1+extra, 2+extra
+            cover = minimum_normal_cover(body_cost, callbacks)
+            tail = 192+callbacks*(latency+own(21))+pulses*(interval+2)*64
+            # From the first base store charge the full mask through
+            # effective arming; then one ready-clock wait, one response
+            # and body per pulse, and each intervening full cooldown.
+            store_to_last_pulse = (q["17"]["acyclicAdmissionMaskedBodyCycles"]+demand["ENTRY"]+
+                                  192+pulses*(latency+own(21))+extra*(interval+2)*64)
+            mixed_certificates = []
+            for groups in (1, 2):
+                # Intersecting groups are consecutive in this epoch.
+                # The single extra is shared; it is not one per group.
+                ne = 2*groups+extra
+                rr = cumulative_response(groups, ne, groups*blocked_cost, groups*body_cost)
+                if rr is None or cover is None:
+                    continue
+                period = period_range(cover["horizon"], tail, rr["horizon"], groups)
+                if period:
+                    mixed_certificates.append(dict(maximumIntersectingGroups=groups,
+                        timer0aCountUpper=ne, periodCycles=period,
+                        conditionalMaximumNominalRate=CLOCK/period[0],
+                        wrapToAckUpperCycles=rr["upper"], response=rr,
+                        conditionalSignedPressureDebtSteps=[0,pulses],
+                        finalDebtBeforeNextNormalRelease=0))
+            axis_rows["regularFade" if extra else "noEcmp"] = dict(
+                maxPulseBatch=pulses, normalVector=cover,
+                settledReadyAfterAnchorCycles=tail,
+                firstBaseStoreToLastPhysicalPulseUpperCycles=store_to_last_pulse,
+                certificates=mixed_certificates, releaseProof=False)
+        mixed[axis] = dict(allowedLinkedTags=sorted(allowed),
+                           timer1OwnUpperIncludingEntry=body_cost,
+                           timer1BlockedUpperIncludingEntry=blocked_cost,
+                           modes=axis_rows)
     return dict(physicalEIntervalTicks=interval, normalVector=normal,
+                settledMixedPlateau=mixed,
                 minimumNormalVector=minimum_normal, cumulativeResponse=refined_response,
                 refinedSameEpochCertificates=refined_certificates,
                 generalConditionalCountFrontier=frontier,
@@ -271,6 +336,13 @@ def main():
     assert a73["archiveSha256"] == irq["sha256"] == advance["sha256"] == digest
     assert not a73["archiveFailures"]
     result = dict(archiveSha256=digest, boards={}, releaseProof=False,
+                  mixedScope="Steady positive-material X or XY segment, settled aligned E at each normal release, "
+                             "zero pending/cooldown and disabled COMPA, stable attained pressure lead (possibly nonzero), "
+                             "unchanged gain/scale/calibration, valid normalized nonnegative ECMP ratio <=419430 Q23, "
+                             "at most one base E per slot, no nominal Z and pending correction always zero, "
+                             "ready drivers, no clipping/overtravel, no transitions or independent E writer; "
+                             "all prior TOP, visibility, nonterminal and timer-owner premises retained. "
+                             "No foreground completion or general print admission proof.",
                   scope="Warm ordinary one-slot positive pure-E plateau: settled aligned direction, "
                         "zero pending/lead/cooldown and disabled COMPA at every normal release; "
                         "zero lead gain and no ECMP additions; unchanged calibration, active owner, "
