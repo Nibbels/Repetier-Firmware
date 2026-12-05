@@ -124,7 +124,7 @@ def main():
         + "\n#endif\n"
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
-        + ui[ui.index("void UIDisplay::cancelPartFanSetupIfBlocked()"):]
+        + ui[ui.index("void UIDisplay::cancelPartFanSetup()"): ]
 
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
@@ -189,6 +189,7 @@ struct TemperatureController {
 #define PROGMEM
 #define PSTR(x) x
 using prog_char = char;
+using PGM_P = const char*;
 constexpr float scale = 80.0f * fixedZMicrosteps;
 static_assert(UI_COLS == EXPECTED_COLS && UI_ROWS == 4, "panel geometry");
 static_assert(Z_OFFSET_BUTTON_STEPS == 5, "transfer increment");
@@ -491,6 +492,7 @@ struct UIDisplay {
     bool renderPartFanSetupRow(uint8_t);
     bool handlePartFanSetupAction(int);
     void startPartFanSetup();
+    void cancelPartFanSetup();
     void cancelPartFanSetupIfBlocked();
     void redraw(){
         refreshPage();

@@ -106,8 +106,12 @@ public:
 
     // User confirmed the level currently being previewed. Until here the old
     // profile is untouched. EEPROM transaction and normal drive are external.
+    bool canSave() const {
+        return step_ == Step::Maximum && validRange(minimum_, level_, ceiling(carrier_));
+    }
+
     bool save(Profile& destination) {
-        if (step_ != Step::Maximum || !validRange(minimum_, level_, ceiling(carrier_))) return false;
+        if (!canSave()) return false;
         destination = Profile{carrier_, minimum_, level_};
         cancel();
         return true;

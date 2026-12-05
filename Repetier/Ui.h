@@ -256,6 +256,7 @@ public:
     void serviceBootEye();
     void finishBootEye();
     void refreshPage();
+    void cancelPartFanSetup();
     void refreshEmergencyPage();
     void serviceDisplay(); // bounded foreground LCD transfer
     // Foreground-only ownership; keep the outer panel owner set across

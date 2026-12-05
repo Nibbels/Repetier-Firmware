@@ -405,7 +405,7 @@ __attribute__((noinline)) bool EEPROM::storePartFanProfile(const PartFanControl:
         Patch::byte(Field::F_RF_PART_FAN_PWM_MIN, profile.minimum),
         Patch::byte(Field::F_RF_PART_FAN_PWM_MAX, profile.maximum)
     };
-    if (!persist(edits, 4) || !partFanSetupAllowed()) return false;
+    if (!persist(edits, 4)) return false;
     return HAL::applyPartFanProfile(profile);
 }
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}

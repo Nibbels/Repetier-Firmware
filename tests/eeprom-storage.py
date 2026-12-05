@@ -28,6 +28,13 @@ def main():
         tick = fan[fan.index("    if (fanMode == PART_FAN_MODE_PDM)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
         (work / "part-fan.inc").write_text(settings + pdm, encoding="utf-8")
         (work / "part-fan-tick.inc").write_text(tick, encoding="utf-8")
+        commands = (FW / "Commands.cpp").read_text(encoding="utf-8")
+        gcode = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
+        (work / "part-fan-command.inc").write_text(
+            commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
+            + "namespace GCodeCommands {\n"
+            + gcode[gcode.index("void startPartFan("):gcode.index("// A stale conversion")]
+            + "}\n", encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")

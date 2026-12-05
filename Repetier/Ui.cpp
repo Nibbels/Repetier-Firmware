@@ -1219,11 +1219,15 @@ void UIDisplay::exitmenu() {
 } // unlock
 
 
+void UIDisplay::cancelPartFanSetup() {
+    if (!PartFanControl::cancelSetup()) return;
+    confirmationRows_ = 0;
+    invalidatePage();
+}
+
 void UIDisplay::cancelPartFanSetupIfBlocked() {
     if (PartFanControl::setup().step() != PartFanControl::Step::Idle && !EEPROM::partFanSetupAllowed()) {
-        PartFanControl::cancelSetup();
-        confirmationRows_ = 0;
-        invalidatePage();
+        cancelPartFanSetup();
     }
 }
 
@@ -1319,7 +1323,7 @@ __attribute__((noinline)) bool UIDisplay::renderPartFanSetupRow(uint8_t row) {
         case Step::Starting: line = PSTR("OK: Passt"); break;
         case Step::Minimum: line = PSTR("OK: Aus"); break;
         case Step::WaitStopped: line = PSTR("OK: Start"); break;
-        case Step::Maximum: line = PSTR("OK: Speichern"); break;
+        case Step::Maximum: line = session.canSave() ? PSTR("OK: Speichern") : PSTR("Maximum hoeher"); break;
         default: break;
         }
     } else {

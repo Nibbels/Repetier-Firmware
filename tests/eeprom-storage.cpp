@@ -78,7 +78,7 @@ void partFanTick(){
 }
 #undef WRITE
 constexpr int Processing=0;
-namespace Commands {void checkForPeriodicalActions(int){}}
+namespace Commands {void checkForPeriodicalActions(int){} void setFanSpeed(uint8_t); }
 namespace Com { const char* tEPRConfigResetDefaults="defaults"; const char* tEPRProtocolChanged="version"; void printInfoFLN(const char*){} void printErrorFLN(const char*){} void printF(const char*){} void printFLN(const char*){} void println(){} }
 #define UI_TEXT_CONFIGURATION "config"
 #define UI_TEXT_UPDATE "update"
@@ -145,6 +145,13 @@ namespace AccessoryOutputs {
     char state(Output o){return states[static_cast<uint8_t>(o)];}
     void stage(Output o,char v){states[static_cast<uint8_t>(o)]=v;}
 }
+static struct {
+    void cancelPartFanSetup(){PartFanControl::cancelSetup();}
+} uid;
+namespace Printer { void setMenuMode(uint8_t,bool){} }
+namespace Com { const char* tFanspeed="Fan speed"; void printFLN(const char*,int){} }
+#include "DisplayModes.h"
+#include "part-fan-command.inc"
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
 #include "live-settings.inc"
@@ -273,14 +280,16 @@ static void zoneOwnerRoundTrip(){
     learnedFan.u8(Field::F_RF_PART_FAN_PWM_MAX,result.maximum);
     assert(validBlock(PartFan,before[PartFan],length(PartFan)));
     assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
-    HAL::setPartFanSpeed(255);
+    GCode fanCommand;fanCommand.S=255;
+    GCodeCommands::startPartFan(&fanCommand);
     assert(requestedDuty[0]==25 && !fanKickstart);
-    HAL::setPartFanSpeed(1);
+    fanCommand.S=1;GCodeCommands::startPartFan(&fanCommand);
     assert(requestedDuty[0]==24 && !fanKickstart);
     HAL::setPartFanSpeed(0);
     assert(!fanPinHigh && !requestedDuty[0]);
     assert(setup.begin(Carrier::Pdm) && setup.adjust(1));
-    HAL::setPartFanSpeed(0);
+    assert(HAL::partFanSpeed()==0);
+    GCodeCommands::stopPartFan(); // M107, including the early equal-speed return
     assert(setup.step()==Step::Idle && !fanPinHigh && !requestedDuty[0]);
     uint8_t learnedCapture[MaxPayload]{};
     assert(live(PartFan,learnedCapture,length(PartFan)));
