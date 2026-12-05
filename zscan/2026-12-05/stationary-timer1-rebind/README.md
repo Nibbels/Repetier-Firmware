@@ -1,15 +1,56 @@
 # Stationary fit: current qualification checkpoint
 
-Current exact image `2d3b164321a34e41ec2d3a1ee325ec5fda55a82e`: Canonical #1920, Native #356, Supplemental #876 successful.
-Existing production implementation unchanged; Task0032 owns ai-firmware-review.
+The integrated implementation is unchanged by this evidence work. Task0032
+owns ai-firmware-review. Last fully qualified exact image used here:
+2d3b164321a34e41ec2d3a1ee325ec5fda55a82e (Canonical #1920, Native #356,
+Supplemental #876). The evidence is immutable/exact-image, not a release.
 
-Completed on this image: [run 47465973450](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47465973450), stationary Timer1 729 own body clocks on all boards (108 healthy Timer3 patterns each), old conservative COMPB response 3714/3969/3969/3809, numerical fit reachable 2290 instructions per board relocation-equivalent to 44dc8d50. Inherits numerical 373424 own-cycle bound under existing valid numerical contracts. Full raw reports archived in reports-2d3b1643; verify manifest decoded hashes. Prior 44dc8d50 result in result-44dc8d50.md.
+## Completed
+- [Exact fit/idle rebind](reports-2d3b1643/manifest.json): 2290 reachable
+  fit instructions per board relocation-equivalent to 44dc8d50; numerical
+  own-cycle upper 373424. Healthy idle T1 body <=729 all four boards,
+  108 disjoint lease-flag patterns each. Prior image detail:
+  [44dc8d50](result-44dc8d50.md).
+- [Transition and LCD/ADC witnesses](result-transition-adc-lcd-2d3b1643.md):
+  5000 guarded integer rates per board; conditional postvalidation idle
+  recovery <=4.638ms vs 115ms earliest eligible pressure conversion.
+  Transition walker raw TIFR3=0 specialization remains explicit.
+  Both real warm RF2000v2 scan owners: heater and watchdog grant intervals
+  around 109ms under normal LCD redraw.
+- [Contextual stack and host](result-stack-host-2d3b1643.md):
+  887/1022/904/1010 bytes remaining in conditional exact fit contexts,
+  574/709/591/697 for M112 preview. M117 and M360 finite warm frames
+  received without modeled loss; grants ~110.636/143.273ms. The first
+  diagnostic attempt's import error and obsolete dispatch/grant ordering
+  assertion were repaired in the diagnostic only; see stack-host-first-attempt.md.
+- [Aggregate foreground proof](result-pending-mask-2d3b1643.md):
+  exact interprocedural linked SREG/delayed-enable graph. B_0..5,
+  then B_0..20 with all witnesses archived in rearm-2d3b1643.
+- [Stationary rearm and OVF induction](result-rearm-2d3b1643.md):
+  temporary T1 TOP write <=152 own cycles incl. all 108 healthy flag
+  combinations. Conditional ordered COMPB rearm 3189/3399/3399/3232 cycles,
+  strict <4096, and OVF service 5732/7007/7007/5901 <16384. COMPB return
+  may extend into the next compare; carry induction accounts for this.
+  Four-channel recurrence slack 47 cycles uses the proven Timer3 wrap
+  correlation; retain exact image binding. ADC general stationary
+  2-comparisons/conversion bound now incorporates full COMPB carry.
+  It does not prove complete scan caller deadlines.
 
-Pending this checkpoint: separate exact-image transition and both LCD/thermal warm
-replays, using existing archived test inputs and new task-private diagnostic job
-without a duplicate build. ADC refinement is conditional on a continuous stationary
-state and foreground mask constraint **through the entire publication window**.
-Do not promote the tighter reservation budget to an entire scan or safety proof
-without closing that condition. UART, M112, global stack and hardware obligations
-remain. No production changes or merges. The current workflow only reads
-existing canonical output; remove it from active archive workflow path after work.
+## Next
+1. Inspect result of the targeted UART phase probe (archive-only workflow
+   at commit 36dd996f0260db66a395d0d6acd6c5c2a46c9b7b); preserve raw outcome,
+   including any harness limitations. Finite tests are not loss-free UART
+   proofs.
+2. Rebind on a newer fully green canonical image after checking current
+   Task0032 branch. As of this checkpoint, integration HEAD 4059e4df
+   is two commits ahead, with the 85-byte slot/guarded-ramp overlay and
+   migrated period replay; #1922/#358 still running when inspected.
+   Do not copy old 93-byte transition layout offsets. Use ELF DWARF and
+   tools/task0032/printline_layout.py and re-run all relevant proofs.
+3. Establish or bound re-acquisition of COMPB/OVF chronology after actual
+   motion. Close distinct reservation/consumption/lease/progress deadlines
+   across fit, actual scheduler, host and foreground. The four-channel
+   stationary sample reservation budget is 34.256ms, still not discharged
+   by the conservative fit wall bound. Need tighter linked path/window
+   proof or a coordinated production change, not a pass from replays.
+4. Full system/hardware release obligations remain open; no flashing.
