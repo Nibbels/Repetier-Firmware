@@ -569,6 +569,9 @@ def replay_board(task):
     img=mod.Image(archive,board)
     assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==metadata["elf_sha256"]
     assert rx_transport['elf_sha256']==metadata['elf_sha256']
+    # Decide this small phase-sensitive startup proof before the expensive
+    # chain/peripheral matrix. A changed binary can alter the arm phase.
+    reset_start_cases = replay_reset_start(mod, img) if board == 'RF2000v2' else None
     rows=[trial(mod,el,img,*args) for args in itertools.product(
         (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
     physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -609,8 +612,8 @@ def replay_board(task):
         rxControlCases=replay_rx_controls(mod,img,rx_transport),
         ecmpFloatHelperCases=replay_ecmp_math(mod,img),
         ecmpRoundingProof=review_ecmp_rounding(img,(evidence/board/'disassembly.txt').read_text()))
-    if board == 'RF2000v2':
-        result['resetStartCases'] = replay_reset_start(mod, img)
+    if reset_start_cases is not None:
+        result['resetStartCases'] = reset_start_cases
     print(board,len(rows),"linked debt boundary/retry cases",
         "elapsed_seconds=%.3f"%(time.perf_counter()-started),flush=True)
     return board,result

@@ -1,5 +1,15 @@
 # M3912 — first model move functional evidence (2026-12-05)
 
+## Current continuation (2026-12-06)
+
+- Extended M3912 goal: qualify central Play, normal pause/park/return, retained prime queue, E ledger, serial ACK/FIFO and all exact-image gates.
+- Last complete original proof: `536c4cbf` / `90008d9a`, [Canonical 47571348088](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47571348088). Extended functional tests, four AVR builds, native/pair and supplemental passed at `c93a21cb` / `7fe9ed0b9e467c2c58c0e18666dc75a1918f9fc2`; A73 and IRQ ledger now pass. [Canonical #1992 / artifact](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47578788814/artifacts/15957844299), SHA256 `9d529538cf229e606b6f5ee4e04e993c4ea867d6adbafbe5b57fabe48907a64d`.
+- #1992 failed in RF2000v2 reset_replay.py:128 at the fixed initial OCR/enable-counter equality assertion. Both full reset case executions completed and previous wake/pulse/cooldown assertions held until that exact check. The original seed OCR237/phase32 from base `157251bf` produced enable at 47906 with counter 237, first wake 48058 without a pulse, four pulses from 48732 and 15 signed publications / 11 pending. [Base artifact](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47575478298/artifacts/15957100340). Do not infer the failed run's actual enable counter from the bare assertion.
+- Sync with merged #141 at `0afc391aa42777429463150e60e5a7ded05bd1a3` (merge parent `e416d76b34ddd32659bed2729b4f5bb69c1cc723`), preserving its temperature fixture. Test-only reset replay change: disposable probe reads actual initial arm sample, reruns independent fixtures at both old OCR distances 0/1 and both old-match modes, requires exact equality at enable for one of them, validates unchanged OCR, complete initial cooldown, exact compare due, signed E publications and pulse minimum. Move this small check before the expensive debt matrix. The historical fixed OCR input is retained as the alignment probe, not asserted to be the same timing on a different binary. No production timer or guard change.
+- Next: verify current PR CI on exact new merge, then hand over to sole integration owner Task0032. Keep draft until gates pass. Parallel #138 also modifies shared test and PWM audit files; resolve via serialized integration, preserve #141 thermal coverage. No hardware run/release permission.
+
+## Historical original two-path qualification
+
 Status: both commissioned cases PASS on the exact production tree below; no firmware correction justified. Integration owner: Task0032. No hardware run or release authorization. PR [#143](https://github.com/Nibbels/Repetier-Firmware/pull/143).
 
 ## Qualified inputs and provenance
