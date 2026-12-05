@@ -1,50 +1,80 @@
-name: Z-scan #1953 thermal authorization (archive only)
+name: Z-scan #1953 all-off wrap and restart (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-authorization-1953.py.xz'
+      - 'zscan/2026-12-05/thermal-host-081c0422/alloff-restart.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  prove:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {board: RF1000, all: 3, n: 2}
+          - {board: RF2000, all: 7, n: 3}
+          - {board: RF2000v2, all: 7, n: 3}
+          - {board: RF2000-X44, all: 3, n: 2}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Recover pinned analysis and exact archive
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: acbca7e8a2a9438274995afefa1d8274ec37ad54
+          path: source
+      - name: Fetch exact #1953
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/authorization"
-          cd "$RUNNER_TEMP/authorization"
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-authorization-1953.py.xz" > thermal-authorization-1953.py
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-composition-1953.json.xz" > composition.json
-          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/reentry-1953-reports/stationary-rebind.json.xz" > stationary.json
-          echo "0c1cd8674a7dc04723dd14b73437660a793dc373f187f0ef91bed7dafb47e490  thermal-authorization-1953.py" | sha256sum -c
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > canonical.zip
-      - name: Reproduce conditional authorization arithmetic
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "154ba731836ef4c5657755a7e6d6132e0a51df6b22771b9d882f703083da0cc0  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/results"
+          unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: All-off wrap, stale rejection and real regular pass
+        env:
+          BOARD: ${{ matrix.board }}
+          ALL_MASK: ${{ matrix.all }}
+          N: ${{ matrix.n }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/authorization"
-          python3 thermal-authorization-1953.py canonical.zip composition.json stationary.json authorization.json
+          rc=0
+          run_case() {
+            local label=$1 mode=$2 mask=$3 held=$4
+            shift 4
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/alloff-restart.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --board "$BOARD" --mode "$mode" --mask "$mask" --held-channel "$held" --out "$RUNNER_TEMP/results/$label.json" "$@"
+          }
+          run_case publication-all publication "$ALL_MASK" 0 || rc=1
+          run_case held-all held "$ALL_MASK" 0 || rc=1
+          for ((i=0;i<N;i++)); do
+            run_case "held-$i" held "$((1<<i))" "$i" || rc=1
+            run_case "held-newer-$i" held-newer "$((1<<i))" "$i" || rc=1
+          done
+          exit "$rc"
+      - name: Retain original reports
+        if: always()
+        run: |
           python3 - <<'PY'
-          import pathlib,hashlib,lzma,base64
-          p=pathlib.Path('authorization.json'); b=p.read_bytes()
-          c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
-          print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-          s=base64.b64encode(c).decode()
-          for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
-          assert hashlib.sha256(b).hexdigest()=='0f0ea656fc143cfe08c44d9961c4d0217166eeff75e9f4a4ef7c282988809e66'
+          import json, pathlib, os, hashlib, base64, gzip
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'results').glob('*.json')):
+              b=p.read_bytes(); j=json.loads(b)
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','mode','mask','heldChannel','wrap','oldSample','denial','diagnostic','newerWhileBusy','firstBatch','passes','wrapClear','maxPwmRearm','stackBytes']}))
+              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+              for i in range(0,len(encoded),2048):print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-thermal-authorization
-          path: ${{ runner.temp }}/authorization/authorization.json*
+          name: zscan-1953-alloff-${{ matrix.board }}
+          path: ${{ runner.temp }}/results
           retention-days: 7
