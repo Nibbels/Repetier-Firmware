@@ -480,6 +480,9 @@ long StepExecutor::performDirectMove() {
 // Called with I=1 and OCIE1A excluded. All mutable execution data is
 // Timer1-owned. Only the stop-phase byte can change while calculating.
 
+// One exact period owner for the distance-domain direct and queued ramps.
+static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);
+
 uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     auto& clock=stepClocks[FOR_DIRECT];
     const auto& limits=move.directProfile;
@@ -526,7 +529,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
             }
             if (denom)
                 ticks=before==limits.ceiling && end==before
-                    ? limits.plateauTicks : PreparedDirectProfile::ceilEnergyPeriod(denom);
+                    ? limits.plateauTicks : queuedEnergyPeriod(denom);
         }
         // Even a rejected normal plan must observe a concurrent stop
         // before returning, exactly as with the previous aggregate plan.
@@ -635,16 +638,17 @@ uint32_t StepExecutor::queuedRestPeriod(
     const uint32_t half=move.lookahead.accelerationPrim;
     const uint16_t denom=queuedFloorRoot(half<ceiling?half:ceiling);
     if (!denom) return 0;
-    const uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
+    const uint32_t delay=queuedEnergyPeriod(denom);
     const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
     return delay<floor?floor:delay;
 }
 
-// The reciprocal table gives an exact corrected quotient for every
-// supported denominator; smaller denominators use the unchanged division.
+// The reciprocal knots give the exact corrected quotient down to 512.
+// Smaller denominators retain exact division (including long waits).
 static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {
-    if(d<8192) return PreparedDirectProfile::ceilEnergyPeriod(d);
-    return ExactQueuedPeriod::period(d);
+    if(d>=8192) return ExactQueuedPeriod::period(d);
+    if(d>=512) return ExactQueuedPeriod::lowPeriod(d);
+    return PreparedDirectProfile::ceilEnergyPeriod(d);
 }
 
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {

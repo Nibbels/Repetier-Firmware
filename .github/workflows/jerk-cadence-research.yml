@@ -34,6 +34,8 @@ jobs:
           zip -q "$RUNNER_TEMP/jerk-review/candidate.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
           cd "$GITHUB_WORKSPACE"
           python3 "$RUNNER_TEMP/jerk-review/timer1-replay.py" --repo "$GITHUB_WORKSPACE" --baseline "$RUNNER_TEMP/jerk-review/baseline-inputs.zip" --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/cadence.json" --check-cadence
+      - name: Exact linked lower-period lookup comparison
+        run: python3 coordination/audits/jerk-floor-20261205/energy-period-linked.py --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/period.json"
       - name: Linked ramp, guards, delayed entry and concurrent services
         run: python3 coordination/audits/jerk-floor-20261205/guarded-linked-followup.py --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/followup.json"
       - uses: actions/upload-artifact@v7.0.2
@@ -43,12 +45,14 @@ jobs:
           path: |
             ${{ runner.temp }}/jerk-review/cadence.json
             ${{ runner.temp }}/jerk-review/followup.json
+            ${{ runner.temp }}/jerk-review/period.json
             ${{ runner.temp }}/jerk-avr-evidence
           retention-days: 7
   host:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - run: python3 tests/energy-period-exact.py
       - run: python3 tests/jerk-settings.py
       - run: python3 tests/task0025-period-table.py
       - run: python3 tests/task0034-guarded-drive.py
