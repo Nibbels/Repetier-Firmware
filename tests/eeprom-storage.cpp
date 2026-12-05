@@ -226,8 +226,10 @@ static void zoneOwnerRoundTrip(){
                 HAL::partFanTick(); assert(HAL::fanPinHigh);
             }
             assert(!HAL::fanKickstart);
-            unsigned high=0;
-            for (unsigned tick=0;tick<256*divider;++tick) {
+            HAL::partFanTick();
+            assert(HAL::fanPinHigh==(duty==255));
+            unsigned high=HAL::fanPinHigh;
+            for (unsigned tick=1;tick<256*divider;++tick) {
                 HAL::partFanTick(); high+=HAL::fanPinHigh;
             }
             assert(high==(duty==255?256:duty)*divider);

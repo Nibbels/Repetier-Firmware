@@ -204,7 +204,7 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==273 && sizeof(fields)/sizeof(fields[0])==104);
+    assert(payload==272 && sizeof(fields)/sizeof(fields[0])==103);
     assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.

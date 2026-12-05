@@ -1394,7 +1394,9 @@ ISR(PWM_TIMER_VECTOR) {
     if (!fanDuty) {
         WRITE(FAN_PIN, LOW); // stop wins even during a start pulse
     } else if (fanKickstart) {
-        --fanKickstart;
+        // At the last start tick, prepare the OFF portion of the first
+        // ordinary PWM period (PDM starts with an empty accumulator).
+        if (--fanKickstart == 0) fanPhase = fanDivisor ? fanDuty : 0;
         WRITE(FAN_PIN, HIGH);
     } else if (fanDuty == 255) {
         WRITE(FAN_PIN, HIGH);
