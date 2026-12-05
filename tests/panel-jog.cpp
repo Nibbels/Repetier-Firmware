@@ -195,13 +195,50 @@ int main() {
     xyMotion.setMotorSteps(0,softwareEndstopSteps(0)-7);
     assert(startPanelJog(1,0,0,true)&&PrintLine::requested[0]==7);deliver(0,7);finish(0);
     assert(!startPanelJog(1,0,0,true));
+    // Unequal X/Y calibration, with full slot delivery and both ledgers.
+    // Unknown-axis hold is a finite 10 mm request, not the homed hold to
+    // a travel/time limit. Also exercise ten unclipped 1 mm homed taps,
+    // the normal case in a print pause.
+    const auto checkX=[&](bool paused,bool held,int count) {
+        const auto motor=xyMotion.motorSteps(X_AXIS);
+        const auto nominal=xyMotion.nominalSteps(X_AXIS);
+        const auto direct=directSteps(X_AXIS);
+        const auto queued=cartesianPlanner.lastQueuedSteps(X_AXIS);
+        const auto target=moveTarget.machineMM(X_AXIS)+moveTarget.remainderMM(X_AXIS);
+        const auto yMotor=xyMotion.motorSteps(Y_AXIS);
+        const auto yNominal=xyMotion.nominalSteps(Y_AXIS);
+        const auto yDirect=directSteps(Y_AXIS);
+        const auto yQueued=cartesianPlanner.lastQueuedSteps(Y_AXIS);
+        assert(startPanelJog(1,0,0,held));
+        assert(PrintLine::requested[X_AXIS]==count && !PrintLine::requested[Y_AXIS] &&
+               !PrintLine::requested[Z_AXIS] && !PrintLine::requested[E_AXIS]);
+        assert(PrintLine::feed==(isAxisHomed(X_AXIS)?30:5));
+        deliver(X_AXIS,count);finish(X_AXIS);
+        assert(xyMotion.motorSteps(X_AXIS)==motor+count);
+        assert(xyMotion.nominalSteps(X_AXIS)==nominal+(paused?0:count));
+        assert(directSteps(X_AXIS)==direct+(paused?count:0));
+        assert(cartesianPlanner.lastQueuedSteps(X_AXIS)==queued+(paused?0:count));
+        assert(std::fabs(moveTarget.machineMM(X_AXIS)+moveTarget.remainderMM(X_AXIS)-
+                         (target+(paused?0:count/calibration[X_AXIS])))<1e-5f);
+        assert(xyMotion.motorSteps(Y_AXIS)==yMotor && xyMotion.nominalSteps(Y_AXIS)==yNominal &&
+               directSteps(Y_AXIS)==yDirect && cartesianPlanner.lastQueuedSteps(Y_AXIS)==yQueued);
+    };
     xyHomed[0]=false;xyMotion.setMotorSteps(0,0);minHit[0]=true;
     assert(!startPanelJog(-1,0,0,true));
-    assert(startPanelJog(1,0,0,true)&&PrintLine::requested[0]==800&&PrintLine::feed==5);
-    deliver(0,3);finish(0);assert(!isAxisHomed(0));minHit[0]=false;
+    minHit[0]=false;
+    checkX(false,true,800);assert(!isAxisHomed(X_AXIS));
+    xyHomed[0]=true;
+    for(int i=0;i<10;++i)checkX(false,false,80);
     // A nonidle print remains ineligible across a host refill gap.
     printJob.admitPrintMotion();assert(!canStartPanelJog());
     pause.stable=pause.paused=true;pause.back=-11;PrintLine::lines=true;
+    xyHomed[0]=false;
+    checkX(true,true,800);assert(!isAxisHomed(X_AXIS));
+    xyHomed[0]=true;
+    for(int i=0;i<10;++i)checkX(true,false,80);
+    xyMotion.setMotorSteps(X_AXIS,softwareEndstopSteps(X_AXIS)-7);
+    checkX(true,true,7);
+    assert(!startPanelJog(1,0,0,true));
     const auto oldZ=zMotion.nominalSteps();
     const auto priorZ=moveTarget.machineMM(Z_AXIS);
     assert(startPanelJog(0,0,-1,true)&&PrintLine::requested[2]==-11);

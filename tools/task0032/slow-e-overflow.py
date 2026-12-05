@@ -27,9 +27,12 @@ PINS = {
     # Part-fan stop clears kickstart in the foreground and forces the pin low on
     # its existing divided PWM tick. The compare schedule and E release are
     # unchanged. The CMP-only continuation gate has three bounded admission
-    # points after the completed Z transaction; no-CMP settled queue epochs
-    # do not enter it. Recompute all costs on these exact images.
-    "HAL.cpp": "be43d58100aa461f552f865f7434ffd012c5dc75",
+    # points after the completed Z transaction and four before it, between
+    # transactions with Timer1 self-masked. Both gates are exclusive to the
+    # nonzero remaining (CMP continuation) branch. The settled no-CMP
+    # queue epoch excludes that branch; preserve the full unrestricted
+    # IRQ costs and regenerate the restricted costs on these exact images.
+    "HAL.cpp": "01ae257287d4a33c9c8ca10b7dbe1e8785e404ad",
     "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "73bd0bc8696a38937ba9aaf6960f74eb6efaf1a9",
