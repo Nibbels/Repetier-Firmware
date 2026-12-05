@@ -1,0 +1,24 @@
+{
+  "production": "a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+  "productionTree": "ccf277f34119ce0d19a9fedd8d668a7eec2b2ad6",
+  "firmwareTree": "eb25f48f2e0eeb95854385caf439d3bfaf7ec9c6",
+  "nativeAndCanonicalLocalEquivalent": "83be608b5488ea5f0bf86c9901d1f6d655c57a13",
+  "hostLocalSource": "cc706b15664054baf69518193edc03f5050d34b3",
+  "hostSuiteDifferences": "Full local host suite has the same production code, with a later change in one success-message line in the auxiliary LCD replay. The canonical GitHub runner uses the published tree.",
+  "hostFailures": [],
+  "selectedHostLogSha256": {
+    "serial-protocol": "a27cd37b2b354e8db5edb620c236e0b0089656946e2f8cebc48628226239c77b",
+    "communication-format": "aa70e03ee85b3f611885b90372b8bdaf1c365f3b1eb9e2a93d861c38dad93bea",
+    "task0032-long-wait": "d19a4f552428f30478256e2f4ac4843c45fdec6db8504ba3b91b948a0c10eefa",
+    "temperature-control-replay": "f418c710f253886f3365f5677fb0d4d2d362faf28d1601f2b89e9e84268d7021",
+    "z-motion": "1ac661e4d67a5f3c2a18d26cb8a2346d30910b68e018869d2e491dd4089fec73",
+    "lcd-gpio": "3909f32fe161fabc43a68c9eabbc9b03f7cfd97f3f0c4b756ac160fd7ad89c75",
+    "task0034-lcd-confirmation": "de66fb60d983585281dff9f8edc0f29b8be034052581da61e86cb74fac1ea303",
+    "ui-workflows": "d1789000707fc476445b3d5676633cf3b69a7abb01935e571e6396ed339c5ce9",
+    "task0032-refill-arrival": "50d79dcc4316cb655dae203499e4e5b0124d78d8de3c567c3c51b7c74b494e39"
+  },
+  "hostLogCountIncludingCompilerAndBinaryEntryPoints": 118,
+  "priorityModes": 43,
+  "before": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+  "cutOnly": "54f96171dee572792060b9da4ae5a99065f9aa22"
+}

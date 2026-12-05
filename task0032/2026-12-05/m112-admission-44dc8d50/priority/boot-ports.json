@@ -1,0 +1,30 @@
+{
+  "RF1000": {
+    "stepPinsDrivenLow": 4,
+    "enablePinsDrivenLow": 4,
+    "heaterPinsDrivenLow": 2,
+    "partFanAndAssignedCoolerPinsDrivenLow": 1,
+    "risingStepEdges": 0
+  },
+  "RF2000": {
+    "stepPinsDrivenLow": 5,
+    "enablePinsDrivenLow": 5,
+    "heaterPinsDrivenLow": 3,
+    "partFanAndAssignedCoolerPinsDrivenLow": 1,
+    "risingStepEdges": 0
+  },
+  "RF2000v2": {
+    "stepPinsDrivenLow": 5,
+    "enablePinsDrivenLow": 5,
+    "heaterPinsDrivenLow": 3,
+    "partFanAndAssignedCoolerPinsDrivenLow": 1,
+    "risingStepEdges": 0
+  },
+  "RF2000-X44": {
+    "stepPinsDrivenLow": 4,
+    "enablePinsDrivenLow": 4,
+    "heaterPinsDrivenLow": 2,
+    "partFanAndAssignedCoolerPinsDrivenLow": 2,
+    "risingStepEdges": 0
+  }
+}

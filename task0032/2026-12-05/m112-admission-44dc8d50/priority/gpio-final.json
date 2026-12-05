@@ -1,0 +1,136 @@
+{
+  "RF1000": {
+    "baseline": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 4,
+      "driveEnablesHigh": 4,
+      "accessoriesHigh": 2,
+      "risingStepEdges": 0,
+      "timer0Mask": 3,
+      "timer1Mask": 2,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 0,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0
+      ]
+    },
+    "candidate": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 0,
+      "driveEnablesHigh": 0,
+      "accessoriesHigh": 0,
+      "risingStepEdges": 0,
+      "timer0Mask": 0,
+      "timer1Mask": 0,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 0,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0
+      ]
+    }
+  },
+  "RF2000": {
+    "baseline": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 5,
+      "driveEnablesHigh": 5,
+      "accessoriesHigh": 9,
+      "risingStepEdges": 0,
+      "timer0Mask": 3,
+      "timer1Mask": 2,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 168,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0,
+        0
+      ]
+    },
+    "candidate": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 0,
+      "driveEnablesHigh": 0,
+      "accessoriesHigh": 0,
+      "risingStepEdges": 0,
+      "timer0Mask": 0,
+      "timer1Mask": 0,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 0,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "RF2000v2": {
+    "baseline": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 5,
+      "driveEnablesHigh": 5,
+      "accessoriesHigh": 9,
+      "risingStepEdges": 0,
+      "timer0Mask": 3,
+      "timer1Mask": 2,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 168,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0,
+        0
+      ]
+    },
+    "candidate": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 0,
+      "driveEnablesHigh": 0,
+      "accessoriesHigh": 0,
+      "risingStepEdges": 0,
+      "timer0Mask": 0,
+      "timer1Mask": 0,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 0,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "RF2000-X44": {
+    "baseline": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 4,
+      "driveEnablesHigh": 4,
+      "accessoriesHigh": 8,
+      "risingStepEdges": 0,
+      "timer0Mask": 3,
+      "timer1Mask": 2,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 168,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0
+      ],
+      "dedicatedCoolerX44High": false
+    },
+    "candidate": {
+      "heatersHigh": 0,
+      "stepLatchesHigh": 0,
+      "driveEnablesHigh": 0,
+      "accessoriesHigh": 0,
+      "risingStepEdges": 0,
+      "timer0Mask": 0,
+      "timer1Mask": 0,
+      "timer3Mask": 0,
+      "timer4PwmConnectedMask": 0,
+      "toolAndBedTargetsAtBoot": [
+        0,
+        0
+      ],
+      "dedicatedCoolerX44High": true
+    }
+  }
+}

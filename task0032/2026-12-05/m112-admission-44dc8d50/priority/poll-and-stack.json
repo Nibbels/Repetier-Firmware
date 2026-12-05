@@ -1,0 +1,202 @@
+{
+  "sha": "83be608b5488ea5f0bf86c9901d1f6d655c57a13",
+  "clockHz": 16000000,
+  "boards": {
+    "RF1000": {
+      "profiles": {
+        "native": {
+          "elfSha256": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+          "hexSha256": "dcea7d0bf63b213e0f6f96e7df6e88af68aed4afd5b0eb1e293348f42cac7cc4"
+        },
+        "canonical": {
+          "elfSha256": "578be61dbbb2214c83fe4b013282ee8e82d5e31fb5719f9c7aff1185265e4bda",
+          "hexSha256": "fd24779c7e9a94211dd019fefe008c79d664ac8073873bd440f6da5f14bd97dd"
+        }
+      },
+      "staticFree": 2157,
+      "timer1Stack": 93,
+      "otherInterruptStack": 36,
+      "globalConditionalFree": 464,
+      "siteConditionalFree": {
+        "command loop": 1825,
+        "periodic": 667,
+        "EEPROM": 574,
+        "compensation wait": 734,
+        "LCD runtime wait": 937
+      },
+      "maxMeasured": {
+        "case": "long-N-split-then-stop",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 95,
+        "rx": 127,
+        "stopped": true,
+        "cycles": 61712,
+        "stack": 180,
+        "repeatCycles": null,
+        "resetEntry": 61623,
+        "outputCutEntry": 61670
+      },
+      "immediate": {
+        "case": "immediate-unchecked",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 0,
+        "rx": 5,
+        "stopped": true,
+        "cycles": 1835,
+        "stack": 178,
+        "repeatCycles": null,
+        "resetEntry": 1746,
+        "outputCutEntry": 1793
+      }
+    },
+    "RF2000": {
+      "profiles": {
+        "native": {
+          "elfSha256": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+          "hexSha256": "9d89e35e3d9fb2ac9fd6ee6410dc8ebdd385493ca814047b52f41ff75cc5f24e"
+        },
+        "canonical": {
+          "elfSha256": "d0cf5d06ef0751f1db06845dd45660b3abcd26f60fda8e841147d152529398e1",
+          "hexSha256": "786273d38f6e2178710ee89eb3acbe781a7faf1283677d8916e1a774589fcae5"
+        }
+      },
+      "staticFree": 2191,
+      "timer1Stack": 95,
+      "otherInterruptStack": 36,
+      "globalConditionalFree": 593,
+      "siteConditionalFree": {
+        "command loop": 1857,
+        "periodic": 788,
+        "EEPROM": 708,
+        "compensation wait": 855,
+        "LCD runtime wait": 1070
+      },
+      "maxMeasured": {
+        "case": "long-N-split-then-stop",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 95,
+        "rx": 127,
+        "stopped": true,
+        "cycles": 61737,
+        "stack": 180,
+        "repeatCycles": null,
+        "resetEntry": 61623,
+        "outputCutEntry": 61674
+      },
+      "immediate": {
+        "case": "immediate-unchecked",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 0,
+        "rx": 5,
+        "stopped": true,
+        "cycles": 1860,
+        "stack": 178,
+        "repeatCycles": null,
+        "resetEntry": 1746,
+        "outputCutEntry": 1797
+      }
+    },
+    "RF2000v2": {
+      "profiles": {
+        "native": {
+          "elfSha256": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+          "hexSha256": "64d70b05a1af8e0a42aa123381670517a052cbce2ecead0885e214244db50ddc"
+        },
+        "canonical": {
+          "elfSha256": "ed38d62b9ca27d223ae7adf45be40fb623169572b2274d6ad6b22cb43f6c7373",
+          "hexSha256": "c9067c0c971c7e168b09012a7adeae2b8bc471c9faa06345cba8100780bed20d"
+        }
+      },
+      "staticFree": 2073,
+      "timer1Stack": 95,
+      "otherInterruptStack": 36,
+      "globalConditionalFree": 475,
+      "siteConditionalFree": {
+        "command loop": 1739,
+        "periodic": 670,
+        "EEPROM": 590,
+        "compensation wait": 737,
+        "LCD runtime wait": 952
+      },
+      "maxMeasured": {
+        "case": "long-N-split-then-stop",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 95,
+        "rx": 127,
+        "stopped": true,
+        "cycles": 61737,
+        "stack": 180,
+        "repeatCycles": null,
+        "resetEntry": 61623,
+        "outputCutEntry": 61674
+      },
+      "immediate": {
+        "case": "immediate-unchecked",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 0,
+        "rx": 5,
+        "stopped": true,
+        "cycles": 1860,
+        "stack": 178,
+        "repeatCycles": null,
+        "resetEntry": 1746,
+        "outputCutEntry": 1797
+      }
+    },
+    "RF2000-X44": {
+      "profiles": {
+        "native": {
+          "elfSha256": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+          "hexSha256": "e9a0f337d8e9a2147013238fae8725827c4e300849f323716a34db8383d23173"
+        },
+        "canonical": {
+          "elfSha256": "9e732e0e05b67e29bd6ca7fad6d2c0b26a5a2f7b83497963251bfca6c2b20a42",
+          "hexSha256": "ce81bf6e9176f2da0b8bfefef2fe6f91d6c0fd1bf639984d3d260e41396f38c5"
+        }
+      },
+      "staticFree": 2173,
+      "timer1Stack": 93,
+      "otherInterruptStack": 36,
+      "globalConditionalFree": 595,
+      "siteConditionalFree": {
+        "command loop": 1841,
+        "periodic": 790,
+        "EEPROM": 697,
+        "compensation wait": 857,
+        "LCD runtime wait": 1053
+      },
+      "maxMeasured": {
+        "case": "long-N-split-then-stop",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 95,
+        "rx": 127,
+        "stopped": true,
+        "cycles": 61724,
+        "stack": 180,
+        "repeatCycles": null,
+        "resetEntry": 61623,
+        "outputCutEntry": 61665
+      },
+      "immediate": {
+        "case": "immediate-unchecked",
+        "tail": 0,
+        "queueOccupancy": 0,
+        "prefix": 0,
+        "rx": 5,
+        "stopped": true,
+        "cycles": 1847,
+        "stack": 178,
+        "repeatCycles": null,
+        "resetEntry": 1746,
+        "outputCutEntry": 1788
+      }
+    }
+  }
+}

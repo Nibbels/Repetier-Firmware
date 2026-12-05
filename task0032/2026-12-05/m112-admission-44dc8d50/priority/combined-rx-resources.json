@@ -1,0 +1,203 @@
+{
+  "commit": "83be608b5488ea5f0bf86c9901d1f6d655c57a13",
+  "tree": "f483a3f4fde884337735df719e1fe0ad419c9a40",
+  "firmwareTree": "eb25f48f2e0eeb95854385caf439d3bfaf7ec9c6",
+  "reference": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+  "profileScope": "Local Native Recovery (pinned AVR-GCC 7.3.0) and local canonical Arduino CLI AVR, compared to the previous exact firmware subtree of 44dc8d50 using native same-toolchain build and canonical push #1916 evidence. Each raw count subtracts verified linker padding; both minimum reserves are 256 bytes. These are local diagnostics, not GitHub Actions or hardware results.",
+  "summarySha256": {
+    "native": "ec107f0f3766b2412d24f475574adda89e6109517e264e23422e4ee2c21c35e2",
+    "canonical": "6469a1b363121201983422485dbfc1076c68a8b36d5f59331244d353012a5c38"
+  },
+  "toolchainBinarySha256": "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710",
+  "bootloaderSha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+  "profiles": {
+    "native": {
+      "RF2000v2": {
+        "current": {
+          "rawFlash": 253208,
+          "placedFlash": 253466,
+          "recoveryPadding": 258,
+          "applicationHeadroom": 486,
+          "staticSram": 6119,
+          "sramBeforeStack": 2073,
+          "elfSha256": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+          "hexSha256": "64d70b05a1af8e0a42aa123381670517a052cbce2ecead0885e214244db50ddc",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "d6cfa136556b9a966d8513b6adfdb12bb92061ef75164c19dc22e10ad635e2ae"
+        },
+        "reference": {
+          "rawFlash": 252388,
+          "staticSram": 6119,
+          "elfSha256": "c8a3cad384fc88c93b720559e068efc7858b9bf7a9f4da479a24daea5dd956ca"
+        },
+        "delta": {
+          "rawFlash": 820,
+          "staticSram": 0
+        }
+      },
+      "RF2000": {
+        "current": {
+          "rawFlash": 253204,
+          "placedFlash": 253460,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 492,
+          "staticSram": 6001,
+          "sramBeforeStack": 2191,
+          "elfSha256": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+          "hexSha256": "9d89e35e3d9fb2ac9fd6ee6410dc8ebdd385493ca814047b52f41ff75cc5f24e",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "a3ab04e83c7a7c012ad2eaf72249a405ae3efcd05d065ae5c26a24312d58c279"
+        },
+        "reference": {
+          "rawFlash": 252384,
+          "staticSram": 6001,
+          "elfSha256": "2983bb3b5ac49e41c4a1b390fb23a4468583661ca7ddcb733fbdb52b41e90dec"
+        },
+        "delta": {
+          "rawFlash": 820,
+          "staticSram": 0
+        }
+      },
+      "RF1000": {
+        "current": {
+          "rawFlash": 246362,
+          "placedFlash": 246618,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 7334,
+          "staticSram": 6035,
+          "sramBeforeStack": 2157,
+          "elfSha256": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+          "hexSha256": "dcea7d0bf63b213e0f6f96e7df6e88af68aed4afd5b0eb1e293348f42cac7cc4",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "705832750fe7da19c410964d870d872fd5ee655e9a6acd8f5d0dece9b3113091"
+        },
+        "reference": {
+          "rawFlash": 245580,
+          "staticSram": 6033,
+          "elfSha256": "203dea255bd6e9e176d865bbeeb8560dd68ded8a4789c2e6a573c8dcdbfb89bd"
+        },
+        "delta": {
+          "rawFlash": 782,
+          "staticSram": 2
+        }
+      },
+      "RF2000-X44": {
+        "current": {
+          "rawFlash": 248940,
+          "placedFlash": 249196,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 4756,
+          "staticSram": 6019,
+          "sramBeforeStack": 2173,
+          "elfSha256": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+          "hexSha256": "e9a0f337d8e9a2147013238fae8725827c4e300849f323716a34db8383d23173",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "a6a559ec91f53912a72b09e97757b5f42279a118e38a93dacb0476581a9e0155"
+        },
+        "reference": {
+          "rawFlash": 248138,
+          "staticSram": 6017,
+          "elfSha256": "8ddcc25faf525295437970baef6c4eca714aafc92401a544b6b6fe85c964ffe8"
+        },
+        "delta": {
+          "rawFlash": 802,
+          "staticSram": 2
+        }
+      }
+    },
+    "canonical": {
+      "RF1000": {
+        "current": {
+          "rawFlash": 246362,
+          "placedFlash": 246618,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 7334,
+          "staticSram": 6035,
+          "sramBeforeStack": 2157,
+          "elfSha256": "578be61dbbb2214c83fe4b013282ee8e82d5e31fb5719f9c7aff1185265e4bda",
+          "hexSha256": "fd24779c7e9a94211dd019fefe008c79d664ac8073873bd440f6da5f14bd97dd",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "7988580f73fa53d380bd1d599299f25de4c28ff9da140aafc639c107c0e503ea"
+        },
+        "reference": {
+          "rawFlash": 245580,
+          "staticSram": 6033,
+          "elfSha256": "156023b0c218c120006eadc4ee87635a051a4c24cb30c0b453f85197e71a4943"
+        },
+        "delta": {
+          "rawFlash": 782,
+          "staticSram": 2
+        }
+      },
+      "RF2000": {
+        "current": {
+          "rawFlash": 253204,
+          "placedFlash": 253460,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 492,
+          "staticSram": 6001,
+          "sramBeforeStack": 2191,
+          "elfSha256": "d0cf5d06ef0751f1db06845dd45660b3abcd26f60fda8e841147d152529398e1",
+          "hexSha256": "786273d38f6e2178710ee89eb3acbe781a7faf1283677d8916e1a774589fcae5",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "6ae68439a74499c89cbac220264c41415f03e61bc1e9e02098b4cc6b8da9db83"
+        },
+        "reference": {
+          "rawFlash": 252384,
+          "staticSram": 6001,
+          "elfSha256": "becd7c0e379878b1455c8fe132939d037c8a7ce3e105e8686b178d3768cdd4e7"
+        },
+        "delta": {
+          "rawFlash": 820,
+          "staticSram": 0
+        }
+      },
+      "RF2000v2": {
+        "current": {
+          "rawFlash": 253208,
+          "placedFlash": 253466,
+          "recoveryPadding": 258,
+          "applicationHeadroom": 486,
+          "staticSram": 6119,
+          "sramBeforeStack": 2073,
+          "elfSha256": "ed38d62b9ca27d223ae7adf45be40fb623169572b2274d6ad6b22cb43f6c7373",
+          "hexSha256": "c9067c0c971c7e168b09012a7adeae2b8bc471c9faa06345cba8100780bed20d",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "cb273667fc318e50f14e30f7a89acf4974b8329fb076db6b4ef037a50281d6e2"
+        },
+        "reference": {
+          "rawFlash": 252388,
+          "staticSram": 6119,
+          "elfSha256": "dad6fa861984c3751342fe14d708d2d3181f47c9bfb5d3f1816f2c7be475de47"
+        },
+        "delta": {
+          "rawFlash": 820,
+          "staticSram": 0
+        }
+      },
+      "RF2000-X44": {
+        "current": {
+          "rawFlash": 248940,
+          "placedFlash": 249196,
+          "recoveryPadding": 256,
+          "applicationHeadroom": 4756,
+          "staticSram": 6019,
+          "sramBeforeStack": 2173,
+          "elfSha256": "9e732e0e05b67e29bd6ca7fad6d2c0b26a5a2f7b83497963251bfca6c2b20a42",
+          "hexSha256": "ce81bf6e9176f2da0b8bfefef2fe6f91d6c0fd1bf639984d3d260e41396f38c5",
+          "eepromSha256": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+          "mapSha256": "e528785308a3ceae8bb12b8f8d6150bf2383ab68fab86f51cdc3bea104662cb1"
+        },
+        "reference": {
+          "rawFlash": 248138,
+          "staticSram": 6017,
+          "elfSha256": "e8ccc23492d7555d4cb1e5ebfc79862ff80c87d307b08b5f082d66da7c9791eb"
+        },
+        "delta": {
+          "rawFlash": 802,
+          "staticSram": 2
+        }
+      }
+    }
+  }
+}

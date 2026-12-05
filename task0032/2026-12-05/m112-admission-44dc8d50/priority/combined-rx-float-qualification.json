@@ -1,0 +1,352 @@
+{
+  "localSource": "83be608b5488ea5f0bf86c9901d1f6d655c57a13",
+  "firmwareTree": "eb25f48f2e0eeb95854385caf439d3bfaf7ec9c6",
+  "referenceFirmware": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+  "profile": "Native Recovery. Full linked decoder with the ATmega2560 interpreter, no intervening interrupt for these single-call observations. Four thousand ninety-six checked host transfers enumerate all eleven fields in ASCII and Binary V2. Each linked target checks 2048 binary masks, absent/present four-byte slots and following text, including exceptional float bit patterns. Cycle and stack comparisons include all RX changes since the reference and are for the five specified packets only.",
+  "boards": {
+    "RF1000": {
+      "elfSha256": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+      "abi": {
+        "GCode": {
+          "size": 86,
+          "members": {
+            "params": 0,
+            "params2": 2,
+            "N": 4,
+            "M": 6,
+            "G": 8,
+            "X": 10,
+            "Y": 14,
+            "Z": 18,
+            "E": 22,
+            "F": 26,
+            "S": 30,
+            "P": 34,
+            "extension": 38,
+            "text": 82,
+            "T": 84,
+            "internalCommand": 85
+          }
+        }
+      },
+      "masks": {
+        "elfSha256": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+        "board": "RF1000",
+        "masksChecked": 2048,
+        "checkedFloatSlots": 22528,
+        "representations": [
+          "0x80000000",
+          "0x0",
+          "0x1",
+          "0x7f800000",
+          "0xff800000",
+          "0x7fc12345",
+          "0x7faabcde",
+          "0x3f800001"
+        ],
+        "absentSlotSentinel": "21212121",
+        "followingText": "end"
+      },
+      "oneReadFromSerial": {
+        "asciiG1": {
+          "bytes": 29,
+          "slotSha256": "76f4f467eb191cafbdb97bf9ef1625757f8dfa017b8703466930cafc3ba79888",
+          "observedCycles": 13565,
+          "referenceCycles": 13013,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1": {
+          "bytes": 26,
+          "slotSha256": "6e85076904228caeb96a5a86a3542c4ed9c084502561618df3feb64452001e3f",
+          "observedCycles": 6880,
+          "referenceCycles": 5446,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "asciiG1Extended": {
+          "bytes": 53,
+          "slotSha256": "2ffb2f517d1ff45a6fade1b9f9544d34228f7ba5944f5ac7c93f9cd82740554f",
+          "observedCycles": 24467,
+          "referenceCycles": 22262,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1Extended": {
+          "bytes": 42,
+          "slotSha256": "7e78a9733bbc1ccc93fa548766dfeee3ffc26b32a15e84a564e25820c3120a40",
+          "observedCycles": 10094,
+          "referenceCycles": 7515,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "binaryV1G1": {
+          "bytes": 23,
+          "slotSha256": "bdb4de9d7a7b3f55d5b4dcafa843ea079d280900fe6baca17077916c4ff98c91",
+          "observedCycles": 6298,
+          "referenceCycles": 5035,
+          "observedStack": 143,
+          "referenceStack": 225
+        }
+      }
+    },
+    "RF2000": {
+      "elfSha256": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+      "abi": {
+        "GCode": {
+          "size": 86,
+          "members": {
+            "params": 0,
+            "params2": 2,
+            "N": 4,
+            "M": 6,
+            "G": 8,
+            "X": 10,
+            "Y": 14,
+            "Z": 18,
+            "E": 22,
+            "F": 26,
+            "S": 30,
+            "P": 34,
+            "extension": 38,
+            "text": 82,
+            "T": 84,
+            "internalCommand": 85
+          }
+        }
+      },
+      "masks": {
+        "elfSha256": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+        "board": "RF2000",
+        "masksChecked": 2048,
+        "checkedFloatSlots": 22528,
+        "representations": [
+          "0x80000000",
+          "0x0",
+          "0x1",
+          "0x7f800000",
+          "0xff800000",
+          "0x7fc12345",
+          "0x7faabcde",
+          "0x3f800001"
+        ],
+        "absentSlotSentinel": "21212121",
+        "followingText": "end"
+      },
+      "oneReadFromSerial": {
+        "asciiG1": {
+          "bytes": 29,
+          "slotSha256": "76f4f467eb191cafbdb97bf9ef1625757f8dfa017b8703466930cafc3ba79888",
+          "observedCycles": 13565,
+          "referenceCycles": 13013,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1": {
+          "bytes": 26,
+          "slotSha256": "6e85076904228caeb96a5a86a3542c4ed9c084502561618df3feb64452001e3f",
+          "observedCycles": 6881,
+          "referenceCycles": 5446,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "asciiG1Extended": {
+          "bytes": 53,
+          "slotSha256": "2ffb2f517d1ff45a6fade1b9f9544d34228f7ba5944f5ac7c93f9cd82740554f",
+          "observedCycles": 24467,
+          "referenceCycles": 22262,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1Extended": {
+          "bytes": 42,
+          "slotSha256": "7e78a9733bbc1ccc93fa548766dfeee3ffc26b32a15e84a564e25820c3120a40",
+          "observedCycles": 10095,
+          "referenceCycles": 7515,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "binaryV1G1": {
+          "bytes": 23,
+          "slotSha256": "bdb4de9d7a7b3f55d5b4dcafa843ea079d280900fe6baca17077916c4ff98c91",
+          "observedCycles": 6299,
+          "referenceCycles": 5035,
+          "observedStack": 143,
+          "referenceStack": 225
+        }
+      }
+    },
+    "RF2000v2": {
+      "elfSha256": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+      "abi": {
+        "GCode": {
+          "size": 86,
+          "members": {
+            "params": 0,
+            "params2": 2,
+            "N": 4,
+            "M": 6,
+            "G": 8,
+            "X": 10,
+            "Y": 14,
+            "Z": 18,
+            "E": 22,
+            "F": 26,
+            "S": 30,
+            "P": 34,
+            "extension": 38,
+            "text": 82,
+            "T": 84,
+            "internalCommand": 85
+          }
+        }
+      },
+      "masks": {
+        "elfSha256": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+        "board": "RF2000v2",
+        "masksChecked": 2048,
+        "checkedFloatSlots": 22528,
+        "representations": [
+          "0x80000000",
+          "0x0",
+          "0x1",
+          "0x7f800000",
+          "0xff800000",
+          "0x7fc12345",
+          "0x7faabcde",
+          "0x3f800001"
+        ],
+        "absentSlotSentinel": "21212121",
+        "followingText": "end"
+      },
+      "oneReadFromSerial": {
+        "asciiG1": {
+          "bytes": 29,
+          "slotSha256": "76f4f467eb191cafbdb97bf9ef1625757f8dfa017b8703466930cafc3ba79888",
+          "observedCycles": 13565,
+          "referenceCycles": 13013,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1": {
+          "bytes": 26,
+          "slotSha256": "6e85076904228caeb96a5a86a3542c4ed9c084502561618df3feb64452001e3f",
+          "observedCycles": 6881,
+          "referenceCycles": 5446,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "asciiG1Extended": {
+          "bytes": 53,
+          "slotSha256": "2ffb2f517d1ff45a6fade1b9f9544d34228f7ba5944f5ac7c93f9cd82740554f",
+          "observedCycles": 24467,
+          "referenceCycles": 22262,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1Extended": {
+          "bytes": 42,
+          "slotSha256": "7e78a9733bbc1ccc93fa548766dfeee3ffc26b32a15e84a564e25820c3120a40",
+          "observedCycles": 10095,
+          "referenceCycles": 7515,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "binaryV1G1": {
+          "bytes": 23,
+          "slotSha256": "bdb4de9d7a7b3f55d5b4dcafa843ea079d280900fe6baca17077916c4ff98c91",
+          "observedCycles": 6299,
+          "referenceCycles": 5035,
+          "observedStack": 143,
+          "referenceStack": 225
+        }
+      }
+    },
+    "RF2000-X44": {
+      "elfSha256": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+      "abi": {
+        "GCode": {
+          "size": 86,
+          "members": {
+            "params": 0,
+            "params2": 2,
+            "N": 4,
+            "M": 6,
+            "G": 8,
+            "X": 10,
+            "Y": 14,
+            "Z": 18,
+            "E": 22,
+            "F": 26,
+            "S": 30,
+            "P": 34,
+            "extension": 38,
+            "text": 82,
+            "T": 84,
+            "internalCommand": 85
+          }
+        }
+      },
+      "masks": {
+        "elfSha256": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+        "board": "RF2000-X44",
+        "masksChecked": 2048,
+        "checkedFloatSlots": 22528,
+        "representations": [
+          "0x80000000",
+          "0x0",
+          "0x1",
+          "0x7f800000",
+          "0xff800000",
+          "0x7fc12345",
+          "0x7faabcde",
+          "0x3f800001"
+        ],
+        "absentSlotSentinel": "21212121",
+        "followingText": "end"
+      },
+      "oneReadFromSerial": {
+        "asciiG1": {
+          "bytes": 29,
+          "slotSha256": "76f4f467eb191cafbdb97bf9ef1625757f8dfa017b8703466930cafc3ba79888",
+          "observedCycles": 13565,
+          "referenceCycles": 13013,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1": {
+          "bytes": 26,
+          "slotSha256": "6e85076904228caeb96a5a86a3542c4ed9c084502561618df3feb64452001e3f",
+          "observedCycles": 6880,
+          "referenceCycles": 5446,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "asciiG1Extended": {
+          "bytes": 53,
+          "slotSha256": "2ffb2f517d1ff45a6fade1b9f9544d34228f7ba5944f5ac7c93f9cd82740554f",
+          "observedCycles": 24467,
+          "referenceCycles": 22262,
+          "observedStack": 185,
+          "referenceStack": 283
+        },
+        "binaryV2G1Extended": {
+          "bytes": 42,
+          "slotSha256": "7e78a9733bbc1ccc93fa548766dfeee3ffc26b32a15e84a564e25820c3120a40",
+          "observedCycles": 10094,
+          "referenceCycles": 7515,
+          "observedStack": 143,
+          "referenceStack": 225
+        },
+        "binaryV1G1": {
+          "bytes": 23,
+          "slotSha256": "bdb4de9d7a7b3f55d5b4dcafa843ea079d280900fe6baca17077916c4ff98c91",
+          "observedCycles": 6298,
+          "referenceCycles": 5035,
+          "observedStack": 143,
+          "referenceStack": 225
+        }
+      }
+    }
+  }
+}
