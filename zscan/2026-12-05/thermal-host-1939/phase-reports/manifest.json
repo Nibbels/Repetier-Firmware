@@ -1,0 +1,52 @@
+{
+  "run": 47537647584,
+  "executed_commit": "299144168a5267e03318e794fe7b0e4e4456b7f0",
+  "source": "f92f669bb8194ec1ef8c6edde355e3cec989eee9",
+  "reports": [
+    {
+      "case": "hbs-in-fit",
+      "job": 145728560282,
+      "artifact": 15939543825,
+      "raw_bytes": 8444,
+      "raw_sha256": "c2b91b1c660977721d6d44277b76bbe40685db54a3eafc90631beb5e2aeba5fa",
+      "gzip_blob": "8a49985dea9064d75ef76bfe5d66de7e03e66268",
+      "base64_chars": 3304
+    },
+    {
+      "case": "zos-dense",
+      "job": 145728560509,
+      "artifact": 15940216965,
+      "raw_bytes": 9057,
+      "raw_sha256": "8559910821aeadaad6e4b5e0a4c77737efd9be7593454731e69f34b8550fbf5f",
+      "gzip_blob": "4458facce8c853288211748a212818b5cbea73ef",
+      "base64_chars": 3468
+    },
+    {
+      "case": "host-dense",
+      "job": 145728560520,
+      "artifact": 15939658951,
+      "raw_bytes": 8829,
+      "raw_sha256": "34a54b1fe51c80653d415e69eacb6c12085bae972df2aaf7ed9828f78b5716e9",
+      "gzip_blob": "bd6b9884223a7a6e8133fabfbd8cf78812d91721",
+      "base64_chars": 3384
+    },
+    {
+      "case": "hbs-dense",
+      "job": 145728560567,
+      "artifact": 15940077442,
+      "raw_bytes": 9057,
+      "raw_sha256": "dd9691c753b15cf96f1e6d2e10473525212b91b06488ad5e139b2fe0ed77331a",
+      "gzip_blob": "403f897d20e068b0a58bc05da9ede584618635bb",
+      "base64_chars": 3460
+    },
+    {
+      "case": "zos-in-fit",
+      "job": 145728560633,
+      "artifact": 15939603474,
+      "raw_bytes": 8444,
+      "raw_sha256": "8a0b473fd447c3e45f5fb85935f36991d63270e60dfeb0e4deb768172c491194",
+      "gzip_blob": "b701e9223bea2ae2a2dbdba915959ab761d29be7",
+      "base64_chars": 3320
+    }
+  ]
+}

@@ -21,8 +21,22 @@ Individual JSON report hash/artifact:
 - panel-hbs-m360: b2af727aca809f79d2d460b7d70c2a91242821f17cd34f8b82c08515e593abe2 / 15939855719
 - panel-zos-m360: 592cafc142cd5a413fafc57fab8731c1d52693f3f8faa1f838aa279c92b4d25a / 15939796658
 
-## Active follow-up
+## Completed fit-phase/capacity stress
 
-Five additional cases select COMPB tick phases during fit and naturally due display age. Three use a **synthetic conditional** densified 24-point trace, with all original samples and last clearance endpoint retained. This is numerical capacity stress, not evidence that the actual physical path acquires those exact 24 points. Actual final DMS sample, fit, parser, UART, renderer and thermal decisions remain linked. Record actual relation between tick and fit, not the intended relation. Await actual CI outcome; no result asserted yet.
+Exact push [29914416](https://github.com/Nibbels/Repetier-Firmware/commit/299144168a5267e03318e794fe7b0e4e4456b7f0), [CI 47537647584](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47537647584), 5/5 successful. All five second temperature tick originating equalities fall **inside** the first linked fit. Every case renders one actual LCD row within the warm replay, with a naturally due display age. Three conditional interpolated 24-point traces retain all original 9 points and clearance endpoints; actual last DMS sample still executes; no mechanical acquisition claim for the interpolated points. Full raw reports compressed by the successful job, reconstructed from contiguous REPORT64 log chunks and retained in phase-reports; raw sizes and hashes in manifest.
 
-Prior [thermal contract](../thermal-service-f92f669b/README.md), [fit domain](../fit-domain-bound-s3151/README.md), [isolated M360](../m360-linked-1939-takeover/README.md). Still open: uniform admissible foreground and transport envelope, all live heater combinations, transition Timer0 chronology and four-image connected qualification.
+| Case | Fit elapsed | Heater grant interval | Progress interval | Second tick to reserve | Reserve to retire | Tick to progress |
+|---|---:|---:|---:|---:|---:|---:|
+| panel HBS, 9pt | 41141 | 2331364 | 2331364 | 755510 | 13645 | 769822 |
+| panel ZOS, 9pt | 41141 | 2334599 | 2334564 | 756681 | 13039 | 771283 |
+| panel HBS, 24pt | 102139 | 2347979 | 2347430 | 770130 | 14125 | 784922 |
+| panel ZOS, 24pt | 102139 | 2365480 | 2365480 | 788506 | 13055 | 802777 |
+| host ZOS, 24pt | 102139 | 1661996 | 1661996 | 83012 | 11990 | 95669 |
+
+Clocks at 16MHz. Maximum measured fit duration 6.3836875 ms; worst observed reserve lateness 49.281625 ms, 231022 clocks (14.438875ms) below the sufficient stationary deadline. Longest measured grant-to-grant 147.8425ms. Every test genuinely consumes a newly reserved bed ticket and renews Timer3/5; no RX loss or coalesced COMPB/OVF in these fixtures. No global proof from these finite observations, no full-rate or all-heater claim, no proven mechanical prehistory. M360 costs an actual connected ~43ms dispatch; it remains a significant part of the unclosed upper-bound analysis. Host-started scan retains the one pending M360 command in both traces.
+
+## Remaining work
+
+Uniform foreground envelope (including IRQ arrival admission, actual supported host credit, parser/preview, bounded command dispatch, all powered heater combinations and display/DMS), moving-to-idle Timer0 chronology and four-image connected replay. Preserve current production and display ownership; no premature production patch based only on independent upper-bound addition. If a necessary upper bound does not close, coordinate minimal thermal checkpoint placement with Task0032. All reports remain conditional warm diagnostics; releaseProof=false.
+
+Prior [thermal contract](../thermal-service-f92f669b/README.md), [fit domain](../fit-domain-bound-s3151/README.md), [isolated M360](../m360-linked-1939-takeover/README.md).
