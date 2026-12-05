@@ -147,3 +147,7 @@ See [M360-LINE-BOUND.md](M360-LINE-BOUND.md). Actual linked source-reviewed boun
 ## Current #1953 preview certificate
 
 See [PREVIEW-BOUND.md](PREVIEW-BOUND.md). Own-work upper 106744 clocks (empty partial) /142246 (nonempty partial <=95), full 127-byte snapshot, all four images. 50 independent DP checks, 948 direct finite classification cases and 144 ring-function executions passed locally. With generic M360 single-line requirement 168574, one worst preview leaves 26328 clocks for all other work; two changed-head previews cannot yet be certified in the same budget. No production modification; [hosted reproduction 47562680898](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47562680898) green, raw report SHA256 identical to local. [Full compressed result](preview-bound-1953.json.xz).
+
+## Current resume: service partition
+
+[Service interval interface for Task0032](SERVICE-INTERFACE.md) composes the generic M360 line and new preview bounds on exact #1953. Keeping the same conservative interval charges, fit+one full preview leaves 26328 clocks, fit+two leaves -115918 (not a failure witness), no fit+two leaves 166706. Shared ordinary parser and actual thermal/caller bounds belong to Task0032; a safe service partition and exact-image qualification remain open. No production changes. Main still acbca7e8.
