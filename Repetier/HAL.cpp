@@ -947,9 +947,11 @@ ISR(TIMER1_COMPA_vect) {
         StepExecutor::serviceCorrectionBetweenSlots();
         // CMP has finished its pulse and committed the position/clock.
         // Timer1 is still self-masked and the temporary TOP is live.
-        // Two admission points: after one higher-priority nested RETI,
-        // a resumed NOP permits another pending vector before CLI.
-        asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
+        // Three bounded admission points allow E, PWM and a waiting RX
+        // to run in priority order. After each nested RETI a resumed NOP
+        // permits another pending vector before the final CLI. Timer1
+        // remains self-masked; no new motion transaction is open here.
+        asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
         delay = remaining - 1U;
     } else {
         // The idle CMP transaction cannot publish a queue activation or

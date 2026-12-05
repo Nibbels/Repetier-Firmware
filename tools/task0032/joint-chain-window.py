@@ -382,7 +382,7 @@ def review_prepared_queue_source(root):
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM","3b82706bf9167e9d2a21c4d62c4adf0e108795aed0f562fd7f0fa1dcd470d1ad"),
+         "\n// Heater and secondary fan PWM","9a25d55d582e3128c7bef506b0abc3b1fa36dcce388341b40f7a0ace3971ac43"),
         ("CompareDeadline.h","struct CompareDeadline",
          "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",

@@ -26,8 +26,10 @@ PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
     # Part-fan stop clears kickstart in the foreground and forces the pin low on
     # its existing divided PWM tick. The compare schedule and E release are
-    # unchanged. Charge the PWM handler using the costs of these exact images.
-    "HAL.cpp": "52fc7a1acd5f099d60b1e7b93915b73512a4b215",
+    # unchanged. The CMP-only continuation gate has three bounded admission
+    # points after the completed Z transaction; no-CMP settled queue epochs
+    # do not enter it. Recompute all costs on these exact images.
+    "HAL.cpp": "be43d58100aa461f552f865f7434ffd012c5dc75",
     "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",

@@ -971,20 +971,20 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             # Do not rerun an instruction, add cycles, change a flag or
             # credit hypothetical receive service. Include entire vectors
             # intersecting the window, not only instructions inside it.
-            services=[
+            witness_services=[
                 dict(vector=21,start=v['start'],end=v['end'],due=v['due'],
                      rise=v['rise'],fall=v['fall'],alignment=v['alignment'])
                 for v in clock.records]
-            services.extend(dict(vector=25,**v) for v in clock.rx_records)
-            services.extend(clock.peripheral_records)
-            services.sort(key=lambda v:v['start'])
-            assert all(entry<=v['start']<v['end']<=now for v in services)
-            assert all(a['end']<=b['start'] for a,b in zip(services,services[1:]))
-            record=dict(vector=number,start=entry,end=now,services=services,
+            witness_services.extend(dict(vector=25,**v) for v in clock.rx_records)
+            witness_services.extend(clock.peripheral_records)
+            witness_services.sort(key=lambda v:v['start'])
+            assert all(entry<=v['start']<v['end']<=now for v in witness_services)
+            assert all(a['end']<=b['start'] for a,b in zip(witness_services,witness_services[1:]))
+            record=dict(vector=number,start=entry,end=now,services=tuple(witness_services),
                         pendingBefore=before_pending,pendingAfter=pending,
                         leadBefore=before_lead,leadAfter=lead)
             if number==17:
-                exclusive=now-entry-sum(v['end']-v['start'] for v in services)
+                exclusive=now-entry-sum(v['end']-v['start'] for v in witness_services)
                 assert exclusive==motion_own[-1]
                 timeline=[(entry+t,pc,int(i),int(ocie),sp,depth)
                           for t,pc,i,ocie,sp,depth in c.timeline]
@@ -995,7 +995,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     armedPeriodBefore=period,remainingSlotsBefore=left,
                     timer1Timeline=timeline)
             else:
-                only,=services
+                only,=witness_services
                 assert only['vector']==number and (only['start'],only['end'])==(entry,now)
                 record['ownCycles']=now-entry
             rx_witness.append(record)
@@ -1066,6 +1066,18 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if rx_witness_window is not None:
         lo,hi=rx_witness_window
         assert rx_witness and all(a['end']<=b['start'] for a,b in zip(rx_witness,rx_witness[1:]))
+        # Validate the final serialized records, not merely their state
+        # at capture; the accumulating E service ledger must not alias
+        # a per-vector record.
+        for v in rx_witness:
+            spans=v['services']
+            assert all(isinstance(s,dict) and v['start']<=s['start']<s['end']<=v['end'] for s in spans)
+            assert all(a['end']<=b['start'] for a,b in zip(spans,spans[1:]))
+            if v['vector']==17:
+                assert v['ownCycles']+sum(s['end']-s['start'] for s in spans)==v['end']-v['start']
+            else:
+                only,=spans
+                assert (only['vector'],only['start'],only['end'])==(v['vector'],v['start'],v['end'])
         result['rxVectorWitness']=dict(windowCycles=[lo,hi],
             timelineColumns=['cycle','pc','I','OCIE1A','stackBytes','callDepth'],
             scope='Observed linked execution, raw I bit not an admission guarantee; idle NOPs omitted; full intersecting top-level vector intervals and service intervals',
@@ -1489,6 +1501,14 @@ def replay_joint_peripherals(mod,img,irq,transport):
                 assert row['elapsedCycles']<1920000
                 assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
                 if rx_start==240136:
+                    # Regression for S3.155: the prior image lost ID16
+                    # on RF1000/v2. Require complete ordered receipt in
+                    # this finite burst, without changing its schedule.
+                    observed=row['actualRx']
+                    assert observed['udrReads']==96 and not observed['lostByteIds'], (img.board,observed['lostByteIds'])
+                    assert not observed['firmwareLossFlags']
+                    assert observed['fifo2Certificate']['sufficient']
+                    assert [r['id'] for r in observed['byteReads']]==list(range(96))
                     # Do not silently call a shifted schedule adequate.
                     # Verify actual conversion consumption and TOV3 clear
                     # during the offered wire burst, in the same PWM ISR.
