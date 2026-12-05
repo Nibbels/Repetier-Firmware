@@ -2,7 +2,7 @@
 
 Production acbca7e8a2a9438274995afefa1d8274ec37ad54, Repetier subtree 7512d86748562234ac07e8eb643c5f322fee8bad. Canonical #1953, Native #389, Supplemental #909 green. Artifact 15947925526 ZIP SHA256 154ba731836ef4c5657755a7e6d6132e0a51df6b22771b9d882f703083da0cc0. No production modification; sole integration writer Task0032.
 
-Recovered the interrupted locally executed certificate from the previous work session. Re-executed on exact archive; raw report byte-identical. [thermal_bound.py.xz](thermal_bound.py.xz) SHA256 compressed 0b4cdb1358ea3243b730f2555a1ac00930671ae68b8be6d68a8d71ec62687dfe, expanded b5163cbc7c7311765ac2648b5220fe0de9eca6423a784a9811b49b8aaa1c1f84. Local report SHA256 307b964cf625d17093883475a4bfd2d1adb61b1df9ab37c17217210195db4f55. Python 3.13.5, networkx 3.6.1. Independent hosted reproduction pending.
+Recovered the interrupted locally executed certificate from the previous work session. Re-executed on exact archive; raw report byte-identical. [thermal_bound.py.xz](thermal_bound.py.xz) SHA256 compressed 0b4cdb1358ea3243b730f2555a1ac00930671ae68b8be6d68a8d71ec62687dfe, expanded b5163cbc7c7311765ac2648b5220fe0de9eca6423a784a9811b49b8aaa1c1f84. Local report SHA256 307b964cf625d17093883475a4bfd2d1adb61b1df9ab37c17217210195db4f55. Python 3.13.5, networkx 3.6.1. Independent [hosted reproduction 47572189347](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572189347), job 145837311813, archive commit 2cdf076e04a73b871ca3afbfd505a421e7ac4b59 passed. Raw local and hosted report SHA256 identical. [Compressed full report](thermal-bound-1953.json.xz), 5192 bytes SHA256 45f9bfae5569f87372df03d3b688d45929c195c48fc0458c5dfad5577c6abe70.
 
 ## Own CPU work
 

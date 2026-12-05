@@ -154,4 +154,8 @@ See [PREVIEW-BOUND.md](PREVIEW-BOUND.md). Own-work upper 106744 clocks (empty pa
 
 ## Current regular thermal own-work bound
 
-[THERMAL-PASS-BOUND.md](THERMAL-PASS-BOUND.md): recovered interrupted proof, local identical rerun. RF2000/v2 last-reservation prefix <=92981 own clocks, whole nonterminal thermal pass <=138148. Coarse wall bounds <=341136/470207; healthy stationary no-parser/no-new-TX scope. Hosted reproduction pending; successful grant and outer service-gap induction remain open.
+[THERMAL-PASS-BOUND.md](THERMAL-PASS-BOUND.md): recovered interrupted proof, local identical rerun. RF2000/v2 last-reservation prefix <=92981 own clocks, whole nonterminal thermal pass <=138148. Coarse wall bounds <=341136/470207; healthy stationary no-parser/no-new-TX scope. [Hosted reproduction 47572189347](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572189347) passed, raw report identical to local. Successful grant and outer service-gap induction remain open.
+
+## Current thermal completion / service interval
+
+See [THERMAL-COMPOSE.md](THERMAL-COMPOSE.md). New event-sparse pass duration bound RF2000/v2 267671 clocks, last reserve prefix wall 191560. Conditional accepted thermal service entry <=823491 clocks after actual tick post ensures complete pass before next release under documented premises. Full fit + one worst preview leaves only 4026 clocks in joint illustrative outer budget, including actual thermal prefix and explicit TX assumptions. No production patch or proof of actual entry delay. Hosted reproduction pending.

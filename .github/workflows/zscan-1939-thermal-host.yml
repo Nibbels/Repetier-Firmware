@@ -1,10 +1,9 @@
-name: Z-scan #1953 thermal pass cost (archive only)
+name: Z-scan #1953 thermal interval composition (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/thermal_bound.py.xz'
-      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-compose-1953.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-compose-1953.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
@@ -17,41 +16,39 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Recover reviewed source and canonical #1953 artifact
+      - name: Recover pinned analyses and exact canonical input
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/thermal"
-          cd "$RUNNER_TEMP/thermal"
+          mkdir -p "$RUNNER_TEMP/compose"
+          cd "$RUNNER_TEMP/compose"
           xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal_bound.py.xz" > thermal_bound.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-compose-1953.py.xz" > thermal-compose-1953.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/thermal-bound-1953.json.xz" > thermal.json
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/reentry-1953-reports/stationary-rebind.json.xz" > stationary.json
           echo "b5163cbc7c7311765ac2648b5220fe0de9eca6423a784a9811b49b8aaa1c1f84  thermal_bound.py" | sha256sum -c
+          echo "0b491ac5ca4837ba330226307e72937fecda19b5ea6a55aff192370e5084d898  thermal-compose-1953.py" | sha256sum -c
           gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > canonical.zip
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1
-      - name: Reproduce actual-image thermal path bounds
+      - name: Reproduce sparse-event response and thermal interval requirements
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/thermal"
-          "$RUNNER_TEMP/venv/bin/python" thermal_bound.py canonical.zip thermal-bound.json
-          echo "307b964cf625d17093883475a4bfd2d1adb61b1df9ab37c17217210195db4f55  thermal-bound.json" | sha256sum -c
-      - name: Retain original reports
-        if: always()
-        run: |
+          cd "$RUNNER_TEMP/compose"
+          "$RUNNER_TEMP/venv/bin/python" thermal-compose-1953.py canonical.zip thermal.json stationary.json composition.json
           python3 - <<'PY'
-          import os,pathlib,hashlib,lzma,base64
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'thermal'
-          for p in sorted(root.glob('*.json')):
-              b=p.read_bytes()
-              c=lzma.compress(b,preset=9)
-              p.with_suffix('.json.xz').write_bytes(c)
-              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-              s=base64.b64encode(c).decode()
-              for i in range(0,len(s),2048):print('REPORT64',p.name,i,s[i:i+2048])
+          import pathlib,hashlib,lzma,base64
+          p=pathlib.Path('composition.json'); b=p.read_bytes()
+          c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
+          print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+          s=base64.b64encode(c).decode()
+          for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
+          assert hashlib.sha256(b).hexdigest()=='793b2310f133ba479ed83719a619f5838ae850b812328c1de1861564599866a8'
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-thermal-pass-bounds
-          path: ${{ runner.temp }}/thermal/*.json*
+          name: zscan-1953-thermal-composition
+          path: ${{ runner.temp }}/compose/composition.json*
           retention-days: 7
