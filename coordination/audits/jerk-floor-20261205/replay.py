@@ -256,7 +256,8 @@ with tempfile.TemporaryDirectory(prefix="rfx-jerk-audit-") as directory:
         if board.endswith("X44"):
             flags += ["-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]
         exe=work/board
-        subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
+        subprocess.run(["c++","-std=c++11","-O0","-Wall","-Wextra","-Werror",
+                        "-fsanitize=undefined,bounds","-fno-sanitize-recover=all",
                         "-I",str(SRC),*flags,str(cpp),"-o",str(exe)],check=True)
         print(board,flush=True)
         subprocess.run([str(exe)],check=True,timeout=10)
