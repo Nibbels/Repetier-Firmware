@@ -64,7 +64,9 @@ def self_test():
     else:raise AssertionError('unbounded masked loop accepted')
 
 def main():
-    repo,archive,out=map(pathlib.Path,sys.argv[1:])
+    repo,archive,out=map(pathlib.Path,sys.argv[1:4])
+    allowance=int(sys.argv[4]) if len(sys.argv)>4 else 5
+    assert 5<=allowance<=24
     sys.path.insert(0,str(repo/'tools/task0034'))
     ctx=runpy.run_path(str(repo/'tools/task0034/contextual-stack-diagnostic.py'))
     fm=runpy.run_path(str(repo/'tools/task0034/foreground-irq-masks.py'))
@@ -154,7 +156,7 @@ def main():
                 return labels[a]+'+'+hex(pc-a)
             rows={}
             for kind,weights in [('unrestricted',costs),('timer3WrapCorrelated',cheaper)]:
-                work=bounded_work(succ,weights,blocked,5)
+                work=bounded_work(succ,weights,blocked,allowance)
                 witnesses=[]
                 for k,(cycles,seq) in enumerate(work):
                     segments=[]
