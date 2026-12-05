@@ -9,6 +9,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - run: python3 tests/jerk-settings.py
       - run: python3 tests/task0025-period-table.py
       - run: python3 tests/task0034-guarded-drive.py
       - run: git grep -n -E 'CPUDivU2|nextStepSpeed|guardedRamp|prepareStepProfile' -- Repetier
+  avr-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+      - run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/jerk-avr-evidence" --avr-only
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: jerk-avr-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/jerk-avr-evidence
+          retention-days: 7
