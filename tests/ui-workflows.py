@@ -404,6 +404,7 @@ static bool reloadProfiles() {
     return a||b;
 }
 std::string status;
+#define UI_STATUS(x) status=x
 #define UI_STATUS_UPD(x) status=x
 typedef struct { const char* text; uint8_t menuType; uintptr_t action;
     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
