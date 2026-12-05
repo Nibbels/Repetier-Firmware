@@ -135,3 +135,7 @@ See [REENTRY.md](REENTRY.md). On exact #1951 a finite-window quiet-gap cover all
 ## Current #1953 rebind
 
 All three #1953 push gates green; exact new carry and stationary/re-entry analyses passed locally and in [hosted run 47556764378](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47556764378), with matching report hashes. Three bounded lower IRQ admissions charged, ADC service bounds unchanged; 2290-instruction numerical relocation-equivalence confirmed on all four images. See [REENTRY.md](REENTRY.md) and [full reports](reentry-1953-reports/). Latest conditional separation before first DMS start 21.4618125ms. No full grant/release proof.
+
+## Current M360 formatter bound
+
+See [M360-CHECKPOINT.md](M360-CHECKPOINT.md). Exact #1953 local bounded linked report analysis: max nonpoll 32994 clocks per line, generic 53-byte max line, without assuming narrow field domains. Candidate complete-line thermal-only checkpoint retains >=168574 clocks conditional residual other work on RF2000/v2; pairs >=101882. No production modification; owner handoff and hosted reproduction pending.

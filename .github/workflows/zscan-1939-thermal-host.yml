@@ -1,9 +1,9 @@
-name: Z-scan #1953 hotfix stationary and phase re-entry (archive only)
+name: Z-scan #1953 M360 linked format bound (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/rebind1953.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/m360_format_bound_1953.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
@@ -11,45 +11,45 @@ permissions:
 jobs:
   prove:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-          path: evidence
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: acbca7e8a2a9438274995afefa1d8274ec37ad54
-          path: source
-      - name: Recover reviewed inputs and exact canonical archives
+      - name: Recover reviewed scripts and exact canonical input
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 evidence/zscan/2026-12-05/thermal-host-081c0422/recover-stationary.py evidence/zscan/2026-12-05 "$RUNNER_TEMP/recovered"
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15945215325/zip > "$RUNNER_TEMP/old.zip"
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/new.zip"
-      - name: Verify source, fit and actual new stationary and carry paths
+          mkdir -p "$RUNNER_TEMP/m360-bound"
+          cd "$RUNNER_TEMP/m360-bound"
+          tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/m360-linked-1939-takeover/m360-linked-evidence.tar.xz" m360_linked.py
+          tar -xJf "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/joint-reserve-budget-1950.tar.xz" joint_reserve_budget_1950.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/m360_budget_1951.py.xz" > m360_budget_1951.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/m360_format_bound_1953.py.xz" > m360_format_bound_1953.py
+          xz -dc "$GITHUB_WORKSPACE/zscan/2026-12-05/thermal-host-081c0422/reentry-1953-reports/stationary-rebind.json.xz" > stationary.json
+          echo "86277fe51e4aed1c0bc628671fb3e9457b9a0ae2c9abdf6838fe682ea878e769  m360_budget_1951.py" | sha256sum -c
+          echo "cabc9ca1f5e64d544aa1e947086b90208d873fb195f3067538cb0c1384cab9f8  m360_linked.py" | sha256sum -c
+          echo "5f290562e968ac4e0da8e749cb55497966046e02677eae35014a6aa027889df4  joint_reserve_budget_1950.py" | sha256sum -c
+          echo "a085a863df8c30cdddf92c1f39964137a15618cacf55282af670747e22d1f357  m360_format_bound_1953.py" | sha256sum -c
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > current.zip
+          python3 -m pip install networkx==3.6.1
+      - name: Reproduce bounded linked formatting work
         run: |
           set -euo pipefail
-          python3 evidence/zscan/2026-12-05/thermal-host-081c0422/rebind1953.py "$PWD/evidence" "$PWD/source" "$RUNNER_TEMP/recovered" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/report"
-      - name: Retain original reports
-        if: always()
-        run: |
+          cd "$RUNNER_TEMP/m360-bound"
+          python3 m360_format_bound_1953.py current.zip stationary.json report.json
           python3 - <<'PY'
-          import os,pathlib,hashlib,lzma,base64
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'report'
-          for p in sorted(root.glob('*.json')):
-              b=p.read_bytes()
-              c=lzma.compress(b,preset=9)
-              p.with_suffix('.json.xz').write_bytes(c)
-              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-              s=base64.b64encode(c).decode()
-              for i in range(0,len(s),2048):print('REPORT64',p.name,i,s[i:i+2048])
+          import hashlib,lzma,base64,pathlib
+          p=pathlib.Path('report.json');b=p.read_bytes();c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
+          print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+          s=base64.b64encode(c).decode()
+          for i in range(0,len(s),2048):print('REPORT64',p.name,i,s[i:i+2048])
+          assert hashlib.sha256(b).hexdigest()=='73910c6f636a7a0b7ee0a9b827dd75fe7499ba054647112653707963ad5a31ff'
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1953-reentry
-          path: ${{ runner.temp }}/report
+          name: zscan-1953-m360-format-bound
+          path: ${{ runner.temp }}/m360-bound/report.json*
           retention-days: 7
