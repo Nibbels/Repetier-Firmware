@@ -48,7 +48,8 @@ struct ResendEnvelope {
         uint32_t line=0;
         do {
             const uint8_t d=bytes[p++]-'0';
-            if(line>(uint32_t(INT32_MAX)-d)/10)return out;
+            if (line >= 214748364UL && (line != 214748364UL || d > 7))
+                return out;
             line=line*10+d;
         }while(p<length && digit(bytes[p]));
         while(p<length && space(bytes[p]))++p;

@@ -24,6 +24,7 @@ def main():
     methods = source[source.index('void Com::cap('):].replace('int value)', 'int16_t value)')
     constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', source, re.M))
     harness = r'''
+#include "DecimalDigits.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -58,6 +59,16 @@ int main() {
     Com::print(std::numeric_limits<int32_t>::max()); expect("signed max", "2147483647");
     Com::print(std::numeric_limits<int32_t>::min()); expect("signed min", "-2147483648");
     Com::print(std::numeric_limits<uint32_t>::max()); expect("unsigned max", "4294967295");
+    for (uint32_t value = 0; value <= UINT16_MAX; ++value) {
+        Com::printNumber(value);
+        expect("16-bit decimal", std::to_string(value));
+    }
+    uint32_t value = 0x00320000;
+    for (unsigned i = 0; i < 20000; ++i) {
+        value = value * 1664525u + 1013904223u;
+        Com::printNumber(value);
+        expect("32-bit decimal", std::to_string(value));
+    }
     Com::printNumber(1000000000u); expect("powers of ten", "1000000000");
     Com::printFloat(1.999f, 2); expect("rounding carry", "2.00");
     Com::printFloat(-1.25f, 2); expect("negative float", "-1.25");
@@ -99,7 +110,7 @@ int main() {
         (build / 'replay.cpp').write_text(harness, encoding='utf-8')
         executable = build / 'replay'
         flags = ['-fsanitize=undefined', '-fno-sanitize-recover=undefined'] if args.ubsan else []
-        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror', *flags, str(build / 'replay.cpp'), '-o', str(executable)], check=True)
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(firmware), *flags, str(build / 'replay.cpp'), '-o', str(executable)], check=True)
         subprocess.run([str(executable)], check=True, timeout=10)
 
 

@@ -26,7 +26,7 @@ Settings readSettings(GCode& command) {
     if (command.hasF())
         settings.speed = constrain(uint8_t(command.F), 5, 50);
     if (command.hasI())
-        settings.lines = constrain(uint8_t(command.I), 1, 5);
+        settings.lines = constrain(uint8_t(command.getI()), 1, 5);
     if (command.hasY()) {
         const float maxY = Printer::xyMaxSteps(Y_AXIS) * Printer::mmPerStep(Y_AXIS) * 0.5f;
         settings.y = command.Y;

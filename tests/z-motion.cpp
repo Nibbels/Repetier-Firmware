@@ -56,6 +56,11 @@ void WRITE(int pin, bool high) {
 }
 }
 
+namespace GCodeInput {
+unsigned emergencyVisits = 0;
+void serviceEmergencyInput() { assert(interruptsEnabled); ++emergencyVisits; }
+}
+
 namespace HAL {
 void allowInterrupts() { interruptsEnabled = true; }
 void forbidInterrupts() { interruptsEnabled = false; }
@@ -449,8 +454,11 @@ void correctionWaits() {
     assert(motorPosition == 526 && !StepExecutor::needCmpWait());
     Printer::disableCMPnow();
     assert(StepExecutor::needCmpWait() && Printer::needsCMPwait());
+    const auto beforeVisits = GCodeInput::emergencyVisits;
+    const auto beforeWait = waitedMs;
     Printer::disableCMPnow(true);
-    assert(waitedMs > 0 && !Printer::zMotion.compensationEnabled());
+    assert(GCodeInput::emergencyVisits - beforeVisits == unsigned(waitedMs - beforeWait));
+    assert(waitedMs > beforeWait && !Printer::zMotion.compensationEnabled());
     assert(motorPosition == 500);
 
     // A residual offset with no reference and no ready motor may not

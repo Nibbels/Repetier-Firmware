@@ -16,6 +16,7 @@
 */
 
 #include "Communication.h"
+#include "DecimalDigits.h"
 
 #ifndef FIRMWARE_URL
 #define FIRMWARE_URL "https://github.com/RF1000community/Repetier-Firmware"
@@ -53,14 +54,6 @@ FSTRINGVALUE(Com::tP, " P")
 FSTRINGVALUE(Com::tI, " I")
 FSTRINGVALUE(Com::tJ, " J")
 FSTRINGVALUE(Com::tR, " R")
-FSTRINGVALUE(Com::tD, " D")
-FSTRINGVALUE(Com::tC, " C")
-FSTRINGVALUE(Com::tH, " H")
-FSTRINGVALUE(Com::tA, " A")
-FSTRINGVALUE(Com::tB, " B")
-FSTRINGVALUE(Com::tK, " K")
-FSTRINGVALUE(Com::tL, " L")
-FSTRINGVALUE(Com::tO, " O")
 FSTRINGVALUE(Com::tExpectedLine, "Error:expected line ")
 FSTRINGVALUE(Com::tGot, " got ")
 FSTRINGVALUE(Com::tSkip, "skip ")
@@ -379,23 +372,10 @@ void Com::print(int32_t value) {
 } // print
 
 void Com::printNumber(uint32_t n) {
-    char buf[11];
-    char* str = &buf[10];
-    *str = '\0';
-    // Consume only the necessary low digits using 32-bit division.
-    while (n > UINT16_MAX) {
-        const uint32_t q = n / 10;
-        *--str = '0' + (n - 10 * q);
-        n = q;
-    }
-    // Binary line numbers and most ordinary values fit in 16 bits.
-    uint16_t value = static_cast<uint16_t>(n);
-    do {
-        const uint16_t q = value / 10;
-        *--str = '0' + (value - 10 * q);
-        value = q;
-    } while (value);
-    print(str);
+    char buffer[11];
+    char* end = DecimalDigits::append(buffer, buffer + 10, n);
+    *end = '\0';
+    print(buffer);
 } // printNumber
 
 void Com::printArrayFLN(FSTRINGPARAM(text), float* arr, uint8_t n, uint8_t digits) {

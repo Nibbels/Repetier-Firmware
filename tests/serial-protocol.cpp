@@ -1,5 +1,6 @@
 #define TASK0032_REJECT_UNSUPPORTED 1
 #include <algorithm>
+#include <cmath>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -15,6 +16,7 @@ using fast8_t = int8_t;
 using PGM_P = const char*;
 #define FSTRINGPARAM(name) const char* name
 #define PSTR(text) text
+#define PROGMEM
 #include "gcode-settings.inc"
 #include "GCodeInput.h"
 #include "UsbSerial.h"
@@ -40,6 +42,12 @@ unsigned heaterRequests = 0, extrusionRequests = 0;
 unsigned periodicVisits = 0, pendingOutputVisits = 0;
 bool injectNestedScript = false, stopDuringScript = false;
 struct EmergencyReached {};
+bool replayBlockingWait = false;
+FirmwareState replayWaitState = NotBusy;
+std::string arrivingDuringWait;
+unsigned blockingWaitVisits = 0;
+void rxFeed(const std::string& data);
+
 }
 
 namespace ThermalEmergency {
@@ -59,6 +67,12 @@ enum { U2X0 = 1, UPE0 = 2, DOR0 = 3, FE0 = 4,
 volatile uint8_t UCSR0A, UCSR0B, UCSR0C, UBRR0H, UBRR0L, UDR0;
 volatile uint8_t SREG=0x95;
 void cli(){SREG&=0x7f;}
+class InterruptProtectedBlock {
+    uint8_t saved_;
+public:
+    InterruptProtectedBlock() : saved_(SREG) { cli(); }
+    ~InterruptProtectedBlock() { SREG=saved_; }
+};
 #include "usb-serial-firmware.inc"
 
 bool injectBefore=false,injectAfter=false;
@@ -69,6 +83,7 @@ void researchAfterCommit(){
     if(injectAfter){injectAfter=false;UCSR0A=_BV(DOR0);UDR0=0;USART0_RX_vect();}
 }
 namespace HAL {
+char readFlashByte(const char* address) { return *address; }
 millis_t timeInMilliseconds() { return clockMs; }
 bool serialByteAvailable() {
     if(!UsbSerial::available() && !incoming.empty()){
@@ -129,12 +144,28 @@ struct {
 struct { bool isPaused() const { return false; } } pause;
 }
 
+static bool serviceTransportFailure();
+static void serviceThermalEmergency() { assert(Printer::printJob.emergencyLocked()); }
 namespace Commands {
+enum class MotionWait { QueueAndZ };
+enum class PauseWait { Resume };
+bool waitForMotion(MotionWait, PauseWait) { return true; } // start dwell after a settled queue
 void commandLoop();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
+    if (replayBlockingWait && state == replayWaitState) {
+        ++clockMs;
+        assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
+        if (!arrivingDuringWait.empty()) {
+            rxFeed(arrivingDuringWait);
+            arrivingDuringWait.clear();
+        }
+        // Run the same transport and admission checks as the real periodic
+        // scheduler. Timed hardware service after this prefix is out of scope.
+#include "serial-periodic-prefix.inc"
+    }
     if (state == Calibrating) ++calibratingVisits;
     if (GCodeInput::flashScriptActive()) internalEvents.push_back(3);
     if (stopAtPeriodicVisit && periodicVisits==stopAtPeriodicVisit) stopped=true;
@@ -172,11 +203,12 @@ void println() { drainCanonicalTx();replies += "\r\n"; }
 void printF(const char* text) { print(text); }
 template <class Number>
 void printF(const char* prefix, Number value) { print(prefix); print(value); }
-void printF(const char* prefix, float value, int decimals) {
+void printFloat(float value, int decimals) {
     char field[64];
     std::snprintf(field, sizeof(field), "%.*f", decimals, static_cast<double>(value));
-    printF(prefix, field);
+    print(field);
 }
+void printF(const char* prefix, float value, int decimals) { print(prefix); printFloat(value, decimals); }
 void printFLN(const char* text) { print(text); println(); }
 template <class Number>
 void printFLN(const char* prefix, Number value) { printF(prefix, value); println(); }
@@ -186,14 +218,23 @@ void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 // Real receiver, M111 handler and dispatch entry; downstream command effects
 // are represented by counters, not physical hardware.
 namespace GCodeCommands {
+namespace BlockingWait {
+struct TemperatureController { float targetTemperatureC, currentTemperatureC; };
+TemperatureController coldHeater{80, 20};
+TemperatureController* tempController[]={&coldHeater};
+constexpr unsigned NUM_TEMPERATURE_LOOPS=1, MAX_ROOM_TEMPERATURE=30, TEMP_TOLERANCE=2;
+#include "serial-blocking-waits.inc"
+}
 void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}
 void selectAbsolutePositioningWithSource(bool internal){assert(internal && GCodeInput::flashScriptActive());internalEvents.push_back(90);}
 void dispatchMotion(GCode* code) {
+    if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
     assert(!code->internalCommand);
     if (code->hasE()) ++extrusionRequests;
 }
 void dispatchMachine(GCode* code) {
+    if (replayBlockingWait && code->M == 116) { BlockingWait::waitForTemperatures(); return; }
     if (code->M == 111) return; // retired command, no state
     if (code->M == 105 || code->M == 114 || code->M == 115) { ++statusCommands; return; }
     if (code->M == 3900) {
@@ -281,6 +322,55 @@ void appendFloat(std::string& packet, float value) {
     for (unsigned shift = 0; shift < 32; shift += 8)
         packet += static_cast<char>((bits >> shift) & 255);
 }
+void extensionFieldGroups() {
+    const std::string letters = "IJRDCHABKLO";
+    for (unsigned mask = 0; mask < (1u << letters.size()); ++mask) {
+        for (unsigned binaryMode = 0; binaryMode <= 1; ++binaryMode) {
+            const unsigned line = 1 + mask * 2 + binaryMode;
+            std::string input;
+            std::string expected = "N" + std::to_string(line) + " G1 ";
+            if (binaryMode) {
+                appendU16(input, 0x9085);  // V2, N, G, text following all floats.
+                appendU16(input, mask);
+                input += char(3);
+                appendU16(input, line);
+                appendU16(input, 1);
+            } else {
+                input = "N" + std::to_string(line) + " G1";
+            }
+            for (unsigned i = 0; i < letters.size(); ++i) {
+                if (!(mask & (1u << i))) continue;
+                expected += " ";
+                expected += letters[i];
+                expected += "-" + std::to_string(i + 1) + ".250";
+                if (binaryMode) {
+                    appendFloat(input, -float(i + 1) - 0.25f);
+                } else {
+                    input += ' ';
+                    input += char(letters[i] | ((mask & (1u << ((i + 1) % letters.size()))) ? 32 : 0));
+                    input += "-" + std::to_string(i + 1) + ".25";
+                }
+            }
+            if (binaryMode) {
+                expected += "end";
+                input = withBinaryChecksum(input + "end");
+            } else {
+                input = numbered(input);
+            }
+            feed(input);
+            readReply("ok " + std::to_string(line) + "\r\n");
+            GCode* command = GCodeInput::peekCurrentCommand();
+            assert(command && command->hasG() && command->G == 1);
+            command->printCommand();
+            if (replies != expected + "\r\n")
+                std::fprintf(stderr, "mask %u mode %u got [%s] expected [%s]\n", mask, binaryMode, replies.c_str(), expected.c_str());
+            assert(replies == expected + "\r\n");
+            replies.clear();
+            GCodeInput::popCurrentCommand();
+        }
+    }
+}
+
 void wireMoves(const std::string& scenario) {
     const bool ascii = scenario == "wire-ascii";
     const bool mixed = scenario == "wire-mixed";
@@ -1177,6 +1267,8 @@ void zOffsetHostBarrier() {
     assert(!GCodeInput::peekCurrentCommand() && !statusCommands);
 }
 
+#include "serial-emergency-priority.inc"
+
 void internalProgramSerialBoundary() {
     injectNestedScript = true;
     assert(GCodeInput::executeOutputProgram());
@@ -1222,6 +1314,7 @@ int main(int argc, char** argv) {
     const std::string scenario = argv[1];
     UsbSerial::begin();
     if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
+    else if(scenario.compare(0,9,"priority-")==0) emergencyPriority(scenario.substr(9));
     else if(scenario=="stage-before"||scenario=="stage-after"||scenario=="stage-m110"||scenario=="stage-m112")stageBoundary(scenario);
     else if(scenario=="stage-text"||scenario=="stage-full")stageBorrowed(scenario=="stage-full");
     else if(scenario=="stage-tx")stageTx();
@@ -1239,6 +1332,7 @@ int main(int argc, char** argv) {
 legacy:
     if (scenario == "wire-ascii" || scenario == "wire-binary-v1" || scenario == "wire-binary-v2" || scenario == "wire-mixed") wireMoves(scenario);
     else if (scenario.rfind("wire-unsupported-",0)==0) unsupportedExtensionBaseline(unsigned(std::stoi(scenario.substr(17))));
+    else if (scenario == "extension-fields") extensionFieldGroups();
     else if (scenario == "decimal32-wire") integerWire();
     else if (scenario == "numbered") numberedLines();
     else if (scenario == "queue") queueBackpressure();

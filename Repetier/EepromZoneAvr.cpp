@@ -1,5 +1,6 @@
 #include "Repetier.h"
 #include "EepromZoneAvr.h"
+#include "GCodeInput.h"
 
 namespace EepromZones {
 namespace {
@@ -20,6 +21,7 @@ void AvrDevice::service() {
     if(!runtimeServicesReady) return;
     HAL::takeScanTick(); // No scan dispatch during a settings session.
     if(HAL::takeTemperatureTick()) Extruder::manageTemperatures();
+    GCodeInput::serviceEmergencyInput();
     if(Printer::heatingInhibited() || Printer::blockAll) return;
     // Maintain existing Z correction and nonblocking DMS acquisition. No
     // slowAction, print-job transition, scan dispatch, G-code dispatch,

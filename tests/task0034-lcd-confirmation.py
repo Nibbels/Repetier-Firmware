@@ -63,7 +63,7 @@ namespace Com {
 void printErrorFLN(const char* s) { events.push_back(Error); error=s; }
 void printFLN(const char* s) { assert(std::string(s)=="Reset via Menu"); events.push_back(ResetText); }
 }
-namespace HAL { void delayMilliseconds(unsigned t) { assert(t==100); events.push_back(Delay); } }
+
 namespace Printer {
 struct { bool emergencyLocked() { events.push_back(ThermalCheck); return locked; } } printJob;
 void stopPrint() { events.push_back(Stop); }
@@ -79,6 +79,7 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS];
 struct UIDisplay {
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0, menuLevel=5, menuPos[6]={};
+    static void waitWithEmergencyInput(unsigned ticks) { assert(ticks==10); events.push_back(Delay); }
     void finishBedCutoff();
     void finishAction(int);
     void exitmenu(){ events.push_back(Exit); menuLevel=0; }

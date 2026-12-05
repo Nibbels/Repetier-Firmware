@@ -185,7 +185,8 @@ While a host-started scan advances, the firmware services the UART and
 holds queued commands in order until the scan ends. A queued M3900 can start
 a separate scan when its turn comes and start conditions are met, including
 after a panel cancellation. During a panel-started scan, the scan handler
-rejects M3900 and M3901 without changing settings.
+rejects M3900 and M3901 without changing settings. A valid serial M112 can
+interrupt the scan and reset the printer. [USB command handling](../communication.md#manual-m112-over-usb)
 
 Select **Z-Offset-Scan** again on the printer to request a normal cancellation
 of an active Z-offset scan. The panel can cancel even while EEPROM settings

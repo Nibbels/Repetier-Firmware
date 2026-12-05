@@ -656,6 +656,7 @@ struct GCode {
     bool hasE() const { return E != 0; }
     bool hasF() const { return F != 0; }
     bool hasI() const { return I != 0; }
+    float getI() const { return I; }
     bool hasX() const { return X != 0; }
     bool hasY() const { return explicitY || Y != 0; }
     bool hasZ() const { return Z != 0; }

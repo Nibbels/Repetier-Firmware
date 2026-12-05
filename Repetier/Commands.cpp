@@ -42,6 +42,7 @@ void Commands::commandLoop() {
         return;
     }
     GCodeInput::readFromSerial();
+    GCodeInput::serviceEmergencyInput();
     serviceTransportFailure();
 
     // Do not start a foreground command that may run for seconds or
@@ -98,6 +99,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
         serviceThermalEmergency();
         return;
     }
+    GCodeInput::serviceEmergencyInput();
     // Timer0 COMPB publishes the periodic flags. Only completed thermal
     // control/autotune decisions can renew the watchdog progress permission.
     if (state != NotBusy) {

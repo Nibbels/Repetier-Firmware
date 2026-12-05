@@ -26,6 +26,7 @@ public:
     static constexpr uint32_t keepAliveIntervalMs = 2000;
 
     static void readFromSerial();
+    static void serviceEmergencyInput();
     static bool transportFailed();
     static bool dispatchDeferred();
     static void serviceTransportTx();

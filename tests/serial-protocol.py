@@ -25,6 +25,12 @@ def main():
     inject("    if(admitted)commandQueue.publish();",
            "    if(admitted){commandQueue.publish();researchAfterCommit();}")
     command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")
+    periodic = command_loop.split("void Commands::checkForPeriodicalActions(enum FirmwareState state) {", 1)[1]
+    periodic = periodic.split("    const bool scanTickDue", 1)[0]
+    motion = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
+    dwell = motion[motion.index("void dwellMilliseconds("):motion.index("void homeAxes(")]
+    thermal = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
+    wait_heaters = thermal[thermal.index("void waitForTemperatures()"):thermal.index("void setBedTemperature(")]
     command_loop = command_loop[command_loop.index("static bool serviceTransportFailure()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
     system = (firmware / "GCodeSystem.cpp").read_text(encoding="utf-8")
     dispatch = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
@@ -44,6 +50,8 @@ def main():
 
     with TemporaryDirectory(prefix="rfx-serial-replay-") as directory:
         build = Path(directory)
+        (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
+        (build / "serial-blocking-waits.inc").write_text(dwell + wait_heaters, encoding="utf-8")
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")
         (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n", encoding="utf-8")
         (build / "gcode-receiver.inc").write_text(
@@ -63,7 +71,11 @@ def main():
         replay = build / "serial-replay"
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
         subprocess.run([str(replay), "z-offset-host-barrier"], check=True, timeout=10)
-        for scenario in ('decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'internal-program-serial', 'output-program', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
+        for case in ("prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
+                     "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
+                     "corrupt-prefix", "normal", "resend", "terminal"):
+            subprocess.run([replay, "priority-" + case], check=True, timeout=10)
+        for scenario in ('extension-fields', 'decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'internal-program-serial', 'output-program', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
         for scenario in ("stage-ring","stage-fe","stage-dor","stage-upe",
                          "stage-before","stage-after","stage-m110","stage-m112",

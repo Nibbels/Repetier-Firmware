@@ -288,6 +288,8 @@ static Injection injection;
 static bool postTemperature = true;
 static bool inspectT1Tune;
 namespace GCodeInput {
+    unsigned emergencyInputVisits = 0;
+    void serviceEmergencyInput() { ++emergencyInputVisits; }
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
     bool scriptActive = false;
@@ -555,6 +557,7 @@ int main(int argc, char** argv) {
         using namespace ThermalEmergency;
         latchSystemFault(Cause::WatchdogReset);
         const auto initialVisits=visits,initialOrdinary=ordinaryServices,initialRefresh=diagnosticRefreshes;
+        const auto initialInput=GCodeInput::emergencyInputVisits;
         diagnosticTxBlocked=true;
         for(unsigned n=0;n<100;++n) {
             now+=100;publishAdc();
@@ -573,6 +576,7 @@ int main(int argc, char** argv) {
             Commands::checkForPeriodicalActions(NotBusy);
         }
         assert(diagnosticLines>2&&ordinaryServices==initialOrdinary);
+        assert(GCodeInput::emergencyInputVisits==initialInput);
     } else if (!std::strcmp(name, "emergency-recovery")) {
         using namespace ThermalEmergency;
         latchSystemFault(Cause::InterruptedHeating);
@@ -885,6 +889,7 @@ int main(int argc, char** argv) {
         scanTick = true;
         Commands::checkForPeriodicalActions(NotBusy);
         assert(watchdogFeeds == 0 && !temperatureTick);
+        assert(GCodeInput::emergencyInputVisits == 2);
         HAL::completeAutotuneWatchdogPass();
         assert(watchdogFeeds == 0);
         publishAdc();

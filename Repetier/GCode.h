@@ -45,19 +45,15 @@ public:
     float F;    ///< G-code F value if set
     int32_t S;  ///< G-code S value if set
     int32_t P;  ///< G-code P value if set
-    float I;    ///< G-code I value if set
-    float J;    ///< G-code J value if set
-    float R;    ///< G-code R value if set
-    // Protocol version 3:
-    float D; ///< G-code D value if set
-    float C; ///< G-code C value if set
-    float H; ///< G-code H value if set
-    float A; ///< G-code A value if set
-    float B; ///< G-code B value if set
-    float K; ///< G-code K value if set
-    float L; ///< G-code L value if set
-    float O; ///< G-code O value if set
+    // Bits 0..10 of the second Binary V2 parameter word, in wire order.
+private:
+    static constexpr uint8_t extensionCount = 11;
+    float extension[extensionCount];
+    static char extensionLetter(uint8_t index);
+    uint16_t extensionMask() const { return params2 & ((1u << extensionCount) - 1); }
 
+public:
+    float getI() const { return extension[0]; }
     char* text; ///< Text message of g-code if present.
     // Moved the byte to the end and aligned ints on short boundary
     // Old habit from PC, which require alignments for data types such as int and long to be on 2 or 4 byte boundary
@@ -164,32 +160,6 @@ public:
     inline bool hasR() {
         return ((params2 & 4) != 0);
     } // hasR
-
-    // New identifiers
-    inline bool hasD() {
-        return ((params2 & 8) != 0);
-    }
-    inline bool hasC() {
-        return ((params2 & 16) != 0);
-    }
-    inline bool hasH() {
-        return ((params2 & 32) != 0);
-    }
-    inline bool hasA() {
-        return ((params2 & 64) != 0);
-    }
-    inline bool hasB() {
-        return ((params2 & 128) != 0);
-    }
-    inline bool hasK() {
-        return ((params2 & 256) != 0);
-    }
-    inline bool hasL() {
-        return ((params2 & 512) != 0);
-    }
-    inline bool hasO() {
-        return ((params2 & 1024) != 0);
-    }
 
     inline long getS(long def) {
         return (hasS() ? S : def);

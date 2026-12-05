@@ -21,6 +21,7 @@
 #include "GCodeInput.h"
 #include "GCodeCommands.h"
 #include "UsbSerial.h"
+#include "DecimalDigits.h"
 #include "ResendPolicy.h"
 #include "ResendEnvelope.h"
 #include "DiagnosticHistory.h"
@@ -65,7 +66,35 @@ struct ReceiveFrame {
     bool binary;
     bool comment;
     bool borrowedText;
+    // One wire framer serves canonical parsing and read-only emergency preview.
+    bool append(uint8_t byte, bool asciiOnly) {
+        if (!length && !comment) {
+            binary = !asciiOnly && (byte & 0x80);
+            expectedLength = 0;
+        }
+        bytes[length++] = byte;
+        if (binary) {
+            if (!expectedLength && length >= 4 && (length >= 5 || (bytes[1] & 0x90) != 0x90))
+                expectedLength = BinaryFrame::size(bytes);
+            return length == expectedLength;
+        }
+        if (!byte || byte == '\r' || byte == '\n') {
+            comment = false;
+            bytes[length - 1] = 0;
+            if (length > 1)
+                return true;
+            length = 0;
+        } else {
+            if (byte == ';')
+                comment = true;
+            if (comment)
+                --length;
+        }
+        return false;
+    }
 } frame;
+// Invalidate on every canonical read. The RX head cannot lap a stationary tail.
+uint8_t previewedHead = 0xff;
 
 // Embedded flash commands use the same parser state as incoming serial commands.
 struct ReceiveSession {
@@ -144,11 +173,12 @@ static bool eepromInteger(const char*& p,int32_t& result) {
     const bool negative=*p=='-';
     if(*p=='+'||*p=='-')++p;
     if(!eepromDigit(*p))return false;
-    const uint32_t limit=negative?2147483648UL:2147483647UL;
     uint32_t value=0;
     do{
         const uint8_t digit=uint8_t(*p++-'0');
-        if(value>(limit-digit)/10)return false;
+        if (value >= 214748364UL &&
+            (value != 214748364UL || digit > uint8_t(negative ? 8 : 7)))
+            return false;
         value=value*10+digit;
     }while(eepromDigit(*p));
     result=negative?(value==2147483648UL?INT32_MIN:-int32_t(value)):int32_t(value);
@@ -215,6 +245,10 @@ static bool validEepromAscii(const char* p, uint16_t command = 206) {
     return (seen&(M|P|T))==(M|P|T)&&(seen&(S|X))==(type==3?X:S);
 }
 
+static bool validSettingsCommand(const char* line, uint16_t m) {
+    return (m != 206 && m != 3009 && m != 3902 && m != 3904) || validEepromAscii(line, m);
+}
+
 
 // One foreground writer. An ACK is an intent, not a second transmit queue.
 // A caller may stage once after trusted admission, then retry without
@@ -229,21 +263,10 @@ struct PendingAck {
     bool service() {
         if(!pending)return true;
         char reply[15]; // "ok " + 10 decimal digits + CRLF, no NUL
-        char* end=reply+sizeof(reply);
-        *--end='\n';*--end='\r';
-        uint32_t n=line;
-        while(n>UINT16_MAX) {
-            uint32_t q=n/10;
-            *--end='0'+(n-10*q);n=q;
-        }
-        uint16_t v=static_cast<uint16_t>(n);
-        do {
-            uint16_t q=v/10;
-            *--end='0'+(v-10*q);v=q;
-        }while(v);
-        *--end=' ';*--end='k';*--end='o';
-        const uint8_t count=reply+sizeof(reply)-end;
-        if(!UsbSerial::tryWriteSpan(end,count))return false;
+        reply[0]='o'; reply[1]='k'; reply[2]=' ';
+        char* end=DecimalDigits::append(reply+3,reply+sizeof(reply)-2,line);
+        *end++='\r'; *end++='\n';
+        if(!UsbSerial::tryWriteSpan(reply,uint8_t(end-reply)))return false;
         pending=false;return true;
     }
 };
@@ -256,6 +279,160 @@ uint8_t binarySyncZeros=0;
 PendingAck pendingAck;
 AckPublicationDeadline ackDeadline;
 TxRetirementDeadline txDeadline;
+
+enum class LineOrder : uint8_t { Expected, Duplicate, Gap };
+
+// Binary and unchecked ASCII carry a 16-bit sequence. Checked ASCII uses
+// the complete line number. Both receive paths use the same replay window.
+static LineOrder lineOrder(uint32_t previous, uint32_t current, bool full) {
+    if (full) {
+        if (current == previous + 1)
+            return LineOrder::Expected;
+        if (current <= previous && previous - current < 40)
+            return LineOrder::Duplicate;
+    } else {
+        const uint16_t behind = uint16_t(previous - current);
+        if (behind == UINT16_MAX)
+            return LineOrder::Expected;
+        if (behind < 40)
+            return LineOrder::Duplicate;
+    }
+    return LineOrder::Gap;
+}
+
+enum class WireCommand : uint8_t { Invalid, Ordinary, Emergency };
+
+// Only this temporary protocol cursor advances while looking past framed
+// commands. Machine admission, command slots, recovery and ACKs stay untouched.
+struct PreviewSession {
+    uint32_t lastLine;
+    uint32_t currentLine;
+    bool lastBinary;
+
+    WireCommand classify(const ReceiveFrame& packet);
+};
+
+WireCommand PreviewSession::classify(const ReceiveFrame& packet) {
+    const uint8_t* b = packet.bytes;
+    int32_t m = -1;
+    bool bare = false;
+    bool numbered;
+    bool fullNumber = false;
+    if (packet.binary) {
+        const bool v2 = b[1] & 0x10;
+        const bool text = b[1] & 0x80;
+        if ((b[1] & 0x60) || !(b[0] & 6 || b[1] & 3)
+            || (b[0] & 6) == 6 || (v2 && ((b[3] & 0xf8) || (text && b[4] >= BinaryFrame::textCapacity)))
+            || !BinaryFrame::validChecksum(b, packet.length))
+            return WireCommand::Invalid;
+        numbered = b[0] & 1;
+        uint8_t at = v2 ? 4 + text : 2;
+        if (numbered) {
+            currentLine = b[at] | (uint16_t(b[at + 1]) << 8);
+            at += 2;
+        }
+        if (b[0] & 2) {
+            m = b[at];
+            if (v2)
+                m |= uint16_t(b[at + 1]) << 8;
+        }
+        bare = (b[0] & 0xfe) == 0x82 && b[1] == (v2 ? 0x10 : 0)
+            && (!v2 || !(b[2] | b[3]));
+    } else {
+        const char* line = reinterpret_cast<const char*>(b);
+        const char* p = line;
+        eepromSpace(p);
+        numbered = (*p | 32) == 'n';
+        if (numbered) {
+            int32_t number;
+            ++p;
+            if (!eepromInteger(p, number) || number < 0)
+                return WireCommand::Invalid;
+            currentLine = number;
+            eepromSpace(p);
+        }
+        if (!ResendEnvelope::command(*p) && *p && *p != '(' && *p != '%')
+            return WireCommand::Invalid;
+        // T/F do not lock out a later N/G/M in the legacy ASCII parser.
+        // Only a single, unambiguous command may advance the preview.
+        if ((*p | 32) == 't' || (*p | 32) == 'f') {
+            for (const char* q = p + 1; *q && *q != '*' && *q != '(' && *q != '%'; ++q) {
+                const char key = *q | 32;
+                if (key == 'n' || key == 'g' || key == 'm')
+                    return WireCommand::Invalid;
+            }
+        }
+        if ((*p | 32) == 'm') {
+            ++p;
+            if (!eepromInteger(p, m) || uint32_t(m) > UINT16_MAX)
+                return WireCommand::Invalid;
+            eepromSpace(p);
+            bare = !*p || *p == '*' || *p == '(' || *p == '%';
+        }
+        // A malformed raw settings command enters recovery in the ordinary
+        // decoder. Its permissive M field narrows to 16 bits before this check.
+        if (!validSettingsCommand(line, uint16_t(m)))
+            return WireCommand::Invalid;
+        uint8_t sum = 0;
+        bool comment = false;
+        for (p = line; *p && *p != '*'; ++p) {
+            if (uint8_t(*p) >= 127 || (*p < ' ' && *p != '\t'))
+                return WireCommand::Invalid;
+            if (*p == '(' || *p == '%')
+                comment = true;
+            sum ^= *p;
+        }
+        if (*p) {
+            if (numbered) {
+                // Match strict raw N/checksum syntax before the permissive
+                // ASCII decoder can narrow a field or terminate panel text.
+                if (!ResendEnvelope::ascii(b, packet.length - 1).verified)
+                    return WireCommand::Invalid;
+            } else {
+                ++p;
+                int32_t given;
+                if (!eepromInteger(p, given) || given != sum)
+                    return WireCommand::Invalid;
+                eepromSpace(p);
+                if (*p)
+                    return WireCommand::Invalid;
+            }
+            // The canonical ASCII parser ignores stars following '(' or '%'.
+            // M117 carries opaque panel text and has its own mode-switch exemption.
+            if (comment && lastBinary && m != GCodeCommands::PanelMessage)
+                return WireCommand::Invalid;
+            fullNumber = true;
+        } else if (lastBinary && m != GCodeCommands::PanelMessage) {
+            return WireCommand::Invalid;
+        }
+    }
+    if (m == GCodeCommands::EmergencyReset)
+        return bare ? WireCommand::Emergency : WireCommand::Invalid;
+    if (m == GCodeCommands::ResetLineNumber) {
+        lastLine = currentLine;
+        return WireCommand::Ordinary; // M110 does not switch wire mode.
+    }
+    if (numbered) {
+        const LineOrder order = lineOrder(lastLine, currentLine, fullNumber);
+        if (order != LineOrder::Expected)
+            return order == LineOrder::Duplicate ? WireCommand::Ordinary : WireCommand::Invalid;
+        lastLine = currentLine;
+    }
+    lastBinary = packet.binary;
+    return WireCommand::Ordinary;
+}
+
+static PreviewSession previewSession() {
+    return {serialReceive.lastLineNumber, serialReceive.currentLineNumber, serialReceive.lastCommandWasBinary};
+}
+
+static void resetFromSerial() {
+    // Only the final sticky loss observation and the existing atomic reset
+    // admission share this mask. All wire validation runs with IRQs enabled.
+    InterruptProtectedBlock lock;
+    if (!GCodeInput::transportFailed())
+        Commands::emergencyStop();
+}
 
 static bool receiveReady() {
     return !commandQueue.full() && !(frame.borrowedText && !commandQueue.empty());
@@ -475,25 +652,21 @@ void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& eviden
         }
         if (command.M == GCodeCommands::EmergencyReset)
         {
-            if(Printer::printJob.emergencyLocked()) {
-                // Already stopped; keep the original diagnostics instead of
-                // deliberately rebooting on a queued host cancellation.
+            // The same wire command must qualify with a free or blocked FIFO.
+            if (previewSession().classify(frame) != WireCommand::Emergency) {
+                requestResend(false);
                 return;
             }
-            Commands::emergencyStop();
+            resetFromSerial();
+            return;
         }
     }
     if(command.hasN()) {
         const uint32_t expected=serialReceive.lastLineNumber+1;
         const bool fullAscii=evidence.mode==ReplayMode::Ascii && evidence.verified;
-        const bool exact=fullAscii ? evidence.exact(expected) :
-            uint16_t(expected)==uint16_t(serialReceive.currentLineNumber);
-        if(!exact) {
-            const bool duplicate=fullAscii ?
-                serialReceive.currentLineNumber<=serialReceive.lastLineNumber &&
-                serialReceive.lastLineNumber-serialReceive.currentLineNumber<40 :
-                uint16_t(serialReceive.lastLineNumber-serialReceive.currentLineNumber)<40;
-            if(duplicate) {
+        const LineOrder order = lineOrder(serialReceive.lastLineNumber, serialReceive.currentLineNumber, fullAscii);
+        if (order != LineOrder::Expected) {
+            if (order == LineOrder::Duplicate) {
                 frame.length=0;frame.borrowedText=false;
                 Com::printFLN(Com::tSkip,serialReceive.currentLineNumber);
                 Com::printFLN(Com::tOk);
@@ -625,59 +798,32 @@ void GCodeInput::readFrame() {
     if (frame.length >= maxCommandSize || !HAL::serialByteAvailable())
         return;
     serialReceive.timeOfLastDataPacket = now;
+    previewedHead = 0xff;
+    const bool asciiOnly = recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Ascii;
     uint8_t budget = UsbSerial::receiveCapacity;
     do {
         if(GCodeInput::transportFailed())return;
-        frame.bytes[frame.length++] = HAL::serialReadByte();
-        if (frame.length == 1 && !frame.comment) {
+        const uint8_t byte = HAL::serialReadByte();
+        if (!frame.length && !frame.comment) {
             if(recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
-                if(frame.bytes[0])binarySyncZeros=0;else ++binarySyncZeros;
-                frame.length=0;continue;
-            }
-            if (serialReceive.waitingForResend >= 0 && serialReceive.lastCommandWasBinary) {
-                if (!frame.bytes[0])
-                    --serialReceive.waitingForResend; // Skip 30 zeros to regain frame sync.
-                else
-                    serialReceive.waitingForResend = 30;
-                frame.length = 0;
+                if(byte)binarySyncZeros=0;else ++binarySyncZeros;
                 continue;
             }
-            frame.binary = !(recovery.phase()==ReplayPhase::Waiting &&
-                checkedStream==ReplayMode::Ascii) && (frame.bytes[0] & 128) != 0;
-            frame.expectedLength=0;
-        }
-
-        if (frame.binary) {
-            // V2 text needs its fifth header byte. Every other size is known at four.
-            if (!frame.expectedLength && frame.length >= 4 &&
-                (frame.length >= 5 || (frame.bytes[1] & 0x90) != 0x90))
-                frame.expectedLength = BinaryFrame::size(frame.bytes);
-            if (frame.length == frame.expectedLength) {
-                GCode& command = commandQueue.writeSlot();
-                processFrame(command);
-                frame.length = 0;
-                return;
+            if (serialReceive.waitingForResend >= 0 && serialReceive.lastCommandWasBinary) {
+                if (!byte)
+                    --serialReceive.waitingForResend;
+                else
+                    serialReceive.waitingForResend = 30;
+                continue;
             }
-        } else {
-            const char ch = frame.bytes[frame.length - 1];
-            if (ch == 0 || ch == '\n' || ch == '\r') {
-                frame.bytes[frame.length - 1] = 0;
-                frame.comment = false;
-                if (frame.length == 1) {
-                    frame.length = 0;
-                    continue;
-                }
-                GCode& command = commandQueue.writeSlot();
-                processFrame(command);
-                frame.length = 0;
-                return;
-            }
-            if (ch == ';')
-                frame.comment = true;
-            if (frame.comment)
-                --frame.length;
         }
-
+        if (frame.append(byte, asciiOnly)) {
+            previewedHead = 0xfe; // not a partial frame while its owner is admitting it
+            processFrame(commandQueue.writeSlot());
+            frame.length = 0;
+            previewedHead = 0xff;
+            return;
+        }
         if (frame.length == maxCommandSize) {
             requestResend();
             if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
@@ -765,6 +911,51 @@ void GCodeInput::serviceTransportTx() {
         recovery.failTx();
 }
 
+// Copy only the partial unretired frame. The live bytes may include borrowed
+// panel text, which remains exclusively owned by the ordinary receiver.
+__attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapshot rx) {
+    ReceiveFrame packet;
+    packet.length = frame.length;
+    packet.binary = frame.binary;
+    packet.comment = frame.comment;
+    packet.expectedLength = frame.expectedLength;
+    memcpy(packet.bytes, frame.bytes, packet.length);
+    auto session = previewSession();
+    for (uint8_t i = 0; i < rx.size; ++i) {
+        if (packet.append(rx[i], false)) {
+            const auto kind = session.classify(packet);
+            if (kind != WireCommand::Ordinary)
+                return kind == WireCommand::Emergency;
+            packet.length = 0;
+        }
+        if (packet.length >= maxCommandSize)
+            break;
+    }
+    return false;
+}
+
+void GCodeInput::serviceEmergencyInput() {
+    const auto rx = UsbSerial::snapshotReceive();
+    const uint8_t end = (rx.tail + rx.size) & UsbSerial::receiveCapacity;
+    if (!rx.size || end == previewedHead || previewedHead == 0xfe
+        || recovery.phase() != ReplayPhase::Healthy
+        || Printer::printJob.emergencyLocked() || transportFailed())
+        return;
+    previewedHead = end;
+    // A new complete M112 contains M/m (ASCII) or the byte 112 (binary).
+    // Avoid the frame copy and checksums for normal G1 traffic. A partial
+    // canonical prefix may already contain that byte before this snapshot.
+    if (!frame.length) {
+        uint8_t i = 0;
+        while (i < rx.size && (rx[i] | 32) != 'm' && rx[i] != GCodeCommands::EmergencyReset)
+            ++i;
+        if (i == rx.size)
+            return;
+    }
+    if (pendingEmergency(rx))
+        resetFromSerial();
+}
+
 void GCodeInput::readFromSerial() {
     if(transportFailed())return;
     if(Printer::printJob.emergencyLocked()){
@@ -794,32 +985,13 @@ void GCodeInput::readFromSerial() {
 
 bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     command.internalCommand = false;
-    unsigned int sum1 = 0, sum2 = 0; // for fletcher-16 checksum
-    // first do fletcher-16 checksum tests see
-    // http://en.wikipedia.org/wiki/Fletcher's_checksum
-    uint8_t* p = buffer;
-    uint8_t len = length - 2;
-    while (len) {
-        uint8_t tlen = len > 21 ? 21 : len;
-        len -= tlen;
-        do {
-            sum1 += *p++;
-            if (sum1 >= 255)
-                sum1 -= 255;
-            sum2 += sum1;
-            if (sum2 >= 255)
-                sum2 -= 255;
-        } while (--tlen);
-    }
-    sum1 -= *p++;
-    sum2 -= *p;
-    if (sum1 | sum2) {
+    if (!BinaryFrame::validChecksum(buffer, length)) {
         if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(Com::tWrongChecksum);
         return false;
     }
 
-    p = buffer;
+    uint8_t* p = buffer;
     command.params = *(uint16_t*)p;
     p += 2;
     uint8_t textlen = 16;
@@ -904,49 +1076,14 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
         command.P = *(int32_t*)p;
         p += 4;
     }
-    if (command.hasI()) {
-        command.I = *(float*)p;
-        p += 4;
-    }
-    if (command.hasJ()) {
-        command.J = *(float*)p;
-        p += 4;
-    }
-    if (command.hasR()) {
-        command.R = *(float*)p;
-        p += 4;
-    }
-    if (command.hasD()) {
-        command.D = *(float*)p;
-        p += 4;
-    }
-    if (command.hasC()) {
-        command.C = *(float*)p;
-        p += 4;
-    }
-    if (command.hasH()) {
-        command.H = *(float*)p;
-        p += 4;
-    }
-    if (command.hasA()) {
-        command.A = *(float*)p;
-        p += 4;
-    }
-    if (command.hasB()) {
-        command.B = *(float*)p;
-        p += 4;
-    }
-    if (command.hasK()) {
-        command.K = *(float*)p;
-        p += 4;
-    }
-    if (command.hasL()) {
-        command.L = *(float*)p;
-        p += 4;
-    }
-    if (command.hasO()) {
-        command.O = *(float*)p;
-        p += 4;
+    if (command.params2) {
+        uint16_t mask = command.extensionMask();
+        for (uint8_t index = 0; mask; ++index, mask >>= 1) {
+            if (mask & 1) {
+                memcpy(&command.extension[index], p, sizeof(float));
+                p += sizeof(float);
+            }
+        }
     }
     if (command.hasString()) // set text pointer to string
     {
@@ -1074,72 +1211,25 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             command.params |= 2048;
             break;
         }
-        case 'I':
-        case 'i': {
-            command.I = parseFloatValue(pos);
-            command.params2 |= 1;
+        case 'I': case 'i':
+        case 'J': case 'j':
+        case 'R': case 'r':
+        case 'D': case 'd':
+        case 'C': case 'c':
+        case 'H': case 'h':
+        case 'A': case 'a':
+        case 'B': case 'b':
+        case 'K': case 'k':
+        case 'L': case 'l':
+        case 'O': case 'o':
+            for (uint8_t index = 0; index < GCode::extensionCount; ++index) {
+                if (GCode::extensionLetter(index) == (c & ~0x20)) {
+                    command.extension[index] = parseFloatValue(pos);
+                    command.params2 |= uint16_t(1) << index;
+                    break;
+                }
+            }
             break;
-        }
-        case 'J':
-        case 'j': {
-            command.J = parseFloatValue(pos);
-            command.params2 |= 2;
-            break;
-        }
-        case 'R':
-        case 'r': {
-            command.R = parseFloatValue(pos);
-            command.params2 |= 4;
-            break;
-        }
-        case 'D':
-        case 'd': {
-            command.D = parseFloatValue(pos);
-            command.params2 |= 8;
-            break;
-        }
-        case 'C':
-        case 'c': {
-            command.C = parseFloatValue(pos);
-            command.params2 |= 16;
-            break;
-        }
-        case 'H':
-        case 'h': {
-            command.H = parseFloatValue(pos);
-            command.params2 |= 32;
-            break;
-        }
-        case 'A':
-        case 'a': {
-            command.A = parseFloatValue(pos);
-            command.params2 |= 64;
-            break;
-        }
-        case 'B':
-        case 'b': {
-            command.B = parseFloatValue(pos);
-            command.params2 |= 128;
-            break;
-        }
-        case 'K':
-        case 'k': {
-            command.K = parseFloatValue(pos);
-            command.params2 |= 256;
-            break;
-        }
-        case 'L':
-        case 'l': {
-            command.L = parseFloatValue(pos);
-            command.params2 |= 512;
-            break;
-        }
-        case 'O':
-        case 'o': {
-            command.O = parseFloatValue(pos);
-            command.params2 |= 1024;
-            break;
-        }
         case '*': //checksum
         {
             uint8_t checksum_given = parseLongValue(pos);
@@ -1160,8 +1250,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             break;
         } // end switch
     }     // end while
-    if(command.hasM() && (command.M==206 || command.M==3009 || command.M==3902 || command.M==3904)
-        && !validEepromAscii(originalLine,command.M)) {
+    if(command.hasM() && !validSettingsCommand(originalLine,command.M)) {
         if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(command.M==206 ? PSTR("Invalid M206 syntax") : PSTR("Invalid mesh syntax"));
         return false;

@@ -35,6 +35,21 @@ public:
     static bool tryWriteResendSpan(const char*,uint8_t,uint8_t);
     static bool available();
     static int read();
+
+    // The foreground is the sole consumer. This view stays valid until the
+    // next foreground read or resync. The RX ISR never overwrites unread bytes.
+    struct ReceiveSnapshot {
+        uint8_t tail, size;
+        uint8_t operator[](uint8_t offset) const {
+            return rx_.bytes[(tail + offset) & (receiveBufferSize - 1)];
+        }
+    };
+    static ReceiveSnapshot snapshotReceive() {
+        const uint8_t tail = rx_.tail;
+        const uint8_t size = (rx_.head - tail) & (receiveBufferSize - 1);
+        asm volatile("" ::: "memory");
+        return {tail, size};
+    }
     static void write(uint8_t byte);
     // Single foreground producer, like write(). Never wait for TX space.
     // False means no byte was accepted; retry from the same log cursor.

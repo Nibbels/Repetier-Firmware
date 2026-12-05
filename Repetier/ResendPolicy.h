@@ -2,6 +2,7 @@
 #define TASK0032_RESEND_POLICY_H
 
 #include <stdint.h>
+#include "DecimalDigits.h"
 
 // Task-private executable candidate, not linked into shipping firmware.
 // Foreground only; frame validation, committed sequence ownership, ISR
@@ -168,21 +169,15 @@ private:
 
 // Exact legacy wire reply (including the leading CRLF and control ok).
 // The temporary span is never visible to the ISR until publication succeeds.
-// A common formatter can replace this cold-path implementation at integration.
 template<class Serial>
 bool publishResend(uint32_t line) {
     char reply[25]; // CRLF + Resend: + 10 digits + CRLF + ok + CRLF
-    char* out = reply + sizeof(reply);
-    *--out = '\n'; *--out = '\r'; *--out = 'k'; *--out = 'o';
-    *--out = '\n'; *--out = '\r';
-    do {
-        const uint32_t q = line / 10;
-        *--out = char('0' + line - 10*q);
-        line = q;
-    } while (line);
-    *--out = ':'; *--out = 'd'; *--out = 'n'; *--out = 'e';
-    *--out = 's'; *--out = 'e'; *--out = 'R';
-    *--out = '\n'; *--out = '\r';
-    return Serial::tryWriteSpan(out, uint8_t(reply + sizeof(reply) - out));
+    char* out = reply;
+    *out++ = '\r'; *out++ = '\n'; *out++ = 'R'; *out++ = 'e'; *out++ = 's';
+    *out++ = 'e'; *out++ = 'n'; *out++ = 'd'; *out++ = ':';
+    out = DecimalDigits::append(out, reply+sizeof(reply)-6, line);
+    *out++ = '\r'; *out++ = '\n'; *out++ = 'o'; *out++ = 'k';
+    *out++ = '\r'; *out++ = '\n';
+    return Serial::tryWriteSpan(reply, uint8_t(out - reply));
 }
 #endif

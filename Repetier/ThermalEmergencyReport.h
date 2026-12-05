@@ -1,4 +1,5 @@
 #pragma once
+#include "DecimalDigits.h"
 #include "ThermalEmergency.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
@@ -36,13 +37,9 @@ public:
         }
     }
     void number(uint32_t value) {
-        char digits[10];
-        uint8_t n=0;
-        do {
-            digits[n++]=char('0'+value%10);
-            value/=10;
-        }while(value);
-        while(n)character(digits[--n]);
+        char* end = DecimalDigits::append(bytes_ + size_, bytes_ + sizeof(bytes_), value);
+        if (end) size_ = uint8_t(end - bytes_);
+        else { size_=sizeof(bytes_); ok_=false; }
     }
     void unknown() {text(RF_THERMAL_TEXT("unknown"));}
     void optionalNumber(const Evidence& e,uint16_t flag,uint32_t value) {

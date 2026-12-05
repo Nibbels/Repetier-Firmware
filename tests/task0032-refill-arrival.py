@@ -34,9 +34,11 @@ UNIT = 1 << 23
 # limits under its existing lock. The queue retains its publication and retirement
 # transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
 # recompute the existing travel limits outside the queued publication path.
+# Polling for M112 while synchronously draining Z correction observes RX only.
+# It can terminate through reset but cannot publish a move or an E request.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': '8be0bfddbcc895f86422d885f227e666f36c6c4953c262c140aeec16e9a67144',
+    'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '02ee794cb5a73347338b797b22f9ac9a4159d8697d020de52439c9390c43cc58',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',

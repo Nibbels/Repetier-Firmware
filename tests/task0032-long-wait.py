@@ -74,6 +74,7 @@ static bool irq=true,expire=false,retreat=false;
 static uint64_t now=0,lastEdge=0;
 static unsigned pulses=0,advances=0,cmpServices=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
 static unsigned scans=0,dms=0,features=0,compensations=0,keepalives=0,uiCalls=0;
+static unsigned emergencyVisits=0;
 static uint64_t tempAt=0,scanAt=0,featureAt=0,cmpAt=0;
 static uint32_t correction=0;
 static bool pumpVectors=false;
@@ -157,7 +158,10 @@ void expirePendingHeaterLease(){if(expire){Printer::printJob.beginThermalEmergen
 void advanceOpportunity(){assert(!(TIMSK1&_BV(OCIE1A)));++advances;}
 void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1);++cmpAdmissions;}
 enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t;
-struct GCodeInput{static void keepAlive(FirmwareState){++keepalives;}};
+struct GCodeInput {
+    static void keepAlive(FirmwareState){++keepalives;}
+    static void serviceEmergencyInput(){assert(irq);++emergencyVisits;}
+};
 struct Extruder{static void manageTemperatures(){++thermalCalls;}};
 struct {uint32_t lastButtonTime(){return HAL::timeInMilliseconds();}void slowAction(){++uiCalls;}void refreshEmergencyPage(){}}uid;
 struct Commands{static void checkForPeriodicalActions(FirmwareState);static void printTemperatures(){}};
@@ -258,7 +262,9 @@ int main(){
     // Actual queue-full foreground wait must call the periodic pump; model
     // compare progress on each serviceTransportFailure check in that pump.
     reset(20480,MoveQueue::capacity);pumpVectors=true;
+    const auto beforeWait=emergencyVisits;
     assert(PrintLine::waitForXFreeLines(1));pumpVectors=false;
+    assert(emergencyVisits>beforeWait);
     assert(PrintLine::queue.count()<MoveQueue::capacity&&pulses>=3&&thermalCalls&&dms&&features&&scans&&compensations);
     std::printf("Actual Timer1 long-wait source + host event model: %u uninterrupted vectors; 40 s consecutive slots, pause/rearm, stationary and moving stop, thermal/mechanical fences, queue-full foreground services PASS\n",totalVectors);
 }

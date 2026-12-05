@@ -19,6 +19,12 @@
 
 #include "Repetier.h"
 
+char GCode::extensionLetter(uint8_t index) {
+    static const char letters[] PROGMEM = "IJRDCHABKLO";
+    static_assert(sizeof(letters) == extensionCount + 1, "extended G-code letters");
+    return HAL::readFlashByte(letters + index);
+}
+
 /** \brief Print command on serial console */
 void GCode::printCommand() {
     if (hasN()) {
@@ -62,38 +68,13 @@ void GCode::printCommand() {
     if (hasP()) {
         Com::printF(Com::tP, P);
     }
-    if (hasI()) {
-        Com::printF(Com::tI, I, 3);
-    }
-    if (hasJ()) {
-        Com::printF(Com::tJ, J, 3);
-    }
-    if (hasR()) {
-        Com::printF(Com::tR, R, 3);
-    }
-    if (hasD()) {
-        Com::printF(Com::tD, D, 3);
-    }
-    if (hasC()) {
-        Com::printF(Com::tC, C, 3);
-    }
-    if (hasH()) {
-        Com::printF(Com::tH, H, 3);
-    }
-    if (hasA()) {
-        Com::printF(Com::tA, A, 3);
-    }
-    if (hasB()) {
-        Com::printF(Com::tB, B, 3);
-    }
-    if (hasK()) {
-        Com::printF(Com::tK, K, 3);
-    }
-    if (hasL()) {
-        Com::printF(Com::tL, L, 3);
-    }
-    if (hasO()) {
-        Com::printF(Com::tO, O, 3);
+    uint16_t mask = extensionMask();
+    for (uint8_t index = 0; mask; ++index, mask >>= 1) {
+        if (mask & 1) {
+            Com::print(' ');
+            Com::print(extensionLetter(index));
+            Com::printFloat(extension[index], 3);
+        }
     }
     if (hasString()) {
         Com::print(text);

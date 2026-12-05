@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import sys
 import tempfile
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
@@ -132,6 +133,8 @@ variants=[
     ["-DMOTHERBOARD=DEVICE_TYPE_RF2000","-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"],
 ]
 with tempfile.TemporaryDirectory() as d:
+    subprocess.run([sys.executable, str(fw.parent/"tools/task0032/lcd-runtime-reset.py"),
+                    "--source",str(fw.parent),"--out",d,"--check-emergency-input"],check=True)
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)
     for flags in variants:

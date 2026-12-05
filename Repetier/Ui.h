@@ -318,6 +318,7 @@ public:
     void exitmenu();
 
 private:
+    static void waitWithEmergencyInput(uint8_t tenMsIntervals);
     int lastAction;
     volatile int jogButtonAction; // Key that started the current stoppable move.
     volatile int lastButtonAction;

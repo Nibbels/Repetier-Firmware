@@ -29,6 +29,15 @@ struct Event {Kind kind;uint8_t value;uint32_t start,end;};
 static std::vector<Event> events;
 static uint32_t clockUs=0;
 static bool candidate=false;
+struct EmergencyInput {};
+static unsigned stopOnVisit=0;
+static std::vector<uint32_t> inputVisits;
+namespace GCodeInput {
+void serviceEmergencyInput(){
+    inputVisits.push_back(clockUs);
+    if (stopOnVisit && inputVisits.size()==stopOnVisit) throw EmergencyInput{};
+}
+}
 static void emit(Kind k,uint8_t v){
     uint32_t start=clockUs;
     if(candidate) clockUs+=1+(events.size()*7)%11;
@@ -53,6 +62,7 @@ struct UIDisplay {
     bool normalCharacters_=false;
     void loadNormalCharacters();
     void initializeLCD(bool normal);
+    static void waitWithEmergencyInput(uint8_t tenMsIntervals);
     void createChar(uint8_t location,const uint8_t charmap[]);
 } uid;
 '''
@@ -68,7 +78,31 @@ struct Sink {
 };
 
 int main(){
+#if CHECK_EMERGENCY_INPUT
+    // Power-up performs its full settling delay before serial service is ready.
+    uid.initializeLCD(false);
+    assert(inputVisits.empty() && events.size()==6+9+4+4);
+    assert(events[6].start==500000);
+    for (unsigned intervals:{10u,50u}) {
+        for (stopOnVisit=1;stopOnVisit<=intervals;++stopOnVisit) {
+            clockUs=0;events.clear();inputVisits.clear();
+            try {
+                if (intervals==50) uid.initializeLCD(true);
+                else uid.waitWithEmergencyInput(10);
+                assert(false && "completed runtime wait with a pending stop");
+            } catch (const EmergencyInput&) {
+                assert(inputVisits.size()==stopOnVisit && clockUs==stopOnVisit*10000);
+                assert(events.size()==(intervals==50?6u:0u));
+            }
+        }
+    }
+    std::puts("LCD boot settles for 500 ms; all 60 panel runtime stop points sampled at 10 ms PASS");
+    stopOnVisit=0;clockUs=0;events.clear();inputVisits.clear();
+#endif
     uid.initializeLCD(true);
+#if CHECK_EMERGENCY_INPUT
+    assert(inputVisits.size()==50 && events[6].start==500000);
+#endif
     assert(uid.normalCharacters_);
     const auto original=events;
     assert(original.size()==6+9+4+4+63);
@@ -131,8 +165,12 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--source",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--check-emergency-input", action="store_true")
     a=p.parse_args()
-    source=(a.source/"Repetier/ui.cpp").read_text()
+    path=a.source/"Repetier/Ui.cpp"
+    if not path.exists():
+        path=a.source/"Repetier/ui.cpp" # pinned pre-rename historical fixture
+    source=path.read_text()
     init=section(source,"void UIDisplay::initializeLCD(bool normal)","} // initializeLCD")+"}\n"
     normal=section(source,"void UIDisplay::loadNormalCharacters()","void UIDisplay::initializeLCD(")
     create=section(source,"void UIDisplay::createChar(","} // createChar")+"}\n"
@@ -155,7 +193,10 @@ def main():
     helpers+="static const uint8_t* glyphs[]={"+",".join(name for _,name in pairs)+"};\n"
     # Exact original pin/nibble/command/glyph sequence, plus timing from
     # actual source. The candidate must not depend on fixture expectations.
-    cpp=FIXTURE+definitions+"\n".join(arrays)+"\n"+normal+init+create+helpers+MAIN
+    wait=""
+    if a.check_emergency_input or "void UIDisplay::waitWithEmergencyInput(" in source:
+        wait=section(source,"void UIDisplay::waitWithEmergencyInput(", "void UIDisplay::printRow(")
+    cpp="#define CHECK_EMERGENCY_INPUT "+str(int(a.check_emergency_input))+"\n"+FIXTURE+wait+definitions+"\n".join(arrays)+"\n"+normal+init+create+helpers+MAIN
     a.out.mkdir(parents=True,exist_ok=True)
     (a.out/"runtime-reset-fixture.cpp").write_text(cpp)
     with tempfile.TemporaryDirectory(prefix="task0032-runtime-reset-") as directory:

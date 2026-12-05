@@ -378,7 +378,10 @@ void UIDisplay::initializeLCD(bool normal) {
     // according to datasheet, we need at least 40ms after power rises above 2.7V
     // before sending commands. Arduino can turn on way before 4.5V.
     // is this delay long enough for all cases??
-    HAL::delayMilliseconds(500);
+    if (normal)
+        waitWithEmergencyInput(50);
+    else
+        HAL::delayMilliseconds(500);
     SET_OUTPUT(UI_DISPLAY_D4_PIN);
     SET_OUTPUT(UI_DISPLAY_D5_PIN);
     SET_OUTPUT(UI_DISPLAY_D6_PIN);
@@ -429,6 +432,14 @@ void UIDisplay::initializeLCD(bool normal) {
 #undef LCD_WRITE
 
 // ----------- end direct LCD driver
+
+// Runtime LCD recovery and panel-reset notices wait with IRQs enabled.
+void UIDisplay::waitWithEmergencyInput(uint8_t tenMsIntervals) {
+    while (tenMsIntervals--) {
+        HAL::delayMilliseconds(10);
+        GCodeInput::serviceEmergencyInput();
+    }
+}
 
 void UIDisplay::printRow(uint8_t r, const char* txt) {
     if (r >= UI_ROWS)
@@ -1056,7 +1067,7 @@ void UIDisplay::executeAction(int action) {
     if (Printer::blockAll) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
             Com::printFLN(PSTR("Restart after Emergency-Stop"));
-            HAL::delayMilliseconds(100);
+            waitWithEmergencyInput(10);
             Commands::emergencyStop();
         }
         // do not allow any user inputs when we have been blocked

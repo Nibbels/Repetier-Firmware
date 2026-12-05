@@ -6,6 +6,29 @@
 namespace BinaryFrame {
 constexpr uint8_t textCapacity = 80; // V2 length byte plus payload
 
+inline bool validChecksum(const uint8_t* buffer, uint8_t length) {
+    unsigned int sum1 = 0, sum2 = 0; // for fletcher-16 checksum
+    // first do fletcher-16 checksum tests see
+    // http://en.wikipedia.org/wiki/Fletcher's_checksum
+    const uint8_t* p = buffer;
+    uint8_t len = length - 2;
+    while (len) {
+        uint8_t tlen = len > 21 ? 21 : len;
+        len -= tlen;
+        do {
+            sum1 += *p++;
+            if (sum1 >= 255)
+                sum1 -= 255;
+            sum2 += sum1;
+            if (sum2 >= 255)
+                sum2 -= 255;
+        } while (--tlen);
+    }
+    sum1 -= *p++;
+    sum2 -= *p;
+    return !(sum1 | sum2);
+}
+
 // Supply a primary flag word, the second word for V2 and a length byte for V2 text.
 // Even all sixteen extension bits and clipped text total at most 185 bytes.
 // Account for reserved extension fields as four bytes on the wire so a frame

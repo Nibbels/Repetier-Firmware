@@ -716,8 +716,9 @@ void Printer::disableCMPnow(bool wait) {
     while (wait) {
         if (!needsCMPwait())
             break;
+        // The full periodic scheduler could re-enter homing or scanning.
+        GCodeInput::serviceEmergencyInput();
         HAL::delayMilliseconds(1);
-        //checkforperiodical .. possible loop inside scans and homing.
     }
 }
 

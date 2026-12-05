@@ -42,7 +42,7 @@ void UIDisplay::finishAction(int action) {
             break;
         }
         Com::printFLN(PSTR("Reset via Menu"));
-        HAL::delayMilliseconds(100);
+        waitWithEmergencyInput(10);
         Commands::emergencyStop();
         break;
     }
