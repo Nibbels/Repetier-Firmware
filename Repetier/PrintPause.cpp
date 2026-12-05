@@ -82,18 +82,28 @@ void PrintPause::pressPause() {
 }
 
 bool PrintPause::resume() {
+    const bool manualE = phase_ == Phase::ManualExtrusion || phase_ == Phase::StandbyManualExtrusion;
+    const Phase stopping = manualE ? Phase::FinishingManualExtrusion : Phase::SettlingExtrusion;
     {
         InterruptProtectedBlock noInts;
-        if (!isSettled() || Printer::blockAll)
+        if ((!isSettled() && !manualE) || Printer::blockAll)
             return false;
 
-        if (PrintLine::hasStoppableDirectMove())
+        if (Printer::panelJogActive())
+            Printer::releasePanelJog();
+        else if (manualE || PrintLine::hasStoppableDirectMove())
             PrintLine::stopDirectMove();
         else if (PrintLine::directMoveActive())
             return false;
 
-        phase_ = Phase::Reheating;
+        // Keep counting a hand extrusion through its brake tail and COMPA drain.
+        phase_ = stopping;
     }
+    if (!finishExtrusion(stopping))
+        return true;
+    if (manualE)
+        finishManualExtrusion();
+    phase_ = Phase::Reheating;
 
     Printer::idleStatus.cancel();
     UI_STATUS_UPD(UI_TEXT_CONTINUING);
@@ -160,6 +170,15 @@ __attribute__((noinline)) void PrintPause::dispatchPendingMotion() {
     case Phase::ReturnRequested:
         returnToPrint();
         break;
+    case Phase::ManualExtrusion:
+    case Phase::StandbyManualExtrusion: {
+        InterruptProtectedBlock lock;
+        if (Printer::extrusionOutput.drain()) {
+            finishManualExtrusion();
+            phase_ = phase_ == Phase::ManualExtrusion ? Phase::Paused : Phase::Standby;
+        }
+        break;
+    }
     default:
         break;
     }
@@ -200,25 +219,28 @@ int32_t PrintPause::limitZJog(int32_t steps) const {
 }
 
 void PrintPause::extrudeManually(int32_t steps) {
-    if (!steps || !allowsManualMove())
+    if (!steps || !allowsManualMove() || Printer::panelJogActive())
         return;
 
     if (!isSettled()) {
         Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps);
+        if (!PrintLine::hasLines() && Printer::printJob.isIdle())
+            finishExtrusion(Phase::Running);
         return;
     }
 
-    const Phase settledPhase = phase_;
-    const int32_t returnBeforeJog = extruderReturnSteps_;
-    phase_ = Phase::ManualExtrusion;
-    if (!moveWhile(Phase::ManualExtrusion, 0, 0, 0, steps))
-        return;
+    // Both timer writers are drained in a settled pause. Publish ownership
+    // before handing this single, finite move to the direct slot.
+    returnBeforeJog_ = extruderReturnSteps_;
+    phase_ = isWarmPause() ? Phase::ManualExtrusion : Phase::StandbyManualExtrusion;
+    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::PauseExtrusion);
+}
 
-    // The signed change is the motion delivered by the motor. Honor the new
-    // filament position after a jog and keep the retract if all steps were blocked.
-    if (extruderReturnSteps_ != returnBeforeJog)
+void PrintPause::finishManualExtrusion() {
+    // Both the direct slot and the E timer have settled. Honor the actual
+    // filament position if a pulse was delivered; preserve a fully blocked retract.
+    if (extruderReturnSteps_ != returnBeforeJog_)
         extruderReturnSteps_ = 0;
-    phase_ = settledPhase;
 }
 
 void PrintPause::restoreDefaultParking() {
@@ -347,7 +369,7 @@ bool PrintPause::finishExtrusion(Phase phase) {
     while (phase_ == phase && !Printer::blockAll) {
         {
             InterruptProtectedBlock lock;
-            if (!PrintLine::directMoveActive() && output.drain())
+            if (!PrintLine::directMoveActive() && !Printer::panelJogActive() && output.drain())
                 return true;
         }
         Commands::checkForPeriodicalActions(Paused);

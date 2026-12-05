@@ -51,6 +51,7 @@ def extract(source, out):
                            + function(texts["Extruder.cpp"], "bool Extruder::selectExtruderById("),
         "motion-jerk-getter.inc": function(texts["Extruder.h"], getter[0]),
         "motion-jerk-storage.inc": definition[0],
+        "panel-e-steps.inc": function(texts["Printer.cpp"], "int32_t Printer::manualExtrusionSteps("),
         "apply-tool.inc": function(texts["Printer.h"], "    static void applyToolMotionSettings("),
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),

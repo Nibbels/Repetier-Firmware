@@ -43,9 +43,6 @@
 #define UI_ACTION_DUMMY 10000
 #define UI_ACTION_BACK 1000
 #define UI_ACTION_OK 1001
-#define UI_ACTION_XPOSITION 1005
-#define UI_ACTION_YPOSITION 1006
-#define UI_ACTION_ZPOSITION 1007
 #define UI_ACTION_EPOSITION 1008
 #define UI_ACTION_HOME_ALL 1021
 #define UI_ACTION_HOME_X 1022
@@ -110,7 +107,6 @@
 
 // Nibbels : nicht in processbutton sondern in executeaction!
 #define UI_ACTION_RF_DO_MHIER_BED_SCAN 1666
-#define UI_ACTION_CONFIG_SINGLE_STEPS 1667
 
 #define UI_ACTION_EMERGENCY_PAUSE_MIN 1670
 #define UI_ACTION_EMERGENCY_PAUSE_MAX 1671
@@ -169,8 +165,6 @@
 #define UI_ACTION_FET1_OUTPUT 2001
 #define UI_ACTION_FET2_OUTPUT 2002
 
-#define UI_ACTION_CONFIG_SINGLE_STEPS_KOSYS 2003
-#define UI_ACTION_CONFIG_POSITION_FEEDRATE 2004
 
 
 
@@ -235,6 +229,8 @@ typedef struct UIMenuData
 
 #define MAX_MENU_LEVELS 6
 
+#include "PanelJogKeys.h"
+
 class UIDisplay {
     volatile uint8_t flags; // foreground menu dispatch only
     uint8_t col;                      // current col for buffer prefill
@@ -252,10 +248,11 @@ class UIDisplay {
 public:
     UIDisplay();
 
-    void ui_check_keys(int& action);
+    void ui_check_keys(int16_t& action);
     bool needsFastKeyService(millis_t now) const;
-    int activeButton() const;
-    void rememberJogButton() { jogButtonAction = lastAction; }
+    bool maintenanceOpen() const { return jogKeys_.active(); }
+    bool maintenanceHoldCurrentLocked() const { return jogKeys_.holding(lastButtonAction); }
+    void leaveMaintenanceForHost();
     void initialize(); // Initialize display and keys
     void beginBootEye();
     void serviceBootEye();
@@ -294,7 +291,14 @@ public:
 private:
     static void waitWithEmergencyInput(uint8_t tenMsIntervals);
     int lastAction;
-    volatile int jogButtonAction; // Key that started the current stoppable move.
+    PanelJogKeys jogKeys_;
+    int32_t jogOrigin_[3];
+    int pendingMaintenanceAction_ = 0;
+    bool maintenanceFromPause_ = false;
+    bool serviceMaintenanceKeys(int raw, millis_t started);
+    void closeMaintenance();
+    void captureJogOrigin();
+    float maintenanceMM(uint8_t axis) const;
     volatile int lastButtonAction;
     volatile millis_t lastButtonStart;
 

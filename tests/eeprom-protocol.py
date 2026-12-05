@@ -161,7 +161,7 @@ static void rejected(GCode c){
     assert(!lastOk&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
 }
 int main(){
-    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5,true,false);
+    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
     Inspection state;assert(session().restore(defaults,state)==Result::Ok);
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);

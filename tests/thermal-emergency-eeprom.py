@@ -38,9 +38,8 @@ constexpr uint32_t blockBit(uint8_t id){return uint32_t(1)<<id;}
 constexpr uint32_t AllAlerts=(blockBit(Last+1)-1),OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
 constexpr float defaultHeatBedScanLiftMm=1;
 constexpr int defaultZOffsetScanIndex=5;
-constexpr bool KOSYS_GCODE=true,FEEDRATE_DIRECTCONFIG=false;
 struct Inspection{uint32_t alerts=0;};
-struct FactoryDefaults{FactoryDefaults(float,int,bool,bool){}};
+struct FactoryDefaults{FactoryDefaults(float,int){}};
 static bool loaded,outputsAdmitted,lastOk,settingsFaultLatched;
 static uint32_t pending;
 namespace Printer {

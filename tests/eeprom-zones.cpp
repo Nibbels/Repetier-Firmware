@@ -99,7 +99,6 @@ int main() {
     {Field::F_Z_LENGTH, 4},
     {Field::F_RF_MICRO_STEPS_X, 1},
     {Field::F_RF_MICRO_STEPS_Y, 1},
-    {Field::F_RF_MOD_Z_STEP_SIZE, 2},
     {Field::F_X_MAX_FEEDRATE, 4},
     {Field::F_Y_MAX_FEEDRATE, 4},
     {Field::F_Z_MAX_FEEDRATE, 4},
@@ -179,12 +178,7 @@ int main() {
     {Field::F_RF_MOD_WOBBLE_FIX_AMPX, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY1, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY2, 2},
-    {Field::F_RF_MOVE_MODE_X, 1},
-    {Field::F_RF_MOVE_MODE_Y, 1},
-    {Field::F_RF_MOVE_MODE_Z, 1},
     {Field::F_RF_Z_MODE, 1},
-    {Field::F_RF_MOVE_MODE_XY_KOSYS, 1},
-    {Field::F_RF_MOVE_POSITION_FEEDRATE, 1},
     {Field::F_RF_CASE_LIGHT_MODE, 1},
     {Field::F_RF_FET1_MODE, 1},
     {Field::F_RF_FET2_MODE, 1},
@@ -205,8 +199,10 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==273 && sizeof(fields)/sizeof(fields[0])==104);
+    assert(payload==266 && sizeof(fields)/sizeof(fields[0])==98);
     assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
+    assert(address(Field::ReservedZJogSteps)==0x083e && address(Field::ReservedPanelModes)==0x0a43);
+    assert(address(Field::F_RF_Z_MODE)==0x0a46 && address(Field::ReservedPanelOptions)==0x0a47);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
     // Motor current is one five-byte group in the layout, but individual
@@ -225,7 +221,7 @@ int main() {
         assert(actual==expected);
         widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==0x3A8F0BA4UL);
+    assert(widthDigest==0xB5912E31UL);
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}

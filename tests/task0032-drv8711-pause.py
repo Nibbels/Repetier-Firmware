@@ -136,6 +136,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work/"Repetier").symlink_to(ROOT/"Repetier",target_is_directory=True)
     (work/"research").symlink_to(ROOT/"research",target_is_directory=True)
     (work/"tests").mkdir()
+    (work/"tests/pause-jog-handoff.inc").symlink_to(ROOT/"tests/pause-jog-handoff.inc")
     (work/"tests/pause-sense-offset.cpp").write_text(cpp)
     script=work/"tests/pause-sense-offset.py"
     script.write_text(runner)

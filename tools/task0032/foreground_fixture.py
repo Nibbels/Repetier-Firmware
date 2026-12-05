@@ -12,6 +12,10 @@ from pathlib import Path
 from peripheral_fixture import ram_symbol
 
 
+# ATmega2560 layout, independently checked against each linked image below.
+PANEL_JOG_KEY_LAYOUT = (3, {'state_': 0, 'key_': 1})
+
+
 @lru_cache(maxsize=4)
 def ui_layout(board):
     """Derive reviewed AVR offsets from the source declarations; callers verify ELF DWARF."""
@@ -19,8 +23,9 @@ def ui_layout(board):
     columns = 16 if board == 'RF1000' else 20
     header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
-    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4}
-    sizes = {None: 1, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4,
+              'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
+    sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
     declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
@@ -56,6 +61,7 @@ def required_layout(board):
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29}),
+        'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}
 
 

@@ -46,7 +46,6 @@ using ticks_t = uint32_t;
 using fast8_t = int8_t;
 constexpr uint32_t F_CPU = 16000000UL;
 constexpr int32_t LIMIT_INTERVAL = (F_CPU / 40000) + 1;
-constexpr bool FEEDRATE_GCODE = true;
 constexpr float zStepsPerMm = 1280.0f;
 constexpr int16_t initialClearance = 20;
 constexpr int16_t printingForce = 6000;
@@ -296,6 +295,9 @@ bool blockAll = false;
 ExtrusionOutput extrusionOutput;
 MachineInactivity inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
 IdleStatus idleStatus;
+bool jogOwnsDirect = false, jogReleased = false;
+bool panelJogActive() { return jogOwnsDirect; }
+void releasePanelJog();
 constexpr float maxXYJerk = 8.0f, maxZJerk = 0.5f;
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM_[axis]; }
 void setStepsPerMm(uint8_t axis, float value) { axisStepsPerMM_[axis] = value; }
@@ -313,7 +315,7 @@ int feedrateMultiply = 100;
 float requestedFeedrate() { return feedrate; }
 int feedrateMultiplier() { return feedrateMultiply; }
 float flowMultiplier() { return menuExtrusionFactor; }
-ManualMotion manualMotion(1, 1, 1, 28);
+int32_t manualExtrusionSteps() { return int32_t(std::lround(0.25f * stepsPerMm(E_AXIS))); }
 
 bool debugErrors() { return false; }
 bool infoLogging = false;
@@ -630,23 +632,17 @@ StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};
 bool StepExecutor::queueMoving=false;
 
 struct UIDisplay {
-    int activeButton() const { return lastButtonAction; }
-    int lastButtonAction = 0, menuLevel = 1, menuPos[1] = {};
-    int flags = 0, jogButtonAction = 0;
+    int menuLevel = 1, menuPos[1] = {};
+    int flags = 0;
     // Panel owner model; production's scope is also exercised by UI tests.
     struct ScopedActionExclusion {
         explicit ScopedActionExclusion(UIDisplay&) {}
     };
-    int16_t nextKey = 0;
-    millis_t lastButtonStart = 0;
     void exitmenu() {}
     void initializeLCD() {}
-    void ui_check_keys(int16_t& action) { action = nextKey; }
     void setStatusP(const char*) {}
-    void rememberJogButton() { jogButtonAction = lastButtonAction; }
     void refreshPage() {}
     void pressPlay();
-    void fastAction();
     void senseOffsetUpAction();
     void senseOffsetDownAction();
 } uid;
@@ -1183,10 +1179,7 @@ void Commands::checkForPeriodicalActions(FirmwareState state) {
     Printer::pause.serviceMotion();
 }
 
-void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task) {
-    // A short jog toward the print point travels one mm before key release.
-    if (task == DirectMoveMode::Button)
-        z = std::max(z, -static_cast<long>(zStepsPerMm));
+void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode) {
     if (x || y || z || e) {
         if (pollDuringMoves)
             poll();
@@ -1249,7 +1242,7 @@ void parkAndResume() {
     assert(Printer::zMotion.correctionTarget() > zeroForceTarget);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
     const long parkedZ = Printer::directCurrentSteps[Z_AXIS];
-    moveZAction(-1);
+    Printer::offsetRelativeStepsCoordinates(0,0,Printer::pause.limitZJog(-int32_t(zStepsPerMm)),0);
     assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ - static_cast<long>(zStepsPerMm));
 
     sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
@@ -1257,8 +1250,10 @@ void parkAndResume() {
     sample(printingForce, 50);
     assert(!Printer::extrusionOutput.blocked() && Printer::pause.isWarmPause());
     extrudeFromPanel();
-    const long manualExtruderPosition = -parkE + Printer::manualMotion.steps(E_AXIS);
+    const long manualExtruderPosition = -parkE + Printer::manualExtrusionSteps();
     assert(Printer::directCurrentSteps[E_AXIS] == manualExtruderPosition);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isSettled());
 
     const auto& offset = Printer::zOffset;
     const long firstManual = offset.manualMicrometers();
@@ -1529,27 +1524,11 @@ void clippedReturn() {
     assert(incompleteReturns == 3);
 }
 
-void overlappingJog() {
-    const long z = Printer::directCurrentSteps[Z_AXIS];
-    Printer::pause.request(PrintPause::Destination::Park);
-    Printer::pause.serviceMotion();
-    PrintLine::direct.task = DIRECT_RUNNING;
-    assert(!Printer::pause.resume() && !Printer::pause.allowsManualMove());
-
-    PrintLine::direct.task = DIRECT_RUNNING_STOPPABLE;
-    uid.jogButtonAction = UI_ACTION_RF_HEAT_BED_DOWN;
-    uid.nextKey = UI_ACTION_RF_HEAT_BED_DOWN;
-    uid.fastAction();
-    assert(!PrintLine::stopRequests);
-    uid.nextKey = 0;
-    uid.fastAction();
-    assert(PrintLine::stopRequests == 1 && PrintLine::direct.task);
-
-    // The return uses the position after the deceleration tail has completed.
-    assert(Printer::pause.resume());
-    assert(PrintLine::stopRequests == 2 && !PrintLine::direct.task);
-    assert(Printer::pause.allowsQueueAdvance() && Printer::directCurrentSteps[Z_AXIS] == z);
+void Printer::releasePanelJog() {
+    jogReleased = true;
+    PrintLine::stopDirectMove();
 }
+#include "pause-jog-handoff.inc"
 
 void cancelAndCleanup() {
     const long y = Printer::directCurrentSteps[Y_AXIS];
@@ -2411,13 +2390,14 @@ void scanExtrusionAdmission() {
         }
     }
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
-        for (auto mode : {DirectMoveMode::ManualPosition, DirectMoveMode::Button, DirectMoveMode::Configured}) {
+        for (auto mode : {DirectMoveMode::Homing, DirectMoveMode::PauseExtrusion, DirectMoveMode::Configured}) {
             for (const bool afterWait : {false, true}) {
                 *scan = !afterWait;
                 PrintLine::direct.task = afterWait ? DIRECT_RUNNING : DIRECT_IDLE;
                 const auto oldTarget = Printer::zMotion.directPosition().target();
                 duringPeriodicActions = [&] { *scan = 1; PrintLine::direct.task = DIRECT_IDLE; };
-                Printer::offsetRelativeStepsCoordinatesActual(0, 0, 9, 0, mode);
+                const bool extruding = mode == DirectMoveMode::PauseExtrusion;
+                Printer::offsetRelativeStepsCoordinatesActual(0, 0, extruding ? 0 : 9, extruding ? 9 : 0, mode);
                 duringPeriodicActions = nullptr;
                 assert(Printer::zMotion.directPosition().target() == oldTarget);
                 assert(PrintLine::direct.task == DIRECT_IDLE);
@@ -2488,7 +2468,7 @@ void queuedTransaction() {
             untouched();
         }
         duringQueueAdmission=nullptr;
-        for(auto mode : {DirectMoveMode::Button,DirectMoveMode::ManualPosition,DirectMoveMode::Configured}) {
+        for(auto mode : {DirectMoveMode::PauseExtrusion,DirectMoveMode::Configured}) {
             Printer::toolRehomeAxes=duringWait?0:1;
             PrintLine::direct.task=duringWait?DIRECT_RUNNING:DIRECT_IDLE;
             const auto previous=Printer::xyMotion.directPosition(X_AXIS).target();
@@ -2498,7 +2478,8 @@ void queuedTransaction() {
                 Printer::toolRehomeAxes=1;
                 PrintLine::direct.task=DIRECT_IDLE;
             };
-            Printer::offsetRelativeStepsCoordinatesActual(1,0,0,0,mode);
+            const bool extruding = mode == DirectMoveMode::PauseExtrusion;
+            Printer::offsetRelativeStepsCoordinatesActual(extruding ? 0 : 1,0,0,extruding ? 1 : 0,mode);
             duringPeriodicActions=nullptr;
             assert(waits==before+unsigned(duringWait) && !PrintLine::directMoveActive());
             assert(Printer::xyMotion.directPosition(X_AXIS).target()==previous);
@@ -3256,22 +3237,17 @@ void manualExtrusionDuringPause(bool advance) {
     Printer::pause.serviceMotion();
     assert(Printer::pause.isSettled() && motor() == -parkE);
 
-    // Play can arrive once Timer1 releases the slot but the foreground is
-    // still completing the manual move.
-    Printer::manualMotion.setSteps(E_AXIS, 2 * parkE);
-    duringMove = [](long, long, long, long e) {
-        if (e == Printer::manualMotion.steps(E_AXIS))
-            assert(!Printer::pause.resume());
-    };
     extrudeFromPanel();
-    duringMove = nullptr;
-    Printer::manualMotion.setSteps(E_AXIS, parkE / 4);
+    assert(Printer::pause.manualExtrusionActive() && !Printer::pause.allowsManualMove());
+    while (Printer::pause.manualExtrusionActive())
+        Commands::checkForPeriodicalActions(Paused);
     extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
-    assert(motor() == 3 * parkE / 4 && output.pendingSteps() == 0);
-
-    const long preparedFilament = motor();
+    // Play can arrive after Timer1 releases the slot, with the E timer
+    // still emitting the last manual retract. Account those before return.
+    assert(Printer::pause.manualExtrusionActive());
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
-    assert(motor() == preparedFilament);
+    assert(motor() == -parkE && output.pendingSteps() == 0);
+    const long preparedFilament = motor();
     assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
     assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
     assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
@@ -3283,7 +3259,7 @@ void manualExtrusionDuringPause(bool advance) {
     assert(motor() == preparedFilament - parkE);
     if (advance) {
         duringMove = [](long, long, long, long e) {
-            if (e == Printer::manualMotion.steps(E_AXIS)) {
+            if (e == Printer::manualExtrusionSteps()) {
                 // Timer1 admitted the jog. DMS trips before COMPA emits it.
                 sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
             }
@@ -3298,6 +3274,7 @@ void manualExtrusionDuringPause(bool advance) {
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
     assert(motor() == preparedFilament);
 
+    stopManualExtrusionAtPlay(advance);
     GCode next;
     next.E = 43.0f;
     assert(Printer::queueGCodeCoordinates(&next));
@@ -4591,7 +4568,7 @@ void directRamp() {
     };
 
     reserve();
-    PrintLine::prepareDirectMove(steps, true, false);
+    PrintLine::prepareDirectMove(steps, true);
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
     assert(move.stepProfile.vStart == move.stepProfile.vEnd);
@@ -4599,12 +4576,41 @@ void directRamp() {
     assert(prepared.valid && prepared.drop==2*Printer::accelerationSteps(false)[X_AXIS]);
     assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
     assert(prepared.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
+    assert(move.stepProfile.vEnd>0 && prepared.rise==prepared.drop); // Keep the legacy direct ramp.
 
     // Exercise real direct preparation for the guarded and ordinary alternatives.
     // Check the short guard at the same configured feedrate as ordinary X motion.
     const float testFeed=move.fullSpeed;
+    for (float feed : {5.0f,30.0f}) {
+        reserve();
+        PrintLine::prepareDirectMove(steps,true,feed,GuardedStop::Normal,true);
+        assert(move.task==DIRECT_PREPARED_STOPPABLE && move.directProfile.valid);
+        assert(std::abs(move.fullSpeed-feed)<.01f);
+        assert(move.stepProfile.vStart==0 && move.stepProfile.vEnd==0);
+        const uint32_t expectedRise=4UL*move.stepProfile.vMax/3;
+        assert(move.directProfile.rise==expectedRise && expectedRise<prepared.drop);
+        assert(move.directProfile.exitEnergy==0 && move.directProfile.drop==prepared.drop);
+    }
     reserve();
-    PrintLine::prepareDirectMove(steps, true, false, testFeed, GuardedStop::Distance);
+    interruptBeforeLock=1;
+    onInterrupt=[] {
+        InterruptProtectedBlock lock;
+        PrintLine::abortDirectMoveForEmergency();
+    };
+    PrintLine::prepareDirectMove(steps,true,5,GuardedStop::Normal,true);
+    assert(interruptBeforeLock==0 && !PrintLine::directMoveActive() && move.stepsRemaining==0);
+    const int32_t oneStep[4] = {1,0,0,0};
+    for (float feed : {0.0f, Printer::mmPerStep(X_AXIS)}) {
+        reserve();
+        PrintLine::prepareDirectMove(oneStep,true,feed,GuardedStop::Normal,true);
+        assert(!PrintLine::directMoveActive() && move.stepsRemaining==0);
+    }
+    reserve();
+    PrintLine::prepareDirectMove(oneStep,true,2*Printer::mmPerStep(X_AXIS),GuardedStop::Normal,true);
+    assert(move.task==DIRECT_PREPARED_STOPPABLE && move.stepsRemaining==1);
+    assert(move.stepProfile.vMax==2 && move.directProfile.exitEnergy==0);
+    reserve();
+    PrintLine::prepareDirectMove(steps, true, testFeed, GuardedStop::Distance);
     assert(move.guardedRamp.decelSteps>=move.guardedRamp.accelSteps);
     assert(move.guardedRamp.decelSteps-move.guardedRamp.accelSteps<=1 && move.guardedRamp.accelSteps>16);
     PrintLine shortGuard{};
@@ -4615,7 +4621,7 @@ void directRamp() {
     MotionPlanner::prepareStepProfile(shortGuard);
     assert(shortGuard.guardedRamp.accelSteps==16 && shortGuard.guardedRamp.decelSteps==16);
     reserve();
-    PrintLine::prepareDirectMove(steps,true,false,testFeed,GuardedStop::Distance);
+    PrintLine::prepareDirectMove(steps,true,testFeed,GuardedStop::Distance);
     const auto initialRamp=move.guardedRamp;
     {
         InterruptProtectedBlock lock;
@@ -4632,13 +4638,13 @@ void directRamp() {
         PrintLine::stopDirectMove();
         assert(PrintLine::direct.task == DIRECT_PREPARING_STOPPED);
     };
-    PrintLine::prepareDirectMove(steps, true, false);
+    PrintLine::prepareDirectMove(steps, true);
     assert(interruptBeforeLock == 0 && interruptsEnabled);
     assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
     assert(move.directProfile.drop==prepared.drop && move.directProfile.horizon==prepared.horizon);
 
     reserve();
-    PrintLine::prepareDirectMove(steps, true, false);
+    PrintLine::prepareDirectMove(steps, true);
     {
         InterruptProtectedBlock lock;
         move.task = DIRECT_RUNNING_STOPPABLE;
@@ -4651,7 +4657,7 @@ void directRamp() {
 
     reserve();
     const int32_t noSteps[4] = {};
-    PrintLine::prepareDirectMove(noSteps, true, false);
+    PrintLine::prepareDirectMove(noSteps, true);
     assert(!PrintLine::directMoveActive() && move.stepsRemaining == 0);
 }
 
@@ -4757,8 +4763,6 @@ void initializeOffsets() {
 
 int main(int argc, char** argv) {
     Printer::zMotion.enableCompensation();
-    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
-        Printer::manualMotion.setMode(axis, MOVE_MODE_SINGLE_STEPS);
     assert(argc == 2);
     Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture
     Printer::xyMotion.setNominalSteps(X_AXIS, 6400);

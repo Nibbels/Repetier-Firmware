@@ -31,7 +31,7 @@ def main():
     dwell = motion[motion.index("void dwellMilliseconds("):motion.index("void homeAxes(")]
     thermal = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
     wait_heaters = thermal[thermal.index("void waitForTemperatures()"):thermal.index("void setBedTemperature(")]
-    command_loop = command_loop[command_loop.index("static bool serviceTransportFailure()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
+    command_loop = command_loop[command_loop.index("bool Commands::panelJogEntryAllowed()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
     system = (firmware / "GCodeSystem.cpp").read_text(encoding="utf-8")
     dispatch = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
     legacy = system[system.index("__attribute__((noinline)) void reportRejectedJob("):system.index("void reportPosition()")]
@@ -71,6 +71,7 @@ def main():
         replay = build / "serial-replay"
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
         subprocess.run([str(replay), "z-offset-host-barrier"], check=True, timeout=10)
+        subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for case in ("prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
                      "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
                      "corrupt-prefix", "normal", "resend", "terminal"):

@@ -28,12 +28,9 @@
 ExtrusionOutput Printer::extrusionOutput;
 PreheatProfiles Printer::preheatProfiles;
 GCodeModes Printer::gcodeModes;
-ManualMotion Printer::manualMotion(
-    lroundf(XAXIS_STEPS_PER_MM * DEFAULT_MANUAL_MM_X),
-    lroundf(YAXIS_STEPS_PER_MM * DEFAULT_MANUAL_MM_Y),
-    lroundf(ZAXIS_STEPS_PER_MM * DEFAULT_MANUAL_MM_Z),
-    lroundf(EXT0_STEPS_PER_MM * DEFAULT_MANUAL_MM_E));
-
+int32_t Printer::manualExtrusionSteps() {
+    return lroundf(stepsPerMm(E_AXIS) * DEFAULT_MANUAL_MM_E);
+}
 
 // Stepper Movement Variables
 float Printer::axisStepsPerMM_[4] = { XAXIS_STEPS_PER_MM, YAXIS_STEPS_PER_MM, ZAXIS_STEPS_PER_MM, 1 };                      ///< Number of steps per mm needed.
@@ -324,6 +321,12 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         return false;
     }
     if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
+    // The panel can jog an unknown axis locally. A host motion needs a
+    // full machine reference, still valid after any foreground queue wait.
+    if (!areAxisHomed()) {
+        Com::printErrorFLN(PSTR("G0/1: home axes first"));
+        return false;
+    }
     // The waiting foreground pump may have changed modal/calibration
     // state. Take the draft and final validation only after it returns.
     if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
@@ -439,10 +442,8 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     // Scan-owned homing can position its selected tool in XY. Manual jogs,
     // Z moves and extrusion never share the scan's physical reference.
     const bool homing = configuration == DirectMoveMode::Homing;
-    const bool manual = configuration == DirectMoveMode::Button || configuration == DirectMoveMode::ManualPosition;
     const bool foreignToScan = dz || de || !homing;
-    if ((foreignToScan && isAnyScanRunning()) ||
-        (manual && !pause.allowsManualMove()))
+    if (panelJogActive() || (foreignToScan && isAnyScanRunning()))
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -450,11 +451,8 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll || (!homing && toolHomingRequired()) || (foreignToScan && isAnyScanRunning()))
+    if (Printer::blockAll || panelJogActive() || (!homing && toolHomingRequired()) || (foreignToScan && isAnyScanRunning()))
         return;
-    const bool stoppable = configuration == DirectMoveMode::Button;
-    const bool feedrateSource = manual
-        ? manualMotion.feedrateSource() : FEEDRATE_DIRECTCONFIG;
     const int32_t steps[4] = {dx, dy, dz, de};
     // The direct owner is idle; Timer1 cannot advance these displacement
     // counters before the sole foreground producer reserves the slot.
@@ -472,13 +470,11 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
         xyMotion.requestDirect(Y_AXIS, dy);
         zMotion.requestDirectMove(dz);
         extruderDirect.request(de);
-        if (stoppable)
-            uid.rememberJogButton();
-        PrintLine::reserveDirectMove(stoppable);
+        PrintLine::reserveDirectMove(false);
     }
 
-    PrintLine::prepareDirectMove(steps, stoppable, feedrateSource);
-    if (stoppable)
+    PrintLine::prepareDirectMove(steps, false);
+    if (configuration == DirectMoveMode::PauseExtrusion)
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -631,9 +627,6 @@ void Printer::setup() {
 
     flag0 = PRINTER_FLAG0_STEPPER_DISABLED;
 
-    Printer::manualMotion.setMode(X_AXIS, DEFAULT_MOVE_MODE_X);
-    Printer::manualMotion.setMode(Y_AXIS, DEFAULT_MOVE_MODE_Y);
-    Printer::manualMotion.setMode(Z_AXIS, DEFAULT_MOVE_MODE_Z);
 
     blockAll = 0;
 

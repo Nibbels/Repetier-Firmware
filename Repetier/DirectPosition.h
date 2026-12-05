@@ -23,7 +23,8 @@ public:
     void request(int32_t distance) { target_ = steps_ + distance; }
     void advance(int8_t direction) { steps_ += direction; }
     void stop() { target_ = steps_; }
-    void reset() { target_ = steps_ = 0; }
+    void restoreSettled(int32_t position) { target_ = steps_ = position; }
+    void reset() { restoreSettled(0); }
 
 private:
     volatile int32_t steps_ = 0;

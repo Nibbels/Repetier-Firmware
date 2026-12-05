@@ -25,6 +25,7 @@
 class Commands {
 public:
     static void commandLoop();
+    static bool panelJogEntryAllowed();
     static void checkForPeriodicalActions(enum FirmwareState state = NotBusy);
     static bool serviceTemperatureTick();
     static void serviceStrainGauge();

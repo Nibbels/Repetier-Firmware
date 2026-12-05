@@ -34,6 +34,8 @@ unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
 bool legacyRejected = false, settingsBlocked = false;
 bool hostZOffsetScan = false;
+bool maintenanceOpen = false, jogMoving = false, printPaused = false, pauseSettled = false;
+unsigned hostTakeovers = 0;
 unsigned scanStarts = 0, calibratingVisits = 0;
 std::vector<int> internalEvents;
 unsigned stopAtPeriodicVisit=0;
@@ -101,8 +103,13 @@ void serialFlush() {
 }
 
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
+struct {
+    bool maintenanceOpen() const { return ::maintenanceOpen; }
+    void leaveMaintenanceForHost() { ::maintenanceOpen = false; ++hostTakeovers; }
+} uid;
 static bool isMovingAllowed(const char*) { return !rejectInternalMotion; }
 namespace Printer {
+bool panelJogActive() { return jogMoving; }
 struct { void recordActivity(millis_t){internalEvents.push_back(1);} } inactivity;
 void setEPositionMM(float e){assert(e==0);internalEvents.push_back(2);}
 bool queueInternalAxisMove(uint8_t axis,float value,float feedrate){
@@ -141,7 +148,10 @@ struct {
     bool motionEmergencyPending() const {return false;}
     bool thermalEmergency() const {return thermalLocked;}
 } printJob;
-struct { bool isPaused() const { return false; } } pause;
+struct {
+    bool isPaused() const { return printPaused; }
+    bool isSettled() const { return pauseSettled; }
+} pause;
 }
 
 static bool serviceTransportFailure();
@@ -151,6 +161,7 @@ enum class MotionWait { QueueAndZ };
 enum class PauseWait { Resume };
 bool waitForMotion(MotionWait, PauseWait) { return true; } // start dwell after a settled queue
 void commandLoop();
+bool panelJogEntryAllowed();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
@@ -1233,6 +1244,44 @@ void postStopOutputBoundary() {
     assert(pendingOutputVisits == 1);
 }
 
+void panelMotionHandoff() {
+    assert(Commands::panelJogEntryAllowed());
+    maintenanceOpen = jogMoving = true;
+    feed("M105\n");
+    canonicalLoop();
+    assert(statusCommands == 1 && maintenanceOpen && !hostTakeovers);
+
+    feed("G1 X25\nG28\n");
+    canonicalLoop();
+    auto* const first = GCodeInput::peekCurrentCommand();
+    assert(first && first->G == 1 && !maintenanceOpen && hostTakeovers == 1);
+    assert(!Commands::panelJogEntryAllowed() && !dispatchedCommands);
+    canonicalLoop();
+    assert(first == GCodeInput::peekCurrentCommand() && !dispatchedCommands);
+    jogMoving = false;
+    canonicalLoop();
+    assert(dispatchedCommands == 1 && GCodeInput::peekCurrentCommand()->G == 28);
+    canonicalLoop();
+    assert(dispatchedCommands == 2 && !GCodeInput::peekCurrentCommand());
+
+    maintenanceOpen = jogMoving = printPaused = pauseSettled = true;
+    feed("G1 X30\nM115\n");
+    canonicalLoop();
+    assert(Commands::panelJogEntryAllowed() && maintenanceOpen && hostTakeovers == 1);
+    // The operator leaves the page, then Play brakes, reheats and returns.
+    // Keep both frames in order until the pause owner releases the print.
+    maintenanceOpen = pauseSettled = false;
+    canonicalLoop();
+    jogMoving = false;
+    canonicalLoop();
+    assert(dispatchedCommands == 2 && statusCommands == 1);
+    assert(!Commands::panelJogEntryAllowed());
+    printPaused = false;
+    canonicalLoop();
+    canonicalLoop();
+    assert(dispatchedCommands == 3 && statusCommands == 2);
+}
+
 void zOffsetHostBarrier() {
     feed("M3900\n");
     canonicalLoop();
@@ -1340,6 +1389,7 @@ legacy:
     else if (scenario == "numbered") numberedLines();
     else if (scenario == "queue") queueBackpressure();
     else if (scenario == "z-offset-host-barrier") zOffsetHostBarrier();
+    else if (scenario == "panel-motion-handoff") panelMotionHandoff();
     else if (scenario == "display") displayText();
     else if (scenario == "idle") idleAndPartialLine();
     else if (scenario == "binary") binaryFrames();

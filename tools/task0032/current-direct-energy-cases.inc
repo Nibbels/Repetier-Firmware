@@ -8,7 +8,7 @@ static void periodCheck(uint32_t before,uint32_t after,uint32_t delay){
 }
 unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
                uint16_t maximum,uint16_t exit,uint32_t acceleration,int32_t distance,
-               bool cancelPrepared=false){
+               bool cancelPrepared=false, bool checkPanelCruise=false){
     reset(axis,sign>0?100:5000);
     primaryAxis=axis;
     int32_t distances[3]={};distances[axis]=sign*distance;
@@ -20,7 +20,15 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
     }
     auto& m=PrintLine::direct;m.flags=FLAG_ABORT_AT_ENDSTOPS;m.dir=0;m.primaryAxis=axis;m.stepsRemaining=distance;m.stepProfile={};
     m.stepProfile.vStart=m.stepProfile.vEnd=exit;m.stepProfile.vMax=maximum;
+    uint32_t expectedRise=2*acceleration;
+#ifdef RFX_PANEL_JOG_PROFILE
+    const bool panel=exit==0;
+    if (panel) expectedRise=std::min(expectedRise,std::max(uint32_t(8),uint32_t(maximum)*4/3));
+    m.directProfile=PreparedDirectProfile::prepare(maximum,exit,acceleration,panel);
+    assert(m.directProfile.rise==expectedRise && m.directProfile.drop==2*acceleration);
+#else
     m.directProfile=PreparedDirectProfile::prepare(maximum,exit,acceleration);
+#endif
     const auto lim=m.directProfile;
     assert(lim.valid);
     int32_t origins[3],nominals[3];
@@ -48,18 +56,37 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
     if(m.task!=DIRECT_IDLE){
         assert(!cancelPrepared && m.stepsRemaining==distance);
         assert(clock.steps==0 && clock.ticks<=PreparedDirectProfile::cap(lim,distance-1));
-        periodCheck(uint32_t(exit)*exit,clock.ticks,period);
+        if (exit==0) {
+            // A single step has its peak between two stationary endpoints.
+            // Longer moves can end the first slot at sqrt(2*acceleration).
+            const uint32_t energy=std::min(uint32_t(maximum)*maximum,
+                distance==1 ? expectedRise/2 : expectedRise);
+            const uint32_t rate=uint32_t(sqrt(double(energy)));
+            assert(clock.ticks==(distance==1 ? 0 : energy) && rate>0);
+            assert(period==long((32000000UL+rate-1)/rate));
+        } else {
+            periodCheck(uint32_t(exit)*exit,clock.ticks,period);
+        }
     }
     unsigned n=0;
+    uint64_t elapsed=0, reachedCruiseAt=0;
     for(unsigned tick=0;PrintLine::directMoveActive();++tick){
         assert(tick<unsigned(distance)+2);
         const uint32_t before=clock.ticks;
         const unsigned oldCount=clock.steps;
+        if (checkPanelCruise && oldCount==unsigned(distance/2)) {
+            assert(reachedCruiseAt && before==lim.ceiling);
+            InterruptProtectedBlock lock;
+            PrintLine::stopDirectMove();
+            requested=true;primaryAt=physical[axis];energyAt=before;
+        }
         const bool wasRequested=requested;
+        elapsed+=period;
         {InterruptProtectedBlock lock;period=StepExecutor::performDirectMove();}
         assert(!high[0]&&!high[1]&&!high[2]&&m.stepsRemaining>=0);
         n=unsigned(std::abs(motor(axis)-origins[axis]));
         assert(clock.steps==n && n<=unsigned(distance));
+        if (before==lim.ceiling && !reachedCruiseAt) reachedCruiseAt=elapsed;
         assert(n==oldCount+1 || (oldCount==0 && requested && m.task==DIRECT_IDLE && n==0));
         for(uint8_t a=0;a<3;++a){
             const int32_t d=distances[a];
@@ -72,6 +99,7 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
             assert(clock.ticks<=PreparedDirectProfile::cap(lim,m.stepsRemaining-1));
             assert(uint64_t(clock.ticks>before?clock.ticks-before:before-clock.ticks)<=lim.drop);
             if(wasRequested || requested)assert(clock.ticks<=before);
+            if (clock.ticks>before) assert(clock.ticks-before<=expectedRise);
             periodCheck(before,clock.ticks,period);
         }else if(n)assert(clock.ticks<=lim.exitEnergy);
         ++stepsChecked;
@@ -85,6 +113,14 @@ unsigned trial(uint8_t axis,bool mixed,int sign,unsigned inject,bool stoppable,
         const uint32_t bound=diff/lim.drop+uint32_t(diff%lim.drop!=0)+1;
         assert(after<=bound);maxTail=std::max(maxTail,after);
     }else assert(n==unsigned(distance));
+    if (checkPanelCruise) {
+        // Real executor periods, normal machine acceleration and a long hold.
+        // At the midpoint allow the pre-armed slot then exactly the brake tail.
+        assert(reachedCruiseAt>1400000ULL*16 && reachedCruiseAt<1600000ULL*16);
+        assert(n==unsigned(distance/2)+1+(lim.ceiling+lim.drop-1)/lim.drop);
+        printf("Panel hold: full speed after %.3f s; release tail %u steps\n",
+               reachedCruiseAt/16000000.0,n-unsigned(distance/2));
+    }
     // Ordinary direct reference does not overwrite suspended queue state.
     assert(StepExecutor::stepIntervalTicks==1997);
     assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);
@@ -405,6 +441,23 @@ static void queueCandidateReplay(){
            queueSlots,queueRestarts);
 }
 int main(){
+#ifdef RFX_PANEL_JOG_PROFILE
+    // Panel clicks and released holds start and end at rest. Exercise the
+    // shortest slot and the lowest representable rest-to-rest rate.
+    for (uint8_t axis : {X_AXIS,Z_AXIS}) {
+        for (int sign : {-1,1}) {
+            for (int32_t distance : {1,2,160,600}) {
+                for (uint16_t rate : {uint16_t(2),uint16_t(4000)}) {
+                    constexpr uint32_t acceleration=128000;
+                    const unsigned visits=trial(axis,false,sign,0,true,rate,0,acceleration,distance);
+                    for (unsigned at : {1U,visits/2,visits})
+                        trial(axis,false,sign,at,true,rate,0,acceleration,distance);
+                }
+            }
+        }
+    }
+    trial(X_AXIS,false,1,0,true,1600,0,128000,4000,false,true);
+#endif
     for(uint8_t a=0;a<3;++a)for(int sign:{1,-1})for(bool stoppable:{false,true}){
         const bool z=a==Z_AXIS;const uint16_t vmax=z?11520:15238,exit=z?192:990;const uint32_t accel=z?128000:228570;
         trial(a,false,sign,0,stoppable,vmax,exit,accel,600,true);

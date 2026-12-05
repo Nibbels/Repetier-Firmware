@@ -19,7 +19,11 @@ namespace PrintLine {
     bool active=false;
     bool directMoveActive(){return active;}
 }
-namespace Printer { bool blockAll=false; }
+struct InterruptProtectedBlock { InterruptProtectedBlock() { } };
+namespace Printer {
+    bool blockAll=false;
+    struct { bool drain() { return true; } } extrusionOutput;
+}
 namespace StepExecutor {
     bool moving=false;
     bool queuedMotionMoving(){return moving;}
@@ -27,7 +31,8 @@ namespace StepExecutor {
 static bool scanActive=false;
 static bool isAnyScanRunning(){return scanActive;}
 struct PrintPause {
-    enum class Phase : uint8_t { Running,RetractRequested,RetractAndParkRequested,ParkRequested,ReturnRequested,Parking };
+    enum class Phase : uint8_t { Running,RetractRequested,RetractAndParkRequested,ParkRequested,ReturnRequested,Parking,
+                                 Paused,Standby,ManualExtrusion,StandbyManualExtrusion };
     enum class Destination : uint8_t { InPlace,Park };
     Phase phase_=Phase::Running;
     bool servicingMotion_=false;
@@ -55,6 +60,7 @@ struct PrintPause {
     void retract(Destination d){transition(d==Destination::InPlace?1:2);}
     void park(){transition(3);}
     void returnToPrint(){transition(4);}
+    void finishManualExtrusion(){ assert(false); }
 };
 ''' + body + r'''
 int main(){
