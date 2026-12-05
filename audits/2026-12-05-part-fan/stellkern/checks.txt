@@ -1,0 +1,26 @@
+RFx000 · Part fan core · local research checks
+Firmware reference 52a7fe0366c1f42452274caff6aae19ecb1bd30c
+
+Drive · host C++11
+pulse family: 65792 gate positions, exact duty and nesting PASS
+calibration: 32640 endpoint pairs x 255 nonzero S, anchors and rejection PASS
+all raw q/divisors, calibrated endpoints, mid-frame updates, ceiling and stop PASS
+bounded full/partial boost, phase handover, stop priority and raw sweep PASS
+full kick falling edge at exactly 391 serviced ticks, k=5/q=90, latest partial/full targets PASS
+
+Calibration · host C++11
+PASS: first setup, startup above useful max, exclusive raw sweep, ceiling and range, stop/standstill, test timing, manual start/hold, commit/cancel/retry and no-kick calibration
+
+Voltage fitter · Python
+voltage fit: identity, plateaus, endpoints, input rejection, nearest five observed voltage points PASS
+
+ATmega2560 · standalone compile and object inspection
+avr-g++ (GCC) 7.3.0
+flags: -mmcu=atmega2560 -DF_CPU=16000000L -std=gnu++11 -Os -fno-lto -ffunction-sections -fno-exceptions -Wall -Wextra -Werror
+compiler sha256: 54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710
+timer object: both tick entry points and local callees emitted; no unresolved symbols or division helpers
+profile installation, trial and speed request compiled; object only
+
+SHA-256 of archived C++ headers
+305738fa65440c3eb7ebeb4d2e54945fd76231bb628f4fda73dce1433c3e9049  PartFanDrive.h
+1de1e39e7782bcdbfc91fd2c27365382b426c1a116d098cd3259138741737880  Calibration.h
