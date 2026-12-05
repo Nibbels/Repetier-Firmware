@@ -5,6 +5,7 @@
 #include "EepromZoneLive.h"
 #include "EepromZoneStorage.h"
 #include "pid-eeprom-types.inc"
+#include "PanelJogKeys.h"
 namespace PidEepromReplay {
 void seed();
 void arm(unsigned);
@@ -22,6 +23,10 @@ struct UIDisplay {
     uint8_t menuLevel=0,menuPos[6]{},confirmationRows_=0,confirmation_=0;
     char statusMsg[UI_COLS+1]{};
     void setStatusP(PGM_P,bool error=false);
+    PanelJogKeys jogKeys_; // Configuration confirmation starts outside maintenance.
+    int lastButtonAction=0, pendingMaintenanceAction_=0;
+    bool maintenanceOpen() const { return jogKeys_.active(); }
+    void closeMaintenance();
     void exitmenu();
     void finishAction(int);
     void invalidatePage(){}
@@ -75,10 +80,9 @@ struct ReplaySession {
     }
 };
 ReplaySession session(){return ReplaySession{};}
-struct FactoryDefaults {FactoryDefaults(float,uint8_t,bool,bool){}};
+struct FactoryDefaults {FactoryDefaults(float,uint8_t){}};
 constexpr float defaultHeatBedScanLiftMm=1;
 constexpr uint8_t defaultZOffsetScanIndex=5;
-constexpr bool KOSYS_GCODE=true,FEEDRATE_DIRECTCONFIG=false;
 bool invalidateMeshes(){assert(false);return false;}
 }
 #include "pid-eeprom-runtime.inc"
