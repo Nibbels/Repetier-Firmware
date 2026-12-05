@@ -52,7 +52,6 @@ uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 
 uint8_t Printer::flag0 = 0;
 uint8_t Printer::flag1 = 0;
-uint8_t Printer::flag2 = 0;
 uint8_t Printer::flag3 = 0;
 
 
@@ -718,6 +717,9 @@ void Printer::disableCMPnow(bool wait) {
             break;
         // The full periodic scheduler could re-enter homing or scanning.
         GCodeInput::serviceEmergencyInput();
+        Commands::serviceTemperatureTick();
+        if (!printJob.emergencyLocked() && !blockAll)
+            Commands::serviceStrainGauge();
         HAL::delayMilliseconds(1);
     }
 }
@@ -736,7 +738,7 @@ void Printer::stopTerminalMotionLocked() {
 // Only the foreground may discard slots while it is outside a planner
 // publication transaction. A Timer1 fault can interrupt such a transaction.
 void Printer::discardTerminalMotionLocked() {
-    pause.cancel();
+    pause.cancelLocked();
     PrintLine::abortDirectMoveForEmergency();
     PrintLine::discardQueuedMoves();
 }
@@ -791,8 +793,8 @@ void Printer::stopPrint() {
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
-    pause.cancel();
     noInts.unprotect();
+    pause.cancel();
     // Common stationary fast path. The regular foreground service retries
     // until both motion owners and the Advance balance have settled.
     finishPrintStop();

@@ -26,13 +26,15 @@ class Commands {
 public:
     static void commandLoop();
     static void checkForPeriodicalActions(enum FirmwareState state = NotBusy);
+    static bool serviceTemperatureTick();
+    static void serviceStrainGauge();
     static void executeGCode(GCode* com);
     enum class MotionWait { QueueAndZ, AllOutputs };
     enum class PauseWait { Resume, Cancel };
     static bool waitForMotion(MotionWait motion, PauseWait pause);
     static void printCurrentPosition();
     static void printTemperatures(bool showRaw = false);
-    static void setFanSpeed(uint8_t speed, bool recalc = false); /// Set fan speed 0..255
+    static void setFanSpeed(uint8_t speed); /// Set fan speed 0..255
     static void adjustFanFrequency(uint8_t speed_mode);
     static void adjustFanMode(uint8_t output_mode = 0);
     static void changeFeedrateMultiply(int factorInPercent);

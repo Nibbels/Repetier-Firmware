@@ -43,7 +43,8 @@ def extract(source, out):
     runtime = texts["EepromZoneRuntime.cpp"]
     parts = {
         "apply-current.inc": function(texts["Extruder.cpp"], "void Extruder::applyCurrentSettings()"),
-        "select-tool.inc": function(texts["Extruder.cpp"], "bool Extruder::selectExtruderById("),
+        "select-tool.inc": "#if NUM_EXTRUDER > 1\n" + function(texts["Extruder.cpp"], "static bool moveToolOffset(") + "\n#endif\n"
+                           + function(texts["Extruder.cpp"], "bool Extruder::selectExtruderById("),
         "motion-jerk-getter.inc": function(texts["Extruder.h"], getter[0]),
         "motion-jerk-storage.inc": definition[0],
         "apply-tool.inc": function(texts["Printer.h"], "    static void applyToolMotionSettings("),

@@ -110,7 +110,8 @@ const char *ui_text_z_compensation_active = UI_TEXT_Z_COMPENSATION_ACTIVE;
 struct TemperatureController {
     uint8_t pidDriveMin = 0, pidDriveMax = 0, pidMax = 0, sensorType = 0;
     float currentTemperatureC = 0, targetTemperatureC = 0;
-    bool defect = false, decoupled = false;
+    bool defect = false, decoupled = false, fresh = true;
+    bool readingFresh() const { return fresh; }
     bool isSensorDefect() const { return defect; }
     bool isSensorDecoupled() const { return decoupled; }
 };
@@ -125,12 +126,14 @@ TemperatureController heatedBedController;
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 namespace Drv8711 {
 uint8_t currents[3 + NUM_EXTRUDER] = {};
+bool standby = false;
 uint8_t configuredCurrent(uint8_t motor) { return currents[motor]; }
+uint8_t effectiveCurrent(uint8_t motor) { return motor >= 3 && standby ? 32 : currents[motor]; }
 uint8_t microstepMode(uint8_t) { return 4; }
 }
 int drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1 << mode; }
 namespace ZScrewAdjustment {
-enum class Status { Ok, BedTooHigh, Failed };
+enum class Status { Unmeasured, Ok, BedTooHigh };
 struct Result { float millimetres, turns; Status status; } result{0, 0, Status::Ok};
 const Result& current() { return result; }
 }
@@ -162,8 +165,7 @@ bool isZMinEndstopHit() { return zMinHit; }
 bool isZMaxEndstopHit() { return false; }
 struct { float machineMM(uint8_t axis) const { assert(axis == E_AXIS); return 16.25; } } moveTarget;
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
-bool blockAll = false, temperaturesAvailable = true, temperatureDefect = false;
-bool temperatureReadingsAvailable() { return temperaturesAvailable; }
+bool blockAll = false, temperatureDefect = false;
 bool isAnyTempsensorDefect() { return temperatureDefect; }
 int displayMode = Z_VALUE_MODE_Z_MIN;
 int zDisplayMode() { return displayMode; }
@@ -256,15 +258,18 @@ int main() {
     for (unsigned motor = 0; motor < 3 + NUM_EXTRUDER; ++motor) {
         for (unsigned current = 0; current <= 255; ++current) {
             Drv8711::currents[motor] = current;
-            const unsigned hundredths = (current * 100 + 31) / 63;
-            const std::string amps = std::to_string(hundredths / 100) + "."
-                + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100) + "A ";
-            for (bool warm : {false,true}) {
-                Printer::pause.warm = warm;
-                check(motorFields[motor], amps + (warm && motor >= 3 ? "Paused" : integer(current,3)));
+            for (bool standby : {false,true}) {
+                Drv8711::standby = standby;
+                const unsigned effective = motor >= 3 && standby ? 32 : current;
+                const unsigned hundredths = (effective * 100 + 31) / 63;
+                const std::string amps = std::to_string(hundredths / 100) + "."
+                    + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100) + "A ";
+                check(motorFields[motor], amps + (effective != current ? "P" : "") + integer(current,3));
             }
         }
     }
+    ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Unmeasured;
+    for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     const char* positions[] = {
 #if UI_COLS <= 16
         "1.00","4.00","-1.50","0.50","-2.00","mm","16.25"
@@ -356,8 +361,14 @@ int main() {
     Printer::temperatureDefect = true;
     tempController[0]->defect = true; check("%ec", "def");
     tempController[0]->defect = false; tempController[0]->decoupled = true; check("%ec", "dec");
-    Printer::temperatureDefect = false; Printer::temperaturesAvailable = false; check("%ec", " ? ");
-    Printer::temperaturesAvailable = true;
+    Printer::temperatureDefect = false;
+    Extruder::current->tempControl.fresh = false;
+    heatedBedController.currentTemperatureC = 61;
+    check("%ec/%eb", " ? / 61");
+    Extruder::current->tempControl.fresh = true;
+    heatedBedController.fresh = false;
+    check("%eb", " ? ");
+    heatedBedController.fresh = true;
     Extruder::current->tempControl.currentTemperatureC = 203.25;
     Extruder::current->tempControl.targetTemperatureC = 215;
     check("%ec/%Ec", "203/215");

@@ -9,7 +9,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/Homing.cpp").read_text()
-axes=src[src.index("void Printer::homeXAxis()"):src.index("void Printer::homeDigits()")]
+axes=src[src.index("__attribute__((noinline)) void Printer::homeXYAxis("):src.index("void Printer::homeDigits()")]
 printer=(root/"Repetier/Printer.cpp").read_text()
 enable=printer[printer.index("void Printer::enableCMPnow("):printer.index("void Printer::admitPrintMotion()")]
 homing=src[src.index("__attribute__((noinline)) bool Printer::homeAxis("):]
@@ -47,6 +47,8 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){unprotect();}
 };
 struct UIDisplay {
+    void setStatusP(const char*){assert(!masked);}
+    void refreshPage(){assert(!masked);}
     struct ScopedActionExclusion {
         bool old=panel;
         explicit ScopedActionExclusion(UIDisplay&){panel=true;}
@@ -83,6 +85,7 @@ char anyHomeDir(uint8_t){return -1;}
 void resetDirectAxis(int){}
 bool isXMinEndstopHit(){return contacts[X_AXIS];}
 bool isYMinEndstopHit(){return contacts[Y_AXIS];}
+bool isMinEndstopHit(uint8_t axis){return contacts[axis];}
 bool isZMinEndstopHit(){return contacts[Z_AXIS];}
 bool zStepperEnabled(){return motorWake.readyFor(4);}
 bool isAxisHomed(int a){return homed[a];}
@@ -156,7 +159,7 @@ void offsetRelativeStepsCoordinates(long x,long y,long z,long e) {
     motor[axis]+=x?x:y;
     if(axis==faultAxis&&fault==OffsetShort)--motor[axis];
 }
-void homeXAxis();void homeYAxis();void homeZAxis();bool homeAxis(bool,bool,bool);
+void homeXYAxis(uint8_t);void homeZAxis();bool homeAxis(bool,bool,bool);
 void homeAxesAndEnableCompensation(bool,bool,bool);
 void homeDigits(){
     ++digits;

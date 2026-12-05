@@ -154,7 +154,7 @@ def inventory(z,board):
         # Regression sentinel: no supported script enters unrestricted
         # panel, output-object, StartLine, home-axis or scan dispatch.
         forbidden=("UIDisplay::executeAction(", "outputObject(", "StartLine::run(",
-                   "Printer::homeAxis(", "Printer::homeYAxis(", "Printer::checkHome(",
+                   "Printer::homeAxis(", "Printer::homeXYAxis(", "Printer::checkHome(",
                    "GCodeCommands::Calibration::configureZOffsetScan(")
         assert not any(x["name"].startswith(forbidden) for x in v["callSites"]),(board,c)
     per_script={}

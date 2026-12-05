@@ -29,6 +29,37 @@
 constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
 
 #if NUM_EXTRUDER > 1
+// A configured direct move settles even when an endstop clips one axis.
+// Compare its executed displacement with each requested offset before accepting
+// the tool geometry. The caller excludes panel actions across this transaction.
+static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
+    if (!dx && !dy) return true;
+    const int32_t origin[] = {Printer::directSteps(X_AXIS), Printer::directSteps(Y_AXIS)};
+    Printer::offsetRelativeStepsCoordinates(dx, dy, 0, 0);
+
+    bool complete = true;
+    int8_t homed[] = {-1, -1};
+    for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
+        const int32_t request = axis == X_AXIS ? dx : dy;
+        if (!request) continue;
+        const uint32_t travelled = uint32_t(Printer::directSteps(axis)) - uint32_t(origin[axis]);
+        if (travelled == uint32_t(request) && Printer::isAxisHomed(axis)) continue;
+        complete = false;
+        // A refused edit leaves the previous geometry intact. Selecting a
+        // new tool changes its origin even when the carriage did not move.
+        if (toolAlreadySelected || travelled) homed[axis] = 0;
+    }
+    if (!homed[X_AXIS] || !homed[Y_AXIS]) {
+        Printer::lockMovement();
+        Printer::setHomed(homed[X_AXIS], homed[Y_AXIS], -1);
+        if (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+            Com::printErrorFLN(ui_text_home_unknown);
+            showError(ui_text_set_origin, ui_text_home_unknown);
+        }
+    }
+    return complete;
+}
+
 void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
     if (!EEPROM::settingsReady() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning() ||
@@ -43,22 +74,8 @@ void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
     UIDisplay::ScopedActionExclusion excludePanel(uid);
     if (Extruder::current == &extruder[1] && Printer::isAxisHomed(axis)) {
         const int32_t shift = (value - next) * Printer::stepsPerMm(axis);
-        if (shift) {
-            // Configured moves return with the direct slot settled. Its target
-            // also stops at a limit, so compare the actual steps with our request.
-            const int32_t origin = Printer::directSteps(axis);
-            Printer::offsetRelativeStepsCoordinates(yAxis ? 0 : shift, yAxis ? shift : 0, 0, 0);
-            const int32_t reached = Printer::directSteps(axis);
-            if (reached == origin || !Printer::isAxisHomed(axis)) return;
-            if (uint32_t(reached) - uint32_t(origin) != uint32_t(shift)) {
-                // A partly executed correction needs a fresh reference.
-                Printer::lockMovement();
-                Printer::setHomed(yAxis ? -1 : 0, yAxis ? 0 : -1);
-                if (EEPROM::settingsReady() && !Printer::printJob.commandsBlocked())
-                    showError(ui_text_set_origin, ui_text_home_unknown);
-                return;
-            }
-        }
+        if (!moveToolOffset(yAxis ? 0 : shift, yAxis ? shift : 0, false))
+            return;
     }
 
     // Keep live geometry aligned with the completed physical correction even
@@ -143,7 +160,8 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
         Printer::extrusionOutput.setAdvanceEnabled(current->advanceL != 0);
     }
     applyCurrentSettings();
-    Printer::offsetRelativeStepsCoordinates(-dx, -dy, 0, 0);
+    if (!moveToolOffset(-dx, -dy, true) || Printer::blockAll || Printer::printJob.commandsBlocked())
+        return false;
 
     uid.setStatusP(current->id == 0 ? PSTR("Extruder 0") : PSTR("Extruder 1"));
     uid.refreshPage();

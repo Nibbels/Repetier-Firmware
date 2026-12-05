@@ -22,6 +22,7 @@ using byte = uint8_t;
 #include "Constants.h"
 #include "version-firmware.inc"
 static const uint8_t LCDLineOffsets[] = {0,0x40,UI_COLS,0x40+UI_COLS};
+template<class T> T pgm_read_word(const T* p) { return *p; }
 template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
 namespace HAL {
 millis_t now = 0;
@@ -59,6 +60,7 @@ public:
     void beginBootEye(); void serviceBootEye(); void finishBootEye();
     void drawBootEye(uint16_t,uint16_t,bool);
     void createChar(uint8_t,const uint8_t*);
+    void loadNormalCharacter(uint8_t slot);
     void loadNormalCharacters();
     void refreshPage() { ++refreshes; assert(normalCharacters_); }
     void printRowP(uint8_t row, const char* s) {
@@ -135,7 +137,7 @@ def main():
     version = re.search(r"^static const char versionString\[\] PROGMEM = UI_VERSION_STRING;", source, re.M)[0]
     glyphs = source[source.index("const uint8_t character_back"):source.index("#define LCD_ENTRYMODE")]
     glyphs = re.sub(r"\bB([01]{5})\b", r"0b\1", glyphs)
-    normal = source[source.index("void UIDisplay::loadNormalCharacters()"):source.index("void UIDisplay::initializeLCD")]
+    normal = source[source.index("static const uint8_t* const normalGlyphs"):source.index("// The same setup sequence")]
     boot = source[source.index("static const uint8_t bootEyeGlyphs"):source.index("void UIDisplay::printRowP")]
     with TemporaryDirectory(prefix="rfx-boot-eye-") as tmp:
         p = Path(tmp)

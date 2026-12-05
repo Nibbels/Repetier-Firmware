@@ -42,7 +42,7 @@ namespace Printer {
         enum class Inhibit { Emergency };
         void inhibit(Inhibit){stage(3);}
     } extrusionOutput;
-    struct Pause {void cancel(){stage(4);}} pause;
+    struct Pause {void cancelLocked(){assert(!irq);stage(4);}} pause;
     void stopTerminalMotionLocked();
     void discardTerminalMotionLocked();
     void stopForThermalFault();

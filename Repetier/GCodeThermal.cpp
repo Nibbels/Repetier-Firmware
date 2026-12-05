@@ -57,6 +57,41 @@ void stopPartFan() {
     Commands::setFanSpeed(0);
 }
 
+// A stale conversion can still contain a plausible number. Only a fresh
+// reading can establish direction, release a temperature wait or justify
+// the room-temperature shortcut. Faults and the hotend timeout remain live.
+static void waitForHeater(TemperatureController& heater) {
+    const bool bed = heater.pwmIndex == NUM_EXTRUDER;
+    const millis_t started = HAL::timeInMilliseconds();
+    float previousTarget = -1;
+    bool heating = true;
+    while (heater.sensorType && !Printer::heatingInhibited()) {
+        if (heater.readingFresh()) {
+            const float target = heater.targetTemperatureC;
+            const float measured = heater.currentTemperatureC;
+            const float error = fabs(target - measured);
+            if (bed ? error <= TEMP_TOLERANCE : error < TEMP_TOLERANCE)
+                break;
+            if (target != previousTarget) {
+                previousTarget = target;
+                heating = target > measured;
+                if (!heating) {
+                    UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
+                } else if (bed) {
+                    UI_STATUS_UPD(UI_TEXT_HEATING_BED);
+                } else {
+                    UI_STATUS_UPD(UI_TEXT_HEATING_EXTRUDER);
+                }
+            } else if (!heating && measured <= MAX_ROOM_TEMPERATURE) {
+                break;
+            }
+        }
+        if (!bed && HAL::timeInMilliseconds() - started > 300000UL)
+            break;
+        Commands::checkForPeriodicalActions(WaitHeater);
+    }
+}
+
 void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::isAnyTempsensorDefect()) {
@@ -79,49 +114,7 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
         }
     }
 
-    if (fabs(actExtruder->tempControl.targetTemperatureC - actExtruder->tempControl.currentTemperatureC) < TEMP_TOLERANCE) {
-        return;
-    }
-
-    millis_t currentTime = HAL::timeInMilliseconds();
-    bool isTempReached;
-    bool dirRising = true;     // random init
-    float settarget = -1;      // random init in °C
-
-    do {
-        Commands::checkForPeriodicalActions(WaitHeater);
-
-        // Anpassung an die neue Situation falls der Bediener am Display-Menü des Druckers während Aufheizzeit was umstellt.
-        if (settarget != actExtruder->tempControl.targetTemperatureC) {
-            settarget = actExtruder->tempControl.targetTemperatureC; // In °C
-            dirRising = (actExtruder->tempControl.targetTemperatureC > actExtruder->tempControl.currentTemperatureC);
-            if (dirRising) {
-                UI_STATUS_UPD(UI_TEXT_HEATING_EXTRUDER);
-            } else {
-                UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            }
-        }
-
-        isTempReached = fabs(actExtruder->tempControl.targetTemperatureC - actExtruder->tempControl.currentTemperatureC) < TEMP_TOLERANCE;
-
-        if (!dirRising) {
-            if (actExtruder->tempControl.currentTemperatureC <= MAX_ROOM_TEMPERATURE) {
-                break;
-                // Never wait longer than reaching lowest allowed temperature.
-                // This might still be a long-run-bug if you have heated chamber/hot summer and wrong settings in MAX_ROOM_TEMPERATURE!
-            }
-        }
-        if (abs(HAL::timeInMilliseconds() - currentTime) > 300000) {
-            /* Aufheizen dauert nie länger als 5 Minuten */
-            break;
-        }
-        if (Printer::isAnyTempsensorDefect()) {
-            /* Temp sensor decoupled oder defekt? abort. */
-            break;
-        }
-    } while (!isTempReached);
-
-
+    waitForHeater(actExtruder->tempControl);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
 
@@ -131,17 +124,17 @@ void waitForHotend(GCode* com) {
 }
 
 void waitForTemperatures() {
-    {
-        bool allReached = false;
-        while (!allReached && !Printer::heatingInhibited()) {
-            allReached = true;
-            Commands::checkForPeriodicalActions(WaitHeater);
-
-            for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; h++) {
-                TemperatureController* act = tempController[h];
-                if (act->targetTemperatureC > MAX_ROOM_TEMPERATURE && fabs(act->targetTemperatureC - act->currentTemperatureC) > TEMP_TOLERANCE) {
-                    allReached = false;
-                }
+    bool allReached = false;
+    while (!allReached && !Printer::heatingInhibited()) {
+        allReached = true;
+        Commands::checkForPeriodicalActions(WaitHeater);
+        for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; h++) {
+            const auto& heater = *tempController[h];
+            if (heater.targetTemperatureC > MAX_ROOM_TEMPERATURE &&
+                (!heater.readingFresh() ||
+                 fabs(heater.targetTemperatureC - heater.currentTemperatureC) > TEMP_TOLERANCE)) {
+                allReached = false;
+                break;
             }
         }
     }
@@ -174,28 +167,7 @@ void waitForBed(GCode* com) {
         }
     }
 
-    bool dirRising = true; // random init
-    float settarget = -1;  // random init in °C
-
-    while (fabs(heatedBedController.currentTemperatureC - heatedBedController.targetTemperatureC) > TEMP_TOLERANCE) {
-        // Init und Anpassung an die neue Situation falls der Bediener am Display-Menü des Druckers während Aufheizzeit was umstellt.
-        if (settarget != heatedBedController.targetTemperatureC) {
-            settarget = heatedBedController.targetTemperatureC; // In °C
-            dirRising = (heatedBedController.targetTemperatureC > heatedBedController.currentTemperatureC);
-            if (dirRising) {
-                UI_STATUS_UPD(UI_TEXT_HEATING_BED);
-            } else {
-                UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            }
-        }
-
-        Commands::checkForPeriodicalActions(WaitHeater);
-        if (!dirRising && heatedBedController.currentTemperatureC <= MAX_ROOM_TEMPERATURE)
-            break;
-        if (Printer::isAnyTempsensorDefect())
-            break;
-    }
-
+    waitForHeater(heatedBedController);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
 }
 
@@ -233,17 +205,22 @@ void scheduleCaseFanOff(GCode* pCommand) {
 #endif
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output output, uint8_t index, bool on, const char* label) {
-    AccessoryOutputs::set(output, on);
+static void reportFet(bool on, const char* label) {
     Com::printF(label);
     Com::printFLN(on ? PSTR(" on") : PSTR(" off"));
+}
+
+static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output output, uint8_t index, bool on, const char* label) {
+    AccessoryOutputs::set(output, on);
+    reportFet(on, label);
     EEPROM::storeFet(index, AccessoryOutputs::state(output));
 }
 
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
         if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
-            || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))) {
+            || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))
+            || (pCommand->P == 3 && FET3 > -1 && HOTEND_COOLER_USES_PIN(FET3))) {
             Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
@@ -264,10 +241,17 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if FET3 > -1
+#if FET3 >= 0 && !HOTEND_COOLER_USES_PIN(FET3)
         case 3: {
             if (pCommand->hasS()) {
-                setFetAndReport(AccessoryOutputs::Output::Fet3, 3, pCommand->S != 0, PSTR("24V X45/BoardFan FET3"));
+                const bool on = pCommand->S != 0;
+                const char* label = PSTR("24V X45/BoardFan FET3");
+#if FET3_IS_ACCESSORY
+                setFetAndReport(AccessoryOutputs::Output::Fet3, 3, on, label);
+#else
+                CaseFan::overrideOutput(on);
+                reportFet(on, label);
+#endif
             }
             break;
         }

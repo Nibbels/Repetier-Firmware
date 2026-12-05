@@ -219,7 +219,10 @@ void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 // are represented by counters, not physical hardware.
 namespace GCodeCommands {
 namespace BlockingWait {
-struct TemperatureController { float targetTemperatureC, currentTemperatureC; };
+struct TemperatureController {
+    float targetTemperatureC, currentTemperatureC;
+    bool readingFresh() const { return true; }
+};
 TemperatureController coldHeater{80, 20};
 TemperatureController* tempController[]={&coldHeater};
 constexpr unsigned NUM_TEMPERATURE_LOOPS=1, MAX_ROOM_TEMPERATURE=30, TEMP_TOLERANCE=2;

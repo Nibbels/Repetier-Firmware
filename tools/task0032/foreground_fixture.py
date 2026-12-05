@@ -398,7 +398,6 @@ class Foreground:
         assert c.symget('UsbSerial::lossFlags_')==0
         assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
         assert not c.symget('Printer::flag0')&4, 'temperature sensor defect'
-        assert c.symget('Printer::flag2')&32, 'thermal pass did not publish available temperatures'
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
         cookie=ram_symbol(c.img,'heaterResetCookie')
@@ -419,8 +418,11 @@ class Foreground:
         reset,=self.peripherals.watchdog_resets
         assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
         controllers=[]
+        readings=ram_symbol(c.img,'controllerReadings')
+        assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)
         for i in range(c.img.sizes['tempController']//2):
             ptr=c.get(c.img.addr('tempController')+2*i,2)
+            assert c.symget(readings,1,5*i+4)==c.mem[ptr+1]!=0, 'thermal pass did not publish this sensor'
             value=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
             row=dict(index=i,raw=c.get(ptr+5,2),currentC=value(7),targetC=value(11),
                 integral=value(19),

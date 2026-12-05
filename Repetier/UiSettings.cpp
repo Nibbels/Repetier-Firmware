@@ -214,9 +214,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         if (temp <= (int)HAL::partFanMaxDuty() - 16) {
             HAL::setPartFanDutyRange(temp, HAL::partFanMaxDuty());
         }
-        // Recalculate active pwm value out of HAL::partFanSpeed() for easy tune-in.
-        //(Tune-In: set fan to 1% and rise minimum until it starts.)
-        Commands::setFanSpeed(HAL::partFanSpeed(), true);
         EEPROM::storeFanDuty(false,HAL::partFanMinDuty());
         break;
     }
@@ -226,9 +223,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         if (temp >= HAL::partFanMinDuty() + 16) {
             HAL::setPartFanDutyRange(HAL::partFanMinDuty(), temp);
         }
-        // Recalculate active pwm value out of HAL::partFanSpeed() for easy tune-in.
-        //(Tune-In: set fan to 100% and decrease maximum until fan slows down slightly.)
-        Commands::setFanSpeed(HAL::partFanSpeed(), true);
         EEPROM::storeFanDuty(true,HAL::partFanMaxDuty());
         break;
     }
@@ -421,17 +415,19 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_CHOOSE_MOTOR_Z:
     case UI_ACTION_CHOOSE_MOTOR_E0:
     case UI_ACTION_CHOOSE_MOTOR_E1: {
-        uint8_t steppernr = menuPos[menuLevel];
-        if (steppernr == 6)
-            steppernr = 4;   // Das ist etwas stümperhaft, aber ich brauche die Zeilennummer um auszuwählen und die Einstellungen für die Extruderstepper gehören drüber, also muss Extruder 2 zwei Zeilen runter...
-        if (steppernr < 5) { // aktuell gibts nur 5
-            int drive = Drv8711::configuredCurrent(steppernr);
-            static const short uMotorCurrentMax[] PROGMEM = MOTOR_CURRENT_MAX;
-            INCREMENT_MIN_MAX(drive, 1, MOTOR_CURRENT_MIN + 1, static_cast<short>(pgm_read_word(&uMotorCurrentMax[steppernr]))); // Von 40 bis maximal das was in der config steht.
-            Drv8711::stageCurrent(steppernr, drive);
-            EEPROM::storeMotorCurrent(steppernr,uint8_t(drive));
-            Drv8711::applyConfiguredCurrent(steppernr);
-            Com::printF(PSTR("Stepper"), steppernr + 1);
+        static_assert(UI_ACTION_CHOOSE_MOTOR_Y == UI_ACTION_CHOOSE_MOTOR_X + Y_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_Z == UI_ACTION_CHOOSE_MOTOR_X + Z_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_E0 == UI_ACTION_CHOOSE_MOTOR_X + E_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_E1 == UI_ACTION_CHOOSE_MOTOR_E0 + 1,
+                      "motor current action layout");
+        const uint8_t axis = action - UI_ACTION_CHOOSE_MOTOR_X;
+        if (axis >= E_AXIS + NUM_EXTRUDER)
+            break;
+        static const uint8_t maximum[] PROGMEM = MOTOR_CURRENT_MAX;
+        int drive = Drv8711::configuredCurrent(axis);
+        INCREMENT_MIN_MAX(drive, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
+        if (EEPROM::storeMotorCurrent(axis, uint8_t(drive))) {
+            Com::printF(PSTR("Stepper"), axis + 1);
             Com::printFLN(PSTR(" = "), drive);
         }
         break;

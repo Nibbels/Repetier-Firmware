@@ -58,8 +58,15 @@ namespace HAL {
     uint8_t eprGetByte(int p){return get<uint8_t>(p);} int16_t eprGetInt16(int p){return get<int16_t>(p);} int32_t eprGetInt32(int p){return get<int32_t>(p);} float eprGetFloat(int p){return get<float>(p);}
     void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
     millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
-    uint8_t mode=0,divisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR,lo=PART_FAN_PWM_MIN,hi=PART_FAN_PWM_MAX;
-    uint8_t partFanMode(){return mode;} uint8_t partFanDivisor(){return divisor;} uint8_t partFanMinDuty(){return lo;} uint8_t partFanMaxDuty(){return hi;} void setPartFanDutyRange(uint8_t l,uint8_t h){lo=l;hi=h;}
+    uint8_t mode=0,divisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+    uint8_t fanMinDuty=PART_FAN_PWM_MIN,fanMaxDuty=PART_FAN_PWM_MAX;
+    uint8_t requestedFanSpeed=0, fanKickstart=0, requestedDuty[1]={};
+    constexpr uint8_t partFanChannel=0;
+    struct InterruptProtectedBlock {};
+    uint8_t partFanMode(){return mode;} uint8_t partFanDivisor(){return divisor;}
+    uint8_t partFanMinDuty(){return fanMinDuty;} uint8_t partFanMaxDuty(){return fanMaxDuty;}
+    void setPartFanSpeed(uint8_t speed);
+    #include "part-fan.inc"
 }
 constexpr int Processing=0;
 namespace Commands {void checkForPeriodicalActions(int){} void adjustFanFrequency(uint8_t v){HAL::divisor=v;} void adjustFanMode(uint8_t v){HAL::mode=v;}}
@@ -105,8 +112,7 @@ namespace Drv8711 {
     uint8_t microstepMode(uint8_t i){return modes[i];}
     void setMicrostepMode(uint8_t i,uint8_t v){assert(i!=Z_AXIS);modes[i]=v;}
     uint8_t configuredCurrent(uint8_t i){return currents[i];}
-    void stageCurrent(uint8_t i,uint8_t v){currents[i]=v;}
-    void applyConfiguredCurrent(uint8_t){}
+    void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
 }
 namespace Printer {
     PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ManualMotion manualMotion(0,0,0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
@@ -162,6 +168,23 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
+    // A published host range change takes effect with the fan already running.
+    BlockEncoder fan(PartFan,before[PartFan],length(PartFan));
+    fan.u8(Field::F_RF_PART_FAN_PWM_MIN,20);
+    fan.u8(Field::F_RF_PART_FAN_PWM_MAX,220);
+    assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
+    HAL::setPartFanSpeed(128);
+    assert(HAL::requestedDuty[0]==120);
+    BlockEncoder changedFan(PartFan,before[PartFan],length(PartFan));
+    changedFan.u8(Field::F_RF_PART_FAN_PWM_MIN,100);
+    assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
+    assert(HAL::requestedFanSpeed==128 && HAL::requestedDuty[0]==160);
+    for (uint8_t end : {0,255}) {
+        HAL::setPartFanSpeed(end);
+        assert(live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
+        assert(HAL::requestedDuty[0]==end);
+    }
+
     // Loading independently calibrated Z steps/mm and jog never programs the fixed Z16 driver.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
     geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);

@@ -91,8 +91,8 @@ def main():
         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
         + section(ui, "void UIDisplay::adjustMenuPos()", "} // adjustMenuPos") + "}\n"
         + section(ui, "void UIDisplay::navigateMenuItems(", "} // nextPreviousAction") + "}\n"
-        + section(ui, "void UIDisplay::refreshPage()", "} // refreshPage") + "}\n"
-        + section(ui, "__attribute__((noinline)) void UIDisplay::refreshNormalPage()", "} // refreshNormalPage") + "}\n"
+        + section(ui, "void UIDisplay::refreshPage()", "__attribute__((noinline)) void UIDisplay::renderEmergencyRow")
+        + section(ui, "__attribute__((noinline)) void UIDisplay::renderNormalRow", "} // renderNormalRow") + "}\n"
         + section(act, "void UIDisplay::zOffsetPlusAction()", "void UIDisplay::pressPlay()")
         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
         + section(act, "    case UI_ACTION_RF_HEAT_BED_UP:", "    case UI_ACTION_RF_EXTRUDER_OUTPUT:")
@@ -115,7 +115,7 @@ def main():
         + "\n}\n#endif\n"
         + section(read("Printer.cpp"), "void Printer::updateXYTravelLimits()", "void Printer::updateDerivedParameter()")
         + "#if NUM_EXTRUDER > 1\n"
-        + section(read("Extruder.cpp"), "void ToolOffsets::adjustSecondary(", "\n#endif")
+        + section(read("Extruder.cpp"), "static bool moveToolOffset(", "\n#endif")
         + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
         + "\n#endif\n"
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
@@ -247,13 +247,14 @@ struct {
 } printJob;
 struct {bool blocked=false; bool blocksCalibration()const{return blocked;}} pause;
 ZOffset zOffset;
+bool blockAll=false;
 unsigned offsetMoves=0;
 bool homed[2] = {true, true};
 int32_t lastX=0, lastY=0, position[2]={}, maxSoftEndstopSteps_[2]={};
 float axisStepsPerMM_[2]={83,79}, axisLengthMM_[2]={150,140};
 void updateXYTravelLimits();
 int32_t directSteps(int axis){return position[axis];}
-void setHomed(int x,int y){if(x!=-1)homed[0]=x; if(y!=-1)homed[1]=y;}
+void setHomed(int x,int y,int z){assert(z==-1);if(x!=-1)homed[0]=x; if(y!=-1)homed[1]=y;}
 enum class Correction { Full, Refused, Clipped, StopBefore, StopAfter };
 Correction correction=Correction::Full;
 bool isAxisHomed(int axis){return homed[axis];}
@@ -382,14 +383,15 @@ struct UIDisplay {
     std::string lcd[UI_ROWS];
     int row=-1, jog=0, jogCalls=0;
     void lcdWriteByte(int v,int mode) {
-        assert(mode==0); row=-1;
+        ++bytes; assert(mode==0); row=-1;
         for(int i=0;i<UI_ROWS;i++) if(v==128+LCDLineOffsets[i]) row=i;
-        assert(row>=0); lcd[row].clear();
+        assert(row>=0); visited.push_back(row); lcd[row].clear();
     }
+    unsigned bytes=0;
     int postTemperatureAfterRow=-1;
     unsigned emergencyFrames=0;
     void lcdPutChar(char c) {
-        assert(row>=0 && lcd[row].size()<UI_COLS);
+        ++bytes; assert(row>=0 && lcd[row].size()<UI_COLS);
         lcd[row]+=c;
         if (row==postTemperatureAfterRow && lcd[row].size()==UI_COLS) {
             HAL::temperatureDue=true;
@@ -423,8 +425,19 @@ struct UIDisplay {
     static constexpr int LCD_CLEAR = 1;
     void lcdCommand(int) { assert(false && "unexpected boot clear during normal UI replay"); }
     void refreshPage();
-    void refreshNormalPage();
-    void refreshEmergencyPage(){assert(Printer::printJob.emergencyLocked()); ++emergencyFrames;}
+    uint8_t rowsRemaining_=0, nextRow_=0, resetPhase_=0, transmitColumn_=0;
+    bool emergencyPage_=false;
+    std::vector<uint8_t> visited;
+    void serviceLcdReset(){assert(false);}
+    void serviceDisplay();
+    void renderNormalRow(uint8_t);
+    void redraw(){
+        refreshPage();
+        for(unsigned i=0;i<UI_ROWS*(UI_COLS/4);++i) serviceDisplay();
+        assert(rowsRemaining_==0);
+    }
+    void renderEmergencyRow(uint8_t row){assert(Printer::printJob.emergencyLocked());++emergencyFrames;(void)row;strcpy(printCols,"EMERGENCY");}
+    void refreshEmergencyPage();
     void zOffsetPlusAction(); void zOffsetMinusAction();
     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
 } uid;
@@ -447,6 +460,7 @@ bool switchActiveHeatBed(uint8_t slot){
     return true;
 }
 const char ui_text_set_origin[]="Origin", ui_text_home_unknown[]="Home unknown";
+namespace Com { void printErrorFLN(const char* message){assert(message==ui_text_home_unknown);} }
 void showError(const char*,const char*){++deniedEdits;}
 bool panelExcluded(){return (uid.flags & UI_FLAG_SLOW_ACTION_RUNNING)!=0;}
 #include "firmware.inc"
@@ -480,7 +494,7 @@ void rowIs(unsigned r, char marker, std::string text) {
 }
 void show(UIMenu* menu, int selected, int editing=0) {
     uid.menuLevel=1; uid.menu[1]=menu; uid.menuPos[1]=selected;
-    uid.menuTop[1]=0; uid.activeAction=editing; uid.refreshPage();
+    uid.menuTop[1]=0; uid.activeAction=editing; uid.redraw();
 }
 void preheat() {
     using P=PreheatProfiles::Profile;
@@ -790,14 +804,14 @@ void visibility() {
     uid.okAction();
     assert(uid.menuLevel==1 && uid.menuPos[1]==0 && uid.menuTop[1]==0);
     assert(!uid.executed && !uid.finished);
-    uid.refreshPage(); cursorAt(0);
+    uid.redraw(); cursorAt(0);
     uid.okAction();
     assert(uid.menuLevel==2 && uid.menu[2]==&ui_menu_quick);
     // Main: Pause Position disappears on resume/idle.
     Printer::activeModes=MENU_MODE_PRINTING|MENU_MODE_PAUSED;
     show(&ui_menu_main,2); cursorAt(1);
     Printer::activeModes=0;
-    uid.refreshPage(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
+    uid.redraw(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
     uid.okAction(); assert(uid.menu[2]==&ui_menu_positions);
     // Generic renderer regression: no retained production menu becomes
     // empty now. A test-only parent/child still exercises the same filter
@@ -816,17 +830,17 @@ void visibility() {
             show(&parent,1); cursorAt(1);
             uid.okAction();
             assert(uid.menuLevel==2 && uid.menu[2]==&child);
-            uid.nextPreviousAction(1); uid.refreshPage(); cursorAt(1);
+            uid.nextPreviousAction(1); uid.redraw(); cursorAt(1);
             assert(uid.menuPos[2]==1 && uid.menuTop[2]==0);
             Printer::activeModes=mode;
-            if(event==0) uid.refreshPage();
+            if(event==0) uid.redraw();
             if(event==1) uid.okAction();
             if(event==2) uid.nextPreviousAction(1);
             if(event==3) uid.nextPreviousAction(-1);
             assert(uid.menuLevel==1 && uid.menu[1]==&parent);
             assert(uid.menuPos[1]==0 && uid.menuTop[1]==0 && uid.menuPos[2]==0 && uid.menuTop[2]==0);
             assert(!uid.executed && !uid.finished && !uid.activeAction);
-            uid.refreshPage(); cursorAt(0);
+            uid.redraw(); cursorAt(0);
             uid.okAction(); assert(uid.executed==UI_ACTION_COOLDOWN);
         }
     }
@@ -836,12 +850,12 @@ void visibility() {
         show(&ui_menu_settings_fan,1);
         uid.okAction(); assert(uid.activeAction==UI_ACTION_FAN_HZ);
         Printer::activeModes=MENU_MODE_FAN_MODE_PDM;
-        if(event==0) uid.refreshPage();
+        if(event==0) uid.redraw();
         if(event==1) uid.okAction();
         if(event==2) uid.nextPreviousAction(1);
         assert(!uid.activeAction && !uid.executed && !uid.finished);
         assert(uid.menuPos[1]==0 && uid.menuTop[1]==0);
-        uid.refreshPage(); cursorAt(0);
+        uid.redraw(); cursorAt(0);
         uid.okAction(); assert(uid.executed==UI_ACTION_FAN_MODE);
     }
     Printer::activeModes=0; visibilityRendering=false;
@@ -931,7 +945,7 @@ static void compactPages() {
         assert(uid.lcd[0][0]==(UI_COLS<=16?"XYZ"[axis]:' '));
         for(unsigned row=1;row<UI_ROWS;++row) assert(uid.lcd[row][0]==' ');
     }
-    uid.menuLevel=0; uid.menuPos[0]=0; uid.refreshPage();
+    uid.menuLevel=0; uid.menuPos[0]=0; uid.redraw();
     assert(uid.lcd[0][0]=='\005'); // Fixed thermometer glyph survives in both widths.
     visibilityRendering=false;
 }
@@ -960,35 +974,46 @@ static void recoveryDialog() {
     }
     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
-static void thermalBetweenScanRows() {
+static void displayServiceOrder() {
     UIDisplay panel;
     visibilityRendering=true;
-    panel.postTemperatureAfterRow=0;
-    panel.refreshPage();
-    assert(HAL::temperatureDue && !Extruder::thermalPasses);
-    HAL::temperatureDue=false;
-
     scanActive=true;
+    for (unsigned i=0; i<3; ++i) panel.refreshPage();
+    assert(panel.visited.empty());
     panel.postTemperatureAfterRow=0;
-    panel.refreshPage();
-    assert(!HAL::temperatureDue && Extruder::thermalPasses==1);
-    for (const auto& line : panel.lcd) assert(line.size()==UI_COLS);
+    for(unsigned row=0;row<UI_ROWS;++row) {
+        for(unsigned block=0;block<UI_COLS/4;++block){
+            const auto before=panel.bytes;
+            panel.serviceDisplay();
+            assert(panel.bytes-before==(block?4u:5u));
+            assert(panel.visited.size()==row+1 && panel.visited.back()==row);
+        }
+        assert(HAL::temperatureDue && !Extruder::thermalPasses);
+    }
+    const auto done=panel.bytes;
+    panel.serviceDisplay();
+    assert(panel.bytes==done && panel.visited.size()==UI_ROWS);
+    for(const auto& line : panel.lcd) assert(line.size()==UI_COLS);
 
-    GCodeInput::failed=true;
-    panel.postTemperatureAfterRow=0;
-    panel.lcd[1]="untouched";
-    panel.refreshPage();
-    assert(HAL::temperatureDue && Extruder::thermalPasses==1 && panel.lcd[1]=="untouched");
-    GCodeInput::failed=false;
-    HAL::temperatureDue=false;
-
-    panel.postTemperatureAfterRow=0;
-    Extruder::latchThermalFault=true;
-    panel.refreshPage();
-    assert(!HAL::temperatureDue && Extruder::thermalPasses==2);
-    assert(panel.emergencyFrames==1 && panel.lcd[1]=="untouched");
+    // Every logical row still reaches the panel under continuous requests.
+    for(unsigned i=0;i<12;++i){
+        for(unsigned block=0;block<UI_COLS/4;++block){
+            panel.refreshPage(); panel.serviceDisplay();
+            assert(panel.visited.back()==i%UI_ROWS);
+        }
+    }
+    panel.refreshPage(); panel.serviceDisplay();
+    assert(panel.transmitColumn_==4);
+    Printer::printJob.terminal=true;
+    for(unsigned row=0;row<UI_ROWS;++row){
+        for(unsigned block=0;block<UI_COLS/4;++block){
+            panel.refreshEmergencyPage(); panel.serviceDisplay();
+            assert(panel.emergencyFrames==row+1 && panel.visited.back()==row);
+        }
+        assert(panel.lcd[row].substr(0,9)=="EMERGENCY");
+    }
 }
-int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); thermalBetweenScanRows(); }
+int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); displayServiceOrder(); }
 '''
 
 

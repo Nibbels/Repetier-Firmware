@@ -123,14 +123,13 @@ public:
 
     void clearTargetTemperature();
     void setTargetTemperature(float target);
-    bool updateCurrentTemperature(HAL::HeaterSample* sample = nullptr
-        , ThermalEmergency::SensorObservation* observation = nullptr
-    );
-    // ///< False for an unsupported sensor type or stale/unpublished ADC sample.
+    bool readingFresh(uint32_t now = HAL::timeInMilliseconds()) const;
+    bool sampleForControl(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation& observation);
     void updateTempControlVars();
     void waitForTargetTemperature(uint8_t plus_temp_tolerance = 0, bool resumingPause = false);
     void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
 private:
+    bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
     void autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
 public:
     static bool autotuneActive();
@@ -327,7 +326,7 @@ extern TemperatureController heatedBedController;
 
 #ifdef X35_ADC_CHANNEL
 // Read-only X35 diagnostic; never grants heater authorization.
-float readOptionalSensorTemperature();
+bool readOptionalSensorTemperature(float& celsius);
 #endif // X35_ADC_CHANNEL
 
 #define TEMP_INT_TO_FLOAT(temp) ((float)(temp) / (float)(1 << CELSIUS_EXTRA_BITS))

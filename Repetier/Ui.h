@@ -281,7 +281,8 @@ public:
     // Only shipped Flash templates expand fields; stored status text is literal.
     void parse(const char* txt, bool allowMessageExpansion = true);
     void refreshPage();
-    void refreshEmergencyPage(); // callers have established the terminal lock
+    void refreshEmergencyPage();
+    void serviceDisplay(); // bounded foreground LCD transfer
     void executeAction(int action);
     // Foreground-only ownership; keep the outer panel owner set across
     // nested homing and diagnostic waits. Fast key sampling and display
@@ -325,7 +326,16 @@ private:
     volatile millis_t lastButtonStart;
 
     // Private foreground rendering and edit/navigation helpers; no new state.
-    void refreshNormalPage();
+    void renderNormalRow(uint8_t row);
+    void renderEmergencyRow(uint8_t row);
+    void serviceLcdReset();
+    void loadNormalCharacter(uint8_t slot);
+    uint8_t nextRow_ = 0;
+    uint8_t transmitColumn_ = 0;
+    uint8_t rowsRemaining_ = 0;
+    uint8_t resetPhase_ = 0;
+    bool emergencyPage_ = false;
+    millis_t resetStartedAt_ = 0;
     void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
     void renderTemperatureField(char c1, char c2, float& fvalue);
     void renderPositionField(char c1, char c2, float& fvalue);

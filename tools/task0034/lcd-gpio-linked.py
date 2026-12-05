@@ -15,7 +15,7 @@ PORTS = {"0x0108", "0x010b"}  # PORTK, PORTL
 COST = {"lds": 2, "sts": 2, "andi": 1, "ori": 1, "and": 1,
         "or": 1, "mov": 1, "tst": 1, "ldi": 1, "cp": 1,
         "cpi": 1, "nop": 1}
-NAMES = ("lcdWriteByte(", "lcdWriteNibble(", "UIDisplay::initializeLCD(")
+BUS_OWNERS = ("lcdWriteByte(", "lcdWriteNibble(")
 
 def groups(text):
     result = {}
@@ -94,14 +94,17 @@ def main(path):
             for model in ("RF1000", "RF2000", "RF2000v2", "RF2000-X44"):
                 print(prefix+model)
                 found = set()
-                for name, ops in groups(archive.read(prefix+model+"/disassembly.txt").decode()).items():
-                    if not name.startswith(NAMES):
+                functions=groups(archive.read(prefix+model+"/disassembly.txt").decode())
+                reset="lcdStartController(" if any(n.startswith("lcdStartController(") for n in functions) else "UIDisplay::initializeLCD("
+                names=BUS_OWNERS+(reset,)
+                for name, ops in functions.items():
+                    if not name.startswith(names):
                         continue
                     key = name.split("(")[0]
                     found.add(key)
                     n, stores, paths, lo, hi = audit(name, ops)
                     print(f"  {key}: {n} guards, {stores} stores, {paths} paths, {lo}..{hi} cycles")
-                assert found == {x.split("(")[0] for x in NAMES}, found
+                assert found == {x.split("(")[0] for x in names}, found
 
 if __name__ == "__main__":
     main(sys.argv[1])

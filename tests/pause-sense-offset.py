@@ -147,6 +147,7 @@ def main():
         section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined CASE_LIGHT_PIN"),
         section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\nvoid StepExecutor::stepSlowedZCompensation("),
         section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),
+        "#if NUM_EXTRUDER > 1\n" + section(extruder, "static bool moveToolOffset(", "void ToolOffsets::adjustSecondary(") + "#endif\n",
         section(extruder, "bool Extruder::selectExtruderById(", "\nvoid Extruder::applyCurrentSettings("),
         section(printer, "void Printer::applyAdvanceSettings(", "\nvoid Printer::updateWobbleFixOffsets("),
         section(motion_commands, "static bool scanOwnsCoordinates()", "void selectAbsoluteExtrusion("),

@@ -4,7 +4,6 @@ from pathlib import Path
 import os
 import re
 import subprocess
-import sys
 import tempfile
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
@@ -13,7 +12,7 @@ assert not re.search(r"\bWRITE\(UI_DISPLAY_",source), "LCD write bypasses the sh
 start=source.index("#define LCD_WRITE(pin, value)")
 end=source.index("void UIDisplay::loadStartupCharacters()",start)
 transport=source[start:end]
-init=source[source.index("void UIDisplay::initializeLCD("):source.index("#undef LCD_WRITE")]
+init=source[source.index("static __attribute__((noinline)) void lcdStartController()"):source.index("#undef LCD_WRITE")]
 assert init.count("LCD_WRITE(UI_DISPLAY_RS_PIN, LOW)")==2
 assert init.count("LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW)")==1
 
@@ -133,8 +132,18 @@ variants=[
     ["-DMOTHERBOARD=DEVICE_TYPE_RF2000","-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"],
 ]
 with tempfile.TemporaryDirectory() as d:
-    subprocess.run([sys.executable, str(fw.parent/"tools/task0032/lcd-runtime-reset.py"),
-                    "--source",str(fw.parent),"--out",d,"--check-emergency-input"],check=True)
+    reset_source=source[source.index("static const uint8_t* const normalGlyphs"):source.index("#undef LCD_WRITE")]
+    wait=source[source.index("void UIDisplay::waitWithEmergencyInput"):source.index("void UIDisplay::printRow")]
+    create=source[source.index("void UIDisplay::createChar("):source.index("void UIDisplay::printRowP(")]
+    glyph_names=("character_back","character_degree","character_selected","character_unselected","character_temperature","c8","character_ready")
+    glyphs=[re.search(r"const uint8_t "+name+r"\[8\] PROGMEM = \{[^}]+\};",source)[0] for name in glyph_names]
+    definitions=[l.split("/**")[0] for l in source.splitlines() if l.startswith(("#define LCD_","#define lcdCommand(", "#define lcdPutChar(")) and "LCD_WRITE(" not in l]
+    (Path(d)/"lcd-reset.inc").write_text("\n".join(definitions+[re.sub(r'\bB([01]{5})',lambda m:str(int(m[1],2)),g) for g in glyphs]+[reset_source,create,wait]))
+    reset=Path(d)/"lcd-reset"
+    subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                    "-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
+    subprocess.run([str(reset)],check=True,timeout=10)
+    print("LCD reset timing, per-visit bound, rollover, glyph order and restart polling PASS")
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)
     for flags in variants:

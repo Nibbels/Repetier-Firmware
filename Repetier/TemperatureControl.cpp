@@ -19,6 +19,7 @@
 
 #include "CaseFan.h"
 #include "Repetier.h"
+#include "TemperatureReading.h"
 #include "HotendCoolers.h"
 #include "GCodeInput.h"
 #include "ThermalEmergencyReport.h"
@@ -40,6 +41,37 @@ static bool validTemperatureSample(bool supported, float temperature) {
 static void stopAllHeaters() {
     for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; controller++)
         tempController[controller]->clearTargetTemperature();
+}
+
+namespace {
+// Foreground-only metadata for currentTemperatureC. Publishing the converter's
+// original ADC timestamp keeps newer raw samples from renewing an old result.
+struct ControllerReading {
+    uint32_t publishedAt;
+    uint8_t sensorType;
+};
+ControllerReading controllerReadings[NUM_TEMPERATURE_LOOPS];
+}
+
+bool TemperatureController::sampleForControl(HAL::HeaterSample* sample,
+                                            ThermalEmergency::SensorObservation& observation) {
+    const bool supported = updateCurrentTemperature(sample, &observation);
+    const bool valid = validTemperatureSample(supported, currentTemperatureC);
+    ControllerReading& reading = controllerReadings[pwmIndex];
+    reading.sensorType = valid && observation.rawKnown ? sensorType : 0;
+    reading.publishedAt = observation.publishedAt;
+    return valid;
+}
+
+bool TemperatureController::readingFresh(uint32_t now) const {
+    ControllerReading& reading = controllerReadings[pwmIndex];
+    if (!reading.sensorType || reading.sensorType != sensorType)
+        return false;
+    if (temperaturePublicationFresh(now, reading.publishedAt))
+        return true;
+    // Once expired, even millis rollover cannot revive this observation.
+    reading.sensorType = 0;
+    return false;
 }
 
 void Printer::clearHeaterTargets() { stopAllHeaters(); }
@@ -66,7 +98,6 @@ namespace {
 Ledger<NUM_TEMPERATURE_LOOPS> ledger;
 ReportCursor<NUM_TEMPERATURE_LOOPS> report;
 CancellationCursor cancellation;
-uint8_t liveValid=0;
 bool liveRequested=false,replayRequestedOnce=false;
 uint32_t lastLiveReport=0,lastReplayRequest=0;
 uint8_t liveChannel=0;
@@ -154,7 +185,6 @@ static bool checkAbsoluteCutoff(uint8_t channel, TemperatureController& act,
     const bool first=confirm(channel,Cause::OverTemperature,e);
     autotuneAbortRequested=true;
     if(first) {
-        Printer::markTemperatureReadingsAvailable();
         Printer::stopForThermalFault();
     }
     return true;
@@ -163,7 +193,7 @@ void latchSystemFault(Cause cause) {
     confirm(Ledger<NUM_TEMPERATURE_LOOPS>::System,cause,Evidence{});
 }
 bool liveTemperatureValid(uint8_t channel) {
-    return channel<NUM_TEMPERATURE_LOOPS && (liveValid&(1u<<channel));
+    return channel < NUM_TEMPERATURE_LOOPS && tempController[channel]->readingFresh();
 }
 void requestLiveReport() {liveRequested=true;}
 void requestDiagnosticReplay() {
@@ -293,7 +323,6 @@ void Extruder::manageTemperatures() {
     // Expiry ISR has already removed power. Defer the print/UI/serial work.
     if (HAL::heaterLeaseFault() && !Printer::isAnyTempsensorDefect()) {
         ThermalEmergency::latchSystemFault(ThermalEmergency::Cause::LeaseExpired);
-        Printer::markTemperatureReadingsAvailable();
         Printer::stopForThermalFault();
         autotuneAbortRequested = true;
     }
@@ -306,12 +335,7 @@ void Extruder::manageTemperatures() {
 
         HAL::HeaterSample sample;
         const uint8_t checkedType=act->sensorType, checkedLimit=act->pidMax;
-        const bool sensorSupported = act->updateCurrentTemperature(&sample
-            , &observation
-        );
-        const bool sampleValid = validTemperatureSample(sensorSupported, act->currentTemperatureC);
-        if(sampleValid&&act->sensorType) ThermalEmergency::liveValid |= uint8_t(1u<<controller);
-        else ThermalEmergency::liveValid &= uint8_t(~(1u<<controller));
+        const bool sampleValid = act->sampleForControl(&sample, observation);
         if (!sampleValid || act->sensorType == 0) {
             const uint8_t priorDuty=HAL::outputDuty(act->pwmIndex);
             HAL::setHeaterDuty(act->pwmIndex, 0);
@@ -345,7 +369,6 @@ void Extruder::manageTemperatures() {
                 act->setSensorDefect(true);
                 if (ThermalEmergency::confirm(controller,ThermalEmergency::invalid[controller].cause,
                                              ThermalEmergency::invalidEvidence(controller))) {
-                    Printer::markTemperatureReadingsAvailable(); // We are not waiting for first temp measurements anymore.
 
                     Printer::stopForThermalFault();
 
@@ -473,8 +496,6 @@ void Extruder::manageTemperatures() {
     if (errorDetected == 0 && extruderTempErrors > 0)
         extruderTempErrors--;
 
-    if (!Printer::isAnyTempsensorDefect() && !errorDetected)
-        Printer::markTemperatureReadingsAvailable();
     if(Printer::isAnyTempsensorDefect()) {
 #if defined(THERMAL_ALARM_PIN) && THERMAL_ALARM_PIN >= 0
         // Provisional slow active-HIGH alarm gate, not a qualified tone.
@@ -575,21 +596,30 @@ void TemperatureController::setTargetTemperature(float target) {
 void TemperatureController::waitForTargetTemperature(uint8_t plus_temp_tolerance, bool resumingPause) {
     if (Printer::heatingInhibited() || (targetTemperatureC >= MAX_ROOM_TEMPERATURE && !pidCalibrationValid()))
         return;
-    bool dirRising = targetTemperatureC > currentTemperatureC;
-    if (dirRising) {
-        UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-    } else {
-        UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-    }
+    const bool targetWasPositive = targetTemperatureC > 0;
+    bool directionKnown = false;
+    bool heating = false;
     Printer::idleStatus.cancel();
     while (true) {
         Commands::checkForPeriodicalActions(WaitHeater);
-        if (Printer::heatingInhibited() || (dirRising && targetTemperatureC <= 0) || (resumingPause && !Printer::pause.isReheating()))
+        if (!sensorType || Printer::heatingInhibited() || (resumingPause && !Printer::pause.isReheating())
+            || ((directionKnown ? heating : targetWasPositive) && targetTemperatureC <= 0))
             return;
+        if (!readingFresh())
+            continue;
         if (fabs(targetTemperatureC - currentTemperatureC) <= TEMP_TOLERANCE + plus_temp_tolerance)
             break;
-        if (!dirRising && currentTemperatureC < MAX_ROOM_TEMPERATURE)
+        if (!directionKnown) {
+            heating = targetTemperatureC > currentTemperatureC;
+            directionKnown = true;
+            if (heating) {
+                UI_STATUS_UPD(UI_TEXT_HEATING_UP);
+            } else {
+                UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
+            }
+        } else if (!heating && currentTemperatureC < MAX_ROOM_TEMPERATURE) {
             break;
+        }
     }
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
@@ -627,16 +657,14 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     const float hysteresis = 0.375f;
     const float cutoff = RMath::min(float(effectiveCutoffC()), temp + (bed ? 15.0f : 20.0f));
     ThermalEmergency::SensorObservation initialObservation;
-    const bool initialSampleValid = updateCurrentTemperature(
-        nullptr,
-        &initialObservation);
+    const bool initialSampleValid = sampleForControl(nullptr, initialObservation);
     if(ThermalEmergency::checkAbsoluteCutoff(controllerId,*this,
-        validTemperatureSample(initialSampleValid,currentTemperatureC),initialObservation))return;
+        initialSampleValid,initialObservation))return;
     if (Printer::heatingInhibited() || isSensorDefect() || isSensorDecoupled()
         || sensorType == 0 || !PidPower::usable(pidMax)
         || !(temp > MAX_ROOM_TEMPERATURE + hysteresis && temp + hysteresis < cutoff)
         || (bed && (temp > HEATED_BED_MAX_TEMP || temp > maximumTargetC()))
-        || !validTemperatureSample(initialSampleValid, currentTemperatureC)
+        || !initialSampleValid
         || currentTemperatureC > cutoff) {
         Com::printErrorFLN(PSTR("PID autotune: heater, target, sensor or PWM limit invalid"));
         return;
@@ -660,18 +688,16 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     // to authorize the first positive power request.
     ThermalEmergency::SensorObservation firstObservation;
     HAL::HeaterSample firstSample;
-    const bool firstSampleValid = updateCurrentTemperature(&firstSample
-        , &firstObservation
-    );
+    const bool firstSampleValid = sampleForControl(&firstSample, firstObservation);
     if(ThermalEmergency::checkAbsoluteCutoff(controllerId,*this,
-        validTemperatureSample(firstSampleValid,currentTemperatureC),firstObservation)) {
+        firstSampleValid,firstObservation)) {
         finishAutotune(*this);
         return;
     }
     if (autotuneAbortRequested || Printer::heatingInhibited()
         || sensorType != autotuneSensorType || pidMax != autotunePowerLimit
         || isSensorDefect() || isSensorDecoupled()
-        || !validTemperatureSample(firstSampleValid, currentTemperatureC)
+        || !firstSampleValid
         || currentTemperatureC > cutoff) {
         finishAutotune(*this);
         Com::printErrorFLN(PSTR("PID autotune: initial authorization lost"));
@@ -709,20 +735,18 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
         }
         ThermalEmergency::SensorObservation observation;
         HAL::HeaterSample sample;
-        const bool supported = updateCurrentTemperature(&sample
-            , &observation
-        );
+        const bool sampleValid = sampleForControl(&sample, observation);
         const float measured = currentTemperatureC;
         const millis_t now = HAL::timeInMilliseconds();
         if(ThermalEmergency::checkAbsoluteCutoff(controllerId,*this,
-            validTemperatureSample(supported,measured),observation)) {
+            sampleValid,observation)) {
             finishAutotune(*this);
             return;
         }
         if (autotuneAbortRequested || Printer::heatingInhibited()
             || Printer::printJob.isBusy() || PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning()
             || sensorType != autotuneSensorType || pidMax != autotunePowerLimit
-            || isSensorDefect() || isSensorDecoupled() || !validTemperatureSample(supported, measured)) {
+            || isSensorDefect() || isSensorDecoupled() || !sampleValid) {
             finishAutotune(*this);
             if(ThermalEmergency::faultLedger().active())return;
             Com::printErrorFLN(PSTR("PID autotune aborted: sensor, settings, fault or cancellation"));

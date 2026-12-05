@@ -175,7 +175,8 @@ def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
             if names[b].startswith("UIDisplay::parse("):
                 # The renderer may be inlined into parse by LTO. No other
                 # entry or periodic-pump path belongs to the reviewed bound.
-                assert caller.startswith(("UIDisplay::refreshNormalPage(",
+                assert caller.startswith(("UIDisplay::refreshNormalPage(",  # historical images
+                                          "UIDisplay::renderNormalRow(",
                                           "UIDisplay::renderField(",
                                           "UIDisplay::parse(")), ("unreviewed LCD caller", caller)
             if names[b].startswith(HOST_DISPATCH):

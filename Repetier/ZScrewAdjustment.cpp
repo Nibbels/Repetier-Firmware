@@ -27,6 +27,12 @@ void calculate() {
     Com::printFLN(PSTR(" "));
     Com::printFLN(PSTR("Z screw:"));
 
+    if (!Extruder::current->tempControl.readingFresh() || !heatedBedController.readingFresh()) {
+        advice = {};
+        Com::printFLN(PSTR("Temperature unavailable"));
+        return;
+    }
+
     /*IDEAL ist es, wenn mand den Drucker "kalt" und frisch aufgeheizt einstellt.*/
 
     // Gerade eben muss ein Z-Scan die Mesh korrigiert haben.

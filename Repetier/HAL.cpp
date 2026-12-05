@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "TemperatureReading.h"
 #include "HotendCoolers.h"
 #include "ExtruderEnablePins.h"
 #include "PhysicalEClock.h"
@@ -107,9 +108,6 @@ volatile uint8_t temperatureAdcCount = 0;
 volatile uint16_t temperatureAdcSum = 0;
 volatile uint8_t temperatureAdcPosition = 0;
 volatile uint16_t temperatureAdcValues[TemperatureAdcCount] = { 0 };
-// A full scan takes at most 32.768 ms at the nominal 256 us compare cadence.
-// Permit a 100 ms publication age; this is a software limit, not a physical bound.
-constexpr uint32_t temperatureAdcMaxAgeMs = 100;
 volatile uint32_t temperatureAdcPublishedAt[TemperatureAdcCount] = { 0 };
 volatile bool temperatureAdcReady[TemperatureAdcCount] = { false };
 // Timer3 is independent of Arduino millis and owns TOV3 exclusively here.
@@ -689,7 +687,7 @@ bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample
     }
     // Read the clock after the snapshot so a just-published timestamp is not
     // in the future. Unsigned subtraction works across ordinary millis wrap.
-    if (static_cast<uint32_t>(timeInMilliseconds() - publishedAt) <= temperatureAdcMaxAgeMs) {
+    if (temperaturePublicationFresh(timeInMilliseconds(), publishedAt)) {
         if(publication)*publication=publishedAt;
         return true;
     }
@@ -809,7 +807,6 @@ void HAL::startWatchdog() {
             ? ThermalEmergency::Cause::WatchdogReset
             : ThermalEmergency::Cause::InterruptedHeating);
         Printer::stopForThermalFault();
-        Printer::markTemperatureReadingsAvailable();
     }
     // One-shot retained marker. An unrecognized power cycle may latch once
     // if SRAM survives and MCUSR is lost; the next restart can clear it.
@@ -1267,6 +1264,7 @@ uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
 void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
     fanMinDuty = minimum;
     fanMaxDuty = maximum;
+    setPartFanSpeed(requestedFanSpeed);
 }
 
 void HAL::setPartFanDivisor(uint8_t divisor) {
