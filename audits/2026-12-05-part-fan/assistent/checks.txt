@@ -1,0 +1,40 @@
+RFx000 · Part fan setup assistant · 5 December 2026
+Firmware UI source 62e8ba25b223570520512507ec1775a955673a24
+Stellkern source 71ce31bc7415b08f3a915809fbf053ebfbba1cba · audits/2026-12-05-part-fan/stellkern
+Native tests: g++ C++11 -O2 -Wall -Wextra -Werror -pedantic
+
+key_test
+PASS: neutral arming, stable press/release, no repeat, Back, ambiguous input and rollover
+
+ramp_test
+PASS: held-entry key, edge priority, bounded +4/-4 ramp, fine trim, explicit settling, stall recovery, timeout and all 1785 divisor/ceiling pairs through clock wrap
+
+upper_test
+dwell, delayed service, wrap, replay, explicit fallback, contradictions and cancellation PASS
+2828800 complete min/reference/threshold combinations at one-code resolution, up to 11 answered pairs PASS
+2828800 complete min/reference/threshold combinations at panel resolution, up to 8 answered pairs PASS
+
+trim_test
+PASS: 91555 nested trim ranges, measured curve reparameterization, independent observations and expansion/refit
+
+assisted_test
+PASS: selecting key, observed ramp, held minimum, personal top and +/-1 preview bounds/dwell, both A/B references and dwell windows, physical frame doses, cold trial, timeout, BACK and host stop preserve settings
+
+avr
+standalone AVR object · ATmega2560 · avr-g++ (GCC) 7.3.0
+-mmcu=atmega2560 -DF_CPU=16000000L -Os -fno-lto -ffunction-sections -std=gnu++11 -Wall -Wextra -Werror
+original_owner_bytes = 60 bytes
+wizard_instance_bytes = 138 bytes
+
+SHA-256 of tested sources
+d16a02daed30c3dba761bcdb6bdc60f64459d8a565541d6088006705b1bae132  AssistedSetup.h
+2f7d294cef4780033df7802d0bfdc668b3e3a3b5925be3f7dba580b32470eb06  GestureKey.h
+1e822e8e24a5b02e1d35072e9b1982cb3360b20055cc4c9c1e99da0e0cb15e6b  Ramp.h
+365179067fdf11f3ee69b6bd11f0248bef30c8dab9670b5d4f2e8a0cc6e020f1  Trim.h
+2244bfd4bb9a858c9d87165267e56910ed0b44ac99788136d9cd210b9653a4f4  UpperComparison.h
+0d69b2c1ccf7262be6781a9b7262ff217656d40df688a84d3566dff0309518e0  assisted_test.cpp
+81d61ea8c0c351b71c442a6bd6dfac8cd7626c63ee154152ad8fcccad5edd3f0  avr_probe.cpp
+a15a3f00d53ae6c1d585c3c172a5b228fa2dd743a01529580c88754cbb97f405  key_test.cpp
+a29aafe50a6d9b601511c731fa0c2779be37a75adc98a5cdc62100dd61380a59  ramp_test.cpp
+6835173f92ceb0fbfda1130468c737f040e145fbfdf781169abd9fbe28187238  trim_test.cpp
+f9c44555f41b64f6589b9b99bc74049ee9b8332864fa2eb23e7f5181362b6fd7  upper_test.cpp
