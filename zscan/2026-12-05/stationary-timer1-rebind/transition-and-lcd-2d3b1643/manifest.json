@@ -1,0 +1,44 @@
+{
+  "adc-cadence.json": {
+    "bytes": 6088,
+    "sha256": "73c7f4aac5310046da9486f076503f4268009a89d5148044d706c496d85d3547",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903033"
+  },
+  "pwm-carry.json": {
+    "bytes": 19946,
+    "sha256": "326c872872b27c98f8d05a24a04156cf2ba63c5f2520c427ccbae682a185c6b5",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903033"
+  },
+  "scan-transition.json": {
+    "bytes": 31232,
+    "sha256": "3a8a29aee7bf504ba140ea777a8916e8b16b1c45a43fb0a3336d84c20e3f0f6b",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903033"
+  },
+  "timer1-cycles.json": {
+    "bytes": 142892,
+    "sha256": "23be0647a58586c26100f5d82702156e5fc4bfca51ffa9a88b10f0355be5962f",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903033"
+  },
+  "transition-composition.json": {
+    "bytes": 4091,
+    "sha256": "a5fdd3be17910906969fddf9e19e22a7af3861f87af4fa288ce3adc9007869b5",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903033"
+  },
+  "mesh-lcd.json": {
+    "bytes": 10495,
+    "sha256": "f48f01ad273d44402c491b1aa18a7e7831d893413b1c5786e7d046d02485ab5a",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903377"
+  },
+  "offset-lcd.json": {
+    "bytes": 10495,
+    "sha256": "9ab3480e406be66bf15d4e9f29071e4b93334420b555604d82ee60a158cb415a",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47466922795/job/145505903377"
+  }
+}
