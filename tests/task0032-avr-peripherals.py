@@ -384,7 +384,7 @@ def batch_stamp_comparison():
                           addr=lambda name:0x202)
     state=bytearray(range(16))
     p.c=SimpleNamespace(img=image,get=lambda addr,n:int.from_bytes(state[addr-0x200:addr-0x200+n],'little'))
-    tie=dict(batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
+    tie=dict(timer=3,batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
     p.timer_read_ties=[tie]
     initial=state.copy()
     initial[4:6]=(0x12ff).to_bytes(2,'little')
@@ -399,6 +399,15 @@ def batch_stamp_comparison():
     assert p.compare_batch_stamp(state.copy())!=expected
     state[4]^=1
     rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+    # A validated Timer5 guard tie is not an ADC timestamp. Preserve all
+    # bytes in this case, and reject a guard without its return witness.
+    guard=dict(timer=5,guardIsrReturn=40,beforeClock=992,selected=993)
+    p.timer_read_ties=[guard]
+    assert p.compare_batch_stamp(state.copy())==hashlib.sha256(state).hexdigest()
+    del guard['guardIsrReturn']
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
 
 
 def foreground_ownership():
