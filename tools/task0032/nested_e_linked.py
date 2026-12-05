@@ -21,10 +21,11 @@ from usart_rx import UsartRx
 
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
-    def __init__(self,c,defer_sreg,cmp_gate=None,*,rx=None,rx_bounds=None,peripherals=None,
+    def __init__(self,c,defer_sreg,cmp_gate=None,*,cmp_pre_gate=None,rx=None,rx_bounds=None,peripherals=None,
                  tx=None,tx_bounds=None):
         self.c=c;self.defer_sreg=defer_sreg
         self.cmp_gate=cmp_gate;self.cmp_gate_visits=0
+        self.cmp_pre_gate=cmp_pre_gate;self.cmp_pre_gate_visits=0
         self.entry=0;self.t1_elapsed=0;self.vector=None
         self.stop_pc=0x3fffe;self.stop_returns=[];self.foreground=None
         self._due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
@@ -480,15 +481,19 @@ class NestedE:
         if self.foreground is not None:self.foreground.observe_mask(self.now(),c.flag(7))
         if self.vector is None and self.foreground is not None:
             self.foreground.boundary(pc)
-        if pc==self.cmp_gate:
-            # The new open window must follow a completed Z transaction,
-            # never an unfinished STEP, torn E publication or TOP write.
+        if pc is not None and pc in (self.cmp_pre_gate,self.cmp_gate):
+            # Both windows must lie between motion transactions, never
+            # within an unfinished STEP, torn E publication or TOP write.
             assert self.vector==17 and self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None and self.resume is None
             assert not c.flag(7) and not c.mem[0x6f]&2 and c.get(0x88,2)==61000
             assert not self.partial and self.arm is None and not self.base_stores
             assert [v for pin,v,_ in c.edges if pin=='Z'] in ([],[1,0])
             assert not any(pin in ('X','Y') for pin,_,_ in c.edges)
-            self.cmp_gate_visits+=1
+            if pc==self.cmp_pre_gate:
+                assert not any(pin=='Z' for pin,_,_ in c.edges)
+                self.cmp_pre_gate_visits+=1
+            else:
+                self.cmp_gate_visits+=1
         if self.resume is not None:
             resume,depth,sp,regs,sreg,far=self.resume
             if pc==resume and len(c.return_stack)==depth:
@@ -756,7 +761,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         peripherals=WarmPeripherals(c,**peripheral_options)
     tx_initial=(initialize_tx(c,(),tail=0,enabled=False) if commands else initialize_tx(c,tx_payload)) if tx is not None else None
     if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
-    clock=NestedE(c,defer_sreg,charge.cmp_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
+    clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
     units=1<<23;ratio_units=round(ratio*units)
@@ -1047,6 +1052,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if cmp_target:
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
         if charge.cmp_gate is not None:assert clock.cmp_gate_visits>0
+    if charge.cmp_pre_gate is not None:assert clock.cmp_pre_gate_visits==clock.cmp_gate_visits
     result=dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
         segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
         stableCmpTarget=cmp_target,cmpPhysicalRises=len(cmp_rises),cmpShortContinuations=other_reasons.count('cmpShort'),
@@ -1058,6 +1064,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now-initial_phase,signedEpochTrace=epoch,
+        cmpPreServiceGateVisits=clock.cmp_pre_gate_visits,
         cmpServiceGateVisits=clock.cmp_gate_visits,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
         actualRx=receiver_result(c,clock) if rx is not None else None,

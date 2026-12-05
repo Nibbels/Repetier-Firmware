@@ -128,10 +128,12 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
-    assert timer.count("asm volatile(") == 2
+    assert timer.count("asm volatile(") == 3
+    cmp_pre_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
-    assert timer.count(cmp_gate_source)==1
-    assert timer.index("StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
+    assert timer.count(cmp_pre_gate_source)==timer.count(cmp_gate_source)==1
+    assert timer.index("if (remaining)") < timer.index(cmp_pre_gate_source) < timer.index(
+        "StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
         cmp_gate_source) < timer.index("delay = remaining - 1U;")
     assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
         "if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
@@ -166,24 +168,29 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         matches.append((seq, after))
     assert len(matches) == 1, matches
     seq, after = matches[0]
-    cmp_ops = ("sei","nop","nop","nop","cli")
-    cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
-               and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
-    cmp_site,=cmp_sites
-    assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
-    cmp_states={s for s in graph if s[0]==cmp_site}
-    assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
-    # No alternate entrance to an open CMP-gate instruction, and the
-    # final CLI closes I before the next motion transaction.
-    for i in range(1,len(cmp_ops)):
-        parents={p[0] for s in graph if s[0]==cmp_site+2*i for p in graph.predecessors(s)}
-        assert parents=={cmp_site+2*(i-1)}
-    for state in cmp_states:
-        for i in range(1,len(cmp_ops)+1):
-            succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
-            assert len(succ)==1
-            state=succ[0]
-            assert bool(state[-1])==(i<len(cmp_ops))
+    def check_cmp_gate(nops):
+        cmp_ops = ("sei",) + ("nop",)*nops + ("cli",)
+        cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
+                   and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
+        cmp_site,=cmp_sites
+        assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
+        cmp_states={s for s in graph if s[0]==cmp_site}
+        assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
+        # No alternate entrance to an open CMP-gate instruction, and the
+        # final CLI closes I before the next motion transaction.
+        for i in range(1,len(cmp_ops)):
+            parents={p[0] for s in graph if s[0]==cmp_site+2*i for p in graph.predecessors(s)}
+            assert parents=={cmp_site+2*(i-1)}
+        for state in cmp_states:
+            for i in range(1,len(cmp_ops)+1):
+                succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
+                assert len(succ)==1
+                state=succ[0]
+                assert bool(state[-1])==(i<len(cmp_ops))
+        return cmp_site
+
+    cmp_pre_site=check_cmp_gate(4)
+    cmp_site=check_cmp_gate(3)
     # Rule out alternate entrances to the E-only operand/gate tail.
     for previous, current in ((0, 1), (1, 3), (3, 5), (5, 6), (6, 7)):
         parents = {p[0] for s in graph if s[0] == seq[current] for p in graph.predecessors(s)}
@@ -225,6 +232,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     prefix_cycles = max(distance[s] for s in gates)
     pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1, 3, 5, 6))
     return {"gateEntry":hex(seq[0]), "gateInstructions":[hex(q) for q in seq],
+            "cmpPreServiceAdmissionGate":hex(cmp_pre_site),
             "cmpServiceAdmissionGate":hex(cmp_site),
             "normalDispatchSuccessor":hex(after),
             "entryBeforeGateUpperCycles":prefix_cycles,
