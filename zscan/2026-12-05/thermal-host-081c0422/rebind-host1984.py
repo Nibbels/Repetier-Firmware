@@ -64,6 +64,34 @@ def main():
     substitutions=[(OLD,NEW),(OLDZIP,NEWZIP),(OLDST,NEWST),*CHANGES.values(),*stripped.values()]
     counts={x:s.count(x) for x,y in substitutions}
     assert counts[OLD] and counts[OLDZIP]
+    if a.mode=='m360':
+        # Read the actual SOURCE table from the exact hash-checked script.
+        # Verify *every* original pin against the qualified old input before
+        # adapting any pin; no acceptance of arbitrary changed source.
+        import runpy
+        original_path=a.work/'original_m360_format_bound_1953.py'
+        original_path.write_text(s)
+        sys.path.insert(0,str(a.work))
+        prior=runpy.run_path(str(original_path))
+        source_table=prior['SOURCE']
+        assert isinstance(source_table,dict) and source_table
+        print('ORIGINAL_SOURCE_TABLE',json.dumps(source_table,sort_keys=True),flush=True)
+        for name,h in source_table.items():
+            vals=[]
+            with zipfile.ZipFile(a.old) as old,zipfile.ZipFile(a.new) as new:
+                for b in BOARDS:
+                    n=b+'/build/sketch/'+name
+                    x=sha(old.read(n).split(b'\n',1)[1])
+                    y=sha(new.read(n).split(b'\n',1)[1])
+                    vals.append((b,x,y))
+            print('SOURCE_PIN',name,h,vals,flush=True)
+            assert all(x==h for b,x,y in vals),('old source pin mismatch',name,h,vals)
+            assert len({y for b,x,y in vals})==1,(name,vals)
+            y=vals[0][2]
+            if y!=h:
+                assert name in CHANGES,('unexpected source change',name)
+                assert h in s,('nonliteral source pin',name,h)
+                substitutions.append((h,y))
     for x,y in substitutions:s=s.replace(x,y)
     path=a.work/('rebound_'+original.removesuffix('.xz'));path.write_text(s)
     print('REBOUND_SCRIPT',a.mode,sha(path.read_bytes()),json.dumps(counts),flush=True)
