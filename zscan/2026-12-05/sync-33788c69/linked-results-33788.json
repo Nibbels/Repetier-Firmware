@@ -1,0 +1,176 @@
+{
+  "tested_sha": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+  "selected_source_sha": "d9424b515673128d2348cba3c93a5c1f74cc2044",
+  "reference_sha": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+  "canonical_run": 47506854311,
+  "native_run": 47506854315,
+  "supplemental_run": 47506854313,
+  "canonical_artifact": 15927483822,
+  "archive_sha256": "042b43e50d66724116c1af217af30ba7ccaf8dfbe74bd20241197acdb27ac7b9",
+  "raw_report_hashes": {
+    "idle-33788.json": "d4fccd19be1ce4f2873091a441a1fcc382e97eb16c885536606484e13189191f",
+    "adc-33788.json": "141de3a4e6d5bbe3d1e65bce44b57e8f3e5f61ec72c6973c57fdd15b94727d24",
+    "fit-equivalence-33788.json": "3ff5383a7c054abe496a40fc331edcad2987e5c1f12f31cb450ebfbe703e4ba3",
+    "composition-33788.json": "b50c109b289135759245742cf1d9c59ffb35d98c428fddbf2988ff6532be3179",
+    "thermal-masks-33788.json": "f86ca5a6f4f2e59160184718f51c69fd73d1a5cdc103ab66d80a013266c7402a"
+  },
+  "local_full_bundle_sha256": "169ddadfe2cbc4629713e40e9e78530f8b065f1737dbdb199d4139faef0f145d",
+  "prepared_inputs": {
+    "count_per_board": 173,
+    "normalized_compile_commands_per_board": 77,
+    "changed_from_reference": [
+      "Motion.h",
+      "MotionPlanner.cpp"
+    ],
+    "compiler_flags_equal": true,
+    "generated_linker_layout_changed": true,
+    "prepared_sources_manifest_sha256": "d6914c5c0dd9c4a5830f5f5d783476522ca4a864a79686e74931806ceccd0953"
+  },
+  "boards": {
+    "RF1000": {
+      "elf_sha256": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "hex_sha256": "db1ea8b3af338fc3d1abd427408436a4b4d8ec1f0b1472a0056441746695f4dc",
+      "generated_linker_sha256": "38e1bca763d89284c79141da625a31fff12299cedeb45443134f4e3b46feb7fd",
+      "static_sram_bytes": 5435,
+      "conditional_a73_free_bytes": 1064,
+      "idle_timer1_body_cycles": 730,
+      "idle_reachable_instructions": 438,
+      "idle_reviewed_branch_cut_count": 28,
+      "idle_branch_cut_bytes_equal_to_4059": true,
+      "fit_reachable_instructions": 2290,
+      "fit_own_cycles_bound": 373424,
+      "fit_begin_cycles_bound": 33,
+      "conditional_adc_batch_compares": 33,
+      "conditional_ADC_gap_cycles": 273372,
+      "conditional_previous_reservation_lateness_cycles": 1328163,
+      "conditional_reserve_to_consume_cycles": 1191204,
+      "conditional_fit_full_RX_elapsed_cycles": 817429,
+      "conditional_fit_without_RX_or_carry_cycles": 624979,
+      "conditional_residual_after_fit_cycles": 510734,
+      "local_mask_bounds_cycles": {
+        "HeaterSample_read": {
+          "no_wrap": 304,
+          "unrestricted": 680
+        },
+        "setHeaterDuty": {
+          "no_wrap": 423,
+          "unrestricted": 799
+        },
+        "tryThermalWatchdogFeed": {
+          "no_wrap": 316,
+          "unrestricted": 316
+        }
+      },
+      "conditional_admission_320_proved_for_all_foreground": false
+    },
+    "RF2000": {
+      "elf_sha256": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "hex_sha256": "85b18cdcb7c20f921bcb52806378bd4e33c75e07f3c631c953ddddd5921d9423",
+      "generated_linker_sha256": "a9b584f77d992551677bf0f3b1ac70eb01ecd988908ff249f908a92f0dc0e5f6",
+      "static_sram_bytes": 5401,
+      "conditional_a73_free_bytes": 1194,
+      "idle_timer1_body_cycles": 730,
+      "idle_reachable_instructions": 438,
+      "idle_reviewed_branch_cut_count": 28,
+      "idle_branch_cut_bytes_equal_to_4059": true,
+      "fit_reachable_instructions": 2290,
+      "fit_own_cycles_bound": 373424,
+      "fit_begin_cycles_bound": 33,
+      "conditional_adc_batch_compares": 33,
+      "conditional_ADC_gap_cycles": 543963,
+      "conditional_previous_reservation_lateness_cycles": 1057572,
+      "conditional_reserve_to_consume_cycles": 920613,
+      "conditional_fit_full_RX_elapsed_cycles": 827897,
+      "conditional_fit_without_RX_or_carry_cycles": 631509,
+      "conditional_residual_after_fit_cycles": 229675,
+      "local_mask_bounds_cycles": {
+        "HeaterSample_read": {
+          "no_wrap": 299,
+          "unrestricted": 861
+        },
+        "setHeaterDuty": {
+          "no_wrap": 458,
+          "unrestricted": 1020
+        },
+        "tryThermalWatchdogFeed": {
+          "no_wrap": 344,
+          "unrestricted": 344
+        }
+      },
+      "conditional_admission_320_proved_for_all_foreground": false
+    },
+    "RF2000v2": {
+      "elf_sha256": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "hex_sha256": "9736f52d5793707c5bd1f436722c7963331948ce4013cc4d7ad4eab295964bdc",
+      "generated_linker_sha256": "c8720969c1787b800eabb265e7e810a99038fb9429eb65f486bf729bdefc6907",
+      "static_sram_bytes": 5519,
+      "conditional_a73_free_bytes": 1076,
+      "idle_timer1_body_cycles": 730,
+      "idle_reachable_instructions": 438,
+      "idle_reviewed_branch_cut_count": 28,
+      "idle_branch_cut_bytes_equal_to_4059": true,
+      "fit_reachable_instructions": 2290,
+      "fit_own_cycles_bound": 373424,
+      "fit_begin_cycles_bound": 33,
+      "conditional_adc_batch_compares": 33,
+      "conditional_ADC_gap_cycles": 543963,
+      "conditional_previous_reservation_lateness_cycles": 1057572,
+      "conditional_reserve_to_consume_cycles": 920613,
+      "conditional_fit_full_RX_elapsed_cycles": 827897,
+      "conditional_fit_without_RX_or_carry_cycles": 631509,
+      "conditional_residual_after_fit_cycles": 229675,
+      "local_mask_bounds_cycles": {
+        "HeaterSample_read": {
+          "no_wrap": 299,
+          "unrestricted": 861
+        },
+        "setHeaterDuty": {
+          "no_wrap": 458,
+          "unrestricted": 1020
+        },
+        "tryThermalWatchdogFeed": {
+          "no_wrap": 344,
+          "unrestricted": 344
+        }
+      },
+      "conditional_admission_320_proved_for_all_foreground": false
+    },
+    "RF2000-X44": {
+      "elf_sha256": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "hex_sha256": "756bd535c343827915d17f7df66c158153d2c5b282f6927317721c32d7e72ab9",
+      "generated_linker_sha256": "5835cf65d8198e5124f9eb96c0ca2d53209c8cfdc8d4c4a19e45b7d36c0caaef",
+      "static_sram_bytes": 5419,
+      "conditional_a73_free_bytes": 1195,
+      "idle_timer1_body_cycles": 730,
+      "idle_reachable_instructions": 438,
+      "idle_reviewed_branch_cut_count": 28,
+      "idle_branch_cut_bytes_equal_to_4059": true,
+      "fit_reachable_instructions": 2290,
+      "fit_own_cycles_bound": 373424,
+      "fit_begin_cycles_bound": 33,
+      "conditional_adc_batch_compares": 33,
+      "conditional_ADC_gap_cycles": 408635,
+      "conditional_previous_reservation_lateness_cycles": 1192900,
+      "conditional_reserve_to_consume_cycles": 1055941,
+      "conditional_fit_full_RX_elapsed_cycles": 826368,
+      "conditional_fit_without_RX_or_carry_cycles": 629629,
+      "conditional_residual_after_fit_cycles": 366532,
+      "local_mask_bounds_cycles": {
+        "HeaterSample_read": {
+          "no_wrap": 299,
+          "unrestricted": 738
+        },
+        "setHeaterDuty": {
+          "no_wrap": 420,
+          "unrestricted": 859
+        },
+        "tryThermalWatchdogFeed": {
+          "no_wrap": 308,
+          "unrestricted": 308
+        }
+      },
+      "conditional_admission_320_proved_for_all_foreground": false
+    }
+  },
+  "releaseProof": false
+}
