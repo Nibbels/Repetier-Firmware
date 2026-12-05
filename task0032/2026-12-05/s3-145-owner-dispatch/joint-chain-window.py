@@ -1,0 +1,803 @@
+#!/usr/bin/env python3
+"""Same-image E-chain / IRQ / serial conditional response diagnostics.
+
+Observed finite-chain maxima are NOT arrival envelopes for changed or
+arbitrary schedules. This report deliberately does not choose a group,
+claim loss-free UART, or certify an overflow deadline.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+HERE=Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
+demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
+from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
+from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
+from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
+                             prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
+                             transition_window_self_test, zero_correction_other_self_test,
+                             stable_cmp_other_self_test, exclusive_plan_idle_charge,
+                             exclusive_plan_idle_self_test, fixed_profile_self_test,
+                             signed_excursion_self_test, fixed_phase_self_test,
+                             fixed_transition_self_test, queue_work_class)
+
+def review_ack_only_source(root):
+    """Bind the ACK/span/frame assumptions to the reviewed sources.
+
+    This does NOT establish that an arbitrary command/periodic path is
+    silent: that remains an explicit workload premise, including carry.
+    """
+    spans=(
+        ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
+         "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
+        ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
+         "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
+        ("BinaryFrame.h","namespace BinaryFrame {","#endif",
+         "ab755c2c5dae94b6c3aa04737c87fdefb9f99e1fc5e9625af053ea9dc7beff31"),
+        ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
+         "d130586c9d6dc955881e7dd2ed61e4023454cfc06a1ba3d53c593073c8e7ca3a"),
+        ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
+         "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
+        # A leading NUL consumes one visit-budget byte via the empty-ASCII
+        # path. Only a complete, nonempty frame can reach processFrame.
+        ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
+         "77f95068b5a854abc42a20a1d659a33543355bcc9a7423c376d672bb0ab522ec"),
+        # A uint32 has at most ten decimal digits. The ACK buffer reserves
+        # three bytes for its prefix and two for CRLF before publishing once.
+        ("DecimalDigits.h","namespace DecimalDigits {","\n}\n#endif",
+         "c510419d54118bc1d2b63860be5e8dc2f6d788a5299918310495eaf170b31304"),
+        # The ordinary reader pays the byte budget when consuming the ring.
+        # Preview uses the same framer on a local copy with a read-only ring
+        # snapshot. It can enter the terminal reset but cannot publish an ACK,
+        # advance the receive tail, or admit ordinary motion.
+        ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
+         "c635da55f890e17e354fc8d8571579b221ce72de193d7c75a5da6e219032d6a3"),
+        ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
+         "777f0668b807826d91caecfff6174dc5ea7c1fca4106972e250a13d8bf36cbf6"),
+        ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
+         "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
+        ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
+         "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
+        ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
+         "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
+        ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
+         "8791ac87fdb6273a741f1525049930327398487fb5c2929e04f7280fde2bd61e"),
+    )
+    for filename,start,end,expected in spans:
+        source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
+        i=source.index(start);j=source.index(end,i+len(start))
+        actual=hashlib.sha256(source[i:j].encode()).hexdigest()
+        assert actual==expected,(filename,start,actual)
+    return len(spans)
+
+
+def ack_only_uart_windows(q):
+    """Conditional healthy motion-only stream sensitivity, not admission."""
+    rows=[]
+    for n in (640,4096,16384,160000,1600000):
+        wire=demand.uart_wire_envelope(n)
+        full=demand.ledger(q,n,**wire,lease_expiries=1)["knownConditionalSumCycles"]
+        for minimum in (14,22,26):
+            ack=demand.ack_only_uart_envelope(n,minimum)
+            counts={k:ack[k] for k in ("rx","tx","empty")}
+            cost=demand.ledger(q,n,**counts,lease_expiries=1)["knownConditionalSumCycles"]
+            rows.append(dict(windowCycles=n,minimumFrameBytes=minimum,
+                maximumAckBytes=15,conditionalCounts=ack,
+                fullWireOtherOwnUpperCycles=full,ackOnlyOtherOwnUpperCycles=cost,
+                conditionalReductionCycles=full-cost,releaseProof=False))
+    return rows
+
+
+def response_cover(irq,foreground,window,timer1_count,timer0a_count,
+                   timer1_cycles,timer0a_cycles,target):
+    """Sufficient pending-to-ack inequality, under complete envelopes.
+
+    Count all higher-priority own execution intersecting the window,
+    including an in-flight handler. T1's internal masks are included in
+    its own execution, not charged again. Other IRQs are nonnested.
+    A lower/equal-priority handler can only be in flight at the release;
+    no new one may win while the target remains visible and enabled.
+    Outside handlers, charge one foreground blackout initially and
+    one after EVERY competing RETI (conservative, may double charge
+    resumed T1 instructions). A tighter *aggregate* foreground bound
+    may later replace this term only with independent evidence.
+    One Timer0 tick (64 cycles) is a conditional flag-visibility
+    allowance; 10 cycles cover vector admission/ack. RX diagnostic
+    additionally charges the actual linked read prefix externally.
+    """
+    assert target in (23,25)
+    assert window>0
+    assert min(timer1_count,timer0a_count,timer1_cycles,timer0a_cycles)>=0
+    assert not foreground["unresolvedContexts"] and not foreground["changedReturnIContexts"]
+    assert foreground["maskedCalleesAllClosed"]
+    assert set(irq)=={"17","21","22","23","25","26","32"}
+    for v in ("21","22","23","25","26","32"):
+        q=irq[v]
+        assert not q["unresolvedOwnCpuCycles"] and not q["interruptOpenSites"]
+    # Reuse the existing PWM own-cost event envelope, not a second model.
+    pwm=demand.ledger(irq,window,0,0,0)["knownConditionalUpperCycles"]["pwm"]
+    pwm_count=window//4096+3
+    overflow_count=window//16384+3 if target==25 else 0
+    overflow=overflow_count*(irq["23"]["ownCpuBodyCycles"]+demand.ENTRY)
+    blocker=max(q["ownCpuBodyCycles"]+demand.ENTRY for v,q in irq.items()
+                if int(v)>=target)
+    competing=timer1_count+timer0a_count+pwm_count+overflow_count
+    fg=foreground["continuousForegroundHeaterResponseCycles"]
+    assert fg>=foreground["maxInFlightInstructionCycles"]>0
+    fixed=64+demand.ENTRY+blocker+timer1_cycles+timer0a_cycles+pwm+overflow
+    fg_budget=(1+competing)*fg
+    return dict(targetVector=target,windowCycles=window,
+        conditionalHigherOwnCycles=timer1_cycles+timer0a_cycles+pwm+overflow,
+        conditionalSingleCarryInCycles=blocker,
+        flagVisibilityAndEntryAllowanceCycles=64+demand.ENTRY,
+        foregroundBlockEpisodesUpper=1+competing,
+        conditionalForegroundBlockedCycles=fg_budget,
+        remainingCyclesForAggregateForegroundBlock=window-fixed,
+        conditionalBusyWindowWorkCoverCycles=fixed+fg_budget,
+        conditionalPendingToAckUpperCycles=fixed+fg_budget if fixed+fg_budget<=window else None,
+        conditionalAckWithinWindow=fixed+fg_budget<=window,
+        releaseProof=False)
+
+def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
+                           motion_blocked, e_cycles, target, endpoint_cycles, *, motion_own):
+    """Sufficient visible-pending deadline, not a utilization inequality.
+
+    T1 masks itself. At an eligible open instruction boundary, a
+    continuously pending enabled target must win unless a higher
+    vector wins. Thus only T1 admission-blocked own work (incl entry
+    and SEI/SREG delay), plus a resumed instruction per competing
+    return, is chargeable. A nonnested equal/lower handler can be
+    carried in, never newly selected except one earlier RX byte.
+
+    PWM rearm does not depend on periodic PWM arrival counts: only a
+    carry-in PWM may block it. OVF and tagged RX use the reviewed
+    periodic counts conditionally on independently established rearm
+    and wrap readiness. For RX, induction from an initially empty
+    FIFO and strict per-byte <1280 clocks gives at most one older
+    unread byte at completion of the next contiguous 640-clock frame.
+    Charge its entire service even if it is already the carry-in.
+    A bound on the next RX invocation alone is not a tagged-byte bound.
+    """
+    assert (target,window) in ((22,4031),(23,16383),(25,1279))
+    assert min(motion_count,e_count,motion_blocked,e_cycles)>=0 and endpoint_cycles>0
+    assert set(irq)=={"17","21","22","23","25","26","32"}
+    assert irq["17"]["selfMask"]["statePairs"]>0
+    assert irq["17"]["conditionalOwnCpuBudget"]["pathBudget"]["closedConditionalPaths"]
+    assert not foreground["unresolvedContexts"] and not foreground["changedReturnIContexts"]
+    assert foreground["maskedCalleesAllClosed"]
+    for key in ("21","22","23","25","26","32"):
+        q=irq[key]
+        assert not q["unresolvedOwnCpuCycles"] and not q["interruptOpenSites"]
+    pwm_count=window//4096+3 if target>22 else 0
+    pwm=demand.ledger(irq,window,0,0,0)["knownConditionalUpperCycles"]["pwm"] if pwm_count else 0
+    ovf_count=window//16384+3 if target>23 else 0
+    ovf=ovf_count*(irq["23"]["ownCpuBodyCycles"]+demand.ENTRY)
+    older_rx=int(target==25)
+    older_rx_cost=older_rx*(irq["25"]["ownCpuBodyCycles"]+demand.ENTRY)
+    carry=max(q["ownCpuBodyCycles"]+demand.ENTRY for key,q in irq.items() if int(key)>=target)
+    competing=motion_count+e_count+pwm_count+ovf_count+older_rx
+    # Charge all competing returns plus the carry-in return and one
+    # in-flight instruction at visibility. Foreground max is retained
+    # for every possible return to foreground, even nested returns.
+    resumed=(competing+2)*max(5,foreground["maxInFlightInstructionCycles"])
+    fg=(competing+2)*foreground["continuousForegroundHeaterResponseCycles"]
+    # PWM's next equality is 4032 cycles after the current flag becomes
+    # visible. Previously 64+work<=4095 used the prior equality origin;
+    # work<=4031 is exactly equivalent, not a new execution-time saving.
+    # Retain the unrelated conservative visibility reserve for OVF/RX.
+    visibility=0 if target==22 else 64
+    fixed=visibility+endpoint_cycles+carry+motion_blocked+e_cycles+pwm+ovf+older_rx_cost+resumed
+    cover=fixed+fg
+    # Preserve the original independent certificate. The cumulative one
+    # charges the same carry/visibility/endpoint/non-T1 work, but allocates
+    # the shared admissible-instruction credits over T1 and foreground.
+    d0=foreground["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
+    d1=irq["17"]["cumulativeAdmission"]["maxOwnClocksByOpenInstructionCount"]
+    assert d0[0]==foreground["largestClosedLocalCycles"]
+    assert d1[0]==irq["17"]["acyclicAdmissionMaskedBodyCycles"]
+    cumulative=joint_open_charge(d0,d1,motion_count,competing-motion_count,
+                                 motion_blocked,motion_own,demand.ENTRY)
+    if cumulative["available"]:
+        upper=fixed-motion_blocked+cumulative["combinedOwnUpperCycles"]
+        cumulative.update(completeConditionalCoverCycles=upper,
+                          conditionalEndpointWithinWindow=upper<=window,
+                          conditionalResponseUpperCycles=upper if upper<=window else None)
+        cumulative["improvesPriorCover"] = upper < cover
+    return dict(targetVector=target,windowCycles=window,
+        cumulativePendingCover=cumulative,
+        timer1AdmissionBlockedUpperCycles=motion_blocked,
+        higherNonTimer1OwnUpperCycles=e_cycles+pwm+ovf,
+        conditionalOlderRxOwnUpperCycles=older_rx_cost,
+        initialEqualOrLowerCarryUpperCycles=carry,
+        flagVisibilityAllowanceCycles=visibility,endpointOwnIncludingEntryCycles=endpoint_cycles,
+        responseOrigin="visible pending target flag",
+        resumedAndInitialInstructionUpperCycles=resumed,
+        conditionalForegroundBlockedUpperCycles=fg,
+        remainingCyclesForAggregateForegroundBlock=window-fixed,
+        completeConditionalCoverCycles=cover,
+        conditionalEndpointWithinWindow=cover<=window,
+        conditionalResponseUpperCycles=cover if cover<=window else None,
+        requiresIndependentPwmRearm=target>22,
+        requiresIndependentOverflowReadiness=target==25,
+        taggedByteInductionFromEmpty=target==25,
+        premises="fixed prepared chain, target continuously visible/enabled; reviewed I/mask ownership and intact clocks",
+        productionAdmission=None,releaseProof=False)
+
+
+def conditional_e_pending_unavailable(window, irq, foreground, motion_count, e_count,
+                                      blocked_motion_cycles, lower_count, lower_own,
+                                      foreground_mask_cycles=None):
+    """Charge only work that can block an already pending E compare.
+
+    All counts include intersecting vectors/carry-in; T1 is self-masked
+    while active, and all lower-priority handlers are nonnested. With
+    a continuously visible enabled E compare, no fresh lower handler
+    can win at an actual admission point. T1's own admission-blocked
+    work includes its entry, I=0 and delayed SEI/SREG states. Charge
+    at most one in-flight instruction at each pending release and one
+    mandatory resumed instruction per competing RETI, conservatively
+    including T1 and lower handlers. Charge an additional release for
+    an unfinished pending wait at the right boundary. E handler own
+    execution is excluded from unavailable time: the service curve
+    charges it itself. Timer flag visibility delay (<=64 clocks,
+    conditional clock premise) is separate. Foreground mask time must
+    be independently bounded across the same window, not inferred
+    from CPU slack. Counts from a trace are only hypothetical inputs.
+    """
+    assert window>0
+    assert min(motion_count,e_count,blocked_motion_cycles,lower_count,lower_own)>=0
+    assert not foreground["unresolvedContexts"] and not foreground["changedReturnIContexts"]
+    assert foreground["maskedCalleesAllClosed"]
+    assert irq["17"]["selfMask"]["statePairs"]>0
+    lower=[q["ownCpuBodyCycles"]+demand.ENTRY for v,q in irq.items() if int(v)>21]
+    assert all(not q["interruptOpenSites"] and not q["unresolvedOwnCpuCycles"]
+               for v,q in irq.items() if int(v)>=21)
+    # A lower handler can be in flight when the visible flag arrives.
+    # Also include one release already pending at the left boundary
+    # and one whose vector has not yet been selected at the right.
+    releases=e_count+2
+    lower_carry=min(lower_own,releases*max(lower))
+    # Foreground max-in-flight covers the audited AVR instruction
+    # domain, but never use a smaller value than the architecture bound.
+    instruction=max(5,foreground["maxInFlightInstructionCycles"])
+    resumed=instruction*(releases+motion_count+lower_count)
+    visibility=64*releases
+    fixed=blocked_motion_cycles+lower_carry+resumed+visibility
+    if foreground_mask_cycles is not None:
+        assert type(foreground_mask_cycles) is int and foreground_mask_cycles>=0
+    return dict(windowCycles=window,conditional=True,releaseProof=False,
+        timer1BlockedOwnUpperCycles=blocked_motion_cycles,
+        lowerCarryOwnUpperCycles=lower_carry,inFlightAndResumedUpperCycles=resumed,
+        visibilityUpperCycles=visibility,foregroundMaskedUpperCycles=foreground_mask_cycles,
+        knownConditionalUnavailableUpperCycles=min(window,fixed),
+        completeConditionalUnavailableUpperCycles=None if foreground_mask_cycles is None
+            else min(window,fixed+foreground_mask_cycles),
+        missing=[] if foreground_mask_cycles is not None else ["all-window foreground mask envelope"],
+        premises="Exact priority/ownership, complete vector arrivals and stable eligible pending clock; observed substitutions are not production envelopes")
+
+
+def eligible_epoch_window(window, irq, foreground, admission, interval, *, timer1_blocked_upper=None):
+    """Independent pending-specific blocking cover inside a busy E epoch.
+
+    Uses the fresh calibrated compare chronology and the linked pending
+    gate's PER-RELEASE proof. Not the number of E or Timer1 services seen
+    in a replay. After a visible enabled E compare, no new lower-priority
+    handler can win; the gate admits E before a new normal Timer1 prefix
+    can proceed. The reviewed per-release proof charges at most one
+    foreground blackout, even if a lower IRQ or the current Timer1 was
+    in flight when the flag became visible. Thus multiplying that local
+    bound by the independently clock-bounded number of pending episodes
+    gives an aggregate foreground bound DURING E PENDING ONLY. It does
+    not bound foreground masks outside these episodes, or foreground
+    completion, Timer0 OVF or UART response.
+
+    The total lower IRQ work is separately limited by the saturated wire,
+    PWM, overflow and one latched lease-expiry envelope. Its intersection
+    with pending waits is at most that total and at most one nonnested
+    carry per visible pending episode. E's own prior tail is not competing
+    work: the service curve already charges complete and partial E handlers.
+    Timer1 uses the per-release current blackout plus next gate prefix;
+    its independent work-class/count envelope is still missing for the
+    general workload. An optional independently bounded complete Timer1
+    admission-blocked charge for the same window and scoped workload
+    can tighten that term, not replace the per-release proof.
+    """
+    assert set(irq)=={"17","21","22","23","25","26","32"}
+    assert admission==pending_admission_upper(irq,foreground)
+    count=eligible_epoch_compare_upper(window,interval)
+    episodes=count["pendingEpisodesUpper"]
+    charges=admission["charges"]
+    wire=demand.uart_wire_envelope(window)
+    other=demand.ledger(irq,window,wire["rx"],wire["tx"],wire["empty"],lease_expiries=1)
+    assert set(other["unknownDemand"])=={"advance","motionTimer1","foreground"}
+    lower=admission["nonTimer1InvocationUpperCycles"]
+    lower_carry=min(other["knownConditionalSumCycles"],
+                    episodes*max(cost for v,cost in lower.items() if int(v)>21))
+    timer1=episodes*(charges["currentTimer1BlackoutIncludingEntry"]+
+                     charges["nextNormalTimer1PrefixIncludingEntry"])
+    if timer1_blocked_upper is not None:
+        assert type(timer1_blocked_upper) is int and timer1_blocked_upper>=0
+        timer1=min(timer1,timer1_blocked_upper)
+    fg=episodes*charges["oneForegroundBlackout"]
+    resume=episodes*charges["twoResumedInstructions"]
+    # Additional conservative selection/visibility allowance, not a
+    # measured wait. The service curve now separately pays the complete
+    # equality-to-OCF timer tick on every chunk; retain this old allowance.
+    visibility=64*episodes
+    e_own=lower["21"]
+    cover=min(window,timer1+lower_carry+fg+resume+visibility)
+    # Per-pending response already includes any E-own carry. Keep that
+    # independent cover too; own-tail overlap makes it conservative for supply.
+    response=admission["pendingToSelectionUpperCycles"]+64
+    cover=min(cover,episodes*response)
+    by_response=response_limited_lower_bound(window,interval,e_own,response,1)
+    by_work=service_lower_bound(window,interval,e_own,cover,1)
+    return dict(count,foregroundPendingBlockedUpperCycles=min(window,fg),
+                timer1PendingBlockedUpperCycles=min(window,timer1),
+                scopedTimer1BlockedOwnUpperCycles=timer1_blocked_upper,
+                lowerPendingCarryUpperCycles=min(window,lower_carry),
+                inFlightAndResumedUpperCycles=min(window,resume),
+                flagVisibilityUpperCycles=min(window,visibility),
+                competingPendingUnavailableUpperCycles=cover,
+                conditionalTotalLowerOwnCycles=other["knownConditionalSumCycles"],
+                conditionalPerPendingResponseUpperCycles=response,
+                conditionalServiceByResponse=by_response,
+                conditionalServiceByPendingWork=by_work,
+                conditionalCompletePulseLower=max(by_response["completePulseLower"],
+                                                  by_work["completePulseLower"]),
+                foregroundAllWindowMaskUpperCycles=None,
+                foregroundDemandUpperCycles=None,productionAdmission=None,
+                premises=["continuous armed eligible fixed-sign epoch; no reset, disarm or period changes",
+                          "reviewed normal Timer1 gate, IRQ ownership and flag visibility",
+                          "terminal/reset/mechanical-block bypass excluded",
+                          "reviewed PWM/UART and latched lease-event counts; full wire saturation envelope",
+                          "one possible direction alignment and boundary partial service charged"],
+                releaseProof=False)
+
+
+def review_prepared_queue_source(root):
+    """Fail closed if a reviewed arming/anchor/lead premise changes.
+
+    The fingerprints bind narrow actual-source spans, ignoring only
+    Arduino-generated #line directives. The linked math/anchor replays
+    and compare-tail audit are separate prerequisites, not proof of
+    arbitrary concurrent admission or correctness of changed owners.
+    """
+    spans=(
+        # The signed lead publication and inhibit checks are unchanged. The
+        # revised Q16 domain still yields lead <= 16383 for every admitted pair.
+        ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
+         "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
+        ("StepExecutor.cpp","        // Lookahead holds a block",
+         "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
+        ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
+         "\n// Share the actual elapsed-time","5d2d56662367a902a6bec3555fe6c6be2c70439e3f4997c055f48179fb364071"),
+        ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
+         "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
+        ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
+         "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
+        ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
+         "\n// Heater and secondary fan PWM","3b82706bf9167e9d2a21c4d62c4adf0e108795aed0f562fd7f0fa1dcd470d1ad"),
+        ("CompareDeadline.h","struct CompareDeadline",
+         "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
+        ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
+         "\n// Given the last admitted boundary","7d2493e3d64a1028f4821b7969e203bcd352d93ff3084d4e509bb3a1c27c821a"),
+        ("PreparedQueuedProfile.h","inline uint16_t continuationRate",
+         "\n} // namespace PreparedQueuedProfile","c618015cef9f9879fecacad06c526c0bffc14ad51377436010d9332611bc6c2f"),
+        ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
+         "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
+        ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
+        # The second resetClock can extend a reset's short cooldown to 40
+        # ticks. The fixed-sign prepared epoch below excludes reset, terminal
+        # and interval changes. Ordinary debt admission and pulse service
+        # have identical owners. Reset starts have separate linked cases.
+        ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
+                                        "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92")),
+        ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
+        ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
+        # The two complete ZMotion.h variants differ only in the two-line
+        # comment above compensationEnabled(). Both retain the volatile
+        # field, its coupled Z/ECMP update protocol and Timer1 behavior.
+        ("ZMotion.h",None,None,("27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207",
+                                "9bc5984a349e2e19a0bee993ed09f97787190258f5c05c633beaafbe03928faf")),
+        ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
+        ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
+         "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
+        ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
+         "\n/**\n  Processes the moves from the queue","c74eeb44ad15168e4e2177075f1d91fccfadf5f091a15c36a56c920affed7982"),
+    )
+    digests={}
+    for filename,start,end,expected in spans:
+        source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
+        if start is not None:
+            i=source.index(start);k=source.index(end,i+len(start))
+            source=source[i:k]
+        actual=hashlib.sha256(source.encode()).hexdigest()
+        assert actual in (expected if isinstance(expected,tuple) else (expected,)),(str(root),filename,start,actual)
+        digests[filename+":"+str(start)]=actual
+    return dict(reviewed=True,sourceSpanSha256=digests,
+                premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",
+                          "valid reduced target, exact integer energy root and quotient",
+                          "base publication before next anchor; no early compare or temporary TOP wrap",
+                          "one activation and retirement per entry, lead zero at normal final retirement",
+                          "linked own-cost classes do not imply their future arrival rates"],
+                releaseProof=False)
+
+
+def queue_class_costs(timer1):
+    """Group linked CFG work costs by the independent class predicates.
+
+    All classes are retained, including direct/control work in 'other'.
+    A future narrower cost predicate requires an independent exclusion
+    proof. Do not equate observed class maxima with admitted arrivals.
+    """
+    p=timer1["conditionalOwnCpuBudget"]["pathBudget"]
+    assert p["closedConditionalPaths"]
+    costs={}
+    for row in p["byAssumedMaxGroup"]["1"]["classes"]:
+        k=queue_work_class(row["visitedLinkedWork"])
+        old=costs.setdefault(k,dict(ownUpper=0,blockedUpper=0))
+        old["ownUpper"]=max(old["ownUpper"],row["bodyUpperCycles"]+demand.ENTRY)
+        old["blockedUpper"]=max(old["blockedUpper"],row["admissionBlockedBodyUpperCycles"]+demand.ENTRY)
+    assert set(costs)=={"transition","planOnly","other"}
+    return costs
+
+
+def prepared_scope_rows(timer1,envelope):
+    """Narrow only the explicitly admitted ready X/E fixture scope.
+
+    Source-review fingerprints cover the Z owner, cadence, ordinary
+    executor and Advance publication. X-only geometry never enters the
+    Y-axis body; the linked skip topology and fixture flags are checked.
+    No Z slot can reach the inlined
+    stepPath reset; zero target/applied never reaches either nonzero CMP
+    helper. Advance-disabled from zero lead never calls setLeadSteps.
+    Do not exclude any path from the general linked CFG certificate.
+    """
+    p=timer1["conditionalOwnCpuBudget"]["pathBudget"]
+    assert {'queueNominalY','queueNominalZ','cmpPendingWork','advanceLead'}<=set(p["landmarks"])
+    assert envelope['zeroCorrectionXChainOther'] or envelope['stableCmpXChainOther']
+    excluded={'directExecutor','directEnergyPlan','queueNominalY','queueNominalZ'}
+    if envelope['zeroCorrectionXChainOther']:excluded.add('cmpPendingWork')
+    if not envelope['advanceEnabled']:excluded.add('advanceLead')
+    rows=p["byAssumedMaxGroup"]["1"]["classes"]
+    result=[row for row in rows if not set(row['visitedLinkedWork'])&excluded]
+    assert result and len(result)<len(rows)
+    return result,sorted(excluded)
+
+
+def refined_queue_cost(timer1,envelope):
+    """Charge rare work only when its independent occurrence bound allows it.
+
+    For each linked class, verify a component-wise covering cost. Both
+    kinds of cost use identical class predicates; never infer arrival
+    bounds from the measured replay count or from CPU residual.
+    """
+    rows,excluded=prepared_scope_rows(timer1,envelope)
+    rows=[(set(row["visitedLinkedWork"]),row) for row in rows]
+    rare={"queueScaleDivide","queueRestPeriod"}
+    assert all("queueEnergyPlan" in tags for tags,_ in rows if tags&(rare|{"queueRecompute"}))
+    result={}
+    for metric in ("bodyUpperCycles","admissionBlockedBodyUpperCycles"):
+        def cost(row):return row[metric]+demand.ENTRY
+        base={}
+        for category in ("planOnly","transition"):
+            base[category]=max(cost(row) for tags,row in rows
+                if queue_work_class(tags)==category and not tags&rare and
+                    (category=="transition" or "queueRecompute" not in tags))
+        ramp=max(0,max(cost(row)-base["planOnly"] for tags,row in rows
+                       if queue_work_class(tags)=="planOnly" and "queueRecompute" in tags and not tags&rare))
+        def regular(tags):
+            category=queue_work_class(tags)
+            return base[category]+ramp*int(category=="planOnly" and "queueRecompute" in tags)
+        extra=max(0,max(cost(row)-regular(tags) for tags,row in rows if tags&rare))
+        for tags,row in rows:
+            if queue_work_class(tags)!="other":
+                assert cost(row)<=regular(tags)+extra*int(bool(tags&rare))
+        bound=(base["planOnly"]*envelope["queuePlanOnlyIntersectingUpper"]+
+               base["transition"]*envelope["queueTransitionIntersectingUpper"]+
+               ramp*envelope["queuePlanOnlyRecomputeUpper"]+
+               extra*(envelope["queueScaleDivideUpper"]+envelope["queueRestPeriodUpper"]))
+        result[metric]=dict(regularClassCosts=base,recomputeExtra=ramp,rareExtra=extra,
+                            planAndTransitionUpperCycles=bound)
+    return dict(result,excludedLinkedWork=excluded,otherTimer1CountUpper=None,productionAdmission=None,releaseProof=False)
+
+
+def independent_queue_class_charge(timer1, envelope, window):
+    costs=queue_class_costs(timer1)
+    counts={"planOnly":envelope["queuePlanOnlyIntersectingUpper"],
+            "transition":envelope["queueTransitionIntersectingUpper"]}
+    other=envelope['zeroCorrectionXChainOther'] or envelope['stableCmpXChainOther']
+    assert other is not None and envelope['remainingTimer1WorkClassCountUpper']==other['total']
+    # Ready zero-correction X/E chains have no direct owner. Neither
+    # a retry nor service-only/idle vector activates a segment or changes
+    # Advance lead. After ordinary final retirement lead is zero; idle
+    # onIdleTick cannot release it again. The fixture checks the tags.
+    # Service-only and idle dispatch also exclude the queue executor.
+    # Keep every data-dependent path within these necessary predicates.
+    rows,_=prepared_scope_rows(timer1,envelope)
+    forbidden={'motorWake','directionUpdate','advanceLead'}
+    rows=[row for row in rows if queue_work_class(row['visitedLinkedWork'])=='other'
+          and not set(row['visitedLinkedWork'])&forbidden]
+    other_cost={}
+    metrics=('bodyUpperCycles','admissionBlockedBodyUpperCycles')
+    for reason in other['counts']:
+        candidates=[row for row in rows if reason=='eWait' or 'queueExecutor' not in row['visitedLinkedWork']]
+        assert candidates
+        other_cost[reason]={metric:max(row[metric]+demand.ENTRY for row in candidates)
+                            for metric in metrics}
+    refined=refined_queue_cost(timer1,envelope)
+    complete={metric:refined[metric]['planAndTransitionUpperCycles']+
+        sum(other_cost[k][metric]*count for k,count in other['counts'].items()) for metric in metrics}
+    phase_complete={};fixed_phase_complete={}
+    fixed=envelope['fixedProfileWindowCounts']
+    for metric in metrics:
+        plan=refined[metric]['regularClassCosts']['planOnly']
+        idle=other_cost['idleTail'][metric]
+        old=plan*counts['planOnly']+idle*other['counts']['idleTail']
+        shared=exclusive_plan_idle_charge(window,envelope['minimumArmedSlotPeriodCycles'],plan,idle)
+        phase_complete[metric]=complete[metric]-old+min(old,shared)
+        if fixed is not None:
+            ramp=refined[metric]['recomputeExtra']
+            correlated=max(plan*p+ramp*r+idle*i for p,r,i in fixed['planRampIdleCover'])
+            alternative=complete[metric]-old-ramp*envelope['queuePlanOnlyRecomputeUpper']+correlated
+            fixed_phase_complete[metric]=alternative
+            phase_complete[metric]=min(phase_complete[metric],alternative)
+    return dict(conditionalClassCounts=counts,linkedClassCosts=costs,
+                phaseExclusiveTimer1ClassCharge=phase_complete,
+                fixedProfilePlanRampIdleCharge=fixed_phase_complete if fixed is not None else None,
+                planAndTransitionOwnUpper=sum(costs[k]["ownUpper"]*v for k,v in counts.items()),
+                planAndTransitionBlockedUpper=sum(costs[k]["blockedUpper"]*v for k,v in counts.items()),
+                refinedConditionalCharge=refined,
+                conditionalStableCmpXChain=(dict(otherCounts=other['counts'],otherLinkedCosts=other_cost,
+                    completeTimer1ClassCharge=complete,releaseProof=False) if envelope['stableCmpXChainOther'] else None),
+                conditionalZeroCorrectionXChain=(dict(otherCounts=other['counts'],
+                    otherLinkedCosts=other_cost,completeTimer1ClassCharge=complete,
+                    releaseProof=False) if envelope['zeroCorrectionXChainOther'] else None),
+                otherTimer1CountUpper=None,totalTimer1OwnUpper=None,
+                totalTimer1BlockedUpper=None,productionAdmission=None,releaseProof=False)
+
+
+def fixed_profile_joint_cover(q,fg,interval,e_own,row,rx_read_prefix):
+    """Combine independent bounds for the same admitted fixed profile.
+
+    No observed maximum is an arrival or cost input. The prepared chain
+    scope excludes refill, suspension, mutable CMP and terminal/reset
+    interventions. Saturated UART and the existing lower IRQ ledger
+    remain conditional envelopes, not measured simultaneous traffic.
+    The eligible-epoch supply is valid ONLY in a continuously armed
+    high-debt fixed-sign subwindow of this profile, not for arbitrary
+    signed debt. Foreground completion and full-window masks remain open.
+    """
+    e=row['independentFixedProfileECompareUpper']
+    if e is None:return None
+    n=row['windowCycles']
+    env=row['independentPreparedChainEnvelope']
+    phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
+    assert env['fixedProfileDirectionEnvelope'] is not None
+    assert env['remainingTimer1WorkClassCountUpper'] is not None
+    t1_count=(env['queuePlanOnlyIntersectingUpper']+
+              env['queueTransitionIntersectingUpper']+
+              env['remainingTimer1WorkClassCountUpper'])
+    t1_own=phase['bodyUpperCycles']
+    e_count=e['upperServices']
+    e_cycles=e_count*e_own
+    known=t1_own+e_cycles+row['otherConditionalOwnCycles']
+    admission=pending_admission_upper(q,fg)
+    epoch=eligible_epoch_window(n,q,fg,admission,interval,
+        timer1_blocked_upper=phase['admissionBlockedBodyUpperCycles'])
+    result=dict(timer1IntersectingUpper=t1_count,timer1OwnUpperCycles=t1_own,
+                timer1AdmissionBlockedUpperCycles=phase['admissionBlockedBodyUpperCycles'],
+                timer0aIntersectingUpper=e_count,timer0aOwnUpperCycles=e_cycles,
+                knownConditionalIrqOwnUpperCycles=known,
+                remainingCyclesAfterConditionalIrqCharge=n-known,
+                foregroundDemandUpperCycles=None,
+                conditionalFixedSignEligibleEpoch=epoch,
+                productionAdmission=None,releaseProof=False)
+    rearm=q["22"]["eventCostDiagnostic"]["phaseAndRearmDiagnostic"]
+    assert rearm['rearmMustPrecedeNextEquality']
+    assert rearm['compareSpacingCycles']-rearm['compareFlagDelayCycles']==rearm['visibleFlagToNextEqualityCycles']==4032
+    endpoints={1280:(25,rx_read_prefix,1279),
+               4096:(22,rearm['bodyThroughOcr0bWriteUpperCycles']+demand.ENTRY,4031),
+               16384:(23,demand.ENTRY,16383)}
+    if n in endpoints:
+        target,prefix,deadline=endpoints[n]
+        result["conditionalPendingDeadlineCover"]=pending_deadline_cover(q,fg,deadline,
+            t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix,
+            motion_own=t1_own)
+        result["conditionalPendingDeadlineCover"]['arrivalCountWindowCycles']=n
+    if n==16384:
+        # Preserve the old full-own response diagnostic independently.
+        result['conditionalOverflowCover']=response_cover(q,fg,n-1,
+            t1_count,e_count,t1_own,e_cycles,23)
+    return result
+
+
+def window_row(q,fg,motion_upper,e_own,latency,interval,w,rx_read_prefix):
+    n=w["windowCycles"];m=w["observedMaxima"]
+    wire=demand.uart_wire_envelope(n)
+    # Full saturation cost, independent of the representative
+    # 20k RX B/s target. This is not a forecast of simultaneous traffic.
+    other=demand.ledger(q,n,wire["rx"],wire["tx"],wire["empty"],lease_expiries=1)
+    other_cost=other["knownConditionalSumCycles"]
+    # A finite trace is not a future upper bound. Even here,
+    # independent maxima are allowed to overcharge.
+    observed=m["jointMotionOwnCycles"]
+    conditional=m["timer1Intersecting"]*motion_upper+m["timer0Intersecting"]*e_own
+    assert m["cfgMotionUpperCycles"]<=m["timer1Intersecting"]*motion_upper
+    assert m["jointMotionOwnCycles"]<=m["jointCfgChargeUpperCycles"]<=conditional
+    assert m["cfgMotionAdmissionBlockedUpperCycles"]<=m["cfgMotionUpperCycles"]
+    lower_count=wire["rx"]+wire["tx"]+wire["empty"]+n//4096+3+n//16384+3+1
+    row=dict(windowCycles=n,traceObservedMaxima=m,
+             observedClassCountMaxima=w["observedClassCountMaxima"],
+             conditionalPreparedChainEnvelope=w["conditionalPreparedChainEnvelope"],
+             independentPreparedChainEnvelope=w["independentPreparedChainEnvelope"],
+             independentFixedProfileECompareUpper=w["independentFixedProfileECompareUpper"],
+             independentQueueClassCharge=independent_queue_class_charge(q["17"],w["independentPreparedChainEnvelope"],n),
+             observedQueueWorkClassMaxima=w["observedQueueWorkClassMaxima"],
+             observedClassHypotheticalEUnavailable=conditional_e_pending_unavailable(
+                 n,q,fg,m["timer1Intersecting"],m["timer0Intersecting"],
+                 m["cfgMotionAdmissionBlockedUpperCycles"],lower_count,other_cost),
+             residualAfterObservedClassChargeAndOther=n-m["jointCfgChargeUpperCycles"]-other_cost,
+             otherConditionalOwnCycles=other_cost,
+             residualAfterObservedMotionAndOther= n-observed-other_cost,
+             residualAfterFullPathChargeAndOther=n-conditional-other_cost,
+             representativeRxBytesAt20k=n*20000//16000000,
+             foregroundDemandUpper=None,productionAdmission=None)
+    phase=row['independentQueueClassCharge']['phaseExclusiveTimer1ClassCharge']
+    assert m['cfgMotionUpperCycles']<=phase['bodyUpperCycles']
+    assert m['cfgMotionAdmissionBlockedUpperCycles']<=phase['admissionBlockedBodyUpperCycles']
+    fixed=fixed_profile_joint_cover(q,fg,interval,e_own,row,rx_read_prefix)
+    if fixed is not None:
+        assert m['timer1Intersecting']<=fixed['timer1IntersectingUpper']
+        assert m['timer0Intersecting']<=fixed['timer0aIntersectingUpper']
+        assert observed<=fixed['timer1OwnUpperCycles']+fixed['timer0aOwnUpperCycles']
+    row['independentFixedProfileJointCover']=fixed
+    if n==16384:
+        # Counts from the longer 16384-cycle window would
+        # cover a 16383-cycle response window IF independently
+        # established as true workload envelopes.
+        row["overflowHypotheticalCover"]=response_cover(q,fg,n-1,
+            m["timer1Intersecting"],m["timer0Intersecting"],
+            m["timer1Intersecting"]*motion_upper,m["timer0Intersecting"]*e_own,23)
+        # Class-restricted costs are still hypothetical until
+        # all intersecting arrivals have independent bounds.
+        row["overflowObservedClassHypotheticalCover"]=response_cover(q,fg,n-1,
+            m["timer1Intersecting"],m["timer0Intersecting"],
+            m["cfgMotionUpperCycles"],m["timer0Intersecting"]*e_own,23)
+    row["conditionalEligiblePulseSupply"]=response_limited_lower_bound(
+        n,interval,e_own,latency,m["atomicAdditions"]+1)
+    # Charge actual compare-pending wall wait, not all CPU
+    # execution during calibrated cooldowns. Diagnostic only:
+    # the trace is serial, and future all-window waiting and
+    # direction-service envelopes remain to be established.
+    row["observedWaitHypotheticalEligibleSupply"]=service_lower_bound(
+        n,interval,e_own,m["comparePendingWaitCycles"],
+        m["directionServicesIntersecting"])
+    return row
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--evidence",type=Path,required=True)
+    p.add_argument("--out",type=Path,required=True)
+    a=p.parse_args();root=a.evidence
+    def read(name):return json.loads((root/name).read_text())
+    summary=read("summary.json");assert not summary["failures"]
+    irq=read("task0032/irq-cpu.json")
+    a73=read("a73-linked.json")
+    advance=read("task0032/advance-service.json")
+    transport=read("task0032/linked-transport.json")
+    uart=read("task0032/uart-wire-bound.json")
+    chain=read("task0032/linked-advance-debt.json")
+    energy=read("task0032/linked-energy.json")
+    tail=read("task0032/compare-tail.json")
+    merge=summary["sha"]
+    assert merge==irq["testedMerge"]==a73["merge"]==advance["testedMerge"]==transport["candidate_sha"]==chain["candidate_sha"]
+    assert irq["sha256"]==a73["archiveSha256"]==advance["sha256"]==uart["archiveSha256"]
+    assert uart["testedMerge"]==merge
+    assert energy["candidate_sha"]==tail["candidate_sha"]==merge
+    assert not a73["archiveFailures"]
+    assert transport["uart_baud"]==250000 and transport["character_cycles"]==640
+    result=dict(testedMerge=merge,archiveSha256=irq["sha256"],boards={},
+                releaseProof=False,
+                scope="Observed serial and nested traces plus independent conditional fixed-sign E epoch clock/pending cover; not a complete concurrent workload certificate",
+                eligibleEpochCountArithmeticCases=eligible_epoch_self_test(),
+                independentPreparedQueueArithmeticCases=prepared_queue_envelope_self_test(),
+                rareWorkArithmeticCases=prepared_queue_rare_work_self_test(),
+                transitionWindowArithmeticCases=transition_window_self_test(),
+                zeroCorrectionOtherArithmeticCases=zero_correction_other_self_test(),
+                stableCmpOtherArithmeticCases=stable_cmp_other_self_test(),
+                phaseExclusiveArithmeticCases=exclusive_plan_idle_self_test(),
+                fixedProfileWindowArithmeticCases=fixed_profile_self_test(),
+                signedExcursionArithmeticCases=signed_excursion_self_test(),
+                fixedPhaseArithmeticCases=fixed_phase_self_test(),
+                fixedTransitionArithmeticCases=fixed_transition_self_test(),
+                ackSpanArithmeticCases=demand.ack_span_self_test(),
+                cumulativeJointOpenArithmeticCases=joint_open_self_test(),
+                missing=["all-window motion work-class arrivals under nesting",
+                         "physical E tracking and direction/lead demand under admitted workload",
+                         "foreground parser/planner/thermal/DMS/LCD completion budget",
+                         "Timer0 wrap-to-ack and UART RX FIFO service on final admitted envelope"])
+    for board in demand.BOARDS:
+        elf=hashlib.sha256((root/board/"build/Repetier.ino.elf").read_bytes()).hexdigest()
+        assert elf==summary["targets"][board]["elf_sha256"]==a73["boards"][board]["hashes"]["build/Repetier.ino.elf"]
+        assert elf==advance["boards"][board]["elfSha256"]==transport["boards"][board]["elf_sha256"]==chain["metadata"][board]["elf_sha256"]
+        assert energy["boards"][board]["metadata"]["elf_sha256"]==elf
+        assert 0<tail["boards"][board]["max_cycles"]<128
+        source_review=review_prepared_queue_source(root/board/"build/sketch")
+        q=irq["boards"][board];fg=a73["boards"][board]["foregroundMask"]
+        rx_rows=transport["boards"][board]["rx"]
+        assert rx_rows and all(x["reads"]==1 and x["last_read"] for x in rx_rows)
+        # Actual structural walker includes vector entry and JMP.
+        rx_read_prefix=max(max(x["last_read"]) for x in rx_rows)
+        assert 0<rx_read_prefix<=transport["boards"][board]["rx_max_cycles"]
+
+        assert uart["boards"][board]["elfSha256"]==elf
+        ack_review=review_ack_only_source(root/board/"build/sketch")
+        motion_upper=demand.motion_charge(q["17"],[dict(count=1,maxGroup=1)])[0]["chargedCycles"]
+        e_own=advance["boards"][board]["ownInvocationUpperCycles"]
+        latency=advance["boards"][board]["pendingAdmission"]["pendingToSelectionUpperCycles"]
+        rows=[]
+        for case in chain["boards"][board]["continuousChainCases"]:
+            case_rows=[]
+            for w in case["observedWindows"]:
+                case_rows.append(window_row(q,fg,motion_upper,e_own,latency,case["intervalTicks"],w,rx_read_prefix))
+            rows.append(dict(segments=case["segments"],advance=case["advance"],
+                             ratioUnits=case["ratioUnits"],finalRatioUnits=case["finalRatioUnits"],
+                             initialEcmpRemainder=case["initialEcmpRemainder"],
+                             finalEcmpRemainder=case["finalEcmpRemainder"],
+                             signedEcmpNumerator=case["signedEcmpNumerator"],ratioChanges=case["ratioChanges"],
+                             minimumSignedPending=case["minimumSignedPending"],
+                             maximumSignedPending=case["maximumSignedPending"],
+                             minimumBaseResidual=case["minimumBaseResidual"],
+                             maximumBaseResidual=case["maximumBaseResidual"],
+                             heldSingleton=case["heldSingleton"],
+                             heldSingletonObservations=case["heldSingletonObservations"],
+                             maximumObservedHeldAgeCycles=case["maximumObservedHeldAgeCycles"],
+                             cancelledOppositePairs=case["cancelledOppositePairs"],
+                             signedEpochTrace=case["signedEpochTrace"],
+                             lateCycles=case["lateCycles"],scaleChanges=case["scaleChanges"],
+                             observedPrimaryEdgeTiming=case['observedPrimaryEdgeTiming'],
+                             maximumObservedCompareResponseCycles=case["maximumObservedCompareResponseCycles"],
+                             maximumOutstandingAgeCycles=case["maximumObservedOutstandingAgeCycles"],
+                             windows=case_rows))
+        nested_rows=[]
+        for case in chain["boards"][board]["nestedChainCases"]:
+            # Exact same prepared input, distinct E admission scheduling.
+            serial,=[c for c in chain["boards"][board]["continuousChainCases"]
+                if c["segments"]==case["segments"] and c["advance"]==case["advance"]
+                and c["ratioUnits"]==case["ratioUnits"] and c["maximum"]==case["maximum"]
+                and c["lateCycles"]==0 and not c["scaleChanges"] and not c["ratioChanges"]]
+            nw=[window_row(q,fg,motion_upper,e_own,latency,case["intervalTicks"],w,rx_read_prefix)
+                for w in case["observedWindows"]]
+            nested_rows.append(dict({k:v for k,v in case.items() if k!="observedWindows"},
+                windows=nw,serialElapsedCycles=serial["elapsedCycles"],
+                serialMaximumOutstandingAgeCycles=serial["maximumObservedOutstandingAgeCycles"],
+                serialMaximumCompareResponseCycles=serial["maximumObservedCompareResponseCycles"],
+                serialWindowMaxima=[w["observedMaxima"] for w in serial["observedWindows"]],
+                scope="Actual nested T0A/T1 on prepared queue; excludes all other IRQs and foreground"))
+        stable_cmp_rows=[dict({k:v for k,v in case.items() if k!='observedWindows'},
+            windows=[window_row(q,fg,motion_upper,e_own,latency,case['intervalTicks'],w,rx_read_prefix)
+                     for w in case['observedWindows']],
+            scope='Stable admitted CMP target with actual nested E; no foreground or other IRQs')
+            for case in chain['boards'][board]['stableCmpChainCases']]
+        # These rows use only exact-image cost/gate evidence and explicit
+        # calibration examples, never observed arrival or wait counts.
+        interval=40 if board=="RF2000v2" else 36
+        epochs=[eligible_epoch_window(w,q,fg,advance["boards"][board]["pendingAdmission"],interval)
+                for w in (640,4096,16383,16384,160000)]
+        result["boards"][board]=dict(elfSha256=elf,timer1FullPathUpperIncludingEntry=motion_upper,
+            conditionalFixedSignEligibleEpochWindows=epochs,
+            preparedQueueSourceReview=source_review,
+            ackOnlySourceReviewedSpans=ack_review,
+            conditionalAckOnlyUartWindows=ack_only_uart_windows(q),
+            timer0aOwnUpperIncludingEntry=e_own,conditionalECompareResponse=latency,
+            cases=rows,nestedCases=nested_rows,stableCmpCases=stable_cmp_rows)
+    a.out.write_text(json.dumps(result,indent=2)+"\n")
+
+if __name__=="__main__":main()
