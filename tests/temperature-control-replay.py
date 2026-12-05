@@ -1489,7 +1489,8 @@ def main():
     apply = live[live.index("bool LiveSettings::applyBlock"):]
     fragments = {
         "pid-status.inc": "\n".join("#define " + n + " " + macro(lang,n) for n in
-            ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN"))
+            ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
+             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
         "pid-menu.inc": "\n".join("#define " + n + " " + macro(ui_header,n) for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
