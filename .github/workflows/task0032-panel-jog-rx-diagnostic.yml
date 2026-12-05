@@ -1,0 +1,105 @@
+name: Task0032 panel-jog RF1000 RX diagnosis
+on:
+  push:
+    branches: [diagnostic/task0032-panel-jog-rx-20261205]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    name: RF1000 late burst (${{ matrix.label }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: reference
+            sha: acbca7e8a2a9438274995afefa1d8274ec37ad54
+            artifact: 15947925526
+            digest: 154ba731836ef4c5657755a7e6d6132e0a51df6b22771b9d882f703083da0cc0
+          - label: panel-jog
+            sha: c02a013e65817db982202b173d496d9c67a441b4
+            artifact: 15948581278
+            digest: 969ec0b489528262b6b2508f5fa08d034018bcd96ebb9138100c984569e22a7c
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Fetch and authenticate exact canonical image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ matrix.artifact }}
+          DIGEST: ${{ matrix.digest }}
+          TESTED_SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/input.zip"
+          echo "$DIGEST  $RUNNER_TEMP/input.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/diagnosis"
+          unzip -q "$RUNNER_TEMP/input.zip" -d "$RUNNER_TEMP/evidence"
+      - name: Replay only the frozen RF1000 late burst and both ADC orders
+        env:
+          TESTED_SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          cat > tools/task0032/.panel_jog_rx_diagnostic.py <<'PY'
+          import importlib.util
+          import json, os, tempfile
+          from pathlib import Path
+          from nested_e_linked import trial, MotionPathCharge, receiver_bounds, UsartRx
+          from foreground_fixture import required_layout
+          from dms_foreground import required_layout as dms_layout
+          from command_foreground import required_layout as command_layout
+          from planner_foreground import required_layout as planner_layout
+          spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
+          debt=importlib.util.module_from_spec(spec);spec.loader.exec_module(debt)
+          root=Path(os.environ['RUNNER_TEMP'])
+          evidence=root/'evidence'
+          dest=root/'diagnosis'
+          board='RF1000'
+          el=debt.load_energy()
+          with tempfile.TemporaryDirectory() as d:
+              archive=Path(d)/'firmware.zip'
+              sha, metadata=el.sl.evidence(evidence,archive)
+              assert sha==os.environ['TESTED_SHA']
+              irq=json.loads((evidence/'task0032/irq-cpu.json').read_text())
+              transport=json.loads((evidence/'task0032/linked-transport.json').read_text())
+              assert irq['testedMerge']==transport['candidate_sha']==sha
+              board_irq=irq['boards'][board];rx_transport=transport['boards'][board]
+              assert board_irq['17']['conditionalOwnCpuBudget']['elfSha256']==metadata[board]['elf_sha256']==rx_transport['elf_sha256']
+              mod=el.load_interpreter(evidence)
+              el.original_layout(evidence/board/'build/Repetier.ino.elf',
+                  {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
+              img=mod.Image(archive,board)
+              frames=[(240136+i*640,240136+i*640+616,(73*i+19)&255) for i in range(96)]
+              all_good=True
+              for order in ('write-before-edge','edge-before-write'):
+                  row=trial(mod,img,MotionPathCharge(board_irq),((96,96,1,1310),)*2,5000,419430/(1<<23),True,
+                      36,False,-32,rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(rx_transport),
+                      peripheral_options=dict(timer_phase=63,adc_phase=37,timer3_counter=0xfc00,
+                          adc_start_tie=order,timer_read_order='early-before-clock'),
+                      rx_witness_window=(frames[12][1],frames[20][1]+1))
+                  (dest/(order+'.json')).write_text(json.dumps(dict(testedMerge=sha,board=board,elfSha256=metadata[board]['elf_sha256'],row=row),indent=2))
+                  rx=row['actualRx'];fifo=rx['fifo2Certificate']
+                  assert rx['udrReads']+len(rx['lostByteIds'])==96
+                  good=rx['udrReads']==96 and not rx['lostByteIds'] and not rx['firmwareLossFlags'] and fifo['sufficient'] and fifo['minimumObservedPairSlackCycles']>0
+                  all_good=all_good and good
+                  witness=row['rxVectorWitness']
+                  vectors=[{k:v[k] for k in ('vector','start','end','ownCycles','services') if k in v}
+                           for v in witness['vectors'] if v['start']<251100 and v['end']>249712]
+                  print(json.dumps(dict(order=order,reads=rx['udrReads'],lost=rx['lostByteIds'],flags=rx['firmwareLossFlags'],
+                      fifo=fifo,byte14=[r for r in rx['byteReads'] if r['id']==14],vectors=vectors)),flush=True)
+              if not all_good:
+                  raise SystemExit('Finite RF1000 RX witness fails strict receive gate; raw traces retained')
+          PY
+          python3 tools/task0032/.panel_jog_rx_diagnostic.py
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: panel-jog-rx-${{ matrix.label }}-${{ matrix.sha }}
+          path: ${{ runner.temp }}/diagnosis
+          retention-days: 7
