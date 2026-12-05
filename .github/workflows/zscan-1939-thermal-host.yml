@@ -1,9 +1,10 @@
-name: Z-scan #1939 thermal and host endpoints (archive only)
+name: Z-scan #1948 / #137 thermal and host endpoints (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-1939/thermal-host.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-host.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/verify-rebind.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
@@ -59,20 +60,29 @@ jobs:
           path: evidence
       - uses: actions/checkout@v7.0.1
         with:
-          ref: f92f669bb8194ec1ef8c6edde355e3cec989eee9
+          ref: 081c0422d16bba5119c3ca2b09a934d7e8b7cd8a
           path: source
-      - name: Fetch and verify exact #1939 archive
+      - name: Fetch and verify exact #1948 archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15935388228/zip > "$RUNNER_TEMP/canonical.zip"
-          echo "2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15941467245/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "1e303d945a27f127f1dfb940ce4c9bb70fd25f9a2d53379509368bbea98f2bbe  $RUNNER_TEMP/canonical.zip" | sha256sum -c
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
           mkdir -p "$RUNNER_TEMP/zscan-result"
           unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: Verify source and carry numerical fit certificate
+        if: matrix.board == 'RF1000'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15935388228/zip > "$RUNNER_TEMP/old.zip"
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/verify-rebind.py "$PWD/source" "$PWD/evidence" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/canonical.zip" "$RUNNER_TEMP/zscan-result/rebind.json"
       - name: Run linked thermal/host witness
+        if: success() || failure()
         env:
           BOARD: ${{ matrix.board }}
           OWNER: ${{ matrix.owner }}
@@ -87,7 +97,7 @@ jobs:
           rc=0
           for mask in $MASKS; do
             echo "HEAT MASK $mask"
-            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-1939/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --board "$BOARD" --owner "$OWNER" --wire-offset "$OFFSET" --compb "$COMPB" --display-age "$AGE" $DENSE --heat-mask "$mask" --out "$RUNNER_TEMP/zscan-result/mask-$mask.json" || rc=1
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host "$HOST" --board "$BOARD" --owner "$OWNER" --wire-offset "$OFFSET" --compb "$COMPB" --display-age "$AGE" $DENSE --heat-mask "$mask" --out "$RUNNER_TEMP/zscan-result/mask-$mask.json" || rc=1
           done
           exit "$rc"
       - name: Summarize and retain evidence
@@ -95,17 +105,17 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, pathlib, os, hashlib, base64, gzip
-          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('mask-*.json')):
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('*.json')):
               b=p.read_bytes()
               j=json.loads(b)
               print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','rx_ring_peak','rx_ring_at_stop','rx_foreground_consumed','tick_origin_relation_to_first_fit']}))
+              if 'all_channel_endpoints' in j: print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','rx_ring_peak','rx_ring_at_stop','rx_foreground_consumed','tick_origin_relation_to_first_fit']}))
               encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
               for i in range(0,len(encoded),2048): print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1939-thermal-host-${{ matrix.id }}
+          name: zscan-1948-thermal-host-${{ matrix.id }}
           path: ${{ runner.temp }}/zscan-result
           retention-days: 7
