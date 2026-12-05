@@ -99,6 +99,21 @@ ok 1
 
 Endstop line includes one trailing space and CRLF, including RF1000 software Z-max label. Existing ACK and independent stop/cancel publication unchanged. No redundant error line: match other canceled waiting commands and keep stop reporting under existing owner. Replay verifies abort with motion unsettled, unchanged normal responses and no endstop report after canceled M119.
 
+## Integration gate — Task0032 ownership
+
+The replay-qualified merge's canonical #1975 ([log](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47571899553/job/145836493570)) built all four images, with exactly one host-suite failure: tests/task0032-refill-arrival.py. Native #411 built all four recovery variants and CMake variants, then its exact canonical/native comparison failed on the canonical summary's nonempty failures list; simulation #931 passed. Baseline push #1953/#389/#909 was green. The host-response replay itself passed in the full host suite as well as dedicated before/after CI.
+
+Refill-arrival pins the entire Printer.cpp SHA256. Byte comparison of baseline versus candidate confirms that exactly the three M360 report lines (including their two comments) change, no motion code changes. Verified UTF-8 SHA256:
+- previous Printer.cpp: fd093e84e0d2582ae83a04fa558fbe8a50f2ed49546c1e41e39da9eb88c5a784
+- candidate Printer.cpp: e4b9d0bbbb766295a3a10baacce99bea052fa561812628126a1d43995f912947
+
+The whole-file pin must be reviewed/transferred by the active Task0032 owner against the final combined source, not disabled or blindly updated by this worker. That is the remaining cross-scope blocker, not a failing M360/M119 behavior test. The actual linked-image resource/timing/pair gates remain required; no release authorization.
+
+Archive-only head 7cd70ce178855703a7156ff11b93744c71710228 (same production and test inputs, temporary audit workflow removed):
+- [RFx000 native AVR candidate #412](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572384683): in_progress, not concluded.
+- [RFx000 firmware #1976](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572384631): in_progress, not concluded.
+- [Task0032 simulation checks #932](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47572384717): completed, success.
+
 ## Handover
 
 Only Printer.cpp report fields and GCodeSystem.cpp M119 return handling change production. No direct push to ai-firmware-review or hardware activity. Scope is content; no extra M355 protocol change or timing qualification. Task0032 integrates only after current exact-merge CI and resolves overlap with parallel work. Actual host UI interpretation, full EEPROM boot and physical USB/HW tests not claimed.
