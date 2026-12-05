@@ -131,6 +131,15 @@ uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
 }
 ''')
     cpp = cpp.replace('StepExecutor::queueMoving', 'fixtureQueueMoving')
+    # The panel-jog refactoring changes the hardware key read from an out
+    # parameter to a returned action. Bind that actual interface, rather
+    # than duplicating the production checkPlayKey predicate.
+    play_predicate = between(printer, 'bool Printer::checkPlayKey(', '\n}') + '\n}\n'
+    if 'uid.ui_check_keys()' in play_predicate:
+        cpp = replace(cpp, 'struct UIDisplay {', '''struct UIDisplay {
+    int16_t nextKey = 0;
+    int16_t ui_check_keys() const { return nextKey; }
+''')
     cpp = replace(cpp, 'void Commands::checkForPeriodicalActions(FirmwareState state) {',
         '''void Commands::checkForPeriodicalActions(FirmwareState state) {
     if (primeMotionFixture) {
@@ -138,7 +147,9 @@ uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
         primeTimerTick();
         return;
     }''')
-    cpp = replace(cpp, 'void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task) {',
+    direct_fixture = between(cpp,
+        'void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode', ') {') + ') {'
+    cpp = replace(cpp, direct_fixture,
         '''void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task) {
     if (primeMotionFixture) {
         offsetRelativeStepsCoordinatesActual(x,y,z,e,task);
@@ -174,7 +185,7 @@ int main(int argc, char** argv) {
     full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::disableCMPnow(bool wait)')
     full_executor += '\n' + between(printer, 'void Printer::queueFloatCoordinates(', '} // queueFloatCoordinates').replace(
         'Printer::queueFloatCoordinates(', 'Printer::queueFloatCoordinatesActual(', 1) + '}\n'
-    full_executor += '\n' + between(printer, 'bool Printer::checkPlayKey(', '\n}') + '\n}\n'
+    full_executor += '\n' + play_predicate
     # Executor must follow the generated queue class, which it does at the
     # original nextStepSpeed extraction position. Play uses RF action IDs
     # emitted earlier by the common runner.
@@ -190,6 +201,11 @@ int main(int argc, char** argv) {
             (temp / dirname).symlink_to(root / dirname, target_is_directory=True)
         overlay = temp / "tests"
         overlay.mkdir()
+        # Reuse task-private fixture fragments included by the current
+        # shared lifecycle source (e.g. the panel-jog handoff).
+        for fixture in tests.glob("*.inc"):
+            if fixture.name != "start-line-motion-case.inc":
+                (overlay / fixture.name).symlink_to(fixture)
         (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")
         (overlay / "prime-executor.inc").write_text(full_executor, encoding="utf-8")
         (overlay / "start-line-motion-case.inc").write_text(
