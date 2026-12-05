@@ -22,7 +22,6 @@
 // reside exclusively in EepromZoneLayout.h; the lower bank is unowned.
 #include <stdint.h>
 struct GCode;
-namespace PartFanControl { struct StoredProfile; }
 
 class EEPROM {
 public:
@@ -47,12 +46,12 @@ public:
     static void storeJogCoordinates(bool gcode);
     static void storeJogFeedrate(bool configured);
     static void storeZDisplayMode(uint8_t mode);
-    static bool partFanSetupAllowed();
-    static bool storePartFanProfile(const PartFanControl::StoredProfile& profile);
     static void storeDigitZeroing(bool enabled);
     static void storeDigitCompensation(bool enabled);
     static void storeSenseAutoStart(bool enabled);
     static void storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY);
+    static void storeFanDivisor(uint8_t divisor);
+    static void storeFanDuty(bool maximum,uint8_t duty);
 #if NUM_EXTRUDER > 1
     static void storeSecondaryToolOffset(bool yAxis, float value);
 #endif

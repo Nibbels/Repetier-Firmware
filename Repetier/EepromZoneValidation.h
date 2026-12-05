@@ -10,8 +10,8 @@
 #include "ManualMotion.h"
 #include "DisplayModes.h"
 #include "PidPower.h"
-#include "PartFanProfile.h"
 #include "MotionNumericDomain.h"
+#include "PartFanControl.h"
 #include <math.h>
 #include <float.h>
 
@@ -199,10 +199,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
 #endif
         break;
     case PartFan: {
-        const PartFanControl::StoredProfile profile{
-            d.u8(Field::F_RF_FAN_MODE), d.u8(Field::F_RF_PART_FAN_SPEED),
-            d.u8(Field::F_RF_PART_FAN_PWM_MIN), d.u8(Field::F_RF_PART_FAN_PWM_MAX)};
-        return d.good() && profile.valid();
+        const uint8_t min=d.u8(Field::F_RF_PART_FAN_PWM_MIN),max=d.u8(Field::F_RF_PART_FAN_PWM_MAX);
+        ok=PartFanControl::validCarrier(d.u8(Field::F_RF_PART_FAN_SPEED))
+            && PartFanControl::validRange(min,max);break;
     }
     case System:
         ok=d.u32(Field::F_MAX_INACTIVE_TIME)<=0x7FFFFFFFUL

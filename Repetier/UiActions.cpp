@@ -304,10 +304,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 
-    case UI_ACTION_FAN_SETUP:
-        startPartFanSetup();
-        break;
-
     case UI_ACTION_DIGIT_HOMING: {
         const bool enabled = !Printer::strainGauge.zeroingEnabled();
         Printer::strainGauge.setZeroingEnabled(enabled);

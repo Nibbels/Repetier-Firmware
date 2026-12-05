@@ -20,21 +20,15 @@ def main():
         owner = preheat[preheat.index("namespace {"):]
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
         fan = (FW / "HAL.cpp").read_text(encoding="utf-8")
-        modulator = fan.index("#define pulseDensityModulate(")
-        state = fan[fan.index("uint8_t requestedFanSpeed ="):fan.index("// Non-release candidate:")]
-        (work / "part-fan-state.inc").write_text(state, encoding="utf-8")
-        settings = fan[fan.index("static void resetPartFanLocked("):modulator]
-        pdm = fan[modulator:fan.index("/**", modulator)]
-        tick = fan[fan.index("    if (fanCarrier == 0)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
-        (work / "part-fan.inc").write_text(settings + pdm, encoding="utf-8")
+        settings = fan[fan.index("static uint8_t scaledPartFanDuty("):fan.index("/**\nThis timer is called")]
+        tick = fan[fan.index("    const uint8_t fanDuty = requestedDuty[partFanChannel]"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
+        (work / "part-fan.inc").write_text(settings.replace("void HAL::", "void "), encoding="utf-8")
         (work / "part-fan-tick.inc").write_text(tick, encoding="utf-8")
         commands = (FW / "Commands.cpp").read_text(encoding="utf-8")
-        gcode = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
-        (work / "part-fan-command.inc").write_text(
-            commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
-            + "namespace GCodeCommands {\n"
-            + gcode[gcode.index("void startPartFan("):gcode.index("// A stale conversion")]
-            + "}\n", encoding="utf-8")
+        command = commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
+        (work / "part-fan-command.inc").write_text(command.replace("void Commands::", "void "), encoding="utf-8")
+        thermal = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
+        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("// A stale conversion")], encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
@@ -46,11 +40,6 @@ def main():
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
             + section("bool EEPROM::storePressureLimits(", "void EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")
-        setup_exe = work / "fan-setup"
-        subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(FW), str(ROOT / "tests" / "part-fan-setup.cpp"),
-                        "-o", str(setup_exe)], check=True)
-        subprocess.run([str(setup_exe)], check=True)
         zone_exe = work / "zones"
         subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-I", str(FW), str(ROOT / "tests" / "eeprom-zones.cpp"),

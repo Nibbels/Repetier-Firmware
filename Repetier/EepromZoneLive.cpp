@@ -136,14 +136,9 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
 #endif
         break;
     }
-    case PartFan: {
-        const auto profile = HAL::partFanProfile();
-        w.u8(Field::F_RF_FAN_MODE, profile.mode);
-        w.u8(Field::F_RF_PART_FAN_SPEED, profile.divisor);
-        w.u8(Field::F_RF_PART_FAN_PWM_MIN, profile.minimum);
-        w.u8(Field::F_RF_PART_FAN_PWM_MAX, profile.maximum);
-        break;
-    }
+    case PartFan:
+        w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
+        w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
     case System:
         w.u32(Field::F_MAX_INACTIVE_TIME,Printer::inactivity.shutdownTimeout());
         w.u32(Field::F_STEPPER_INACTIVE_TIME,Printer::inactivity.stepperTimeout());break;
@@ -252,12 +247,9 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
 #endif
 #endif
         break;
-    case PartFan: {
-        const PartFanControl::StoredProfile profile{
-            d.u8(Field::F_RF_FAN_MODE), d.u8(Field::F_RF_PART_FAN_SPEED),
-            d.u8(Field::F_RF_PART_FAN_PWM_MIN), d.u8(Field::F_RF_PART_FAN_PWM_MAX)};
-        return d.good() && HAL::applyPartFanProfile(profile);
-    }
+    case PartFan:
+        HAL::setPartFanDutyRange(d.u8(Field::F_RF_PART_FAN_PWM_MIN),d.u8(Field::F_RF_PART_FAN_PWM_MAX));
+        HAL::setPartFanDivisor(d.u8(Field::F_RF_PART_FAN_SPEED));break;
     case System:
         Printer::inactivity.setShutdownTimeout(d.u32(Field::F_MAX_INACTIVE_TIME));
         Printer::inactivity.setStepperTimeout(d.u32(Field::F_STEPPER_INACTIVE_TIME));break;

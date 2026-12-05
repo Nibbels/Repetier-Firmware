@@ -324,14 +324,7 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 // ##   Part Fan configuration
 // ##########################################################################################
 
-/** Some fans won't start for low values, but would run if started with higher power at the beginning.
-This defines the full power duration before returning to set value. Time is in milliseconds
-Only values which are a factor of 10ms or 0==OFF will work precisely */
-#define PART_FAN_KICKSTART_THRESHOLD 128   // 0 ... 255 equals 0 ... 100 % (unscaled!)
-#define PART_FAN_KICKSTART_TIME_BOOST 100  // [ms]
 
-/** \brief use PDM instead of PWM for part fan */
-// --> set EEPROM value or change mode in printers menu
 
 // ##########################################################################################
 // ##   configuration of the speed vs. cpu usage

@@ -36,7 +36,6 @@ struct UIDisplay {
     unsigned redraws=0;
     void refreshPage(){++redraws;rowsRemaining_=4;}
     void serviceDisplay();
-    void cancelPartFanSetupIfBlocked() {} // no setup session in this LCD-bus fixture
     void executeCommandAction(int);
     void pressPlay();
     void renderNormalRow(uint8_t){printCols[0]=0;}

@@ -21,6 +21,7 @@
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
+#include "PartFanControl.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -200,8 +201,24 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        const int speed = (int)Printer::getFanSpeed() + (int)increment;
-        Commands::setFanSpeed((uint8_t)constrain(speed, 0, 255));
+        int speed = Printer::getFanSpeed();
+        INCREMENT_MIN_MAX(speed, 1, 0, 255);
+        Commands::setFanSpeed(uint8_t(speed));
+        break;
+    }
+    case UI_ACTION_FAN_CARRIER:
+        EEPROM::storeFanDivisor(PartFanControl::nextCarrier(HAL::partFanDivisor(), increment > 0));
+        break;
+    case UI_ACTION_FAN_PART_FAN_PWM_MIN: {
+        int duty = HAL::partFanMinDuty();
+        INCREMENT_MIN_MAX(duty, 1, 1, int(HAL::partFanMaxDuty()) - 1);
+        EEPROM::storeFanDuty(false, uint8_t(duty));
+        break;
+    }
+    case UI_ACTION_FAN_PART_FAN_PWM_MAX: {
+        int duty = HAL::partFanMaxDuty();
+        INCREMENT_MIN_MAX(duty, 1, int(HAL::partFanMinDuty()) + 1, 255);
+        EEPROM::storeFanDuty(true, uint8_t(duty));
         break;
     }
     case UI_ACTION_ZOFFSET: {

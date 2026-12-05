@@ -25,7 +25,7 @@ def main():
         )
         eeprom = (firmware / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
         (build / "zos-store-point-firmware.inc").write_text(
-            eeprom[eeprom.index("void EEPROM::storeScanPoint("):eeprom.index("#if NUM_EXTRUDER > 1",eeprom.index("void EEPROM::storeScanPoint("))],
+            eeprom[eeprom.index("void EEPROM::storeScanPoint("):eeprom.index("void EEPROM::storeFanDivisor(")],
             encoding="utf-8",
         )
         commands = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")

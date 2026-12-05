@@ -140,6 +140,9 @@ List of placeholder:
 %fY : Homing feedrate y direction
 %fZ : Homing feedrate z direction
 %Fs : Fan speed
+%Fh : Part fan carrier (PWM frequency or PDM)
+%FU : Fan modulation minimum = 1% FanSpeed
+%FO : Fan modulation maximum = 100% FanSpeed
 %S0 : Steps per mm extruder0
 %S1 : Steps per mm extruder1
 %Sz : Mikrometer per Z-Single_Step (Z_Axis)
@@ -460,7 +463,13 @@ UI_MENU(ui_menu_quick,UI_MENU_QUICK)
 /** \brief Fan menu */
 
 UI_MENU_CHANGEACTION(ui_menu_fan_fanspeed, UI_TEXT_ACTION_FANSPEED, UI_ACTION_FANSPEED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_conf_fan, UI_TEXT_FAN_SETUP, UI_ACTION_FAN_SETUP, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_CHANGEACTION(ui_menu_fan_carrier, UI_TEXT_FAN_CARRIER, UI_ACTION_FAN_CARRIER)
+UI_MENU_CHANGEACTION(ui_menu_fan_pwm_min, UI_TEXT_FAN_PART_FAN_PWM_MIN, UI_ACTION_FAN_PART_FAN_PWM_MIN)
+UI_MENU_CHANGEACTION(ui_menu_fan_pwm_max, UI_TEXT_FAN_PART_FAN_PWM_MAX, UI_ACTION_FAN_PART_FAN_PWM_MAX)
+#define UI_MENU_CONF_FAN {&ui_menu_fan_carrier, &ui_menu_fan_pwm_min, &ui_menu_fan_pwm_max, &ui_menu_fan_fanspeed}
+UI_MENU(ui_menu_settings_fan,UI_MENU_CONF_FAN)
+/** \brief Configuration->Fan menu */
+UI_MENU_SUBMENU(ui_menu_conf_fan, UI_TEXT_FAN_CONF_MENU, ui_menu_settings_fan)
 #define UI_MENU_CONFIGURATION_FAN_COND &ui_menu_conf_fan,
 
 /** \brief Acceleration settings */

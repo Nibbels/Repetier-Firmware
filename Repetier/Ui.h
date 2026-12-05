@@ -134,7 +134,7 @@
 #define UI_ACTION_ADVANCE_L_E0 1689
 #define UI_ACTION_ADVANCE_L_E1 1690
 
-#define UI_ACTION_FAN_SETUP 1693
+#define UI_ACTION_FAN_CARRIER 1692
 
 #define UI_ACTION_DIGIT_HOMING 1699
 #define UI_ACTION_DIGIT_COMPENSATION 1700
@@ -156,6 +156,8 @@
 #define UI_ACTION_WOBBLE_FIX_AMPY1 1716
 #define UI_ACTION_WOBBLE_FIX_AMPY2 1717
 
+#define UI_ACTION_FAN_PART_FAN_PWM_MIN 1719
+#define UI_ACTION_FAN_PART_FAN_PWM_MAX 1720
 #define UI_ACTION_PREHEAT_A_BED 1721
 #define UI_ACTION_PREHEAT_A_HOTEND 1722
 #define UI_ACTION_PREHEAT_B_BED 1723
@@ -256,7 +258,6 @@ public:
     void serviceBootEye();
     void finishBootEye();
     void refreshPage();
-    void cancelPartFanSetup();
     void refreshEmergencyPage();
     void serviceDisplay(); // bounded foreground LCD transfer
     // Foreground-only ownership; keep the outer panel owner set across
@@ -323,10 +324,6 @@ private:
     void adjustMenuPos();
 
     void renderNormalRow(uint8_t row);
-    bool renderPartFanSetupRow(uint8_t row);
-    bool handlePartFanSetupAction(int action);
-    void startPartFanSetup();
-    void cancelPartFanSetupIfBlocked();
     void renderEmergencyRow(uint8_t row);
     void serviceLcdReset();
     void loadNormalCharacter(uint8_t slot);

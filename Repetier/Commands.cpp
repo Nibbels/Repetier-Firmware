@@ -300,14 +300,13 @@ void Commands::changeFlowrateMultiply(int32_t percent) {
 } // changeFlowrateMultiply
 
 void Commands::setFanSpeed(uint8_t speed) {
-    uid.cancelPartFanSetup();
     if (HAL::partFanSpeed() == speed)
         return;
 
-    Printer::setMenuMode(MENU_MODE_FAN_RUNNING, speed > 0);
+    // Publish before a potentially delayed serial report.
+    HAL::setPartFanSpeed(speed);
     // Repetier-Host rounds a reported value of 1 down to zero percent.
     Com::printFLN(Com::tFanspeed, speed == 1 ? 2 : speed);
-    HAL::setPartFanSpeed(speed);
 }
 
 void Commands::emergencyStop() {

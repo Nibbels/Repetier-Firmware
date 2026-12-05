@@ -24,7 +24,6 @@ assert labels<=strings.keys(), labels-strings.keys()
 definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
 report+=section(runtime,"void EEPROM::writeSettings()","void EEPROM::storePidCalibration(")
-report+=section(runtime,"bool EEPROM::partFanSetupAllowed()","void EEPROM::storeDigitZeroing(")
 report=report.replace("reinterpret_cast<PGM_P>(pgm_read_word(&field.label))","pgm_read_word(&field.label)")
 owners=section(runtime,"bool driveOnly(","const char zonePreheatABed")
 pre=r'''
@@ -67,9 +66,6 @@ struct Device {
 bool busy=false,loaded=true,lastOk=false,settingsFaultLatched=false;
 Session<Device> session(){return Session<Device>(dev,busy,configuredProfile());}
 bool accept(Result r){return lastOk=r==Result::Ok;}
-bool persist(const Patch* edits,uint8_t count){return accept(session().patch(edits,count));}
-Field at(Field field,uint8_t delta){return shifted(field,delta);}
-bool EEPROM::settingsReady(){return loaded&&!settingsFaultLatched&&!busy;}
 bool readBlockChecked(uint8_t id,uint8_t* data,uint32_t& alerts){
     return loaded&&!settingsFaultLatched&&accept(session().read(id,data,length(id),alerts));
 }
@@ -86,11 +82,6 @@ void printFloat(float v,uint8_t digits){char b[80];snprintf(b,sizeof b,"%.*f",in
 void printFLN(const char* label){output+=label;output+="\r\n";}
 void printFLN(const char*,int){}
 void printErrorFLN(const char*){++errors;}
-}
-namespace HAL {
-PartFanControl::StoredProfile profile{0,3,1,160};
-const PartFanControl::StoredProfile& partFanProfile(){return profile;}
-bool applyPartFanProfile(const PartFanControl::StoredProfile& p){assert(p.valid());profile=p;return true;}
 }
 namespace Printer {
 ::ZOffset zOffset;
@@ -180,7 +171,12 @@ int main(){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
         c.P=pos;c.T=wire;rejected(c);++denied;
     }
-    c.T=0;
+    // X24 settings are absent from M205 and not writable through M206.
+    c.T=0; c.S=1;
+    for(int32_t pos=0x0A83;pos<=0x0A86;++pos) {
+        assert(hostAccess(pos,0)==HostAccess::Unknown);
+        c.P=pos;rejected(c);
+    }
     for(int32_t pos:{-1,65536+int(address(Field::F_E0_SENSOR_TYPE)),INT32_MAX,INT32_MIN}){
         c.P=pos;rejected(c);++denied;
     }
@@ -206,26 +202,6 @@ int main(){
     c.X=BlockDecoder(Hotend0,data,length(Hotend0)).f32(Field::F_E0_PID_PGAIN)==1.5f?2.f:1.5f;rejected(c);
     c.T=0;c.P=address(Field::F_RF_MOTOR_CURRENT);c.S=1;rejected(c);
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
-    // M206 cannot turn independent legacy settings into a learned profile.
-    c.P=address(Field::F_RF_FAN_MODE);c.S=2;rejected(c);
-    HAL::profile.mode=2;
-    c.P=address(Field::F_RF_PART_FAN_PWM_MAX);c.S=150;rejected(c);
-    HAL::profile.mode=0;
-    // Actual menu persistence wrapper: preflight rejects invalid inputs before
-    // writes; valid four-field profile is read back from the checked session.
-    const auto originalFanImage=dev.bytes;
-    assert(!EEPROM::storePartFanProfile({2,3,10,255}));
-    assert(dev.bytes==originalFanImage && HAL::profile.mode==0);
-    idleAllowed=false;assert(!EEPROM::storePartFanProfile({2,3,10,11}));idleAllowed=true;
-    assert(dev.bytes==originalFanImage);
-    assert(EEPROM::storePartFanProfile({2,3,10,11}));
-    assert(session().read(PartFan,data,length(PartFan),alerts)==Result::Ok);
-    BlockDecoder learned(PartFan,data,length(PartFan));
-    assert(learned.u8(Field::F_RF_FAN_MODE)==2);
-    assert(learned.u8(Field::F_RF_PART_FAN_SPEED)==3);
-    assert(learned.u8(Field::F_RF_PART_FAN_PWM_MIN)==10);
-    assert(learned.u8(Field::F_RF_PART_FAN_PWM_MAX)==11);
-    assert(HAL::profile.learned() && HAL::profile.minimum==10 && HAL::profile.maximum==11);
     c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
     Printer::zOffset.setManualMicrometers(100, 100.0f);
     terminal=true;rejected(c);terminal=false;
