@@ -1,0 +1,114 @@
+{
+  "testedMerge": "6777a02205dc4cdf0fde2efeea83deda0c2b92cd",
+  "sourceHashes": {
+    "ExtrusionOutput.h": "e376b1230342e61b51f047d6e3ef094a957eb5a349bf1058e2cd2e0ec1b15774",
+    "HAL.cpp": "0a6665fb8a2082c453f2a726adc329a7cb8ddc6cfab69eccd2b5f7a3c85232f2",
+    "StepExecutor.cpp": "326dfe01ab0bb492a0f0577bd13fa8a53fd89815163d82a25a8ca17a3504c4ec",
+    "ExtrusionCompensation.h": "f8a7d8a37c4c6378d15afcbe32a4d1e35e08cdd9d296102b814109ccc1cc2ff5"
+  },
+  "scope": "Only arming eligibility and net signed count under healthy stable closed transaction. No clock phase, pulse deadline or reachability claim.",
+  "allAdmittedCases": 1572816,
+  "healthyCases": 786440,
+  "healthyDisabledCases": 32,
+  "healthyDifferences": 0,
+  "outsideInvariantDifferences": 12,
+  "counterexamples": [
+    {
+      "p": -3,
+      "d": 1,
+      "direction": 0,
+      "advance": true,
+      "draining": false,
+      "armed": false,
+      "p1": -2,
+      "p2": -1,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": -3,
+      "d": 1,
+      "direction": 1,
+      "advance": true,
+      "draining": false,
+      "armed": false,
+      "p1": -2,
+      "p2": -1,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": -2,
+      "d": 1,
+      "direction": -1,
+      "advance": true,
+      "draining": false,
+      "armed": false,
+      "p1": -1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": -2,
+      "d": 1,
+      "direction": -1,
+      "advance": true,
+      "draining": true,
+      "armed": false,
+      "p1": -1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": -2,
+      "d": 1,
+      "direction": 0,
+      "advance": true,
+      "draining": true,
+      "armed": false,
+      "p1": -1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": -2,
+      "d": 1,
+      "direction": 1,
+      "advance": true,
+      "draining": true,
+      "armed": false,
+      "p1": -1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": 2,
+      "d": -1,
+      "direction": -1,
+      "advance": true,
+      "draining": true,
+      "armed": false,
+      "p1": 1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    },
+    {
+      "p": 2,
+      "d": -1,
+      "direction": 0,
+      "advance": true,
+      "draining": true,
+      "armed": false,
+      "p1": 1,
+      "p2": 0,
+      "old": true,
+      "new": false
+    }
+  ],
+  "releaseProof": false
+}
