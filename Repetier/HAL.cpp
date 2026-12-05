@@ -1289,9 +1289,7 @@ void PartFanControl::PreviewPort::preview(Carrier carrier, uint8_t raw) {
 PartFanControl::SetupSession& PartFanControl::setup() { return fanSetup; }
 
 void PartFanControl::endSetup() {
-    fanSetup.cancel();
-    InterruptProtectedBlock lock;
-    resetPartFanLocked(fanProfile.carrier());
+    fanSetup.cancelTo(fanProfile.carrier());
 }
 
 bool PartFanControl::cancelSetup() {
@@ -1301,16 +1299,16 @@ bool PartFanControl::cancelSetup() {
 }
 
 uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }
-PartFanControl::StoredProfile HAL::partFanProfile() { return fanProfile; }
+const PartFanControl::StoredProfile& HAL::partFanProfile() { return fanProfile; }
 
 bool HAL::applyPartFanProfile(const PartFanControl::StoredProfile& profile) {
     if (!profile.valid()) return false;
     PartFanControl::cancelSetup();
     const uint8_t duty = profile.duty(requestedFanSpeed);
-    const bool reset = profile.carrier() != fanProfile.carrier() || profile.learned() != fanProfile.learned();
     fanProfile = profile;
     InterruptProtectedBlock lock;
-    if (reset) resetPartFanLocked(profile.carrier());
+    // Profile installation is an idle-only transaction or startup restore.
+    resetPartFanLocked(profile.carrier());
     requestedDuty[partFanChannel] = duty;
     return true;
 }

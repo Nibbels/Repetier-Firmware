@@ -1260,7 +1260,7 @@ __attribute__((noinline)) bool UIDisplay::handlePartFanSetupAction(int action) {
         else {
             endSetup();
             exitmenu();
-            UI_STATUS_UPD("Kein Profil");
+            UI_STATUS("Kein Profil");
         }
         return true;
     } else switch (step) {
@@ -1278,8 +1278,8 @@ __attribute__((noinline)) bool UIDisplay::handlePartFanSetupAction(int action) {
                     result.minimum, result.maximum};
                 const bool saved = EEPROM::storePartFanProfile(stored);
                 exitmenu();
-                if (saved) { UI_STATUS_UPD("Profil gesichert"); }
-                else { UI_STATUS_UPD("Nicht gespeich."); }
+                if (saved) { UI_STATUS("Profil gesichert"); }
+                else { UI_STATUS("Nicht gespeich."); }
                 return true;
             }
             break;

@@ -257,9 +257,9 @@ void EEPROM::update(GCode* com) {
         // Learned profiles are a single calibration result, not independent
         // host-editable settings. Legacy M206 fields retain their old contract.
         if (id == PartFan) {
-            if (HAL::partFanProfile().learned()) return false;
-            for (uint8_t i = 0; i < count; ++i)
-                if (edits[i].pos == address(Field::F_RF_FAN_MODE) && edits[i].bits > 1) return false;
+            // Unlike the paired PID fields, a fan M206 edits one field.
+            if (count != 1 || HAL::partFanProfile().learned() ||
+                (edits[0].pos == address(Field::F_RF_FAN_MODE) && edits[0].bits > 1)) return false;
         }
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;

@@ -29,11 +29,11 @@ struct StoredProfile {
     }
     uint8_t duty(uint8_t speed) const {
         if (!speed) return 0;
-        if (!learned() && speed == 255) return 255;
+        const uint8_t offset = learned();
+        if (!offset && speed == 255) return 255;
         const uint16_t span = uint16_t(maximum - minimum);
         // Both products fit unsigned 16-bit. No 32-bit division required.
-        return minimum + (learned() ? uint16_t(speed - 1) * span / 254
-                                    : uint16_t(speed) * span / 255);
+        return minimum + uint16_t(speed - offset) * span / uint8_t(255 - offset);
     }
 };
 }

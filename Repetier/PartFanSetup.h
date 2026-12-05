@@ -17,7 +17,7 @@ struct Profile {
 // preview(newMode, 0) first drives the pin LOW and resets the pulse generator
 // before selecting the new mode. A positive preview never requests a kick.
 // The UI owns observations and dwell time. A button can repeat adjust(+/-1).
-template<class Port>
+template<class Port, uint8_t FixedCeiling = 0>
 class FanSetup {
 public:
     // The eight entries outlive this object and stay fixed during setup. Values
@@ -41,7 +41,6 @@ public:
 
     bool nextCarrier() {
         if (step_ != Step::CarrierTest) return false;
-        setLevel(0);
         static const Carrier order[] = { Carrier::Pdm, Carrier::Pwm1, Carrier::Pwm7,
             Carrier::Pwm3, Carrier::Pwm5, Carrier::Pwm2, Carrier::Pwm4, Carrier::Pwm6 };
         // Rank zero tries the preferred carrier; the remaining ranks skip it.
@@ -49,12 +48,11 @@ public:
             const uint8_t rank = rank_++;
             const Carrier candidate = rank == 0 ? preferred_ : order[rank - 1];
             if ((rank != 0 && candidate == preferred_) || ceiling(candidate) < 2) continue;
-            if (carrier_ != candidate) {
-                carrier_ = candidate;
-                setLevel(0);
-            }
+            carrier_ = candidate;
+            setLevel(0); // The port turns OFF before switching the carrier.
             return true;
         }
+        setLevel(0);
         step_ = Step::Idle;
         return false;
     }
@@ -118,13 +116,19 @@ public:
     }
 
     void cancel() {
-        if (step_ != Step::Idle) setLevel(0);
+        if (step_ != Step::Idle) cancelTo(carrier_);
+    }
+
+    // Also restores the normal carrier after an exhausted search or save.
+    void cancelTo(Carrier restore) {
+        carrier_ = restore;
+        setLevel(0);
         step_ = Step::Idle;
     }
 
 private:
     uint8_t ceiling(Carrier carrier) const {
-        return ceilings_[static_cast<uint8_t>(carrier)];
+        return FixedCeiling ? FixedCeiling : ceilings_[static_cast<uint8_t>(carrier)];
     }
 
     void setLevel(uint8_t level) {
@@ -140,7 +144,9 @@ private:
 };
 
 struct PreviewPort { void preview(Carrier carrier, uint8_t raw); };
-using SetupSession = FanSetup<PreviewPort>;
+// All supported X24 carriers currently share this firmware ceiling.
+// A future measured per-carrier limit can use the variable-ceiling model.
+using SetupSession = FanSetup<PreviewPort, PreviewCeiling>;
 SetupSession& setup();
 bool cancelSetup();
 void endSetup();

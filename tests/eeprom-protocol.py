@@ -89,7 +89,7 @@ void printErrorFLN(const char*){++errors;}
 }
 namespace HAL {
 PartFanControl::StoredProfile profile{0,3,1,160};
-PartFanControl::StoredProfile partFanProfile(){return profile;}
+const PartFanControl::StoredProfile& partFanProfile(){return profile;}
 bool applyPartFanProfile(const PartFanControl::StoredProfile& p){assert(p.valid());profile=p;return true;}
 }
 namespace Printer {

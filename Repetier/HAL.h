@@ -513,7 +513,7 @@ public:
     static void setBoardFan(bool enabled);
     static uint8_t partFanSpeed();
     static void setPartFanSpeed(uint8_t speed);
-    static PartFanControl::StoredProfile partFanProfile();
+    static const PartFanControl::StoredProfile& partFanProfile();
     static bool applyPartFanProfile(const PartFanControl::StoredProfile& profile);
     static void showStartReason();
     static int getFreeRam();

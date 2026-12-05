@@ -60,7 +60,7 @@ namespace HAL {
     void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
     millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
     uint8_t partFanSpeed();
-    PartFanControl::StoredProfile partFanProfile();
+    const PartFanControl::StoredProfile& partFanProfile();
     bool applyPartFanProfile(const PartFanControl::StoredProfile&);
     void setPartFanSpeed(uint8_t speed);
 }

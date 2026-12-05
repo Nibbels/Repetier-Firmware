@@ -231,7 +231,7 @@ void endSetup(){session.cancel();port.preview(profile.carrier(),0);}
 bool cancelSetup(){if(session.step()==Step::Idle)return false;endSetup();return true;}
 }
 namespace HAL {
-PartFanControl::StoredProfile partFanProfile(){return PartFanControl::profile;}
+const PartFanControl::StoredProfile& partFanProfile(){return PartFanControl::profile;}
 bool temperatureDue;
 bool takeTemperatureTick(){
     const bool due = temperatureDue;
@@ -986,6 +986,9 @@ void visibility() {
     EEPROM::fanAllowed=false;uid.serviceDisplay();
     assert(setup().step()==Step::Idle && !rawPreview);
     EEPROM::fanAllowed=true;
+    // The admission-loss visit deliberately started a partial LCD row.
+    // Finish that stream before the independent row-boundary fixtures.
+    while(uid.transmitColumn_ || uid.rowsRemaining_) uid.serviceDisplay();
     Printer::activeModes=0; visibilityRendering=false;
 }
 // Transmit each bounded row, then check physical clipping of longer input.
