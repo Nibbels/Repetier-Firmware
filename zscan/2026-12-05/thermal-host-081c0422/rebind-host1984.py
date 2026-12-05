@@ -52,7 +52,16 @@ def main():
         reference='m360-format-bound-1953.json.xz';reference_hash='73910c6f636a7a0b7ee0a9b827dd75fe7499ba054647112653707963ad5a31ff'
         args=[a.new,stationary,a.out]
     s=checked(src/original,original_hash,True).decode()
-    substitutions=[(OLD,NEW),(OLDZIP,NEWZIP),(OLDST,NEWST),*CHANGES.values()]
+    # Formatter proof pins prepared source *without* the Arduino #line.
+    stripped={'Communication.cpp':('e5b8c25f58ced509f709e52da252cf85df935282c5afeaeeb89b1097743f3b58','2ea5f59a2440173ebed76b058fc9f8e5938a7818a438708bf8dcb05048776133'),
+              'TemperatureControl.cpp':('b413aae6c76e478d443acc770b86d866536d7e350133d4035f264c4d5c1a9b35','34b118d9509929fd704a7315d3afbfbdb4d76e0c9c720b208d31639d05f55251')}
+    with zipfile.ZipFile(a.old) as old,zipfile.ZipFile(a.new) as new:
+        for b in BOARDS:
+            for name,(x,y) in stripped.items():
+                n=b+'/build/sketch/'+name
+                assert sha(old.read(n).split(b'\n',1)[1])==x
+                assert sha(new.read(n).split(b'\n',1)[1])==y
+    substitutions=[(OLD,NEW),(OLDZIP,NEWZIP),(OLDST,NEWST),*CHANGES.values(),*stripped.values()]
     counts={x:s.count(x) for x,y in substitutions}
     assert counts[OLD] and counts[OLDZIP]
     for x,y in substitutions:s=s.replace(x,y)
