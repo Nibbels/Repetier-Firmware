@@ -1,55 +1,73 @@
-name: Z-scan #1984 host work bounds (archive only)
+name: Z-scan #1984 actual service entry (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/rebind-host1984.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-host-1984.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  prove:
+  replay:
     strategy:
       fail-fast: false
       matrix:
-        mode: [preview, m360]
+        include:
+          - {board: RF1000, all: 3}
+          - {board: RF2000, all: 7}
+          - {board: RF2000v2, all: 7}
+          - {board: RF2000-X44, all: 3}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Fetch canonical archives and dependencies
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 157251bf1d01988f58a43f5f9a2b301d6e75ff38
+          path: source
+      - name: Fetch exact #1984
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15947925526/zip > "$RUNNER_TEMP/old.zip"
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/new.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15957100340/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "b2a2489869517af60c65be32043243ac30543a4fd245dff6d1ee9aa2135d7914  $RUNNER_TEMP/canonical.zip" | sha256sum -c
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.6.1 numpy==2.3.5 scipy==1.17.0
-      - name: Recompute exact host own-work certificate
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/results"
+          unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: Meter accepted service in actual main with full host ring
         env:
-          MODE: ${{ matrix.mode }}
+          BOARD: ${{ matrix.board }}
+          ALL_MASK: ${{ matrix.all }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv/bin/python" zscan/2026-12-05/thermal-host-081c0422/rebind-host1984.py "$MODE" "$PWD" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/recovered" "$RUNNER_TEMP/report.json"
-      - name: Retain original result
+          rc=0
+          for spec in panel-zos:ascii127 panel-hbs:ascii127 host-zos:ascii127 panel-zos:binary120; do
+            IFS=: read -r owner burst <<< "$spec"
+            echo "CASE $owner $burst"
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host-1984.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host M360 --board "$BOARD" --owner "$owner" --wire-offset 2000 --compb 255 --display-age 665 --dense --burst "$burst" --heat-mask "$ALL_MASK" --partial --stationary evidence/zscan/2026-12-05/thermal-host-081c0422/reentry-1984-reports/stationary-rebind.json.xz --composition evidence/zscan/2026-12-05/thermal-host-081c0422/reentry-1984-reports/thermal-composition.json.xz --out "$RUNNER_TEMP/results/$owner-$burst.json" || rc=1
+          done
+          exit "$rc"
+      - name: Retain original reports
         if: always()
         run: |
           python3 - <<'PY'
-          import os,pathlib,hashlib,lzma,base64
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'report.json'
-          if p.exists():
-              b=p.read_bytes();c=lzma.compress(b,preset=9);p.with_suffix('.json.xz').write_bytes(c)
-              print('REPORT',len(b),hashlib.sha256(b).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-              s=base64.b64encode(c).decode()
-              for i in range(0,len(s),2048):print('REPORT64',i,s[i:i+2048])
+          import json,pathlib,os,hashlib,base64,gzip
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'results').glob('*.json')):
+              b=p.read_bytes();j=json.loads(b)
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
+              print('ENTRY',p.name,json.dumps(j['accepted_temperature_service_observations']))
+              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+              for i in range(0,len(encoded),2048):print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1984-host-${{ matrix.mode }}
-          path: ${{ runner.temp }}/report.json*
+          name: zscan-1984-service-entry-${{ matrix.board }}
+          path: ${{ runner.temp }}/results
           retention-days: 7
