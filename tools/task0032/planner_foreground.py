@@ -91,6 +91,13 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  assert tune_stamps(c)==before_tune
  assert all(int(x['address'],16) in (0x5d,0x5e,0x5f,0x6e) for x in tool['mmioWrites']),tool
  assert not c.edges
+ # The admitted prepared XYZ prefix declares an already referenced machine.
+ # PR #138 checks this at actual G0/G1 ingress (after the queue wait).
+ # Seed only the homing state of that prehistory, not the admission result.
+ # The shared linked layout check pins ZMotion::homed_ at byte 41.
+ assert img.sizes['Printer::flag3']==1 and img.sizes['Printer::zMotion']==43
+ c.symput('Printer::flag3',c.symget('Printer::flag3')|3)
+ c.symput('Printer::zMotion',1,1,41)
  steps=floats(c,'Printer::axisStepsPerMM_',4)
  endpoint=[initial_xyz[0]+prefix_x_steps,initial_xyz[1],initial_xyz[2]]
  for i,v in enumerate(endpoint):
@@ -116,7 +123,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
          'maxFeedrate':floats(c,'Printer::maxFeedrate_',4),
          'softEndstopSteps':[c.symget('Printer::maxSoftEndstopSteps_',4,4*i,signed=True) for i in range(2)],
          'zMaxSteps':c.symget('Printer::zMotion',4,32,signed=True),
-         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,
+         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,'declaredHomedXYZ':[True]*3,
          'moveTargetFloats':floats(c,'Printer::moveTarget',11),
          'extrusionPlannerFloats':floats(c,'Printer::extrusionPlanner',3),
          'extrusionIntervalTicks':c.symget('Printer::extrusionOutput',4,5),
