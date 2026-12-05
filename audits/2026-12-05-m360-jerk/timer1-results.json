@@ -1,0 +1,1316 @@
+{
+  "scope": "Isolated full AVR TIMER1_COMPA through RETI with emulated GPIO and CTC. No nested interrupts, foreground interference, ADC, heater, UART or physical motor.",
+  "productionCandidate": "634ef72b839cedd9a568d62b067ae33d468077a1",
+  "inputs": {
+    "stepsZ": 240,
+    "maximumStepsPerSecond": 5000,
+    "stepsPerMM": 1280,
+    "accelerationStepsPerSecond2": 128000,
+    "zJerkMMPerSecond": 0.4,
+    "boardClockHz": 16000000,
+    "direction": "positive",
+    "guard": "Distance",
+    "queueEntries": 0,
+    "maxZMMPerSecond": 9
+  },
+  "artifacts": {
+    "baseline": {
+      "testedSha": "157251bf1d01988f58a43f5f9a2b301d6e75ff38",
+      "inputArchiveSha256": "640f5fbaf96be034ade00c22be4f8d1b501951ebc9fb3dc3c3592407c7d48a85",
+      "pinnedOriginalArchiveSha256": "b2a2489869517af60c65be32043243ac30543a4fd245dff6d1ee9aa2135d7914",
+      "membersSignatureSha256": "2a5626c895c16c4106dec28b1822335b8e980cd98acac98e897bb9436de1a753",
+      "boards": {
+        "RF1000": {
+          "applicationHexSha256": "65cf9d887502e1644b1b9ecb99debda3cd841edcc75fe115bb61aef7b69ea6bf",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1510,
+                  1510
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3889,
+                  17338
+                ],
+                "risingEdgeSpacing": [
+                  3920,
+                  17339
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1301,
+                  1301
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1536,
+                  1536
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  4021,
+                  12500
+                ],
+                "risingEdgeSpacing": [
+                  4022,
+                  11663
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 905,
+            "firstVectorIclearMax": 569,
+            "maxIclearClocksAcrossAllVectors": 569
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1269,
+                  1269
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1269,
+                  1269
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1269,
+                  1269
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 592,
+            "firstVectorIclearMax": 392,
+            "maxIclearClocksAcrossAllVectors": 765
+          }
+        },
+        "RF2000": {
+          "applicationHexSha256": "3b1e8dd6218f805c96b841fb0fc61be29ca26ceab60e94aa490e84382bec7609",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1486,
+                  1486
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3889,
+                  17338
+                ],
+                "risingEdgeSpacing": [
+                  3920,
+                  17339
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1277,
+                  1277
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1512,
+                  1512
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  4021,
+                  12500
+                ],
+                "risingEdgeSpacing": [
+                  4022,
+                  11663
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 907,
+            "firstVectorIclearMax": 571,
+            "maxIclearClocksAcrossAllVectors": 571
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 592,
+            "firstVectorIclearMax": 392,
+            "maxIclearClocksAcrossAllVectors": 765
+          }
+        },
+        "RF2000v2": {
+          "applicationHexSha256": "f571b42b8e3cc563a27ba73f5d05ece299cb4edd425ad68901df46b658981ffb",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1486,
+                  1486
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3889,
+                  17338
+                ],
+                "risingEdgeSpacing": [
+                  3920,
+                  17339
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1277,
+                  1277
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1512,
+                  1512
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  4021,
+                  12500
+                ],
+                "risingEdgeSpacing": [
+                  4022,
+                  11663
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 907,
+            "firstVectorIclearMax": 571,
+            "maxIclearClocksAcrossAllVectors": 571
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 592,
+            "firstVectorIclearMax": 392,
+            "maxIclearClocksAcrossAllVectors": 765
+          }
+        },
+        "RF2000-X44": {
+          "applicationHexSha256": "f534f06fb84fab0fd7ed51769f585f8a59317bc3ac036795675d10876fbddfc4",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1486,
+                  1486
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3889,
+                  17338
+                ],
+                "risingEdgeSpacing": [
+                  3920,
+                  17339
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1277,
+                  1277
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1512,
+                  1512
+                ],
+                "maxIclearClocks": 386,
+                "ocr1a": [
+                  4021,
+                  12500
+                ],
+                "risingEdgeSpacing": [
+                  4022,
+                  11663
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 905,
+            "firstVectorIclearMax": 569,
+            "maxIclearClocksAcrossAllVectors": 569
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1246,
+                  1246
+                ],
+                "maxIclearClocks": 397,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 592,
+            "firstVectorIclearMax": 392,
+            "maxIclearClocksAcrossAllVectors": 765
+          }
+        }
+      }
+    },
+    "candidate": {
+      "testedSha": "8b01f87365c2b37d9066c6abb04047e20365ea2e",
+      "inputArchiveSha256": "6b04a2ea2cefaabab2147124d0e4121dfc373d4df450c8b1b48237609b98e10e",
+      "pinnedOriginalArchiveSha256": "13dcc1b9c98be67a84dde659641a5569d82a299c16808f14f59bb9907d9071b4",
+      "membersSignatureSha256": "855e7dc63d897f20f00fecc757e127130e4f1a6710c1b8a72e4415f3ed9eee09",
+      "boards": {
+        "RF1000": {
+          "applicationHexSha256": "47396c374ac0ade5c5ad7d4f35654aa753366263984291a196ea132fb7a9a0d4",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  2047,
+                  2076
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4618,
+                  19838
+                ],
+                "risingEdgeSpacing": [
+                  4649,
+                  19839
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1242,
+                  1242
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  3887,
+                  3887
+                ],
+                "risingEdgeSpacing": [
+                  3888,
+                  3888
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  2143,
+                  2168
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4712,
+                  13889
+                ],
+                "risingEdgeSpacing": [
+                  4713,
+                  12870
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 1723,
+            "firstVectorIclearMax": 613,
+            "maxIclearClocksAcrossAllVectors": 613
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1086,
+                  1086
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1086,
+                  1086
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1086,
+                  1086
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 556,
+            "firstVectorIclearMax": 394,
+            "maxIclearClocksAcrossAllVectors": 768
+          }
+        },
+        "RF2000": {
+          "applicationHexSha256": "9f1f3173dc6b5e082d02b3bf89ceaa975b223ddcb76235477ec0de0ab2eb74ed",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  2023,
+                  2052
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4597,
+                  19817
+                ],
+                "risingEdgeSpacing": [
+                  4628,
+                  19818
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1218,
+                  1218
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  3866,
+                  3866
+                ],
+                "risingEdgeSpacing": [
+                  3867,
+                  3867
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  2119,
+                  2144
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4691,
+                  13868
+                ],
+                "risingEdgeSpacing": [
+                  4692,
+                  12849
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 1725,
+            "firstVectorIclearMax": 615,
+            "maxIclearClocksAcrossAllVectors": 615
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 556,
+            "firstVectorIclearMax": 394,
+            "maxIclearClocksAcrossAllVectors": 768
+          }
+        },
+        "RF2000v2": {
+          "applicationHexSha256": "8dfc3b317679d539de63c9a4769548fae4e2fa97b348c0613e9929cb51500a35",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  2023,
+                  2052
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4597,
+                  19817
+                ],
+                "risingEdgeSpacing": [
+                  4628,
+                  19818
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1218,
+                  1218
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  3866,
+                  3866
+                ],
+                "risingEdgeSpacing": [
+                  3867,
+                  3867
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  2119,
+                  2144
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4691,
+                  13868
+                ],
+                "risingEdgeSpacing": [
+                  4692,
+                  12849
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 1725,
+            "firstVectorIclearMax": 615,
+            "maxIclearClocksAcrossAllVectors": 615
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 556,
+            "firstVectorIclearMax": 394,
+            "maxIclearClocksAcrossAllVectors": 768
+          }
+        },
+        "RF2000-X44": {
+          "applicationHexSha256": "aa325b0071219e91ae0a2a9cad52436aafb9b5a7da4d4e607de98dbb030fafe7",
+          "M3028DistanceReturn": {
+            "preparation": {
+              "joinFlags": 7,
+              "flags": 112,
+              "primaryAxis": 2,
+              "deltaZ": 240,
+              "fAcceleration": 2097,
+              "vMax": 5000,
+              "vStart": 256,
+              "vEnd": 256,
+              "stepsRemaining": 240,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  2023,
+                  2052
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4597,
+                  19817
+                ],
+                "risingEdgeSpacing": [
+                  4628,
+                  19818
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1218,
+                  1218
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  3866,
+                  3866
+                ],
+                "risingEdgeSpacing": [
+                  3867,
+                  3867
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  2119,
+                  2144
+                ],
+                "maxIclearClocks": 387,
+                "ocr1a": [
+                  4691,
+                  13868
+                ],
+                "risingEdgeSpacing": [
+                  4692,
+                  12849
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 241,
+            "firstVectorClocks": 1723,
+            "firstVectorIclearMax": 613,
+            "maxIclearClocksAcrossAllVectors": 613
+          },
+          "fixedScan": {
+            "preparation": {
+              "flags": 122,
+              "vMax": 5000,
+              "vStart": 5000,
+              "vEnd": 5000,
+              "task": 4
+            },
+            "phaseSamples": {
+              "acceleration": {
+                "pulseIndices": [
+                  2,
+                  64
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "plateau": {
+                "pulseIndices": [
+                  105,
+                  135
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              },
+              "braking": {
+                "pulseIndices": [
+                  178,
+                  234
+                ],
+                "cyclesThroughReti": [
+                  1064,
+                  1064
+                ],
+                "maxIclearClocks": 398,
+                "ocr1a": [
+                  3200,
+                  3200
+                ],
+                "risingEdgeSpacing": [
+                  3201,
+                  3201
+                ]
+              }
+            },
+            "pulses": 240,
+            "vectorCalls": 242,
+            "firstVectorClocks": 556,
+            "firstVectorIclearMax": 394,
+            "maxIclearClocksAcrossAllVectors": 768
+          }
+        }
+      }
+    }
+  },
+  "cadenceRegressions": [
+    {
+      "board": "RF1000",
+      "path": "M3028DistanceReturn",
+      "before": [
+        3201,
+        3201
+      ],
+      "after": [
+        3888,
+        3888
+      ]
+    },
+    {
+      "board": "RF2000",
+      "path": "M3028DistanceReturn",
+      "before": [
+        3201,
+        3201
+      ],
+      "after": [
+        3867,
+        3867
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "path": "M3028DistanceReturn",
+      "before": [
+        3201,
+        3201
+      ],
+      "after": [
+        3867,
+        3867
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "path": "M3028DistanceReturn",
+      "before": [
+        3201,
+        3201
+      ],
+      "after": [
+        3867,
+        3867
+      ]
+    }
+  ]
+}
