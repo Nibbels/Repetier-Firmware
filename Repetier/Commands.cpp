@@ -124,8 +124,7 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
 
     if (HAL::takeCompensationTick()) {
         if (!HAL::temperatureTickPending()) {
-            const millis_t lastButtonAt = uid.lastButtonTime();
-            if (HAL::timeInMilliseconds() - lastButtonAt < 20000)
+            if (uid.needsFastKeyService(HAL::timeInMilliseconds()))
                 uid.slowAction();
         }
         if(serviceTransportFailure()){serviceThermalEmergency();return;}

@@ -384,7 +384,7 @@ def inventory(z, board, phase=False, reviewed_owners=False):
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
     split_homing = review_homing_source(z, sketch, motion, board)
-    frame = fg.inventory(z, board, True)
+    frame = fg.inventory(z, board, True, split_lcd_row_tail=True)
     assert not frame["errors"], frame["errors"]
     assert sum(homing_owner(f["name"]) for f in frame["frames"]) == 2, "missing or cloned homing ownership boundary"
     if reviewed_owners:

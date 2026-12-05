@@ -164,7 +164,7 @@ struct GCodeInput {
     static void serviceEmergencyInput(){assert(irq);++emergencyVisits;}
 };
 struct Extruder{static void manageTemperatures(){++thermalCalls;}};
-struct {uint32_t lastButtonTime(){return HAL::timeInMilliseconds();}void slowAction(){++uiCalls;}void refreshEmergencyPage(){}void serviceDisplay(){}}uid;
+struct {bool needsFastKeyService(uint32_t) const { return true; }void slowAction(){++uiCalls;}void refreshEmergencyPage(){}void serviceDisplay(){}}uid;
 struct Commands{static bool serviceTemperatureTick();static void serviceStrainGauge();static void checkForPeriodicalActions(FirmwareState);static void printTemperatures(){}};
 void recalculateZCompensation(){++compensations;}void loopFeatures(){++features;}
 void handleScanWorkTasks(bool due){scans+=due;}void serviceThermalEmergency(){}

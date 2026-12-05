@@ -94,7 +94,7 @@ int main() {
     assert(sample.sequence == 1 && sample.rawDigits == -1999 && sample.startedAtMs == adc.triggers.front());
     assert(sample.readAtMs - sample.startedAtMs >= 125);
     assert(!gauge.history(1, sample));
-    assert(gauge.setZeroFromAverage(-1900) && gauge.lastKnownDigits() == -99);
+    assert(gauge.setZeroFromAverage(-1900) && gauge.correctedDigits(sample) == -99);
     const unsigned readsBefore = adc.requests;
     int16_t corrected = 0;
     for (int i = 0; i < 12; ++i)

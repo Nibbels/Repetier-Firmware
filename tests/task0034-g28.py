@@ -28,9 +28,9 @@ MotorWake motorWake;
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 constexpr int X_AXIS=0,Y_AXIS=1,Z_AXIS=2;
-constexpr float ENDSTOP_X_BACK_MOVE=1, ENDSTOP_Y_BACK_MOVE=1, ENDSTOP_Z_BACK_MOVE=1;
+constexpr float ENDSTOP_X_BACK_MOVE=1, ENDSTOP_Y_BACK_MOVE=2, ENDSTOP_Z_BACK_MOVE=1;
 constexpr float Z_ENDSTOP_MAX_HYSTERESIS=0.1f;
-constexpr float ENDSTOP_X_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Y_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Z_RETEST_REDUCTION_FACTOR=2;
+constexpr float ENDSTOP_X_RETEST_REDUCTION_FACTOR=2, ENDSTOP_Y_RETEST_REDUCTION_FACTOR=4, ENDSTOP_Z_RETEST_REDUCTION_FACTOR=2;
 enum Fault { None, NoSeekContact, StuckClosed, NoRetestContact, QueueReject,
              DriverLost, MechanicalStop, JobBlocked, OffsetShort };
 static Fault fault;
@@ -75,8 +75,8 @@ bool blockAll, movementLocked;
 struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob;
 struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
-int32_t maxSoftEndstopSteps_[3]={10000,10000,10000};
-float homingFeedrate_[3]={50,50,5},axisStepsPerMM_[3]={100,100,100};
+int32_t maxSoftEndstopSteps_[3]={10000,9876,10000};
+float homingFeedrate_[3]={50,36,5},axisStepsPerMM_[3]={100,100,100};
 // Catch a coordinate conversion read performed under the publication mask.
 struct StepScale { float value; operator float() const { assert(!masked);return value; } };
 StepScale axisMMPerSteps_[3]={{0.01f},{0.01f},{0.01f}};
@@ -144,12 +144,25 @@ bool move(int axis,float distance,bool seek) {
     }
     return true;
 }
-bool queueRelativeStepsCoordinates(long x,long y,long z,long e,float,bool wait,bool seek) {
+bool queueRelativeStepsCoordinates(long x,long y,long z,long e,float speed,bool wait,bool seek) {
     assert(wait&&seek&&!e);
+    if (x||y) {
+        const int axis=x?X_AXIS:Y_AXIS;
+        const int32_t clearance=NUM_EXTRUDER==1?0:(x?200:300);
+        assert(!(x&&y)&&!z);
+        assert((x?x:y)==-2*(maxSoftEndstopSteps_[axis]+2*clearance));
+        assert(speed==(x?50.0f:36.0f));
+    }
     return x?move(X_AXIS,x,seek):y?move(Y_AXIS,y,seek):move(Z_AXIS,z,seek);
 }
-bool queueRelativeMMCoordinates(float x,float y,float z,float e,float,bool wait,bool seek=false) {
+bool queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool wait,bool seek=false) {
     assert(wait&&!e);
+    if (x||y) {
+        const int axis=x?X_AXIS:Y_AXIS;
+        assert(!(x&&y)&&!z&&seek);
+        assert((x?x:y)==(moves[axis]==1?(x?1:2):(x?-2:-4)));
+        assert(speed==(x?25.0f:9.0f));
+    }
     return x?move(X_AXIS,x,seek):y?move(Y_AXIS,y,seek):move(Z_AXIS,z,seek);
 }
 void offsetRelativeStepsCoordinates(long x,long y,long z,long e) {

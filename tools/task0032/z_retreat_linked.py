@@ -11,12 +11,20 @@ def retreat_sites(listing):
     # Use objdump's source lines only to locate the start of each argument
     # calculation. Neither the cast nor the requested distance is read from C++.
     annotations = re.compile(
-        r"^void (?P<caller>[\w:]+)\("
+        r"^(?P<symbol>[0-9a-f]+ <[^\n]+>:)$"
+        r"|^void (?P<caller>[\w:]+)\("
         r"|^[ \t]+[^:\n]*Calibration::moveZ\([^\n]*\n[ \t]*(?P<pc>[0-9a-f]+):", re.M)
     caller = None
     sites = {}
     for match in annotations.finditer(listing):
-        if match["caller"]:
+        if match["symbol"]:
+            caller = None
+        elif match["caller"]:
+            # The mechanical stop cancels a pause before withdrawing. LTO
+            # may emit that inline helper's source annotation in the same
+            # physical function. Its return resumes the stop's argument setup.
+            if caller == "doEmergencyStop" and match["caller"] == "PrintPause::cancelLocked":
+                continue
             caller = match["caller"]
         elif caller in CALLERS:
             assert caller not in sites, ("ambiguous moveZ call", caller)

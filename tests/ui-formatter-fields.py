@@ -60,6 +60,7 @@ def main():
                           "void UIDisplay::renderCompensationField(")
     generated += "void UIDisplay::renderCalibrationField(char c1, char c2) { switch (c1) {\n"
     generated += section(calibration, "        case 's':", "            if (c2 == 'S')")
+    generated += section(calibration, "            if (c2 == '1')", "            if (c2 == 'k')")
     generated += "break; }\n"
     generated += calibration[calibration.index("        case 'p':"):]
     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
@@ -100,7 +101,8 @@ HARNESS = r'''
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
 uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
-namespace HAL { uint8_t readFlashByte(const char* p) { return uint8_t(*p); } }
+namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
+uint8_t readFlashByte(const char* p) { return uint8_t(*p); } }
 const char *ui_text_z_mode_min = UI_TEXT_Z_MODE_MIN, *ui_text_z_mode_gcode = UI_TEXT_Z_MODE_GCODE;
 const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
 const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
@@ -138,6 +140,16 @@ struct Result { float millimetres, turns; Status status; } result{0, 0, Status::
 const Result& current() { return result; }
 }
 namespace Printer {
+struct {
+    bool fresh = false;
+    int16_t digits = 0;
+    bool readDigits(uint32_t now, int16_t& out) const {
+        assert(now == HAL::now);
+        if (!fresh) return false;
+        out = digits;
+        return true;
+    }
+} strainGauge;
 float printAcceleration(uint8_t axis) { const float v[] = {123,456,789}; return v[axis]; }
 float travelAcceleration(uint8_t axis) { const float v[] = {987,654,321}; return v[axis]; }
 float axisMaxFeedrate(uint8_t axis) { const float v[] = {12,34,56}; return v[axis]; }
@@ -239,6 +251,18 @@ int main() {
         tempController[i] = &extruder[i].tempControl;
     }
     tempController[NUM_EXTRUDER] = &heatedBedController;
+    check("%s1", "-----");
+    HAL::now = 325;
+    Printer::strainGauge.fresh = true;
+    check("%s1", "    0");
+    Printer::strainGauge.digits = -231;
+    check("%s1", "- 231");
+    Printer::strainGauge.fresh = false;
+    check("%s1", "-----");
+    Printer::strainGauge.digits = 45;
+    Printer::strainGauge.fresh = true;
+    check("%s1", "   45");
+
     const char* axisFields[] = {"%ax","%ay","%az","%aX","%aY","%aZ",
                                "%fx","%fy","%fz","%fX","%fY","%fZ"};
     const int axisValues[] = {123,456,789,987,654,321,12,34,56,21,43,65};

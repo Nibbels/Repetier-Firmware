@@ -2,7 +2,7 @@
 """Audit direct shared LCD port RMW windows in archived standard + combined ELFs.
 
 Usage: python3 tools/task0034/lcd-gpio-linked.py firmware-evidence.zip
-Scope: direct LDS/STS port accesses in the named LCD routines. Reject
+Scope: direct LDS/STS and constant-address reset-port loads/stores. Reject
 unrecognized instructions within the guards; do not infer global IRQ WCET
 or physical pulse timing. Guard cycles include CLI through restored SREG.
 """
@@ -31,7 +31,44 @@ def groups(text):
                                  m[4].strip().lower(), m[5] or ""))
     return result
 
+def resolve_reset_addresses(ops):
+    """The new reset entry materializes fixed DDR and PORT addresses in X/Z.
+
+    Only the straight line before the first call can use these pointers.
+    Preserve instruction widths/cycles when passing LD/ST to the guard walker.
+    """
+    pairs = {"x": ("r26", "r27"), "z": ("r30", "r31")}
+    known = {}
+    resolved = []
+    straight = True
+    for pc, width, op, arg, comment in ops:
+        parts = arg.split(", ")
+        if op in ("ld", "st"):
+            assert straight, ("unreviewed reset control flow", hex(pc))
+            pointer = parts[1] if op == "ld" else parts[0]
+            lo, hi = pairs[pointer]
+            address = known[lo] + 256 * known[hi]
+            # DDRJ/DDRK/DDRL and PORTK/PORTL on the four fitted boards.
+            assert address in (0x104, 0x107, 0x10a, 0x108, 0x10b), (hex(pc),hex(address))
+            if op == "ld":
+                known.pop(parts[0], None)
+                op, arg = "lds", f"{parts[0]}, 0x{address:04x}"
+            else:
+                op, arg = "sts", f"0x{address:04x}, {parts[1]}"
+        elif op == "ldi":
+            known[parts[0]] = int(parts[1], 0)
+        elif op in ("sbi", "cbi", "cli", "out", "sts"):
+            pass
+        elif op in ("andi", "ori", "in", "lds"):
+            known.pop(parts[0], None)
+        else:
+            straight = False
+        resolved.append((pc, width, op, arg, comment))
+    return resolved
+
 def audit(name, ops):
+    if name.startswith("lcdStartController("):
+        ops = resolve_reset_addresses(ops)
     shared = {a for a, _, op, arg, _ in ops
               if op == "sts" and arg.split(",")[0] in PORTS}
     assert not any(op in ("st", "std", "xch", "lac", "las", "lat")

@@ -413,7 +413,7 @@ void UIDisplay::serviceLcdReset() {
 
 // ----------- end direct LCD driver
 
-// Runtime LCD recovery and panel-reset notices wait with IRQs enabled.
+// Deliberate printer reset notices still poll emergency input while waiting.
 void UIDisplay::waitWithEmergencyInput(uint8_t tenMsIntervals) {
     while (tenMsIntervals--) {
         HAL::delayMilliseconds(10);
@@ -638,6 +638,14 @@ void UIDisplay::refreshPage() {
     rowsRemaining_ = UI_ROWS;
 } // refreshPage
 
+// A newly presented confirmation must be visible before the physical OK
+// may accept it. Ordinary navigation and periodic telemetry remain independent.
+void UIDisplay::showConfirmation() {
+    nextRow_ = transmitColumn_ = 0;
+    confirmationRows_ = UI_ROWS;
+    refreshPage();
+}
+
 void UIDisplay::refreshEmergencyPage() {
     refreshPage();
 }
@@ -680,6 +688,7 @@ void UIDisplay::serviceDisplay() {
         lcdPutChar(printCols[transmitColumn_++]);
         if (transmitColumn_ == UI_COLS) {
             transmitColumn_ = 0;
+            if (confirmationRows_) --confirmationRows_;
             nextRow_ = (nextRow_ + 1) % UI_ROWS;
             break;
         }
@@ -755,6 +764,12 @@ void UIDisplay::showMessage(const void* line1, const void* line2, const void* li
     messageLine3 = line3;
     messageLine4 = line4;
     pushMenu((void*)&ui_menu_message, true);
+    if (menu[menuLevel] == &ui_menu_message) {
+        if (line2 == EEPROM::recoveryDialogTag())
+            showConfirmation();
+        else
+            confirmationRows_ = 0;
+    }
     autoReturnTime_ = 0;
 }
 
@@ -772,9 +787,11 @@ void UIDisplay::pushMenu(void* men, bool refresh) {
         return;
     }
     menuLevel++;
+    confirmationRows_ = 0;
     if(men==&ui_menu_bed_cutoff_edit) {
         bedCutoffCandidate_=TemperatureController::commissionedBedCutoff();
         if(!bedCutoffCandidate_)bedCutoffCandidate_=BedTemperatureLimit::DefaultC;
+        showConfirmation();
     }
     menu[menuLevel] = men;
     menuTop[menuLevel] = menuPos[menuLevel] = 0;
@@ -786,6 +803,7 @@ void UIDisplay::pushMenu(void* men, bool refresh) {
 } // pushMenu
 
 void UIDisplay::menuEsc() {
+    confirmationRows_ = 0;
     if (menuLevel == 1 && menuPos[0] == 1) {
         // Der würde in das modmenü zurückgehen, da sind aber die rechtst links tasten anders belegt, daher nicht da rein! sonst evtl. verstellen von DigitLimit.
         menuPos[0] = 0;
@@ -1075,25 +1093,25 @@ void UIDisplay::slowAction() {
         flags |= UI_FLAG_SLOW_ACTION_RUNNING;
 
         const int buttonAction = lastButtonAction;
-        const millis_t buttonAge = HAL::timeInMilliseconds() - lastButtonStart;
+        const millis_t buttonStart = lastButtonStart;
         noInts.unprotect();
-        if (lastAction != buttonAction) {
+        // A release and another press of the same key can occur between foreground polls.
+        if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
             // Bei beliebiger user interaktion oder Homing soll G1 etc. erlaubt werden. Dann ist der Drucker nicht abgestürzt, sondern bedient worden.
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
-            } else if (buttonAge > UI_KEY_BOUNCETIME) // New key pressed
+            } else if (HAL::timeInMilliseconds() - buttonStart > UI_KEY_BOUNCETIME)
             {
+                acceptedButtonStart_ = buttonStart;
                 lastAction = buttonAction;
                 executeAction(lastAction);
                 nextRepeat = time + UI_KEY_FIRST_REPEAT;
                 repeatDuration = UI_KEY_FIRST_REPEAT;
-                // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
             }
         } else if (lastAction < 1000 && lastAction) // Repeatable key
         {
             if (static_cast<int32_t>(time - nextRepeat) >= 0) {
-                // TODO hier ist ein anderer Code bei REpetier. "DelayedAction" -> Prüfen, warum.
                 executeAction(lastAction);
                 repeatDuration -= UI_KEY_REDUCE_REPEAT;
                 if (repeatDuration < UI_KEY_MIN_REPEAT)
@@ -1106,7 +1124,7 @@ void UIDisplay::slowAction() {
     }
     noInts.unprotect(); //HAL::allowInterrupts();
 
-    if (menuLevel > 0 && autoReturnTime_ && autoReturnTime_ < time) {
+    if (menuLevel > 0 && autoReturnTime_ && static_cast<int32_t>(time - autoReturnTime_) > 0) {
         if (menu[menuLevel] != &ui_menu_message || autoReturnMessage_) {
             lastSwitch = time;
             exitmenu();
@@ -1135,9 +1153,12 @@ void UIDisplay::slowAction() {
     }
 } // slowAction
 
-millis_t UIDisplay::lastButtonTime() const {
+bool UIDisplay::needsFastKeyService(millis_t now) const {
     InterruptProtectedBlock lock;
-    return lastButtonStart;
+    if (lastButtonAction) return true;
+    const millis_t lastEdge = lastButtonStart;
+    lock.unprotect();
+    return now - lastEdge < 20000;
 }
 
 int UIDisplay::activeButton() const {
@@ -1166,6 +1187,7 @@ void UIDisplay::fastAction() {
 } // fastAction
 
 void UIDisplay::exitmenu() {
+    confirmationRows_ = 0;
     menuLevel = 0;
     if (uid.menuPos[menuLevel] == 1 || uid.menuPos[menuLevel] > 3)
         uid.menuPos[menuLevel] = 0;

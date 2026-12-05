@@ -1986,7 +1986,8 @@ void digitFlowSamples() {
 
     assert(Printer::strainGauge.setZeroFromAverage(1000));
     readAt(112, 5500, 1);
-    assert(Printer::strainGauge.lastKnownDigits() == 4500);
+    int16_t liveDigits;
+    assert(Printer::strainGauge.readDigits(clockMs, liveDigits) && liveDigits == 4500);
     check(3471, 1, 1, 0, 70);
 
     // Disabling correction during a foreground calculation must discard its result.

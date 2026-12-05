@@ -6,31 +6,37 @@ Only real instruction execution consumes RX bytes or completes services.
 import copy
 import hashlib
 import struct
+import re
+from functools import lru_cache
+from pathlib import Path
 from peripheral_fixture import ram_symbol
 
 
+@lru_cache(maxsize=4)
 def ui_layout(board):
-    """Reviewed AVR Ui.h layout, checked against each image's DWARF.
-
-    AVR data pointers/int are two bytes, millis_t four and alignment one.
-    The fixed prefix ends at printCols (43); each text buffer (printCols and
-    statusMsg) contributes columns + 1 bytes. The intervening key state uses eleven bytes,
-    and the message/return state after statusMsg occupies fifteen bytes.
-    There is no horizontal shift or RAM-status-template state in this class.
-    """
+    """Derive reviewed AVR offsets from the source declarations; callers verify ELF DWARF."""
     assert board in ('RF1000','RF2000','RF2000v2','RF2000-X44'),board
-    columns=16 if board=='RF1000' else 20
-    return (71+2*columns, {
-        'flags':0,'col':1,'menuLevel':2,'menuPos':3,'menu':9,'menuTop':21,
-        'activeAction':27,'lastSwitch':29,'lastRefresh':33,'nextRepeat':37,
-        'repeatDuration':41,'printCols':43,'lastAction':44+columns,
-        'jogButtonAction':46+columns,'lastButtonAction':48+columns,
-        'lastButtonStart':50+columns,'normalCharacters_':54+columns,
-        'statusMsg':55+columns,'messageLine1':56+2*columns,
-        'messageLine2':58+2*columns,'messageLine3':60+2*columns,
-        'messageLine4':62+2*columns,'autoReturnTime_':64+2*columns,
-        'autoReturnMessage_':68+2*columns,'confirmation_':69+2*columns,
-        'bedCutoffCandidate_':70+2*columns})
+    columns = 16 if board == 'RF1000' else 20
+    header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
+    levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4}
+    sizes = {None: 1, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
+    body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
+    offset, fields = 0, {}
+    for raw in body.splitlines():
+        line = raw.split('//', 1)[0].rstrip()
+        # Member functions and the nested ScopedActionExclusion have no object storage.
+        if not re.match(r'^    \w', line) or '(' in line or not line.endswith(';'):
+            continue
+        match = declaration.fullmatch(line)
+        assert match, ('unrecognized UIDisplay member', line)
+        ctype, name, count = match.groups()
+        assert ctype in widths and count in sizes and name not in fields, line
+        fields[name] = offset
+        offset += widths[ctype] * sizes[count]
+    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg'} <= fields.keys()
+    return offset, fields
 
 
 def required_layout(board):

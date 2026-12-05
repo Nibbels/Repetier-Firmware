@@ -369,7 +369,7 @@ namespace GCodeInput {
     }
 }
 static struct {
-    millis_t lastButtonTime() { return 0; }
+    bool needsFastKeyService(uint32_t) const { return true; }
     void refreshPage() {++diagnosticRefreshes;}
     void refreshEmergencyPage() {++diagnosticRefreshes;}
     void serviceDisplay() {}

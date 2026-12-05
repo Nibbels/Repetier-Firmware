@@ -32,7 +32,6 @@ public:
     Availability latestForScan(uint32_t now, Sample& sample) const;
     int16_t correctedDigits(const Sample& sample) const;
     bool readDigits(uint32_t now, int16_t& digits) const;
-    int16_t lastKnownDigits() const;
 
     bool zeroingEnabled() const { return zeroingEnabled_; }
     void setZeroingEnabled(bool enabled) { zeroingEnabled_ = enabled; }

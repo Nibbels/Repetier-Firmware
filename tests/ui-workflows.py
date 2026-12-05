@@ -88,6 +88,7 @@ def main():
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + ok
+        + section(ui, "void UIDisplay::showMessage(", "void UIDisplay::scheduleMessageReturn(")
         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
         + section(ui, "void UIDisplay::adjustMenuPos()", "} // adjustMenuPos") + "}\n"
         + section(ui, "void UIDisplay::navigateMenuItems(", "} // nextPreviousAction") + "}\n"
@@ -95,6 +96,9 @@ def main():
         + section(ui, "__attribute__((noinline)) void UIDisplay::renderNormalRow", "} // renderNormalRow") + "}\n"
         + section(act, "void UIDisplay::zOffsetPlusAction()", "void UIDisplay::pressPlay()")
         + "void UIDisplay::mainSwitchCase(int action) { switch (action) {\n"
+        + section(act, "    case UI_ACTION_OK: {", "    case UI_ACTION_BACK: {")
+        + section(act, "    case UI_ACTION_NEXT:", "    case UI_ACTION_RIGHT:")
+        + section(act, "    case UI_ACTION_PREVIOUS:", "    default:")
         + section(act, "    case UI_ACTION_RF_HEAT_BED_UP:", "    case UI_ACTION_RF_EXTRUDER_OUTPUT:")
         + section(act, "    case UI_ACTION_DISABLE_STEPPER:", "    case UI_ACTION_ACTIVE_EXTRUDER:")
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
@@ -108,6 +112,7 @@ def main():
         + section(settings, "    case UI_ACTION_EXTRUDER_OFFSET_X:", "\n#endif")
         + "\n#endif\n"
         + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
+        + section(settings, "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_FANSPEED:")
         + "default: assert(false); } }\n"
         + "#if NUM_EXTRUDER > 1\nnamespace Printer {\n"
@@ -172,7 +177,11 @@ using millis_t = uint32_t;
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
-struct TemperatureController { static uint8_t commissionedBedCutoff(){return 0;} };
+struct TemperatureController {
+    static uint8_t commissionedBedCutoff(){return 0;}
+    int ceiling, targetTemperatureC;
+    int maximumTargetC() const { return ceiling; }
+};
 #define PROGMEM
 #define PSTR(x) x
 using prog_char = char;
@@ -184,7 +193,12 @@ constexpr unsigned offsetPos=EepromZones::address(EepromZones::Field::F_RF_Z_OFF
 constexpr unsigned sensePos=EepromZones::address(EepromZones::Field::F_RF_MOD_SENSEOFFSET_DIGITS);
 constexpr unsigned preheatPos=EepromZones::address(EepromZones::Field::F_RF_PREHEAT_A_BED);
 constexpr int bedMax=140;
-struct BedFixture {int maximumTargetC()const{return bedMax;}} heatedBedController;
+TemperatureController heatedBedController{bedMax,0}, hotends[2]={{260,0},{245,0}};
+TemperatureController* tempController[] = {&hotends[0],
+#if NUM_EXTRUDER > 1
+    &hotends[1],
+#endif
+    &heatedBedController};
 template<class T> T pgm_read_word(const T* p) { return *p; }
 template<class T> uint8_t pgm_read_byte(const T* p) { return uint8_t(*p); }
 namespace RMath { using std::max; template<class A, class B> int min(A a, B b) { return std::min(int(a), int(b)); } }
@@ -296,7 +310,10 @@ void manageTemperatures(){
     if(latchThermalFault) Printer::printJob.terminal=true;
 }
 void setTemperatureForAllExtruders(int v) { hotend=v; }
-void setHeatedBedTemperature(int v) { bed=v; }
+void setHeatedBedTemperature(int v) { heatedBedController.targetTemperatureC=bed=v; }
+void setTemperatureForExtruder(int v, int channel) {
+    assert(channel>=0 && channel<NUM_EXTRUDER); hotends[channel].targetTemperatureC=v;
+}
 }
 static float scanLift=1.0f;
 float scanStartLiftMm(){return scanLift;}
@@ -376,7 +393,8 @@ struct UIDisplay {
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
-    const char* messageLine2=nullptr;
+    const void* messageLine1=nullptr; const void* messageLine2=nullptr;
+    const void* messageLine3=nullptr; const void* messageLine4=nullptr;
     const UIMenu* menu[6]={};
     char printCols[UI_COLS+1]={};
     uint8_t rowGuard=0xa5;
@@ -425,9 +443,11 @@ struct UIDisplay {
     static constexpr int LCD_CLEAR = 1;
     void lcdCommand(int) { assert(false && "unexpected boot clear during normal UI replay"); }
     void refreshPage();
-    uint8_t rowsRemaining_=0, nextRow_=0, resetPhase_=0, transmitColumn_=0;
+    uint8_t rowsRemaining_=0, nextRow_=0, resetPhase_=0, transmitColumn_=0, confirmationRows_=0;
     bool emergencyPage_=false;
     std::vector<uint8_t> visited;
+    void showConfirmation();
+    void showMessage(const void*,const void*,const void*,const void*);
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
     void renderNormalRow(uint8_t);
@@ -495,6 +515,32 @@ void rowIs(unsigned r, char marker, std::string text) {
 void show(UIMenu* menu, int selected, int editing=0) {
     uid.menuLevel=1; uid.menu[1]=menu; uid.menuPos[1]=selected;
     uid.menuTop[1]=0; uid.activeAction=editing; uid.redraw();
+}
+// Select the delivered menu entries, enter edit mode and send NEXT/PREVIOUS.
+void temperatureKeys() {
+    uid.menuLevel=1; uid.menu[1]=&ui_menu_extruder;
+    for (unsigned index=0; index<=NUM_EXTRUDER; ++index) {
+        const bool bed=index==0;
+        auto& control=bed ? heatedBedController : hotends[index-1];
+        const int minimum=bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
+        control.targetTemperatureC=0;
+        uid.menuTop[1]=0; uid.menuPos[1]=index; uid.activeAction=0;
+        uid.okAction();
+        assert(uid.activeAction==int(menuEntry(&ui_menu_extruder,index)->action));
+        auto up=[] { uid.mainSwitchCase(UI_ACTION_PREVIOUS); };
+        auto down=[] { uid.mainSwitchCase(UI_ACTION_NEXT); };
+        up(); assert(control.targetTemperatureC==minimum);
+        up(); assert(control.targetTemperatureC==minimum+1);
+        down(); down(); assert(control.targetTemperatureC==0);
+        control.targetTemperatureC=control.ceiling-1;
+        up(); up(); assert(control.targetTemperatureC==control.ceiling);
+        down(); assert(control.targetTemperatureC==control.ceiling-1);
+        if (bed) {
+            const int ceiling=control.ceiling;
+            control.ceiling=0; up(); assert(control.targetTemperatureC==0);
+            control.ceiling=ceiling;
+        }
+    }
 }
 void preheat() {
     using P=PreheatProfiles::Profile;
@@ -974,6 +1020,47 @@ static void recoveryDialog() {
     }
     EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
+static void physicalConfirmation() {
+    UIDisplay panel;
+    visibilityRendering=true;
+    panel.menuLevel=1; panel.menu[1]=&ui_menu_pid_choose_robust_ack;
+    panel.changeSwitchCase(UI_ACTION_CHOOSE_PID_ROBUST,1);
+    assert(panel.confirmation_ && panel.confirmationRows_==UI_ROWS);
+    for(unsigned i=0;i<UI_ROWS*UI_COLS/4;++i){
+        panel.mainSwitchCase(UI_ACTION_OK);
+        assert(panel.confirmation_ && !panel.finished);
+        panel.refreshPage(); // periodic updates cannot postpone a confirmation
+        panel.serviceDisplay();
+    }
+    assert(!panel.confirmationRows_);
+    panel.mainSwitchCase(UI_ACTION_OK);
+    assert(panel.finished==UI_ACTION_CHOOSE_PID_ROBUST && !panel.confirmation_);
+    panel.refreshPage();
+    panel.mainSwitchCase(UI_ACTION_OK);
+    assert(panel.menuLevel==1 && panel.menu[1]==&ui_menu_main);
+
+    EEPROM::pending=EEPROM::ackOK=true;
+    EEPROM::ackCalls=0;
+    panel.showMessage("Info",EEPROM::recoveryDialogTag(),"verify","OK");
+    for(unsigned i=0;i<UI_ROWS*UI_COLS/4;++i){
+        panel.mainSwitchCase(UI_ACTION_OK); assert(!EEPROM::ackCalls);
+        panel.serviceDisplay();
+    }
+    panel.mainSwitchCase(UI_ACTION_OK);
+    assert(EEPROM::ackCalls==1 && panel.menuLevel==1);
+    EEPROM::pending=EEPROM::ackOK=false;
+
+    panel.pushMenu((void*)&ui_menu_bed_cutoff_edit,true);
+    panel.mainSwitchCase(UI_ACTION_OK);
+    assert(panel.menuLevel==2 && panel.finished!=UI_ACTION_BED_CUTOFF);
+    panel.redraw();
+    panel.changeSwitchCase(UI_ACTION_BED_CUTOFF,-1);
+    panel.mainSwitchCase(UI_ACTION_OK); assert(panel.menuLevel==2);
+    panel.redraw();
+    panel.mainSwitchCase(UI_ACTION_OK);
+    assert(panel.menuLevel==1 && panel.finished==UI_ACTION_BED_CUTOFF);
+}
+
 static void displayServiceOrder() {
     UIDisplay panel;
     visibilityRendering=true;
@@ -1013,7 +1100,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row].substr(0,9)=="EMERGENCY");
     }
 }
-int main() { meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); displayServiceOrder(); }
+int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); physicalConfirmation(); displayServiceOrder(); }
 '''
 
 

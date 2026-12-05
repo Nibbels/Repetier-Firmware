@@ -154,7 +154,11 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     }
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
-        bedCutoffCandidate_=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        if (next != bedCutoffCandidate_) {
+            bedCutoffCandidate_=next;
+            showConfirmation();
+        }
         break;
     }
     case UI_ACTION_RF_RESET_ACK:
@@ -162,7 +166,12 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     case UI_ACTION_RESTORE_DEFAULTS:
     case UI_ACTION_CHOOSE_PID_ROBUST:
     case UI_ACTION_CHOOSE_PID_DYNAMIC: {
+        const char old = confirmation_;
         INCREMENT_MIN_MAX(confirmation_, 1, 0, 1);
+        if (confirmation_ != old) {
+            if (confirmation_) showConfirmation();
+            else confirmationRows_ = 0;
+        }
         break;
     }
 
@@ -234,49 +243,27 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         EEPROM::storeManualZOffset();
         break;
     }
-    case UI_ACTION_HEATED_BED_TEMP: {
-        int tmp = (int)heatedBedController.targetTemperatureC;
-        if (tmp < UI_SET_MIN_HEATED_BED_TEMP)
-            tmp = 0;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_HEATED_BED_TEMP;
-        if (tmp < UI_SET_MIN_HEATED_BED_TEMP)
-            tmp = 0;
-        else {
-            const int maximum=RMath::min(int(UI_SET_MAX_HEATED_BED_TEMP), int(heatedBedController.maximumTargetC()));
-            if(maximum<UI_SET_MIN_HEATED_BED_TEMP)tmp=0;
-            else if(tmp>maximum)tmp=maximum;
-        }
-        Extruder::setHeatedBedTemperature(tmp);
-        break;
-    }
-    case UI_ACTION_EXTRUDER0_TEMP: {
-        int tmp = (int)extruder[0].tempControl.targetTemperatureC;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_EXTRUDER_TEMP;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        else if (tmp > UI_SET_MAX_EXTRUDER_TEMP)
-            tmp = UI_SET_MAX_EXTRUDER_TEMP;
-        Extruder::setTemperatureForExtruder(tmp, 0);
-        break;
-    }
-    case UI_ACTION_EXTRUDER1_TEMP: {
+    case UI_ACTION_HEATED_BED_TEMP:
+    case UI_ACTION_EXTRUDER0_TEMP:
 #if NUM_EXTRUDER > 1
-        int tmp = (int)extruder[1].tempControl.targetTemperatureC;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_EXTRUDER_TEMP;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        else if (tmp > UI_SET_MAX_EXTRUDER_TEMP)
-            tmp = UI_SET_MAX_EXTRUDER_TEMP;
-        Extruder::setTemperatureForExtruder(tmp, 1);
-#endif // NUM_EXTRUDER>1
+    case UI_ACTION_EXTRUDER1_TEMP:
+#endif
+    {
+        const bool bed = action == UI_ACTION_HEATED_BED_TEMP;
+        const uint8_t channel = bed ? NUM_EXTRUDER : (action == UI_ACTION_EXTRUDER1_TEMP);
+        const TemperatureController& controller = *tempController[channel];
+        const int minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
+        const int maximum = RMath::min(int(controller.maximumTargetC()),
+                                       bed ? UI_SET_MAX_HEATED_BED_TEMP : UI_SET_MAX_EXTRUDER_TEMP);
+        int target = int(controller.targetTemperatureC);
+        target = target < minimum ? (increment > 0 ? minimum : 0) : target + increment;
+        target = RMath::min(target, maximum);
+        if (target < minimum)
+            target = 0;
+        if (bed)
+            Extruder::setHeatedBedTemperature(target);
+        else
+            Extruder::setTemperatureForExtruder(target, channel);
         break;
     }
 
