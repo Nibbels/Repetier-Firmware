@@ -1,0 +1,41 @@
+{
+  "run": 47543582558,
+  "executed_commit": "08ef1416a311b7fe528521b9d866aa3ed5c61979",
+  "tested": "52a754978b347dd8d23abe1dd39bce51f685e37a",
+  "integration": "081c0422d16bba5119c3ca2b09a934d7e8b7cd8a",
+  "canonical": {
+    "run": 47541635240,
+    "artifact": 15942567905,
+    "sha256": "c09b8622088f30f593cb9e12136af735e3797262a965d3018c2ce8dbcc847dd0"
+  },
+  "boards": [
+    {
+      "name": "RF1000",
+      "job": 145747086420,
+      "count": 3,
+      "blob": "a2ae883b4aabfe6c267c36dfe420664c8875e030"
+    },
+    {
+      "name": "RF2000",
+      "job": 145747086383,
+      "count": 7,
+      "blob": "14e61c0989a23916788e0fd531fa352efa93fc96"
+    },
+    {
+      "name": "RF2000v2",
+      "job": 145747086089,
+      "count": 7,
+      "blob": "bc80ac8b6918e356f44758c79dba7550235e7144"
+    },
+    {
+      "name": "RF2000-X44",
+      "job": 145747086409,
+      "count": 3,
+      "blob": "760a2d3c93a804cf968c731fae639480ef12e67e"
+    }
+  ],
+  "rebind_report": {
+    "board": "RF1000",
+    "raw_sha256": "e375dc13fca85c78609477789b1ac42a5bdab3b786738c6cf2cdaa5cb3321a51"
+  }
+}
