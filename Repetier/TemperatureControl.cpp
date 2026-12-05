@@ -46,9 +46,10 @@ static void stopAllHeaters() {
 namespace {
 // Foreground-only metadata for currentTemperatureC. Publishing the converter's
 // original ADC timestamp keeps newer raw samples from renewing an old result.
+enum class ReadingState : uint8_t { Invalid, DisplayOnly, Control };
 struct ControllerReading {
     uint32_t publishedAt;
-    uint8_t sensorType;
+    ReadingState state;
 };
 ControllerReading controllerReadings[NUM_TEMPERATURE_LOOPS];
 }
@@ -58,20 +59,29 @@ bool TemperatureController::sampleForControl(HAL::HeaterSample* sample,
     const bool supported = updateCurrentTemperature(sample, &observation);
     const bool valid = validTemperatureSample(supported, currentTemperatureC);
     ControllerReading& reading = controllerReadings[pwmIndex];
-    reading.sensorType = valid && observation.rawKnown ? sensorType : 0;
+    reading.state = valid && observation.rawKnown && sensorType ? ReadingState::Control : ReadingState::Invalid;
     reading.publishedAt = observation.publishedAt;
     return valid;
 }
 
-bool TemperatureController::readingFresh(uint32_t now) const {
+void TemperatureController::configureSensor(uint8_t type) {
+    invalidatePidCalibration();
+    controllerReadings[pwmIndex].state = ReadingState::Invalid;
+    sensorType = type;
+}
+
+bool TemperatureController::cachedReadingFresh(uint32_t now, bool forDisplay) const {
     ControllerReading& reading = controllerReadings[pwmIndex];
-    if (!reading.sensorType || reading.sensorType != sensorType)
+    if (reading.state == ReadingState::Invalid)
         return false;
-    if (temperaturePublicationFresh(now, reading.publishedAt))
-        return true;
-    // Once expired, even millis rollover cannot revive this observation.
-    reading.sensorType = 0;
-    return false;
+    const uint32_t age = now - reading.publishedAt;
+    if (age > temperatureDisplayMaxAgeMs) {
+        reading.state = ReadingState::Invalid;
+        return false;
+    }
+    if (age > temperatureControlMaxAgeMs)
+        reading.state = ReadingState::DisplayOnly;
+    return forDisplay || reading.state == ReadingState::Control;
 }
 
 void Printer::clearHeaterTargets() { stopAllHeaters(); }
@@ -193,7 +203,7 @@ void latchSystemFault(Cause cause) {
     confirm(Ledger<NUM_TEMPERATURE_LOOPS>::System,cause,Evidence{});
 }
 bool liveTemperatureValid(uint8_t channel) {
-    return channel < NUM_TEMPERATURE_LOOPS && tempController[channel]->readingFresh();
+    return channel < NUM_TEMPERATURE_LOOPS && tempController[channel]->displayReadingFresh();
 }
 void requestLiveReport() {liveRequested=true;}
 void requestDiagnosticReplay() {

@@ -499,7 +499,7 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
             else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
                 source = &extruder[c2 - '0'].tempControl;
             if (source) {
-                if (!source->readingFresh()) {
+                if (!source->displayReadingFresh()) {
                     addStringP(PSTR(" ? "));
                     break;
                 }

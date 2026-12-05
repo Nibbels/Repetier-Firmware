@@ -483,7 +483,7 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             g.add_edges_from((state, q) for q in nexts)
             todo.extend(nexts)
         assert v == 17 or (not opened and not timsk), (board, v)
-        def masked_bound(mask):
+        def masked_bound(mask, retain_path=False):
             scc = [c for c in nx.strongly_connected_components(mask)
                    if len(c)>1 or any(mask.has_edge(x,x) for x in c)]
             cycles = []
@@ -528,11 +528,14 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
             boundaries = None
             if not unresolved:
                 longest = {}
+                predecessor = {}
                 entry = {}
                 for x in nx.topological_sort(bounded_mask):
                     charge = cost(ins[x[0]][1]) + extra.get(x,0)
                     parents = list(bounded_mask.predecessors(x))
                     longest[x] = charge + max((longest[p] for p in parents), default=0)
+                    if retain_path and parents:
+                        predecessor[x] = max(parents, key=longest.get)
                     incoming = [entry[p] for p in parents if p in entry]
                     if x == root:
                         incoming.append(0)
@@ -550,6 +553,36 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                     "includesVectorEntry": False,
                     "includesResumedInstructionAfterReti": False,
                 }
+                if retain_path and longest:
+                    # A maximum path in the conservative CFG, not a
+                    # witnessed execution or an assertion of feasible
+                    # simultaneous data predicates. Keep only the owner
+                    # spans and the exact PCs for targeted mask review.
+                    end = max(longest, key=longest.get)
+                    nodes = [end]
+                    while nodes[-1] in predecessor:
+                        nodes.append(predecessor[nodes[-1]])
+                    nodes.reverse()
+                    assert all(bounded_mask.has_edge(a,b) for a,b in zip(nodes,nodes[1:]))
+                    segments = []
+                    for node in nodes:
+                        pc = node[0]
+                        owner = name(pc).rsplit("+0x",1)[0]
+                        charge = cost(ins[pc][1])+extra.get(node,0)
+                        if not segments or segments[-1]["owner"] != owner:
+                            segments.append(dict(owner=owner,firstPc=hex(pc),
+                                                 lastPc=hex(pc),instructions=0,upperCycles=0))
+                        segment = segments[-1]
+                        segment["lastPc"] = hex(pc)
+                        segment["instructions"] += 1
+                        segment["upperCycles"] += charge
+                    assert sum(row["upperCycles"] for row in segments)==acyclic_cycles
+                    boundaries["maximumMaskedCfgPath"] = dict(
+                        upperCycles=acyclic_cycles, states=len(nodes),
+                        firstPc=hex(nodes[0][0]),lastPc=hex(end[0]),
+                        startsAtVectorRoot=nodes[0]==root,
+                        segments=segments, pcs=[hex(node[0]) for node in nodes],
+                        sourceDataFeasibilityProven=False, releaseProof=False)
             return cycles, len(unresolved), acyclic_cycles, boundaries
 
         cycles, unresolved_count, acyclic_cycles, _ = masked_bound(
@@ -561,7 +594,7 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
         # This catches SEI; CLI as a continuous blackout instead of two
         # independent short intervals.
         admission_cycles, admission_unresolved, admission_bound, admission_boundaries = masked_bound(
-            g.subgraph(admission_blocked_states(g, ins)))
+            g.subgraph(admission_blocked_states(g, ins)), retain_path=(v==17 and timer1_budget))
         results[v] = {"states":len(seen), "explicitSystemRegisterSites": sorted(system_sites), "stackBytesIncludingPc":maxd,
                       "constantTracking":track, "timer3WrapTracking":wrap_track, "pwmOwnedMemoryDiagnostic":memory_track, "interruptOpenSites":len(opened), "maskedDelayReturnChains":[[name(a) for a in t] for t in sorted(delay_entries)],
                       "maskedCycles":cycles, "unresolvedMaskedCycles":unresolved_count, "acyclicMaskedBodyCycles":acyclic_cycles,

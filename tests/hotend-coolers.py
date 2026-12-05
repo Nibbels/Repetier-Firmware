@@ -21,7 +21,7 @@ PLATFORM = r"""
 struct TemperatureController {
     float currentTemperatureC, targetTemperatureC;
     bool stale;
-    bool readingFresh() const { return !stale; }
+    bool displayReadingFresh() const { return !stale; }
 };
 struct Extruder { TemperatureController tempControl; };
 extern Extruder extruder[NUM_EXTRUDER];

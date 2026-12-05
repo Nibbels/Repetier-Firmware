@@ -454,7 +454,8 @@ def self_test(irq):
     import runpy
     progress_lookup=runpy.run_path(str(Path(__file__).with_name("progress-grant-bound.py")))["helper_address"]
     snapshot_name="(anonymous namespace)::heaterClockSnapshot(unsigned int&)"
-    for name in (snapshot_name,"(anonymous namespace)::watchdogProgressLive()"):
+    for name in (snapshot_name,"(anonymous namespace)::watchdogProgressLive()",
+                 "(anonymous namespace)::checkHeaterLeases()"):
         for suffix in ("", " [clone .lto_priv.624]", " [clone .lto_priv.635]"):
             assert progress_lookup({0x100:name+suffix},name)==0x100
         invalid=[{}, {0x100:name,0x200:name+" [clone .lto_priv.624]"}]

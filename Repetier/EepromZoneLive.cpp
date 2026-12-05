@@ -17,10 +17,9 @@ void encodeThermal(BlockEncoder& w,const TemperatureController& t,Field p,Field 
 }
 void applyThermal(BlockDecoder& d,TemperatureController& t,Field p,Field i,Field gainD,
                   Field min,Field max,Field power,Field sensor,Field tag) {
-    t.setTargetTemperature(0);
-    t.invalidatePidCalibration();
+    t.configureSensor(d.u8(sensor));
     t.pidPGain=d.f32(p);t.pidIGain=d.f32(i);t.pidDGain=d.f32(gainD);
-    t.pidDriveMin=d.u8(min);t.pidDriveMax=d.u8(max);t.pidMax=d.u8(power);t.sensorType=d.u8(sensor);
+    t.pidDriveMin=d.u8(min);t.pidDriveMax=d.u8(max);t.pidMax=d.u8(power);
     if(d.u8(tag)==0xA9) {
         t.tunedSensorType=d.u8(at(tag,1));t.tunedPowerLimit=d.u8(at(tag,2));
     }

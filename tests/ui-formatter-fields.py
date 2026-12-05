@@ -113,7 +113,7 @@ struct TemperatureController {
     uint8_t pidDriveMin = 0, pidDriveMax = 0, pidMax = 0, sensorType = 0;
     float currentTemperatureC = 0, targetTemperatureC = 0;
     bool defect = false, decoupled = false, fresh = true;
-    bool readingFresh() const { return fresh; }
+    bool displayReadingFresh() const { return fresh; }
     bool isSensorDefect() const { return defect; }
     bool isSensorDecoupled() const { return decoupled; }
 };

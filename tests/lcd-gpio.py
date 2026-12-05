@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tempfile
+from lcd_reset_fixture import reset_source
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 source=(fw/"Ui.cpp").read_text()
@@ -132,13 +133,7 @@ variants=[
     ["-DMOTHERBOARD=DEVICE_TYPE_RF2000","-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"],
 ]
 with tempfile.TemporaryDirectory() as d:
-    reset_source=source[source.index("static const uint8_t* const normalGlyphs"):source.index("#undef LCD_WRITE")]
-    wait=source[source.index("void UIDisplay::waitWithEmergencyInput"):source.index("void UIDisplay::printRow")]
-    create=source[source.index("void UIDisplay::createChar("):source.index("void UIDisplay::printRowP(")]
-    glyph_names=("character_back","character_degree","character_selected","character_unselected","character_temperature","c8","character_ready")
-    glyphs=[re.search(r"const uint8_t "+name+r"\[8\] PROGMEM = \{[^}]+\};",source)[0] for name in glyph_names]
-    definitions=[l.split("/**")[0] for l in source.splitlines() if l.startswith(("#define LCD_","#define lcdCommand(", "#define lcdPutChar(")) and "LCD_WRITE(" not in l]
-    (Path(d)/"lcd-reset.inc").write_text("\n".join(definitions+[re.sub(r'\bB([01]{5})',lambda m:str(int(m[1],2)),g) for g in glyphs]+[reset_source,create,wait]))
+    (Path(d)/"lcd-reset.inc").write_text(reset_source(source))
     reset=Path(d)/"lcd-reset"
     subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)

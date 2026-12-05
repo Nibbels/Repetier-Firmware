@@ -34,7 +34,7 @@ The numbers below are firmware digital pin numbers. Connector contact numbers an
 
 X42 and X44 are independently switched outputs. For instance, when X44 runs the hotend cooler, X42 can still switch a water-cooling pump via `M3300 P1`. X19 can separately switch an accessory via `M355` when available for manual control. The mains socket X39 on the RF2000 drawing has its own `OUTPUT_230V_PIN` / `M3301` path.
 
-The `HotendCoolers` namespace controls every pin assigned to an automatic hotend cooler. A hotend requests its configured speed when its target or measured temperature reaches the cooling threshold, or while that hotend is autotuning. Two hotends wired to one pin use the higher current request. A latched thermal fault requests full duty on every assigned cooler and retains it when the heater targets clear. The PWM interrupt samples each physical output once per frame.
+The `HotendCoolers` namespace controls every pin assigned to an automatic hotend cooler. A hotend requests its configured speed when its target or measured temperature reaches the cooling threshold, or while that hotend is autotuning. A failed conversion, a sensor change or a reading older than 150 ms requests full duty until a valid conversion arrives. Two hotends wired to one pin use the higher current request. A latched thermal fault requests full duty on every assigned cooler and retains it when the heater targets clear. The PWM interrupt samples each physical output once per frame.
 
 ## Sensor and expansion connections
 

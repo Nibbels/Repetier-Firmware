@@ -226,14 +226,14 @@ void Commands::printTemperatures(bool showRaw) {
         lastTemperatureSignal = now;
 
         const TemperatureController& current = Extruder::current->tempControl;
-        if (current.readingFresh(now)) {
+        if (current.displayReadingFresh(now)) {
             Com::printF(Com::tTColon, current.currentTemperatureC, 1);
             Com::printF(Com::tSpaceSlash, current.targetTemperatureC, 0);
         }
         // Duty remains meaningful even when the channel has no current measurement.
         Com::printF(Com::tSpaceAtColon, HAL::outputDuty(current.pwmIndex));
 
-        if (heatedBedController.readingFresh(now)) {
+        if (heatedBedController.displayReadingFresh(now)) {
             Com::printF(Com::tSpaceBColon, heatedBedController.currentTemperatureC, 1);
             Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
             if (showRaw) {
@@ -246,7 +246,7 @@ void Commands::printTemperatures(bool showRaw) {
 #if NUM_EXTRUDER > 1
         for (uint8_t i = 0; i < NUM_EXTRUDER; i++) {
             const TemperatureController& tool = extruder[i].tempControl;
-            const bool fresh = tool.readingFresh(now);
+            const bool fresh = tool.displayReadingFresh(now);
             if (fresh) {
                 Com::printF(Com::tSpaceT, (int)i);
                 Com::printF(Com::tColon, tool.currentTemperatureC, 1);

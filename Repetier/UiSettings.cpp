@@ -831,8 +831,7 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
                 }
                 if (tempController[heater]->sensorType == drive)
                     break;
-                tempController[heater]->invalidatePidCalibration();
-                tempController[heater]->sensorType = drive;
+                tempController[heater]->configureSensor(drive);
                 EEPROM::storePidCalibration(heater);
             }
         }

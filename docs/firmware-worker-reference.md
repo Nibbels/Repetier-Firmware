@@ -52,7 +52,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 ## HAL, calibration and persistence
 
-**HAL events and ADC.** HAL owns pending periodic ticks and coherent temperature ADC publications. Foreground diagnostics use `temperatureAdcSample()`; positive heater grants require a one-use `HAL::HeaterSample` reservation. Timer3 owns heater leases, Timer5 owns expiring thermal-progress permission, and the reset-only watchdog is fed only on the completed regular/autotune handshake. [Safety requirements and candidate](heater-safety.md)
+**HAL events and ADC.** HAL owns pending periodic ticks and coherent temperature ADC publications. Each temperature controller records the ADC publication used for its °C value. Heater waits and calibration require a sample at most 100 ms old. The display, host temperature report and heatsink cooler allow up to 150 ms for ADC rotation and the next control pass. A failed conversion or sensor reconfiguration invalidates the value immediately. Positive heater grants require a one-use `HAL::HeaterSample` reservation. Timer3 owns heater leases, Timer5 owns expiring thermal-progress permission, and the reset-only watchdog is fed only on the completed regular/autotune handshake. [Safety requirements and candidate](heater-safety.md)
 
 **PWM and switched outputs.** HAL owns heater and fan duty requests and part fan settings. The PWM interrupt applies them on its existing frames. The RGB state machine was retired. X43 remains a physical connector reference on RF2000 family boards. [PWM](../Repetier/HAL.cpp) · [Board outputs](board-connectors.md#switched-outputs)
 
@@ -64,7 +64,7 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 ## Panel, print accounting and serial input
 
-**Panel.** The LCD transport, key sampling and navigation are in `Ui.cpp`. `UiFormatting.cpp` renders live values, `UiSettings.cpp` handles edits and `UiActions.cpp` executes commands. The menu tables in `UiMenu.h` are instantiated once in the LCD translation unit.
+**Panel.** `UIDisplay::refreshPage()` requests a redraw. The foreground calls `serviceDisplay()` to format one row at a time and send up to four characters per visit. Runtime LCD reset returns to the foreground between timed phases. Key dispatch runs independently of pending redraws. `UiFormatting.cpp` reads published temperature and strain-gauge values, `UiSettings.cpp` handles edits and `UiActions.cpp` executes commands. The menu tables in `UiMenu.h` are instantiated once in the LCD translation unit.
 
 **Print usage.** Legacy print-time/filament counters were retired in Task0034; the exact removal provenance is recorded in [Task0035](../coordination/tasks/Task0035.md).
 

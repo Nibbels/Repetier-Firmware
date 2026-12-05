@@ -244,7 +244,7 @@ class Foreground:
         self.mask_start=None;self.masked_intervals=[]
         self.calls={};self.active=[]
         tokens=('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
-                      'Commands::checkForPeriodicalActions(', 'StrainGauge::service(',
+                      'Commands::checkForPeriodicalActions(', 'Commands::serviceStrainGauge()',
                       'UIDisplay::slowAction(', 'DiagnosticHistory::service(',
                       'tryThermalWatchdogFeed(')
         if dms:
@@ -327,6 +327,8 @@ class Foreground:
         if pc==self.head or pc in self.stride_uses:
             assert c.r[c.reg(self.stride_reg)]==86
         if pc==self.head:self.rounds+=1
+        if self.dms is not None and pc==self.dms.gauge_clock_return:
+            self.dms.observe_gauge_time()
         if pc in self.calls:
             assert c.return_stack
             if pc==self.feed:

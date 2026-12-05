@@ -89,6 +89,7 @@ struct Controller {
     void invalidatePidCalibration(){tunedSensorType=tunedPowerLimit=0;}
     float target=0;
     void setTargetTemperature(float v){target=v;}
+    void configureSensor(uint8_t type){invalidatePidCalibration();target=0;sensorType=type;}
     void updateTempControlVars(){}
     int16_t maximumTargetC()const{return 140;}
 } heatedBedController;
