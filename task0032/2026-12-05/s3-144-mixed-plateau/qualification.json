@@ -1,0 +1,108 @@
+{
+  "sha": "6777a02205dc4cdf0fde2efeea83deda0c2b92cd",
+  "canonical": {
+    "run": 1929,
+    "id": 47515869929,
+    "artifact": 15932180868,
+    "sha256": "8d3b7c8b617e75cc3d8ba51b022997bfc2394423edf9ba5b91d14c609a0d043e"
+  },
+  "native": {
+    "run": 365,
+    "id": 47515869953
+  },
+  "supplemental": {
+    "run": 885,
+    "id": 47515869970
+  },
+  "a73InputSha256": "9693f47b428619411ddb587280f3f7fcec34145ec990e9ebc87686e83402cd56",
+  "allThreePushWorkflowsPassed": true,
+  "compare": {
+    "baseline": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+    "artifact": 15927483822,
+    "identicalFiles": 20
+  },
+  "fullReportsInArtifact": [
+    "task0032/slow-e-overflow.json",
+    "task0032/irq-cpu.json"
+  ],
+  "scope": "Conditional settled X/XY epoch, no pending Z correction, unchanged attained pressure lead and calibration; regular nonnegative Q23 fade; entry/steady-profile conditions in report. No general printing or hardware approval.",
+  "boards": [
+    {
+      "board": "RF1000",
+      "elfSha256": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "maximumMaskedCfgPathCycles": 2429,
+      "regularFadeXYTwoGroupPeriodCycles": [
+        19085,
+        46323
+      ],
+      "wrapToAckUpperCycles": 11557,
+      "firstBaseStoreToLastPhysicalPulseUpperCycles": 12871,
+      "settledReadyAfterAnchorCycles": 16768,
+      "normalVectorHorizon": 18956,
+      "conditionalSignedPressureDebtSteps": [
+        0,
+        2
+      ],
+      "conditionalPressureDebtFilamentMm": 0.007142857142857143,
+      "finalDebtBeforeNextNormalRelease": 0
+    },
+    {
+      "board": "RF2000",
+      "elfSha256": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "maximumMaskedCfgPathCycles": 2432,
+      "regularFadeXYTwoGroupPeriodCycles": [
+        21216,
+        44192
+      ],
+      "wrapToAckUpperCycles": 12694,
+      "firstBaseStoreToLastPhysicalPulseUpperCycles": 13874,
+      "settledReadyAfterAnchorCycles": 18268,
+      "normalVectorHorizon": 21087,
+      "conditionalSignedPressureDebtSteps": [
+        0,
+        2
+      ],
+      "conditionalPressureDebtFilamentMm": 0.007142857142857143,
+      "finalDebtBeforeNextNormalRelease": 0
+    },
+    {
+      "board": "RF2000v2",
+      "elfSha256": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "maximumMaskedCfgPathCycles": 2432,
+      "regularFadeXYTwoGroupPeriodCycles": [
+        21216,
+        44192
+      ],
+      "wrapToAckUpperCycles": 12694,
+      "firstBaseStoreToLastPhysicalPulseUpperCycles": 14130,
+      "settledReadyAfterAnchorCycles": 18780,
+      "normalVectorHorizon": 21087,
+      "conditionalSignedPressureDebtSteps": [
+        0,
+        2
+      ],
+      "conditionalPressureDebtFilamentMm": 0.0078125,
+      "finalDebtBeforeNextNormalRelease": 0
+    },
+    {
+      "board": "RF2000-X44",
+      "elfSha256": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "maximumMaskedCfgPathCycles": 2407,
+      "regularFadeXYTwoGroupPeriodCycles": [
+        19324,
+        46084
+      ],
+      "wrapToAckUpperCycles": 11707,
+      "firstBaseStoreToLastPhysicalPulseUpperCycles": 13009,
+      "settledReadyAfterAnchorCycles": 17008,
+      "normalVectorHorizon": 19195,
+      "conditionalSignedPressureDebtSteps": [
+        0,
+        2
+      ],
+      "conditionalPressureDebtFilamentMm": 0.007142857142857143,
+      "finalDebtBeforeNextNormalRelease": 0
+    }
+  ],
+  "releaseProof": false
+}

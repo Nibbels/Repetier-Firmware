@@ -1,0 +1,105 @@
+{
+  "testedMerge": "62893332cb7c67c4d8d454f84419ef7ac48544f0",
+  "canonicalArtifact": 15930372994,
+  "canonicalArtifactSha256": "9c8d4acfe8306295510cb1318a54a8b3afe1d827fb7d431f3af5a29a9c2dec25",
+  "scope": "Offline artificial CFG cuts on exact unchanged binary; neither new instructions nor source-data feasibility nor proposed gate qualification included.",
+  "sourceSha256": "131a1c2f05108f3cc8ffbe87fece51233892017142afedd4ece12f377c7e8a30",
+  "fullLocalReportSha256": "f35e5dbd36fcc79d430af2db364db39bc79886ace8f0c31a91798153edb5cc49",
+  "order": [
+    "unchanged",
+    "beforeSlowCorrectionDeadline",
+    "afterIdleCmp",
+    "both"
+  ],
+  "boards": [
+    {
+      "board": "RF1000",
+      "unrestrictedCfgCycles": [
+        2429,
+        2029,
+        1602,
+        1279
+      ],
+      "ownerCorrelatedSensitivityCycles": [
+        2072,
+        1672,
+        1602,
+        1279
+      ],
+      "sites": {
+        "idleCmpCall": "0xcc5c",
+        "afterIdleCmp": "0xcc60",
+        "slowDeadlineCall": "0xcba8",
+        "directDispatch": "0xcd2a",
+        "movingQueue": "0xcc4e"
+      }
+    },
+    {
+      "board": "RF2000",
+      "unrestrictedCfgCycles": [
+        2432,
+        2059,
+        1601,
+        1282
+      ],
+      "ownerCorrelatedSensitivityCycles": [
+        2071,
+        1698,
+        1601,
+        1282
+      ],
+      "sites": {
+        "idleCmpCall": "0x19b3a",
+        "afterIdleCmp": "0x19b3e",
+        "slowDeadlineCall": "0x19a86",
+        "directDispatch": "0x19c08",
+        "movingQueue": "0x19b2c"
+      }
+    },
+    {
+      "board": "RF2000v2",
+      "unrestrictedCfgCycles": [
+        2432,
+        2059,
+        1601,
+        1282
+      ],
+      "ownerCorrelatedSensitivityCycles": [
+        2071,
+        1698,
+        1601,
+        1282
+      ],
+      "sites": {
+        "idleCmpCall": "0x23a70",
+        "afterIdleCmp": "0x23a74",
+        "slowDeadlineCall": "0x239bc",
+        "directDispatch": "0x23b3e",
+        "movingQueue": "0x23a62"
+      }
+    },
+    {
+      "board": "RF2000-X44",
+      "unrestrictedCfgCycles": [
+        2407,
+        2012,
+        1592,
+        1266
+      ],
+      "ownerCorrelatedSensitivityCycles": [
+        2055,
+        1660,
+        1592,
+        1266
+      ],
+      "sites": {
+        "idleCmpCall": "0x106c2",
+        "afterIdleCmp": "0x106c6",
+        "slowDeadlineCall": "0x1060e",
+        "directDispatch": "0x10790",
+        "movingQueue": "0x106b4"
+      }
+    }
+  ],
+  "releaseProof": false
+}
