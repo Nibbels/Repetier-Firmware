@@ -14,54 +14,54 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: rf1000-zos
-            board: RF1000
-            owner: panel-zos
+          - id: ascii-hbs
+            board: RF2000v2
+            owner: panel-hbs
             host: M360
             offset: 2000
             compb: 255
             age: 665
-            dense: '--dense'
-          - id: rf2000-zos
-            board: RF2000
-            owner: panel-zos
-            host: M360
-            offset: 2000
-            compb: 255
-            age: 665
-            dense: '--dense'
-          - id: rf2000v2-zos
+            dense: '--dense --burst ascii127'
+          - id: ascii-zos
             board: RF2000v2
             owner: panel-zos
             host: M360
             offset: 2000
             compb: 255
             age: 665
-            dense: '--dense'
-          - id: x44-zos
-            board: RF2000-X44
+            dense: '--dense --burst ascii127'
+          - id: ascii-host
+            board: RF2000v2
+            owner: host-zos
+            host: M360
+            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense --burst ascii127'
+          - id: binary-hbs
+            board: RF2000v2
+            owner: panel-hbs
+            host: M360
+            offset: 2000
+            compb: 255
+            age: 665
+            dense: '--dense --burst binary120'
+          - id: binary-zos
+            board: RF2000v2
             owner: panel-zos
             host: M360
             offset: 2000
             compb: 255
             age: 665
-            dense: '--dense'
-          - id: rf1000-hbs
-            board: RF1000
-            owner: panel-hbs
+            dense: '--dense --burst binary120'
+          - id: binary-host
+            board: RF2000v2
+            owner: host-zos
             host: M360
             offset: 2000
             compb: 255
             age: 665
-            dense: '--dense'
-          - id: x44-hbs
-            board: RF2000-X44
-            owner: panel-hbs
-            host: M360
-            offset: 2000
-            compb: 255
-            age: 665
-            dense: '--dense'
+            dense: '--dense --burst binary120'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -106,7 +106,7 @@ jobs:
               b=p.read_bytes()
               j=json.loads(b)
               print('REPORT',len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop','tick_origin_relation_to_first_fit','display_initial_age_ms','capture_origin','first_fit','lcd']}))
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','host_command','tick_endpoints','heater_commit_interval_cycles','progress_commit_interval_cycles','thermal_grant_relative_to_dispatch','rx_accepted','queue_count_at_stop','tick_origin_relation_to_first_fit','display_initial_age_ms','capture_origin','first_fit','lcd','burst','rx_ring_peak','rx_at_first_fit_return','rx_ring_at_stop','rx_foreground_consumed']}))
               encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
               for i in range(0,len(encoded),2048): print('REPORT64',i,encoded[i:i+2048])
           PY

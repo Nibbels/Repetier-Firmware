@@ -32,15 +32,17 @@ def main():
     p.add_argument('--owner', choices=('panel-zos','panel-hbs','host-zos'), default='panel-zos')
     p.add_argument('--display-age', type=int, default=100)
     p.add_argument('--dense', action='store_true', help='conditional 24-point sealed trace, NOT mechanical acquisition proof')
+    p.add_argument('--burst', choices=('none','ascii127','binary120'), default='none', help='finite ordinary diagnostic stream, no credit refill')
     a=p.parse_args()
     assert a.wire_offset > 0
+    if a.burst!='none': assert a.dense and a.host=='M360'
     root=a.repo.resolve()
     assert hashlib.sha256(a.image.read_bytes()).hexdigest() == '2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8'
     sys.path[:0]=[str(root/'tools/task0032'), str(root/'research/task0032-step-output')]
     from linked_timer1 import load_interpreter
     from nested_e_linked import NestedE, initialize_rx, receiver_bounds, transmitter_bounds
     from peripheral_fixture import WarmPeripherals, ram_symbol
-    from foreground_fixture import prepare_image, Foreground, ui_layout
+    from foreground_fixture import prepare_image, Foreground, InterruptReady, ui_layout
     from avr_peripherals import NormalTimer
     from usart_rx import UsartRx
     from usart_tx import UsartTx
@@ -193,14 +195,36 @@ def main():
             self.temperature_flag_stores=[]
             self.fit_starts=[]
             self.ticket_changes=[]
+            self.rx_ring_peak=0
+            self.rx_ring_peak_cycle=None
+            self.rx_at_first_fit_return=None
 
         def boundary(self,pc):
             feed=self.feed
+            finish_now=(a.burst!='none' and pc==self.head and self.may_finish() and bool(self.calls[self.thermal]['completed']))
+            finish_predicate=self.may_finish
+            if finish_now: self.may_finish=lambda:False
             self.feed=-1  # Existing fixture otherwise asserts zero heat demand.
             try:
                 super().boundary(pc)
             finally:
                 self.feed=feed
+                self.may_finish=finish_predicate
+            if self.rx_at_first_fit_return is None and self.calls[self.fit]['completed']:
+                self.rx_at_first_fit_return=(self.c.mem[self.rx_base+128]-self.c.mem[self.rx_base+129])&127
+            if finish_now:
+                # Deliberately stop at the actual main-loop boundary with the
+                # unconsumed diagnostic backlog, not an empty-ring assertion.
+                assert self.c.sp==self.main_sp and self.c.return_stack==[self.crt_return]
+                assert self.peripherals.select() is None and self.t1_due>self.clock.now() and not rx.unfinished
+                count=(self.c.mem[self.rx_base+128]-self.c.mem[self.rx_base+129])&127
+                assert count==len(wire)-first_frame_length,(count,len(wire),first_frame_length,self.rx_reads)
+                assert [r['value'] for r in self.rx_reads]==list(wire[:first_frame_length])
+                tail=self.c.mem[self.rx_base+129]
+                residual=bytes(self.c.mem[self.rx_base+((tail+i)&127)] for i in range(count))
+                assert residual==wire[first_frame_length:]
+                self.finished=True
+                raise InterruptReady(None)
             if pc==feed:
                 assert (self.c.r[24],self.c.r[22])==(1,1)
             if pc==self.seal:
@@ -220,6 +244,22 @@ def main():
     initialize_rx(c)
     peripherals=Thermo(c)
     wire=(a.host+'\n').encode('ascii')
+    first_frame_length=len(wire)
+    if a.burst=='ascii127':
+        wire+=b'M105\n'*24+b'\n\n'
+        assert len(wire)==127
+    elif a.burst=='binary120':
+        # Same V2 flags and checksum arithmetic as the pinned repository's
+        # checked_frames fixture, using M instead of G and no parameters.
+        def frame(line,m):
+            payload=struct.pack('<HHHH',0x1083,0,line,m)
+            first=second=0
+            for byte in payload:
+                first=(first+byte)%255;second=(second+first)%255
+            return payload+bytes((first,second))
+        wire=frame(1,360)+b''.join(frame(line,105) for line in range(2,13))
+        first_frame_length=10
+        assert len(wire)==120
     frames=[]
     rx,tx=UsartRx(frames),UsartTx()
     clock=NestedE(c,False,peripherals=peripherals,rx=rx,rx_bounds=receiver_bounds(transport),
@@ -244,6 +284,11 @@ def main():
             if clock.vector is None and (old^value)&8:
                 fg.ticket_changes.append(dict(cycle=clock.now(),pc=hex(clock.instruction_pc),old=old,value=value,stamp=stamp,kind='reserve' if value&8 else 'retire'))
         observed_write(addr,value)
+        if addr in (fg.rx_base+128,fg.rx_base+129):
+            count=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127
+            if count>fg.rx_ring_peak:
+                fg.rx_ring_peak=count
+                fg.rx_ring_peak_cycle=clock.now()
     c.write=observe_write
     # Seed warm post-setup T0 selection for the normal LCD temperature fields.
     c.symput('Extruder::current',image.addr('extruder'),2)
@@ -365,6 +410,10 @@ def main():
     print('HOST ORDER',a.owner,a.host,first_fit,execute,first_heat,relation,flush=True)
     assert [r['value'] for r in rx.reads]==list(wire) and not rx.dropped
     assert c.symget('UsbSerial::lossFlags_')==0
+    rx_report=rx.report()
+    if a.burst!='none':
+        assert fg.rx_ring_peak==len(wire) and fg.rx_at_first_fit_return==len(wire)
+        assert fg.rx_ring_peak_cycle<first_fit['end']
     first_watch=peripherals.deadline_writes[-1]
     previous_heat,previous_watch=peripherals.t3_writes[0],peripherals.deadline_writes[0]
     assert previous_heat['cycle'] < previous_watch['cycle'] < fg.seals[0] < first_fit['start'] < first_fit['end'] < first_heat['cycle'] < first_watch['cycle'], (fg.seals, first_fit, peripherals.t3_writes, peripherals.deadline_writes, fg.temperature_flag_stores)
@@ -414,7 +463,14 @@ def main():
     for t,clear,res,ret,grant,progress in zip(origins,clears,reserves,retires,peripherals.t3_writes,peripherals.deadline_writes):
         assert t['old']==0 and t['origin']<=t['cycle']<=clear['cycle']<=res['cycle']<ret['cycle']<grant['cycle']<progress['cycle']
         assert duty<=int(ret['pc'],16)<duty+image.sizes[duty_name],ret
+        age_at_retire=(peripherals.t3.counter_at(ret['cycle'])-res['stamp'])&65535
+        assert age_at_retire<6250 and ret['stamp']==res['stamp'],(ret,res,age_at_retire)
+        reserve_limit={'RF1000':1306776,'RF2000':1019528,'RF2000v2':1019528,'RF2000-X44':1167343}[a.board]
+        assert clear['cycle']-t['origin']<1601536
+        assert res['cycle']-t['origin']<=reserve_limit
+        assert progress['cycle']-t['origin']<=1597183
         endpoints.append(dict(origin=t['origin'],post=t['cycle'],clear=clear['cycle'],reserve=res,retire=ret,grant=grant,progress=progress,
+            age_at_retire_timer3_ticks=age_at_retire,reserve_limit_cycles=reserve_limit,
             tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
     phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
     r.update(owner=a.owner, releaseProof=False, tick_endpoints=endpoints, queue_count_at_stop=queue_count,
@@ -423,7 +479,11 @@ def main():
              observed_distinct_reservation_interval_cycles=reserves[1]['cycle']-reserves[0]['cycle'],
              host_command=a.host, host_wire_start=frames[0][0], host_dispatch=execute,
              thermal_grant_relative_to_dispatch=relation,
-             rx_accepted=len(rx.reads),
+             rx_accepted=len(rx.reads),burst=a.burst,offered_wire_hex=wire.hex(),
+             rx_ring_peak=fg.rx_ring_peak,rx_ring_peak_cycle=fg.rx_ring_peak_cycle,
+             rx_at_first_fit_return=fg.rx_at_first_fit_return,
+             rx_ring_at_stop=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127,
+             rx_foreground_consumed=len(fg.rx_reads),rx_hardware=rx_report,
              tx_uart_writes=len(tx.accepted), lcd=fg.calls[fg.render]['completed'],
              lcd_data_transitions=len(peripherals.lcd_writes),
              lcd_strobe_rises=sum(row['addr']==0x108 and row['value']&8 and not row['old']&8 for row in peripherals.lcd_writes))
