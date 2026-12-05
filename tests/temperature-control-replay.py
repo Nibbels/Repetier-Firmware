@@ -206,6 +206,7 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(){return true;} }
 namespace Printer {
+    static bool blockAll=false;
     static uint8_t flag0;
     static ExtrusionOutput extrusionOutput;
     static bool isAnyTempsensorDefect();
@@ -273,6 +274,7 @@ namespace Com {
 static unsigned stores;
 static TemperatureController* tuned;
 namespace EEPROM {
+    bool lastOperationSucceeded() { return true; }
     void storePidCalibration(uint8_t heater) {
         assert(tuned == tempController[heater] && tuned->pidCalibrationValid());
         assert(tuned && tuned->targetTemperatureC == 0 && HAL::outputDuty(tuned->pwmIndex) == 0);
