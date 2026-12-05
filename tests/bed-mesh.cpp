@@ -164,8 +164,7 @@ bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t) {
 
 bool TwiTransfer::wait() { return succeeded(); }
 
-unsigned settingsRestores=0;
-void restoreDefaultScanParameters() { ++settingsRestores; }
+float scanStartLiftMm() { return 5.0f; }
 
 namespace GCodeCommands {
 unsigned syntaxErrors = 0;
@@ -176,10 +175,7 @@ void showInvalidSyntax(unsigned int command) {
 }
 
 namespace Calibration {
-const ScanSettings& probeSettings() {
-    static const ScanSettings settings(5.0f);
-    return settings;
-}
+short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f); }
 }
 
 void EEPROM::meshTransferFault() { Printer::blockAll=true; }
@@ -322,9 +318,7 @@ static void bootMesh() {
     }
 #endif
     Printer::zOffset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
-    const unsigned restoredBefore=settingsRestores;
     workingMesh.restoreAtStartup(nullptr);
-    assert(settingsRestores==restoredBefore+1);
 }
 
 #ifdef MESH_ZONE_CUTS

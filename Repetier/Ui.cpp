@@ -18,6 +18,7 @@
 // LCD transport, startup screen, key sampling and menu navigation; see UiFormatting, UiSettings and UiActions.
 
 #include "Repetier.h"
+#include "GCodeInput.h"
 #include "UiMenus.h"
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
@@ -643,11 +644,10 @@ constexpr uint8_t panelPageCount = sizeof(ui_pages) / sizeof(ui_pages[0]);
 // Refresh current menu page. Do not retain the normal renderer's frame
 // when the terminal thermal panel is the only permitted output.
 void UIDisplay::refreshPage() {
-    if(Printer::printJob.emergencyLocked()) {
+    if (!Printer::printJob.emergencyLocked())
+        refreshNormalPage();
+    if (Printer::printJob.emergencyLocked())
         refreshEmergencyPage();
-        return;
-    }
-    refreshNormalPage();
 } // refreshPage
 
 __attribute__((noinline)) void UIDisplay::refreshEmergencyPage() {
@@ -692,8 +692,20 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
     uint16_t r;
     adjustMenuPos();
 
-    // Format and transmit one row at a time. The foreground owns both
-    // printCols and the LCD transport; neither invokes the periodic pump.
+    // A full LCD frame can outlast the remaining heating budget after a fit.
+    // During a scan, service a posted thermal tick between complete rows.
+    // Keep key, motion, scan and command dispatch outside the renderer.
+    const bool scanning = isAnyScanRunning();
+    const auto showRow = [this, scanning](uint8_t row) {
+        printRow(row, printCols);
+        if (!scanning)
+            return true;
+        if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())
+            return false;
+        if (HAL::takeTemperatureTick())
+            Extruder::manageTemperatures();
+        return !Printer::printJob.emergencyLocked();
+    };
     UIMenu* men = menuLevel == 0
         ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
         : (UIMenu*)menu[menuLevel];
@@ -704,7 +716,8 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
         for (r = 0; r + first < nr && r < UI_ROWS; r++) {
             col = 0;
             parse((const char*)pgm_read_word(&(rows[r + first])));
-            printRow(r, printCols);
+            if (!showRow(r))
+                return;
         }
     } else {
         uint8_t offset = first;
@@ -746,7 +759,8 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
                 }
             }
 
-            printRow(r, printCols);
+            if (!showRow(r))
+                return;
             r++;
         }
     }
@@ -754,7 +768,8 @@ __attribute__((noinline)) void UIDisplay::refreshNormalPage() {
 
     printCols[0] = 0;
     while (r < UI_ROWS)
-        printRow(r++, printCols);
+        if (!showRow(r++))
+            return;
 } // refreshNormalPage
 
 void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {

@@ -370,14 +370,13 @@ public:
             // scale is in [1, 65535], so its reciprocal is positive and finite.
             work_.inverseScale = 1.0f / work_.scale;
             const float span = x(count_ - 1);
-            if (!regression(0, 0, work_.inverseScale, line))
+            if (!regression(0, 0, work_.inverseScale, line, &work_.nullLoss))
                 return status_ = FitStatus::Unsupported;
             work_.affineLoss = loss(0, line, work_.inverseScale);
-            work_.nullLoss = loss(0, {0, line.meanY, 0}, work_.inverseScale);
             work_.best = {0, 0, 0, FLT_MAX};
             work_.ambiguous = false;
             work_.coordinateTolerance = 16 * FLT_EPSILON * (span > 1 ? span : 1);
-            work_.freeSum = rawY(0);
+            work_.freeSum = 0;
             work_.index = 2;
             work_.phase = FitPhase::Interior;
             return status_;
@@ -448,11 +447,20 @@ private:
     bool fail(FitStatus status) { status_ = status; return false; }
     static float absf(float value) { return value < 0 ? -value : value; }
     static float hinge(float value) { return value > 0 ? value : 0; }
-    __attribute__((noinline)) uint16_t x(uint8_t i) const { return uint16_t(int32_t(points_[count_ - 1].z) - points_[count_ - 1 - i].z); }
-    __attribute__((noinline)) int32_t rawY(uint8_t i) const { return int32_t(points_[count_ - 1].digits) - points_[count_ - 1 - i].digits; }
+    __attribute__((noinline)) uint16_t x(uint8_t i) const {
+        const Point* end = points_ + (count_ - 1);
+        return uint16_t(int32_t(end->z) - (end - i)->z);
+    }
+    __attribute__((noinline)) int32_t rawY(uint8_t i) const {
+        const Point* end = points_ + (count_ - 1);
+        return int32_t(end->digits) - (end - i)->digits;
+    }
     // One centered two-pass regression serves the affine competitor, loaded
     // suffix and fixed-knot hinge. Never subtract large raw second moments.
-    __attribute__((noinline)) bool regression(uint8_t first, uint16_t knot, float inverseScale, Line& line) const {
+    // The affine fit can reuse its centered y values for the constant
+    // competitor while accumulating squared residuals in sample order.
+    __attribute__((noinline)) bool regression(uint8_t first, uint16_t knot, float inverseScale, Line& line,
+                                              float* constantLoss = nullptr) const {
         line = {0, 0, 0};
         const uint8_t count = count_ - first;
         // Knots and raw differences are integers. Their sums are bounded by
@@ -466,14 +474,19 @@ private:
         }
         line.meanX = float(sumX) / count;
         line.meanY = (float(sumY) / count) * inverseScale;
-        float xx = 0, xy = 0;
+        float xx = 0, xy = 0, yy = 0;
         for (uint8_t i = first; i < count_; ++i) {
             const uint16_t depth = x(i);
             const float dx = float(depth > knot ? depth - knot : 0) - line.meanX;
+            const float dy = rawY(i) * inverseScale - line.meanY;
             xx += dx * dx;
-            xy += dx * (rawY(i) * inverseScale - line.meanY);
+            xy += dx * dy;
+            if (constantLoss)
+                yy += dy * dy;
         }
         if (!(xx > 0)) return false;
+        if (constantLoss)
+            *constantLoss = yy;
         line.slope = xy / xx;
         return true;
     }
@@ -486,7 +499,7 @@ private:
         }
         return result;
     }
-    float lossTolerance(float a, float b) const {
+    __attribute__((noinline)) float lossTolerance(float a, float b) const {
         const float magnitude = a > b ? a : b;
         return 64 * FLT_EPSILON * FLT_EPSILON * count_ + 16 * FLT_EPSILON * magnitude;
     }

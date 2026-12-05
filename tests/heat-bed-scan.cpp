@@ -387,7 +387,6 @@ char WorkingBedMesh::prepareGrid() {
         cells_[0][0] = EEPROM_FORMAT;
     return invalidGrid ? -1 : 0;
 }
-void WorkingBedMesh::updateExtents() {}
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     assert(address == EEPROM_SECTOR_SIZE * 2);
     ++loaded;
@@ -424,6 +423,7 @@ void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }
 #include "scan-home-firmware.inc"
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
+void Calibration::refreshScanGeometry() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
 void Calibration::showAbortScanReason(const void* text, ScanAbort reason) { ::showAbortScanReason(text, reason); }
 

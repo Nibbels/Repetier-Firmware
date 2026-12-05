@@ -250,7 +250,6 @@ constexpr int32_t maxManualZOffsetMicrometers = 10000;
 
 float scanStartLiftMm();
 void setScanStartLiftMm(float liftMm);
-long scanStrideMm(uint8_t axis);
 
 extern void initRF(void);
 
@@ -259,7 +258,7 @@ extern bool heatBedScanRunning();
 extern bool isAnyScanRunning();
 extern void discardScans();
 extern void handleScanWorkTasks(bool tickDue);
-extern void startZOScan();
+void startZOScan(bool fromHost = false);
 ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 
@@ -277,7 +276,6 @@ long bedMeshFadeEndSteps();
 
 extern short readAveragePressure(short* pnAveragePressure);
 
-extern void restoreDefaultScanParameters(void);
 
 extern void recalculateZCompensation(void);
 extern void loopFeatures(void);

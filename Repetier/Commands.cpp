@@ -47,15 +47,22 @@ void Commands::commandLoop() {
     // Do not start a foreground command that may run for seconds or
     // minutes before returning to the serial receive pump. A canceled or
     // terminal queue must still retire without executing.
-    if(!Printer::printJob.commandsBlocked() && GCodeInput::dispatchDeferred()) {
-        Commands::checkForPeriodicalActions(Processing);
+    const bool hostScan = Calibration::zOffsetHostCommandPending();
+    const bool blocked = Printer::printJob.commandsBlocked();
+    // Keep queued commands in order until the host-started scan ends.
+    if (!blocked && (hostScan || GCodeInput::dispatchDeferred())) {
+        Commands::checkForPeriodicalActions(hostScan ? Calibrating : Processing);
         return;
     }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
-        if (!Printer::printJob.commandsBlocked())
+        if (!blocked)
             Commands::executeGCode(code);
         GCodeInput::popCurrentCommand();
+        if (Calibration::zOffsetHostCommandPending()) {
+            Commands::checkForPeriodicalActions(Calibrating);
+            return;
+        }
         Commands::checkForPeriodicalActions(Processing); // Check heater and other stuff every n milliseconds
     } else {
         enum FirmwareState state = NotBusy;

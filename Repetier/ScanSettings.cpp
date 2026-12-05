@@ -20,60 +20,34 @@
 #include "GCodeCommands.h"
 
 constexpr int heatBedScanStepMm = 20;
-constexpr int heatBedScanContactPressureDelta = 10;
-constexpr int heatBedScanRetryPressureDelta = 5;
-constexpr int heatBedScanIdlePressureMin = -7500;
-constexpr int heatBedScanIdlePressureMax = 7500;
 constexpr float heatBedScanUpFastMm = -0.02f;
 constexpr float heatBedScanDownSlowMm = 0.004f;
-constexpr int heatBedScanFastStepDelayMs = 1;
-constexpr int heatBedScanSlowStepDelayMs = 100;
-constexpr int heatBedScanIdleDelayMs = 250;
-constexpr int heatBedScanPressureReads = 3;
-constexpr int heatBedScanPressureTolerance = 15;
-constexpr int heatBedScanPressureReadDelayMs = 15;
 
 static ScanSettings scanSettings(defaultHeatBedScanLiftMm);
 
 float scanStartLiftMm() { return scanSettings.startLiftMm; }
 void setScanStartLiftMm(float liftMm) { scanSettings.startLiftMm = liftMm; }
-long scanStrideMm(uint8_t axis) { return axis == X_AXIS ? scanSettings.x.strideMm : scanSettings.y.strideMm; }
 
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 
-void restoreDefaultScanParameters(void) {
-    // we must restore the default scan parameters for the heat bed scan
+short Calibration::fastApproachStepsAt(float stepsPerMm) {
+    return short(stepsPerMm * heatBedScanUpFastMm);
+}
+
+void Calibration::refreshScanGeometry() {
     scanSettings.x.startSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanXStartMm);
-    scanSettings.x.strideMm = heatBedScanStepMm;
     scanSettings.x.strideSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanStepMm);
-    scanSettings.x.endMarginSteps = long(Printer::stepsPerMm(X_AXIS) * heatBedScanXEndMm);
     scanSettings.x.maxPositionSteps = long((Printer::axisLengthMm(X_AXIS) - heatBedScanXEndMm) * Printer::stepsPerMm(X_AXIS));
 
     scanSettings.y.startSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanYStartMm);
-    scanSettings.y.strideMm = heatBedScanStepMm;
     scanSettings.y.strideSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanStepMm);
-    scanSettings.y.endMarginSteps = long(Printer::stepsPerMm(Y_AXIS) * heatBedScanYEndMm);
     scanSettings.y.maxPositionSteps = long((Printer::axisLengthMm(Y_AXIS) - heatBedScanYEndMm) * Printer::stepsPerMm(Y_AXIS));
 
-    scanSettings.fastApproachSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanUpFastMm);
-    scanSettings.fastRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * HEAT_BED_SCAN_DOWN_FAST_MM);
-    scanSettings.slowRetreatSteps = short(Printer::stepsPerMm(Z_AXIS) * heatBedScanDownSlowMm);
-
-    /* Maximum number of steps to scan after the Z-min switch has been reached. If the probe cannot find the surface
-       within this travel, it retries before aborting.
-       Note that the head bed scan mesh consists of 16 bit signed values, thus more then 32767 steps will lead to an overflow! */
-    scanSettings.maxTravelSteps = short(Z_ENDSTOP_DRIVE_OVER * Printer::stepsPerMm(Z_AXIS));
-
-    scanSettings.fastStepDelayMs = heatBedScanFastStepDelayMs;
-    scanSettings.slowStepDelayMs = heatBedScanSlowStepDelayMs;
-    scanSettings.idleDelayMs = heatBedScanIdleDelayMs;
-
-    scanSettings.contactPressureDelta = heatBedScanContactPressureDelta;
-    scanSettings.retryPressureDelta = heatBedScanRetryPressureDelta;
-    scanSettings.idlePressureMin = heatBedScanIdlePressureMin;
-    scanSettings.idlePressureMax = heatBedScanIdlePressureMax;
-
-    scanSettings.pressureReadCount = heatBedScanPressureReads;
-    scanSettings.pressureTolerance = heatBedScanPressureTolerance;
-    scanSettings.pressureReadDelayMs = heatBedScanPressureReadDelayMs;
-} // restoreDefaultScanParameters
+    const float zStepsPerMm = Printer::stepsPerMm(Z_AXIS);
+    scanSettings.fastApproachSteps = fastApproachStepsAt(zStepsPerMm);
+    scanSettings.fastRetreatSteps = short(zStepsPerMm * HEAT_BED_SCAN_DOWN_FAST_MM);
+    scanSettings.slowRetreatSteps = short(zStepsPerMm * heatBedScanDownSlowMm);
+    // The calibrated overtravel can exceed INT16_MAX. The probe also limits
+    // contact coordinates to the signed mesh domain before approaching.
+    scanSettings.maxTravelSteps = uint16_t(Z_ENDSTOP_DRIVE_OVER * zStepsPerMm);
+}

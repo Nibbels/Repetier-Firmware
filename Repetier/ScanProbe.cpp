@@ -359,7 +359,7 @@ ProbeProgress ScanProbe::measurePoint() {
         if (progress != ProbeProgress::Done)
             return progress;
         pointPhase_ = PointPhase::ReleaseCoarse;
-        releaseStarted_ = false;
+        releaseStartZ_ = Printer::zMotion.scanSteps();
         splitRelease_ = false;
         releaseRemainder_ = 0;
         scanPressure.beginTrace();
@@ -456,10 +456,6 @@ bool ScanProbe::moveRelease(long step) {
 }
 
 ProbeProgress ScanProbe::release(short digits) {
-    if (!releaseStarted_) {
-        releaseStartZ_ = Printer::zMotion.scanSteps();
-        releaseStarted_ = true;
-    }
     if (digits > contactMax_)
         return travelLimit(ScanAbort::AveragePressure);
     if (digits < releaseMax_ && digits > releaseMin_)
@@ -544,7 +540,6 @@ ProbeProgress ScanProbe::finishFit() {
     // Previous-point travel bounds use an observed/executed free position,
     // never the extrapolated fitted mark or the raised clearance endpoint.
     lastProbeZ_ = freeZ_;
-    releaseStarted_ = false;
     pointPhase_ = PointPhase::Baseline;
     return ProbeProgress::Done;
 }

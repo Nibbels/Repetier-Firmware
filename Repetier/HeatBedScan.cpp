@@ -55,7 +55,6 @@ private:
         FinishMeshPoint,
         RevisitMissing,
         HomeAfterMesh,
-        UpdateMeshExtents,
         YieldBeforeMeshPreparation,
         PrepareMesh,
         CheckFinalPressure,
@@ -86,7 +85,6 @@ private:
     bool liftForRevisit();
     bool recordPoint(short z);
     void homeAfterMesh();
-    void updateMeshExtents();
     void prepareMesh();
     void checkFinalPressure();
     void saveMesh();
@@ -180,7 +178,6 @@ void HeatBedScan::tick() {
     case Phase::FinishMeshPoint: finishMeshPoint(); break;
     case Phase::RevisitMissing: revisitMissing(); break;
     case Phase::HomeAfterMesh: homeAfterMesh(); break;
-    case Phase::UpdateMeshExtents: updateMeshExtents(); break;
     case Phase::YieldBeforeMeshPreparation: phase_ = Phase::PrepareMesh; break;
     case Phase::PrepareMesh: prepareMesh(); break;
     case Phase::CheckFinalPressure: checkFinalPressure(); break;
@@ -241,6 +238,7 @@ void HeatBedScan::initialize() {
     if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
         Calibration::scanSession.aborting())
         return;
+    Calibration::refreshScanGeometry();
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
@@ -256,7 +254,6 @@ void HeatBedScan::homeForMesh() {
     if (!Calibration::homeAndLiftForScan(true))
         return;
     phase_ = Phase::MoveToMeshStart;
-    lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
 void HeatBedScan::moveToMeshStart() {
@@ -284,7 +281,6 @@ void HeatBedScan::measureInitialPressure() {
     }
 
     phase_ = Phase::InitializeGrid;
-    lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
 void HeatBedScan::initializeGrid() {
@@ -364,7 +360,6 @@ __attribute__((noinline, noclone)) void HeatBedScan::retryHomeY() {
 
     Calibration::scanSession.consumeRetry();
     phase_ = Phase::RetryHomeZ;
-    lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
 __attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ() {
@@ -373,7 +368,6 @@ __attribute__((noinline, noclone)) void HeatBedScan::retryHomeZ() {
     Calibration::scanProbe.forgetPreviousPoint();
 
     phase_ = Phase::RetryReturnToPoint;
-    lastCheckMs_ = HAL::timeInMilliseconds();
 }
 
 void HeatBedScan::retryReturnToPoint() {
@@ -533,12 +527,6 @@ void HeatBedScan::homeAfterMesh() {
     // move back to the home position
     if (!Printer::homeAxis(true, true, true) || Calibration::scanSession.aborting())
         return;
-
-    phase_ = Phase::UpdateMeshExtents;
-}
-
-void HeatBedScan::updateMeshExtents() {
-    BedMesh::updateExtents();
 
     phase_ = Phase::YieldBeforeMeshPreparation;
 }

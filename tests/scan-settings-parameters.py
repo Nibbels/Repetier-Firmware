@@ -17,15 +17,18 @@ STUB = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include "PressureMeasurement.h"
 #include "ScanSettings.h"
 enum { X_AXIS, Y_AXIS, Z_AXIS };
 struct Printer {
-    static float stepsPerMm(uint8_t axis) {
-        return axis == Z_AXIS ? 1280.0f : 4.761875f * 32;
-    }
-    static float axisLengthMm(uint8_t axis) { return axis == X_AXIS ? X_LENGTH : Y_LENGTH; }
+    static float axisSteps[3];
+    static float axisLength[2];
+    static float stepsPerMm(uint8_t axis) { return axisSteps[axis]; }
+    static float axisLengthMm(uint8_t axis) { return axisLength[axis]; }
     static bool debugInfo() { return false; }
 };
+float Printer::axisSteps[3] = {4.761875f * 32, 4.761875f * 32, 1280.0f};
+float Printer::axisLength[2] = {X_LENGTH, Y_LENGTH};
 #define PSTR(x) x
 struct Com {
     template<class... T> static void printF(T...) {}
@@ -40,27 +43,32 @@ struct GCode {
 };
 static int invalid = 0;
 void showInvalidSyntax(int) { ++invalid; }
-namespace Calibration { const ScanSettings& probeSettings(); }
+namespace Calibration {
+const ScanSettings& probeSettings();
+void refreshScanGeometry();
+short fastApproachStepsAt(float stepsPerMm);
+}
 '''
 
 CHECKS = r'''
 int main() {
     const ScanSettings& s = ::Calibration::probeSettings();
     assert(scanStartLiftMm() == 1.0f);
-    restoreDefaultScanParameters();
+    assert(s.pressureReadCount == 3 && s.pressureReadDelayMs == 15 && s.pressureTolerance == 15);
+    PressureMeasurement digitHome;
+    digitHome.begin({uint8_t(s.pressureReadCount), s.pressureReadDelayMs, uint16_t(s.pressureTolerance)}, 0);
+    assert(digitHome.result() == PressureMeasurement::Result::Pending);
+    ::Calibration::refreshScanGeometry();
     const float xy = Printer::stepsPerMm(X_AXIS);
     const float z = Printer::stepsPerMm(Z_AXIS);
     assert(s.x.startSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 15)));
-    assert(s.x.endMarginSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 5)));
     assert(s.x.maxPositionSteps == long(xy * (X_LENGTH - (NUM_EXTRUDER == 2 ? 0 : 5))));
     assert(s.y.startSteps == long(xy * 30));
-    assert(s.y.endMarginSteps == long(xy * 5));
     assert(s.y.maxPositionSteps == long(xy * (Y_LENGTH - 5)));
-    assert(s.x.strideMm == 20 && s.y.strideMm == 20);
     assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
     assert(s.fastApproachSteps == -25);
     assert(s.fastRetreatSteps == short(z * HEAT_BED_SCAN_DOWN_FAST_MM));
-    assert(s.slowRetreatSteps == 5 && s.maxTravelSteps == short(z * Z_ENDSTOP_DRIVE_OVER));
+    assert(s.slowRetreatSteps == 5 && s.maxTravelSteps == uint16_t(z * Z_ENDSTOP_DRIVE_OVER));
     assert(s.fastStepDelayMs == 1 && s.slowStepDelayMs == 100 && s.idleDelayMs == 250);
     assert(s.contactPressureDelta == 10 && s.retryPressureDelta == 5);
     assert(s.idlePressureMin == -7500 && s.idlePressureMax == 7500);
@@ -68,12 +76,26 @@ int main() {
 
     for (float lift : {0.3f, 6.0f}) {
         setScanStartLiftMm(lift);
-        restoreDefaultScanParameters();
+        ::Calibration::refreshScanGeometry();
         assert(scanStartLiftMm() == lift && s.startLiftMm == lift);
-        assert(scanStrideMm(X_AXIS) == 20 && scanStrideMm(Y_AXIS) == 20);
+        assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
         assert(s.fastApproachSteps == -25 && s.contactPressureDelta == 10);
     }
-    std::puts("ScanSettings defaults, LCD stride and lift retention: PASS");
+    // Panel XY microstep changes and M206 geometry take effect on the next scan.
+    Printer::axisSteps[X_AXIS] = xy / 2;
+    Printer::axisSteps[Y_AXIS] = xy * 2;
+    Printer::axisSteps[Z_AXIS] = 40000.0f / Z_ENDSTOP_DRIVE_OVER;
+    Printer::axisLength[Y_AXIS] -= 10;
+    ::Calibration::refreshScanGeometry();
+    assert(s.x.strideSteps == long(20 * Printer::axisSteps[X_AXIS]));
+    assert(s.y.startSteps == long(30 * Printer::axisSteps[Y_AXIS]));
+    assert(s.y.strideSteps == long(20 * Printer::axisSteps[Y_AXIS]));
+    assert(s.y.maxPositionSteps == long((Y_LENGTH - 15) * Printer::axisSteps[Y_AXIS]));
+    assert(s.maxTravelSteps > INT16_MAX &&
+           s.maxTravelSteps == uint16_t(Z_ENDSTOP_DRIVE_OVER * Printer::axisSteps[Z_AXIS]));
+    assert(s.fastApproachSteps == ::Calibration::fastApproachStepsAt(Printer::axisSteps[Z_AXIS]));
+    assert(s.startLiftMm == 6.0f);
+    std::puts("ScanSettings defaults, live geometry and lift retention: PASS");
 }
 '''
 

@@ -13,6 +13,8 @@ using PressureResult = PressureMeasurement::Result;
 constexpr int heatBedScanRetries = 5;
 
 const ScanSettings& probeSettings();
+void refreshScanGeometry();
+short fastApproachStepsAt(float stepsPerMm);
 extern ScanSession scanSession;
 
 bool moveZ(int32_t steps, bool emergencyRetreat = false);
@@ -22,6 +24,7 @@ bool moveXYSteps(int32_t dx, int32_t dy, float feedrate);
 void showAbortScanReason(const void* scanName, ScanAbort reason);
 
 bool zOffsetScanRunning();
+bool zOffsetHostCommandPending();
 void tickHeatBedScan();
 void tickZOffsetScan();
 void discardHeatBedScan();
@@ -99,10 +102,7 @@ public:
 
     void reset() {
         scanPressure.reset();
-        releaseStarted_ = false;
         clearanceComplete_ = false;
-        splitRelease_ = false;
-        releaseRemainder_ = 0;
         pointPhase_ = PointPhase::Baseline;
         retreatPhase_ = RetreatPhase::Idle;
     }
@@ -142,7 +142,6 @@ private:
     PointPhase pointPhase_ = PointPhase::Baseline;
     // Point probing and inter-point retreat are mutually exclusive.
     millis_t phaseStartedAt_ = 0;
-    bool releaseStarted_ = false;
     bool splitRelease_ = false;
     bool clearanceComplete_ = false;
     RetreatPhase retreatPhase_ = RetreatPhase::Idle;

@@ -119,7 +119,6 @@ void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps) {
 uint8_t maxIndex(uint8_t axis) { return workingMesh.maxIndex(axis); }
 short entry(uint8_t x, uint8_t y) { return workingMesh.entry(x, y); }
 char prepareWorking() { return workingMesh.prepareGrid(); }
-void updateExtents() { workingMesh.updateExtents(); }
 bool saveScannedGrid() { return workingMesh.saveScannedGrid(); }
 ZOffsetResult applyZOffset(long offset, long maximumHeight) {
     return workingMesh.applyZOffset(offset, maximumHeight);
