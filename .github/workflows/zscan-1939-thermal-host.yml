@@ -1,26 +1,49 @@
-name: Z-scan #1949 stationary proof recovery (archive only)
+name: Z-scan #1949 stationary rebind (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/recover-stationary.py'
+      - 'zscan/2026-12-05/thermal-host-081c0422/stationary_rebind.py.xz'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
-  recover:
+  rebind:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Recover pinned prior analysis source
+      - name: Recover pinned analysis and canonical artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 zscan/2026-12-05/thermal-host-081c0422/recover-stationary.py zscan/2026-12-05 "$RUNNER_TEMP/recovered"
+          xz -dc zscan/2026-12-05/thermal-host-081c0422/stationary_rebind.py.xz > "$RUNNER_TEMP/recovered/stationary_rebind.py"
+          echo "6d945583aa68e5b14004bf9b6d43bafa0a7021636ea40c0bbdad04111a0ce99d  $RUNNER_TEMP/recovered/stationary_rebind.py" | sha256sum -c
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15935388228/zip > "$RUNNER_TEMP/old.zip"
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15942567905/zip > "$RUNNER_TEMP/new.zip"
+      - name: Reproduce old and current conditional proofs
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/recovered/stationary_rebind.py" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/stationary-rebind.json"
+          echo "71cb0a52214b959e133001b411081eadfaa40ee15b2dbd219a3b49a86a9bfa16  $RUNNER_TEMP/stationary-rebind.json" | sha256sum -c
+          python3 - <<'PY'
+          import os,lzma,hashlib,base64,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'stationary-rebind.json'
+          raw=p.read_bytes()
+          c=lzma.compress(raw,preset=9)
+          p.with_suffix('.json.xz').write_bytes(c)
+          print('STATIONARY_REPORT',len(raw),hashlib.sha256(raw).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
+          s=base64.b64encode(c).decode()
+          for i in range(0,len(s),2048):
+              print('STATIONARY64',i,s[i:i+2048])
+          PY
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: zscan-1949-recovered-stationary-scripts
-          path: ${{ runner.temp }}/recovered
+          name: zscan-1949-stationary-rebind
+          path: ${{ runner.temp }}/stationary-rebind.json*
           retention-days: 7

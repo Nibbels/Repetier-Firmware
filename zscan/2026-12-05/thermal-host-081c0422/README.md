@@ -27,10 +27,23 @@ Worst measured reserve 53.3855ms (RF2000 all three active), max age 41.632ms, lo
 
 Compared #1939 with #1948 (same images as #1949): PWM vector phase-restricted peak body clocks 1341/1592/1592/1441 -> 1344/1595/1595/1444. Base cost +3, event surcharges unchanged; Timer3/5 local renewal bounds and progress-check-to-grant/last-high guard diagnostic values unchanged. Global SRAM +4B per board; raw Flash +230/+290/+288/+218B; A73 conditional free SRAM 1163/1122/1004/1117B. Do not copy previous stationary ADC 11-clock minimum margin on RF2000 family without full new proof.
 
+## Stationary rebind on exact #1949
+
+Recovered nine Python sources from the three pinned old proof bundles in [CI 47544416017](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47544416017), artifact 15942333460, SHA256 d4266ffc6d5c40badb62f1c4e5544636d4bd13628388a3447ffba64ec2c7355c. `recover-stationary.py` reproduces this from archive sources. New wrapper `stationary_rebind.py.xz` (compressed SHA256 cc3d3a8e486c077f988aa094c8a1b7048704bb32df45e6e8724eb81e9eec1a42; decompressed SHA256 6d945583aa68e5b14004bf9b6d43bafa0a7021636ea40c0bbdad04111a0ce99d) uses original pinned proof code plus independent exact-byte instruction reader, rechecks paths, ADC prefixes and recurrence. Old #1939 six checkpoint numbers per board reproduced exactly before accepting #1949. First local wrapper attempt failed on an unowned instruction address (PC zero); corrected reader to explicitly allow no owner, reran all checks. No production change.
+
+Local execution passed for exact #1939 and #1949. Hosted reproduction pending. Raw JSON 1827560 bytes SHA256 71cb0a52214b959e133001b411081eadfaa40ee15b2dbd219a3b49a86a9bfa16.
+
+| Board | PWM rearm slack clocks | Timer0 OVF to ACK upper | ADC ordinary ready slack | Reserve budget | Consume budget | Transition normalization upper |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 1397 | 12043 | 293 | 1306773 | 1165718 | 8334 |
+| RF2000 | 863 | 12667 | 9 | 1019525 | 878470 | 9633 |
+| RF2000v2 | 863 | 12667 | 9 | 1019525 | 878470 | 9633 |
+| RF2000-X44 | 1333 | 12320 | 223 | 1167340 | 1018093 | 8782 |
+
+Timer1 idle/validation/carry own path bounds 721/762/655 on all four. Healthy clean validation/idle-entry premises unchanged; temporary TOP strict steady-idle slack 547/23/23/373, validation slack 747/223/223/573. Sparse rotations 71/141/141/105; publication gaps 294762/582010/582010/434195; batch ages 434026/721274/721274/581651. No new unconditional entry proof. HAL production diff is fan owner/PWM; ADC code/event spacing unchanged. Typed motion admission and tool homing requirement do not change the checked stationary paths. All updated exact-image branch cuts/landmarks and inequalities checked.
+
+20 finite linked replays above remain green. Worst observed reserve gap 854168 versus current conditional sufficient limit 1019525, difference 165357 cycles (10.3348125ms); this is measured separation, not a general foreground WCET margin.
+
 ## Resume
 
-Use exact #1949 artifact for new analyses. Rebind prior stationary T1/COMPB/OVF/ADC prefix and sparse-skip bounds, including updated foreground open-credit graph, then the joint finite-window fit/host/thermal path. Prior 41 historical tests preserved, 20 new connected tests valid on latest matched production; additional host owner, partial PWM, wrap and motion-to-idle cases still require qualification. No production modification; releaseProof=false.
-
-## Active stationary script recovery
-
-Prior archive bundles contain the actual earlier stationary/ADC/transition scripts, with complete package SHA256 pins. Recover only .py source, check archive hashes and compile syntax; do not execute or silently change old image pins. Review and rebind against #1949 after recovery. Reuse the task-private workflow file (prior 20-case execution remains pinned to 08ef1416). No production change.
+Work on latest production images only after checking integration HEAD. Joint finite-window fit/host/thermal foreground proof remains open, as do general moving-entry chronology, partial PWM, wrap/fault cases, hardware acceptance and release. No firmware modifications. releaseProof=false.
