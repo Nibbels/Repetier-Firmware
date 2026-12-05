@@ -1,0 +1,76 @@
+{
+  "priorCommit": "e355df5f772712557c35a8432f3751737b275d6d",
+  "newCommit": "2d3b164321a34e41ec2d3a1ee325ec5fda55a82e",
+  "compared": 40,
+  "byteIdentical": 40,
+  "profiles": {
+    "RFx000 firmware": {
+      "priorRun": 1919,
+      "newRun": 1920,
+      "boards": {
+        "RF1000": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "build/Repetier.ino.with_bootloader.bin": true,
+          "build/Repetier.ino.with_bootloader.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "build/Repetier.ino.with_bootloader.bin": true,
+          "build/Repetier.ino.with_bootloader.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000v2": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "build/Repetier.ino.with_bootloader.bin": true,
+          "build/Repetier.ino.with_bootloader.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000-X44": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "build/Repetier.ino.with_bootloader.bin": true,
+          "build/Repetier.ino.with_bootloader.hex": true,
+          "recovery-text.bin": true
+        }
+      }
+    },
+    "RFx000 native AVR candidate": {
+      "priorRun": 355,
+      "newRun": 356,
+      "boards": {
+        "RF1000": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000v2": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "recovery-text.bin": true
+        },
+        "RF2000-X44": {
+          "build/Repetier.ino.eep": true,
+          "build/Repetier.ino.elf": true,
+          "build/Repetier.ino.hex": true,
+          "recovery-text.bin": true
+        }
+      }
+    }
+  }
+}

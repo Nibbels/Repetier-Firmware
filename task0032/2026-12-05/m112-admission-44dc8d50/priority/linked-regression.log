@@ -1,0 +1,6 @@
+Linked debt replay: boards=4 jobs=4
+RF2000-X44 48 linked debt boundary/retry cases elapsed_seconds=593.632
+RF2000 48 linked debt boundary/retry cases elapsed_seconds=596.522
+RF2000v2 48 linked debt boundary/retry cases elapsed_seconds=624.011
+RF1000 48 linked debt boundary/retry cases elapsed_seconds=629.408
+Linked debt replay complete: elapsed_seconds=652.980

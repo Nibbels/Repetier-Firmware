@@ -1,0 +1,377 @@
+{
+  "artifactSourcePush": "a5637004fd9194afb0d6b116b4cee91b5f27c34d",
+  "artifactRun": 1918,
+  "artifactId": 15907496542,
+  "officialJobOutcome": "failure, originally at the consuming-read assertion",
+  "replayKind": "Independent local runs of corrected observer code using immutable hosted Canonical ELF/HEX/IR/protocol inputs. Each report references the original input SHA; the host observer tools differ from that commit. Firmware was not rebuilt or modified.",
+  "checksSha256": "c250c8fb64e12a12c4fbdb35c35d6b01e133bd6c6e7ed25604abe46800bfe7f8",
+  "originalObserverReportSha256": "9433bf371fc4c8f419a14b14b072482bbe83972fa2cbed133c5dacd050bcbe6c",
+  "observerSourceSha256": {
+    "foreground_fixture.py": "3201313aa7a90c010b6bfa882410c2ee91f032c63d949b57d7292308c06121c0",
+    "nested_e_linked.py": "0550eceaf447daae78be99a5b53d94c5d01e4da56850e0c3aa907556c0461786",
+    "command_foreground.py": "ab2f7071ad6e9fcbdd0d5327292012b55d9f7e71d9cd8d5c2b9258c175fee285",
+    "joint-chain-window.py": "b31b5e462b84b826dbfa6559a401e7facecd669a30646528a8527b6155fbdcfe"
+  },
+  "focused": {
+    "RF1000": {
+      "elfSha256": "3af2e287efb55923b7dca13521032a3285a9f3857388a1f83800ae0121ba790c",
+      "cases": {
+        "commands": [
+          {
+            "received": 203,
+            "consumed": 203,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2573920
+          },
+          {
+            "received": 200,
+            "consumed": 200,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2568081
+          }
+        ],
+        "planner": [
+          {
+            "received": 214,
+            "consumed": 214,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2960641
+          },
+          {
+            "received": 204,
+            "consumed": 204,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2959671
+          }
+        ],
+        "planner_extrusion": [
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2971153
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2970536
+          },
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2971153
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2970536
+          }
+        ]
+      },
+      "allWireBytesRetired": true,
+      "uartLoss": 0
+    },
+    "RF2000": {
+      "elfSha256": "d1cf5bde53fd5e0dfc36a9793621caf8b858a7ba745a763d83aa29104217ef77",
+      "cases": {
+        "commands": [
+          {
+            "received": 203,
+            "consumed": 203,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2576270
+          },
+          {
+            "received": 200,
+            "consumed": 200,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2575319
+          }
+        ],
+        "planner": [
+          {
+            "received": 214,
+            "consumed": 214,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2966595
+          },
+          {
+            "received": 204,
+            "consumed": 204,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2965045
+          }
+        ],
+        "planner_extrusion": [
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979398
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2976054
+          },
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979398
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2976054
+          }
+        ]
+      },
+      "allWireBytesRetired": true,
+      "uartLoss": 0
+    },
+    "RF2000v2": {
+      "elfSha256": "8d4ba5e69d560aefa02be58800acd0c3a57c3478646cbeac6c876d86560a0119",
+      "cases": {
+        "commands": [
+          {
+            "received": 203,
+            "consumed": 203,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2577723
+          },
+          {
+            "received": 200,
+            "consumed": 200,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2578330
+          }
+        ],
+        "planner": [
+          {
+            "received": 214,
+            "consumed": 214,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2963553
+          },
+          {
+            "received": 204,
+            "consumed": 204,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2966405
+          }
+        ],
+        "planner_extrusion": [
+          {
+            "received": 224,
+            "consumed": 224,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979920
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2980714
+          },
+          {
+            "received": 224,
+            "consumed": 224,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979920
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2980714
+          }
+        ]
+      },
+      "allWireBytesRetired": true,
+      "uartLoss": 0
+    },
+    "RF2000-X44": {
+      "elfSha256": "818da4e56abb530c13f40f6e6f3e3d56e1a7946555d16567991299cf77e81adb",
+      "cases": {
+        "commands": [
+          {
+            "received": 203,
+            "consumed": 203,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2574987
+          },
+          {
+            "received": 200,
+            "consumed": 200,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2575885
+          }
+        ],
+        "planner": [
+          {
+            "received": 214,
+            "consumed": 214,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2964803
+          },
+          {
+            "received": 204,
+            "consumed": 204,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2964089
+          }
+        ],
+        "planner_extrusion": [
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979078
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2978880
+          },
+          {
+            "received": 226,
+            "consumed": 226,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2979078
+          },
+          {
+            "received": 208,
+            "consumed": 208,
+            "fifo2": true,
+            "loss": 0,
+            "elapsed": 2978880
+          }
+        ]
+      },
+      "allWireBytesRetired": true,
+      "uartLoss": 0
+    }
+  },
+  "separateFunctionLegacyControl": {
+    "board": "RF2000v2",
+    "artifactRun": 1917,
+    "passed": true,
+    "cases": 2,
+    "elfSha256": "c816fa2c99398b527d9531e9bfd638c5a7351116327b2749b96c9dfc1246c966"
+  },
+  "fullAdvanceDebtReplay": {
+    "fileSha256": "c2af918c136cf4d80c9f439b42794270c8f4472cccfbeb6386e8e054f385f6d7",
+    "scope": "Actual linked Timer1 admission and Timer0 Advance service at debt limits.\n\nSerial vector entries on the same AVR image/state; not concurrent IRQ timing.\nCarry-in states deliberately exercise the entire signed admission envelope.\nNo fabricated service credits, no step debt mutation by the test after setup.\n",
+    "releaseProof": false,
+    "boards": {
+      "RF1000": {
+        "jointForegroundCases": 8,
+        "jointDmsCases": 5,
+        "jointTxCases": 2,
+        "jointCommandCases": 2,
+        "jointPlannerCases": 2,
+        "jointPlannerExtrusionCases": 4,
+        "checkedFrameTransactions": 96,
+        "startStorePCs": [
+          "0x21e52"
+        ],
+        "endStorePCs": [
+          "0x220ce"
+        ]
+      },
+      "RF2000": {
+        "jointForegroundCases": 8,
+        "jointDmsCases": 5,
+        "jointTxCases": 2,
+        "jointCommandCases": 2,
+        "jointPlannerCases": 2,
+        "jointPlannerExtrusionCases": 4,
+        "checkedFrameTransactions": 96,
+        "startStorePCs": [
+          "0x32454"
+        ],
+        "endStorePCs": [
+          "0x326d2"
+        ]
+      },
+      "RF2000v2": {
+        "jointForegroundCases": 8,
+        "jointDmsCases": 5,
+        "jointTxCases": 2,
+        "jointCommandCases": 2,
+        "jointPlannerCases": 2,
+        "jointPlannerExtrusionCases": 4,
+        "checkedFrameTransactions": 96,
+        "startStorePCs": [
+          "0x3652e"
+        ],
+        "endStorePCs": [
+          "0x367ac"
+        ]
+      },
+      "RF2000-X44": {
+        "jointForegroundCases": 8,
+        "jointDmsCases": 5,
+        "jointTxCases": 2,
+        "jointCommandCases": 2,
+        "jointPlannerCases": 2,
+        "jointPlannerExtrusionCases": 4,
+        "checkedFrameTransactions": 96,
+        "startStorePCs": [
+          "0x2573a"
+        ],
+        "endStorePCs": [
+          "0x259b6"
+        ]
+      }
+    }
+  },
+  "jointWindow": {
+    "fileSha256": "02e679d986a1a9b10edd72d56b032d1bc31f13a4eeaa907d43d20118a86f88bd",
+    "scope": "Observed serial and nested traces plus independent conditional fixed-sign E epoch clock/pending cover; not a complete concurrent workload certificate",
+    "boards": [
+      "RF1000",
+      "RF2000",
+      "RF2000-X44",
+      "RF2000v2"
+    ]
+  }
+}

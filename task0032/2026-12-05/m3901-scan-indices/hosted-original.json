@@ -1,0 +1,836 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "branch": "ai-firmware-review",
+  "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+  "allHostedWorkflowsPassed": false,
+  "workflows": [
+    {
+      "id": 47461877164,
+      "name": "Task0032 simulation checks",
+      "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+      "number": 875,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47461877164",
+      "jobs": [
+        {
+          "id": 145489139678,
+          "name": "archived-linked-costs",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Validate immutable archived cost evidence and shared model",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/setup-node@v7.1.0",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        },
+        {
+          "id": 145489140283,
+          "name": "current-compare-phase-clock",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify exact event checkout",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Replay CTC phase accounting against independent elapsed time",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907387551,
+          "name": "task0032-linked-costs-e355df5f772712557c35a8432f3751737b275d6d",
+          "sizeBytes": 43435,
+          "sha256": "2cef7e3df54f71dc9e66f387ebc1a68d37f11acf1a923a26df7ff32f2e2b00c0",
+          "profile": "task0032",
+          "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+          "files": {
+            "linked-cost-sweep.json": "e8bebb7bef53d93d0fc5915c34b12147cf4bdcc492f4e151c9776ea08b9d8056",
+            "node-version.txt": "416b218013b71477307e84ef2cfa1173d9927619c25853a601a18fe93db9c90a",
+            "checkout-sha.txt": "05d6ebc3665e68fabcef4395f564c5c3cd09affe0aa28f6f55ef6a51902e8adf",
+            "source-sha256.txt": "21330ac8c8212ed9cb21b5976f53a806b2f6e3726a32b0af95add7d96e3e0a95"
+          }
+        },
+        {
+          "id": 15907088138,
+          "name": "task0032-compare-phase-clock-e355df5f772712557c35a8432f3751737b275d6d",
+          "sizeBytes": 10547,
+          "sha256": "a861a3c5b83677c8ec7d168ae3dad9c536206ee2c53a1cf21a348ab0ac8f2bfc",
+          "profile": "task0032",
+          "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+          "files": {
+            "checkout-sha.txt": "05d6ebc3665e68fabcef4395f564c5c3cd09affe0aa28f6f55ef6a51902e8adf",
+            "replay": "5f493f08cdfeb3ca37eb6382d453b4ebc3b80b4f58bdd826c41d214a0cdae158",
+            "replay.log": "4cf9963f04b8a15daa0fc9a151856541a710af51d3a200966105e46b537c9e4e",
+            "tool-sha256.txt": "d07146fb0edfee7b05c6ff8b755e7e2b5c6636889c98aa8a8fcf11b6c3d0aff8"
+          }
+        }
+      ]
+    },
+    {
+      "id": 47461877169,
+      "name": "RFx000 firmware",
+      "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+      "number": 1919,
+      "status": "completed",
+      "conclusion": "failure",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47461877169",
+      "jobs": [
+        {
+          "id": 145489138849,
+          "name": "Host replays and four AVR builds",
+          "status": "completed",
+          "conclusion": "failure",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Install Arduino AVR Boards",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify event candidate",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Install linked-audit dependency",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "A73 linked diagnostic (not release proof)",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Actual-source queue period and direct-energy host replays",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Linked production motion and transport replays on the same four images",
+              "status": "completed",
+              "conclusion": "failure"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907127923,
+          "name": "firmware-evidence-e355df5f772712557c35a8432f3751737b275d6d",
+          "sizeBytes": 35506578,
+          "sha256": "65974d0642a11a486b5ec43522d13a8647eaa2d361af1e8396042debe4ba2636",
+          "profile": "canonical",
+          "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+          "summarySha256": "181490611ca91741150151deadd1adbd1b697e4421b899760f935bf3e9885ca6",
+          "boards": {
+            "RF1000": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "ce9ed6fa36115d1160347b8c7719a97ff2c59bd600f7a3096e3559dc67699b33",
+                "build/Repetier.ino.hex": "9271d46431c07fd111918ab21b815ab5eff7e0227b8e448d2fc4ca4e5a2dc29d",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "3454f32f9dbd3d22051c5a8f1621b99b32bfaf1236aaca9b87d5c1fb4db24edb",
+                "symbols.txt": "84a9e04ac289513f6c9be40098d1419e67e3eac9954c4d13d64f1ca6c24b506c",
+                "disassembly.txt": "31973e415bbbe1798df4a8128cb98c6239d67ce75e13a66c069ec4105487c62a"
+              },
+              "flashBytes": 246670,
+              "staticSramBytes": 6035,
+              "deltaFlashVsPredecessor": 52,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 7282,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "ce9ed6fa36115d1160347b8c7719a97ff2c59bd600f7a3096e3559dc67699b33",
+                "build/Repetier.ino.hex": "9271d46431c07fd111918ab21b815ab5eff7e0227b8e448d2fc4ca4e5a2dc29d",
+                "build/Repetier.ino.with_bootloader.bin": "9941fe18b118db2471955bf0d599faa2b940f1df045b042b8b7fb39efcd69b7f",
+                "build/Repetier.ino.with_bootloader.hex": "f57e2316de0a1ef0b0233f1228ddd8d21706affa6b682972800582269feaf96e",
+                "recovery-text.bin": "418efec9e5c9d11a0c3b97495053f1c40c759774e80eb2888c279580be7c38c8"
+              },
+              "sourceAfterLineDirectiveSha256": "6dcdb9b7d410f8dd008be9d0457986aa3d0640d23ce26eae2945a7a87718fa1a"
+            },
+            "RF2000": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "a537904206478daf1cb4ae36e0c59c49f8394ba9b06b66c569487d334192d6ee",
+                "build/Repetier.ino.hex": "471f6f3d08267c5b2bcc683265c7189b475858cba9ed09ea36b6e20564bac3b3",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "26c06f7c76cecae404b67dab31bdb793740c566daba608c81f0c5eb452ffae86",
+                "symbols.txt": "4cd59b67379f5c4b6f9caf47878dd783a1b7cb134313696b4d018e88fe7c25b6",
+                "disassembly.txt": "d81138fb770a8edd876ef2c66b972fc737fa048347cbcca55c18889dae00a7c4"
+              },
+              "flashBytes": 253530,
+              "staticSramBytes": 6001,
+              "deltaFlashVsPredecessor": 70,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 422,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "a537904206478daf1cb4ae36e0c59c49f8394ba9b06b66c569487d334192d6ee",
+                "build/Repetier.ino.hex": "471f6f3d08267c5b2bcc683265c7189b475858cba9ed09ea36b6e20564bac3b3",
+                "build/Repetier.ino.with_bootloader.bin": "6853e2b5b25de03bce4b1da27672aa068ec67fe365cd25b577401a806586586d",
+                "build/Repetier.ino.with_bootloader.hex": "59f143990391da2d77aaa6fa4aa05e322b6db145255c2b83b78c560ee7d2e9b1",
+                "recovery-text.bin": "e50feab66e85c0398c366382ae4c34801e8a44c302d6aea831d28436e45587ba"
+              },
+              "sourceAfterLineDirectiveSha256": "6dcdb9b7d410f8dd008be9d0457986aa3d0640d23ce26eae2945a7a87718fa1a"
+            },
+            "RF2000v2": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "d233a72c5982d8ec2104edee611064e9a0fe96f038faa55f9ccd164ff1cce329",
+                "build/Repetier.ino.hex": "8b3df4529e51bf1e441ab182df1a643f90a2a642848317040910f0e2c2e5430a",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "e3080a01edfe6a5b9de8aa094f4ecbe0984e9ec208eacae7d049d1ba405269aa",
+                "symbols.txt": "f5205badbfb6ccb47d0769e3dff0affd988c0088fa487d6ffb3709ab948fb545",
+                "disassembly.txt": "eaa7375fcd573a0edd3a14b5d2c2b7cae32ba75ddff26887888529f3f7d68cb0"
+              },
+              "flashBytes": 253534,
+              "staticSramBytes": 6119,
+              "deltaFlashVsPredecessor": 68,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 418,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.elf": "d233a72c5982d8ec2104edee611064e9a0fe96f038faa55f9ccd164ff1cce329",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.hex": "8b3df4529e51bf1e441ab182df1a643f90a2a642848317040910f0e2c2e5430a",
+                "build/Repetier.ino.with_bootloader.bin": "5b840bc791f5ec0a44d33b68fc1e26244f9aa845b934c8447d7bb3d9502655df",
+                "build/Repetier.ino.with_bootloader.hex": "0ba38cf938db4028ad78caa6624dec74aefb2a410e888d761db0bfab7cc2176c",
+                "recovery-text.bin": "098c871815528a9349f2320d58d3c5999e3c81a8fde77196cd0ea64d82a7f706"
+              },
+              "sourceAfterLineDirectiveSha256": "6dcdb9b7d410f8dd008be9d0457986aa3d0640d23ce26eae2945a7a87718fa1a"
+            },
+            "RF2000-X44": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "441f0bb03623b1c9876741eaeb2ba0c4c583319f8c5ba2b97c222ce144eb761c",
+                "build/Repetier.ino.hex": "4f7165f25b7fec9e5123215494ff37ede65673845e1ce855fd6c28639ea7e048",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "c10829f10b9d6acdf5689ec87f1a62da385df33caa266fbd4db453aeb4e41ab8",
+                "symbols.txt": "65b04073420cc4d17166a75b4ffecf4e18e04a05d34f8a1f8c21774e0940d6f3",
+                "disassembly.txt": "a593fba6521bcd0e2ea5bec145e14821be2dba7c841c0f45c3ba863786ade4e0"
+              },
+              "flashBytes": 249250,
+              "staticSramBytes": 6019,
+              "deltaFlashVsPredecessor": 54,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 4702,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "441f0bb03623b1c9876741eaeb2ba0c4c583319f8c5ba2b97c222ce144eb761c",
+                "build/Repetier.ino.hex": "4f7165f25b7fec9e5123215494ff37ede65673845e1ce855fd6c28639ea7e048",
+                "build/Repetier.ino.with_bootloader.bin": "605ea9e97c16edbffd09ca7092efca55486688c6d5394a174163973a04c6b473",
+                "build/Repetier.ino.with_bootloader.hex": "ab1d54fb1404df7a5b507c6d4a957e5e1378010e8997f05544b3916c92be9b00",
+                "recovery-text.bin": "924314f2aafc9bcb0d2ed10bcaee645e7a44a4ec1e719efcb080821a24f08049"
+              },
+              "sourceAfterLineDirectiveSha256": "6dcdb9b7d410f8dd008be9d0457986aa3d0640d23ce26eae2945a7a87718fa1a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 47461877189,
+      "name": "RFx000 native AVR candidate",
+      "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+      "number": 355,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47461877189",
+      "jobs": [
+        {
+          "id": 145489138997,
+          "name": "native",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify exact event checkout and pin reproducible compiler date",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run arduino/setup-arduino-cli@v2.1.0",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Provision pinned compiler and bootloader fixture",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Build four native recovery images",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Verify actual CMake recovery build for every board",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Compare exact canonical and native linked images",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Run actions/upload-artifact@v7.0.2",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Post Run actions/checkout@v7.0.1",
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "name": "Complete job",
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 15907327575,
+          "name": "native-evidence-e355df5f772712557c35a8432f3751737b275d6d",
+          "sizeBytes": 27786845,
+          "sha256": "1c2220f7e15654c0f8190e939d2809bc351e5be1716cb0fa659dceb51e506dbf",
+          "profile": "native",
+          "commit": "e355df5f772712557c35a8432f3751737b275d6d",
+          "summarySha256": "6e7e3ae7d0736debdbafacd7bace8f8b6ce149a591e617a320dc5d9b73b2ab7a",
+          "boards": {
+            "RF1000": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "092093f22b829ebf4c80e7a424fa7d247eea6afc326e3d4ce9e7e22c1374db1c",
+                "build/Repetier.ino.hex": "c7fce3fda52ae68b381830f4302ea93797bc7ed3d414a72d9348400c0e0033a9",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "1bcb1b92e3648d5d631701e297a8e315761d9b6887d392f707c78b1c8b98f830",
+                "symbols.txt": "84a9e04ac289513f6c9be40098d1419e67e3eac9954c4d13d64f1ca6c24b506c",
+                "disassembly.txt": "05ba59e6dd9e855c75d436680d825016e12b5073c67348358775c6a6f9236136"
+              },
+              "flashBytes": 246670,
+              "staticSramBytes": 6035,
+              "deltaFlashVsPredecessor": 52,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 7282,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "092093f22b829ebf4c80e7a424fa7d247eea6afc326e3d4ce9e7e22c1374db1c",
+                "build/Repetier.ino.hex": "c7fce3fda52ae68b381830f4302ea93797bc7ed3d414a72d9348400c0e0033a9",
+                "recovery-text.bin": "34d73a28c95499d6801b4e47fdf4ad87edae2f8707249fff28f4e88fbf6bfd84"
+              }
+            },
+            "RF2000": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "96f566aee0851c931d78e9b6b10cfcd4205d4c920de503c5a8f0ab6570e2306c",
+                "build/Repetier.ino.hex": "1bf3cd76b037ec19f895acf1a2873ca11e1b130e9b50f730e403bfe5e7fd46f6",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "6ccf72ce1f85a056064baa4268302fd6b2407b48db37d41516fbd66d166d513c",
+                "symbols.txt": "4cd59b67379f5c4b6f9caf47878dd783a1b7cb134313696b4d018e88fe7c25b6",
+                "disassembly.txt": "dc9268133ef782b6df8af415fd4eb06a7df4b95481ef3f87d755dc5c9e726d45"
+              },
+              "flashBytes": 253530,
+              "staticSramBytes": 6001,
+              "deltaFlashVsPredecessor": 70,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 422,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "96f566aee0851c931d78e9b6b10cfcd4205d4c920de503c5a8f0ab6570e2306c",
+                "build/Repetier.ino.hex": "1bf3cd76b037ec19f895acf1a2873ca11e1b130e9b50f730e403bfe5e7fd46f6",
+                "recovery-text.bin": "102984d64cdf9a46b7cee1c8ed258ce74fa625f78368dabc8246386c1153ca3e"
+              }
+            },
+            "RF2000v2": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "3af03c4634c4398d1a3381479021c281bc7c7b8af4e8c833e508f18bbb637fc7",
+                "build/Repetier.ino.hex": "e71464f3667150ff77e43cce4f626ad6c8f613ca8d2e92571bc2d89e9f117bef",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "aea9e0d5c60c62b4cf436d1df4d724c66b607b29ec6f23752b661eed50511e84",
+                "symbols.txt": "f5205badbfb6ccb47d0769e3dff0affd988c0088fa487d6ffb3709ab948fb545",
+                "disassembly.txt": "803008b1b895d6f2729eed2610e46eb3deb570cef6b237a0ab616371dfde6140"
+              },
+              "flashBytes": 253534,
+              "staticSramBytes": 6119,
+              "deltaFlashVsPredecessor": 68,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 418,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "3af03c4634c4398d1a3381479021c281bc7c7b8af4e8c833e508f18bbb637fc7",
+                "build/Repetier.ino.hex": "e71464f3667150ff77e43cce4f626ad6c8f613ca8d2e92571bc2d89e9f117bef",
+                "recovery-text.bin": "4e53f20629c00a65f9da0e324223de5096dcf61d8a58b690ee7093f1c01e57f7"
+              }
+            },
+            "RF2000-X44": {
+              "membersSha256": {
+                "build/Repetier.ino.elf": "17e2fbc9e5e4410c978d008c14ff50ddeddc72785a2782445b50d0ff531f4a5d",
+                "build/Repetier.ino.hex": "416477218bba4c3b6a67a1339f121b70fe0c6d608f54c11a78a4e2d66952eaca",
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/firmware.map": "26bf98c8c579fb190a93f4b7a5fccc58a455ea10aebe595bcc6dd79adaeb6485",
+                "symbols.txt": "65b04073420cc4d17166a75b4ffecf4e18e04a05d34f8a1f8c21774e0940d6f3",
+                "disassembly.txt": "97be47e552bc25e5fdcdb819a20af860aebea3fb44d26a7f554ef7bc126de25f"
+              },
+              "flashBytes": 249250,
+              "staticSramBytes": 6019,
+              "deltaFlashVsPredecessor": 54,
+              "deltaSramVsPredecessor": 0,
+              "recoveryPaddingBytes": 256,
+              "bootloaderMarginBytes": 4702,
+              "localProgramComparison": {
+                "sameAddressSet": true,
+                "changedBytes": 0,
+                "hostedCompileDate": "Dec  5 2026",
+                "localCompileDate": "Dec  5 2026",
+                "firstDifferentAddresses": []
+              },
+              "programFilesSha256": {
+                "build/Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+                "build/Repetier.ino.elf": "17e2fbc9e5e4410c978d008c14ff50ddeddc72785a2782445b50d0ff531f4a5d",
+                "build/Repetier.ino.hex": "416477218bba4c3b6a67a1339f121b70fe0c6d608f54c11a78a4e2d66952eaca",
+                "recovery-text.bin": "a51284eef3818394f05d8650aff3a10956e6d6c15d326d8a0eca8e41da874f7f"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "hostedReplaySourceSha256": "f6f886d2e7196f97e561c846b8f089b0f142f69dd5c9ff3bfd65e42699d792da",
+  "priorObservationsSha256": "42528a29d5c1343d35f881e4640259209f8aac57b9c033161a03a456e3f2297e",
+  "argumentComparisonScriptSha256": "24d94ac0488480e463a1ffe1dd68af71ea90977dea3444752bbc746d7af1870d",
+  "baselineComparisons": {
+    "canonical": {
+      "results": {
+        "RF1000": {
+          "previousElf": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+          "candidateElf": "ce9ed6fa36115d1160347b8c7719a97ff2c59bd600f7a3096e3559dc67699b33",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000": {
+          "previousElf": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+          "candidateElf": "a537904206478daf1cb4ae36e0c59c49f8394ba9b06b66c569487d334192d6ee",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000v2": {
+          "previousElf": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+          "candidateElf": "d233a72c5982d8ec2104edee611064e9a0fe96f038faa55f9ccd164ff1cce329",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000-X44": {
+          "previousElf": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+          "candidateElf": "441f0bb03623b1c9876741eaeb2ba0c4c583319f8c5ba2b97c222ce144eb761c",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        }
+      },
+      "linkedFileSha256": "ae63041e09e7f7b70e60a94593d5ebf978b5646d8eb8d97c93ab052bc25f4f7d",
+      "comparisonFileSha256": "4e0c200f2ee37cc030b8a3bafbdea5828c2c52f5c7b7d0bf9b7718e2c5ec69e6"
+    },
+    "native": {
+      "results": {
+        "RF1000": {
+          "previousElf": "88b43f7920c42a1f63ee864a27d634e3f35ad8f51e020444a75aeed271dfdd3d",
+          "candidateElf": "092093f22b829ebf4c80e7a424fa7d247eea6afc326e3d4ce9e7e22c1374db1c",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000": {
+          "previousElf": "f3b79979931bea7a4807ec41e70c3582626e2945e4b3fbaa69967e8799526257",
+          "candidateElf": "96f566aee0851c931d78e9b6b10cfcd4205d4c920de503c5a8f0ab6570e2306c",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000v2": {
+          "previousElf": "bb600fd8e8980f7813dc545a56f769bbe625c8d5181d3ee265b762fa62972f1e",
+          "candidateElf": "3af03c4634c4398d1a3381479021c281bc7c7b8af4e8c833e508f18bbb637fc7",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        },
+        "RF2000-X44": {
+          "previousElf": "02d39cf128d355936f5ba4daa07af911fe157c99bea103dd156a64b02ce217c0",
+          "candidateElf": "17e2fbc9e5e4410c978d008c14ff50ddeddc72785a2782445b50d0ff531f4a5d",
+          "unchangedValidArgumentPairs": 12,
+          "previouslyPersistedInvalidCommandsRejected": 20
+        }
+      },
+      "linkedFileSha256": "08cbf3d13ac75597f136692725564ce0718afff67c18b6fb7d18ad6a4be9c5af",
+      "comparisonFileSha256": "0028f01fc2eeab6c36b40b770a576e9c12e55bbe0ac1423eec0d7f47277ead84"
+    }
+  },
+  "nativeCanonicalComparison": {
+    "allFourLinkedImagesEquivalent": true,
+    "hostedBuildComparisonSha256": "873a03d89f8488ae1360c512f26068913fdbe1d35268dfb362a10edc635d034a",
+    "hostedBuildComparisonResultsIdentical": true,
+    "negativeChecks": 6,
+    "boards": {
+      "RF1000": {
+        "applicationBytes": 246670,
+        "changedBytes": 662,
+        "stubCount": 194,
+        "switchTables": 13,
+        "startupCallbackRelocations": 0,
+        "allDifferencesResolved": true,
+        "byteIdentical": false,
+        "flashBytes": 246670,
+        "staticSramBytes": 6035,
+        "arduinoCoreExtractedMembers": 0,
+        "firmwareTranslationUnits": 51,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "mainAddress": "0x36e10",
+          "firstSeiAddress": "0x36f10",
+          "uartDisableAddress": "0x36ede",
+          "peripheralInitEnd": "0x36ee8",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 138,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        },
+        "startupNative": {
+          "mainAddress": "0x36e10",
+          "firstSeiAddress": "0x36f10",
+          "uartDisableAddress": "0x36ede",
+          "peripheralInitEnd": "0x36ee8",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 138,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        }
+      },
+      "RF2000": {
+        "applicationBytes": 253530,
+        "changedBytes": 637,
+        "stubCount": 194,
+        "switchTables": 13,
+        "startupCallbackRelocations": 2,
+        "allDifferencesResolved": true,
+        "byteIdentical": false,
+        "flashBytes": 253530,
+        "staticSramBytes": 6001,
+        "arduinoCoreExtractedMembers": 0,
+        "firmwareTranslationUnits": 51,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "mainAddress": "0x37ef4",
+          "firstSeiAddress": "0x37ff8",
+          "uartDisableAddress": "0x37fc2",
+          "peripheralInitEnd": "0x37fcc",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 140,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        },
+        "startupNative": {
+          "mainAddress": "0x37ef4",
+          "firstSeiAddress": "0x37ff8",
+          "uartDisableAddress": "0x37fc2",
+          "peripheralInitEnd": "0x37fcc",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 140,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        }
+      },
+      "RF2000v2": {
+        "applicationBytes": 253534,
+        "changedBytes": 580,
+        "stubCount": 194,
+        "switchTables": 13,
+        "startupCallbackRelocations": 0,
+        "allDifferencesResolved": true,
+        "byteIdentical": false,
+        "flashBytes": 253534,
+        "staticSramBytes": 6119,
+        "arduinoCoreExtractedMembers": 0,
+        "firmwareTranslationUnits": 51,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "mainAddress": "0x37ef8",
+          "firstSeiAddress": "0x37ffc",
+          "uartDisableAddress": "0x37fc6",
+          "peripheralInitEnd": "0x37fd0",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 140,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        },
+        "startupNative": {
+          "mainAddress": "0x37ef8",
+          "firstSeiAddress": "0x37ffc",
+          "uartDisableAddress": "0x37fc6",
+          "peripheralInitEnd": "0x37fd0",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 140,
+          "timer0StartToFirstAdmissionCycles": 29,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 5,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        }
+      },
+      "RF2000-X44": {
+        "applicationBytes": 249250,
+        "changedBytes": 649,
+        "stubCount": 194,
+        "switchTables": 13,
+        "startupCallbackRelocations": 0,
+        "allDifferencesResolved": true,
+        "byteIdentical": false,
+        "flashBytes": 249250,
+        "staticSramBytes": 6019,
+        "arduinoCoreExtractedMembers": 0,
+        "firmwareTranslationUnits": 51,
+        "generatedArduinoWrapperOnly": true,
+        "startupArduino": {
+          "mainAddress": "0x37802",
+          "firstSeiAddress": "0x37902",
+          "uartDisableAddress": "0x378d0",
+          "peripheralInitEnd": "0x378da",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 138,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        },
+        "startupNative": {
+          "mainAddress": "0x37802",
+          "firstSeiAddress": "0x37902",
+          "uartDisableAddress": "0x378d0",
+          "peripheralInitEnd": "0x378da",
+          "applicationZeroToWdtDisableCycles": 23,
+          "recoveryEntryToWdtDisableCycles": 39,
+          "wdtTimedWriteCompletionSeparationCycles": 2,
+          "mainFrameBytesBeforeCli": 5,
+          "mainFrameCyclesBeforeCli": 10,
+          "mainToFirstAdmissionCycles": 138,
+          "timer0StartToFirstAdmissionCycles": 27,
+          "soleTimerIrqAtAdmission": 23,
+          "requestedDutyBytesZeroed": 4,
+          "scope": "verified reset/boot fixture and CRT; reset peripheral domain, WDTON fuse not programmed, intact hardware; not physical output bias or bootloader residence bound"
+        }
+      }
+    },
+    "fileSha256": "563a97635b682666799a8168aadbfa5087b2c2411a6541ecbb81bc8c116cf852"
+  }
+}

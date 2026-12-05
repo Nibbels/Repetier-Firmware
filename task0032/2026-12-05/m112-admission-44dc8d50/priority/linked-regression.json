@@ -1,0 +1,24 @@
+{
+  "sourceCommit": "2d3b164321a34e41ec2d3a1ee325ec5fda55a82e",
+  "firmwareCommit": "e355df5f772712557c35a8432f3751737b275d6d",
+  "testedLocalBuild": "b2f4282df077833eb986d307fa9ae4aa685af5a0",
+  "firmwareTree": "918fa8665b7bd427e337e50b137876e3c4256142",
+  "archiveSha256": "9b0ab253bb0c62131b61e6c56753532ab546fcfb8d0cc3293d90e3910d202c34",
+  "linkedAdvanceDebtSha256": "ec71390bff8df94d8971e02abc7e555a44639d0d97360b01b4b820390b7478b0",
+  "jointChainWindowSha256": "0a3c8de4a465ffec8ec4bfbd35605d89a341718cd2036c07449815af9701fc37",
+  "boards": {
+    "RF2000": {
+      "ackOnlySourceReviewedSpans": 13
+    },
+    "RF2000v2": {
+      "ackOnlySourceReviewedSpans": 13
+    },
+    "RF2000-X44": {
+      "ackOnlySourceReviewedSpans": 13
+    },
+    "RF1000": {
+      "ackOnlySourceReviewedSpans": 13
+    }
+  },
+  "releaseProof": false
+}
