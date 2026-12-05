@@ -1193,6 +1193,16 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     return result
 
 
+def replay_joint_sustained_rx(mod,img,irq,transport):
+    """Diagnostic only: separate 20k wire/RX workload, unchanged G1 semantics."""
+    rows=[]
+    for mode in ('cancel-old-match','retain-old-match'):
+        rows.extend(replay_checked_commands(mod,img,irq,transport,True,
+            planner_e_steps=4,e_old_equality=mode,command_modes=('binary-v2',),
+            sustained_rx=True))
+    return rows
+
+
 def replay_joint_commands(mod,img,irq,transport):
     """Actual numbered checked G21 parser, dispatcher and ACK producer."""
     return replay_checked_commands(mod,img,irq,transport,False)
@@ -1215,7 +1225,8 @@ def replay_joint_planner_extrusion(mod,img,irq,transport):
 
 
 def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps=0,
-                            command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2')):
+                            command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2'),
+                            sustained_rx=False):
     from usart_tx import replay_store_orders
     from command_foreground import checked_frames
     motion_x=motion_e=None
@@ -1229,7 +1240,14 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
             e_scale=struct.unpack('<f',bytes(initial.mem[tool+9:tool+13]))[0]
             assert e_scale>0
             motion_e=struct.unpack('<f',struct.pack('<f',(432+planner_e_steps)/e_scale))[0]
-    lines=tuple(range(1,13));comments=b';xxxxxx\n'*10;rows=[]
+    lines=tuple(range(1,13));comments=b';xxxxxx\n'*(200 if sustained_rx else 10);rows=[]
+    if sustained_rx:
+        assert planner_move and planner_e_steps==4 and command_modes==('binary-v2',)
+        # 1600 bytes of real foreground comment processing before the original
+        # checked G1 plus G21/ACK sequence, without changing its payload.
+        assert len(comments)==1600 and len(comments)%4==0
+        sustained_start=command_start-800*len(comments)
+        assert sustained_start>=0
     assert command_start>=1936000 and (planner_e_steps or command_start==1936000)
     assert e_old_equality=='reject' or planner_e_steps
     assert command_modes and all(mode in ('ascii','binary-v2') for mode in command_modes)
@@ -1237,6 +1255,18 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
         commands=b''.join(checked_frames(lines,mode,motion_x,motion_e))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
         frames += [(command_start+i*640,command_start+i*640+616,value) for i,value in enumerate(commands)]
+        if sustained_rx:
+            # At 16MHz: four full 250kbaud frames per 3200-cycle group,
+            # including one idle 640-cycle slot. Exactly 20k offered B/s
+            # over complete groups; not host-credit or G1 rate evidence.
+            payload=comments+commands
+            assert len(payload)%4==0
+            frames=[]
+            for i,value in enumerate(payload):
+                at=sustained_start+(i//4)*3200+(i%4)*640
+                frames.append((at,at+616,value))
+            assert frames[len(comments)][0]==command_start
+            assert all(b[0]-a[0] in (640,1280) for a,b in zip(frames,frames[1:]))
         def run(tx):
             return trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,5000,0,True,
                 40 if img.board=='RF2000v2' else 36,False,
@@ -1259,6 +1289,37 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                 framePeriod=640,completionAfterStart=616,frames=len(frames),payloadHex=(comments+commands).hex(),analogSamplingValidated=False)
             assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)
             assert row['actualRx']['fifo2Certificate']['sufficient']
+            if sustained_rx:
+                row['commandCase']+='-sustained-rx-20k'
+                row['receiveSchedule']=dict(firstDetectedStart=sustained_start,
+                    groupBytes=4,groupPeriodCycles=3200,intraGroupFramePeriod=640,
+                    completionAfterStart=616,frames=len(frames),
+                    completeGroupIntervalCycles=len(frames)*800,
+                    nominalOfferedBytesPerSecond=20000,commentBytes=len(comments),
+                    checkedCommandBytes=len(commands),payloadHex=(comments+commands).hex(),
+                    analogSamplingValidated=False)
+                # A conservative observed software backlog: charge each
+                # UDR read before publication and release on actual tail store.
+                # If simultaneous, charge the arrival first.
+                observed=row['actualRx']
+                reads=observed['byteReads']
+                consumed=row['actualForeground']['rxCommittedReads']
+                assert len(reads)==len(consumed)==len(frames)
+                assert [v['id'] for v in reads]==list(range(len(frames)))
+                events=[(v['readComplete'],0,1) for v in reads]+[
+                    (v['cycle'],1,-1) for v in consumed]
+                backlog=peak=0
+                for _,_,delta in sorted(events):
+                    backlog+=delta
+                    assert backlog>=0
+                    peak=max(peak,backlog)
+                assert backlog==0 and peak<=127
+                row['sustainedRxObservation']=dict(
+                    udrToConsumerBacklogUpper=peak,
+                    maximumObservedWireCompletionToConsumerCycles=max(
+                        c['cycle']-r['complete'] for r,c in zip(reads,consumed)),
+                    releaseProof=False,
+                    scope='Finite open-loop input, real foreground/ADC/DMS/motion and checked G1 append; predominantly comments, not sustained G1 or positive heater load')
             rows.append(row)
     return rows
 
