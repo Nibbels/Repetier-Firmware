@@ -25,7 +25,7 @@ ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × ID.
 | 11–15 | Bed safety 1; preheat 8; manual Z 4; SenseOffset 7; pressure 12 |
 | 16–21 | Scan 6; Wobble 7; panel 6; lighting/accessories 4; part fan 3; system 8 |
 
-Fixed physical tool/driver placeholders remain canonical on single-tool images, not additional exposed host fields. Slot 04 retains a reserved packing word at 0x089B, not a live/host field; DblFq is retired. Former RGB and baud payload addresses remain unused. X24 stores one carrier (0 = PDM; PWM dividers 1, 2, 3, 5, 7) and two positive ordered raw endpoints. All three are local panel settings, absent from M205/M206. Legacy print usage is retired; no shadow counters or migration. Mains output stays off on boot and its on-state is not persisted. Preserve board-dependent defaults, WobbleFix and supported accessories. [Board connector exceptions](board-connectors.md).
+Fixed physical tool/driver placeholders remain canonical on single-tool images, not additional exposed host fields. Slot 04 retains a reserved packing word at 0x089B, not a live/host field; DblFq is retired. Former RGB and baud payload addresses remain unused. X24 stores one carrier (0 = PDM; PWM dividers 1, 2, 3, 7) and two positive ordered raw endpoints. All three are local panel settings, absent from M205/M206. Legacy print usage is retired; no shadow counters or migration. Mains output stays off on boot and its on-state is not persisted. Preserve board-dependent defaults, WobbleFix and supported accessories. [Board connector exceptions](board-connectors.md).
 
 ## Integrity, transactions and admission
 

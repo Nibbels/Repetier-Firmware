@@ -187,7 +187,7 @@ static void zoneOwnerRoundTrip(){
         return live.applyBlock(PartFan,before[PartFan],length(PartFan),0);
     };
     assert(applyFan(1,20,220));
-    assert(!applyFan(4,20,220) && !applyFan(6,20,220) && !applyFan(1,0,220));
+    assert(!applyFan(4,20,220) && !applyFan(5,20,220) && !applyFan(6,20,220) && !applyFan(1,0,220));
     assert(!applyFan(1,220,220));
     assert(HAL::partFanDivisor()==1 && HAL::partFanMinDuty()==20 && HAL::partFanMaxDuty()==220);
     GCode g; g.S=64; startPartFan(&g);
@@ -200,7 +200,7 @@ static void zoneOwnerRoundTrip(){
     for (unsigned i=0;i<remaining;++i) {HAL::partFanTick(); assert(HAL::fanPinHigh);}
     assert(!HAL::fanKickstart);
     g.S=128; startPartFan(&g); assert(HAL::requestedDuty[0]==160 && !HAL::fanKickstart);
-    assert(applyFan(5,20,220));
+    assert(applyFan(7,20,220));
     assert(HAL::requestedDuty[0]==120 && !HAL::fanKickstart && !HAL::fanPhase && !HAL::fanDividerTicks);
     g.S=255; startPartFan(&g); assert(HAL::requestedDuty[0]==220);
     stopPartFan(); HAL::partFanTick(); assert(!HAL::fanPinHigh && !HAL::fanKickstart);
@@ -212,11 +212,15 @@ static void zoneOwnerRoundTrip(){
                 unsigned expected=s?min+(s-1)*(max-min)/254:0;
                 assert(PartFanControl::scale(s,min,max)==expected);
             }
-    constexpr uint8_t carriers[]={0,1,2,3,5,7};
-    for (unsigned i=0;i<6;++i) {
+    // Exhaustively check the persisted carrier domain, including all retired dividers.
+    for (unsigned c=0;c<=255;++c)
+        assert(PartFanControl::validCarrier(c)==(c<=3 || c==7));
+    assert(applyFan(7,254,255)); // even adjacent raw endpoints are valid
+    constexpr uint8_t carriers[]={0,1,2,3,7};
+    for (unsigned i=0;i<5;++i) {
         const auto carrier=carriers[i];
-        assert(PartFanControl::nextCarrier(carrier,true)==carriers[(i+1)%6]);
-        assert(PartFanControl::nextCarrier(carrier,false)==carriers[(i+5)%6]);
+        assert(PartFanControl::nextCarrier(carrier,true)==carriers[(i+1)%5]);
+        assert(PartFanControl::nextCarrier(carrier,false)==carriers[(i+4)%5]);
         assert(applyFan(carrier,1,255));
         const unsigned divider=carrier?carrier:1;
         for (unsigned duty=1;duty<=255;++duty) {
@@ -263,7 +267,7 @@ static void zoneOwnerRoundTrip(){
         }
         stopPartFan();HAL::partFanTick();
     }
-    puts("X24: all valid curves, six carriers, actual M106/M107, 391-tick start, stop and mode changes PASS");
+    puts("X24: all valid curves, five carriers, actual M106/M107, 391-tick start, stop and mode changes PASS");
 
     // Loading independently calibrated Z steps/mm and jog never programs the fixed Z16 driver.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));

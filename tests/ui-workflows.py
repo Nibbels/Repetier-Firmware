@@ -932,11 +932,11 @@ void visibility() {
     show(&ui_menu_settings_fan,0);
     uid.okAction(); assert(uid.activeAction==UI_ACTION_FAN_CARRIER);
     HAL::fanDivisor=1;
-    for(uint8_t next:{2,3,5,7,0,1}) {
+    for(uint8_t next:{2,3,7,0,1}) {
         uid.changeSetting(UI_ACTION_FAN_CARRIER,1);
         assert(HAL::fanDivisor==next);
     }
-    for(uint8_t next:{0,7,5,3,2,1}) {
+    for(uint8_t next:{0,7,3,2,1}) {
         uid.changeSetting(UI_ACTION_FAN_CARRIER,-1);
         assert(HAL::fanDivisor==next);
     }
@@ -953,6 +953,7 @@ void visibility() {
     uid.changeSetting(UI_ACTION_FAN_PART_FAN_PWM_MAX,-1);
     EEPROM::storeFanDuty(false,255);
     EEPROM::storeFanDivisor(4);
+    EEPROM::storeFanDivisor(5);
     EEPROM::storeFanDivisor(6);
     assert(HAL::fanMinDuty==254 && HAL::fanMaxDuty==255 && HAL::fanDivisor==1 && HAL::writes.size()==writes);
     HAL::fanMinDuty=1; HAL::fanMaxDuty=254;

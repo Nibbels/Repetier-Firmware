@@ -286,11 +286,11 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 // ##   Part Fan configuration
 // ##########################################################################################
 
-/** Part fan PWM divider: 1, 2, 3, 5 or 7; 0 = PDM. */
+/** Part fan PWM divider: 1, 2, 3 or 7; 0 = PDM. */
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 1
 /** \brief the following values can be used in order to fine-tune the operating range of the cooler: */
 #define PART_FAN_PWM_MIN 1   // raw duty at the smallest positive demand
-#define PART_FAN_PWM_MAX 254 // raw duty at 100% demand
+#define PART_FAN_PWM_MAX 255 // raw duty at 100% demand
 
 
 

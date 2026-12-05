@@ -413,7 +413,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
 }
 // Byte-exact baseline captured from the pre-compaction factory provider,
 // including all constant blocks and varying runtime-provided defaults.
-// Schema 5 removes the former separate X24 mode byte; all other payloads retain the pinned oracle.
+// Schema 5 removes the separate X24 mode byte. RF1000 now defaults to raw 255 maximum and v2 to divider 7; all other payloads retain the pinned oracle.
 static void factoryImageReplay() {
     uint32_t digest=2166136261UL;
     unsigned bytes=0;
@@ -440,9 +440,9 @@ static void factoryImageReplay() {
                 }
     uint32_t expected=0;
     switch(configuredProfile()) {
-    case 0x0d10:expected=0xc4c238a5UL;break;
+    case 0x0d10:expected=0xfc281a3dUL;break;
     case 0x0e20:expected=0x15d67d55UL;break;
-    case 0x0f20:expected=0xf5e2df5dUL;break;
+    case 0x0f20:expected=0x90eba785UL;break;
     case 0x0e11:expected=0x54c331adUL;break;
     default:assert(false);
     }
@@ -648,9 +648,10 @@ int main(){
     rejected(Wobble,Field::F_RF_MOD_WOBBLE_FIX_AMPX,1000,2);
     rejected(Panel,Field::F_RF_MOVE_MODE_Z,0,1);
     rejected(Lighting,Field::F_RF_CASE_LIGHT_MODE,2,1);
-    rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,254,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,255,1);
     rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,0,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,4,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_SPEED,5,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,6,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
