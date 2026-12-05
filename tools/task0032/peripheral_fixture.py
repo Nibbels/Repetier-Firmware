@@ -42,7 +42,7 @@ class WarmPeripherals:
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject'):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
-        assert foreground or timer_read_order=='reject'
+        # Timer16 sample ordering is independent of foreground execution.
         self.c = c
         self.foreground = foreground
         self.foreground_active = False
@@ -134,9 +134,10 @@ class WarmPeripherals:
                             channelInput10bit=512, adcState='first useful conversion requested; dummy discarded',
                             gpio={hex(p): dict(input=c.mem[p], direction=c.mem[p+1], output=c.mem[p+2])
                                   for p in PIN}, watchdogPermissionTicks=12500)
+        if foreground or timer_read_order != 'reject':
+            self.initial['timer16ReadOrder'] = timer_read_order
         if foreground:
-            self.initial.update(timer16ReadOrder=timer_read_order,
-                                powerScope='heaters off; actual cooler control allowed')
+            self.initial['powerScope'] = 'heaters off; actual cooler control allowed'
 
     def get(self, name, size=1):
         return self.c.symget(self.names[name], size)
@@ -365,9 +366,10 @@ class WarmPeripherals:
                     finalCpuAndSramSha256=hashlib.sha256(bytes(self.c.mem[0x200:])+bytes(self.c.r)
                         +bytes([self.c.sreg])+self.c.sp.to_bytes(2,'little')).hexdigest(),
                     scope='Finite warm heater/fan-off fixture; actual ISR time/sample/tick state, no boot, foreground, thermal or global response proof')
+        if self.foreground or self.timer_read_order != 'reject':
+            result['timer16ReadCoincidences'] = self.timer_read_ties
         if self.foreground:
-            result.update(timer16ReadCoincidences=self.timer_read_ties,
-                watchdogResetInstructions=self.watchdog_resets,timer5DeadlineWrites=self.deadline_writes,
+            result.update(watchdogResetInstructions=self.watchdog_resets,timer5DeadlineWrites=self.deadline_writes,
                 scope='Finite conditional warm heater-off main fixture; actual services; no boot, powered lease, WDT reset or global response proof')
             result.pop('foregroundCompletions')
         if self.twi is not None:

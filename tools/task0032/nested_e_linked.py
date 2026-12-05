@@ -1321,37 +1321,56 @@ def replay_joint_peripherals(mod,img,irq,transport):
     RX capacity is observed, not presumed: extra real interference may
     reject the sufficient FIFO2 certificate without proving silicon loss.
     Heater/fan duties remain off, no foreground consumes posted ticks.
-    Each phase runs both uniform ADC-start/clock tie orders. This is a
-    sensitivity pair, not all mixed per-event choices or a silicon proof.
+    Each phase runs both uniform ADC-start/clock tie orders. When a Timer16
+    low-byte LDS spans a counter transition, replay both existing uniform
+    latch orders, also without foreground. If neither early run encounters
+    such a transition, the late policy is identical by first-divergence
+    induction and needs no duplicate run. No mixed per-event or silicon
+    ordering proof is claimed.
     """
     import copy
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     rows=[]
     for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
-        for order in ('write-before-edge','edge-before-write'):
-            frames=[(49152+i*640,49152+i*640+616,(73*i+19)&255) for i in range(96)]
-            rx=UsartRx(frames,peripheral_first=True)
-            row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
-                interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
-                peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
-                    timer3_counter=counter,adc_start_tie=order))
-            row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
-                completionAfterStart=616,frames=96,analogSamplingValidated=False)
-            assert row['elapsedCycles']<1920000
-            assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
-            rows.append(row)
-        pair=copy.deepcopy(rows[-2:])
-        for case in pair:
-            p=case['actualPeripherals']
-            p['initialState'].pop('adcStartTieOrder')
-            adc=p['adc']
-            adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:
-                event.pop('cycle')
-        assert pair[0]==pair[1], 'ADC start-order sensitivity changed observed firmware execution'
+        phase_rows=[]
+        for read_order in ('early-before-clock','late-after-clock'):
+            pair=[]
+            for order in ('write-before-edge','edge-before-write'):
+                frames=[(49152+i*640,49152+i*640+616,(73*i+19)&255) for i in range(96)]
+                rx=UsartRx(frames,peripheral_first=True)
+                row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
+                    interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
+                    peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
+                        timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order))
+                row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
+                    completionAfterStart=616,frames=96,analogSamplingValidated=False)
+                assert row['elapsedCycles']<1920000
+                assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
+                pair.append(row)
+            comparable=copy.deepcopy(pair)
+            for case in comparable:
+                p=case['actualPeripherals']
+                p['initialState'].pop('adcStartTieOrder')
+                adc=p['adc']
+                adc.pop('startTieOrder');adc.pop('startClockCoincidences')
+                for event in adc['starts']+adc['completions']:
+                    event.pop('cycle')
+            assert comparable[0]==comparable[1], 'ADC start-order sensitivity changed observed firmware execution'
+            phase_rows.extend(pair)
+            if read_order=='early-before-clock' and not any(
+                    case['actualPeripherals']['timer16ReadCoincidences'] for case in pair):
+                # Before the first differing read the deterministic trace
+                # is identical. With no such read this covers both policies.
+                break
+        for row in phase_rows:
+            row['timer16ReadOrderSensitivity']=dict(
+                executedOrders=2 if len(phase_rows)==4 else 1,
+                bothUniformOrdersCovered=True,
+                identicalWithoutCoincidence=len(phase_rows)==2,
+                releaseProof=False)
+        rows.extend(phase_rows)
     return rows
-
 
 def replay_joint_foreground(mod,img,irq,transport):
     """Real main, comment RX and one completed regular zero-demand pass.
