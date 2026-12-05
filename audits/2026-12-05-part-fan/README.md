@@ -1,5 +1,7 @@
 # RFx000 · Audit der Lüftereinstellungen
 
+**Aktueller Menüentwurf.** [Bauteillüfter einrichten](einfach/README.md) prüft zuerst die Taktung und lässt den Anwender anschließend Minimum und Maximum setzen. Die folgenden Befunde beschreiben die geprüfte Bestandsfirmware.
+
 5. Dezember 2026 · [Geprüfter Firmwarestand `69cfd090`](https://github.com/Nibbels/Repetier-Firmware/commit/69cfd0908e7cef870f4c5d36960b38db72ad66d6) · RF1000, RF2000, RF2000v2 und RF2000-X44. Schaltplanprüfung, Host-Replays und Modellrechnung. Drehzahl, Luftstrom und Bestückung eines individuellen Druckers wurden nicht gemessen.
 
 **Ergebnis.** Die PWM-Frequenz hat an X24 eine eigene elektrische Funktion. Sie bestimmt, wie lange der Pufferkondensator laden und wie weit ihn der angeschlossene Lüfter wieder entladen kann. Die sieben PWM-Teiler und PDM sollten als Einstellmöglichkeiten erhalten bleiben. Die Werkseinstellungen sind brauchbare Ausgangspunkte für die jeweilige Bauart. Zwei Softwarefehler haben Vorrang vor jeder neuen Standardkennlinie. Das LCD lässt einen Wert zu, der die Firmware für den laufenden Start verriegelt. Und die nominelle 100-ms-Anlaufhilfe ändert auf dem RF2000v2 ab Werk beim Start aus AUS keinen einzigen Ausgangspuls.

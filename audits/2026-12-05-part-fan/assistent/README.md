@@ -1,5 +1,7 @@
 # RFx000 · Bauteillüfter mit einer Taste einlernen
 
+**Die vereinfachte Fassung ist der [Bedienablauf „Bauteillüfter einrichten“](../einfach/README.md).** Die nachfolgende frühere Versuchsvariante dokumentiert Rampe, Tastengeste und Hörvergleich.
+
 **Menüentwurf und ausführbarer Prototyp · 5. Dezember 2026.** Im normalen Menü bleiben „Bauteillüfter 0–100 %“, „Einlernen“ und „Grenzen korrigieren“. Frequenz und Modulationsart liegen beim Anschlussprofil. Grundlage sind der [geprüfte Stellkern](../stellkern/README.md) und die Tastenverarbeitung auf [`ai-firmware-review`, Stand `62e8ba25`](https://github.com/Nibbels/Repetier-Firmware/commit/62e8ba25b223570520512507ec1775a955673a24). Das Referenzprogramm bearbeitet X24. Die vier seriennahen Firmware-Bilder wurden für diesen Menüentwurf weder geändert noch auf einem Drucker ausgeführt.
 
 ## Der schnelle Durchgang

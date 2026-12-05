@@ -1,0 +1,10 @@
+RFx000 X24 · einfacher Bedienablauf · 5. Dezember 2026
+Firmware-Quellstand acbca7e8a2a9438274995afefa1d8274ec37ad54
+
+PASS: 2048 initial carrier/eligibility combinations; distinct carriers, bounded raw preview, narrow band, cold restart, manual limits, cancel and complete profile handoff
+PASS: actual HAL tick, 8 distinct mid-level traces, raw 1/32/128 and mode-specific ceilings including PWM/PDM 255, OFF on entry/change/exhaustion
+
+avr-g++ (GCC) 7.3.0; -std=gnu++11 -mmcu=atmega2560 -Os -Wall -Wextra -Werror
+Alle Methoden von FanSetup mit einem Port-Interface als AVR-Objekt übersetzt. sizeof(FanSetup<Port>) = 10 Byte. Ohne Port, Höchstwerttabelle, Kandidatenliste, LCD, Persistenz und Stack. Kein gelinktes Firmwarebild.
+
+Host-Replay mit g++ -std=c++11 -O2 -Wall -Wextra -Werror -pedantic. Die acht Startkandidaten umfassen sieben PWM-Teiler und PDM. Jede Teilmenge der zulässigen Pulsformen wurde geprüft. Die elektrischen Grenzwerte im Replay sind Testdaten. Die Bestätigung der Drehung ist eine simulierte Benutzereingabe.
