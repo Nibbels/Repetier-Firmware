@@ -105,7 +105,90 @@ Printer::Planner Printer::cartesianPlanner;
 store = "\n".join((body(runtime,"bool persist(const Patch* edits,uint8_t count)"),
                   body(runtime,"bool persist(Patch p)"),
                   body(runtime,"void EEPROM::storeAxisJerk(")))
-menu_source = "\n".join((prefix,derived,settings,getters,state,store,menu_source,live_source,main))
+menu_source = "\n".join((line(uh,"#define UI_ACTION_MAX_JERK "),
+                         line(uh,"#define UI_ACTION_MAX_ZJERK "),
+                         line(ui,"#define INCREMENT_MIN_MAX(a, steps, _min, _max)"),
+                         "static void edit(int action,int8_t increment) {switch(action){",
+                         menu,"}}"))
+live_source = "static bool publishJerk(uint8_t id,const uint8_t* data,uint8_t n) {\n" + r'''
+    if(!validBlock(id,data,n))return false;
+    BlockDecoder d(id,data,n);
+    switch(id){
+''' + load_case + "default:return false;}\nreturn d.good();}\n"
+main = r'''
+static float savedJerk(bool z) {
+    uint8_t data[MaxPayload];uint32_t alerts=0;
+    assert(session().read(Jerk,data,length(Jerk),alerts)==Result::Ok);
+    BlockDecoder d(Jerk,data,length(Jerk));
+    return d.f32(z?Field::F_MAX_ZJERK:Field::F_MAX_XYJERK);
+}
+static void show(const char* label) {
+    std::printf("%s XY live=%.6f saved=%.6f; Z live=%.6f saved=%.6f\n",
+       label,double(Printer::xyJerkLimit()),double(savedJerk(false)),
+       double(Printer::zJerkLimit()),double(savedJerk(true)));
+}
+static void loadJerk() {
+    uint8_t data[MaxPayload];uint32_t alerts=0;
+    assert(session().read(Jerk,data,length(Jerk),alerts)==Result::Ok);
+    assert(publishJerk(Jerk,data,length(Jerk)));
+    Printer::updateDerivedParameter();
+}
+static Result host(Field f,float value) {
+    auto admit=[](uint8_t id,uint32_t,const Patch*,uint8_t){return id==Jerk||id==Geometry;};
+    auto publish=[](uint8_t id,const uint8_t* data,uint8_t n,uint32_t,const Patch*,uint8_t){
+        if(id==Jerk) {
+            if(!publishJerk(id,data,n))return false;
+        }else {
+            // Model the real applyBlock Geometry publication of steps/mm.
+            BlockDecoder d(id,data,n);
+            for(uint8_t a=0;a<3;++a)
+                Printer::axisStepsPerMM_[a]=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
+            assert(d.good());
+        }
+        Printer::updateDerivedParameter(); // actual finishMotion delegates here
+        return true;
+    };
+    return session().hostEdit(address(f),3,0,value,admit,publish);
+}
+static void equalJerk(float xy,float z) {
+    assert(savedJerk(false)==xy && Printer::xyJerkLimit()==xy);
+    assert(savedJerk(true)==z && Printer::zJerkLimit()==z);
+}
+int main() {
+    FactoryDefaults defaults(1.0f,5,true,false);
+    Inspection state;
+    assert(session().restore(defaults,state)==Result::Ok);
+    loadJerk();show("factory-load");equalJerk(float(MAX_JERK),float(MAX_ZJERK));
+    edit(UI_ACTION_MAX_ZJERK,-100);
+    edit(UI_ACTION_MAX_JERK,-127);
+    show("menu-low");assert(lastOk);equalJerk(1.0f,.05f);
+    Printer::maxXYJerk_=MAX_JERK;Printer::maxZJerk_=MAX_ZJERK;
+    loadJerk();show("reload-menu-low");equalJerk(1.0f,.05f);
+    assert(host(Field::F_MAX_ZJERK,.1f)==Result::Ok);
+    show("host-0.1");equalJerk(1.0f,.1f);
+    assert(host(Field::F_MAX_ZJERK,.05f)==Result::Ok);
+    assert(host(Field::F_MAX_ZJERK,0.0f)==Result::Invalid);
+    assert(host(Field::F_MAX_ZJERK,2.01f)==Result::Invalid);
+    assert(host(Field::F_MAX_ZJERK,NAN)==Result::Invalid);
+    assert(host(Field::F_MAX_XYJERK,.99f)==Result::Invalid);
+    assert(host(Field::F_MAX_XYJERK,33.31f)==Result::Invalid);
+    equalJerk(1.0f,.05f);
+    Printer::maxAccelerationMMPerSquareSecond_[Z_AXIS]=5;
+    Printer::maxTravelAccelerationMMPerSquareSecond_[Z_AXIS]=5;
+    Printer::updateDerivedParameter();show("lower-acceleration");equalJerk(1.0f,.05f);
+    loadJerk();show("reload-lower-acceleration");equalJerk(1.0f,.05f);
+    Printer::maxAccelerationMMPerSquareSecond_[Z_AXIS]=100;
+    Printer::maxTravelAccelerationMMPerSquareSecond_[Z_AXIS]=100;
+    assert(host(Field::F_ZAXIS_STEPS_PER_MM,13.0f)==Result::Ok);
+    assert(host(Field::F_XAXIS_STEPS_PER_MM,5.0f)==Result::Ok);
+    show("accepted-low-resolution");equalJerk(1.0f,.05f);
+    edit(UI_ACTION_MAX_ZJERK,100);
+    edit(UI_ACTION_MAX_JERK,127);edit(UI_ACTION_MAX_JERK,127);edit(UI_ACTION_MAX_JERK,127);
+    show("menu-upper");equalJerk(33.3f,2.0f);
+    loadJerk();equalJerk(33.3f,2.0f);
+}
+'''
+source = "\n".join((prefix,derived,settings,getters,state,store,menu_source,live_source,main))
 with tempfile.TemporaryDirectory(prefix="rfx-jerk-audit-") as directory:
     work = Path(directory)
     cpp = work/"audit.cpp"
