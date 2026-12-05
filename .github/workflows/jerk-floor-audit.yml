@@ -1,0 +1,12 @@
+name: Jerk floor audit
+on:
+  push:
+    branches: [research/jerk-floor-audit-20261205]
+permissions:
+  contents: read
+jobs:
+  source-witness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 coordination/audits/jerk-floor-20261205/replay.py
