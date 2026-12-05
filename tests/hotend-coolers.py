@@ -137,6 +137,11 @@ int main() {
     HotendCoolers::restoreSpeed(0,0);
     HotendCoolers::refresh(0);
     checkForTools(255,255);
+    // PWM no longer runs in reset. Cut over from an arbitrary LOW phase.
+    pins[0] = pins[1] = false;
+    HotendCoolers::holdPinsHighForReset();
+    assert(pins[0] == (pin0 == 32 || pin1 == 32));
+    assert(pins[1] == (pin0 == 33 || pin1 == 33));
 }
 """
 

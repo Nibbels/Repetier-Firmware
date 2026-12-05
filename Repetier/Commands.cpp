@@ -299,7 +299,7 @@ void Commands::emergencyStop() {
     // guard and reset admission must be a single interrupt transaction.
     InterruptProtectedBlock lock;
     if(Printer::printJob.emergencyLocked())return;
-    HAL::resetHardware(); //RF2000 / RF1000!
+    HAL::resetHardwareLocked();
 } // emergencyStop
 
 

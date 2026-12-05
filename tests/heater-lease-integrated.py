@@ -31,7 +31,7 @@ start=header.index("    class HeaterSample {")
 ticket_decl=header[start:header.index("    static bool heaterLeaseFault();",start)]
 start=hal.index("static void revokeHeaterLocked(")
 setter=hal[start:hal.index("\nvoid HAL::setBoardFan",start)]
-reset=hal[hal.index("void HAL::resetHardware()"):hal.index("} // resetHardware")+1]
+reset=hal[hal.index("void HAL::resetHardwareLocked()"):hal.index("} // resetHardware")+1]
 # Observe entry to the non-returning wait without executing a host hang.
 # Keep the real condition and every preceding store; only replace the
 # witnessed terminal loop with a throwing observation in the fixture.
@@ -92,7 +92,7 @@ struct HAL {
     }
     TICKET_DECL
     static void forbidInterrupts(){irq=false;}
-    static void resetHardware();
+    static void resetHardwareLocked();
     static void completeThermalWatchdogPass(bool heatDemand=false);
     static void completeAutotuneWatchdogPass();
     static void stopWatchdog();
@@ -381,7 +381,14 @@ static void checkAllHeaterRevocation(){
 }
 struct Restart {};
 struct TerminalWait {};
+static bool terminalOutputsCut;
+static void cutMachineOutputsForReset(){
+    assert(!irq && !TIMSK3 && !TCCR3B && !watchdogActive && heaterLeaseFailed);
+    for(uint8_t c=0;c<=NUM_EXTRUDER;++c)assert(!requestedDuty[c]&&!pins[pin(c)]);
+    terminalOutputsCut=true;PWM_TIMSK=0; // linked board gate covers the machine outputs
+}
 static void assertTerminalCut(){
+    assert(terminalOutputsCut);
     assert(!irq&&!(PWM_TIMSK&_BV(PWM_OCIE))&&TIMSK3==0&&TCCR3B==0);
     assert(!watchdogActive&&heaterLeaseFailed&&!heaterGrantProgress);
     for(uint8_t c=0;c<=NUM_EXTRUDER;++c)
@@ -407,8 +414,9 @@ static void checkPreWatchdogReset(){
         // at the linked instruction and recovery-boot level.
         for(uint8_t c=0;c<=NUM_EXTRUDER;++c){grant(c,255);pins[pin(c)]=true;}
         watchdogStarted=false;watchdogActive=false;irq=enabled;PWM_TIMSK=255;
-        try{HAL::resetHardware();assert(false);}catch(const Restart&){}
-        assert(!irq&&PWM_TIMSK==uint8_t(255&~_BV(PWM_OCIE)));
+        terminalOutputsCut=false;HAL::forbidInterrupts(); // caller owns the admission lock
+        try{HAL::resetHardwareLocked();assert(false);}catch(const Restart&){}
+        assert(!irq&&!PWM_TIMSK);
         startFrame(0);
         for(uint8_t c=0;c<=NUM_EXTRUDER;++c)assert(!pins[pin(c)]);
     }
@@ -428,7 +436,8 @@ static void checkPreWatchdogReset(){
         const auto feeds=watchdogFeeds;
         const bool wdi=pins[WATCHDOG_PIN];
         PWM_TIMSK=255;irq=enabled;
-        try{HAL::resetHardware();assert(false);}catch(const TerminalWait&){}
+        terminalOutputsCut=false;HAL::forbidInterrupts(); // caller owns the admission lock
+        try{HAL::resetHardwareLocked();assert(false);}catch(const TerminalWait&){}
         assertTerminalCut();
         assert(TIFR3.bits==sticky&&heaterResetCookie==cookie);
         assert(watchdogFeeds==feeds&&pins[WATCHDOG_PIN]==wdi);

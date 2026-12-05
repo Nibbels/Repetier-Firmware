@@ -292,6 +292,7 @@ void apply(Output output);
 void set(Output output, char value);
 void toggle(Output output);
 void initializeBoardOutputs();
+void cutForReset();
 void initializeCaseLight();
 } // namespace AccessoryOutputs
 

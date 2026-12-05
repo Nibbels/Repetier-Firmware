@@ -58,6 +58,15 @@ void setRgb(Color) {}
 
 bool available() { return hasWhite || hasRgb; }
 
+void cutForReset() {
+    if (hasWhite) WRITE(CASE_LIGHT_PIN, LOW);
+#ifdef RGB_LIGHT_R_PIN
+    // Preload LOW before disconnecting hardware PWM. The reset owner holds SREG.I clear.
+    PORTH &= uint8_t(~pinMask);
+    TCCR4A &= uint8_t(~rgbMask);
+#endif
+}
+
 void initialize() {
     if(hasWhite) { WRITE(CASE_LIGHT_PIN,LOW); SET_OUTPUT(CASE_LIGHT_PIN); }
     initializeRgb();

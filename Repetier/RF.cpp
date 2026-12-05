@@ -72,6 +72,23 @@ void toggle(Output output) {
     set(output, !state(output));
 }
 
+// No persistence or reporting during the terminal transition.
+void cutForReset() {
+    Lighting::cutForReset();
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+    WRITE(OUTPUT_230V_PIN, LOW);
+#if FET1 >= 0 && !HOTEND_COOLER_USES_PIN(FET1)
+    WRITE(FET1, LOW);
+#endif
+#if FET2 >= 0 && !HOTEND_COOLER_USES_PIN(FET2)
+    WRITE(FET2, LOW);
+#endif
+#if FET3 >= 0
+    WRITE(FET3, LOW);
+#endif
+#endif
+}
+
 void initializeBoardOutputs() {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     stage(Output::Mains, 0);

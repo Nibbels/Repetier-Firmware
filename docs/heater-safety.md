@@ -11,6 +11,12 @@ Heating requires fresh, plausible sensor data and a foreground loop that complet
 | Confirmed thermal fault | Clear the heater request and the active output, latch the fault and stop the print. Keep the fault latched through pause, configuration changes and autotune until the recovery condition is met. |
 | Delayed interrupt, stalled foreground or a stuck power switch | Bound the duration of a high pulse. Strip power on loss of valid control progress. Use an independent over-temperature limit that can break heater power even if the normal switch fails closed. |
 
+## Manual M112 reset
+
+An accepted M112 uses the same deliberate restart as the panel reset. With interrupts disabled, the firmware cancels the heater leases and drives all heater outputs low. It stops the step timers, clears STEP, disables the axis and extruder drivers, and turns off the controlled accessories and part/board fans. Configured hotend heatsink fans are driven high during the wait for reset. The controller stops feeding the watchdog. The printer power supply stays on.
+
+The subsequent boot starts with heaters off. Accessories with a saved startup setting can return to that setting during initialization. A pre-existing terminal fault retains its latched response and Z holding torque. Serial command admission and transport recovery are described in [Communication](communication.md).
+
 ## Integrated Task0034 P0 baseline and active #117 candidate
 
 The following mechanisms are mandatory in the maintained firmware; there is no selectable legacy heater or interrupt-only watchdog path. Task0034 is integrated in [#102](https://github.com/Nibbels/Repetier-Firmware/pull/102) (normal merge `d1b19b5893d934051acaf11470e8ced30d320a50`); the combined Task0032/0039 [#117](https://github.com/Nibbels/Repetier-Firmware/pull/117) must retain these mechanisms and requalify its changed images. Neither is hardware deployment authorization.

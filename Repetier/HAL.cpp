@@ -17,6 +17,7 @@
 
 #include "Repetier.h"
 #include "HotendCoolers.h"
+#include "ExtruderEnablePins.h"
 #include "PhysicalEClock.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
@@ -615,18 +616,45 @@ int HAL::getFreeRam() {
 
 void (*resetFunc)(void) = 0; // declare reset function @ address 0
 
-void HAL::resetHardware() {
-    // This legacy jump to address zero is not a peripheral hardware reset.
-    // Remove heater power before restarting, even if the PWM ISR was pending.
-    forbidInterrupts();
+namespace {
+// Only the deliberate restart releases Z holding torque. Thermal, transport
+// and motion faults have a separate latched stop that keeps the motors held.
+__attribute__((noinline, noclone)) void cutMachineOutputsForReset() {
+    TIMSK1 = 0; // coordinated/guarded XYZ movement
+    TIMSK0 = 0; // Advance, software PWM and clock
+    WRITE(X_STEP_PIN, LOW);
+    WRITE(Y_STEP_PIN, LOW);
+    WRITE(Z_STEP_PIN, LOW);
+    WRITE(EXT0_STEP_PIN, LOW);
+#if NUM_EXTRUDER > 1
+    WRITE(EXT1_STEP_PIN, LOW);
+#endif
+    WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
+    WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
+    WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+    ExtruderEnablePins::write(0, false);
+#if NUM_EXTRUDER > 1
+    ExtruderEnablePins::write(1, false);
+#endif
+    WRITE(FAN_PIN, LOW);
+#if FAN_BOARD_PIN >= 0
+    WRITE(FAN_BOARD_PIN, LOW);
+#endif
+    AccessoryOutputs::cutForReset();
+    // PWM service has stopped. Commit full cooling to the assigned pins now.
+    HotendCoolers::holdPinsHighForReset();
+}
+}
+
+void HAL::resetHardwareLocked() {
+    // Commands::emergencyStop holds the terminal-admission lock through reset.
     // Terminal transition: neither this invocation nor an interrupted
     // caller may resume. Use the same fixed all-pin cut as lease expiry,
     // not the reversible per-channel cancellation/renewal checks.
     watchdogActive=false;
     failHeaterLease();
-    PWM_TIMSK &= ~_BV(PWM_OCIE);
-    TIMSK3 = 0;
-    TCCR3B = 0;
+    TCCR3B = 0; // failHeaterLease already disabled all Timer3 interrupts
+    cutMachineOutputsForReset();
     // Prefer an actual peripheral reset after emergency shutdown. Do not
     // jump into CRT with live timers; no WDI pulses or WDR here. External
     // supervisor should win, internal WDT is independent backup. During
@@ -635,7 +663,7 @@ void HAL::resetHardware() {
     resetFunc();
     // A restart must not return to an interrupted print.
     for (;;) {}
-} // resetHardware
+} // resetHardwareLocked
 
 uint16_t HAL::temperatureAdcSample(uint8_t index) {
     // The PWM interrupt can publish between the two byte loads on AVR.

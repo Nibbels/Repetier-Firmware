@@ -80,7 +80,7 @@ def audit_timer0_source(z,board):
         "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
         "ExtrusionOutput.h":{"EXTRUDER_TIMSK":2},
         "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"OCR0B":1,"OCF0B":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
-        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"PWM_TIMSK":2,"PWM_OCR":1,"OCF0B":1,"TIFR0":5,"TCNT0":2},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"TIMSK0":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCF0B":1,"TIFR0":5,"TCNT0":2},
         "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCR0B":1},
     }
     prefix=board+"/build/sketch/"
@@ -110,7 +110,7 @@ def audit_timer0_source(z,board):
     h=z.read(prefix+"HAL.cpp").decode()
     for stmt in ("EXTRUDER_TCCR = 0;","TCCR0B = _BV(CS01) | _BV(CS00);",
                  "PWM_TCCR = 0;","PWM_TIMSK |= (1 << PWM_OCIE);",
-                 "PWM_TIMSK &= ~_BV(PWM_OCIE);","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
+                 "TIMSK0 = 0;","EXTRUDER_TIMSK = mask | _BV(EXTRUDER_OCIE);"):
         assert h.count(stmt)==1,(board,stmt)
     assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
     assert h.count("TIFR0 = _BV(OCF0A);")==3
@@ -118,11 +118,11 @@ def audit_timer0_source(z,board):
     assert h.count("TIFR0 = _BV(OCF0B);")==h.count("PWM_OCR += 64;")==1
     return found
 
-def audit_direct_values(board,dump,boot,decoded=None):
+def audit_direct_values(board,dump,boot,terminal,decoded=None):
     """Check all direct Timer0 clock/mask/flag writes, not arbitrary aliases.
 
     Startup prefix is independently proved by cold_startup. The accepted
-    runtime writes preserve TOIE0. Cold PWM admission clears only OCF0B. startTimer's
+    runtime writes preserve TOIE0 until the separately verified terminal reset. Cold PWM admission clears only OCF0B. startTimer's
     mask argument is checked at every actual direct call/tail call; caller
     atomicity and absence of arbitrary indirect alias remain premises.
     """
@@ -203,14 +203,16 @@ def audit_direct_values(board,dump,boot,decoded=None):
             definition=previous[definition]
         return definition
 
-    def no_alternate_entry(begin,end):
-        def check(dest):
-            assert not begin<dest<=end,(board,hex(dest),"alternate PWM arm entry")
+    def no_alternate_entry(begin,end,entry_call=None):
+        def check(dest,source=None):
+            assert not begin<dest<=end,(board,hex(dest),"alternate Timer0 mask entry")
+            if entry_call is not None and dest == begin:
+                assert source == entry_call, (board, hex(begin), "unexpected terminal caller", source)
         for pc,(width,mnemonic,_) in ins.items():
             if mnemonic in ("jmp","rjmp","call","rcall") or mnemonic.startswith("br"):
-                check(target(pc))
+                check(target(pc), pc)
             elif mnemonic in ("sbrc","sbrs","sbic","sbis","cpse") and pc+width in ins:
-                check(pc+width+ins[pc+width][0])
+                check(pc+width+ins[pc+width][0], pc)
         for table in table_proof["tables"]:
             for dest in table["targets"]:
                 check(int(dest,16))
@@ -267,6 +269,18 @@ def audit_direct_values(board,dump,boot,decoded=None):
                     assert not (writes_mask and
                         opcode not in ("cp","cpc","cpi","sbrc","sbrs","push","st","sts","out")),(board,hex(a),ins[a])
                 kinds["armAdvance"]+=1
+            elif re.fullmatch(r"\(anonymous namespace\)::cutMachineOutputsForReset\(\)(?: \[clone \.lto_priv\.\d+\])?", name):
+                # All Timer0 interrupts end on the already-masked reset path.
+                # The separate terminal CFG proof establishes there is no return
+                # to normal operation. Verify the literal pair of timer masks here.
+                assert reg == "r1" and op(pc-4, "sts", ("0x006f", "r1"))
+                assert op(pc, "sts", ("0x006e", "r1"))
+                entry, caller = terminal["machineLeaf"], terminal["machineCutCall"]
+                assert pc == entry + 4 and ins[caller][1] == "call" and target(caller) == entry
+                assert caller in terminal["requiredPrefix"]
+                assert ins[previous[entry]][1] in ("ret", "jmp", "rjmp")
+                no_alternate_entry(entry, pc, caller)
+                kinds["terminalDisarmAll"] += 1
             else:
                 assert op(pc-6,"lds",(reg,"0x006e"))
                 if op(pc-2,"andi",(reg,"0xfd")):
@@ -284,11 +298,10 @@ def audit_direct_values(board,dump,boot,decoded=None):
                 elif op(pc-2,"ori",(reg,"0x04")):
                     assert name=="main";kinds["armPwm"]+=1
                 else:
-                    assert name=="Commands::emergencyStop()" and op(pc-2,"andi",(reg,"0xfb"))
-                    kinds["disarmPwm"]+=1
+                    raise AssertionError((board, "unexpected Timer0 mask write", hex(pc)))
         else:raise AssertionError((board,row))
     assert kinds==Counter(w1cCompareA=3,w1cCompareB=1,rearmPwm=1,normalMode=2,sameClock=1,armAdvance=1,
-                          disarmAdvance=4,armPwm=1,disarmPwm=1),(board,kinds)
+                          disarmAdvance=4,armPwm=1,terminalDisarmAll=1),(board,kinds)
     assert disarm_owners==Counter(main=1,__vector_21=2,resetClock=1),(board,disarm_owners)
     assert len(reset_queries)==2,(board,reset_queries)
     sites=[]
@@ -393,7 +406,7 @@ def main():
             report["boards"][board]=dict(
                 elfSha256=t["elf_sha256"],directTimer0Writes=direct_writes(listing,decoded[2]),
                 sourceTimer0Owners=audit_timer0_source(z,board),
-                timer0DirectValueAudit=audit_direct_values(board,listing,boot,decoded),
+                timer0DirectValueAudit=audit_direct_values(board,listing,boot,fg["terminalHeaterOffProof"],decoded),
                 linkedOwnBodies={v:{"cycles":x["ownCpuBodyCycles"],"unresolved":x["unresolvedOwnCpuCycles"]}
                                  for v,x in irq.items()},
                 foregroundHeaterMaskDiagnostic=fg["continuousForegroundHeaterResponseCycles"],

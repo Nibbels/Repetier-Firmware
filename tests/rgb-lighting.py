@@ -80,6 +80,21 @@ int main() {
         assert(level[CASE_LIGHT_PIN]==bool(now&512u));
 #endif
     }
+    check({255,125,10});
+#ifdef RGB_LIGHT_R_PIN
+    irq=false;
+#endif
+    cutForReset();
+#ifdef RGB_LIGHT_R_PIN
+    assert(!(PORTH.bits & 0x38) && !(TCCR4A & ((1<<COM4A1)|(1<<COM4B1)|(1<<COM4C1))));
+    assert((PORTH.bits & 0xC7)==0xC7 && !irq);
+    irq=true;
+#endif
+#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
+    assert(!level[CASE_LIGHT_PIN]);
+#else
+    assert(!writes[CASE_LIGHT_PIN]);
+#endif
     initialize();check(Black);
 }
 '''

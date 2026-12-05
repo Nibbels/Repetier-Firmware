@@ -30,6 +30,7 @@ prefix = r"""
 #include "Pins.h"
 using Event = std::pair<int,int>;
 std::vector<Event> actual;
+#define LOW 0
 #define WRITE(pin,val) actual.emplace_back(pin, !!(val))
 #define SET_OUTPUT(pin) actual.emplace_back(pin, 2)
 #include "Lighting.h"
@@ -38,6 +39,11 @@ namespace Lighting {
 void initialize() { 
 #if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
     WRITE(CASE_LIGHT_PIN,0); SET_OUTPUT(CASE_LIGHT_PIN);
+#endif
+}
+void cutForReset() {
+#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
+    WRITE(CASE_LIGHT_PIN,0);
 #endif
 }
 void set(Color c) {
@@ -107,6 +113,24 @@ int main() {
 #endif
 #if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
     expected.emplace_back(FET2,1);
+#endif
+#if FET3 > -1
+    expected.emplace_back(FET3,0);
+#endif
+#endif
+    assert(actual==expected);
+    actual.clear();expected.clear();
+    AccessoryOutputs::cutForReset();
+#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
+    expected.emplace_back(CASE_LIGHT_PIN,0);
+#endif
+#if MOTHERBOARD != DEVICE_TYPE_RF1000
+    expected.emplace_back(OUTPUT_230V_PIN,0);
+#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
+    expected.emplace_back(FET1,0);
+#endif
+#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
+    expected.emplace_back(FET2,0);
 #endif
 #if FET3 > -1
     expected.emplace_back(FET3,0);

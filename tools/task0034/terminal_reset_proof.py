@@ -77,6 +77,55 @@ def verify(board, ins, labels, symbols, target, cost):
     take("ret")
     leaf_cycles=cycles
 
+    # Timers cannot introduce another STEP edge once both sources are masked.
+    # Check the physical strobes and enables separately, including polarity.
+    machine_name = r"\(anonymous namespace\)::cutMachineOutputsForReset\(\)(?: \[clone \.lto_priv\.\d+\])?"
+    machine_leaves = [a for a, name in labels.items() if re.fullmatch(machine_name, name)]
+    assert len(machine_leaves) == 1, (board, "missing machine output cut")
+    machine_leaf = pc = machine_leaves[0]
+    cycles = 0
+
+    def port_mask(address, and_mask):
+        take("ldi", f"r30, 0x{address & 255:02X}")
+        take("ldi", f"r31, 0x{address >> 8:02X}")
+        take("ld", "r24, Z")
+        take("andi", f"r24, 0x{and_mask:02X}")
+        take("st", "Z, r24")
+
+    direct("sts", 0x6f, "r1")  # TIMSK1
+    direct("sts", 0x6e, "r1")  # TIMSK0
+    take("cbi", "0x11, 0")     # X STEP, Y STEP
+    take("cbi", "0x11, 6")
+    if board == "RF1000":
+        port_mask(0x10b, 0xf7)  # Z STEP on PL3
+    else:
+        take("cbi", "0x11, 3") # Z STEP on PF3
+    take("cbi", "0x02, 4")     # E0 STEP
+    if dual:
+        take("cbi", "0x08, 1") # E1 STEP
+    steps_low_cycles = cycles
+    take("cbi", "0x0b, 7")     # X ENABLE, Y ENABLE, Z ENABLE
+    take("cbi", "0x11, 2")
+    port_mask(0x108, 0xfe)
+    take("cbi", "0x02, 2")     # E0 ENABLE
+    if dual:
+        take("cbi", "0x08, 7") # E1 ENABLE
+    enables_low_cycles = cycles
+    take("cbi", "0x02, 5")     # X24 part fan
+    take("cbi", "0x02, 3")     # X19 white
+    if board != "RF1000":
+        port_mask(0x102, 0xc7) # preload three RGB latches low
+        port_mask(0x0a0, 0x57) # disconnect all three hardware PWM pins
+        take("cbi", "0x0e, 5") # X39 auxiliary mains
+        take("cbi", "0x08, 4") # X42
+        if board != "RF2000-X44":
+            take("cbi", "0x08, 5") # X44 general-purpose FET
+        take("cbi", "0x11, 4")     # X45 case fan / FET
+        if board == "RF2000-X44":
+            take("sbi", "0x08, 5") # X44 dedicated hotend cooler stays on
+    outputs_set_cycles = cycles
+    take("ret")
+
     # Physical emergencyStop body (also tail-entered by LCD confirmation).
     # All instructions from CLI to the terminal wait are checked.
     pc=addr["Commands::emergencyStop()"]
@@ -93,17 +142,16 @@ def verify(board, ins, labels, symbols, target, cost):
     prefix.append(pc)
     take("cpse","r25, r1")
     _,_,arg=take("rjmp");normal_return=target(arg)
-    prefix.append(pc);take("cli")
     prefix.append(pc);direct("sts",active,"r1")
     cut_call=pc
     prefix.append(pc);_,_,arg=take("call");assert target(arg)==leaf
     cut_cycles=cycles+all_low_cycles
-    prefix.append(pc);_,a,_=take("lds")
-    reg,adr=a.split(", ");assert int(adr,0)==0x6e
-    prefix.append(pc);take("andi",reg+", 0xFB")
-    prefix.append(pc);direct("sts",0x6e,reg)
-    prefix.append(pc);direct("sts",0x71,"r1")
     prefix.append(pc);direct("sts",0x91,"r1")
+    machine_call = pc
+    prefix.append(pc)
+    _, _, arg = take("call")
+    assert target(arg) == machine_leaf, (board, "machine cut target", arg)
+    machine_entry_cycles = cycles + leaf_cycles
     prefix.append(pc);_,a,_=take("lds")
     reg,adr=a.split(", ");assert int(adr,0)==started
     prefix.append(pc);take("cpse",reg+", r1")
@@ -118,6 +166,10 @@ def verify(board, ins, labels, symbols, target, cost):
     return {"leaf":leaf,"cutCall":cut_call,"requiredPrefix":prefix,
             "loop":loop,"restart":restart,"leafCycles":leaf_cycles,
             "leafAllLowCycles":all_low_cycles,"entryToAllLowCycles":cut_cycles,
+            "machineLeaf":machine_leaf,"machineCutCall":machine_call,
+            "entryToAllStepsLowCycles": machine_entry_cycles + steps_low_cycles,
+            "entryToAllEnablesLowCycles": machine_entry_cycles + enables_low_cycles,
+            "entryToAllOutputsSetCycles": machine_entry_cycles + outputs_set_cycles,
             "normalReturn":normal_return}
 
 
@@ -137,6 +189,8 @@ def classify_graph(graph, calls, entry, proof):
             assert sites, ("missing terminal predecessor",hex(pc))
             if pc==proof["cutCall"]:
                 assert all(calls.get(v)==(proof["leaf"],0) for v in sites)
+            if pc == proof["machineCutCall"]:
+                assert all(calls.get(v) == (proof["machineLeaf"], 0) for v in sites)
             if entry not in sites:
                 without=nx.subgraph_view(graph,filter_node=lambda v:v not in sites)
                 assert not nx.has_path(without,entry,s), ("terminal bypass",hex(pc))
@@ -149,16 +203,17 @@ def classify_graph(graph, calls, entry, proof):
 def self_test():
     import networkx as nx
     state=lambda pc:((pc,3,None,None),0,False)
-    a,b,c,d,e=map(state,(0,2,4,6,8))
-    proof={"requiredPrefix":[2,4],"cutCall":4,"leaf":100,"loop":6,"restart":8}
-    g=nx.DiGraph([(a,b),(b,c),(c,d),(d,d),(c,e)])
-    cleaned,sites=classify_graph(g,{c:(100,0)},a,proof)
+    a,b,c,d,e,f=map(state,(0,2,4,6,8,10))
+    proof={"requiredPrefix":[2,4,10],"cutCall":4,"leaf":100,"machineCutCall":10,"machineLeaf":200,"loop":6,"restart":8}
+    g=nx.DiGraph([(a,b),(b,c),(c,f),(f,d),(d,d),(f,e)])
+    calls={c:(100,0),f:(200,0)}
+    cleaned,sites=classify_graph(g,calls,a,proof)
     assert set(sites)=={"0x6","0x8"} and nx.is_directed_acyclic_graph(cleaned)
-    for extra in ((a,d),(b,e),(d,a)):
+    for extra in ((a,d),(b,e),(d,a),(c,d)):
         mutant=g.copy();mutant.add_edge(*extra)
-        try:classify_graph(mutant,{c:(100,0)},a,proof)
+        try:classify_graph(mutant,calls,a,proof)
         except AssertionError:pass
         else:raise AssertionError(("terminal bypass mutation",extra))
-    try:classify_graph(g,{c:(100,1)},a,proof)
+    try:classify_graph(g,{**calls,c:(100,1)},a,proof)
     except AssertionError:pass
     else:raise AssertionError("unmasked terminal cut accepted")

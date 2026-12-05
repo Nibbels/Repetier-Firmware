@@ -521,7 +521,7 @@ public:
     static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);
     static void showStartReason();
     static int getFreeRam();
-    static void resetHardware();
+    static void resetHardwareLocked() __attribute__((noreturn));
 
     // Nibbels: Use watchdog to trigger external watchdog with constant time function according to command loop.
     static void WDT_Init(void);

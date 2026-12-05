@@ -77,6 +77,15 @@ void forceFull() {
 #endif
 }
 
+void holdPinsHighForReset() {
+#if HAS_HOTEND0_COOLER
+    WRITE(EXT0_EXTRUDER_COOLER_PIN, HIGH);
+#endif
+#if HAS_SEPARATE_HOTEND1_COOLER
+    WRITE(EXT1_EXTRUDER_COOLER_PIN, HIGH);
+#endif
+}
+
 void beginPwmFrame() {
 #if HAS_HOTEND0_COOLER
     frame0 = hotend0CoolerDuty;
