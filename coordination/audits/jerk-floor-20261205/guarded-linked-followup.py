@@ -206,14 +206,15 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
         match=contact is not None and contact<=n and (cancel is None or contact<cancel[1])
         assert (c.get(d+1)&96==96)==match
     if late:
-        assert late_done and any(r["after"]==late[0]+1 for r in retries),("missing late retry",img.board,late,retries)
+        assert late_done and [r["after"] for r in retries]==[late[0]+1],("late retry did not settle",img.board,late,retries)
+        assert all(b-a==3201 for a,b in zip(rises[late[0]+3:135],rises[late[0]+4:136])),("plateau not restored",img.board)
     result=dict(profile=profile,pulses=len(rises),actions=actions,vectorCounts=top_level,
                 maxTimer1Elapsed=max_vector,maxTimer1IclearSample=max_mask,
                 phaseOwn={k:[min(v),max(v)] if v else None for k,v in phase_own.items()},
                 retries=retries,rises=rises,energy=energies,rows=rows)
     if rx:
         result["rx"]=receiver_result(c,nested)
-        assert not result["rx"]["lostByteIds"] and not result["rx"]["firmwareLossFlags"]
+        assert not result["rx"]["lostByteIds"] and not result["rx"]["firmwareLossFlags"], (img.board, warm, result["rx"])
         assert result["rx"]["udrReads"]==len(frames) and nested.nested_rx_count>0
     if peripheral:
         result["peripheralCounts"]={str(v):len(peripheral.services[v]) for v in (22,23)}
@@ -254,6 +255,6 @@ def main():
         result["boards"][board]=rows
         args.output.write_text(json.dumps(result,indent=2)+"\n")
         print(board, len(rows), "linked cases PASS; late retry", rows["late-entry"]["retries"],
-              "warm nested",[(x["rx"]["nestedRxInvocations"],x["nestedPeripheralCounts"]) for k,x in rows.items() if k.startswith("warm-")],
+              "warm nested",[(x["rx"]["nestedRxInvocations"],x["nestedPeripheralCounts"],len(x["retries"])) for k,x in rows.items() if k.startswith("warm-")],
               "max vector",max(r["maxTimer1Elapsed"] for r in rows.values()),flush=True)
 if __name__=="__main__":main()

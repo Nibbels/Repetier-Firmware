@@ -182,7 +182,19 @@ uint32_t __attribute__((noinline,noclone)) ZMotion::startGuardedPulse(int8_t dir
     const int32_t earliest = physicalClock_.edgeDeadline(period) - lead;
     if (earliest > 65535L)
         return uint32_t(earliest);
-    const uint16_t threshold = earliest > 0 ? uint16_t(earliest) : 0;
+    // Clamp a negative phase without changing the execution phase. A
+    // branch here previously shifted a retry's successful edge two
+    // clocks later than its normal counterpart, causing another retry
+    // at every subsequent step after just one late predecessor.
+    uint16_t threshold = uint16_t(earliest);
+    uint8_t mask = uint32_t(earliest) >> 24;
+    asm volatile(
+        "lsl %[mask]\n\t"
+        "sbc %[mask],%[mask]\n\t"
+        "com %[mask]\n\t"
+        "and %A[threshold],%[mask]\n\t"
+        "and %B[threshold],%[mask]"
+        : [threshold] "+&r"(threshold), [mask] "+&r"(mask) :: "cc");
     if (directionIsPositive() != (direction > 0)) {
         setDirection(direction > 0);
         __builtin_avr_delay_cycles(2);
