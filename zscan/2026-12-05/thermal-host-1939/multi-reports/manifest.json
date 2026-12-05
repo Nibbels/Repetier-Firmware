@@ -1,0 +1,31 @@
+{
+  "run": 47540721662,
+  "executed_commit": "ed1663a73c1896798e9289a507442c489255e8a4",
+  "source": "f92f669bb8194ec1ef8c6edde355e3cec989eee9",
+  "boards": [
+    {
+      "name": "RF1000",
+      "job": 145738148070,
+      "count": 3,
+      "blob": "bb0431934bcf3a562c89422a01ccb883beeb58a0"
+    },
+    {
+      "name": "RF2000",
+      "job": 145738148067,
+      "count": 7,
+      "blob": "ae461ba8330604af019d9f90209b3b81238e17cc"
+    },
+    {
+      "name": "RF2000v2",
+      "job": 145738147754,
+      "count": 7,
+      "blob": "ef2e9e6f77d37590cb96065b37706e247bee6a15"
+    },
+    {
+      "name": "RF2000-X44",
+      "job": 145738147968,
+      "count": 3,
+      "blob": "990a4c126b7aa60e27dd50b12850528bd048d867"
+    }
+  ]
+}

@@ -95,6 +95,27 @@ For the specific healthy, uninterrupted, non-resync window, the firmware itself 
 
 21 successful connected cases across four runs (4+5+6+6). Prior partially archived numerical proof remains as recorded. Next generalize the exact-image warm fixture to additional powered heater combinations and review transition/foreground worst-case contracts; no unconditional proof, hardware or release authorization. No need to rerun the six burst cases on unchanged inputs.
 
-## Active multiple powered channels
 
-Generalized exact #1939 warm fixture from bed-only to each nonempty logical heater mask. Use actual controller addresses, board PWM/ADC mapping and physical output assignments, positive tuned targets in declared warm prehistory. Check two actual positive grants **per selected channel**, every fresh ticket separately including intervening publication semantics and retire age, then both actual Timer5 progress/WDR completions with all grants preceding each. No inactive heater armed, no expired Timer3/5. Four jobs cover 3/7/7/3 masks, dense conditional 24-point panel-ZOS fit, 127-byte diagnostic burst, M360 and LCD. The starting phase and sample values are finite fixtures, not a proof over all temperatures, PID states, phases or acquisition prehistory. Await CI and retain actual results; no production modification.
+## Completed multiple powered channels
+
+Exact push [ed1663a7](https://github.com/Nibbels/Repetier-Firmware/commit/ed1663a73c1896798e9289a507442c489255e8a4), [CI 47540721662](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47540721662): all four jobs green, all 20 nonempty subsets of fitted heaters, 3/7/7/3 in board order. Exact #1939 images, 24-point conditional panel ZOS, full 127-byte diagnostic burst, M360, actual temperature tick inside first fit, one LCD row. Every selected heater remains at positive PWM demand 255 in the tested warm state; no inactive heater armed. For each selected channel two actual distinct ticket reservations/retirements and positive Timer3 grants, all grants before each actual Timer5 progress/WDR. No overflow/compare coalescing, physical USART drop, software transport loss or deadline expiry. Exact residual FIFO 122 bytes at stop. These are maximum-demand **heater-set** fixtures, not a proof over fractional PWM, PID state, arbitrary temperatures or phase, and not hardware testing. All-off clock wrap remains a separate case.
+
+| Board | Masks tested | Maximum second tick to reserve (clocks) | Remaining sufficient stationary reserve budget (clocks) | Maximum second reserved age (Timer3 ticks) |
+|---|---:|---:|---:|---:|
+| RF1000 | 1..3 | 743508 | 563268 | 1087 |
+| RF2000 | 1..7 | 854038 | 165490 | 2602 |
+| RF2000v2 | 1..7 | 850248 | 169280 | 2588 |
+| RF2000-X44 | 1..3 | 760975 | 406368 | 1732 |
+
+Worst observed reservation 53.377375 ms on RF2000, all three powered; 10.343125 ms difference to the sufficient deadline. Largest observed individual grant interval in this series 2427374 cycles (151.710875 ms), on RF2000v2 bed-only. Maximum reserved age 2602*256 cycles (41.632 ms), below the 6250-tick age guard. Do not equate observed differences to proven worst-case slack. No production modification.
+
+Full reports are in [multi-reports](multi-reports/), one board JSON per file, each containing gzip/base64 for the complete original job reports, raw byte counts and SHA256 values. Data reconstructed from contiguous original REPORT64 log chunks. [Manifest](multi-reports/manifest.json) links exact executed commit and jobs. Decoder below verifies bytes and hashes before writing any raw JSON.
+
+## Current restart
+
+41 successful connected replay cases (4 initial + 5 phase/capacity + 6 four-board + 6 burst + 20 multiple powered channels), all exact #1939, not all independent domains. Latest inspected ai-firmware-review 246433aeec2c780fd37ee3fc187f57a4242e62b9 retains Repetier subtree 2028146ad51ed09c168a3e4a4c394c0505256ef7. Task0032 owns production; releaseProof=false. Remaining:
+- Uniform finite-window foreground bound (including UART counts, emergency preview, synchronous M360 and other admitted dispatch paths). Conditional healthy RX ring bound no longer requires particular host implementation; fault/resync/physical arrival proofs still separate. M360 advertises actual receive capacity with InputBuffer:127, which does not establish sender behavior.
+- PWM partial duty and clock-wrap cases, fault/abort behavior where relevant; 20 current masks are maximum duty fixtures.
+- Moving-to-stationary Timer0 chronology and combined scheduling proof; rebind after any changed production image. No hardware experiments or release authorization.
+
+The previously recorded test observer correction is essential: a newer valid ADC publication is distinct from the captured old reservation and must retain its fresh bit when the old reservation is consumed. The prior 16-bit seed correction concerns only the simulation fixture. Preserve prior reports.
