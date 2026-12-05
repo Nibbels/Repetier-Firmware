@@ -29,7 +29,7 @@ a=vector.index('    asm volatile(\n')
 b=vector.index('    uint32_t delay = 3000U;',a)
 assert '"sbrs r0, %1' in vector[a:b] and '"sbis %2, %3' in vector[a:b]
 vector=vector[:a]+'    advanceOpportunity();\n\n'+vector[b:]
-cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
+cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
 assert 'asm volatile' not in vector
