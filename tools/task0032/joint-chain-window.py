@@ -200,7 +200,8 @@ def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
     assert d0[0]==foreground["largestClosedLocalCycles"]
     assert d1[0]==irq["17"]["acyclicAdmissionMaskedBodyCycles"]
     cumulative=joint_open_charge(d0,d1,motion_count,competing-motion_count,
-                                 motion_blocked,motion_own,demand.ENTRY)
+                                 motion_blocked,motion_own,demand.ENTRY,
+                                 endpoints=irq["17"]["cumulativeAdmission"]["endpointPathClocks"])
     if cumulative["available"]:
         upper=fixed-motion_blocked+cumulative["combinedOwnUpperCycles"]
         cumulative.update(completeConditionalCoverCycles=upper,

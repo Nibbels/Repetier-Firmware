@@ -637,7 +637,7 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                 results[v]["pendingAdvanceGate"] = pending_advance_gate(z,p,g,root,ins)
                 from foreground_open_budget import cumulative_vector
                 assert not admission_unresolved and admission_bound is not None
-                cumulative = cumulative_vector(ins, g, admission_blocked_states(g, ins), cost)
+                cumulative = cumulative_vector(ins, g, admission_blocked_states(g, ins), cost, root=root)
                 assert cumulative["maxOwnClocksByOpenInstructionCount"][0] == admission_bound
                 results[v]["cumulativeAdmission"] = cumulative
         if v == 22 and constant_pwm and not timer3_wrap:

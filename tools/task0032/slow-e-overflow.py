@@ -197,7 +197,8 @@ def board_result(q, e, fg, board, demand):
             lo = max(1, (n-3)*4096)
             hi = min(WRAP-1, (n-2)*4096-65)
             shared = joint_open_charge(cumulative, d1, n1, ne+n,
-                                       blocked, own_upper, demand["ENTRY"])
+                                       blocked, own_upper, demand["ENTRY"],
+                                       endpoints=q["17"]["cumulativeAdmission"]["endpointPathClocks"])
             if not shared["available"]:
                 continue
             charges = dict(visibility=64, targetEntry=10, lowerCarry=lower,

@@ -9,8 +9,15 @@ from collections import defaultdict, deque
 # Diagnostic instruction-count domain, not a firmware admission setting.
 OPEN_INSTRUCTION_LIMIT = 63
 
-def bounds(edges, blocked, charge, limit):
-    """Max-plus walk from any node to any node; masked-only cycles fail closed."""
+def path_bounds(edges, blocked, charge, limit, *, root=None, return_only=False):
+    """At most k admissible instructions, with optional fixed path ends.
+
+    Start anywhere or at root. In return_only mode the path must reach
+    and execute a graph sink; the caller checks that all sinks are RETI.
+    An unreachable endpoint is None, never a zero-cost complete vector.
+    Masked-only cycles still fail closed.
+    """
+    assert root is None or 0 <= root < len(edges)
     indegree = [0] * len(edges)
     for node, successors in enumerate(edges):
         if blocked[node]:
@@ -31,18 +38,35 @@ def bounds(edges, blocked, charge, limit):
         raise ValueError("Unresolved masked-only cycle")
     order.reverse()
     opened = [i for i, state in enumerate(blocked) if not state]
-    previous = [0] * len(edges)
-    result = []
+    unavailable = -1 if return_only else 0
+    previous = [unavailable] * len(edges)
+    result, from_root = [], []
+
+    def step(node, after):
+        # A sink has no further required work. In the arbitrary-end
+        # recurrence a zero successor is also a legal early stop.
+        tail = max((after[t] for t in edges[node]), default=0)
+        return charge[node] + tail if tail >= 0 else -1
+
     for k in range(limit + 1):
-        current = [0] * len(edges)
+        current = [unavailable] * len(edges)
         if k:
             for node in opened:
-                current[node] = charge[node] + max((previous[t] for t in edges[node]), default=0)
+                current[node] = step(node, previous)
         for node in order:
-            current[node] = charge[node] + max((current[t] for t in edges[node]), default=0)
-        result.append(max(current))
+            current[node] = step(node, current)
+        maximum = max(current)
+        result.append(maximum if maximum >= 0 else None)
+        if root is not None:
+            value = current[root]
+            from_root.append(value if value >= 0 else None)
         previous = current
-    return result
+    return result, from_root
+
+
+def bounds(edges, blocked, charge, limit):
+    """Max-plus walk from any node to any node."""
+    return path_bounds(edges, blocked, charge, limit)[0]
 
 
 def self_test():
@@ -76,8 +100,36 @@ def self_test():
                     return 0
                 k -= 1
             return cost[i] + max([0] + [walk(j, k) for j in graph[i]])
-        assert bounds(graph, mask, cost, 5) == [
-            max(walk(i, k) for i in range(n)) for k in range(6)]
+        expected = [max(walk(i, k) for i in range(n)) for k in range(6)]
+        assert bounds(graph, mask, cost, 5) == expected
+        assert path_bounds(graph, mask, cost, 5, root=0) == (
+            expected, [walk(0, k) for k in range(6)])
+
+        # Independent recursive oracle with a mandatory terminal sink.
+        # In particular, a path blocked by the credit limit is not a
+        # zero-length successful return.
+        @lru_cache(None)
+        def returning(i, k):
+            if not mask[i]:
+                if not k:
+                    return None
+                k -= 1
+            if not graph[i]:
+                return cost[i]
+            values = [returning(j, k) for j in graph[i]]
+            valid = [v for v in values if v is not None]
+            return cost[i]+max(valid) if valid else None
+        suffix = [max((v for i in range(n) if (v := returning(i, k)) is not None),
+                      default=None) for k in range(6)]
+        assert path_bounds(graph, mask, cost, 5, root=0, return_only=True) == (
+            suffix, [returning(0, k) for k in range(6)])
+
+    # A complete invocation must cross an open instruction, unlike
+    # either endpoint fragment. Two-credit and unreachable controls.
+    edges, mask, cost = [[1], [2], []], [True, False, True], [4, 2, 7]
+    assert path_bounds(edges, mask, cost, 2, root=0) == ([7, 13, 13], [4, 13, 13])
+    assert path_bounds(edges, mask, cost, 2, root=0, return_only=True) == (
+        [7, 13, 13], [None, 13, 13])
 
 def cumulative(ins, contexts, cost, closed, limit=OPEN_INSTRUCTION_LIMIT):
     """Reuse the exact classified graphs and proven fully masked callees."""
@@ -122,20 +174,30 @@ def cumulative(ins, contexts, cost, closed, limit=OPEN_INSTRUCTION_LIMIT):
     return dict(states=total, edges=sum(map(len, edges)), blockedStates=sum(blocked),
                 maxForegroundClocksByOpenInstructionCount=result, releaseProof=False)
 
-def cumulative_vector(ins, graph, blocked, cost, limit=OPEN_INSTRUCTION_LIMIT):
-    """Own-cycle charge on one actual interprocedural vector interval.
+def cumulative_vector(ins, graph, blocked, cost, *, root, limit=OPEN_INSTRUCTION_LIMIT):
+    """Own-cycle charge on actual interprocedural vector intervals.
 
-    Start and end at arbitrary reached states. Return-stack/SREG contexts
-    remain in the graph; no new control-flow edges are introduced.
+    Arbitrary fragment, entry prefix, return suffix and complete vector.
+    Return-stack/SREG contexts remain in the graph, with no new edges.
     Entry hardware cycles are charged separately by the caller.
     """
-    assert blocked <= set(graph)
+    assert blocked <= set(graph) and root in graph
+    assert all(ins[s[0]][1] == "reti" for s in graph if graph.out_degree(s) == 0)
     index = {state: i for i, state in enumerate(graph)}
     edges = [[index[t] for t in graph.successors(s)] for s in index]
     closed = [s in blocked for s in index]
     charge = [cost(ins[s[0]][1]) for s in index]
-    values = bounds(edges, closed, charge, limit)
-    assert all(a <= b for a, b in zip(values, values[1:]))
+    values, prefix = path_bounds(edges, closed, charge, limit, root=index[root])
+    suffix, complete = path_bounds(edges, closed, charge, limit,
+                                   root=index[root], return_only=True)
+    for curve in (values, prefix, suffix, complete):
+        assert all(a is None or (b is not None and a <= b)
+                   for a, b in zip(curve, curve[1:]))
+        assert all(a is None or a <= b for a, b in zip(curve, values))
+    assert all(c is None or (p is not None and r is not None and c <= min(p, r))
+               for c, p, r in zip(complete, prefix, suffix))
     return dict(states=len(index), blockedStates=sum(closed),
                 maxOwnClocksByOpenInstructionCount=values,
+                endpointPathClocks=dict(entryPrefix=prefix, returnSuffix=suffix,
+                                        completeInvocation=complete),
                 excludesVectorEntry=True, releaseProof=False)
