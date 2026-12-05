@@ -1,0 +1,31 @@
+# S3.141 prepared cumulative foreground and Timer0 overflow proof transfer
+
+Status: prepared source-only diagnostic on `33788c6916c447844ebb0a6ed55d0420b091f9e3`. NOT YET HOSTED OR QUALIFIED. Production firmware must not be changed on the strength of these files.
+
+## Source and intended application
+Reuse the original [S3.140 slow pure-E overflow certificate](../../2026-12-04/s3-140/overflow/README.md) at the immutable archive revision `1c1e4c949cfcf90f7f1a68b3691d36267130f8ae`. Its conditional induction already limits each normal group, two COMPA callbacks, COMPB and resumed foreground work. Transfer the reviewed proof to the current source, not its old measured constants. The archived full-file versions here belong at the paths below, only after the current 69-byte exact push is fully green and unchanged or reviewed for overlap.
+
+| File in this directory | Intended integration path |
+|---|---|
+| foreground_open_budget.py | tools/task0034/foreground_open_budget.py |
+| foreground-irq-masks.py | tools/task0034/foreground-irq-masks.py |
+| slow-e-overflow.py | tools/task0032/slow-e-overflow.py |
+| firmware-check.yml | .github/workflows/firmware-check.yml |
+
+The foreground helper reuses the already classified A73 SREG graph and closed callees, rather than rebuilding the entire graph and consuming an old report. It computes the maximum cumulative foreground own cycles over paths containing at most k interrupt-admissible instructions, for k=0..15. At k=0 it must equal the existing largest closed local block. The independent small-graph recursive oracle checks 400 graphs and the masked-cycle negative control. Open returns overapproximate all compatible caller contexts. No unclosed or unknown masked call is accepted.
+
+## Reviewed new premises and mathematics
+
+The nonterminal epoch retains the original warm, ordinary, prepared and continuously motor-ready positive pure-E slot, zero lead gain and no ECMP additions. Enter at a normal Timer1 compare with no active older T1/E service, zero pending/lead/cooldown and known aligned E direction, disabled OCIE0A, prior TOP at least the certified horizon H, zero stepperWait, TOV0 clear and TOIE0 enabled. The cache and stationary calibration assumptions are those of the original proof. No scan, brake, direct, tool change, inhibition, terminal transition, additional correction or extra E work. The CPU/64 free-running Timer0 grid, fixed COMPB phase, Timer1 CTC and valid ownership/ABI remain required. Continue these conditions through each certified wrap response horizon.
+
+The reviewed current StepExecutor has no changed pure-E path relative to the prior proof except storage layout; the different XY limit reader and guarded-only ramp do not enter this epoch. HAL now owns explicit terminal cut and cooler PWM through dedicated owners; nonterminal PWM costs and all interrupt/mask bounds must be recalculated from the exact four linked images. Source pins bind the reviewed current movement and clock files. The certificate conservatively includes the advanceLead work tag even at zero lead gain: a zero gain on the current tool need not imply global Advance disabled. With zero lead throughout, no extra E callback is needed for lead.
+
+Let A be the TCNT1 anchor after the base E arm. The original upper bound on the first flag allowed 257*64 clocks. In the stated settled clock state, startTimer either retains old OCR distance 0/1 after its preclear, or installs a fresh offset 2 with remaining cooldown zero. The checked linked compare report establishes the preclear/sample/enable order and the short far-path W1C. With compare equality followed by visibility one timer tick later, the first visible flag is no later than A+3*64. This is a ready-state refinement, not a bound for reset/reversal or nonzero remaining cooldown. If the callback is already in flight at A, charging the full response and body again is conservative. Tail = initial wait + twice (pending selection + full COMPA own cycles) + (calibrated interval+2)*64. One physical pulse and one final cooldown callback; no count coalescing is assumed.
+
+Let L=max(H,tail). The normal T1 response cover charges the whole joint IRQ ledger, both COMPA callbacks and initial foreground/carry. It must fit H strictly. Prior TOP cannot repeat before the temporary TOP update, H<61000, the cached nominal period P exceeds H+128, and P+H<65280; correction deadline is zero. Then next regular release is at least A+P, and the previous group's T1 and E service finishes by A+L. P>L restores the settled entry conditions. Every pair of successive regular releases is at least P apart. If P>L+W a W-clock wrap window intersects at most one group. If W<P and P>L it can intersect at most two: the third release is more than P after the first group's last possible service. This admits a more useful moderate-speed conditional range without assuming a sample of traces is WCET.
+
+For either group count g, bound COMPB by n=floor(W/4096)+3 with the extra 64-clock visibility phase fitting the same quotient. Charge at most 2+3g+n foreground-admissible instructions (in-flight and lower carry plus g Timer1, 2g COMPA and n COMPB returns). Use the cumulative foreground DP plus conservative per-instruction resume charge, and one lower/equal carry, target entry and visibility. Solve a finite response cover for W strictly below 16384. Search only mathematical witness horizons, not production rate limits. If no cover exists the corresponding class is not certified, not a demonstrated missed deadline.
+
+## Required hosted evidence and remaining obligations
+
+Run the standard canonical A73/IRQ/host/linked workflow, including the new proof report on its existing a73-input.zip and exact JSON dependencies; retain the exact SHA/ELF hashes and compact per-board certificates. Native/CMake/pair and supplemental remain mandatory on the exact push. No reduction of any existing assertion, no new production selector, no hardware activity. An unproved or failed conditional cover must remain explicit. Still open: real continuous print arrivals, signed pressure/ECMP debt with general transitions, arbitrary ramp/XYZ mixtures, faster service, general Timer0 overflow, UART throughput and automatic grouping. releaseProof=false.
