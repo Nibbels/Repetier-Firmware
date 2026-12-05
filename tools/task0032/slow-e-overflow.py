@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import runpy
 from zipfile import ZipFile
+from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
 
 CLOCK = 16_000_000
 WRAP = 16384
@@ -110,6 +111,8 @@ def board_result(q, e, fg, board, demand):
     assert fg["maskedCalleesAllClosed"] and fg["maxInFlightInstructionCycles"] <= 5
     cumulative = fg["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
     assert cumulative[0] == fg["largestClosedLocalCycles"] and len(cumulative) >= 15
+    d1 = q["17"]["cumulativeAdmission"]["maxOwnClocksByOpenInstructionCount"]
+    assert d1[0] == q["17"]["acyclicAdmissionMaskedBodyCycles"]
     assert e["ownInvocationUpperCycles"] == own(21)
     assert e["elapsedArrivalSourceReview"]["reviewed"]
     assert e["flagToRearmOrDisarmUpperCycles"] < e["flagToNextUnchangedEqualityCycles"]
@@ -171,7 +174,81 @@ def board_result(q, e, fg, board, demand):
                                              periodCycles=period,
                                              conditionalMaximumNominalRate=CLOCK/period[0],
                                              wrapToAckUpperCycles=row["upper"]))
+    # Reuse the cumulative path budgets also for general conditional
+    # count envelopes, WITHOUT assuming that arbitrary G1 profiles satisfy
+    # these counts. Search the same visibility-compatible PWM horizons.
+    def cumulative_response(n1, ne, blocked, own_upper):
+        for n in range(3, 7):
+            lo = max(1, (n-3)*4096)
+            hi = min(WRAP-1, (n-2)*4096-65)
+            shared = joint_open_charge(cumulative, d1, n1, ne+n,
+                                       blocked, own_upper, demand["ENTRY"])
+            if not shared["available"]:
+                continue
+            charges = dict(visibility=64, targetEntry=10, lowerCarry=lower,
+                           advance=ne*own(21), pwm=known(lo)["pwm"],
+                           timer1AndForeground=shared["combinedOwnUpperCycles"],
+                           resumedInstructions=5*shared["openInstructionsUpper"])
+            h = max(lo, sum(charges.values()))
+            if h <= hi:
+                assert compatible_horizon(h) and h//4096+3 == n
+                return dict(horizon=h, upper=sum(charges.values()),
+                            pwmInvocations=n, jointOpenAllocation=shared, charges=charges)
+        return None
+
+    # Find the smallest strict full-wire normal-vector cover in the
+    # original operating epoch. Each term is nondecreasing with h, so
+    # no skipped h <= the failed charge can satisfy the strict inequality.
+    minimum_normal = None
+    if normal:
+        fixed_normal = sum(normal["charges"][k] for k in
+                           ("foregroundInitialBlackout", "timer1IncludingLead",
+                            "bothAdvanceInvocations", "additionalInitialReserve"))
+        h = 1
+        while h <= normal["horizon"]:
+            if not compatible_horizon(h):
+                h = (h//4096+1)*4096
+                continue
+            upper = sum(known(h).values()) + fixed_normal
+            if upper < h:
+                minimum_normal = dict(horizon=h, upper=upper, fixed=fixed_normal)
+                break
+            h = upper+1
+        assert minimum_normal is not None
+
+    refined_response = {}
+    refined_certificates = []
+    for groups in (1, 2):
+        new = cumulative_response(groups, 2*groups, groups*motion, groups*motion)
+        old = response.get(groups)
+        candidates = [r for r in (old, new) if r is not None]
+        if not candidates or minimum_normal is None:
+            continue
+        selected = min(candidates, key=lambda r: (r["horizon"],r["upper"]))
+        refined_response[groups] = dict(cumulative=new, selected=selected)
+        for clock, tail in tails.items():
+            period = period_range(minimum_normal["horizon"], tail,
+                                  selected["horizon"], groups)
+            if period:
+                refined_certificates.append(dict(clock=clock,
+                    maximumIntersectingGroups=groups, periodCycles=period,
+                    conditionalMaximumNominalRate=CLOCK/period[0],
+                    wrapToAckUpperCycles=selected["upper"]))
+
+    # Whole linked Timer1 graph, no pure-E path exclusion. Only the
+    # one-slot executor contract and independent count bounds remain.
+    full = demand["motion_charge"](q["17"], [dict(count=1,maxGroup=1)])[0]["chargedCycles"]
+    masked = d1[0] + demand["ENTRY"]
+    frontier = []
+    for n1 in range(7):
+        for ne in range(11):
+            candidate = cumulative_response(n1, ne, n1*masked, n1*full)
+            frontier.append(dict(timer1Count=n1, timer0aCount=ne,
+                conditionalCover=candidate, releaseProof=False))
     return dict(physicalEIntervalTicks=interval, normalVector=normal,
+                minimumNormalVector=minimum_normal, cumulativeResponse=refined_response,
+                refinedSameEpochCertificates=refined_certificates,
+                generalConditionalCountFrontier=frontier,
                 eInvocationUpper=own(21), pendingSelectionUpper=latency,
                 afterAnchorCycles=tails, response=response, certificates=certificates,
                 releaseProof=False)
@@ -184,6 +261,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     self_test()
+    joint_open_self_test()
     digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
     def read(name):
         return json.loads((args.evidence/name).read_text())

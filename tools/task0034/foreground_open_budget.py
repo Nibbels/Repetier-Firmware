@@ -6,6 +6,9 @@ The terminal suffix is classified by the caller's existing A73 analysis.
 """
 from collections import defaultdict, deque
 
+# Diagnostic instruction-count domain, not a firmware admission setting.
+OPEN_INSTRUCTION_LIMIT = 63
+
 def bounds(edges, blocked, charge, limit):
     """Max-plus walk from any node to any node; masked-only cycles fail closed."""
     indegree = [0] * len(edges)
@@ -76,7 +79,7 @@ def self_test():
         assert bounds(graph, mask, cost, 5) == [
             max(walk(i, k) for i in range(n)) for k in range(6)]
 
-def cumulative(ins, contexts, cost, closed, limit=15):
+def cumulative(ins, contexts, cost, closed, limit=OPEN_INSTRUCTION_LIMIT):
     """Reuse the exact classified graphs and proven fully masked callees."""
     indices, starts = {}, {}
     total = 0
@@ -118,3 +121,21 @@ def cumulative(ins, contexts, cost, closed, limit=15):
     result = bounds(edges, blocked, charge, limit)
     return dict(states=total, edges=sum(map(len, edges)), blockedStates=sum(blocked),
                 maxForegroundClocksByOpenInstructionCount=result, releaseProof=False)
+
+def cumulative_vector(ins, graph, blocked, cost, limit=OPEN_INSTRUCTION_LIMIT):
+    """Own-cycle charge on one actual interprocedural vector interval.
+
+    Start and end at arbitrary reached states. Return-stack/SREG contexts
+    remain in the graph; no new control-flow edges are introduced.
+    Entry hardware cycles are charged separately by the caller.
+    """
+    assert blocked <= set(graph)
+    index = {state: i for i, state in enumerate(graph)}
+    edges = [[index[t] for t in graph.successors(s)] for s in index]
+    closed = [s in blocked for s in index]
+    charge = [cost(ins[s[0]][1]) for s in index]
+    values = bounds(edges, closed, charge, limit)
+    assert all(a <= b for a, b in zip(values, values[1:]))
+    return dict(states=len(index), blockedStates=sum(closed),
+                maxOwnClocksByOpenInstructionCount=values,
+                excludesVectorEntry=True, releaseProof=False)

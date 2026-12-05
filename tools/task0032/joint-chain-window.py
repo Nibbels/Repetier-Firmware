@@ -16,6 +16,7 @@ HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("demand",HERE/"finite-window-demand.py")
 demand=importlib.util.module_from_spec(spec);spec.loader.exec_module(demand)
 from advance_service import pending_admission_upper, response_limited_lower_bound, service_lower_bound
+from irq_response_cover import joint_open_charge, self_test as joint_open_self_test
 from advance_arrival import (eligible_epoch_compare_upper, eligible_epoch_self_test,
                              prepared_queue_envelope_self_test, prepared_queue_rare_work_self_test,
                              transition_window_self_test, zero_correction_other_self_test,
@@ -142,7 +143,7 @@ def response_cover(irq,foreground,window,timer1_count,timer0a_count,
         releaseProof=False)
 
 def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
-                           motion_blocked, e_cycles, target, endpoint_cycles):
+                           motion_blocked, e_cycles, target, endpoint_cycles, *, motion_own):
     """Sufficient visible-pending deadline, not a utilization inequality.
 
     T1 masks itself. At an eligible open instruction boundary, a
@@ -191,7 +192,23 @@ def pending_deadline_cover(irq, foreground, window, motion_count, e_count,
     visibility=0 if target==22 else 64
     fixed=visibility+endpoint_cycles+carry+motion_blocked+e_cycles+pwm+ovf+older_rx_cost+resumed
     cover=fixed+fg
+    # Preserve the original independent certificate. The cumulative one
+    # charges the same carry/visibility/endpoint/non-T1 work, but allocates
+    # the shared admissible-instruction credits over T1 and foreground.
+    d0=foreground["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
+    d1=irq["17"]["cumulativeAdmission"]["maxOwnClocksByOpenInstructionCount"]
+    assert d0[0]==foreground["largestClosedLocalCycles"]
+    assert d1[0]==irq["17"]["acyclicAdmissionMaskedBodyCycles"]
+    cumulative=joint_open_charge(d0,d1,motion_count,competing-motion_count,
+                                 motion_blocked,motion_own,demand.ENTRY)
+    if cumulative["available"]:
+        upper=fixed-motion_blocked+cumulative["combinedOwnUpperCycles"]
+        cumulative.update(completeConditionalCoverCycles=upper,
+                          conditionalEndpointWithinWindow=upper<=window,
+                          conditionalResponseUpperCycles=upper if upper<=window else None)
+        cumulative["improvesPriorCover"] = upper < cover
     return dict(targetVector=target,windowCycles=window,
+        cumulativePendingCover=cumulative,
         timer1AdmissionBlockedUpperCycles=motion_blocked,
         higherNonTimer1OwnUpperCycles=e_cycles+pwm+ovf,
         conditionalOlderRxOwnUpperCycles=older_rx_cost,
@@ -590,7 +607,8 @@ def fixed_profile_joint_cover(q,fg,interval,e_own,row,rx_read_prefix):
     if n in endpoints:
         target,prefix,deadline=endpoints[n]
         result["conditionalPendingDeadlineCover"]=pending_deadline_cover(q,fg,deadline,
-            t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix)
+            t1_count,e_count,phase["admissionBlockedBodyUpperCycles"],e_cycles,target,prefix,
+            motion_own=t1_own)
         result["conditionalPendingDeadlineCover"]['arrivalCountWindowCycles']=n
     if n==16384:
         # Preserve the old full-own response diagnostic independently.
@@ -700,6 +718,7 @@ def main():
                 fixedPhaseArithmeticCases=fixed_phase_self_test(),
                 fixedTransitionArithmeticCases=fixed_transition_self_test(),
                 ackSpanArithmeticCases=demand.ack_span_self_test(),
+                cumulativeJointOpenArithmeticCases=joint_open_self_test(),
                 missing=["all-window motion work-class arrivals under nesting",
                          "physical E tracking and direction/lead demand under admitted workload",
                          "foreground parser/planner/thermal/DMS/LCD completion budget",
