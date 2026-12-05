@@ -21,10 +21,71 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/"tools/task0032"))
 from nested_e_linked import NestedE, initialize_rx, receiver_result
-from peripheral_fixture import WarmPeripherals
+from peripheral_fixture import WarmPeripherals, ram_symbol
 from usart_rx import UsartRx
 
 BOARDS=("RF1000","RF2000","RF2000v2","RF2000-X44")
+
+class GuardedWarmPeripherals(WarmPeripherals):
+    """Keep the original batch-stamp oracle, classify other timer reads.
+
+    The added XY phases may hit a two-cycle counter load in the watchdog
+    or lease check, not only the ADC batch snapshot. Verify the actual
+    linked read owner and the two possible values' admission predicate.
+    Both latch orders are replayed if such a tie occurs; do not silently
+    change the original shared task0032 peripheral fixture.
+    """
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.other_read_ties=[]
+
+    def read(self,addr,now,end,operation=None,pc=None):
+        count=len(self.timer_read_ties)
+        value=super().read(addr,now,end,operation,pc)
+        if len(self.timer_read_ties)==count:return value
+        assert len(self.timer_read_ties)==count+1
+        tie=self.timer_read_ties[-1]
+        assert pc is not None
+        tie["readPc"]=hex(pc)
+        owners=[name for name,start in self.c.img.symbols.items()
+                if self.c.img.sizes.get(name,0) and start<=pc<start+self.c.img.sizes[name]
+                and any(part in name for part in ("watchdogProgressLive(", "checkHeaterLeases(",
+                        "synchronizeHeaterSamples(", "heaterClockSnapshot("))]
+        assert len(owners)==1,(self.c.img.board,tie,owners)
+        owner=owners[0]
+        tie["readOwner"]=owner
+        if "heaterClockSnapshot(" in owner:
+            assert tie["timer"]==3
+            # The original finish() validates batch publication.
+            return value
+        if "watchdogProgressLive(" in owner:
+            assert tie["timer"]==5
+            assert not self.t5.flags&2
+            left=[(self.t5.ocr[0]-tie[k])&65535 for k in ("beforeClock","afterClock")]
+            assert all(4<v<=12500 for v in left),(tie,left)
+            tie["bothLive"]=True
+        else:
+            assert tie["timer"]==3 and not self.c.mem[0x71]
+            duty=self.c.img.addr(self.names["requestedDuty"])
+            assert not any(self.c.mem[duty:duty+self.c.img.sizes[self.names["requestedDuty"]]])
+            tie["allHeatersOff"]=True
+        # These loads are not ADC timestamps. Preserve evidence separately
+        # and require the alternate order to produce the same motion/RX.
+        self.other_read_ties.append(self.timer_read_ties.pop())
+        return value
+
+def warm_case(lt,mod,img,*,frames,warm,**kw):
+    early=simulate(lt,mod,img,frames=frames,warm=warm,**kw)
+    ties=early.get("otherReadTies",[])+early.get("batchReadTies",[])
+    if ties:
+        late=simulate(lt,mod,img,frames=frames,
+                      warm=dict(warm,timer_read_order="late-after-clock"),**kw)
+        for key in ("rises","energy","rows","rx","vectorCounts","retries","peripheralCounts"):
+            assert early[key]==late[key],(img.board,"timer-latch order changes",key)
+        early["alternateLatchOrder"]={"otherReadTies":late["otherReadTies"],
+                                       "batchReadTies":late["batchReadTies"],
+                                       "sameMotionAndRx":True}
+    return early
 
 def load(path,name):
     spec=importlib.util.spec_from_file_location(name,path)
@@ -109,7 +170,7 @@ def simulate(lt,mod,img,*,axis=2,distance=240,guard=96,scale=1280,accel=128000,r
     z0=bytes(c.mem[z:z+43]) if axis!=2 else None
     rx=UsartRx(list(frames),peripheral_first=True) if frames else None
     if rx:initialize_rx(c)
-    peripheral=WarmPeripherals(c,**warm) if warm else None
+    peripheral=GuardedWarmPeripherals(c,**warm) if warm else None
     # These are finite diagnostic stop bounds, not asserted WCETs.
     nested=NestedE(c,False,rx=rx,rx_bounds=dict(own=256,prefix=128) if rx else None,peripherals=peripheral)
     now=due=0;rows=[];rises=[];energies=[];retries=[];actions=[]
@@ -241,6 +302,8 @@ def simulate(lt,mod,img,*,axis=2,distance=240,guard=96,scale=1280,accel=128000,r
     if peripheral:
         result["peripheralCounts"]={str(v):len(peripheral.services[v]) for v in (22,23)}
         result["nestedPeripheralCounts"]=nested.nested_peripherals
+        result["otherReadTies"]=peripheral.other_read_ties
+        result["batchReadTies"]=peripheral.timer_read_ties
         assert all(result["peripheralCounts"].values()) and sum(nested.nested_peripherals.values())>0
     return result
 
@@ -248,14 +311,33 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--fixture-witness",action="store_true",help="Reproduce the original RF2000 X/Y warm schedules only")
     args=parser.parse_args()
     lt=load(ROOT/"research/task0032-step-output/linked_timer1.py","guarded_linked_timer1")
     mod=lt.load_interpreter()
     result={"scope":__doc__,"boards":{}}
     with zipfile.ZipFile(args.candidate) as z:result["testedSha"]=json.loads(z.read("summary.json"))["sha"]
-    for board in BOARDS:
+    for board in (("RF2000",) if args.fixture_witness else BOARDS):
         img=mod.Image(args.candidate,board)
         rows={}
+        if args.fixture_witness:
+            for axis,scale,accel in ((0,160,240000),(1,128,192000)):
+                kw=dict(axis=axis,scale=scale,accel=accel,jerk=16)
+                dcase=simulate(lt,mod,img,**kw)
+                first=dcase["rises"][110]-616
+                for phase in (0,63):
+                    frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
+                    row=warm_case(lt,mod,img,frames=frames,
+                        warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
+                                  adc_start_tie="write-before-edge",timer_read_order="early-before-clock"),**kw)
+                    rows[f'{"XY"[axis]}-warm-{phase}']=row
+                    print("WITNESS",board,axis,phase,"first",first,
+                          "other",row["otherReadTies"],"batch",row["batchReadTies"],
+                          "alternate",row.get("alternateLatchOrder"),flush=True)
+            assert any(r["otherReadTies"] for r in rows.values()),"original model failure not reproduced"
+            result["boards"][board]=rows
+            args.output.write_text(json.dumps(result,indent=2)+"\n")
+            continue
         rows["distance"]=simulate(lt,mod,img)
         rows["late-entry"]=simulate(lt,mod,img,late=(110,1000))
         rows["low-jerk"]=simulate(lt,mod,img,jerk=.05)
@@ -276,7 +358,7 @@ def main():
             if label=="aligned" and first==pinned:continue
             for phase in (0,63):
                 frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
-                rows[f"{label}-{phase}"]=simulate(lt,mod,img,frames=frames,
+                rows[f"{label}-{phase}"]=warm_case(lt,mod,img,frames=frames,
                     warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
                               adc_start_tie="write-before-edge",timer_read_order="early-before-clock"))
         # Pure X/Y guards use the same physical deadline and energy law.
@@ -299,7 +381,7 @@ def main():
             first=r[110]-616
             for phase in (0,63):
                 frames=[(first+phase+i*640,first+phase+i*640+616,65+i) for i in range(32)]
-                rows[f"{prefix}-warm-{phase}"]=simulate(lt,mod,img,frames=frames,
+                rows[f"{prefix}-warm-{phase}"]=warm_case(lt,mod,img,frames=frames,
                     warm=dict(timer_phase=phase,adc_phase=37,timer3_counter=0,
                               adc_start_tie="write-before-edge",timer_read_order="early-before-clock"),**kw)
         result["boards"][board]=rows

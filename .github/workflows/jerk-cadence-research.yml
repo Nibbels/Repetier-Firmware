@@ -1,58 +1,54 @@
-name: Jerk cadence research
+name: Jerk linked fixture continuation
 on:
   push:
     branches: [research/jerk-energy-20261205]
 permissions:
   contents: read
+  actions: read
 jobs:
-  linked-cadence:
+  linked-followup:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       - run: |
-          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
-          echo "TZ=UTC" >> "$GITHUB_ENV"
-      - uses: arduino/setup-arduino-cli@v2.1.0
+          git fetch --no-tags --depth=1 origin 796f19e9dd886362008e91c0a786f40d0950eee5
+          test "$(git rev-parse HEAD:Repetier)" = "$(git rev-parse 796f19e9dd886362008e91c0a786f40d0950eee5:Repetier)"
+      - uses: actions/download-artifact@v8
         with:
-          version: 1.2.2
-      - run: |
-          arduino-cli core update-index
-          arduino-cli core install arduino:avr@1.8.6
-      - name: Fetch pinned independent reviewer inputs
+          name: jerk-cadence-f6e0dd98b3bd5cc2122d064fec73fbbe8cf778f7
+          path: ${{ runner.temp }}/old
+          run-id: 47584166425
+          github-token: ${{ github.token }}
+      - name: Reproduce original fixture witness on its exact images
         run: |
-          git fetch --no-tags --depth=1 origin cd2098cb0f2e8718ef82b1f2b50a2c96dea9c331
-          mkdir -p "$RUNNER_TEMP/jerk-review"
-          for name in timer1-replay.py baseline-inputs.zip; do
-            git show cd2098cb0f2e8718ef82b1f2b50a2c96dea9c331:audits/2026-12-05-m360-jerk/$name > "$RUNNER_TEMP/jerk-review/$name"
-          done
-      - name: Four recovery builds
-        run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/jerk-avr-evidence" --avr-only
-      - name: Independent cadence regression (unmodified)
-        run: |
-          cd "$RUNNER_TEMP/jerk-avr-evidence"
-          zip -q "$RUNNER_TEMP/jerk-review/candidate.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
+          summary=$(find "$RUNNER_TEMP/old" -name summary.json -print -quit)
+          test -n "$summary"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["sha"]=="f6e0dd98b3bd5cc2122d064fec73fbbe8cf778f7"' "$summary"
+          cd "$(dirname "$summary")"
+          zip -q "$RUNNER_TEMP/old.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
           cd "$GITHUB_WORKSPACE"
-          python3 "$RUNNER_TEMP/jerk-review/timer1-replay.py" --repo "$GITHUB_WORKSPACE" --baseline "$RUNNER_TEMP/jerk-review/baseline-inputs.zip" --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/cadence.json" --check-cadence
-      - name: Exact linked lower-period lookup comparison
-        run: python3 coordination/audits/jerk-floor-20261205/energy-period-linked.py --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/period.json"
-      - name: Linked ramp, guards, delayed entry and concurrent services
-        run: python3 coordination/audits/jerk-floor-20261205/guarded-linked-followup.py --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/followup.json"
+          python3 coordination/audits/jerk-floor-20261205/guarded-linked-followup.py --candidate "$RUNNER_TEMP/old.zip" --output "$RUNNER_TEMP/fixture-witness.json" --fixture-witness
+      - uses: actions/download-artifact@v8
+        with:
+          name: jerk-cadence-796f19e9dd886362008e91c0a786f40d0950eee5
+          path: ${{ runner.temp }}/current
+          run-id: 47584395111
+          github-token: ${{ github.token }}
+      - name: Full XYZ guard cases on exact current images
+        run: |
+          summary=$(find "$RUNNER_TEMP/current" -name summary.json -print -quit)
+          test -n "$summary"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["sha"]=="796f19e9dd886362008e91c0a786f40d0950eee5"' "$summary"
+          cd "$(dirname "$summary")"
+          zip -q "$RUNNER_TEMP/current.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
+          cd "$GITHUB_WORKSPACE"
+          python3 coordination/audits/jerk-floor-20261205/guarded-linked-followup.py --candidate "$RUNNER_TEMP/current.zip" --output "$RUNNER_TEMP/followup.json"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: jerk-cadence-${{ github.sha }}
+          name: jerk-xyz-followup-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/jerk-review/cadence.json
-            ${{ runner.temp }}/jerk-review/followup.json
-            ${{ runner.temp }}/jerk-review/period.json
-            ${{ runner.temp }}/jerk-avr-evidence
+            ${{ runner.temp }}/fixture-witness.json
+            ${{ runner.temp }}/followup.json
           retention-days: 7
-  host:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: python3 tests/energy-period-exact.py
-      - run: python3 tests/jerk-settings.py
-      - run: python3 tests/task0025-period-table.py
-      - run: python3 tests/task0034-guarded-drive.py
