@@ -169,9 +169,12 @@ settings. M3901 with no parameters reads them back. Both use the selected measur
 
 The highest accepted index on each axis is its last mesh index minus one.
 The minimum requested X index is 1 with two configured extruders and 2
-with one. The minimum Y index is 2. Use whole indices. The handler narrows
-X and Y to a byte before clamping. In-range positive fractions truncate,
-so a value between zero and one invokes the zero-index selection.
+with one. The minimum Y index is 2. Use whole indices. Both commands first check every supplied X and Y. A value must be finite,
+at least zero and less than 256. An invalid axis rejects the whole command
+before either axis or the learning rate changes, before any EEPROM write and
+before M3900 starts a scan. Valid fractions truncate toward zero before
+clamping to the selected mesh. A value between zero and one invokes the
+zero-index selection.
 Other parsed fields such as Z, E and F have no scan option. With no scan
 running, an out-of-range S keeps the previous rate and suppresses M3900's
 start, while valid accompanying X/Y settings can still be stored.

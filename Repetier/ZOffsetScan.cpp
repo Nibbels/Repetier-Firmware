@@ -23,6 +23,7 @@
 #include "GCodeCommands.h"
 #include "GCodeInput.h"
 #include "ScanRandom.h"
+#include "MotionNumericDomain.h"
 
 FSTRINGVALUE(ui_text_heat_bed_zoffset_search_status, UI_TEXT_HEAT_BED_ZOFFSET_SEARCH_STATUS)
 FSTRINGVALUE(ui_text_heat_bed_zoffset_fix_z1, UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1)
@@ -407,9 +408,28 @@ void Calibration::discardZOffsetScan() { zOffsetScan.discard(); }
 namespace GCodeCommands {
 namespace Calibration {
 
+static __attribute__((noinline)) bool validIndex(float value) {
+    // IEEE binary32 bits increase with nonnegative values. Only -0 has
+    // a sign bit and still denotes an index in [0, 256).
+    const uint32_t raw = MotionNumericDomain::bits(value);
+    return raw < MotionNumericDomain::bits(256.0f) || raw == MotionNumericDomain::bits(-0.0f);
+}
+
+// A zero byte selects a clock-derived index. Keep extrapolated
+// boundary cells outside the selected range on both axes.
+static __attribute__((noinline)) uint8_t selectIndex(float value, uint8_t sample, uint8_t first, uint8_t end) {
+    uint8_t index = static_cast<uint8_t>(value);
+    if (index == 0) index = ScanPointSpread::inRange(sample, first, end);
+    if (index < first) index = first;
+    if (index >= end) index = end - 1;
+    return index;
+}
+
 void configureZOffsetScan(GCode* pCommand) {
-    // Reject unsupported parameters before changing settings or moving.
-    if (pCommand->hasR() || pCommand->hasP()) {
+    const bool hasX = pCommand->hasX();
+    const bool hasY = pCommand->hasY();
+    if (pCommand->hasR() || pCommand->hasP() ||
+        (hasX && !validIndex(pCommand->X)) || (hasY && !validIndex(pCommand->Y))) {
         Com::printFLN(PSTR("M3900/M3901: invalid settings"));
         return;
     }
@@ -424,42 +444,10 @@ void configureZOffsetScan(GCode* pCommand) {
         {
             auto settings = zOffsetScan.settings();
             const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-            if (pCommand->hasX()) {
-                // test and take over the specified value
-                unsigned char nTempUC = (unsigned char)pCommand->X;
-
-                // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
-                if (nTempUC == 0)
-                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.x, (heatBedScanXStartMm == 0) ? 1 : 2, BedMesh::maxIndex(X_AXIS)); // ergibt min bis max-1
-
-                // Wenn die Startposition nicht 0 ist, wird eine Dummy-Mesh-Linie ergänzt. Mit der sollten wir nicht arbeiten.
-                if (nTempUC < 1 + ((heatBedScanXStartMm == 0) ? 0 : 1))
-                    nTempUC = 1 + ((heatBedScanXStartMm == 0) ? 0 : 1);
-                if (nTempUC > BedMesh::maxIndex(X_AXIS) - 1)
-                    nTempUC = BedMesh::maxIndex(X_AXIS) - 1; //2..n-1
-
-                settings.point.x = nTempUC;
-
-
-            }
-
-            if (pCommand->hasY()) {
-                // test and take over the specified value
-                unsigned char nTempUC = (unsigned char)pCommand->Y;
-
-                // Wessix idee: zufalls-Scanpunkt wegen DDP-Platten-Schonung.
-                if (nTempUC == 0)
-                    nTempUC = (unsigned char)ScanPointSpread::inRange(spread.y, (heatBedScanYStartMm == 0) ? 1 : 2, BedMesh::maxIndex(Y_AXIS)); // ergibt min bis max-1
-
-                if (nTempUC < 1 + ((heatBedScanYStartMm == 0) ? 0 : 1))
-                    nTempUC = 1 + ((heatBedScanYStartMm == 0) ? 0 : 1);
-                if (nTempUC > BedMesh::maxIndex(Y_AXIS) - 1)
-                    nTempUC = BedMesh::maxIndex(Y_AXIS) - 1; //2..n-1
-
-                settings.point.y = nTempUC;
-
-
-            }
+            if (hasX)
+                settings.point.x = selectIndex(pCommand->X, spread.x, heatBedScanXStartMm == 0 ? 1 : 2, BedMesh::maxIndex(X_AXIS));
+            if (hasY)
+                settings.point.y = selectIndex(pCommand->Y, spread.y, heatBedScanYStartMm == 0 ? 1 : 2, BedMesh::maxIndex(Y_AXIS));
 
             if (pCommand->hasS()) {
                 if (invalidRate)
@@ -468,9 +456,9 @@ void configureZOffsetScan(GCode* pCommand) {
                     settings.learningRate = (float)pCommand->S * 0.01f;
             }
 
-            if(pCommand->hasX() || pCommand->hasY())
-                EEPROM::storeScanPoint(settings.point.x,settings.point.y,pCommand->hasX(),pCommand->hasY());
-            if (pCommand->hasX() || pCommand->hasY() || pCommand->hasS())
+            if (hasX || hasY)
+                EEPROM::storeScanPoint(settings.point.x, settings.point.y, hasX, hasY);
+            if (hasX || hasY || pCommand->hasS())
                 zOffsetScan.configure(settings);
 
             // Report the actual settings once. The explanatory formula,

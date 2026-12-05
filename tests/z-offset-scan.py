@@ -23,6 +23,11 @@ def main():
             source[end:source.index("ZOffsetScanPoint zOffsetScanPoint()", end)]
             + source[source.index("namespace GCodeCommands {", end):], encoding="utf-8",
         )
+        eeprom = (firmware / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
+        (build / "zos-store-point-firmware.inc").write_text(
+            eeprom[eeprom.index("void EEPROM::storeScanPoint("):eeprom.index("void EEPROM::storeFanDivisor(")],
+            encoding="utf-8",
+        )
         commands = (firmware / "GCodeCommands.cpp").read_text(encoding="utf-8")
         scan_cases = commands[commands.index("    case 3900:"):commands.index("    case 3902:")]
         (build / "zos-host-dispatch-firmware.inc").write_text(
@@ -77,11 +82,13 @@ def main():
         executable = build / "scan"
         compile_replay = [
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-fsanitize=float-cast-overflow", "-fno-sanitize-recover=float-cast-overflow",
             "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o",
         ]
         subprocess.run([*compile_replay, str(executable)], check=True)
         for scenario in (
-            "eeprom-admission", "gcode-admission", "budget-math",
+            "eeprom-admission", "gcode-admission", "scan-point-invalid-x", "scan-point-invalid-y",
+            "scan-point-valid", "budget-math",
             "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
             *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
             "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
