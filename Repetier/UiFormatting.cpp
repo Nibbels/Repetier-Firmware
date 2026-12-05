@@ -471,26 +471,6 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'e': // Extruder temperature
         {
-            if (Printer::isAnyTempsensorDefect()) {
-                uint8_t countDefect = 0;
-                uint8_t countDecoupled = 0;
-                for (uint8_t controller = 0; controller < NUM_TEMPERATURE_LOOPS; controller++) {
-                    TemperatureController* act = tempController[controller];
-                    if (act->isSensorDefect()) {
-                        countDefect++;
-                    }
-                    if (act->isSensorDecoupled()) {
-                        countDecoupled++;
-                    }
-                }
-                if (countDecoupled > countDefect) {
-                    addStringP(PSTR("dec"));
-                } else {
-                    addStringP(PSTR("def"));
-                }
-                break;
-            }
-
             const TemperatureController* source = nullptr;
             if (c2 == 'c')
                 source = &Extruder::current->tempControl;

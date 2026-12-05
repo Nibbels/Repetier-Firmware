@@ -305,7 +305,8 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
     if (!Printer::movementUnlocked()) {
         // A host may keep sending motion commands after a controller reset.
         Com::printF(pszCommand);
-        Com::printFLN(PSTR(": movement locked until homing or panel input"));
+        Com::printFLN(Printer::toolHomingRequired() ? PSTR(": home after tool offset")
+                                                  : PSTR(": movement locked until homing or panel input"));
         return 0;
     }
     if (Printer::blockAll) {

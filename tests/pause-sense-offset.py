@@ -43,6 +43,7 @@ def main():
     commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
+    extruder_header = (firmware / "Extruder.h").read_text(encoding="utf-8")
     # Compile the actual production upper geometry owner and the frozen
     # research implementation for exact bit-equivalence. Ordinary host
     # tests use the production geometry; only the comparison builds the
@@ -101,6 +102,7 @@ def main():
         section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
           .replace("Printer::offsetRelativeStepsCoordinates(", "Printer::offsetRelativeStepsCoordinatesActual(", 1),
         section(printer, "void Printer::stopPrint()", "\n#define START_EXTRUDER_CONFIG"),
+        section(homing, "static __attribute__((noinline,noclone)) bool moveHomeAxis(", "\nstatic bool moveHomeXY("),
         section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) bool Printer::homeAxis("),
         section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
@@ -147,7 +149,7 @@ def main():
         section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined CASE_LIGHT_PIN"),
         section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\nvoid StepExecutor::stepSlowedZCompensation("),
         section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),
-        "#if NUM_EXTRUDER > 1\n" + section(extruder, "static bool moveToolOffset(", "void ToolOffsets::adjustSecondary(") + "#endif\n",
+        "#if NUM_EXTRUDER > 1\n" + section(extruder, "__attribute__((noinline)) int32_t ToolOffsets::steps(", "void ToolOffsets::adjustSecondary(") + "#endif\n",
         section(extruder, "bool Extruder::selectExtruderById(", "\nvoid Extruder::applyCurrentSettings("),
         section(printer, "void Printer::applyAdvanceSettings(", "\nvoid Printer::updateWobbleFixOffsets("),
         section(motion_commands, "static bool scanOwnsCoordinates()", "void selectAbsoluteExtrusion("),
@@ -178,6 +180,8 @@ def main():
     ]
     with TemporaryDirectory(prefix="rfx-pause-replay-") as directory:
         build = Path(directory)
+        (build / "tool-offsets.inc").write_text(
+            section(extruder_header, "class ToolOffsets {", "class Extruder;"), encoding="utf-8")
         (build / "pause-sense-offset-firmware.inc").write_text("\n".join(fragments), encoding="utf-8")
         (build / "step-clock-firmware.inc").write_text(
             section(executor_header, "    static constexpr uint16_t minimumStepIntervalTicks", "\n\n")
@@ -231,7 +235,7 @@ def main():
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("queued-transaction", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

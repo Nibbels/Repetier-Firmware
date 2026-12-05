@@ -91,6 +91,19 @@ class Printer {
     static float maxXYJerk_;
     static float maxZJerk_;
     static uint8_t flag0, flag1, flag3;
+    // Low two bits are the verified XY references. The next two record
+    // which references a failed tool correction must recover by homing.
+    static constexpr uint8_t toolHomingShift = 2;
+    static void setXYHomed(uint8_t axisBit, bool homed) {
+        if (homed) {
+            flag3 |= axisBit;
+#if NUM_EXTRUDER > 1
+            flag3 &= ~(axisBit << toolHomingShift);
+#endif
+        } else {
+            flag3 &= ~axisBit;
+        }
+    }
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
     static int feedrateMultiply;
     static float menuExtrusionFactor;
@@ -173,9 +186,23 @@ public:
 
 
 
+    static bool toolHomingRequired() {
+#if NUM_EXTRUDER > 1
+        return (flag3 >> toolHomingShift) != 0;
+#else
+        return false;
+#endif
+    }
+#if NUM_EXTRUDER > 1
+    static void requireToolHoming(uint8_t axes) {
+        flag3 |= axes << toolHomingShift;
+        setHomed(axes & PRINTER_FLAG3_X_HOMED ? 0 : -1,
+                 axes & PRINTER_FLAG3_Y_HOMED ? 0 : -1, -1);
+    }
+#endif
     static bool movementUnlocked() {
         if(!EepromZones::machineSettingsReady())return false;
-        return movementUnlocked_;
+        return movementUnlocked_ && !toolHomingRequired();
     }
     static void allowMovement() {
         if(!EepromZones::machineSettingsReady())return;
@@ -395,11 +422,11 @@ public:
     static inline void setHomed(int8_t x = -1, int8_t y = -1, int8_t z = -1) {
         if (x != -1) {
             x = printJob.commandsBlocked() ? false : x; // A stop can interrupt homing.
-            flag3 = (x ? flag3 | PRINTER_FLAG3_X_HOMED : flag3 & ~PRINTER_FLAG3_X_HOMED);
+            setXYHomed(PRINTER_FLAG3_X_HOMED, x);
         }
         if (y != -1) {
             y = printJob.commandsBlocked() ? false : y;
-            flag3 = (y ? flag3 | PRINTER_FLAG3_Y_HOMED : flag3 & ~PRINTER_FLAG3_Y_HOMED);
+            setXYHomed(PRINTER_FLAG3_Y_HOMED, y);
         }
         if (z != -1)
             zMotion.setHomed(!printJob.commandsBlocked() && z);
@@ -631,9 +658,9 @@ public:
     // Single-axis internal G1, with modal coordinates and F in mm/min.
     static bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
     static void queueFloatCoordinates(float x, float y, float z, float e, float feedrate);
-    static bool queueRelativeStepsCoordinates(long x, long y, long z, long e, float feedrate, bool waitEnd, bool abortAtEndstops = false);
+    static bool queueRelativeStepsCoordinates(long x, long y, long z, long e, float feedrate, bool waitEnd, QueueMoveMode mode = QueueMoveMode::Ordinary);
     static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd,
-                                           bool abortAtEndstops = false, uint16_t xyAccelerationLimit = 0);
+                                           QueueMoveMode mode = QueueMoveMode::Ordinary, uint16_t xyAccelerationLimit = 0);
     static void offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration = DirectMoveMode::Configured);
     static void homeDigits();
     static bool homeAxis(bool xaxis, bool yaxis, bool zaxis);

@@ -34,7 +34,10 @@ PINS = {
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
     "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
-    "Motion.h": "f34152151a7fb0271cd7bc54b97eab6f2806f76b",
+    # The settled pure-E epoch starts with an admitted ordinary move. Queue
+    # admission now identifies homing explicitly. The motion slot is unchanged.
+    "Motion.h": "2eeca17119aedc43df4ab3e9bdeac11991b05475",
+    "ManualMotion.h": "d574eb915e8d5de51faef68915a816974c33bf7f",
     "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
     "ZMotion.cpp": "17b1e383a96b00a07cbbf92a7eeb8393924a7d7c",
     "ZMotion.h": "2033fc4e67ba9932265fb11e5654eb94ad645e5e",

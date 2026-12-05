@@ -29,6 +29,10 @@
 constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
 
 #if NUM_EXTRUDER > 1
+__attribute__((noinline)) int32_t ToolOffsets::steps(uint8_t axis) const {
+    return toSteps(mm_[axis], Printer::stepsPerMm(axis));
+}
+
 // A configured direct move settles even when an endstop clips one axis.
 // Compare its executed displacement with each requested offset before accepting
 // the tool geometry. The caller excludes panel actions across this transaction.
@@ -38,7 +42,7 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
     Printer::offsetRelativeStepsCoordinates(dx, dy, 0, 0);
 
     bool complete = true;
-    int8_t homed[] = {-1, -1};
+    uint8_t failedAxes = 0;
     for (uint8_t axis = X_AXIS; axis <= Y_AXIS; ++axis) {
         const int32_t request = axis == X_AXIS ? dx : dy;
         if (!request) continue;
@@ -47,11 +51,10 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
         complete = false;
         // A refused edit leaves the previous geometry intact. Selecting a
         // new tool changes its origin even when the carriage did not move.
-        if (toolAlreadySelected || travelled) homed[axis] = 0;
+        if (toolAlreadySelected || travelled) failedAxes |= 1U << axis;
     }
-    if (!homed[X_AXIS] || !homed[Y_AXIS]) {
-        Printer::lockMovement();
-        Printer::setHomed(homed[X_AXIS], homed[Y_AXIS], -1);
+    if (failedAxes) {
+        Printer::requireToolHoming(failedAxes);
         if (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
             Com::printErrorFLN(ui_text_home_unknown);
             showError(ui_text_set_origin, ui_text_home_unknown);
@@ -61,7 +64,7 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
 }
 
 void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
-    if (!EEPROM::settingsReady() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
+    if (!EEPROM::settingsReady() || Printer::toolHomingRequired() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning() ||
         GCodeInput::flashScriptActive()) return;
 
@@ -73,7 +76,7 @@ void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
 
     UIDisplay::ScopedActionExclusion excludePanel(uid);
     if (Extruder::current == &extruder[1] && Printer::isAxisHomed(axis)) {
-        const int32_t shift = (value - next) * Printer::stepsPerMm(axis);
+        const int32_t shift = extruder[1].offsetMM.steps(axis) - toSteps(next, Printer::stepsPerMm(axis));
         if (!moveToolOffset(yAxis ? 0 : shift, yAxis ? shift : 0, false))
             return;
     }
@@ -132,6 +135,7 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
         return false;
 
 #if NUM_EXTRUDER > 1
+    if (Printer::toolHomingRequired()) return false;
     if (extruderId >= NUM_EXTRUDER || extruderId == current->id)
         return true;
     // A scan may have started during the drain. Both fit a fixed probe
@@ -143,9 +147,9 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     int32_t dx = 0;
     int32_t dy = 0;
     if (Printer::isAxisHomed(X_AXIS))
-        dx = (extruder[extruderId].offsetMM[X_AXIS] - current->offsetMM[X_AXIS]) * Printer::stepsPerMm(X_AXIS);
+        dx = current->offsetMM.steps(X_AXIS) - extruder[extruderId].offsetMM.steps(X_AXIS);
     if (Printer::isAxisHomed(Y_AXIS))
-        dy = (extruder[extruderId].offsetMM[Y_AXIS] - current->offsetMM[Y_AXIS]) * Printer::stepsPerMm(Y_AXIS);
+        dy = current->offsetMM.steps(Y_AXIS) - extruder[extruderId].offsetMM.steps(Y_AXIS);
 
     // The requested tool index was checked above. Compute its fixed
     // motor channel before the coherent pointer/inhibit publication.
@@ -160,7 +164,7 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
         Printer::extrusionOutput.setAdvanceEnabled(current->advanceL != 0);
     }
     applyCurrentSettings();
-    if (!moveToolOffset(-dx, -dy, true) || Printer::blockAll || Printer::printJob.commandsBlocked())
+    if (!moveToolOffset(dx, dy, true) || Printer::blockAll || Printer::printJob.commandsBlocked())
         return false;
 
     uid.setStatusP(current->id == 0 ? PSTR("Extruder 0") : PSTR("Extruder 1"));

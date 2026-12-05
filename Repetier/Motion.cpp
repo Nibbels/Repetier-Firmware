@@ -116,18 +116,18 @@ void PrintLine::setSegmentGeometry(const float axisDistanceMM[], bool conservati
   If the cache is full, the method will wait, until a place gets free. During
   wait communication and temperature control is enabled.
 
-  @param abortAtEndstops Stop this move at any endstop during move.
-   Otherwise the endstop causes an ignore of moving that axis but coordinates will move
+  @param mode Identifies a homing leg and whether an endstop aborts the whole move.
   @param updateWobble Recalculate the XY correction for a G-code XYZ move.
  */
-__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget& draft, QueueMoveMode mode,
                                             uint8_t pathOptimize, float feedrate,
                                             bool updateWobble, uint8_t clearWobbleAxes, bool ordinaryHost,
                                             uint16_t xyAccelerationLimit) {
     // All callers wait before taking their modal snapshot. No periodic
     // callbacks, new producers or owner writes during this preflight.
+    const bool homing = mode == QueueMoveMode::Homing || mode == QueueMoveMode::HomingToEndstop;
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
-        queue.count() >= MoveQueue::capacity ||
+        (!homing && Printer::toolHomingRequired()) || queue.count() >= MoveQueue::capacity ||
         !MotionNumericDomain::positive(feedrate))
         return QueueMoveResult::Rejected;
 
@@ -140,7 +140,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         for (uint8_t w=0; w<4; ++w) MoveQueue::nextIndex(slot);
     PrintLine* p = &queue.slot(slot);
     p->setQueueTaskId(QueueTask::None);
-    p->flags = (abortAtEndstops ? FLAG_ABORT_AT_ENDSTOPS : 0);
+    p->flags = (mode == QueueMoveMode::StopAtEndstop || mode == QueueMoveMode::HomingToEndstop) ? FLAG_ABORT_AT_ENDSTOPS : 0;
     p->joinFlags = 0;
     p->dir = 0;
     if (!pathOptimize) p->setEndSpeedFixed(true);

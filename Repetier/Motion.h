@@ -22,6 +22,7 @@
 
 #include <stdint.h>
 #include "QueueTask.h"
+#include "ManualMotion.h"
 #include "PreparedDirectProfile.h"
 
 /** Marks the first step of a new move */
@@ -351,7 +352,7 @@ public:
     static uint8_t insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines);
     // Caller waits before staging modal state; no foreground callbacks
     // until the prepared transaction has either committed or rejected.
-    static QueueMoveResult prepareQueueMove(MoveTarget& draft, uint8_t abortAtEndstops,
+    static QueueMoveResult prepareQueueMove(MoveTarget& draft, QueueMoveMode mode,
                                             uint8_t pathOptimize, float feedrate,
                                             bool updateWobble = false, uint8_t clearWobbleAxes = 0, bool ordinaryHost = false,
                                             uint16_t xyAccelerationLimit = 0);
