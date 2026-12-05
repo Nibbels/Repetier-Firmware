@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exact #1948 test-merge / #137 integration continuation: both scan owners, linked main, UART and thermal endpoints. Finite warm model, not global qualification."""
+"""Exact #1950 integration continuation: both scan owners, linked main, UART and thermal endpoints. Finite warm model, not global qualification."""
 
 import argparse
 import hashlib
@@ -34,11 +34,13 @@ def main():
     p.add_argument('--dense', action='store_true', help='conditional 24-point sealed trace, NOT mechanical acquisition proof')
     p.add_argument('--burst', choices=('none','ascii127','binary120'), default='none', help='finite ordinary diagnostic stream, no credit refill')
     p.add_argument('--heat-mask', type=lambda s:int(s,0), default=None, help='logical powered-channel bits, defaults to bed only')
+    p.add_argument('--partial', action='store_true', help='conditional admitted tune with distinct legal power caps 64/128/192')
+    p.add_argument('--wrap-after-ticks', type=int, default=0, help='initial T3/T5 offset so wrap occurs after this many /256 ticks; zero selects ordinary baseline')
     a=p.parse_args()
-    assert a.wire_offset > 0
+    assert a.wire_offset > 0 and (a.wrap_after_ticks==0 or 1024<=a.wrap_after_ticks<=12500)
     if a.burst!='none': assert a.dense and a.host=='M360'
     root=a.repo.resolve()
-    assert hashlib.sha256(a.image.read_bytes()).hexdigest() == '1e303d945a27f127f1dfb940ce4c9bb70fd25f9a2d53379509368bbea98f2bbe'
+    assert hashlib.sha256(a.image.read_bytes()).hexdigest() == '1b447b93efad6029e09b0517d035f4f35c9a5c0718259d2463be66d26d644e6c'
     sys.path[:0]=[str(root/'tools/task0032'), str(root/'research/task0032-step-output')]
     from linked_timer1 import load_interpreter
     from nested_e_linked import NestedE, initialize_rx, receiver_bounds, transmitter_bounds
@@ -53,7 +55,7 @@ def main():
     digest=lambda b:hashlib.sha256(b).hexdigest()
     with ZipFile(a.image) as archive:
         summary=json.loads(archive.read('summary.json'))
-        assert summary['sha']=='52a754978b347dd8d23abe1dd39bce51f685e37a'
+        assert summary['sha']=='69cfd0908e7cef870f4c5d36960b38db72ad66d6'
         transport=json.loads(archive.read('task0032/linked-transport.json'))['boards'][image.board]
         target=summary['targets'][image.board]
         elf=archive.read(a.board+'/build/Repetier.ino.elf')
@@ -68,8 +70,8 @@ def main():
                 if re.fullmatch(r'[0-9a-f]{2}(?: [0-9a-f]{2})*',raw_column):
                     address,raw=int(match[1],16),bytes.fromhex(raw_column)
                     assert image.flash[address:address+len(raw)]==raw,(image.board,hex(address))
-    assert subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True).strip()=='081c0422d16bba5119c3ca2b09a934d7e8b7cd8a'
-    assert subprocess.check_output(['git','-C',root,'rev-parse','HEAD^{tree}'],text=True).strip()=='b8581a0043d519085222e4a20aab85071284cc57'
+    assert subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True).strip()=='69cfd0908e7cef870f4c5d36960b38db72ad66d6'
+    assert subprocess.check_output(['git','-C',root,'rev-parse','HEAD^{tree}'],text=True).strip()=='6a218cb8b158663dff7f87f40cd88b7f32ca3a64'
     assert subprocess.check_output(['git','-C',root,'rev-parse','HEAD:Repetier'],text=True).strip()=='10aeb310bf944fa61bea745984499ef5890b650a'
     d=runpy.run_path(str(root/'tools/scan-beta-linked-fit.py'))['Dwarf'](a.elf)
     fit_image=d.layouts(24)
@@ -102,13 +104,18 @@ def main():
 
     class Thermo(WarmPeripherals):
         def __init__(self,c):
+            # Prior completed grant age is 6250 timer ticks in both cases.
+            # Moving the initial counter changes only its modulo epoch, not age.
             previous_age_ticks=6250
+            initial_counter=65536-a.wrap_after_ticks if a.wrap_after_ticks else previous_age_ticks
+            previous_deadline=(initial_counter+12500-previous_age_ticks)&65535
             super().__init__(c,timer_phase=a.timer_phase,adc_phase=a.adc_phase,
-                             timer3_counter=previous_age_ticks,foreground=True,
+                             timer3_counter=initial_counter,foreground=True,
                              timer_read_order='early-before-clock',adc_start_tie='edge-before-write',
                              e_old_equality='cancel-old-match',
                              twi_options=dict(sensor=dict(ready_cycle=a.ads_ready_cycle,raw=500,previous_raw=500)))
-            self.initial_counter=previous_age_ticks
+            self.initial_counter=initial_counter
+            self.previous_deadline=previous_deadline
             ctl=fields('TemperatureController')
             bed=c.img.addr('heatedBedController')
             self.bed=c.get(bed+ctl['pwmIndex'])
@@ -117,6 +124,7 @@ def main():
             self.heat_mask=(1<<self.bed) if a.heat_mask is None else a.heat_mask
             assert 0<self.heat_mask<(2<<self.bed)
             self.active_channels=[i for i in range(self.bed+1) if self.heat_mask&(1<<i)]
+            self.initial_duties={i:(64 if i==0 else 128 if i==1 and i!=self.bed else 192) if a.partial else 255 for i in self.active_channels}
             self.reference=self.bed if self.bed in self.active_channels else self.active_channels[0]
             self.compare_mask=self.heat_mask<<1
             self.heater_pins=[(0x23,4)]+([(0x100,6)] if self.bed==2 else [])+[(0x100,5) if a.board=='RF1000' else (0x2c,2)]
@@ -129,19 +137,20 @@ def main():
             self.led_writes=[]
             if a.board=='RF1000': c.mem[0x24]|=0x80
             a_phase=a.timer_phase
-            ocr=[12500 if i in self.active_channels else 0 for i in range(3)]
-            self.t3=NormalTimer(16,256,a_phase,previous_age_ticks,ocr)
-            self.t5=NormalTimer(16,256,a_phase,previous_age_ticks,(12500,0,0))
+            ocr=[previous_deadline if i in self.active_channels else 0 for i in range(3)]
+            self.t3=NormalTimer(16,256,a_phase,initial_counter,ocr)
+            self.t5=NormalTimer(16,256,a_phase,initial_counter,(previous_deadline,0,0))
             self.t3_writes=[]
             # Exact board Pins.h / FastIO.h LCD signal masks by PORT MMIO address.
             self.lcd=({0x31:0x20,0x108:0x1e,0x10b:0x20} if a.board=='RF1000'
                       else {0x22:0x02,0x31:0x20,0x105:0x08,0x108:0x0e})
             self.lcd_writes=[]
             c.mem[0x71]=self.compare_mask
-            c.put(0x124, previous_age_ticks,2)
+            c.put(0x124,initial_counter,2)
+            c.put(0x128,previous_deadline,2)
             for i in self.active_channels:
-                c.put(0x98+2*i,12500,2)
-                c.symput(self.names['requestedDuty'],255,offset=i)
+                c.put(0x98+2*i,previous_deadline,2)
+                c.symput(self.names['requestedDuty'],self.initial_duties[i],offset=i)
             c.symput(ram_symbol(c.img,'heaterResetCookie'),0xd39a6c51,4)
             self.adc.inputs.update({13:980,14:980,15:918,12:980})
             for i,ch in enumerate(self.channels):
@@ -149,13 +158,14 @@ def main():
                 c.symput(self.names['temperatureAdcValues'],self.adc.inputs[ch]*4,2,2*i)
                 c.symput(self.names['temperatureAdcPublishedAt'],0,4,4*i)
                 c.symput(self.names['heaterSampleState'],3,offset=i)
-                c.symput(ram_symbol(c.img,'heaterSampleStamp'),previous_age_ticks-1024,2,2*i)
+                c.symput(ram_symbol(c.img,'heaterSampleStamp'),initial_counter-1024,2,2*i)
             # A uint16_t batch stamp, not the legacy fixture's low-byte seed.
-            c.symput(ram_symbol(c.img,'heaterBatchStart'),previous_age_ticks,2)
+            c.symput(ram_symbol(c.img,'heaterBatchStart'),initial_counter,2)
             c.symput(ram_symbol(c.img,'heaterBatchValid'),1)
             self.initial.update(powerScope='selected powered channels, valid cached tickets and plausible raw values',
-                                timer3Counter=previous_age_ticks,timer5Counter=previous_age_ticks,
-                                timer3Ocr=ocr,timer3Mask=self.compare_mask,bedIndex=self.bed,
+                                timer3Counter=initial_counter,timer5Counter=initial_counter,
+                                timer3Ocr=ocr,timer5Ocr=[previous_deadline,0,0],timer3Mask=self.compare_mask,bedIndex=self.bed,
+                                priorGrantAgeTicks=previous_age_ticks,initialRequestedDuty=self.initial_duties,
                                 heaterPins=self.heater_pins,activeChannels=self.active_channels,
                                 channelInput10bit=self.adc.inputs,
                                 ticketAgeTicks=1024)
@@ -302,7 +312,10 @@ def main():
             channel=active_sample_states[addr]
             stamp=c.symget(ram_symbol(image,'heaterSampleStamp'),2,offset=2*channel)
             old=c.mem[addr]
-            if clock.vector==22 and (value&3)==3:
+            if clock.vector==22 and (old&3)!=3 and (value&3)==3:
+                # A continuous-wrap state update can retain Valid|Fresh; it
+                # is not an ADC publication. The actual publisher first clears
+                # both bits, then sets both after its stamp store.
                 fg.sample_publications[channel].append(dict(cycle=clock.now(),timer3_batch_start=stamp))
             if clock.vector is None and (old^value)&8:
                 fg.ticket_changes.append(dict(cycle=clock.now(),pc=hex(clock.instruction_pc),old=old,value=value,stamp=stamp,channel=channel,kind='reserve' if value&8 else 'retire'))
@@ -381,6 +394,15 @@ def main():
     for channel,controller in enumerate(controllers):
         assert c.get(controller+ctl['pwmIndex'])==channel==c.get(controller+ctl['sensorPin'])
         if channel not in peripherals.active_channels: continue
+        if a.partial:
+            # Conditional prehistory of an admitted tune at the legal cap;
+            # mirror updateTempControlVars on its initially zero I term.
+            # This tests the real PID/PWM path, not physical tune stability.
+            cap=peripherals.initial_duties[channel]
+            assert 40<=cap<254 and c.get(controller+ctl['tempIState'],4)==0
+            c.put(controller+ctl['pidMax'],cap)
+            fieldput(c,controller,ctl,'tempIStateLimitMax',float_bits(min(c.get(controller+ctl['pidDriveMax']),cap)),4)
+            fieldput(c,controller,ctl,'tempIStateLimitMin',float_bits(-float(min(c.get(controller+ctl['pidDriveMin']),cap))),4)
         target=50 if channel==peripherals.bed else 180
         fieldput(c,controller,ctl,'targetTemperatureC',float_bits(target),4)
         fieldput(c,controller,ctl,'pidHistoryValid',1)
@@ -410,12 +432,12 @@ def main():
     active=peripherals.active_channels;reference=peripherals.reference
     assert fg.fit_starts and len(peripherals.watchdog_resets)==2 and len(peripherals.t3_writes)==2*len(active)
     assert not c.symget(peripherals.names['heaterLeaseFailed'])
-    assert all(peripherals.t3.ocr[i]!=12500 for i in active)
+    assert all(peripherals.t3.ocr[i]!=peripherals.previous_deadline for i in active)
     assert all(bool(c.symget(peripherals.names['requestedDuty'],offset=i))==(i in active) for i in range(peripherals.bed+1))
     assert c.mem[0x71]==peripherals.compare_mask
     reference_grants=[g for g in peripherals.t3_writes if g['channel']==reference]
     assert len(reference_grants)==2
-    assert peripherals.t5.ocr[0]!=12500
+    assert peripherals.t5.ocr[0]!=peripherals.previous_deadline
     first_fit=fg.calls[fg.fit]['completed'][0]
     first_heat=reference_grants[-1]
     executions=fg.calls[fg.execute]['completed']
@@ -454,8 +476,8 @@ def main():
     assert c.get(trace+tm['count_'])==len(source_points)
     assert c.get(trace+4*(len(source_points)-1),2,signed=True)==source_points[-1][0]
     assert c.get(trace+4*(len(source_points)-1)+2,2,signed=True)==source_points[-1][1]
-    r=dict(scope='Conditional finite warm linked clearance replay on #1948. Stationary Timer1, partial pressure window and active converter; two settled conversions in declared prehistory. Actual main, TWI, fit, LCD row rendering and RX/TX, selected tuned powered channels and two regular grant/progress renewals. A finite diagnostic stream starts after first fit entry. No unrestricted host/phase/motion or release proof.',
-           board=image.board,source_sha=summary['sha'],integration_sha='081c0422d16bba5119c3ca2b09a934d7e8b7cd8a',production_tree='10aeb310bf944fa61bea745984499ef5890b650a',build_profile=summary.get('profile',summary.get('build_profile')),
+    r=dict(scope='Conditional finite warm linked clearance replay on #1950. Stationary Timer1, partial pressure window and active converter; two settled conversions in declared prehistory. Actual main, TWI, fit, LCD row rendering and RX/TX, selected tuned powered channels and two regular grant/progress renewals. A finite diagnostic stream starts after first fit entry. No unrestricted host/phase/motion or release proof.',
+           board=image.board,source_sha=summary['sha'],integration_sha='69cfd0908e7cef870f4c5d36960b38db72ad66d6',production_tree='10aeb310bf944fa61bea745984499ef5890b650a',build_profile=summary.get('profile',summary.get('build_profile')),
            sha_elf=digest(elf),sha_hex=digest(hex_image),sha_disassembly=digest(disassembly),capture=source_points,
            temperature_counter_start=a.compb,first_timer1_release=a.first_t1,
            first_fit=first_fit,heater_commits=reference_grants,all_heater_commits=peripherals.t3_writes,progress_commits=peripherals.deadline_writes,
@@ -523,6 +545,31 @@ def main():
                 tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
         all_endpoints[channel]=endpoints
     endpoints=all_endpoints[reference]
+    # Prove the modeled PWM outputs really switched at partial duty, not
+    # merely that a synthetic nonzero requestedDuty was present at stop.
+    edges={}
+    for i in active:
+        pin,bit=peripherals.heater_pins[i];mask=1<<bit
+        changes=[dict(cycle=t,high=bool(v&mask)) for t,addr,old,v in peripherals.gpio_writes if addr==pin+2 and (old^v)&mask]
+        if a.partial:
+            assert 0<c.symget(peripherals.names['requestedDuty'],offset=i)<=peripherals.initial_duties[i]<254
+            assert any(e['high'] for e in changes) and any(not e['high'] for e in changes),(i,changes)
+            assert any(e['cycle']>previous_watch['cycle'] and e['high'] for e in changes)
+            assert any(e['cycle']>previous_watch['cycle'] and not e['high'] for e in changes)
+        edges[i]=changes
+    wraps=list(peripherals.t3.events[1]);progress_wraps=list(peripherals.t5.events[1])
+    if a.wrap_after_ticks:
+        assert len(wraps)==len(progress_wraps)==1 and wraps==progress_wraps
+        w=wraps[0]
+        assert w==a.wrap_after_ticks*256-a.timer_phase and previous_watch['cycle']<w<first_watch['cycle']
+        clears=[v for v in peripherals.t3.clears if v['bit']==1]
+        assert len(clears)==1 and clears[0]['firstPending']==w and w<clears[0]['cycle']<first_watch['cycle']
+        assert all(not peripherals.t3.events[2<<i] for i in active) and not peripherals.t5.events[2]
+    else:
+        assert not wraps and not progress_wraps
+    r.update(partial_power=a.partial,wrap_after_ticks=a.wrap_after_ticks,heater_edges=edges,
+             timer3_wraps=wraps,timer5_wraps=progress_wraps,timer3_flag_clears=peripherals.t3.clears,
+             timer_read_ties=peripherals.timer_read_ties,heater_grant_progress_at_stop=c.symget(ram_symbol(image,'heaterGrantProgress')))
     phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
     r.update(owner=a.owner, releaseProof=False, tick_endpoints=endpoints, queue_count_at_stop=queue_count,
              tick_origin_relation_to_first_fit=phase, display_initial_age_ms=a.display_age,

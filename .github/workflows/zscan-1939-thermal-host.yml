@@ -1,49 +1,76 @@
-name: Z-scan #1949 stationary rebind (archive only)
+name: Z-scan #1950 powered PWM and clock wrap (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
     paths:
-      - 'zscan/2026-12-05/thermal-host-081c0422/stationary_rebind.py.xz'
+      - 'zscan/2026-12-05/thermal-host-081c0422/thermal-host.py'
       - '.github/workflows/zscan-1939-thermal-host.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  rebind:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {board: RF1000, all: 3, bed: 2}
+          - {board: RF2000, all: 7, bed: 4}
+          - {board: RF2000v2, all: 7, bed: 4}
+          - {board: RF2000-X44, all: 3, bed: 2}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-      - name: Recover pinned analysis and canonical artifacts
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 69cfd0908e7cef870f4c5d36960b38db72ad66d6
+          path: source
+      - name: Fetch exact #1950 and pin tool dependencies
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 zscan/2026-12-05/thermal-host-081c0422/recover-stationary.py zscan/2026-12-05 "$RUNNER_TEMP/recovered"
-          xz -dc zscan/2026-12-05/thermal-host-081c0422/stationary_rebind.py.xz > "$RUNNER_TEMP/recovered/stationary_rebind.py"
-          echo "6d945583aa68e5b14004bf9b6d43bafa0a7021636ea40c0bbdad04111a0ce99d  $RUNNER_TEMP/recovered/stationary_rebind.py" | sha256sum -c
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15935388228/zip > "$RUNNER_TEMP/old.zip"
-          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15942567905/zip > "$RUNNER_TEMP/new.zip"
-      - name: Reproduce old and current conditional proofs
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15943199526/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "1b447b93efad6029e09b0517d035f4f35c9a5c0718259d2463be66d26d644e6c  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/zscan-result"
+          unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+      - name: Connected partial PWM and powered clock wrap
+        env:
+          BOARD: ${{ matrix.board }}
+          ALL_MASK: ${{ matrix.all }}
+          BED_MASK: ${{ matrix.bed }}
         run: |
           set -euo pipefail
-          python3 "$RUNNER_TEMP/recovered/stationary_rebind.py" "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/stationary-rebind.json"
-          echo "71cb0a52214b959e133001b411081eadfaa40ee15b2dbd219a3b49a86a9bfa16  $RUNNER_TEMP/stationary-rebind.json" | sha256sum -c
+          rc=0
+          for spec in "plain:$ALL_MASK:0" "fit:$ALL_MASK:8460" "dispatch:$ALL_MASK:10000" "bed:$BED_MASK:8460" "hotend:1:8460"; do
+            IFS=: read -r label mask wrap <<< "$spec"
+            echo "CASE $label $mask $wrap"
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host M360 --board "$BOARD" --owner panel-zos --wire-offset 2000 --compb 255 --display-age 665 --dense --burst ascii127 --heat-mask "$mask" --partial --wrap-after-ticks "$wrap" --out "$RUNNER_TEMP/zscan-result/$label.json" || rc=1
+          done
+          exit "$rc"
+      - name: Preserve exact reports
+        if: always()
+        run: |
           python3 - <<'PY'
-          import os,lzma,hashlib,base64,pathlib
-          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'stationary-rebind.json'
-          raw=p.read_bytes()
-          c=lzma.compress(raw,preset=9)
-          p.with_suffix('.json.xz').write_bytes(c)
-          print('STATIONARY_REPORT',len(raw),hashlib.sha256(raw).hexdigest(),len(c),hashlib.sha256(c).hexdigest())
-          s=base64.b64encode(c).decode()
-          for i in range(0,len(s),2048):
-              print('STATIONARY64',i,s[i:i+2048])
+          import json, pathlib, os, hashlib, base64, gzip
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('*.json')):
+              b=p.read_bytes()
+              j=json.loads(b)
+              print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','host_dispatch','rx_ring_peak','rx_ring_at_stop','rx_foreground_consumed','tick_origin_relation_to_first_fit','partial_power','timer3_wraps','timer5_wraps','timer3_flag_clears','heater_grant_progress_at_stop']}))
+              print('PWM_EDGES',p.name,json.dumps({ch: {'rise':sum(e['high'] for e in rows),'fall':sum(not e['high'] for e in rows)} for ch,rows in j['heater_edges'].items()}))
+              encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
+              for i in range(0,len(encoded),2048): print('REPORT64',p.name,i,encoded[i:i+2048])
           PY
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
-          name: zscan-1949-stationary-rebind
-          path: ${{ runner.temp }}/stationary-rebind.json*
+          name: zscan-1950-powered-wrap-${{ matrix.board }}
+          path: ${{ runner.temp }}/zscan-result
           retention-days: 7
