@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Real planner/step-owner host replay of the two M3912 -> first G1 boundaries.
+
+Reuse the lifecycle replay's firmware extraction and hardware bindings without
+changing its existing cases. The temporary overlay replaces only the fake
+motion/Play bindings in this separate executable. No production source edits.
+The canonical host test discovery runs this script automatically.
+"""
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+def replace(source, old, new):
+    assert source.count(old) == 1, old
+    return source.replace(old, new, 1)
+
+
+def between(source, first, last):
+    begin = source.index(first)
+    return source[begin:source.index(last, begin + len(first))]
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    root = tests.parent
+    fw = root / "Repetier"
+    source = lambda name: (fw / name).read_text(encoding="utf-8")
+    cpp = (tests / "pause-sense-offset.cpp").read_text(encoding="utf-8")
+    py = (tests / "pause-sense-offset.py").read_text(encoding="utf-8")
+    executor = source("StepExecutor.cpp")
+    printer = source("Printer.cpp")
+    printer_h = source("Printer.h")
+    motion = source("Motion.h")
+    # The independent test observes the existing E lead; no test mutation
+    # of lead, pending E, or fractions at the M3912 boundary is permitted.
+    cpp = replace(cpp, '#include "ExtrusionOutput.h"',
+                  '#define private public\n#include "ExtrusionOutput.h"\n#undef private')
+    cpp = replace(cpp, 'void poll();', '''void poll();
+bool primeMotionFixture = false;
+bool primeSkip = false;
+void primeTimerTick();
+bool primeWaitForSpace(uint8_t slots);
+int primeQueueCount();
+void primeMotionCase(bool skip);
+void primePanelEvent();
+''')
+    cpp = replace(cpp, 'enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };',
+        'enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN, X_DIR_PIN, X_STEP_PIN, Y_DIR_PIN, Y_STEP_PIN };\n'
+        'bool gpioLevels[8] = {};\nint32_t xyPulseBalance[2] = {};\n'
+        'unsigned xyPulseRise[2] = {}, xyPulseFall[2] = {};')
+    cpp = replace(cpp, '    const int32_t motor = Printer::zMotion.motorSteps();',
+        '    if (pin >= Z_DIR_PIN && pin != Z_MAX_PIN) return gpioLevels[pin];\n'
+        '    const int32_t motor = Printer::zMotion.motorSteps();')
+    cpp = replace(cpp, 'int32_t directSteps(uint8_t axis) { return directCurrentSteps[axis]; }',
+        '''int32_t directSteps(uint8_t axis) {
+    if (!primeMotionFixture) return directCurrentSteps[axis];
+    return axis < Z_AXIS ? xyMotion.directPosition(axis).steps() :
+           axis == Z_AXIS ? zMotion.directPosition().steps() : extruderDirect.steps();
+}''')
+    cpp = replace(cpp, 'return directCurrentSteps[axis] * axisMMPerSteps_[axis];',
+                  'return directSteps(axis) * axisMMPerSteps_[axis];')
+    cpp = replace(cpp, 'void stopDirectAxis(uint8_t axis) { stoppedDirectAxis = axis; }',
+        '''void stopDirectAxis(uint8_t axis) {
+    if (!primeMotionFixture) { stoppedDirectAxis = axis; return; }
+    if (axis < Z_AXIS) xyMotion.stopDirect(axis);
+    else if (axis == Z_AXIS) zMotion.stopDirectMove();
+    else extruderDirect.stop();
+}''')
+    cpp = replace(cpp, 'bool needsCMPwait() { return false; }', 'bool needsCMPwait();')
+    cpp = replace(cpp, 'bool checkPlayKey() { return skipPrimeAt && primePolls >= skipPrimeAt; }',
+                  'bool checkPlayKey();\nvoid queueFloatCoordinatesActual(float,float,float,float,float);')
+    cpp = replace(cpp, 'void unmarkAllSteppersDisabled() {}',
+        '''void unmarkAllSteppersDisabled() {}
+void assertXStepper() { assert(false); }
+void assertYStepper() { assert(false); }
+void assertZStepper() { assert(false); }
+void latchMotionFault() { assert(false && "production executor motion fault"); }
+''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isLargeMachine()'))
+    cpp = replace(cpp, '    int deliveredSteps = 0;',
+                  '    int deliveredSteps = 0;\n    unsigned forwardPulses = 0, reversePulses = 0;')
+    cpp = replace(cpp, '        current->deliveredSteps += current->stepperDirection;',
+        '''        current->deliveredSteps += current->stepperDirection;
+        assert(current->stepperDirection == 1 || current->stepperDirection == -1);
+        if (current->stepperDirection > 0) ++current->forwardPulses;
+        else ++current->reversePulses;''')
+    cpp = replace(cpp, '    static void applyCurrentSettings() {}',
+        '    static void applyCurrentSettings() {}\n    static void assertEnable() { assert(false); }')
+    cpp = replace(cpp, '#include "direct-phase-firmware.inc"',
+                  '#include "direct-phase-firmware.inc"\n#define FOR_DIRECT 0\n#define FOR_QUEUE 1')
+    cpp = replace(cpp, '    void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }',
+        '''    void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
+    uint8_t getWaitForXLinesFilled() const { return warmupDepth; }
+    bool isXPositiveMove() const { return isPositiveMoveOfAxis(X_AXIS); }
+    bool isYPositiveMove() const { return isPositiveMoveOfAxis(Y_AXIS); }
+    bool isZPositiveMove() const { return isPositiveMoveOfAxis(Z_AXIS); }
+''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()'))
+    cpp = replace(cpp, 'static bool hasLines() { return linesCount; }',
+                  'static bool hasLines() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
+    cpp = replace(cpp, 'static int queuedMoveCount() { return linesCount; }',
+                  'static int queuedMoveCount() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
+    cpp = replace(cpp, 'static bool waitForXFreeLines(uint8_t=1) {',
+                  'static bool waitForXFreeLines(uint8_t slots=1) {\n        if (primeMotionFixture) return primeWaitForSpace(slots);')
+    cpp = replace(cpp, '    assert(startLine.active() && !printJob.commandsBlocked());\n    ++primeMoves;',
+        '''    assert(startLine.active() && !printJob.commandsBlocked());
+    if (primeMotionFixture) {
+        queueFloatCoordinatesActual(x,y,z,e,speed);
+        ++primeMoves;
+        return;
+    }
+    ++primeMoves;''')
+    old = between(cpp, 'bool hasQueuedOvertravel() { return false; }', 'struct UIDisplay {')
+    cpp = replace(cpp, old,
+        '''#define private public
+#include "StepExecutor.h"
+#undef private
+bool fixtureQueueMoving = false;
+constexpr uint8_t stepperEnableDelayMs = 25;
+namespace Calibration { ScanSession scanSession; }
+namespace HAL {
+bool heaterLeaseFault();
+uint16_t integerSqrt(int32_t n) {
+    assert(n >= 0);
+    uint32_t r = uint32_t(std::sqrt(double(n)));
+    assert(uint64_t(r)*r <= uint32_t(n) && uint64_t(r+1)*(r+1) > uint32_t(n));
+    return uint16_t(r);
+}
+uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
+}
+''')
+    cpp = cpp.replace('StepExecutor::queueMoving', 'fixtureQueueMoving')
+    cpp = replace(cpp, 'void Commands::checkForPeriodicalActions(FirmwareState state) {',
+        '''void Commands::checkForPeriodicalActions(FirmwareState state) {
+    if (primeMotionFixture) {
+        primePanelEvent();
+        primeTimerTick();
+        return;
+    }''')
+    cpp = replace(cpp, 'void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task) {',
+        '''void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task) {
+    if (primeMotionFixture) {
+        offsetRelativeStepsCoordinatesActual(x,y,z,e,task);
+        return;
+    }''')
+    cpp = replace(cpp, 'int main(int argc, char** argv) {',
+        '''#include "start-line-motion-case.inc"
+
+int main(int argc, char** argv) {
+    assert(argc == 2);
+    if (!std::strcmp(argv[1],"prime-motion-complete") || !std::strcmp(argv[1],"prime-motion-play")) {
+        primeMotionCase(!std::strcmp(argv[1],"prime-motion-play"));
+        return 0;
+    }''')
+    # The common replay extracts just individual executor functions for its
+    # lifecycle unit tests. Use the complete live executor in this binary.
+    # The other, unexecuted lifecycle helper still needs its E-slot entry.
+    py = replace(py,
+        '        section(executor, "speed_t StepExecutor::nextStepSpeed(", "\\n// Isolate completion"),',
+        '        Path(tests / "prime-executor.inc").read_text(encoding="utf-8"),')
+    py = replace(py,
+        '        section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\\nvoid StepExecutor::stepSlowedZCompensation("),', '')
+    py = replace(py,
+        '        section(executor, "template <int8_t limitDirection>", "\\n/**\\n  Processes the one-and-only direct move"),', '')
+    # Avoid a duplicate free-standing E-slot helper referring to stale fake
+    # ownership variables in the old cases. They are never called here;
+    # the fixture still compiles their original extracted body.
+    full_executor = executor[executor.index('#include "ExactQueuedPeriod.h"'):]
+    full_executor = replace(full_executor, 'MotorWake motorWake;\n', '')
+    # Compile the real Z owner and actual queue admission / panel predicate.
+    full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
+    full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::disableCMPnow(bool wait)')
+    full_executor += '\n' + between(printer, 'void Printer::queueFloatCoordinates(', '} // queueFloatCoordinates').replace(
+        'Printer::queueFloatCoordinates(', 'Printer::queueFloatCoordinatesActual(', 1) + '}\n'
+    full_executor += '\n' + between(printer, 'bool Printer::checkPlayKey(', '\n}') + '\n}\n'
+    # Executor must follow the generated queue class, which it does at the
+    # original nextStepSpeed extraction position. Play uses RF action IDs
+    # emitted earlier by the common runner.
+    start = py.index('        subprocess.run([*compile_replay, "-o", str(executable)], check=True)')
+    end = py.index('\n\n\nif __name__', start)
+    py = py[:start] + '''        subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
+        for scenario in ("prime-motion-complete", "prime-motion-play"):
+            subprocess.run([str(executable), scenario], check=True, timeout=30)
+''' + py[end:]
+    with TemporaryDirectory(prefix="rfx-m3912-motion-") as directory:
+        temp = Path(directory)
+        for dirname in ("Repetier", "research"):
+            (temp / dirname).symlink_to(root / dirname, target_is_directory=True)
+        overlay = temp / "tests"
+        overlay.mkdir()
+        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")
+        (overlay / "prime-executor.inc").write_text(full_executor, encoding="utf-8")
+        (overlay / "start-line-motion-case.inc").write_text(
+            (tests / "start-line-motion-case.inc").read_text(encoding="utf-8"), encoding="utf-8")
+        (overlay / "run.py").write_text(py, encoding="utf-8")
+        subprocess.run([sys.executable, overlay / "run.py"], check=True)
+
+
+if __name__ == "__main__":
+    main()
