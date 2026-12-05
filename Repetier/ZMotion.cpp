@@ -165,10 +165,73 @@ ZMotion::Step ZMotion::checkDirectStep(int8_t direction, bool stopAtMinSwitch) {
 }
 
 // With AVR LTO, keep the hot Z path in the specialized step executor.
+#ifdef __AVR__
+// Use a fixed instruction sequence between the low-byte phase read and
+// STEP. Both LDS and STS are two-cycle memory accesses. The success path
+// has nine cycles between those accesses (including the skipped RJMP).
+// Store a conservative timestamp one tick later than the edge. Thus a
+// stable CTC period P+1 is admitted, but a delayed predecessor cannot
+// cause an early next edge. The exact linked fixture must check both
+// GPIO mappings and this instruction path after changes.
+#define RF_GUARD_PORT_(pin) DIO ## pin ## _WPORT
+#define RF_GUARD_PORT(pin) RF_GUARD_PORT_(pin)
+#define RF_GUARD_BIT_(pin) DIO ## pin ## _PIN
+#define RF_GUARD_BIT(pin) RF_GUARD_BIT_(pin)
+uint32_t __attribute__((noinline,noclone)) ZMotion::startGuardedPulse(int8_t direction, uint16_t period) {
+    constexpr uint16_t lead = 9;
+    const int32_t earliest = physicalClock_.edgeDeadline(period) - lead;
+    if (earliest > 65535L)
+        return uint32_t(earliest);
+    const uint16_t threshold = earliest > 0 ? uint16_t(earliest) : 0;
+    if (directionIsPositive() != (direction > 0)) {
+        setDirection(direction > 0);
+        __builtin_avr_delay_cycles(2);
+    }
+    const uint8_t high = RF_GUARD_PORT(Z_STEP_PIN) | _BV(RF_GUARD_BIT(Z_STEP_PIN));
+    uint16_t phase;
+    uint8_t emitted;
+    asm volatile(
+        "clr %[emitted]\n\t"
+        "lds %A[phase],%[counter]\n\t"
+        "lds %B[phase],%[counter]+1\n\t"
+        "sbic %[flags],%[match]\n\t"
+        "rjmp 1f\n\t"
+        "cp %A[phase],%A[threshold]\n\t"
+        "cpc %B[phase],%B[threshold]\n\t"
+        "brlo 1f\n\t"
+        "sts %[port],%[high]\n\t"
+        "inc %[emitted]\n\t"
+        "1:\n\t"
+        : [phase] "=&r"(phase), [emitted] "=&r"(emitted)
+        : [counter] "n"(_SFR_MEM_ADDR(TCNT1)), [flags] "I"(_SFR_IO_ADDR(TIFR1)),
+          [match] "I"(OCF1A), [threshold] "r"(threshold),
+          [port] "n"(_SFR_MEM_ADDR(RF_GUARD_PORT(Z_STEP_PIN))), [high] "r"(high)
+        : "cc", "memory");
+    if (!emitted) {
+        // A compare may have separated the phase and flag observations.
+        // Never repay ambiguous time; the next attempt rechecks the guard.
+        return (TIFR1 & _BV(OCF1A)) ? uint32_t(TCNT1) + period
+                                  : uint32_t(threshold);
+    }
+    motorSteps_ += direction;
+    const bool pending = TIFR1 & _BV(OCF1A);
+    physicalClock_.afterPhysicalEdge(pending ? uint16_t(TCNT1) : uint16_t(phase+lead+1), pending);
+    return 0;
+}
+#undef RF_GUARD_BIT
+#undef RF_GUARD_BIT_
+#undef RF_GUARD_PORT
+#undef RF_GUARD_PORT_
+#endif
+
 #if defined(__AVR__)
 __attribute__((always_inline))
 #endif
-bool ZMotion::stepPath(Path path, int8_t direction) {
+bool ZMotion::stepPath(Path path, int8_t direction
+#ifdef __AVR__
+                       , uint16_t guardedPeriod, uint32_t* retry
+#endif
+) {
 #ifdef __AVR__
     // A nominal/scan path owns Z now, even if a geometric cancellation
     // suppresses its physical edge. Resume autonomous CMP from rest.
@@ -195,8 +258,15 @@ bool ZMotion::stepPath(Path path, int8_t direction) {
         result = queued ? checkQueuedStep(direction, path == Path::QueuedUntilEndstop)
                         : checkDirectStep(direction, path == Path::StoppableDirect);
         HAL::forbidInterrupts();
-        if (result == Step::Pulse)
-            startPulse(direction);
+        if (result == Step::Pulse) {
+#ifdef __AVR__
+            if (guardedPeriod) {
+                *retry = startGuardedPulse(direction, guardedPeriod);
+                if (*retry) return true;
+            } else
+#endif
+                startPulse(direction);
+        }
     }
 
     if (queued) {

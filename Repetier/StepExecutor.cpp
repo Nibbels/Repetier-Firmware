@@ -736,6 +736,12 @@ long StepExecutor::performMove(PrintLine* move) {
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
     const bool energyDirect = !forQueue && !scan;
     constexpr bool energyQueued = forQueue == FOR_QUEUE;
+#ifdef __AVR__
+    // M3028 reserves a single axis, never a mixed XYZ/E slot. Its short
+    // Z periods can use the exact edge-relative gate instead of the
+    // ordinary direct path's conservative whole-vector phase allowance.
+    const bool guardedZ = energyDirect && guarded && move->primaryAxis==Z_AXIS;
+#endif
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
         // Timer1 is the only pulse owner. Check the requested home switch
@@ -912,9 +918,20 @@ long StepExecutor::performMove(PrintLine* move) {
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)
                     : (scan ? ZMotion::Path::Scan :
                        (guarded || PrintLine::directRunningStoppable(move->task) ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
-                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
 #ifdef __AVR__
+                uint32_t retry=0;
+                const uint16_t period=guardedZ && guardedIntervalTicks<=65535UL
+                    ? uint16_t(guardedIntervalTicks) : 0;
+                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1,period,&retry);
+                if (retry) {
+                    // Pure Z guard: no X/Y/E mutation, and the pulse owner
+                    // has not advanced either motor or direct position.
+                    errors.value[Z_AXIS] += move->delta[Z_AXIS];
+                    return retry;
+                }
                 if ((energyDirect || energyQueued) && move->primaryAxis==Z_AXIS) primaryAnchor=TCNT1;
+#else
+                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
 #endif
                 if (!continuing)
                     move->setMoveOfAxisFinished(Z_AXIS);
@@ -994,6 +1011,11 @@ long StepExecutor::performMove(PrintLine* move) {
         // compare clamp adds time if ramp calculation has overrun.
         // E/Advance has a different physical owner, retain its old anchor.
 #ifdef __AVR__
+        // Stable M3028 Z cadence is compare-relative. The same physical
+        // edge gate observes any late predecessor before the next pulse.
+        // Long waits and all other direct modes keep the existing safe
+        // phase allowance; no change to the queued or ordinary owner.
+        if (guardedZ && delay<=65535UL) return delay;
         constexpr uint16_t primaryEntryPrefix = 51;
         static_assert(minimumStepIntervalTicks > primaryEntryPrefix, "positive delay");
         if (move->primaryAxis<=Z_AXIS) return delay+directAnchor-primaryEntryPrefix;

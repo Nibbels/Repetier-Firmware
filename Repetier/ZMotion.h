@@ -118,7 +118,11 @@ public:
     static INLINE void finishPulse() { WRITE(Z_STEP_PIN, LOW); }
 
     // Timer1 owns path steps. A false result terminates this axis of the segment.
-    bool stepPath(Path path, int8_t direction);
+    bool stepPath(Path path, int8_t direction
+#ifdef __AVR__
+                  , uint16_t guardedPeriod=0, uint32_t* retry=nullptr
+#endif
+    );
     int32_t stepCorrection();
     bool correctionCanMove() const;
     bool correctionDelaysQueue() const;
@@ -171,6 +175,9 @@ private:
     }
 
 #ifdef __AVR__
+    // Only the single-axis accelerated Z guard requests the full period.
+    // Retry means no pulse or position advance has occurred.
+    uint32_t startGuardedPulse(int8_t direction, uint16_t period);
     static ComparePhaseClock physicalClock_;
     static CmpCadence correctionCadence_;
 #endif
