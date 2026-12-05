@@ -464,13 +464,26 @@ def main():
         assert t['old']==0 and t['origin']<=t['cycle']<=clear['cycle']<=res['cycle']<ret['cycle']<grant['cycle']<progress['cycle']
         assert duty<=int(ret['pc'],16)<duty+image.sizes[duty_name],ret
         age_at_retire=(peripherals.t3.counter_at(ret['cycle'])-res['stamp'])&65535
-        assert age_at_retire<6250 and ret['stamp']==res['stamp'],(ret,res,age_at_retire)
+        # HAL::HeaterSample::read captures the old stamp under its reservation
+        # lock. publishHeaterSample may update the global stamp before consume,
+        # clearing SampleMatch but preserving SampleReserved. Consume must not
+        # retire the new publication. The reserved stamp is the one captured
+        # at the actual reservation store, not the current publication stamp.
+        assert age_at_retire<=6250,(ret,res,age_at_retire)
+        newer=[p for p in fg.bed_sample_publications if res['cycle']<p['cycle']<ret['cycle']]
+        if newer:
+            assert ret['stamp']==newer[-1]['timer3_batch_start']!=res['stamp']
+            assert not ret['old']&16 and ret['value']&2,(ret,newer)
+        else:
+            assert ret['stamp']==res['stamp'] and ret['old']&16 and not ret['value']&2,(ret,res)
+        assert not ret['value']&(8|16|64)
         reserve_limit={'RF1000':1306776,'RF2000':1019528,'RF2000v2':1019528,'RF2000-X44':1167343}[a.board]
         assert clear['cycle']-t['origin']<1601536
         assert res['cycle']-t['origin']<=reserve_limit
         assert progress['cycle']-t['origin']<=1597183
         endpoints.append(dict(origin=t['origin'],post=t['cycle'],clear=clear['cycle'],reserve=res,retire=ret,grant=grant,progress=progress,
             age_at_retire_timer3_ticks=age_at_retire,reserve_limit_cycles=reserve_limit,
+            intervening_new_publications=newer,
             tick_to_clear=clear['cycle']-t['origin'],tick_to_reserve=res['cycle']-t['origin'],reserve_to_retire=ret['cycle']-res['cycle'],tick_to_grant=grant['cycle']-t['origin'],tick_to_progress=progress['cycle']-t['origin']))
     phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
     r.update(owner=a.owner, releaseProof=False, tick_endpoints=endpoints, queue_count_at_stop=queue_count,
