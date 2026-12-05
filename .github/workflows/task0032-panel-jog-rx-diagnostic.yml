@@ -85,10 +85,33 @@ jobs:
                   {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
               img=mod.Image(archive,board)
               print('main_entry',board,main_entry(img),flush=True)
-              for name in ('replay_joint_foreground','replay_joint_dms','replay_joint_tx','replay_joint_commands','replay_joint_planner','replay_joint_planner_extrusion'):
-                  rows=getattr(debt,name)(mod,img,irq['boards'][board],transport['boards'][board])
-                  (dest/(name+'.json')).write_text(json.dumps(dict(testedMerge=rev,elfSha256=elf,rows=rows),indent=2))
-                  print(name,board,len(rows),'PASS',flush=True)
+              import nested_e_linked as nest
+              original=nest.assert_hardware_order_agreement
+              failures=[]
+              groups=[]
+              def capture(cases,image):
+                  index=len(groups)
+                  groups.append(index)
+                  (dest/('foreground-order-%d.json'%index)).write_text(json.dumps(cases,indent=2))
+                  for i,case in enumerate(cases):
+                      p=case['actualPeripherals']
+                      owners=[]
+                      for event in p['timer16ReadCoincidences']:
+                          if 'readPc' not in event:continue
+                          pc=int(event['readPc'],16)
+                          owners.extend((hex(a),n) for n,a in img.symbols.items() if a<=pc<a+img.sizes[n] and a<0x40000)
+                      print('order',index,i,p['initialState']['adcStartTieOrder'],p['initialState']['timer16ReadOrder'],
+                          'ties',p['timer16ReadCoincidences'],'owners',owners,'write',p['timer5DeadlineWrites'],
+                          'wdr',p['watchdogResetInstructions'],'hash',p['finalCpuAndSramSha256'],flush=True)
+                  try: original(cases,image)
+                  except AssertionError as e:
+                      failures.append((index,str(e)))
+                      print('ORDER ASSERTION',index,str(e),flush=True)
+              nest.assert_hardware_order_agreement=capture
+              rows=debt.replay_joint_foreground(mod,img,irq['boards'][board],transport['boards'][board])
+              assert len(groups)==2 and len(rows)==8
+              (dest/'order-assertion-errors.json').write_text(json.dumps(failures))
+              assert not failures,failures
           PY
           python3 tools/task0032/.panel_jog_recheck.py
       - uses: actions/upload-artifact@v7.0.2
