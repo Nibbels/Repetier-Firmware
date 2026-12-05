@@ -399,12 +399,14 @@ bool EEPROM::partFanSetupAllowed() { return settingsReady() && idle() && heaters
 
 __attribute__((noinline)) bool EEPROM::storePartFanProfile(const PartFanControl::StoredProfile& profile) {
     if (!partFanSetupAllowed() || !profile.learned() || !profile.valid()) return false;
-    const Patch edits[] = {
-        Patch::byte(Field::F_RF_FAN_MODE, profile.mode),
-        Patch::byte(Field::F_RF_PART_FAN_SPEED, profile.divisor),
-        Patch::byte(Field::F_RF_PART_FAN_PWM_MIN, profile.minimum),
-        Patch::byte(Field::F_RF_PART_FAN_PWM_MAX, profile.maximum)
-    };
+    static_assert(address(Field::F_RF_PART_FAN_SPEED) == address(Field::F_RF_FAN_MODE) + 1 &&
+                  address(Field::F_RF_PART_FAN_PWM_MIN) == address(Field::F_RF_FAN_MODE) + 2 &&
+                  address(Field::F_RF_PART_FAN_PWM_MAX) == address(Field::F_RF_FAN_MODE) + 3,
+                  "X24 zone field order");
+    const uint8_t values[] = {profile.mode, profile.divisor, profile.minimum, profile.maximum};
+    Patch edits[4];
+    for (uint8_t i = 0; i < 4; ++i)
+        edits[i] = Patch::byte(at(Field::F_RF_FAN_MODE, i), values[i]);
     if (!persist(edits, 4)) return false;
     return HAL::applyPartFanProfile(profile);
 }

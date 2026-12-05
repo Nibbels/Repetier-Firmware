@@ -83,6 +83,10 @@ void printFLN(const char* label){output+=label;output+="\r\n";}
 void printFLN(const char*,int){}
 void printErrorFLN(const char*){++errors;}
 }
+namespace HAL {
+PartFanControl::StoredProfile profile{0,3,1,160};
+PartFanControl::StoredProfile partFanProfile(){return profile;}
+}
 namespace Printer {
 ::ZOffset zOffset;
 bool blockAll=false;
@@ -197,6 +201,11 @@ int main(){
     c.X=BlockDecoder(Hotend0,data,length(Hotend0)).f32(Field::F_E0_PID_PGAIN)==1.5f?2.f:1.5f;rejected(c);
     c.T=0;c.P=address(Field::F_RF_MOTOR_CURRENT);c.S=1;rejected(c);
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
+    // M206 cannot turn independent legacy settings into a learned profile.
+    c.P=address(Field::F_RF_FAN_MODE);c.S=2;rejected(c);
+    HAL::profile.mode=2;
+    c.P=address(Field::F_RF_PART_FAN_PWM_MAX);c.S=150;rejected(c);
+    HAL::profile.mode=0;
     c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
     Printer::zOffset.setManualMicrometers(100, 100.0f);
     terminal=true;rejected(c);terminal=false;

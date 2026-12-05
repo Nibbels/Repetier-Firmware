@@ -294,7 +294,7 @@ static void zoneOwnerRoundTrip(){
     uint8_t learnedCapture[MaxPayload]{};
     assert(live(PartFan,learnedCapture,length(PartFan)));
     assert(!memcmp(learnedCapture,before[PartFan],length(PartFan)));
-    learnedFan.u8(Field::F_RF_PART_FAN_PWM_MAX,255);
+    before[PartFan][address(Field::F_RF_PART_FAN_PWM_MAX)-address(PartFan)-PayloadOffset]=255;
     assert(!validBlock(PartFan,before[PartFan],length(PartFan)));
     assert(!live.applyBlock(PartFan,before[PartFan],length(PartFan),0));
     assert(HAL::partFanProfile().maximum==25);

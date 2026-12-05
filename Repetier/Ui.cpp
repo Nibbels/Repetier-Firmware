@@ -1248,21 +1248,22 @@ __attribute__((noinline)) bool UIDisplay::handlePartFanSetupAction(int action) {
     auto& session = setup();
     const Step step = session.step();
     if (step == Step::Idle) return false;
-    if (action == UI_ACTION_BACK) {
-        cancelSetup();
-        confirmationRows_ = 0;
-        invalidatePage();
-        return true;
-    }
     if (action == UI_ACTION_NEXT || action == UI_ACTION_PREVIOUS) {
         session.adjust(action == UI_ACTION_PREVIOUS ? 1 : -1);
-    } else if (!confirmationRows_ && action == UI_ACTION_RIGHT && step == Step::CarrierTest) {
-        if (!session.nextCarrier()) {
+    } else if (action != UI_ACTION_OK && action != UI_ACTION_RIGHT) {
+        cancelPartFanSetup();
+        return true;
+    } else if (confirmationRows_) return true;
+    else if (action == UI_ACTION_RIGHT) {
+        if (step != Step::CarrierTest) return true;
+        if (session.nextCarrier()) showConfirmation();
+        else {
             endSetup();
-            showMessage(PSTR("Kein brauchbarer"), PSTR("Regelbereich"), PSTR("Altes Profil"), PSTR("OK"));
-        } else showConfirmation();
-    } else if (!confirmationRows_ && action == UI_ACTION_OK) {
-        switch (step) {
+            exitmenu();
+            UI_STATUS_UPD("Kein Regelbereich");
+        }
+        return true;
+    } else switch (step) {
         case Step::CarrierTest: session.acceptCarrier(); break;
         case Step::Minimum: session.stopForStartTest(); break;
         case Step::WaitStopped: session.restartMinimum(); break;
@@ -1276,20 +1277,17 @@ __attribute__((noinline)) bool UIDisplay::handlePartFanSetupAction(int action) {
                     pdm ? HAL::partFanProfile().divisor : uint8_t(result.carrier),
                     result.minimum, result.maximum};
                 const bool saved = EEPROM::storePartFanProfile(stored);
-                if (!Printer::printJob.emergencyLocked() && !Printer::blockAll)
-                    showMessage(PSTR("Luefterprofil"), saved ? PSTR("Gespeichert") : PSTR("Nicht gespeich."),
-                                PSTR("Luefter aus"), PSTR("OK"));
+                exitmenu();
+                if (saved) UI_STATUS_UPD("Profil gesichert");
+                else UI_STATUS_UPD("Nicht gespeich.");
+                return true;
             }
             break;
         }
         default: break;
-        }
-    } else if (action != UI_ACTION_OK && action != UI_ACTION_RIGHT) {
-        cancelSetup();
-        confirmationRows_ = 0;
     }
-    if (session.step() != step && session.step() != Step::Idle) showConfirmation();
-    invalidatePage();
+    if (session.step() != step) showConfirmation();
+    else invalidatePage();
     return true;
 }
 
@@ -1302,14 +1300,10 @@ __attribute__((noinline)) bool UIDisplay::renderPartFanSetupRow(uint8_t row) {
     printCols[0] = 0;
     PGM_P line = nullptr;
     if (row == 0) {
-        switch (step) {
-        case Step::CarrierTest: line = PSTR("2 Stufen stabil?"); break;
-        case Step::Minimum: line = PSTR("Minimum setzen"); break;
-        case Step::WaitStopped: line = PSTR("Alle stehen?"); break;
-        case Step::Starting: line = PSTR("Alle laufen?"); break;
-        case Step::Maximum: line = PSTR("Maximum setzen"); break;
-        default: break;
-        }
+        static const char titles[5][17] PROGMEM = {
+            "2 Stufen stabil?", "Minimum setzen", "Alle stehen?", "Alle laufen?", "Maximum setzen"
+        };
+        line = titles[uint8_t(step) - 1];
     } else if (row == 1) {
         if (step == Step::WaitStopped) line = PSTR("Stillstand abw.");
         else {
@@ -1318,14 +1312,10 @@ __attribute__((noinline)) bool UIDisplay::renderPartFanSetupRow(uint8_t row) {
             printCols[col] = 0;
         }
     } else if (row == 2) {
-        switch (step) {
-        case Step::CarrierTest:
-        case Step::Starting: line = PSTR("OK: Passt"); break;
-        case Step::Minimum: line = PSTR("OK: Aus"); break;
-        case Step::WaitStopped: line = PSTR("OK: Start"); break;
-        case Step::Maximum: line = session.canSave() ? PSTR("OK: Speichern") : PSTR("Maximum hoeher"); break;
-        default: break;
-        }
+        static const char actions[5][14] PROGMEM = {
+            "OK: Passt", "OK: Aus", "OK: Start", "OK: Passt", "OK: Speichern"
+        };
+        line = step == Step::Maximum && !session.canSave() ? PSTR("Maximum hoeher") : actions[uint8_t(step) - 1];
     } else {
         line = step == Step::CarrierTest ? PSTR("Rechts: Andere") :
             step == Step::Starting ? PSTR("+/-: Korrigieren") : PSTR("Zurueck: Abbruch");
