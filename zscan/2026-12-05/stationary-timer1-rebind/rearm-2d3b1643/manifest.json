@@ -1,0 +1,14 @@
+{
+  "pending-mask-work.json": {
+    "bytes": 850043,
+    "sha256": "fb98daa0658624e094c9b36301f403f1f1fe0245555bc478d8bd357ad882a777",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469276471/job/145513644810"
+  },
+  "rearm-induction.json": {
+    "bytes": 49705,
+    "sha256": "9cd40fead944b025a892a7b8a2f9922163953fd3db149d39e835c26f7936301b",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47469276471/job/145513644810"
+  }
+}
