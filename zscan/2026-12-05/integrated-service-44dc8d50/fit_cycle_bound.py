@@ -29,7 +29,7 @@ def cost(op):
     if op in ('call','ret'):return 5
     if op=='rcall':return 4
     if op in ('cpse','sbrc','sbrs','sbic','sbis','jmp','lpm','elpm'):return 3
-    if op.startswith('br') or op in ('rjmp','ld','ldd','lds','st','std','sts','push','pop','sbi','cbi','adiw','sbiw','mul','muls','mulsu','fmul','fmulsu'):return 2
+    if op.startswith('br') or op in ('rjmp','ld','ldd','lds','st','std','sts','push','pop','sbi','cbi','adiw','sbiw','mul','muls','mulsu','fmul','fmuls','fmulsu'):return 2
     assert op in set('adc add and andi asr bld bst clr com cp cpc cpi dec eor in inc ldi lsl lsr mov movw neg nop or ori out rol ror sbc sbci ser sub subi swap tst cli sei clc sec clt set bset bclr'.split()),op
     return 1
 
