@@ -1,0 +1,84 @@
+{
+  "exhaustiveTransitions": 1366499,
+  "oneReadCounterexample": {
+    "T": 640,
+    "G": 963,
+    "firstOverflowAt": 3840,
+    "unread": [
+      2560,
+      3200,
+      3840
+    ],
+    "readAt": [
+      [
+        0,
+        0
+      ],
+      [
+        963,
+        640
+      ],
+      [
+        1926,
+        1280
+      ],
+      [
+        2889,
+        1920
+      ]
+    ],
+    "nextPoll": 3852
+  },
+  "boards": {
+    "RF1000": {
+      "originalBodyRegionBounds": [
+        909,
+        567,
+        614,
+        419
+      ],
+      "internalRegionClocks": 614,
+      "maxCombinedPreviousPollDurationAndNextFirstReadPrefix": 665,
+      "maxCombinedIfAllRegionsHadProvenAdjacentPolls": 370,
+      "releaseProof": false
+    },
+    "RF2000": {
+      "originalBodyRegionBounds": [
+        963,
+        621,
+        845,
+        423
+      ],
+      "internalRegionClocks": 845,
+      "maxCombinedPreviousPollDurationAndNextFirstReadPrefix": 434,
+      "maxCombinedIfAllRegionsHadProvenAdjacentPolls": 316,
+      "releaseProof": false
+    },
+    "RF2000v2": {
+      "originalBodyRegionBounds": [
+        963,
+        621,
+        845,
+        423
+      ],
+      "internalRegionClocks": 845,
+      "maxCombinedPreviousPollDurationAndNextFirstReadPrefix": 434,
+      "maxCombinedIfAllRegionsHadProvenAdjacentPolls": 316,
+      "releaseProof": false
+    },
+    "RF2000-X44": {
+      "originalBodyRegionBounds": [
+        914,
+        572,
+        692,
+        423
+      ],
+      "internalRegionClocks": 692,
+      "maxCombinedPreviousPollDurationAndNextFirstReadPrefix": 587,
+      "maxCombinedIfAllRegionsHadProvenAdjacentPolls": 365,
+      "releaseProof": false
+    }
+  },
+  "assumptions": "integer FIFO-availability timestamps with min gap T; strict two completed slots, tie before release; two ordered status/read attempts with empty early exit; duration < T; G+firstReadPrefix < 2T; initial empty/induction",
+  "releaseProof": false
+}
