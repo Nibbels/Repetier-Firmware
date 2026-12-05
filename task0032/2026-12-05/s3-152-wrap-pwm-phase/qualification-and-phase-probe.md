@@ -1,0 +1,20 @@
+# S3.151 hosted qualification and S3.152 independent wrap-phase probe
+
+S3.151 exact push 7fc490f840bffd36d34bd84129995745a38d63c8: [Canonical #1940](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47528238577), [Native #376](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47528238567), [Supplemental #896](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47528238576) all completed successfully. Git tree confirms unchanged Repetier subtree 2028146ad51ed09c168a3e4a4c394c0505256ef7. Downloaded both [#1939 artifact 15935388228](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47524745637/artifacts/15935388228) (SHA256 2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8) and [#1940 artifact 15937227064](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47528238577/artifacts/15937227064) (SHA256 c14f8a811f3b78b615eb83b3f156b00c4b7bf7ff275a88ab9b55d21ee803b343). All six binary/image members per board (EEP, ELF, app HEX, combined HEX/BIN, recovery-text BIN) byteidentical, 24 total. Checked ELF digests and matching summary/A73/IRQ/advance/joint report identities. All 308 hosted general count rows independently reproduced using phase_probe.py and exact #1940 endpoint curves; 18 serial, 8 nested, 8 stable CMP case rows per board in joint report. No claim of independent rerun of AVR replay or whole CFG analysis here; earlier S3.151 offline reconstruction remains linked from the task checkpoint.
+
+## Conditional phase argument
+
+Timer0 runs in normal mode at /64. FirmwareMain.cpp initializes OCR0B to 64; HAL.cpp advances it by 64 at each PWM entry, HAL.h aliases PWM_OCR to OCR0B. The exact four generated sources have only those three symbolic OCR0B/PWM_OCR references. No new register writer is permitted. With intact timer ownership, the compare equality grid coincides with every fourth 64-count step at TCNT0 wrap. The linked report pins compare spacing 4096 clocks, flag delay 64 and rearm before the next equality.
+
+At a physical wrap t=0, **conditional on the preceding PWM event already having rearmed OCR0B before this equality**, no earlier compare flag remains awaiting its first ISR selection. A previous handler may still be in flight, at most one because PWM does not nest. Charge its full cost, not just its residual. Subsequent PWM invocations can only correspond to equality at 0,4096,...; conservatively include even equality exactly at the horizon and ignore the flag delay. Thus for 0<h<16384 at most 2+floor(h/4096) intersecting PWM invocations, including carry-in. The old arbitrary-phase +3 count remains valid without this stronger starting premise; keep it unchanged. No future PWM rearm deadline is established by this argument; a missed future rearm cannot add events to the equality grid. No circular use as a proof of the preceding rearm. Keep the 64-clock visibility allowance, existing compatible horizons and all other costs, total masks and independent T1/COMPA count premises unchanged.
+
+Independent local calculation used the #1940 artifact, reimplemented endpoint convolution and PWM event costs and checked every old row before evaluating the phase alternative. SHA256 of phase_probe.py: 89a1cf3d1db077d2d1a55e4685a625ac125b5297a4075bd037d0c85c8e306a1f. Regenerated full 308-row JSON SHA256 bffc75b587ded51a140e6f7ee7016fb2658557e7e3c55aafc5147e68d8e5699c (board order as hosted IRQ report, tuple fields timer1 count, COMPA count, old [upper,horizon,PWM count] or null, new analogous). Script accepts exact #1940 ZIP as first argument and optional output JSON path as second.
+
+| Board | Maximum reduction among old/new passing rows (clocks) | Newly covered count rows | COMPA count max at T1=4, old/new |
+|---|---:|---:|---:|
+| RF1000 | 1048 | 2 | 8/9 |
+| RF2000 | 1090 | 1 | 5/6 |
+| RF2000v2 | 1090 | 1 | 5/6 |
+| RF2000-X44 | 1085 | 4 | 7/9 |
+
+These are conditional count-frontier results, not actual motion arrival envelopes or a selected packing/rate. Production admission and joint foreground, UART, heater, E debt and PWM rearm proofs remain open. No source or hardware change. releaseProof=false.
