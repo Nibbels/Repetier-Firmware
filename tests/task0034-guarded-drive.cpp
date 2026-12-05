@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 #include <math.h>
 #include <initializer_list>
 #include "Constants.h"
@@ -262,7 +263,9 @@ void reset(uint8_t a, int32_t origin) {
     pulses = completedPulseSlots = openPulseBoundaries = 0;
     pulseBoundaryPending=false;
 }
-unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1, int reason=0) {
+static unsigned energyWitnesses=0;
+unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1, int reason=0,
+             uint16_t endpoint=32,uint16_t maximum=5000,uint32_t acceleration=128000) {
     auto& m = PrintLine::direct;
     m.flags = FLAG_ABORT_AT_ENDSTOPS | static_cast<uint8_t>(guard);
     m.dir = 0;
@@ -272,8 +275,9 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     m.delta[axis] = m.stepsRemaining = std::abs(distance);
     m.primaryAxis = axis;
     m.stepProfile = {};
-    m.stepProfile.vStart = m.stepProfile.vEnd = m.stepProfile.vMax = 5000;
-    m.directProfile = PreparedDirectProfile::prepare(5000,5000,128000);
+    m.stepProfile.vStart = m.stepProfile.vEnd = endpoint;
+    m.stepProfile.vMax = maximum;
+    m.directProfile = PreparedDirectProfile::prepare(maximum,endpoint,acceleration);
     assert(m.directProfile.valid);
     m.task = DIRECT_PREPARED;
     if (axis == Z_AXIS) Printer::zMotion.requestDirectMove(distance);
@@ -295,7 +299,28 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         }
         const unsigned previous = pulses;
         const unsigned group=StepExecutor::stepsPerInterrupt();
-        { InterruptProtectedBlock lock; StepExecutor::performDirectMove(); }
+        const auto& clock=StepExecutor::stepClocks[FOR_DIRECT];
+        const uint32_t from=tick?clock.ticks:uint32_t(endpoint)*endpoint;
+        const uint16_t fromRoot=uint16_t(sqrt(double(from)));
+        long delay;
+        { InterruptProtectedBlock lock; delay=StepExecutor::performDirectMove(); }
+        if(PrintLine::directMoveActive() && m.stepsRemaining>0) {
+            // Independent energy/period oracle for each newly armed slot;
+            // includes acceleration, triangular braking, plateaus, and rest.
+            const uint32_t ceiling=uint32_t(maximum)*maximum;
+            const uint64_t exit=uint32_t(endpoint)*endpoint;
+            const uint64_t drop=uint64_t(acceleration)*2;
+            const uint64_t bound=std::min<uint64_t>(ceiling,exit+drop*(m.stepsRemaining-1));
+            const uint32_t expected=uint32_t(std::min<uint64_t>(bound,uint64_t(from)+drop));
+            assert(from<=expected+drop && expected<=from+drop);
+            const uint16_t root=uint16_t(sqrt(double(expected)));
+            uint32_t denominator=uint32_t(fromRoot)+root;
+            if(!denominator)denominator=uint16_t(sqrt(double(std::min<uint64_t>(ceiling,acceleration))));
+            assert(denominator);
+            const uint32_t period=std::max<uint32_t>(512,(32000000UL+denominator-1)/denominator);
+            assert(clock.ticks==expected && clock.peak==root && delay==long(period));
+            ++energyWitnesses;
+        }
         assert(pulses-previous <= (guarded?1:group));
         assert(!pulseBoundaryPending && completedPulseSlots==openPulseBoundaries);
         assert(!high[0] && !high[1] && !high[2]);
@@ -416,6 +441,18 @@ int main() {
         reset(axis,1000);forceMin[axis]=true;
         assert(run(axis,-10,GuardedStop::Distance)==0 && motor(axis)==1000);
         assert(run(axis,10,GuardedStop::Distance)==0 && motor(axis)==1000);
+        // Integer endpoint zero is valid, including the lowest admitted
+        // physical rate. A one-step rest-to-rest interval can take 32M clocks.
+        for(uint16_t maximum : {1,250,5000})
+            for(uint16_t endpoint : {0,1,32,192,252}) {
+                if(endpoint>maximum)continue;
+                for(uint32_t acceleration : {62UL,128000UL})
+                    for(int32_t distance : {1,2,17,80}) {
+                        reset(axis,80);
+                        assert(run(axis,distance,GuardedStop::Distance,-1,0,
+                                   endpoint,maximum,acceleration)==unsigned(distance));
+                    }
+            }
         for (int reason=0; reason<3; ++reason)
             for (int cut=0; cut<=80; ++cut) {
                 reset(axis,80);
@@ -423,4 +460,6 @@ int main() {
                 assert(!matched());
             }
     }
+    assert(energyWitnesses>10000);
+    std::printf("%u actual armed energy/period boundaries, all guard and scan assertions PASS\n",energyWitnesses);
 }
