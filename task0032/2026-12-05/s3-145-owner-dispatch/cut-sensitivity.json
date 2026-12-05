@@ -1,0 +1,96 @@
+{
+  "testedMerge": "fd6e7a5dd0414355903c4cb20d938c25202c7b7b",
+  "canonicalArtifact": 15932937024,
+  "canonicalArtifactSha256": "20b7eeb3f4caa6f6b92606a2c51676bc9469adc8267a86ff404d483eeb45c7c8",
+  "a73InputSha256": "2c73b1be275f814b3bb94c2b6cb75916cde68ef94de1db1c32842e43226505d8",
+  "scope": "Artificial cut of unchanged failed-run linked CFG; no source mutation, codegen or new IRQ gate costs.",
+  "reproduction": {
+    "base": "task0032/2026-12-05/s3-146-mask-cut-sensitivity/reproduce.py.xz",
+    "baseRevision": "e113531eafaecf36ea4afea8c87b40f7a9cb8083",
+    "replaceBefore": "rows[key]={'unrestrictedCfgCycles':solve(cuts,False),'idleOwnerCorrelatedSensitivityCycles':solve(cuts,True)}",
+    "replaceAfter": "rows[key]={'unrestrictedCfgCycles':solve(cuts,False)}",
+    "sourceSha256": "b299a0365e68d975b87471361ae391281a95794d15dfb5d9a2d64b501ff27c6a",
+    "fullReportSha256": "73f168f590c5a006d82faf40eb5254daa977a5958eb353fa2622c623cc2cc63f"
+  },
+  "order": [
+    "unchanged",
+    "beforeSlowCorrectionDeadline",
+    "afterIdleCmp",
+    "both"
+  ],
+  "boards": [
+    {
+      "board": "RF1000",
+      "states": 20402,
+      "blockedStates": 10371,
+      "cycles": [
+        2054,
+        1647,
+        1584,
+        1279
+      ],
+      "sites": {
+        "idleCmpCall": "0x13164",
+        "afterIdleCmp": "0x13168",
+        "slowDeadlineCall": "0x12d92",
+        "directDispatch": "0x12e1a",
+        "movingQueue": "0x12e5a"
+      }
+    },
+    {
+      "board": "RF2000",
+      "states": 21201,
+      "blockedStates": 11177,
+      "cycles": [
+        2060,
+        1655,
+        1583,
+        1282
+      ],
+      "sites": {
+        "idleCmpCall": "0x23d8e",
+        "afterIdleCmp": "0x23d92",
+        "slowDeadlineCall": "0x239bc",
+        "directDispatch": "0x23a44",
+        "movingQueue": "0x23a84"
+      }
+    },
+    {
+      "board": "RF2000v2",
+      "states": 21201,
+      "blockedStates": 11177,
+      "cycles": [
+        2060,
+        1655,
+        1583,
+        1282
+      ],
+      "sites": {
+        "idleCmpCall": "0x23d8e",
+        "afterIdleCmp": "0x23d92",
+        "slowDeadlineCall": "0x239bc",
+        "directDispatch": "0x23a44",
+        "movingQueue": "0x23a84"
+      }
+    },
+    {
+      "board": "RF2000-X44",
+      "states": 20308,
+      "blockedStates": 10303,
+      "cycles": [
+        2035,
+        1630,
+        1574,
+        1266
+      ],
+      "sites": {
+        "idleCmpCall": "0x28172",
+        "afterIdleCmp": "0x28176",
+        "slowDeadlineCall": "0x27da0",
+        "directDispatch": "0x27e28",
+        "movingQueue": "0x27e68"
+      }
+    }
+  ],
+  "releaseProof": false
+}

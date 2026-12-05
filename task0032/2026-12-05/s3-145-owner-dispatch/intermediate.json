@@ -1,0 +1,98 @@
+{
+  "testedMerge": "fd6e7a5dd0414355903c4cb20d938c25202c7b7b",
+  "canonical": {
+    "run": 1933,
+    "id": 47518879643,
+    "conclusion": "failure",
+    "artifact": 15932937024,
+    "sha256": "20b7eeb3f4caa6f6b92606a2c51676bc9469adc8267a86ff404d483eeb45c7c8"
+  },
+  "native": {
+    "run": 369,
+    "id": 47518879670,
+    "conclusion": "success"
+  },
+  "supplemental": {
+    "run": 889,
+    "id": 47518879648,
+    "conclusion": "success"
+  },
+  "a73InputSha256": "2c73b1be275f814b3bb94c2b6cb75916cde68ef94de1db1c32842e43226505d8",
+  "failure": {
+    "script": "tools/task0032/peripheral_fixture.py",
+    "error": "TCNT transition inside read interval",
+    "timer": 3,
+    "firstCycle": 1442560,
+    "lastCycle": 1442561,
+    "scope": "Joint peripheral-only replay, RF2000 family; prior model explicitly rejects unmodeled read ordering; no complete linked replay pass"
+  },
+  "repair": "4e40a7e5491b2d8957f4816e7e7e4cb04401e89d",
+  "releaseProof": false,
+  "baseline": "6777a02205dc4cdf0fde2efeea83deda0c2b92cd",
+  "boards": [
+    {
+      "board": "RF1000",
+      "elfSha256": "ca1f15768ad0eefd09dba843960a65fd6ebeb82b1ea33a4070ad1e109ec36de2",
+      "flash": 246358,
+      "sram": 5435,
+      "conditionalFree": 1064,
+      "oldMask": 2429,
+      "newMask": 2054,
+      "wholeBody1": 11726,
+      "Eresponse": 3565,
+      "settledMixedXYRegularFadeTwoGroupPeriod": [
+        19076,
+        46332
+      ],
+      "settledMixedXYRegularFadeWrapUpper": 11054
+    },
+    {
+      "board": "RF2000",
+      "elfSha256": "8296af8c7fd6847bc3e44f905946d49e5fc39c5c5a17d1b0213dffbac3d66331",
+      "flash": 253220,
+      "sram": 5401,
+      "conditionalFree": 1194,
+      "oldMask": 2432,
+      "newMask": 2060,
+      "wholeBody1": 12050,
+      "Eresponse": 4121,
+      "settledMixedXYRegularFadeTwoGroupPeriod": [
+        21207,
+        44201
+      ],
+      "settledMixedXYRegularFadeWrapUpper": 11788
+    },
+    {
+      "board": "RF2000v2",
+      "elfSha256": "9eee9b096fc82d187d949dd0816a54ecf16953aeec92d3f51cbdc2dae595096c",
+      "flash": 253222,
+      "sram": 5519,
+      "conditionalFree": 1076,
+      "oldMask": 2432,
+      "newMask": 2060,
+      "wholeBody1": 12050,
+      "Eresponse": 4121,
+      "settledMixedXYRegularFadeTwoGroupPeriod": [
+        21207,
+        44201
+      ],
+      "settledMixedXYRegularFadeWrapUpper": 11788
+    },
+    {
+      "board": "RF2000-X44",
+      "elfSha256": "072a67f64c849bf69532e62284b95157c9406fcbbb39e431f829eae4d0d58744",
+      "flash": 248938,
+      "sram": 5419,
+      "conditionalFree": 1195,
+      "oldMask": 2407,
+      "newMask": 2035,
+      "wholeBody1": 11678,
+      "Eresponse": 3722,
+      "settledMixedXYRegularFadeTwoGroupPeriod": [
+        19315,
+        46093
+      ],
+      "settledMixedXYRegularFadeWrapUpper": 11210
+    }
+  ]
+}
