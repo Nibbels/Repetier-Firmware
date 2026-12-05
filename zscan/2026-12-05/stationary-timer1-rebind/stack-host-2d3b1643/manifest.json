@@ -1,0 +1,20 @@
+{
+  "m117.json": {
+    "bytes": 6636,
+    "sha256": "a5bfe6a34a9fca29f05d611892fbd1dc1bc7973c2014478879d1a296042ff901",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47467833920/job/145508939499"
+  },
+  "m360.json": {
+    "bytes": 6513,
+    "sha256": "d044d9f8270d836c34936c4f55fd11998dcd55582593b7f021d8212512aa1567",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47467833920/job/145508939499"
+  },
+  "stack-and-masks.json": {
+    "bytes": 321090,
+    "sha256": "eea7db364eee4396d43199b27f67ddaff748b8cb5e5dc2f68c0df27be008cab5",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47467833920/job/145508939887"
+  }
+}
