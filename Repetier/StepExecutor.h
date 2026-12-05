@@ -92,6 +92,10 @@ private:
     // Timer1-owned nominal periods. Keep suspended queue state intact.
     static volatile uint32_t stepIntervalTicks;
     static uint32_t guardedIntervalTicks;
+#ifdef __AVR__
+    // Prediction only: the physical edge deadline remains authoritative.
+    static uint16_t guardedPhaseFloor;
+#endif
     static uint16_t queuedRate;
     // Nonzero only after reserving a published, immutable, motor-ready successor.
     static uint32_t queuedExitEnergy;

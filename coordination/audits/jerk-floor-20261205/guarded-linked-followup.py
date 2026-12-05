@@ -206,7 +206,10 @@ def simulate(lt,mod,img,*,distance=240,guard=96,scale=1280,accel=128000,rate=500
         match=contact is not None and contact<=n and (cancel is None or contact<cancel[1])
         assert (c.get(d+1)&96==96)==match
     if late:
-        assert late_done and [r["after"] for r in retries]==[late[0]+1],("late retry did not settle",img.board,late,retries)
+        # A predictor may avoid the retry entirely; an edge gate must
+        # still reject any early attempt. The previous failure was a
+        # permanent chain of retries after a single delayed entry.
+        assert late_done and [r["after"] for r in retries] in ([],[late[0]+1]),("late retry did not settle",img.board,late,retries)
         assert all(b-a==3201 for a,b in zip(rises[late[0]+3:135],rises[late[0]+4:136])),("plateau not restored",img.board)
     result=dict(profile=profile,pulses=len(rises),actions=actions,vectorCounts=top_level,
                 maxTimer1Elapsed=max_vector,maxTimer1IclearSample=max_mask,
@@ -259,6 +262,15 @@ def main():
                               adc_start_tie="write-before-edge",timer_read_order="early-before-clock"))
         result["boards"][board]=rows
         args.output.write_text(json.dumps(result,indent=2)+"\n")
+        for key,row in rows.items():
+            if key=="distance" or key.startswith(("warm-","aligned-")):
+                print("METRIC",board,key,json.dumps(dict(
+                    pulses=row["pulses"],retries=len(row["retries"]),
+                    edgeSpan=row["rises"][-1]-row["rises"][0],
+                    exclusiveCycles=sum(v["own"] for v in row["rows"]),
+                    maxVector=row["maxTimer1Elapsed"],maxMask=row["maxTimer1IclearSample"],
+                    phaseOwn=row["phaseOwn"],
+                    fifoSlack=row.get("rx",{}).get("fifo2Certificate",{}).get("minimumObservedPairSlackCycles"))),flush=True)
         print(board, len(rows), "linked cases PASS; late retry", rows["late-entry"]["retries"],
               "warm nested",[(x["rx"]["nestedRxInvocations"],x["nestedPeripheralCounts"],len(x["retries"])) for k,x in rows.items() if k.startswith(("warm-","aligned-"))],
               "max vector",max(r["maxTimer1Elapsed"] for r in rows.values()),flush=True)

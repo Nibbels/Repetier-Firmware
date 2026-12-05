@@ -31,6 +31,9 @@ StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
+#ifdef __AVR__
+uint16_t StepExecutor::guardedPhaseFloor = UINT16_MAX;
+#endif
 uint16_t StepExecutor::queuedRate = 0;
 uint32_t StepExecutor::queuedExitEnergy = 0;
 uint16_t StepExecutor::queuedCadencePeriod = 0;
@@ -429,7 +432,12 @@ long StepExecutor::performDirectMove() {
             finishMove(direct,false);
             return 1000;
         }
-        if (guardedStartup) guardedIntervalTicks=delay;
+        if (guardedStartup) {
+            guardedIntervalTicks=delay;
+#ifdef __AVR__
+            guardedPhaseFloor=UINT16_MAX;
+#endif
+        }
         // No Advance lead before a cancellable first nominal step.
         return delay;
     }
@@ -1003,6 +1011,24 @@ long StepExecutor::performMove(PrintLine* move) {
             finishMove(*move,false);
             return 1000;
         }
+#ifdef __AVR__
+        // Learn the shortest observed post-edge phase within the same
+        // single-axis guard. The first pulse uses a different entry
+        // path, so it is not a representative steady phase. Prediction
+        // cannot authorize a pulse: Z's physical deadline still gates
+        // it, including any earlier-than-predicted entry or sticky match.
+        if (guardedZ && delay<=65535UL) {
+            if (guardedIntervalTicks<=65535UL && clock.steps>1 && primaryAnchor) {
+                if (primaryAnchor<guardedPhaseFloor) guardedPhaseFloor=primaryAnchor;
+                guardedIntervalTicks=delay;
+                return delay+uint16_t(primaryAnchor-guardedPhaseFloor);
+            }
+            guardedPhaseFloor=UINT16_MAX;
+            guardedIntervalTicks=delay;
+            return delay;
+        }
+        if (guardedZ) guardedPhaseFloor=UINT16_MAX;
+#endif
         if (guarded) guardedIntervalTicks=delay;
         // The next Timer1 rising edge cannot precede the unconditional
         // interrupt prologue. A linked check on all four final images must
@@ -1011,11 +1037,6 @@ long StepExecutor::performMove(PrintLine* move) {
         // compare clamp adds time if ramp calculation has overrun.
         // E/Advance has a different physical owner, retain its old anchor.
 #ifdef __AVR__
-        // Stable M3028 Z cadence is compare-relative. The same physical
-        // edge gate observes any late predecessor before the next pulse.
-        // Long waits and all other direct modes keep the existing safe
-        // phase allowance; no change to the queued or ordinary owner.
-        if (guardedZ && delay<=65535UL) return delay;
         constexpr uint16_t primaryEntryPrefix = 51;
         static_assert(minimumStepIntervalTicks > primaryEntryPrefix, "positive delay");
         if (move->primaryAxis<=Z_AXIS) return delay+directAnchor-primaryEntryPrefix;
