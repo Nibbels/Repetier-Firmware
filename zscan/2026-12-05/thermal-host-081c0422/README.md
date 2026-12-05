@@ -162,4 +162,4 @@ See [THERMAL-COMPOSE.md](THERMAL-COMPOSE.md). New event-sparse pass duration bou
 
 ## Current conditional thermal authorization
 
-[THERMAL-AUTHORIZATION.md](THERMAL-AUTHORIZATION.md): numeric freshness, lease and local guard prerequisites at the conditional entry limit, for an already continuously powered healthy stationary epoch. All four boards pass local calculation; minimum headroom beyond guard 900 lease ticks, diagnostic age <=39ms. Does not prove actual grant sequence, service admission or all-off recovery. Hosted reproduction pending.
+[THERMAL-AUTHORIZATION.md](THERMAL-AUTHORIZATION.md): numeric freshness, lease and local guard prerequisites at the conditional entry limit, for an already continuously powered healthy stationary epoch. All four boards pass local calculation; minimum headroom beyond guard 900 lease ticks, diagnostic age <=39ms. Does not prove actual grant sequence, service admission or all-off recovery. [Hosted reproduction 47573713433](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47573713433) green, SHA256-identical raw result; [compressed result](thermal-authorization-1953.json.xz).
