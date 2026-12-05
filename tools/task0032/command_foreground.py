@@ -50,7 +50,7 @@ def acknowledgements(lines):
 
 
 class CommandForeground:
-    EXTRA_CALLS=('GCodeInput::processFrame(', 'GCodeInput::parseAscii(',
+    EXTRA_CALLS=('GCodeInput::processFrame(', 'GCodeInput::readFrame()', 'GCodeInput::parseAscii(',
                  'UsbSerial::tryWriteSpan(', 'Commands::executeGCode(')
 
     def __init__(self,foreground,lines,mode,motion_x=None,motion_e=None):
@@ -70,7 +70,11 @@ class CommandForeground:
         self.tx=img.addr('UsbSerial::tx_')
         self.inactivity=img.addr('Printer::inactivity')
         self.kinds={}
-        for token,kind in zip(self.EXTRA_CALLS,('frame','parse','span','execute')):
+        frame,visit,parse,span,execute=self.EXTRA_CALLS
+        separate=any(frame in call['name'] for call in foreground.calls.values())
+        self.frame_marker=None if separate else img.addr(ram_symbol(img,'previewedHead'))
+        for token,kind in ((frame if separate else visit,'frame' if separate else 'visit'),
+                           (parse,'parse'),(span,'span'),(execute,'execute')):
             pc,=[pc for pc,call in foreground.calls.items() if token in call['name']]
             self.kinds[pc]=kind
         assert set(self.kinds)<=set(foreground.calls)
@@ -106,6 +110,23 @@ class CommandForeground:
         assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,1 if move else 21,False),row
         return row
 
+    def capture_frame(self,ptr):
+        c=self.c
+        assert ptr==self.queue+86*c.get(self.queue+173)
+        raw=bytes(c.mem[self.frame:self.frame+c.get(self.frame+96)])
+        expected=self.input_frames[len(self.frames)]
+        assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected),(raw,expected)
+        assert bool(c.get(self.frame+98))==(self.mode=='binary-v2')
+        assert len(self.admitted)==len(self.frames)
+        return dict(address=ptr,rawFrameHex=raw.hex(),binary=bool(c.get(self.frame+98)),
+                    admissionsBefore=len(self.admitted))
+
+    def check_frame_publication(self,d):
+        d['decoded']=self.command(d['address'])
+        assert len(self.admitted)==d['admissionsBefore']+1
+        assert self.admitted[-1]['line']==d['decoded']['line']
+        assert self.c.get(self.ack+4)==1 and self.c.get(self.ack,4)==d['decoded']['line']
+
     def enter(self,row):
         kind=self.kinds.get(row['function'])
         if kind is None:return
@@ -116,12 +137,7 @@ class CommandForeground:
             ptr=c.pair(24);assert ptr in (self.queue,self.queue+86)
             data['address']=ptr
         if kind=='frame':
-            raw=bytes(c.mem[self.frame:self.frame+c.get(self.frame+96)])
-            expected=self.input_frames[len(self.frames)]
-            assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected), (raw,expected)
-            assert bool(c.get(self.frame+98))==(self.mode=='binary-v2')
-            assert len(self.admitted)==len(self.frames)
-            data.update(rawFrameHex=raw.hex(),binary=bool(c.get(self.frame+98)),admissionsBefore=len(self.admitted))
+            data.update(self.capture_frame(ptr))
         if kind=='execute':
             command=self.command(ptr);line=command['line']
             assert line==self.lines[len(self.executed)] and not c.get(self.ack+4)
@@ -144,11 +160,15 @@ class CommandForeground:
         assert self.c.return_stack==frames and self.c.sp==sp,'command call did not restore its actual caller'
         d=row['command'];kind=d['kind'];d['callerRestored']=True
         if kind=='frame':
-            d['decoded']=self.command(d['address'])
-            assert len(self.admitted)==d['admissionsBefore']+1
-            assert self.admitted[-1]['line']==d['decoded']['line']
-            assert self.c.get(self.ack+4)==1 and self.c.get(self.ack,4)==d['decoded']['line']
+            self.check_frame_publication(d)
             self.frames.append(dict(start=row['start'],end=row['end'],**d))
+        elif kind=='visit' and 'frame' in d:
+            # A completed frame must release the canonical processing marker
+            # after queue and ACK publication, before its real caller returns.
+            witness=d['frame']
+            assert witness['end']<=row['end']
+            witness.update(callerRestored=True,readFrameReturnCycle=row['end'])
+            self.frames.append(witness)
         elif kind=='parse':
             assert self.c.r[24]==1
             d['decoded']=self.command(d['address'])
@@ -166,6 +186,22 @@ class CommandForeground:
 
     def store(self,addr,value):
         c=self.c;now=self.clock.now()
+        if addr==self.frame_marker:
+            # LTO can inline processFrame into readFrame. The same foreground
+            # owner brackets it with 0xfe (complete live frame) and 0xff
+            # (frame storage released). A preview publishes only 0..127 here.
+            visit=next((r for r in reversed(self.fg.active)
+                        if self.kinds.get(r['function'])=='visit'),None)
+            if value==0xfe:
+                assert visit is not None and 'frame' not in visit['command']
+                slot=self.queue+86*c.get(self.queue+173)
+                visit['command']['frame']=dict(kind='frame',start=now,
+                    startStorePc=hex(self.clock.instruction_pc),**self.capture_frame(slot))
+            elif visit is not None and 'frame' in visit['command']:
+                d=visit['command']['frame']
+                assert value==0xff and c.get(self.frame+96)==0 and 'end' not in d
+                self.check_frame_publication(d)
+                d.update(end=now,endStorePc=hex(self.clock.instruction_pc))
         if addr==self.queue+174:
             old=self.count;self.count=value
             if value==old+1:

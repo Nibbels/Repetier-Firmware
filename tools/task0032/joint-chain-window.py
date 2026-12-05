@@ -32,19 +32,35 @@ def review_ack_only_source(root):
     """
     spans=(
         ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
-         "32724b9dad605c618e8eacb7682eeb112b50c9795ac385e09c9b895c2d597c3a"),
+         "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
          "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
         ("BinaryFrame.h","namespace BinaryFrame {","#endif",
-         "b833d31aff47985774dd18073e307a20a5d133b98ec700817ad957c0adf70dbb"),
+         "ab755c2c5dae94b6c3aa04737c87fdefb9f99e1fc5e9625af053ea9dc7beff31"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
          "d130586c9d6dc955881e7dd2ed61e4023454cfc06a1ba3d53c593073c8e7ca3a"),
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
-         "c5598df5e36d9b41487bc7a80e530ae794416b74f4a13bb2efb2325709a4f67f"),
+         "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "c848faa741cad00adb3f4f029a217b45ae66381197df23b8d791ccbf07fe9143"),
+         "77f95068b5a854abc42a20a1d659a33543355bcc9a7423c376d672bb0ab522ec"),
+        # A uint32 has at most ten decimal digits. The ACK buffer reserves
+        # three bytes for its prefix and two for CRLF before publishing once.
+        ("DecimalDigits.h","namespace DecimalDigits {","\n}\n#endif",
+         "c510419d54118bc1d2b63860be5e8dc2f6d788a5299918310495eaf170b31304"),
+        # The ordinary reader pays the byte budget when consuming the ring.
+        # Preview uses the same framer on a local copy with a read-only ring
+        # snapshot. It can enter the terminal reset but cannot publish an ACK,
+        # advance the receive tail, or admit ordinary motion.
+        ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
+         "c635da55f890e17e354fc8d8571579b221ce72de193d7c75a5da6e219032d6a3"),
+        ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
+         "777f0668b807826d91caecfff6174dc5ea7c1fca4106972e250a13d8bf36cbf6"),
+        ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
+         "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
+        ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
+         "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",

@@ -134,7 +134,7 @@ class NestedE:
         if self.vector is None and self.foreground is not None:
             ring=self.foreground.rx_base
             if ring<=addr<ring+128:
-                self.foreground.rx_reads.append(dict(cycle=self.now(),index=addr-ring,value=c.mem[addr]))
+                self.foreground.observe_rx_read(self.instruction_pc,self.now(),addr-ring,c.mem[addr])
         if self.peripherals is not None:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
             value=self.peripherals.read(addr,self.now(),end,self.instruction[1])
@@ -196,7 +196,7 @@ class NestedE:
                     and c.img.code.get(pc+2,())[1:3]==('out',('0x3d','r28'))):
                 self.previous=True
         if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+129:
-            self.foreground.rx_tails.append(dict(cycle=self.now(),value=value))
+            self.foreground.observe_rx_tail(self.instruction_pc,self.now(),value)
         if addr==0x47:
             assert self.sample is not None and self.arm is None
             if self.masked_start is not None:
@@ -597,10 +597,13 @@ def receiver_result(c,clock,initial_bytes=()):
     if clock.foreground is not None:
         fg=clock.foreground;ring=c.img.addr('UsbSerial::rx_')
         assert not initial_bytes and not out['lostByteIds']
+        assert fg.pending_rx_read is None, 'unpublished final consumer load'
         expected=[r['value'] for r in rx.reads]
         assert [r['value'] for r in fg.rx_reads]==expected
         assert [r['index'] for r in fg.rx_reads]==[i%128 for i in range(len(expected))]
         assert [r['value'] for r in fg.rx_tails]==[(i+1)%128 for i in range(len(expected))]
+        assert all(udr['readComplete'] <= retired['loadCycle'] < retired['cycle']
+                   for udr,retired in zip(rx.reads,fg.rx_reads))
         assert c.mem[ring+128]==c.mem[ring+129]==len(expected)%128
         assert not c.symget('UsbSerial::lossFlags_')
         out.update(firmwareLossFlags=0,softwareRingNewBytes=len(expected),softwareRingInitialBytes=0,

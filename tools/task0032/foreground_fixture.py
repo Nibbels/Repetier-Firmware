@@ -261,8 +261,7 @@ class Foreground:
             name=found[0];self.calls[c.img.symbols[name]]=dict(name=name,completed=[])
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.feed=c.img.find('tryThermalWatchdogFeed(')
-        self.rx_base=c.img.addr('UsbSerial::rx_')
-        self.rx_reads=[];self.rx_tails=[]
+        self.init_rx_observer()
         self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+69:
                                        c.get(c.img.addr('tempController')+2*i,2)+71])
                            for i in range(c.img.sizes['tempController']//2)]
@@ -355,6 +354,43 @@ class Foreground:
         finally:
             self.peripherals.foreground_active=False
 
+    def init_rx_observer(self):
+        self.rx_base = self.c.img.addr('UsbSerial::rx_')
+        self.rx_data_reads = []
+        self.rx_reads = []  # Committed at publication; used by DMS overlap witnesses.
+        self.rx_tails = []
+        self.pending_rx_read = None
+
+    def observe_rx_read(self, pc, cycle, index, value):
+        row = dict(cycle=cycle, index=index, value=value, pc=pc)
+        self.rx_data_reads.append(row)
+        # The inlined UsbSerial::read loads its payload, increments and masks
+        # its tail register, then publishes that register. A preview LD may read
+        # the same slot/value, but has no such store. Fail closed if the linked
+        # consumer changes: a later unmatched tail write is an error.
+        code = self.c.img.code
+        store = code.get(pc + 6)
+        if not store or store[1] != 'sts' or int(store[2][0], 0) != self.rx_base + 129:
+            return
+        reg = store[2][1]
+        assert code[pc][0:2] == (2, 'ld')
+        assert code[pc+2][0:3] == (2, 'subi', (reg, '0xFF'))
+        assert code[pc+4][0:3] == (2, 'andi', (reg, '0x7F'))
+        assert self.pending_rx_read is None, 'second consumer load before tail publication'
+        assert index == self.c.mem[self.rx_base+129] != self.c.mem[self.rx_base+128]
+        self.pending_rx_read = row
+
+    def observe_rx_tail(self, pc, cycle, value):
+        row = self.pending_rx_read
+        assert row is not None and pc == row['pc'] + 6, 'tail published without matching consumer load'
+        assert row['cycle'] < cycle
+        old = self.c.mem[self.rx_base+129]
+        assert row['index'] == old and value == ((old+1) & 127)
+        assert self.c.mem[self.rx_base+old] == row['value']
+        self.rx_reads.append(dict(cycle=cycle, index=old, value=row['value'], loadCycle=row['cycle']))
+        self.rx_tails.append(dict(cycle=cycle, value=value))
+        self.pending_rx_read = None
+
     def report(self):
         assert self.finished and not self.active
         c=self.c
@@ -411,7 +447,7 @@ class Foreground:
             interruptAdmissions=self.interruptions,foregroundSlices=self.slices,
             thermalCompletions=thermal,observedIclearIntervals=self.masked_intervals,
             maximumObservedIclearCycles=max(b-a for a,b in self.masked_intervals),
-            rxDataReads=self.rx_reads,rxTailWrites=self.rx_tails,
+            rxDataReads=self.rx_data_reads,rxCommittedReads=self.rx_reads,rxTailWrites=self.rx_tails,
             finalTransport=dict(txHead=c.mem[tx+64],txTail=c.mem[tx+65],
                 commandQueueCount=c.symget(q,1,c.img.sizes[q]-1),ucsr0b=c.mem[0xc1],
                 rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
