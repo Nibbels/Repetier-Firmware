@@ -22,10 +22,10 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # Exact reviewed source identity. Changes to these paths require reviewing
 # the operating-epoch induction, not merely regenerating linked costs.
 PINS = {
-    # HAL shares its ADC age test and reapplies foreground part-fan duty.
-    # The 150 ms display policy leaves the 100 ms ADC/control limit intact.
-    # Neither changes Timer0/1 programming or the isolated-group release.
-    "HAL.cpp": "33792e1fb5c909501d8152207a0943ff231e0df8",
+    # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
+    # The panel change keeps the raw ADC check at 100 ms and reapplies part-fan
+    # duty in the foreground. Neither changes the isolated-group release.
+    "HAL.cpp": "65c3543ab4065fb32dfb8c13b70893e4145c0281",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
