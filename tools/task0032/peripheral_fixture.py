@@ -42,7 +42,6 @@ class WarmPeripherals:
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject'):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
-        # Timer16 sample ordering is independent of foreground execution.
         self.c = c
         self.foreground = foreground
         self.foreground_active = False
@@ -135,9 +134,9 @@ class WarmPeripherals:
                             gpio={hex(p): dict(input=c.mem[p], direction=c.mem[p+1], output=c.mem[p+2])
                                   for p in PIN}, watchdogPermissionTicks=12500)
         if foreground or timer_read_order != 'reject':
-            self.initial['timer16ReadOrder'] = timer_read_order
+            self.initial['timer16ReadOrder']=timer_read_order
         if foreground:
-            self.initial['powerScope'] = 'heaters off; actual cooler control allowed'
+            self.initial['powerScope']='heaters off; actual cooler control allowed'
 
     def get(self, name, size=1):
         return self.c.symget(self.names[name], size)
@@ -182,6 +181,17 @@ class WarmPeripherals:
         assert row is not None and row['vector'] == vector
         if vector == 22:
             assert 'rearm' in row
+            if not self.foreground and self.timer_read_ties:
+                tie=self.timer_read_ties[-1]
+                if row['start'] <= tie['firstCycle'] < now:
+                    assert tie['timer']==3 and self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
+                    tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
+                elif 'batchIsrReturn' in tie and 'sampleStampPublished' not in tie:
+                    reads=self.adc.reads
+                    if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
+                        channel=self.channels.index(reads[-1]['channel'])
+                        assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)==tie['selected']
+                        tie['sampleStampPublished']=now
         else:
             ms, fraction = row['clockBefore']
             assert self.get('elapsedMs', 4) == (ms + 1 + (fraction + 3 >= 125)) & 0xffffffff
@@ -322,6 +332,32 @@ class WarmPeripherals:
         self.watchdog_resets.append(dict(cycle=now,pc=hex(pc),counter=self.t5.counter,
             deadline=self.t5.ocr[0],flags=self.t5.flags))
 
+    def compare_batch_stamp(self, state):
+        """Check the selected TCNT3 value before comparing the rest of the CPU and SRAM."""
+        if self.timer_read_ties:
+            # One possible edge in this finite ISR-only trace. Multiple
+            # edges would need independent per-event order combinations.
+            tie,=self.timer_read_ties
+            batches=self.adc.reads[31::32]
+            i,=(i for i,b in enumerate(batches)
+                if tie['batchIsrStart'] <= b['highCycle'] < tie['firstCycle'])
+            # publishHeaterSample timestamps the next batch from the start
+            # of its conversion window. Confirm the receiving channel from
+            # the observed ADC input, and that no later batch replaced it.
+            following=batches[i+1]
+            assert tie['batchIsrReturn'] < following['highCycle'] < tie['sampleStampPublished']
+            assert not any(b['channel']==following['channel'] for b in batches[i+2:])
+            channel=self.channels.index(following['channel'])
+            name=ram_symbol(self.c.img,'heaterSampleStamp')
+            assert self.c.img.sizes[name]==2*len(self.channels)
+            addr=self.c.img.addr(name)+2*channel
+            assert self.c.get(addr,2)==tie['selected']
+            tie.update(sampleStampIndex=channel,sampleStampAddress=hex(addr),nextBatchAdcHigh=following['highCycle'])
+            # Only this independently checked word is replaced in the
+            # comparison copy. Each original final state retains its hash.
+            state[addr-0x200:addr-0x200+2]=tie['beforeClock'].to_bytes(2,'little')
+        return hashlib.sha256(state).hexdigest()
+
     def report(self, now):
         self.advance(now)
         assert self.current is None and self.select() is None
@@ -352,6 +388,7 @@ class WarmPeripherals:
         wdi = [(t, (new >> bit) & 1) for t, p, old, new in self.gpio_writes if p == port and (old ^ new) & (1 << bit)]
         assert len(wdi) == (pwm // 125)*2 + int(pwm % 125 >= 62)
         assert [v for _, v in wdi] == [i % 2 for i in range(len(wdi))]
+        final_state=bytearray(self.c.mem[0x200:])+bytes(self.c.r)+bytes([self.c.sreg])+self.c.sp.to_bytes(2,'little')
         result=dict(initialState=self.initial, timer0=self.t0.report(), timer3=self.t3.report(),
                     timer5=self.t5.report(), adc=self.adc.report(),
                     actualPwmServices=self.services[22], actualOverflowServices=self.services[23],
@@ -363,11 +400,12 @@ class WarmPeripherals:
                     pendingTicks={n: bool(self.get(n)) for n in ('scanTick','compensationTick','featureTick','temperatureTick')},
                     foregroundCompletions=0, stopCycle=now, releaseProof=False,
                     finalGpio={hex(p): dict(direction=self.c.mem[p+1],output=self.c.mem[p+2]) for p in PIN},
-                    finalCpuAndSramSha256=hashlib.sha256(bytes(self.c.mem[0x200:])+bytes(self.c.r)
-                        +bytes([self.c.sreg])+self.c.sp.to_bytes(2,'little')).hexdigest(),
+                    finalCpuAndSramSha256=hashlib.sha256(final_state).hexdigest(),
                     scope='Finite warm heater/fan-off fixture; actual ISR time/sample/tick state, no boot, foreground, thermal or global response proof')
         if self.foreground or self.timer_read_order != 'reject':
-            result['timer16ReadCoincidences'] = self.timer_read_ties
+            result['timer16ReadCoincidences']=self.timer_read_ties
+        if not self.foreground and self.timer_read_order!='reject':
+            result['finalCpuAndSramWithEarlyStampSha256']=self.compare_batch_stamp(final_state)
         if self.foreground:
             result.update(watchdogResetInstructions=self.watchdog_resets,timer5DeadlineWrites=self.deadline_writes,
                 scope='Finite conditional warm heater-off main fixture; actual services; no boot, powered lease, WDT reset or global response proof')

@@ -44,7 +44,7 @@ The supported RF builds use one or two hotends plus the heated bed.
 class TemperatureController {
 public:
     uint8_t pwmIndex;           ///< pwm index for output control. 0-2 = Extruder, 3 = Fan, 4 = Heated Bed
-    uint8_t sensorType;         ///< Type of temperature sensor.
+    uint8_t sensorType;         ///< Runtime sensor changes go through configureSensor().
     uint8_t sensorPin;          ///< Index into the ADC sample array.
     const uint16_t heaterCutoffC; ///< Immutable measured-temperature ceiling.
     enum : uint16_t { BedAbsoluteCeilingC=BedTemperatureLimit::AbsoluteC,
@@ -123,14 +123,20 @@ public:
 
     void clearTargetTemperature();
     void setTargetTemperature(float target);
-    bool updateCurrentTemperature(HAL::HeaterSample* sample = nullptr
-        , ThermalEmergency::SensorObservation* observation = nullptr
-    );
-    // ///< False for an unsupported sensor type or stale/unpublished ADC sample.
+    void configureSensor(uint8_t type);
+    bool readingFresh(uint32_t now = HAL::timeInMilliseconds()) const {
+        return cachedReadingFresh(now, false);
+    }
+    bool displayReadingFresh(uint32_t now = HAL::timeInMilliseconds()) const {
+        return cachedReadingFresh(now, true);
+    }
+    bool sampleForControl(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation& observation);
     void updateTempControlVars();
     void waitForTargetTemperature(uint8_t plus_temp_tolerance = 0, bool resumingPause = false);
     void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
 private:
+    bool cachedReadingFresh(uint32_t now, bool forDisplay) const;
+    bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
     void autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
 public:
     static bool autotuneActive();
@@ -327,7 +333,7 @@ extern TemperatureController heatedBedController;
 
 #ifdef X35_ADC_CHANNEL
 // Read-only X35 diagnostic; never grants heater authorization.
-float readOptionalSensorTemperature();
+bool readOptionalSensorTemperature(float& celsius);
 #endif // X35_ADC_CHANNEL
 
 #define TEMP_INT_TO_FLOAT(temp) ((float)(temp) / (float)(1 << CELSIUS_EXTRA_BITS))

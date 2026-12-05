@@ -76,6 +76,31 @@ int main() {
     scheduleCaseFanOff(&overflowing);
     assert(fanOn && invalid == 2 && CaseFan::offDelay() == 1000);
 
+    // P1 with a positive delay blocks thermal rearming while its own timer runs.
+    GCode inhibitOff(1, true, true);
+    scheduleCaseFanOff(&inhibitOff);
+    tools[0].targetTemperatureC = 70;
+    HAL::now += 500;
+    CaseFan::updateFromHotendTargets();
+    assert(fanOn && CaseFan::offDelay() == 1000);
+    HAL::now += 501;
+    CaseFan::service();
+    assert(!fanOn);
+    CaseFan::updateFromHotendTargets();
+    assert(!fanOn && CaseFan::offDelay() == 1000);
+
+    // In ordinary operation the raw output command changes neither the
+    // pending deadline nor the automatic-on inhibition.
+    turnOnCaseFan();
+    scheduleCaseFanOff(&timed);
+    CaseFan::overrideOutput(false);
+    assert(!fanOn);
+    CaseFan::overrideOutput(true);
+    HAL::now += 1001;
+    CaseFan::service();
+    assert(!fanOn);
+    CaseFan::updateFromHotendTargets();
+    assert(fanOn);
     GCode manualOff(0, true, true);
     scheduleCaseFanOff(&manualOff);
     assert(!fanOn);
@@ -90,7 +115,13 @@ int main() {
     ThermalEmergency::ledger.fault=true;
     CaseFan::updateFromHotendTargets();
     assert(fanOn);
+    CaseFan::overrideOutput(false);
+    assert(fanOn);
+    scheduleCaseFanOff(&manualOff);
+    assert(fanOn);
     HAL::now+=100000;
     CaseFan::service();
     assert(fanOn);
+    CaseFan::cutForReset();
+    assert(!fanOn);
 }

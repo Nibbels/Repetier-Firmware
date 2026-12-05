@@ -171,7 +171,7 @@ def mesh_boot_progress_site(ins, pc, owner):
 
 
 
-def inventory(z,board,canonical=False,trace=None):
+def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
     p=board+"/" if canonical else "host/experimental-avr/emergency/"+board+"/"
     s=z.read(p+"disassembly.txt").decode()
     ins,tables,labels=decode_linked(s,board)
@@ -306,6 +306,18 @@ def inventory(z,board,canonical=False,trace=None):
                         errors.add((name(root),hex(pc),"unexpected reset jump"))
                     continue
                 if t in labels and physical_name(pc)!=labels[t]:
+                    if (split_lcd_row_tail
+                            and re.fullmatch(r"UIDisplay::renderNormalRow\(unsigned char\)(?: \[clone [^\]]+\])*", name(root))
+                            and re.fullmatch(r"UIDisplay::parse\(char const\*, bool\)(?: \[clone [^\]]+\])*", labels[t])):
+                        # A static page's final operation can be compiled as a
+                        # tail jump to parse. The caller has popped its locals;
+                        # parse inherits the row's three-byte return PC. Model
+                        # that entry as a distinct recursion state with zero
+                        # additional caller bytes and no fall-through edge.
+                        assert physical_name(pc)==name(root) and d==3 and trace is None, (board,hex(pc),d)
+                        edges[root,t][pc]=0
+                        pending.append(t)
+                        continue
                     tail_transfers.add((root,pc,t))
                 # Tail jumps share the current frame (including aliases and
                 # library helper entry labels), not another return address.

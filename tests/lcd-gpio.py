@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 import tempfile
+sys.dont_write_bytecode = True  # Evidence capture requires a pristine source tree.
+from fixtures.lcd_reset import reset_source
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 source=(fw/"Ui.cpp").read_text()
@@ -13,7 +15,7 @@ assert not re.search(r"\bWRITE\(UI_DISPLAY_",source), "LCD write bypasses the sh
 start=source.index("#define LCD_WRITE(pin, value)")
 end=source.index("void UIDisplay::loadStartupCharacters()",start)
 transport=source[start:end]
-init=source[source.index("void UIDisplay::initializeLCD("):source.index("#undef LCD_WRITE")]
+init=source[source.index("static __attribute__((noinline)) void lcdStartController()"):source.index("#undef LCD_WRITE")]
 assert init.count("LCD_WRITE(UI_DISPLAY_RS_PIN, LOW)")==2
 assert init.count("LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW)")==1
 
@@ -133,8 +135,12 @@ variants=[
     ["-DMOTHERBOARD=DEVICE_TYPE_RF2000","-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"],
 ]
 with tempfile.TemporaryDirectory() as d:
-    subprocess.run([sys.executable, str(fw.parent/"tools/task0032/lcd-runtime-reset.py"),
-                    "--source",str(fw.parent),"--out",d,"--check-emergency-input"],check=True)
+    (Path(d)/"lcd-reset.inc").write_text(reset_source(source))
+    reset=Path(d)/"lcd-reset"
+    subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                    "-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
+    subprocess.run([str(reset)],check=True,timeout=10)
+    print("LCD reset timing, per-visit bound, rollover, glyph order and restart polling PASS")
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)
     for flags in variants:

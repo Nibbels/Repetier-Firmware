@@ -13,7 +13,7 @@ pre=r'''
 #include <cstdio>
 #include <initializer_list>
 constexpr uint8_t TemperatureAdcCount=3;
-constexpr uint32_t temperatureAdcMaxAgeMs=100;
+#include "TemperatureReading.h"
 static uint16_t temperatureAdcValues[3];
 static uint32_t temperatureAdcPublishedAt[3],now;
 static bool temperatureAdcReady[3],inject;

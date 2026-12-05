@@ -154,7 +154,11 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     }
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
-        bedCutoffCandidate_=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        if (next != bedCutoffCandidate_) {
+            bedCutoffCandidate_=next;
+            showConfirmation();
+        }
         break;
     }
     case UI_ACTION_RF_RESET_ACK:
@@ -162,7 +166,12 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     case UI_ACTION_RESTORE_DEFAULTS:
     case UI_ACTION_CHOOSE_PID_ROBUST:
     case UI_ACTION_CHOOSE_PID_DYNAMIC: {
+        const char old = confirmation_;
         INCREMENT_MIN_MAX(confirmation_, 1, 0, 1);
+        if (confirmation_ != old) {
+            if (confirmation_) showConfirmation();
+            else confirmationRows_ = 0;
+        }
         break;
     }
 
@@ -214,9 +223,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         if (temp <= (int)HAL::partFanMaxDuty() - 16) {
             HAL::setPartFanDutyRange(temp, HAL::partFanMaxDuty());
         }
-        // Recalculate active pwm value out of HAL::partFanSpeed() for easy tune-in.
-        //(Tune-In: set fan to 1% and rise minimum until it starts.)
-        Commands::setFanSpeed(HAL::partFanSpeed(), true);
         EEPROM::storeFanDuty(false,HAL::partFanMinDuty());
         break;
     }
@@ -226,9 +232,6 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         if (temp >= HAL::partFanMinDuty() + 16) {
             HAL::setPartFanDutyRange(HAL::partFanMinDuty(), temp);
         }
-        // Recalculate active pwm value out of HAL::partFanSpeed() for easy tune-in.
-        //(Tune-In: set fan to 100% and decrease maximum until fan slows down slightly.)
-        Commands::setFanSpeed(HAL::partFanSpeed(), true);
         EEPROM::storeFanDuty(true,HAL::partFanMaxDuty());
         break;
     }
@@ -240,49 +243,27 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         EEPROM::storeManualZOffset();
         break;
     }
-    case UI_ACTION_HEATED_BED_TEMP: {
-        int tmp = (int)heatedBedController.targetTemperatureC;
-        if (tmp < UI_SET_MIN_HEATED_BED_TEMP)
-            tmp = 0;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_HEATED_BED_TEMP;
-        if (tmp < UI_SET_MIN_HEATED_BED_TEMP)
-            tmp = 0;
-        else {
-            const int maximum=RMath::min(int(UI_SET_MAX_HEATED_BED_TEMP), int(heatedBedController.maximumTargetC()));
-            if(maximum<UI_SET_MIN_HEATED_BED_TEMP)tmp=0;
-            else if(tmp>maximum)tmp=maximum;
-        }
-        Extruder::setHeatedBedTemperature(tmp);
-        break;
-    }
-    case UI_ACTION_EXTRUDER0_TEMP: {
-        int tmp = (int)extruder[0].tempControl.targetTemperatureC;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_EXTRUDER_TEMP;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        else if (tmp > UI_SET_MAX_EXTRUDER_TEMP)
-            tmp = UI_SET_MAX_EXTRUDER_TEMP;
-        Extruder::setTemperatureForExtruder(tmp, 0);
-        break;
-    }
-    case UI_ACTION_EXTRUDER1_TEMP: {
+    case UI_ACTION_HEATED_BED_TEMP:
+    case UI_ACTION_EXTRUDER0_TEMP:
 #if NUM_EXTRUDER > 1
-        int tmp = (int)extruder[1].tempControl.targetTemperatureC;
-        tmp += increment;
-        if (tmp == 1)
-            tmp = UI_SET_MIN_EXTRUDER_TEMP;
-        if (tmp < UI_SET_MIN_EXTRUDER_TEMP)
-            tmp = 0;
-        else if (tmp > UI_SET_MAX_EXTRUDER_TEMP)
-            tmp = UI_SET_MAX_EXTRUDER_TEMP;
-        Extruder::setTemperatureForExtruder(tmp, 1);
-#endif // NUM_EXTRUDER>1
+    case UI_ACTION_EXTRUDER1_TEMP:
+#endif
+    {
+        const bool bed = action == UI_ACTION_HEATED_BED_TEMP;
+        const uint8_t channel = bed ? NUM_EXTRUDER : (action == UI_ACTION_EXTRUDER1_TEMP);
+        const TemperatureController& controller = *tempController[channel];
+        const int minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
+        const int maximum = RMath::min(int(controller.maximumTargetC()),
+                                       bed ? UI_SET_MAX_HEATED_BED_TEMP : UI_SET_MAX_EXTRUDER_TEMP);
+        int target = int(controller.targetTemperatureC);
+        target = target < minimum ? (increment > 0 ? minimum : 0) : target + increment;
+        target = RMath::min(target, maximum);
+        if (target < minimum)
+            target = 0;
+        if (bed)
+            Extruder::setHeatedBedTemperature(target);
+        else
+            Extruder::setTemperatureForExtruder(target, channel);
         break;
     }
 
@@ -421,17 +402,19 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_CHOOSE_MOTOR_Z:
     case UI_ACTION_CHOOSE_MOTOR_E0:
     case UI_ACTION_CHOOSE_MOTOR_E1: {
-        uint8_t steppernr = menuPos[menuLevel];
-        if (steppernr == 6)
-            steppernr = 4;   // Das ist etwas stümperhaft, aber ich brauche die Zeilennummer um auszuwählen und die Einstellungen für die Extruderstepper gehören drüber, also muss Extruder 2 zwei Zeilen runter...
-        if (steppernr < 5) { // aktuell gibts nur 5
-            int drive = Drv8711::configuredCurrent(steppernr);
-            static const short uMotorCurrentMax[] PROGMEM = MOTOR_CURRENT_MAX;
-            INCREMENT_MIN_MAX(drive, 1, MOTOR_CURRENT_MIN + 1, static_cast<short>(pgm_read_word(&uMotorCurrentMax[steppernr]))); // Von 40 bis maximal das was in der config steht.
-            Drv8711::stageCurrent(steppernr, drive);
-            EEPROM::storeMotorCurrent(steppernr,uint8_t(drive));
-            Drv8711::applyConfiguredCurrent(steppernr);
-            Com::printF(PSTR("Stepper"), steppernr + 1);
+        static_assert(UI_ACTION_CHOOSE_MOTOR_Y == UI_ACTION_CHOOSE_MOTOR_X + Y_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_Z == UI_ACTION_CHOOSE_MOTOR_X + Z_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_E0 == UI_ACTION_CHOOSE_MOTOR_X + E_AXIS &&
+                      UI_ACTION_CHOOSE_MOTOR_E1 == UI_ACTION_CHOOSE_MOTOR_E0 + 1,
+                      "motor current action layout");
+        const uint8_t axis = action - UI_ACTION_CHOOSE_MOTOR_X;
+        if (axis >= E_AXIS + NUM_EXTRUDER)
+            break;
+        static const uint8_t maximum[] PROGMEM = MOTOR_CURRENT_MAX;
+        int drive = Drv8711::configuredCurrent(axis);
+        INCREMENT_MIN_MAX(drive, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
+        if (EEPROM::storeMotorCurrent(axis, uint8_t(drive))) {
+            Com::printF(PSTR("Stepper"), axis + 1);
             Com::printFLN(PSTR(" = "), drive);
         }
         break;
@@ -848,8 +831,7 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
                 }
                 if (tempController[heater]->sensorType == drive)
                     break;
-                tempController[heater]->invalidatePidCalibration();
-                tempController[heater]->sensorType = drive;
+                tempController[heater]->configureSensor(drive);
                 EEPROM::storePidCalibration(heater);
             }
         }

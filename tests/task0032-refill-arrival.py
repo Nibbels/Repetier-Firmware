@@ -34,8 +34,9 @@ UNIT = 1 << 23
 # limits under its existing lock. The queue retains its publication and retirement
 # transitions. The cooler owner initializes GPIO during setup. Idle T1 edits
 # recompute the existing travel limits outside the queued publication path.
-# Polling for M112 while synchronously draining Z correction observes RX only.
-# It can terminate through reset but cannot publish a move or an E request.
+# The Z-correction drain also services thermal ticks and DMS acquisition. These
+# waits can cancel motion on a fault but do not admit queued geometry or publish
+# nominal E slots. Standby-current restoration likewise writes driver torque only.
 # Guarded ramp lengths now occupy direct planner scratch only after all input
 # reads. Queue endpoint energy, slot count, nominal base publications
 # and readiness ordering do not read or write this direct-only alternative.
@@ -44,7 +45,7 @@ UNIT = 1 << 23
 # The direct endpoint uses the same two binary32 operations as the predecessor.
 # These source digests do not certify final-image timing.
 PINS = {
-    'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
+    'Repetier/Printer.cpp': 'b868ce25aad2d9a008e2bb57c9e8f50fdc05cd95c1d39044848d1f0398b75daf',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
     'Repetier/Motion.h': '35233c245e8319356dc93f00a60e91f8aa6b63f7d83b125fc91ceffecee5dd40',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',

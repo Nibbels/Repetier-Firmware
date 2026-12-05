@@ -89,6 +89,7 @@ void UIDisplay::pressPlay() {
 void UIDisplay::mainSwitchCase(int action) {
     switch (action) {
     case UI_ACTION_OK: {
+        if (confirmationRows_) break;
         okAction();
         confirmation_ = 0;
         break;

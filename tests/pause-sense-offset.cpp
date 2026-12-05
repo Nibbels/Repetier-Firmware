@@ -200,6 +200,11 @@ struct Com {
 const char* Com::lastLine = nullptr;
 
 template<class... Args> void showWarning(Args...) { ++incompleteReturns; }
+unsigned toolReferenceErrors = 0;
+void showError(const char* operation, const char* cause) {
+    assert(operation == ui_text_set_origin && cause == ui_text_home_unknown);
+    ++toolReferenceErrors;
+}
 template<class... Args> void showError(Args...) { assert(false); }
 template<class... Args> void showInformation(Args...) { assert(false); }
 unsigned pressureStops = 0;
@@ -213,8 +218,7 @@ bool isAnyScanRunning();
 bool heatBedScanRunning() { return g_nHeatBedScanStatus != 0; }
 bool zOffsetScanRunning() { return g_nZOSScanStatus != 0; }
 void discardScans() { g_nHeatBedScanStatus = g_nZOSScanStatus = 0; }
-void setExtruderCurrent(int, int) {}
-namespace Drv8711 { uint8_t configuredCurrent(uint8_t) { return 0; } }
+namespace Drv8711 { void setExtruderStandby(bool) {} }
 
 struct DmsInput {
     bool disconnected = false;
@@ -317,7 +321,11 @@ bool debugInfo() { return infoLogging; }
 bool outputSafetyLatched = false;
 bool heatingInhibited() { return outputSafetyLatched; }
 bool areAxisHomed() { return axesHomed; }
-bool isAxisHomed(int) { return true; }
+bool xyHomed[] = {true, true};
+bool toolMovementLocked = false;
+void lockMovement() { toolMovementLocked = true; }
+bool isAxisHomed(int axis) { return axis < Z_AXIS ? xyHomed[axis] : true; }
+int32_t directSteps(uint8_t axis) { return directCurrentSteps[axis]; }
 bool isMinEndstopHit(uint8_t axis) { return xyMinHit[axis]; }
 bool isXYMaxEndstopHitLocked(uint8_t axis) { return xyMaxHit[axis]; }
 void stopDirectAxis(uint8_t axis) { stoppedDirectAxis = axis; }
@@ -348,8 +356,9 @@ char anyHomeDir(uint8_t axis) {
 }
 inline void disableCMPnow();
 void setHomed(int8_t x, int8_t y, int8_t z) {
-    assert(x == -1 && y == -1);
-    zMotion.setHomed(z);
+    if (x != -1) xyHomed[X_AXIS] = x;
+    if (y != -1) xyHomed[Y_AXIS] = y;
+    if (z != -1) zMotion.setHomed(z);
     if (!z)
         disableCMPnow();
 }
@@ -1182,20 +1191,25 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
         directCurrentSteps[Z_AXIS] += z;
         directCurrentSteps[E_AXIS] += e;
         zMotion.setMotorReference(zMotion.motorSteps() + z);
-        if (extrusionOutput.advanceEnabled()) {
-            PrintLine move;
-            move.moveE = true;
-            move.positiveE = e > 0;
-            move.delta[E_AXIS] = 1;
-            for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                executeExtrusionStep(&move, false);
-        } else {
-            PrintLine move;
-            move.moveE = true;
-            move.positiveE = e > 0;
-            move.delta[E_AXIS] = 1;
-            for (long pulse = 0; pulse < std::labs(e); ++pulse)
-                executeSettledNominalSlot(&move, false);
+        {
+            // The foreground jog fixture calls the Timer1 slot body directly.
+            // Emulate ISR entry/RETI around those pulses before resuming the foreground.
+            InterruptProtectedBlock simulatedISR;
+            if (extrusionOutput.advanceEnabled()) {
+                PrintLine move;
+                move.moveE = true;
+                move.positiveE = e > 0;
+                move.delta[E_AXIS] = 1;
+                for (long pulse = 0; pulse < std::labs(e); ++pulse)
+                    executeExtrusionStep(&move, false);
+            } else {
+                PrintLine move;
+                move.moveE = true;
+                move.positiveE = e > 0;
+                move.delta[E_AXIS] = 1;
+                for (long pulse = 0; pulse < std::labs(e); ++pulse)
+                    executeSettledNominalSlot(&move, false);
+            }
         }
         if (duringMove)
             duringMove(x, y, z, e);
@@ -1972,7 +1986,8 @@ void digitFlowSamples() {
 
     assert(Printer::strainGauge.setZeroFromAverage(1000));
     readAt(112, 5500, 1);
-    assert(Printer::strainGauge.lastKnownDigits() == 4500);
+    int16_t liveDigits;
+    assert(Printer::strainGauge.readDigits(clockMs, liveDigits) && liveDigits == 4500);
     check(3471, 1, 1, 0, 70);
 
     // Disabling correction during a foreground calculation must discard its result.
@@ -2827,6 +2842,29 @@ void advanceToolChange() {
     assert(Extruder::selectExtruderById(1, true));
     duringPeriodicActions = nullptr;
     assert(Extruder::current == &extruder[1]);
+
+    // T0 -> T1: Y settles, X stops completely or part-way at a limit.
+    // The active tool's X reference must be invalidated in either case.
+    for (bool partial : {false, true}) {
+        assert(Extruder::selectExtruderById(0));
+        extruder[1].offsetMM[Y_AXIS] = 0.1f;
+        const auto origin = Printer::directCurrentSteps[X_AXIS];
+        const auto errors = toolReferenceErrors;
+        clipReturn[X_AXIS] = !partial;
+        duringMove = [](long x, long y, long, long) {
+            assert(y == -16 && x == (clipReturn[X_AXIS] ? 0 : -320));
+            Printer::directCurrentSteps[X_AXIS] -= x / 2;
+        };
+        assert(!Extruder::selectExtruderById(1));
+        assert(Extruder::current == extruder + 1 && Printer::toolMovementLocked);
+        assert(!Printer::isAxisHomed(X_AXIS) && Printer::isAxisHomed(Y_AXIS));
+        assert(Printer::directCurrentSteps[X_AXIS] == origin - (partial ? 160 : 0));
+        assert(toolReferenceErrors == errors + 1);
+        duringMove = nullptr;
+        clipReturn[X_AXIS] = false;
+        Printer::xyHomed[X_AXIS] = true;
+        Printer::toolMovementLocked = false;
+    }
 }
 #endif
 

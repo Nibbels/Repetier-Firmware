@@ -28,9 +28,14 @@ prefix = r"""
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
 #include "Pins.h"
+#ifdef TEST_X45_ACCESSORY
+#undef CASE_FAN_PIN
+#define CASE_FAN_PIN -1
+#endif
 using Event = std::pair<int,int>;
 std::vector<Event> actual;
 #define LOW 0
+#define HIGH 1
 #define WRITE(pin,val) actual.emplace_back(pin, !!(val))
 #define SET_OUTPUT(pin) actual.emplace_back(pin, 2)
 #include "Lighting.h"
@@ -55,6 +60,41 @@ void set(Color c) {
 }
 }
 """
+fan = (SRC / "CaseFan.cpp").read_text()
+fan = fan[fan.index("#if (MOTHERBOARD"):]
+
+commands = (SRC / "GCodeThermal.cpp").read_text()
+commands = commands[commands.index("static void reportFet("):commands.index("void setMainsOutput(")]
+actuators = r"""
+using millis_t = uint32_t;
+namespace HAL { millis_t timeInMilliseconds() { return 0; } }
+namespace ThermalEmergency {
+struct FaultLedger { bool active() const { return false; } };
+const FaultLedger& faultLedger() { static const FaultLedger ledger; return ledger; }
+}
+struct Controller { float targetTemperatureC; };
+Controller* tempController[NUM_EXTRUDER] = {};
+#include "CaseFan.h"
+"""
+command_stubs = r"""
+#define PSTR(label) (label)
+struct GCode {
+    int P, S, M;
+    bool hasP() const { return true; }
+    bool hasS() const { return true; }
+};
+void showInvalidSyntax(int) { assert(false); }
+namespace Com {
+void printF(const char*) {}
+void printFLN(const char*) {}
+void printErrorFLN(const char*) { assert(false); }
+}
+namespace EEPROM {
+int stores = 0;
+void storeFet(int, bool) { ++stores; }
+}
+"""
+
 body = r"""
 using namespace AccessoryOutputs;
 int main() {
@@ -65,7 +105,9 @@ int main() {
     stage(Output::Mains, 1);
     stage(Output::Fet1, 1);
     stage(Output::Fet2, 0);
+#if FET3_IS_ACCESSORY
     stage(Output::Fet3, 1);
+#endif
     expected.emplace_back(OUTPUT_230V_PIN,2);
     expected.emplace_back(OUTPUT_230V_PIN,0);
 #if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
@@ -107,7 +149,9 @@ int main() {
     expected.emplace_back(OUTPUT_230V_PIN,1);
     set(Output::Fet1,0);
     set(Output::Fet2,1);
-    set(Output::Fet3,0);
+    GCode manualFet{3, 0, 3300};
+    setAccessoryFet(&manualFet);
+    assert(EEPROM::stores == (FET3_IS_ACCESSORY ? 1 : 0));
 #if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
     expected.emplace_back(FET1,0);
 #endif
@@ -141,11 +185,14 @@ int main() {
 """
 with tempfile.TemporaryDirectory() as tmp:
     source = pathlib.Path(tmp)/"replay.cpp"
-    source.write_text(prefix+owner(SRC/"RF.h")+"\n"+owner(SRC/"RF.cpp")+body)
+    source.write_text(prefix + actuators + fan + owner(SRC/"RF.h") + "\n" + owner(SRC/"RF.cpp")
+                      + command_stubs + "\n#if MOTHERBOARD != DEVICE_TYPE_RF1000\n" + commands
+                      + "\n#endif\n" + body)
     for model, flags in [
         ("RF1000", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"]),
         ("RF2000", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000"]),
         ("RF2000v2", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000v2"]),
+        ("RF2000-X45-accessory", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DTEST_X45_ACCESSORY"]),
         ("RF2000-X44", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]),
     ]:
         executable = pathlib.Path(tmp)/model

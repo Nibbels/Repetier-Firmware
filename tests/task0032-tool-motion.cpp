@@ -166,6 +166,8 @@ struct Printer {
     static void setAxisMaxFeedrate(unsigned a,float v){maxFeedrate_[a]=v;}
     static bool isMenuMode(unsigned){return menuPaused;}
     static bool isAxisHomed(unsigned){return homed;}
+    static int32_t directSteps(unsigned){assert(false);return 0;}
+    static void setHomed(int,int,int){assert(false);}
     static void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){assert(!x&&!y&&!z&&!e);++toolOffsetMoves;}
     static void applyAdvanceSettings();
 #include "apply-tool.inc"
@@ -244,6 +246,8 @@ bool invalidateMeshes(){
 #include "store-tool.inc"
 #include "apply-current.inc"
 #include "apply-advance.inc"
+const char ui_text_home_unknown[]="home unknown",ui_text_set_origin[]="set origin";
+void showError(const char*,const char*){assert(false);}
 #include "select-tool.inc"
 #include "ui-tool.inc"
 
@@ -682,7 +686,7 @@ int main(int argc,char** argv){
         assert(result==(waitAccepted && !scanActive) && waitCalls==1 && exclusionDepth==0);
         duringWait=nullptr;
         if(result){
-            assert(toolOffsetMoves==1 && Extruder::current==extruder+1 &&
+            assert(!toolOffsetMoves && Extruder::current==extruder+1 &&
                    Extruder::motionJerk()<priorJerk && extruder[1].maxEJerk==1);
             assertEffectiveJerk();
             assert(Extruder::selectExtruderById(0));assert(Extruder::motionJerk()==priorJerk && Extruder::current==extruder);

@@ -7,7 +7,7 @@ import tempfile
 fw=pathlib.Path(__file__).resolve().parents[1]/"Repetier"
 printer=(fw/"Printer.h").read_text()
 start=printer.index("    static float requestedFeedrate()")
-end=printer.index("    static void markTemperatureReadingsAvailable()",start)
+end=printer.index("    static ZOffset zOffset;",start)
 owner=printer[start:end]
 source=r"""
 #include <cassert>

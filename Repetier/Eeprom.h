@@ -60,7 +60,7 @@ public:
     static void storeScanLift(float lift);
     static void storeWobblePhase(int8_t phase);
     static void storeWobbleAmplitude(uint8_t component,int16_t amplitude);
-    static void storeMotorCurrent(uint8_t axis,uint8_t current);
+    static bool storeMotorCurrent(uint8_t axis,uint8_t current);
     static void storeAxisAcceleration(uint8_t axis,bool travel,float acceleration);
     static void storeAxisJerk(bool z,float jerk);
     static void storeAxisFeedrate(uint8_t axis,bool homing,float feedrate);

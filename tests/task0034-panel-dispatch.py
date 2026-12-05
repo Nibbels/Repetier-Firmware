@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the actual local panel dispatch exclusion, no AVR hardware."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -15,6 +16,9 @@ def section(source, first, last):
 
 scope = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
 slow = section(ui, "void UIDisplay::slowAction() {", "} // slowAction") + "}\n"
+fast = section(ui, "bool UIDisplay::needsFastKeyService(", "int UIDisplay::activeButton()") + section(ui, "void UIDisplay::fastAction()", "} // fastAction") + "}\n"
+config = (SRC / "Configuration.h").read_text()
+key_timing = "\n".join(re.findall(r"^#define UI_KEY_\w+\s+\d+", config, re.M))
 assert "accessPanel" not in system
 assert "executeRemoteAction" not in header
 
@@ -25,10 +29,7 @@ source = r'''
 using millis_t = uint32_t;
 constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING = 4;
 constexpr uint8_t OTHER_TEST_FLAG = 8;
-constexpr unsigned UI_KEY_BOUNCETIME = 20;
-constexpr unsigned UI_KEY_FIRST_REPEAT = 200;
-constexpr unsigned UI_KEY_REDUCE_REPEAT = 20;
-constexpr int UI_KEY_MIN_REPEAT = 20;
+''' + key_timing + r'''
 constexpr unsigned UI_PAGES_DURATION = 5000;
 constexpr int UI_COLS=20;
 static bool irq = true;
@@ -39,7 +40,11 @@ struct InterruptProtectedBlock {
     void unprotect() { irq=saved; }
     ~InterruptProtectedBlock() { irq=saved; }
 };
-namespace HAL { millis_t timeInMilliseconds() { return 100; } }
+namespace HAL { millis_t now=100; millis_t timeInMilliseconds() { return now; } }
+namespace PrintLine {
+    bool hasStoppableDirectMove() { return false; }
+    void stopDirectMove() { assert(false); }
+}
 namespace Printer {
     struct { bool locked=false; bool emergencyLocked() { return locked; } } printJob;
     void allowMovement() {}
@@ -49,6 +54,11 @@ struct UIDisplay {
     volatile uint8_t flags=0x80;
     int lastButtonAction=1001,lastAction=0,repeatDuration=0,activeAction=0;
     millis_t lastButtonStart=0,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
+    millis_t acceptedButtonStart_=0;
+    int16_t physicalKey=0, jogButtonAction=0;
+    void ui_check_keys(int16_t& action) { action=physicalKey; }
+    void fastAction();
+    bool needsFastKeyService(millis_t now) const;
     uint8_t menuLevel=0;
     void* menu[6]{};
     bool autoReturnMessage_=false;
@@ -62,18 +72,48 @@ struct UIDisplay {
     void executeAction(int action) {
         assert(flags & UI_FLAG_SLOW_ACTION_RUNNING);
         assert(irq==expectedIrq);
-        ++calls;
+        const auto count=++calls;
         lastDispatched=action;
-        assert(calls==1);
         slowAction();
         assert(flags & UI_FLAG_SLOW_ACTION_RUNNING);
-        assert(calls==1);
+        assert(calls==count);
         flags |= OTHER_TEST_FLAG;
         assert(irq==expectedIrq);
     }
 ''' + scope + r'''
 };
-''' + slow + r'''
+''' + slow + fast + r'''
+static void repeatKeys(millis_t start) {
+    UIDisplay u;
+    u.lastButtonAction=0;
+    u.menuLevel=1; u.autoReturnTime_=start+30000;
+    auto edge=[&](uint32_t t, int16_t action) {
+        HAL::now=start+t; u.physicalKey=action; u.fastAction();
+    };
+    auto poll=[&](uint32_t t) { HAL::now=start+t; u.slowAction(); };
+    edge(0,1); poll(1); poll(10); assert(!u.calls);
+    poll(11); assert(u.calls==1 && u.lastDispatched==1);
+    // Release and press the same key between foreground polls.
+    edge(25,0); edge(60,1); poll(66); assert(u.calls==1);
+    poll(71); assert(u.calls==2 && u.lastDispatched==1);
+    // Change direction while held. Its first repeat gets the full initial delay.
+    edge(74,2); poll(85); assert(u.calls==3 && u.lastDispatched==2);
+    poll(584); assert(u.calls==3);
+    uint32_t due=585;
+    for (unsigned n=1; due<21000; ++n) {
+        poll(due); assert(u.calls==3+n && u.lastDispatched==2);
+        unsigned delay=n>=9 ? 50 : 500-50*n;
+        poll(due+delay-1); assert(u.calls==3+n);
+        assert(u.needsFastKeyService(HAL::now));
+        due+=delay;
+    }
+    const auto heldCalls=u.calls;
+    edge(22000,0); poll(22001); poll(23000);
+    assert(u.calls==heldCalls && !u.lastAction && u.menuLevel==1);
+    poll(30001); assert(!u.menuLevel);
+    assert(!u.needsFastKeyService(start+42001));
+}
+
 int main() {
     for (bool enabled : {false,true}) {
         irq=enabled;
@@ -112,6 +152,9 @@ int main() {
         assert(busy.flags==(0x80|UI_FLAG_SLOW_ACTION_RUNNING));
         Printer::printJob.locked=false;
     }
+    irq=true;
+    repeatKeys(100);
+    repeatKeys(UINT32_MAX-400);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
@@ -122,5 +165,5 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *defs,
                         str(cpp), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
-print("Task0034 local panel dispatch exclusion: PASS (both IRQ entry states and terminal admission)")
+print("Task0034 local panel dispatch exclusion: PASS (IRQ exclusion, terminal admission, re-press, direction, 21s held key and rollover)")
 

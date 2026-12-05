@@ -50,6 +50,7 @@ struct TemperatureController {
     uint8_t sensorType=0,pidDriveMin=0,pidDriveMax=0,pidMax=0;
     static bool autotuneActive() { return tuning; }
     void invalidatePidCalibration() { events.push_back(Invalidate); }
+    void configureSensor(uint8_t type) { invalidatePidCalibration(); sensorType=type; }
     void updateTempControlVars() { events.push_back(Refresh); }
     bool adjustPidPowerLimit(int8_t increment);
 };

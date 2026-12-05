@@ -284,7 +284,12 @@ void handleStrainGaugeFeatures(millis_t now);
 extern void outputObject(bool showerrors = true);
 
 namespace AccessoryOutputs {
-enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
+enum class Output : uint8_t {
+    CaseLight, Mains, Fet1, Fet2,
+#if FET3_IS_ACCESSORY
+    Fet3,
+#endif
+};
 // Keep EEPROM staging distinct from GPIO application; raw char values preserve the ABI.
 char state(Output output);
 void stage(Output output, char value);
@@ -296,21 +301,17 @@ void cutForReset();
 void initializeCaseLight();
 } // namespace AccessoryOutputs
 
-extern void setExtruderCurrent(uint8_t nr, uint8_t current);
 extern void queueTask(QueueTask task);
 extern void moveXAction(int8_t increment);
 extern void moveYAction(int8_t increment);
 extern void moveZAction(int8_t increment);
 
-// Temporary register writes do not change the configured current shadow.
-extern void setMotorCurrent(unsigned char driver, uint8_t level);
-
 namespace Drv8711 {
 // Zero-based axis indices (X, Y, Z, E0, E1); foreground only.
-// Staging does not program the register. Persistence may occur before apply.
 uint8_t configuredCurrent(uint8_t axis);
-void stageCurrent(uint8_t axis, uint8_t level);
-void applyConfiguredCurrent(uint8_t axis);
+uint8_t effectiveCurrent(uint8_t axis);
+void setConfiguredCurrent(uint8_t axis, uint8_t level);
+void setExtruderStandby(bool standby);
 // Z always reports the fixed physical mode and cannot be reprogrammed here.
 uint8_t microstepMode(uint8_t axis);
 void setMicrostepMode(uint8_t axis, uint8_t mode);

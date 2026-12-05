@@ -17,10 +17,9 @@ void encodeThermal(BlockEncoder& w,const TemperatureController& t,Field p,Field 
 }
 void applyThermal(BlockDecoder& d,TemperatureController& t,Field p,Field i,Field gainD,
                   Field min,Field max,Field power,Field sensor,Field tag) {
-    t.setTargetTemperature(0);
-    t.invalidatePidCalibration();
+    t.configureSensor(d.u8(sensor));
     t.pidPGain=d.f32(p);t.pidIGain=d.f32(i);t.pidDGain=d.f32(gainD);
-    t.pidDriveMin=d.u8(min);t.pidDriveMax=d.u8(max);t.pidMax=d.u8(power);t.sensorType=d.u8(sensor);
+    t.pidDriveMin=d.u8(min);t.pidDriveMax=d.u8(max);t.pidMax=d.u8(power);
     if(d.u8(tag)==0xA9) {
         t.tunedSensorType=d.u8(at(tag,1));t.tunedPowerLimit=d.u8(at(tag,2));
     }
@@ -127,7 +126,11 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(FET1)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
         w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(FET2)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
-        w.u8(Field::F_RF_FET3_MODE,(CASE_FAN_PIN>=0 || HOTEND_COOLER_USES_PIN(FET3))?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+#if FET3_IS_ACCESSORY
+        w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+#else
+        w.u8(Field::F_RF_FET3_MODE,0);
+#endif
 #else
         w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);
 #endif
@@ -174,7 +177,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         break;
     case MotorCurrent:
         for(uint8_t a=0;a<5;++a) {
-            Drv8711::stageCurrent(a,d.u8(at(Field::F_RF_MOTOR_CURRENT,a)));Drv8711::applyConfiguredCurrent(a);
+            Drv8711::setConfiguredCurrent(a,d.u8(at(Field::F_RF_MOTOR_CURRENT,a)));
         }break;
     case Extruder0Motion: case Extruder1Motion: {
         const uint8_t tool=id-Extruder0Motion,delta=tool*SlotSize;
@@ -239,7 +242,9 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         if(!HOTEND_COOLER_USES_PIN(FET1))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
         if(!HOTEND_COOLER_USES_PIN(FET2))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
-        if(CASE_FAN_PIN<0 && !HOTEND_COOLER_USES_PIN(FET3))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
+#if FET3_IS_ACCESSORY
+        AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
+#endif
 #endif
         break;
     case PartFan:

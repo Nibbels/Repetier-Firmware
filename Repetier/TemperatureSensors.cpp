@@ -357,9 +357,11 @@ bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample* sample,
 }
 
 #ifdef X35_ADC_CHANNEL
-float readOptionalSensorTemperature() {
+bool readOptionalSensorTemperature(float& celsius) {
     OptionalSensorReading reading{};
-    updateSensorReading(reading, nullptr, nullptr);
-    return reading.currentTemperatureC;
+    if (!reading.sensorType || !updateSensorReading(reading, nullptr, nullptr))
+        return false;
+    celsius = reading.currentTemperatureC;
+    return true;
 }
 #endif

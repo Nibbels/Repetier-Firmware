@@ -99,7 +99,7 @@ bool areAxisHomed() { return allAxesHomed && zMotion.isHomed(); }
 bool bedMeshAvailable() { return meshAvailable; }
 bool isAnyScanRunning() { return scanRunning; }
 void enableCMPnow();
-struct { bool blocked=false; bool commandsBlocked() const { return blocked; } } printJob;
+struct { bool blocked=false; bool commandsBlocked() const { return blocked; } bool emergencyLocked() const { return blocked; } } printJob;
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
 void disableCMPnow(bool wait);
@@ -114,7 +114,10 @@ struct StepExecutor {
 
 constexpr int Processing = 0, Calibrating = 1;
 ScanSession scanSession;
+unsigned thermalVisits = 0, gaugeVisits = 0;
 struct Commands {
+    static bool serviceTemperatureTick() { assert(interruptsEnabled); ++thermalVisits; return false; }
+    static void serviceStrainGauge() { assert(interruptsEnabled); ++gaugeVisits; }
     static void checkForPeriodicalActions(int state) {
         if (state == Calibrating) {
             assert(!stepHigh && pulseCount - lastServicePulse <= 16);
@@ -455,9 +458,12 @@ void correctionWaits() {
     Printer::disableCMPnow();
     assert(StepExecutor::needCmpWait() && Printer::needsCMPwait());
     const auto beforeVisits = GCodeInput::emergencyVisits;
+    const auto beforeThermal = thermalVisits, beforeGauge = gaugeVisits;
     const auto beforeWait = waitedMs;
     Printer::disableCMPnow(true);
     assert(GCodeInput::emergencyVisits - beforeVisits == unsigned(waitedMs - beforeWait));
+    assert(thermalVisits - beforeThermal == unsigned(waitedMs - beforeWait));
+    assert(gaugeVisits - beforeGauge == unsigned(waitedMs - beforeWait));
     assert(waitedMs > beforeWait && !Printer::zMotion.compensationEnabled());
     assert(motorPosition == 500);
 

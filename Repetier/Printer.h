@@ -66,8 +66,6 @@
 #define PRINTER_FLAG1_ALLSWITCHEDOFF 8
 #define PRINTER_FLAG1_UI_ERROR_MESSAGE 16
 
-#define PRINTER_FLAG2_GOT_TEMPS 32
-
 #define PRINTER_FLAG3_X_HOMED 1  // flag3 alike original repetier
 #define PRINTER_FLAG3_Y_HOMED 2  // flag3 alike original repetier
 
@@ -92,7 +90,7 @@ class Printer {
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4];
     static float maxXYJerk_;
     static float maxZJerk_;
-    static uint8_t flag0, flag1, flag2, flag3;
+    static uint8_t flag0, flag1, flag3;
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
     static int feedrateMultiply;
     static float menuExtrusionFactor;
@@ -149,8 +147,6 @@ public:
     static char zDisplayMode() { return ZMode; }
     static void restoreZDisplayMode(char mode) { ZMode = mode; }
     static void toggleZDisplayMode() { ZMode = ZMode == 1 ? 2 : 1; }
-    static void markTemperatureReadingsAvailable() { flag2 |= PRINTER_FLAG2_GOT_TEMPS; }
-    static bool temperatureReadingsAvailable() { return flag2 & PRINTER_FLAG2_GOT_TEMPS; }
 
     static ZOffset zOffset;
     static SenseOffsetControl senseOffsetControl;
@@ -221,9 +217,8 @@ public:
         Printer::xyMotion.setMotorSteps(X_AXIS, 0);
         Printer::resetDirectAxis(X_AXIS);
 
-        pause.cancel();
-
         noInts.unprotect(); //HAL::allowInterrupts();
+        pause.cancel();
 
         Commands::printCurrentPosition();
     } // disableXStepper
@@ -245,9 +240,8 @@ public:
         Printer::xyMotion.setMotorSteps(Y_AXIS, 0);
         Printer::resetDirectAxis(Y_AXIS);
 
-        pause.cancel();
-
         noInts.unprotect(); //HAL::allowInterrupts();
+        pause.cancel();
 
         Commands::printCurrentPosition();
     } // disableYStepper
@@ -275,9 +269,8 @@ public:
 
         layers.clearConfirmedLayers(calibratedOneMM);
 
-        pause.cancel();
-
         noInts.unprotect();
+        pause.cancel();
 
         Commands::printCurrentPosition();
     } // disableZStepper
@@ -707,8 +700,7 @@ private:
     static bool movementUnlocked_;
     static DirectPosition extruderDirect;
 
-    static void homeXAxis();
-    static void homeYAxis();
+    static void homeXYAxis(uint8_t axis);
     static void homeZAxis();
 };
 

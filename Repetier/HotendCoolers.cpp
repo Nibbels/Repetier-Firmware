@@ -26,6 +26,9 @@ uint8_t frame1;
 #if HAS_HOTEND0_COOLER || HAS_SEPARATE_HOTEND1_COOLER
 uint8_t request(uint8_t tool, uint8_t autotuneController) {
     const TemperatureController& tc = extruder[tool].tempControl;
+    // A cold target alone cannot prove that the heatsink has cooled.
+    if (!tc.displayReadingFresh())
+        return 255;
     if (autotuneController != tool && tc.currentTemperatureC < EXTRUDER_FAN_COOL_TEMP
         && tc.targetTemperatureC < EXTRUDER_FAN_COOL_TEMP)
         return 0;

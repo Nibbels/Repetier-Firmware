@@ -1315,6 +1315,25 @@ def replay_nested_rx(mod,img,irq,transport):
     return rows
 
 
+def assert_hardware_order_agreement(cases):
+    """Keep the original observations, compare everything except modeled input ordering."""
+    import copy
+    comparable=copy.deepcopy(cases)
+    for case in comparable:
+        p=case['actualPeripherals']
+        if 'finalCpuAndSramWithEarlyStampSha256' in p:
+            digest=p.pop('finalCpuAndSramWithEarlyStampSha256')
+            if p['initialState']['timer16ReadOrder']=='early-before-clock' or not p['timer16ReadCoincidences']:
+                assert digest==p['finalCpuAndSramSha256']
+            p['finalCpuAndSramSha256']=digest
+        p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
+        for event in p['timer16ReadCoincidences']:
+            for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
+        adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
+        for event in adc['starts']+adc['completions']:event.pop('cycle')
+    assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported execution'
+
+
 def replay_joint_peripherals(mod,img,irq,transport):
     """Two declared warm phases; finite same-image T1/E/PWM/OVF/ADC/RX.
 
@@ -1363,6 +1382,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
                 # Before the first differing read the deterministic trace
                 # is identical. With no such read this covers both policies.
                 break
+        assert_hardware_order_agreement(phase_rows)
         for row in phase_rows:
             row['timer16ReadOrderSensitivity']=dict(
                 executedOrders=2 if len(phase_rows)==4 else 1,
@@ -1372,6 +1392,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
         rows.extend(phase_rows)
     return rows
 
+
 def replay_joint_foreground(mod,img,irq,transport):
     """Real main, comment RX and one completed regular zero-demand pass.
 
@@ -1379,7 +1400,6 @@ def replay_joint_foreground(mod,img,irq,transport):
     executed host/boot path. DMS is actively waiting for its first 120ms
     status check; no sensor conversion or command/TX response is invented.
     """
-    import copy
     from itertools import product
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
@@ -1403,15 +1423,7 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        comparable=copy.deepcopy(rows[-4:])
-        for case in comparable:
-            p=case['actualPeripherals']
-            p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
-            for event in p['timer16ReadCoincidences']:
-                for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
-            adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:event.pop('cycle')
-        assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported main execution'
+        assert_hardware_order_agreement(rows[-4:])
     return rows
 
 

@@ -6,31 +6,37 @@ Only real instruction execution consumes RX bytes or completes services.
 import copy
 import hashlib
 import struct
+import re
+from functools import lru_cache
+from pathlib import Path
 from peripheral_fixture import ram_symbol
 
 
+@lru_cache(maxsize=4)
 def ui_layout(board):
-    """Reviewed AVR Ui.h layout, checked against each image's DWARF.
-
-    AVR data pointers/int are two bytes, millis_t four and alignment one.
-    The fixed prefix ends at printCols (43); each text buffer (printCols and
-    statusMsg) contributes columns + 1 bytes. The intervening key state uses eleven bytes,
-    and the message/return state after statusMsg occupies fifteen bytes.
-    There is no horizontal shift or RAM-status-template state in this class.
-    """
+    """Derive reviewed AVR offsets from the source declarations; callers verify ELF DWARF."""
     assert board in ('RF1000','RF2000','RF2000v2','RF2000-X44'),board
-    columns=16 if board=='RF1000' else 20
-    return (71+2*columns, {
-        'flags':0,'col':1,'menuLevel':2,'menuPos':3,'menu':9,'menuTop':21,
-        'activeAction':27,'lastSwitch':29,'lastRefresh':33,'nextRepeat':37,
-        'repeatDuration':41,'printCols':43,'lastAction':44+columns,
-        'jogButtonAction':46+columns,'lastButtonAction':48+columns,
-        'lastButtonStart':50+columns,'normalCharacters_':54+columns,
-        'statusMsg':55+columns,'messageLine1':56+2*columns,
-        'messageLine2':58+2*columns,'messageLine3':60+2*columns,
-        'messageLine4':62+2*columns,'autoReturnTime_':64+2*columns,
-        'autoReturnMessage_':68+2*columns,'confirmation_':69+2*columns,
-        'bedCutoffCandidate_':70+2*columns})
+    columns = 16 if board == 'RF1000' else 20
+    header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
+    levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4}
+    sizes = {None: 1, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
+    body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
+    offset, fields = 0, {}
+    for raw in body.splitlines():
+        line = raw.split('//', 1)[0].rstrip()
+        # Member functions and the nested ScopedActionExclusion have no object storage.
+        if not re.match(r'^    \w', line) or '(' in line or not line.endswith(';'):
+            continue
+        match = declaration.fullmatch(line)
+        assert match, ('unrecognized UIDisplay member', line)
+        ctype, name, count = match.groups()
+        assert ctype in widths and count in sizes and name not in fields, line
+        fields[name] = offset
+        offset += widths[ctype] * sizes[count]
+    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg'} <= fields.keys()
+    return offset, fields
 
 
 def required_layout(board):
@@ -46,6 +52,7 @@ def required_layout(board):
             'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
             'tempIState':19,'pidPGain':25,'pidIGain':29,'pidDGain':33,'pidMax':37,
             'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+        'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29}),
@@ -238,7 +245,7 @@ class Foreground:
         self.mask_start=None;self.masked_intervals=[]
         self.calls={};self.active=[]
         tokens=('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
-                      'Commands::checkForPeriodicalActions(', 'StrainGauge::service(',
+                      'Commands::checkForPeriodicalActions(', 'Commands::serviceStrainGauge()',
                       'UIDisplay::slowAction(', 'DiagnosticHistory::service(',
                       'tryThermalWatchdogFeed(')
         if dms:
@@ -321,6 +328,8 @@ class Foreground:
         if pc==self.head or pc in self.stride_uses:
             assert c.r[c.reg(self.stride_reg)]==86
         if pc==self.head:self.rounds+=1
+        if self.dms is not None and pc==self.dms.gauge_clock_return:
+            self.dms.observe_gauge_time()
         if pc in self.calls:
             assert c.return_stack
             if pc==self.feed:
@@ -398,7 +407,6 @@ class Foreground:
         assert c.symget('UsbSerial::lossFlags_')==0
         assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
         assert not c.symget('Printer::flag0')&4, 'temperature sensor defect'
-        assert c.symget('Printer::flag2')&32, 'thermal pass did not publish available temperatures'
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
         cookie=ram_symbol(c.img,'heaterResetCookie')
@@ -419,11 +427,28 @@ class Foreground:
         reset,=self.peripherals.watchdog_resets
         assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
         controllers=[]
+        readings=ram_symbol(c.img,'controllerReadings')
+        assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)
+        # Every 32nd ADC high-byte read completes a batch in COMPB. Its
+        # interrupted firmware clock is the source timestamp used by the HAL.
+        batches=[]
+        for sample in self.peripherals.adc.reads[31::32]:
+            service,=(s for s in self.peripherals.services[22] if s['start']<=sample['highCycle']<s['end'])
+            batches.append((sample['channel'],service['end'],service['clockBefore'][0]))
         for i in range(c.img.sizes['tempController']//2):
             ptr=c.get(c.img.addr('tempController')+2*i,2)
+            control_state=2  # ReadingState::Control
+            assert c.mem[ptr+1] and c.symget(readings,1,5*i+4)==control_state, 'expected a control-valid converted reading'
+            channel=self.peripherals.channels[c.mem[ptr+2]]
+            source=[(end,stamp) for pin,end,stamp in batches if pin==channel and end<=thermal_call['end']]
+            prior=[item for item in source if item[0]<thermal_call['start']]
+            assert prior
+            possible=[stamp for end,stamp in source if end>=prior[-1][0]]
+            published=c.symget(readings,4,5*i)
+            assert published in possible, ('cached temperature lost its ADC publication time',i,published,possible)
             value=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
             row=dict(index=i,raw=c.get(ptr+5,2),currentC=value(7),targetC=value(11),
-                integral=value(19),
+                integral=value(19),adcPublishedAtMs=published,
                 lastUpdateMs=c.get(ptr+15,4),pidHistoryValid=c.mem[ptr+46],flags=c.mem[ptr+55],
                 tunedSensor=c.mem[ptr+69],tunedPower=c.mem[ptr+70])
             assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
