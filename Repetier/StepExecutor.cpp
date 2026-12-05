@@ -412,7 +412,7 @@ long StepExecutor::performDirectMove() {
         if (!(direct.flags & FLAG_SCAN_PATH) &&
             (Printer::blockAll || (guardedStartup &&
              (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis) ||
-              Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared()))))) {
+              Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared())))) {
             finishMove(direct, false);
             return 1000;
         }
