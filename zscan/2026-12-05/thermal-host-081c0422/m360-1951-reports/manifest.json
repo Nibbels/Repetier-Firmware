@@ -1,0 +1,36 @@
+{
+  "run": 47553011281,
+  "executed_commit": "3a8c7346e89e2ec7db4eb840fc65cba0f8551288",
+  "source": "52a7fe0366c1f42452274caff6aae19ecb1bd30c",
+  "artifact": 15945215325,
+  "reports": [
+    {
+      "name": "RF1000",
+      "job": 145776753574,
+      "raw_bytes": 40229,
+      "raw_sha256": "eedd01d68747e802f6c4740ed178324cd95e992a3c5d456fae7e77c4384d94c9",
+      "blob": "b3c1d3392aa75cff5f171a282acbe072a8c3071c"
+    },
+    {
+      "name": "RF2000",
+      "job": 145776753398,
+      "raw_bytes": 43315,
+      "raw_sha256": "599b00be7ca0a4b7e8506e2b2ae526932a9f304f7651de1b78503223dcfc26d9",
+      "blob": "a196972758268d1648c4e77eb2141da418f4eaca"
+    },
+    {
+      "name": "RF2000v2",
+      "job": 145776753607,
+      "raw_bytes": 43317,
+      "raw_sha256": "99c4e7858c3797e5735a0d92647ec38295dae55586ef7a243c521376cc8d092d",
+      "blob": "4e5009328651d02e7ceeee501d2d7c3769d2f763"
+    },
+    {
+      "name": "RF2000-X44",
+      "job": 145776753648,
+      "raw_bytes": 40235,
+      "raw_sha256": "882c5eedef4b43c3c57fbeb38c34ce9f3b058a1a15e0ce3448b36aec5a8d0ba5",
+      "blob": "4646620254a45add3435231b81f8574a836c2429"
+    }
+  ]
+}
