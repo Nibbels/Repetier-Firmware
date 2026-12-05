@@ -4,6 +4,7 @@ on:
     branches: [archive/ci-evidence]
     paths:
       - 'zscan/2026-12-05/stationary-timer1-rebind/stack-and-masks.py'
+      - 'zscan/2026-12-05/stationary-timer1-rebind/host-replay.py'
       - '.github/workflows/zscan-stack-host-evidence.yml'
 permissions:
   contents: read
@@ -46,9 +47,9 @@ jobs:
           set -euo pipefail
           p=evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service
           unzip -p "$RUNNER_TEMP/canonical.zip" RF2000v2/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
-          "$RUNNER_TEMP/venv/bin/python" "$p/host/post-fit-host.py" --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host "M117 After first fit" --out "$RUNNER_TEMP/zscan-result/m117.json" &
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/host-replay.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host "M117 After first fit" --out "$RUNNER_TEMP/zscan-result/m117.json" &
           a=$!
-          "$RUNNER_TEMP/venv/bin/python" "$p/host/post-fit-host.py" --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host M360 --out "$RUNNER_TEMP/zscan-result/m360.json" &
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/host-replay.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host M360 --out "$RUNNER_TEMP/zscan-result/m360.json" &
           b=$!
           rc=0
           wait "$a" || rc=1

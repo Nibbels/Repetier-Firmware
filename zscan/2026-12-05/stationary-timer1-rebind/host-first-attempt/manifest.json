@@ -1,0 +1,8 @@
+{
+  "m360.json": {
+    "bytes": 6455,
+    "sha256": "d9d3afc8f34f1d1dbbc682302aa6764335786e6266563493f90f84ef735d1a97",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47467583523/job/145508108429"
+  }
+}

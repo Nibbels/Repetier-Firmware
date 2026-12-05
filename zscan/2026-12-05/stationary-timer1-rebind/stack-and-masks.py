@@ -14,6 +14,7 @@ def retained(name):
 def main():
     repo,archive,out=map(pathlib.Path,sys.argv[1:])
     sys.setrecursionlimit(30000)
+    sys.path.insert(0,str(repo/'tools/task0034'))
     ctx=runpy.run_path(str(repo/'tools/task0034/contextual-stack-diagnostic.py'))
     inventory=ctx['inventory']; original=ctx['diagnostic']
     code=inspect.getsource(original)
