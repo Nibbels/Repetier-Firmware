@@ -124,6 +124,8 @@ def main():
         + "\n#endif\n"
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
+        + ui[ui.index("void UIDisplay::cancelPartFanSetupIfBlocked()"):]
+
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
@@ -174,6 +176,7 @@ using std::fabs;
 using millis_t = uint32_t;
 #include "defs.inc"
 #include "PreheatProfiles.h"
+#include "PartFanSetup.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
 #include "ThermalEmergencyPanel.h"
@@ -214,7 +217,20 @@ namespace GCodeInput {
 bool failed;
 bool transportFailed(){return failed;}
 }
+namespace PartFanControl {
+uint8_t rawPreview=0;
+Carrier currentCarrier=Carrier::Pwm3;
+constexpr uint8_t ceilings[8]={254,254,254,254,254,254,254,254};
+PreviewPort port;
+SetupSession session(port,ceilings);
+StoredProfile profile{0,3,50,180};
+void PreviewPort::preview(Carrier carrier,uint8_t raw){currentCarrier=carrier;rawPreview=raw;}
+SetupSession& setup(){return session;}
+void endSetup(){session.cancel();port.preview(profile.carrier(),0);}
+bool cancelSetup(){if(session.step()==Step::Idle)return false;endSetup();return true;}
+}
 namespace HAL {
+PartFanControl::StoredProfile partFanProfile(){return PartFanControl::profile;}
 bool temperatureDue;
 bool takeTemperatureTick(){
     const bool due = temperatureDue;
@@ -240,7 +256,7 @@ void eprSetInt32(unsigned p, int32_t v) {
 }
 }
 enum { Processing };
-namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} }
+namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t speed){assert(!speed);PartFanControl::cancelSetup();} }
 template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
 bool panelExcluded();
 namespace PrintLine {
@@ -336,6 +352,13 @@ void storeScanLift(float value){assert(value==scanLift);++liftStores;}
 void storePreheatProfiles(); bool storeManualZOffset();
 bool ready=true, failNext=false;
 bool settingsReady(){return ready;}
+bool fanAllowed=true;
+unsigned fanStores=0;
+bool partFanSetupAllowed(){return ready && fanAllowed && !Printer::blockAll && !Printer::printJob.terminal;}
+bool storePartFanProfile(const PartFanControl::StoredProfile& profile){
+    assert(profile.learned() && profile.valid() && partFanSetupAllowed());
+    ++fanStores;PartFanControl::profile=profile;return true;
+}
 unsigned toolStores=0;
 void storeSecondaryToolOffset(bool, float);
 const char* recoveryDialogTag(){return "EEPROM recovery";}
@@ -445,6 +468,7 @@ struct UIDisplay {
     void executeMenuCommand(int action) {
         executed=action;
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
+        if(action==UI_ACTION_FAN_SETUP)startPartFanSetup();
     }
     void finishAction(int action) { finished=action; }
     void pushMenu(void*);
@@ -464,6 +488,10 @@ struct UIDisplay {
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
     void renderNormalRow(uint8_t);
+    bool renderPartFanSetupRow(uint8_t);
+    bool handlePartFanSetupAction(int);
+    void startPartFanSetup();
+    void cancelPartFanSetupIfBlocked();
     void redraw(){
         refreshPage();
         for(unsigned i=0;i<UI_ROWS*(UI_COLS/4);++i) serviceDisplay();
@@ -913,20 +941,49 @@ void visibility() {
             uid.okAction(); assert(uid.executed==UI_ACTION_COOLDOWN);
         }
     }
-    // Filtered edit: PWM frequency is hidden when PDM is selected.
-    for(int event=0;event<3;++event) {
-        Printer::activeModes=0; uid.executed=uid.finished=0;
-        show(&ui_menu_settings_fan,1);
-        uid.okAction(); assert(uid.activeAction==UI_ACTION_FAN_HZ);
-        Printer::activeModes=MENU_MODE_FAN_MODE_PDM;
-        if(event==0) uid.redraw();
-        if(event==1) uid.okAction();
-        if(event==2) uid.nextPreviousAction(1);
-        assert(!uid.activeAction && !uid.executed && !uid.finished);
-        assert(uid.menuPos[1]==0 && uid.menuTop[1]==0);
-        uid.redraw(); cursorAt(0);
-        uid.okAction(); assert(uid.executed==UI_ACTION_FAN_MODE);
-    }
+    // Only one normal fan control; calibration is idle-only.
+    Printer::activeModes=MENU_MODE_PRINTING;
+    assert(!ui_menu_conf_fan.showEntry());
+    assert(ui_menu_fan_fanspeed.showEntry());
+    Printer::activeModes=MENU_MODE_PAUSED;
+    assert(!ui_menu_conf_fan.showEntry());
+    Printer::activeModes=0;
+    assert(ui_menu_conf_fan.showEntry());
+    uid.startPartFanSetup();
+    using namespace PartFanControl;
+    assert(setup().step()==Step::CarrierTest && rawPreview==0);
+    assert(uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS) && rawPreview==1);
+    uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::CarrierTest); // physical display confirmation
+    uid.redraw();
+    assert(uid.lcd[0].find("2 Stufen stabil?")==0);
+    uid.handlePartFanSetupAction(UI_ACTION_RIGHT);
+    assert(currentCarrier==Carrier::Pdm && !rawPreview);
+    uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::Minimum);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::WaitStopped && !rawPreview);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::Starting && rawPreview==1);
+    uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS);
+    assert(setup().step()==Step::Minimum && rawPreview==2);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::Maximum);
+    uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS);
+    uid.redraw();uid.handlePartFanSetupAction(UI_ACTION_OK);
+    assert(setup().step()==Step::Idle && !rawPreview && EEPROM::fanStores==1);
+    assert(profile.learned() && profile.minimum==2 && profile.maximum==3);
+    uid.startPartFanSetup();uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS);
+    assert(rawPreview==1);
+    uid.handlePartFanSetupAction(UI_ACTION_BACK);
+    assert(setup().step()==Step::Idle && !rawPreview && EEPROM::fanStores==1);
+    uid.startPartFanSetup();uid.handlePartFanSetupAction(UI_ACTION_PREVIOUS);
+    EEPROM::fanAllowed=false;uid.serviceDisplay();
+    assert(setup().step()==Step::Idle && !rawPreview);
+    EEPROM::fanAllowed=true;
     Printer::activeModes=0; visibilityRendering=false;
 }
 // Transmit each bounded row, then check physical clipping of longer input.

@@ -21,10 +21,12 @@ def main():
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
         fan = (FW / "HAL.cpp").read_text(encoding="utf-8")
         modulator = fan.index("#define pulseDensityModulate(")
-        settings = fan[fan.index("static uint8_t scaledPartFanDuty("):modulator]
+        state = fan[fan.index("uint8_t requestedFanSpeed ="):fan.index("// Non-release candidate:")]
+        (work / "part-fan-state.inc").write_text(state, encoding="utf-8")
+        settings = fan[fan.index("static void resetPartFanLocked("):modulator]
         pdm = fan[modulator:fan.index("/**", modulator)]
         tick = fan[fan.index("    if (fanMode == PART_FAN_MODE_PDM)"):fan.index("    /**\n    END PART FAN SPEED CONTROL")]
-        (work / "part-fan.inc").write_text(settings.replace("void HAL::", "void ") + pdm, encoding="utf-8")
+        (work / "part-fan.inc").write_text(settings + pdm, encoding="utf-8")
         (work / "part-fan-tick.inc").write_text(tick, encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
@@ -37,6 +39,11 @@ def main():
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
             + section("bool EEPROM::storePressureLimits(", "void EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")
+        setup_exe = work / "fan-setup"
+        subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-I", str(FW), str(ROOT / "tests" / "part-fan-setup.cpp"),
+                        "-o", str(setup_exe)], check=True)
+        subprocess.run([str(setup_exe)], check=True)
         zone_exe = work / "zones"
         subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-I", str(FW), str(ROOT / "tests" / "eeprom-zones.cpp"),
