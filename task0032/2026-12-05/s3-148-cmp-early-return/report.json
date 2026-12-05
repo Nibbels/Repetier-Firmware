@@ -1,0 +1,10 @@
+{
+  "testedMerge": "6777a02205dc4cdf0fde2efeea83deda0c2b92cd",
+  "archiveSha256": "8d3b7c8b617e75cc3d8ba51b022997bfc2394423edf9ba5b91d14c609a0d043e",
+  "sourceGitBlob": "0c7c094952ef54469039bdb8f458d14e0ab7201e",
+  "candidateGitBlob": "cee3df759c270f3fa8331995d34b40d158cd6020",
+  "candidateSha256": "f9bb11bab5e9eec99a4eea9e18905ef05cea2537635047126743e74a69cc4dc2",
+  "hostResult": "CMP decision equivalence: 59904 partition/boundary cases + 1000000 random cases PASS",
+  "partitionExplanation": "All 256 state bytes, all distinct decision classes of signed32 pending: [-15,15] singleton values and each far sign; elapsed threshold two classes with endpoints; plus random full width inputs. Independent int64 absolute magnitude oracle.",
+  "releaseProof": false
+}
