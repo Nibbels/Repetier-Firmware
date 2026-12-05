@@ -4,9 +4,22 @@
 
 Owner-selected baseline f92f669bb8194ec1ef8c6edde355e3cec989eee9, Repetier tree 2028146ad51ed09c168a3e4a4c394c0505256ef7. Both were checked directly against the Git commit/tree objects. The complete pinned production blob inventory is [production-tree.json](production-tree.json). Task0032 remains sole integration writer. No production modification, no separate display/menu change and no hardware flashing.
 
-Required exact canonical input: [#1939, run 47524745637](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47524745637). At inspection, four-build/linked replay job and Native #375 (47524745593) were still running; Supplemental #895 (47524745590) succeeded. The required canonical artifact was not yet published. **No new linked time, stack, instruction-equivalence or four-image qualification is claimed on f92f669b by this checkpoint.** Do not substitute #1936 results or PR merge artifacts for the owner-selected #1939 images.
+Exact canonical input: [#1939, run 47524745637](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47524745637), artifact 15935388228, ZIP SHA256 2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8. Canonical #1939, Native #375 (47524745593), Supplemental #895 (47524745590) all succeeded. The four exact AVR images were downloaded and all 696 prepared source instances (174 per board) verified against the pinned Git blobs by [verify_sources.py](verify_sources.py). The #1936 comparison found 35 changed existing prepared sources plus TemperatureReading.h. Compiler version and normalized compiler/linker command inputs agree; build.options.json additionalFiles reflects the added header. The new image proofs do not assume production equivalence to #1936.
 
-Last full linked evidence: [4e40a7e5 / #1936](../transition-4e40a7e5/README.md), a different production tree. The prior 0.602 ms transition, 721-cycle idle path, 141-check ADC rotation and 12.344 ms residual were established only there. Full previous scripts and raw reports in conversation bundle zscan-transition-4e40a7e5-proof.tar.xz (SHA256 e0a5fe07383db19a2b9d877a6524f27d575620102839ed064487c0975df5924d). Review actual linked branch bytes, fixture DWARF layouts and all new IRQ/foreground reports before any transfer.
+## Exact-image results
+
+[Machine-readable results](linked-results-1939.json) and [bundle manifest](manifest.json). Four-image source verification and all fourteen additional analysis/replay scripts completed successfully on the pinned artifact. The new branch bytes, addresses and DWARF layouts were checked by their respective analyses. The mathematical fit remains relocation-equivalent to #1916 with 2290 reachable instructions per board and a conditional own bound of 373424 clocks. Each board passed 5000 linked periods, 10 final-pulse rate cases, 176 validation phases and 36 carry cases (16 sticky), including short-TOP and late-validation negative controls. These are finite linked fixtures and conditional stationary bounds, not an unrestricted phase/state proof.
+
+| Board | Postvalidation normalization clocks | Idle own clocks | COMPB slack clocks | OVF slack clocks | ADC rotation checks / max gap clocks | Generic conditional SRAM free B |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| RF1000 | 8325 | 721 | 1397 | 4362 | 71 / 294759 | 1140 |
+| RF2000 | 9624 | 721 | 866 | 3738 | 141 / 582007 | 1101 |
+| RF2000v2 | 9624 | 721 | 866 | 3738 | 141 / 582007 | 983 |
+| RF2000-X44 | 8773 | 721 | 1333 | 4085 | 105 / 434192 | 1094 |
+
+The stationary ADC warm-ready restart margin is 295/11/11/225 clocks respectively. The 11-clock RF2000-family margin is narrow and must be rebound on any changed image. All canonical local renewal guards passed: Timer3 own bound 230/245/245/230, Timer5 80 clocks, progress-check-to-grant 660/828/828/718 and PWM progress-to-last-high 189/227/227/176 against the 1024-clock guard. No whole-pass foreground timing follows from those local bounds. The healthy final validation, idle and carry conditions remain required; clean Timer0 chronology from arbitrary preceding motion is not proven.
+
+The full local conversation bundle `zscan-f92f669b-canonical1939-proof.tar.xz` (77500 bytes, SHA256 609e195e03a72675c1922e498a0f83f053480eb56d67eee9ba2a78b93d3c97c2) contains the executed scripts, raw JSON reports, manifest and a reproduction command wrapper. The scripts were executed individually; the wrapper is provided for reproducibility. The bundle itself is not a Git blob here. Reproduction inputs are #1939, #1916 (44dc8d50 numerical reference) and #1936 (4e40a7e5 predecessor). Previous evidence: [#1936](../transition-4e40a7e5/README.md).
 
 ## Source review on the selected commit
 
@@ -14,7 +27,7 @@ Last full linked evidence: [4e40a7e5 / #1936](../transition-4e40a7e5/README.md),
 - Commands.cpp blob 0a725adbc796f2c430e3a8d2cd6b615917ecf0fb: shared serviceTemperatureTick consumes the actual periodic flag then calls manageTemperatures; shared serviceStrainGauge retains scanPressure.conversionMode(now). The normal dispatcher calls temperature service before DMS, display and scan work. Printer::disableCMPnow(true) uses these restricted services during its wait, without recursive scan dispatch. The outer timing and linked foreground context must be re-established after #136.
 - TemperatureControl.cpp blob 83542e4523785c5dca77f1953291277e6573f24a: sampleForControl now records the original ADC publication used for the converted temperature. This cached-reading validity is separate from the grant ticket: a diagnostic read may succeed even when a fresh lease reservation is unavailable. Positive duty still consumes the matching reserved batch, then publishes the Timer3 lease. A later healthy ADC publication preserves a reservation for the preceding batch; rail publication invalidates it. A regular pass may renew Timer5 only after grants for all currently powered channels. No cached temperature age can replace this handshake.
 - The all-off case at Timer3 wrap is separate: heaterClockContinuity can conservatively invalidate tickets/batch when no live active heater establishes continuity. Do not promise every first post-wrap positive demand receives an immediate grant. This is intentional conservative authorization behavior, not a demonstrated heating fault. The conditional continuously active proof requires a live continuous clock witness and valid initial progress state.
-- ScanProbe.cpp and Motion.cpp remain at 4f0f89bceed131341fffe6512b25568faadda969 and 99d85cc1d2e9b88998798f3b4a08678faf98716a. New linked proof still needed. Do not duplicate Astra's display fixes; incorporate the integrated display/foreground service costs when measuring the joint path.
+- ScanProbe.cpp and Motion.cpp remain at 4f0f89bceed131341fffe6512b25568faadda969 and 99d85cc1d2e9b88998798f3b4a08678faf98716a. The transition and stationary proofs have now been repeated. Do not duplicate Astra's display fixes; incorporate the integrated display/foreground service costs when measuring the joint path.
 
 ## New independent timing contract
 
@@ -30,7 +43,7 @@ Sufficient independent endpoints:
   
 The endpoint budgets are simultaneous requirements, not additive allowances. Need actual caller/ISR upper bounds including all normal controller paths, shared services, display (Astra evidence), admitted host traffic and fit steps. Subtracting a conservative fit bound is useful only as an outer-path requirement, not established slack. Freshness/consume/lease/watchdog cannot be inferred merely from a green numeric fit. No new releaseProof.
 
-Historical regression output (#1936 ONLY):
+Exact #1939 contract arithmetic (matches the #1936 historical control numerically):
 | Board | Reservation lateness budget ms | Consume budget ms | Remaining after full-RX fit ms |
 | --- | ---: | ---: | ---: |
 | RF1000 | 81.6735 | 72.8575625 | 30.922875 |
@@ -40,7 +53,6 @@ Historical regression output (#1936 ONLY):
 
 ## Resumption
 
-1. Download actual canonical #1939 archive; verify exact tested SHA, source/tree and four ELF/HEX/A73 hashes. Record artifact ID/hash and all three CI results. Do not change the pinned owner-selected baseline without explicit coordination.
-2. Repeat last guarded-motion transition (source-conditioned CFG and phase/rate diagnostics), numerical fit, stationary rearm, OVF, ADC prefix/skip and thermal masks on these exact four images. Check all existing source and linked byte assumptions; any mismatch fails closed and needs review.
-3. Establish clean Timer0 chronology through movement-to-idle transition and bound actual regular thermal pass endpoints against the new same-image ADC budgets with thermal_contract.py. Retain distinction from cached °C and all-off clock wrap. Compose integrated display/DMS/host/stack; use Astra's implementation/evidence, not a competing renderer.
-4. Check live 0032 HEAD and tree before reporting. If moved, compare exact production/build differences, identify any remaining rebind. No hardware experiments or release authorization.
+1. Retain the owner-pinned #1939 production and build basis. Final branch comparison: 7fc490f840bffd36d34bd84129995745a38d63c8 changed only Task0032 coordination and analysis scripts, no Repetier or build configuration files. Do not silently substitute newer report versions.
+2. Establish clean Timer0 chronology through movement-to-idle transition and bound actual regular thermal pass endpoints against the #1939 ADC budgets with thermal_contract.py. The new thermal-contract.json has foreground_endpoint_checks=null: endpoint requirements, not proved end-to-end slack. Distinguish cached temperature validity, all-off clock wrap and first-grant liveness. Compose integrated display/DMS/host/stack; use Astra's implementation/evidence, not a competing renderer.
+3. Rebind the linked results after any further production/build change. No hardware experiments or release authorization. releaseProof=false.
