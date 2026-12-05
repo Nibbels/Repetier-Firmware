@@ -8,6 +8,7 @@ formulas. ADC cases exercise the declared single-conversion contract.
 from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
+import hashlib
 import sys
 
 sys.dont_write_bytecode = True
@@ -310,6 +311,32 @@ def timer_read_adapter():
         rejects('ADC configuration outside warm model',lambda:WarmAdc().write_control(control,1))
 
 
+def batch_stamp_comparison():
+    p=WarmPeripherals.__new__(WarmPeripherals)
+    p.channels=[13,4]
+    reads=[dict(channel=pin,highCycle=i+1) for i,pin in enumerate([13]*32+[4]*32)]
+    p.adc=SimpleNamespace(reads=reads)
+    image=SimpleNamespace(symbols={'heaterSampleStamp':0x800202},sizes={'heaterSampleStamp':4},
+                          addr=lambda name:0x202)
+    state=bytearray(range(16))
+    p.c=SimpleNamespace(img=image,get=lambda addr,n:int.from_bytes(state[addr-0x200:addr-0x200+n],'little'))
+    tie=dict(batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
+    p.timer_read_ties=[tie]
+    initial=state.copy()
+    initial[4:6]=(0x12ff).to_bytes(2,'little')
+    expected=hashlib.sha256(initial).hexdigest()
+    # Both bytes change on the late read. Only the proven stamp can be
+    # normalized; unrelated state must still fail the full-state comparison.
+    for selected in (0x12ff,0x1300):
+        state[4:6]=selected.to_bytes(2,'little')
+        tie['selected']=selected
+        assert p.compare_batch_stamp(state.copy())==expected
+    state[0]^=1
+    assert p.compare_batch_stamp(state.copy())!=expected
+    state[4]^=1
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+
 def foreground_ownership():
     # Hardware-access adversarial controls, not emulated firmware functions.
     def fixture():
@@ -434,6 +461,7 @@ if __name__ == '__main__':
     phases = adc_phases()
     adc_orders_and_guards()
     timer_read_adapter()
+    batch_stamp_comparison()
     foreground_ownership()
     print(f'{boot_phases} PWM start phases. Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
           '4096 TCNT endpoint/latch cases, foreground ownership and W1C/OCR/lock/channel/start-order guards PASS')

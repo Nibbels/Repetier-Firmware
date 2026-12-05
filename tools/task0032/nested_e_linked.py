@@ -1315,41 +1315,52 @@ def replay_nested_rx(mod,img,irq,transport):
     return rows
 
 
+def assert_hardware_order_agreement(cases):
+    """Keep the original observations, compare everything except modeled input ordering."""
+    import copy
+    comparable=copy.deepcopy(cases)
+    for case in comparable:
+        p=case['actualPeripherals']
+        if 'finalCpuAndSramWithEarlyStampSha256' in p:
+            digest=p.pop('finalCpuAndSramWithEarlyStampSha256')
+            if p['initialState']['timer16ReadOrder']=='early-before-clock' or not p['timer16ReadCoincidences']:
+                assert digest==p['finalCpuAndSramSha256']
+            p['finalCpuAndSramSha256']=digest
+        p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
+        for event in p['timer16ReadCoincidences']:
+            for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
+        adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
+        for event in adc['starts']+adc['completions']:event.pop('cycle')
+    assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported execution'
+
+
 def replay_joint_peripherals(mod,img,irq,transport):
     """Two declared warm phases; finite same-image T1/E/PWM/OVF/ADC/RX.
 
     RX capacity is observed, not presumed: extra real interference may
     reject the sufficient FIFO2 certificate without proving silicon loss.
     Heater/fan duties remain off, no foreground consumes posted ticks.
-    Each phase runs both uniform ADC-start/clock tie orders. This is a
-    sensitivity pair, not all mixed per-event choices or a silicon proof.
+    Each phase runs both uniform ADC-start and both timer-read clock orders.
     """
-    import copy
+    from itertools import product
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     rows=[]
     for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
-        for order in ('write-before-edge','edge-before-write'):
+        for order,read_order in product(('write-before-edge','edge-before-write'),
+                                       ('early-before-clock','late-after-clock')):
             frames=[(49152+i*640,49152+i*640+616,(73*i+19)&255) for i in range(96)]
             rx=UsartRx(frames,peripheral_first=True)
             row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
                 interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
-                    timer3_counter=counter,adc_start_tie=order))
+                    timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order))
             row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
                 completionAfterStart=616,frames=96,analogSamplingValidated=False)
             assert row['elapsedCycles']<1920000
             assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
             rows.append(row)
-        pair=copy.deepcopy(rows[-2:])
-        for case in pair:
-            p=case['actualPeripherals']
-            p['initialState'].pop('adcStartTieOrder')
-            adc=p['adc']
-            adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:
-                event.pop('cycle')
-        assert pair[0]==pair[1], 'ADC start-order sensitivity changed observed firmware execution'
+        assert_hardware_order_agreement(rows[-4:])
     return rows
 
 
@@ -1360,7 +1371,6 @@ def replay_joint_foreground(mod,img,irq,transport):
     executed host/boot path. DMS is actively waiting for its first 120ms
     status check; no sensor conversion or command/TX response is invented.
     """
-    import copy
     from itertools import product
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
@@ -1384,15 +1394,7 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        comparable=copy.deepcopy(rows[-4:])
-        for case in comparable:
-            p=case['actualPeripherals']
-            p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
-            for event in p['timer16ReadCoincidences']:
-                for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
-            adc=p['adc'];adc.pop('startTieOrder');adc.pop('startClockCoincidences')
-            for event in adc['starts']+adc['completions']:event.pop('cycle')
-        assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported main execution'
+        assert_hardware_order_agreement(rows[-4:])
     return rows
 
 
