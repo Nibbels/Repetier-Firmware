@@ -1,0 +1,14 @@
+{
+  "compose.json": {
+    "bytes": 46287,
+    "sha256": "829bda1d433f9020088ba0eb7df07602354dfef8e0968a30e8da7955f87c185a",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47465973450/job/145502745181"
+  },
+  "stationary-timer1.json": {
+    "bytes": 72995,
+    "sha256": "d31d742fdfb20eba8eb6b5497bf5cba4c3023a31f64ed5bb9638413268c5b781",
+    "format": "gzip then base64",
+    "source": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47465973450/job/145502745181"
+  }
+}
