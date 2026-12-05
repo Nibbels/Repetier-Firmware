@@ -1,4 +1,4 @@
-name: Z-scan #1950 powered PWM and clock wrap (archive only)
+name: Z-scan #1950 reservation wrap and TX tie (archive only)
 on:
   push:
     branches: [archive/ci-evidence]
@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {board: RF1000, all: 3, bed: 2}
-          - {board: RF2000, all: 7, bed: 4}
-          - {board: RF2000v2, all: 7, bed: 4}
-          - {board: RF2000-X44, all: 3, bed: 2}
+          - {board: RF1000, all: 3, targets: '0:11371 1:11426'}
+          - {board: RF2000, all: 7, targets: '0:11672 1:11734 2:11794'}
+          - {board: RF2000v2, all: 7, targets: '0:11607 1:11677 2:11742'}
+          - {board: RF2000-X44, all: 3, targets: '0:11371 1:11433'}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -29,7 +29,7 @@ jobs:
         with:
           ref: 69cfd0908e7cef870f4c5d36960b38db72ad66d6
           path: source
-      - name: Fetch exact #1950 and pin tool dependencies
+      - name: Fetch exact #1950
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -40,19 +40,29 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
           mkdir -p "$RUNNER_TEMP/zscan-result"
           unzip -p "$RUNNER_TEMP/canonical.zip" ${{ matrix.board }}/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
-      - name: Connected partial PWM and powered clock wrap
+      - name: Target actual reservation and consumption across wrap
         env:
           BOARD: ${{ matrix.board }}
           ALL_MASK: ${{ matrix.all }}
-          BED_MASK: ${{ matrix.bed }}
+          TARGETS: ${{ matrix.targets }}
         run: |
           set -euo pipefail
           rc=0
-          for spec in "plain:$ALL_MASK:0" "fit:$ALL_MASK:8460" "dispatch:$ALL_MASK:10000" "bed:$BED_MASK:8460" "hotend:1:8460"; do
-            IFS=: read -r label mask wrap <<< "$spec"
+          run_case() {
+            local label=$1 mask=$2 wrap=$3
+            shift 3
             echo "CASE $label $mask $wrap"
-            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host M360 --board "$BOARD" --owner panel-zos --wire-offset 2000 --compb 255 --display-age 665 --dense --burst ascii127 --heat-mask "$mask" --partial --wrap-after-ticks "$wrap" --out "$RUNNER_TEMP/zscan-result/$label.json" || rc=1
+            "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/thermal-host-081c0422/thermal-host.py --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service/lcd/capture.json --host M360 --board "$BOARD" --owner panel-zos --wire-offset 2000 --compb 255 --display-age 665 --dense --burst ascii127 --heat-mask "$mask" --partial --wrap-after-ticks "$wrap" --out "$RUNNER_TEMP/zscan-result/$label.json" "$@"
+          }
+          for spec in $TARGETS; do
+            IFS=: read -r channel wrap <<< "$spec"
+            run_case "reserve-$channel" "$ALL_MASK" "$wrap" --must-wrap-channel "$channel" || rc=1
           done
+          if [[ "$BOARD" == RF1000 ]]; then
+            for order in complete-before-store store-before-complete; do
+              run_case "hotend-$order" 1 8460 --tx-tie-cycle 2294720 --tx-tie-value 10 --tx-tie-order "$order" || rc=1
+            done
+          fi
           exit "$rc"
       - name: Preserve exact reports
         if: always()
@@ -63,7 +73,7 @@ jobs:
               b=p.read_bytes()
               j=json.loads(b)
               print('REPORT',p.name,len(b),hashlib.sha256(b).hexdigest())
-              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','owner','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','host_dispatch','rx_ring_peak','rx_ring_at_stop','rx_foreground_consumed','tick_origin_relation_to_first_fit','partial_power','timer3_wraps','timer5_wraps','timer3_flag_clears','heater_grant_progress_at_stop']}))
+              print('ENDPOINTS',json.dumps({k:j[k] for k in ['board','heat_mask','active_channels','all_channel_endpoints','all_heater_commits','progress_commits','active_heater_duties','first_fit','host_dispatch','rx_ring_peak','rx_ring_at_stop','partial_power','timer3_wraps','timer5_wraps','timer3_flag_clears','must_wrap_channel','tx_empty_completion_store']}))
               print('PWM_EDGES',p.name,json.dumps({ch: {'rise':sum(e['high'] for e in rows),'fall':sum(not e['high'] for e in rows)} for ch,rows in j['heater_edges'].items()}))
               encoded=base64.b64encode(gzip.compress(b,mtime=0)).decode()
               for i in range(0,len(encoded),2048): print('REPORT64',p.name,i,encoded[i:i+2048])
@@ -71,6 +81,6 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: zscan-1950-powered-wrap-${{ matrix.board }}
+          name: zscan-1950-reservation-wrap-${{ matrix.board }}
           path: ${{ runner.temp }}/zscan-result
           retention-days: 7

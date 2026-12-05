@@ -1,0 +1,39 @@
+{
+  "run": 47547029700,
+  "executed_commit": "50d28aa5cea8a259864b1640bcfdbf08488c8900",
+  "source": "69cfd0908e7cef870f4c5d36960b38db72ad66d6",
+  "boards": [
+    {
+      "name": "RF1000",
+      "job": 145757846932,
+      "count": 4,
+      "blob": "a11a49b9930ad20cde9feea03ed23d9e66e69385"
+    },
+    {
+      "name": "RF2000",
+      "job": 145757846870,
+      "count": 5,
+      "blob": "d0a1f5a6916a573dccea523c35e47703ed13c4e7"
+    },
+    {
+      "name": "RF2000v2",
+      "job": 145757846705,
+      "count": 5,
+      "blob": "4653bd1fb22d64820644a25d57b5b7e57541dd70"
+    },
+    {
+      "name": "RF2000-X44",
+      "job": 145757846906,
+      "count": 5,
+      "blob": "5dfd227435b5627b2fab345d214ebab3826b208c"
+    }
+  ],
+  "failed_case": {
+    "board": "RF1000",
+    "case": "hotend",
+    "job": 145757846932,
+    "cycle": 2294720,
+    "value": 10,
+    "error": "EmptyCompletionStore"
+  }
+}

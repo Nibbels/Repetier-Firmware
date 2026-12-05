@@ -36,7 +36,13 @@ def main():
     p.add_argument('--heat-mask', type=lambda s:int(s,0), default=None, help='logical powered-channel bits, defaults to bed only')
     p.add_argument('--partial', action='store_true', help='conditional admitted tune with distinct legal power caps 64/128/192')
     p.add_argument('--wrap-after-ticks', type=int, default=0, help='initial T3/T5 offset so wrap occurs after this many /256 ticks; zero selects ordinary baseline')
+    p.add_argument('--must-wrap-channel', type=int, default=-1, help='require actual T3 wrap while this channel owns a reservation')
+    p.add_argument('--tx-tie-order', choices=('complete-before-store','store-before-complete'), default=None)
+    p.add_argument('--tx-tie-cycle', type=int, default=None)
+    p.add_argument('--tx-tie-value', type=int, default=None)
     a=p.parse_args()
+    assert (a.tx_tie_order is None)==(a.tx_tie_cycle is None)==(a.tx_tie_value is None)
+    assert a.must_wrap_channel<0 or a.wrap_after_ticks>0
     assert a.wire_offset > 0 and (a.wrap_after_ticks==0 or 1024<=a.wrap_after_ticks<=12500)
     if a.burst!='none': assert a.dense and a.host=='M360'
     root=a.repo.resolve()
@@ -293,7 +299,8 @@ def main():
         first_frame_length=10
         assert len(wire)==120
     frames=[]
-    rx,tx=UsartRx(frames),UsartTx()
+    tie=None if a.tx_tie_order is None else (a.tx_tie_cycle,a.tx_tie_value,a.tx_tie_order)
+    rx,tx=UsartRx(frames),UsartTx(tied_store=tie)
     clock=NestedE(c,False,peripherals=peripherals,rx=rx,rx_bounds=receiver_bounds(transport),
                   tx=tx,tx_bounds=transmitter_bounds(transport))
     fg=ScanForeground(c,clock)
@@ -464,6 +471,9 @@ def main():
     print('HOST ORDER',a.owner,a.host,first_fit,execute,first_heat,relation,flush=True)
     assert [r['value'] for r in rx.reads]==list(wire) and not rx.dropped
     assert c.symget('UsbSerial::lossFlags_')==0
+    assert not c.symget('UsbSerial::blockingTxFailed_')
+    assert tie is None or tx.store_order_record is not None
+    assert [r['value'] for r in tx.completed]==[r['value'] for r in tx.accepted[:len(tx.completed)]]
     rx_report=rx.report()
     if a.burst!='none':
         assert fg.rx_ring_peak==len(wire) and fg.rx_at_first_fit_return==len(wire)
@@ -567,7 +577,17 @@ def main():
         assert all(not peripherals.t3.events[2<<i] for i in active) and not peripherals.t5.events[2]
     else:
         assert not wraps and not progress_wraps
+    if a.must_wrap_channel>=0:
+        e=all_endpoints[a.must_wrap_channel][1]
+        w,=wraps
+        assert e['reserve']['cycle']<w<e['retire']['cycle'],(a.must_wrap_channel,w,e)
+        # Only the actual ISR/foreground wrap synchronization can set
+        # ReservationPrevious on an already reserved sample. Verify it
+        # is still set immediately before consume and cleared afterward.
+        assert e['retire']['old']&64 and not e['retire']['value']&64,(a.must_wrap_channel,e)
+        assert clears[0]['cycle']<=e['retire']['cycle']
     r.update(partial_power=a.partial,wrap_after_ticks=a.wrap_after_ticks,heater_edges=edges,
+             must_wrap_channel=a.must_wrap_channel,tx_empty_completion_store=tx.store_order_record,
              timer3_wraps=wraps,timer5_wraps=progress_wraps,timer3_flag_clears=peripherals.t3.clears,
              timer_read_ties=peripherals.timer_read_ties,heater_grant_progress_at_stop=c.symget(ram_symbol(image,'heaterGrantProgress')))
     phase=('during-fit' if first_fit['start']<=origins[1]['origin']<first_fit['end'] else 'before-fit' if origins[1]['origin']<first_fit['start'] else 'after-fit')
