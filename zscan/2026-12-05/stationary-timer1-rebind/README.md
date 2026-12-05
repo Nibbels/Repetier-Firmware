@@ -1,27 +1,15 @@
-# Stationary Timer1 rebind — active Z-scan checkpoint
+# Stationary fit: current qualification checkpoint
 
-Read-only continuation of [1259ebc](../integrated-service-44dc8d50/README.md).
-Task0032 remains sole integration owner. No production writes, merge or flashing.
+Current exact image `2d3b164321a34e41ec2d3a1ee325ec5fda55a82e`: Canonical #1920, Native #356, Supplemental #876 successful.
+Existing production implementation unchanged; Task0032 owns ai-firmware-review.
 
-The actual healthy stationary fit has ZMotion::scanInProgress() false: Motion.cpp
-sets it true only for the guarded move and clears it once directMoveActive()
-is false. The previous conditional CFG walker did not specialize that byte
-(it allowed either branch); its important premises are cleared target/applied
-correction, empty queue, direct idle, cleared E lead and disarmed compare.
-Do not replace these with an assumption that all scan time is inside the
-guarded-motion flag. Rebind the actual idle graph and layout on the exact
-last fully green canonical image, 44dc8d50, before transferring any cap.
+Completed on this image: [run 47465973450](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47465973450), stationary Timer1 729 own body clocks on all boards (108 healthy Timer3 patterns each), old conservative COMPB response 3714/3969/3969/3809, numerical fit reachable 2290 instructions per board relocation-equivalent to 44dc8d50. Inherits numerical 373424 own-cycle bound under existing valid numerical contracts. Full raw reports archived in reports-2d3b1643; verify manifest decoded hashes. Prior 44dc8d50 result in result-44dc8d50.md.
 
-The task-private workflow consumes the existing canonical ZIP, does not build
-a duplicate firmware pipeline, checks original SHA256, linked ELF/HEX/A73
-hashes, DWARF field layout, and specializes the older archived CFG walker
-with actual stationary false and healthy disjoint Timer3 flags/enables.
-The analysis assumes a steady, already admitted idle schedule; it does not
-prove the transition from motion, chronological COMPB over foreground,
-fresh ADC, UART admission, stack or release. A failure is an analysis result,
-not authorization to weaken the heater or motion gates.
-
-Pending: inspect exact workflow output, archive complete results and apply
-the updated conditional bound. If current target advances, repeat the exact
-image binding on a fully green tuple, then close entry/foreground composition.
-Hardware acceptance remains separately authorized.
+Pending this checkpoint: separate exact-image transition and both LCD/thermal warm
+replays, using existing archived test inputs and new task-private diagnostic job
+without a duplicate build. ADC refinement is conditional on a continuous stationary
+state and foreground mask constraint **through the entire publication window**.
+Do not promote the tighter reservation budget to an entire scan or safety proof
+without closing that condition. UART, M112, global stack and hardware obligations
+remain. No production changes or merges. The current workflow only reads
+existing canonical output; remove it from active archive workflow path after work.
