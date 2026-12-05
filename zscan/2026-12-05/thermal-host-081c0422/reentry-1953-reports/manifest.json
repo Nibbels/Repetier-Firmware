@@ -1,0 +1,33 @@
+{
+  "run": 47556764378,
+  "job": 145788698387,
+  "executed_commit": "7b1c258bbbe79f43c21e30da209ed606e9e8c4ac",
+  "source": "acbca7e8a2a9438274995afefa1d8274ec37ad54",
+  "artifact": 15947925526,
+  "reports": [
+    {
+      "name": "fit-source-rebind.json",
+      "raw_bytes": 6553,
+      "raw_sha256": "dc37c507bec9ec5610d2a19443f82e6e855bf221c20eea8560f1b1585d1c9db6",
+      "xz_bytes": 1928,
+      "xz_sha256": "a93c0c0edca883c2fea231766d7eba33b09b9bc411ec825fc8d5c727b4c91630",
+      "blob": "8d43343636f1f7b189cfc60084b0e79ce112d1b5"
+    },
+    {
+      "name": "stationary-rebind.json",
+      "raw_bytes": 914530,
+      "raw_sha256": "6ddb56f21a138e53845e1cfc95107b58d28e72bde1c3c9074c23544fd15928fd",
+      "xz_bytes": 22140,
+      "xz_sha256": "fe6a301843217a3828ccd426f0a1ff265d105382e05dc551b7b376f5dbecb614",
+      "blob": "46cf1588d34f3ca18159026cb6e6e8a3e0a1e438"
+    },
+    {
+      "name": "stationary-reentry.json",
+      "raw_bytes": 6075,
+      "raw_sha256": "ac847f9108f5ffc28eff65341c39175338633e7b6de4774783c967de3f60087d",
+      "xz_bytes": 1660,
+      "xz_sha256": "4349c8eb26da90516e35e20406976b6cae8e52a122b4dadbe5a3c8a46a553c9c",
+      "blob": "af8cc4c08a40663b7ffc6940766838daa960e95d"
+    }
+  ]
+}

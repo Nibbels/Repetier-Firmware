@@ -130,8 +130,8 @@ At final check main acbca7e8a2a9438274995afefa1d8274ec37ad54, production tree 75
 
 ## New local phase recovery certificate
 
-See [REENTRY.md](REENTRY.md). On exact #1951 a finite-window quiet-gap cover allows arbitrary old Timer0 sticky flags at normalized T1 return and bounds complete fresh ADC rotation before the first eligible DMS conversion. Prior moving continuity and thermal grants are not thereby proved. Current #1953 requires rebind; hosted reproduction pending.
+See [REENTRY.md](REENTRY.md). On exact #1951 a finite-window quiet-gap cover allows arbitrary old Timer0 sticky flags at normalized T1 return and bounds complete fresh ADC rotation before the first eligible DMS conversion. Prior moving continuity and thermal grants are not thereby proved. Hosted reproduction passed; see the subsequent #1953 section.
 
 ## Current #1953 rebind
 
-All three #1953 push gates green; exact new carry and stationary/re-entry analyses passed locally. Three bounded lower IRQ admissions charged, ADC service bounds unchanged. See [REENTRY.md](REENTRY.md). Hosted reproduction and fresh numerical equivalence check pending; no full grant/release proof.
+All three #1953 push gates green; exact new carry and stationary/re-entry analyses passed locally and in [hosted run 47556764378](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47556764378), with matching report hashes. Three bounded lower IRQ admissions charged, ADC service bounds unchanged; 2290-instruction numerical relocation-equivalence confirmed on all four images. See [REENTRY.md](REENTRY.md) and [full reports](reentry-1953-reports/). Latest conditional separation before first DMS start 21.4618125ms. No full grant/release proof.
