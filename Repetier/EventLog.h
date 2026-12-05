@@ -9,6 +9,8 @@ namespace EventLog {
 // launches ONE byte and returns true, or makes no change and returns false.
 // All methods run in one non-reentrant foreground context, never in an ISR.
 constexpr uint8_t EntryBytes=32, Committed=0xA7, Version=1;
+// Thermal codes 1..11 and scan codes 12..31 retain their wire meanings.
+constexpr uint8_t sharedThermalFaultReason=32;
 enum class Channel : uint8_t { E0, E1, Bed, System };
 constexpr uint8_t eventId(Channel ch,uint8_t reason) {
     return reason>0 && reason<64 ? uint8_t((uint8_t(ch)<<6)|reason) : 0;
