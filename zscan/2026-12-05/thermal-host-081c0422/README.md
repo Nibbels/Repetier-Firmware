@@ -60,6 +60,23 @@ Extend current connected actual-main fixture with partial heater PWM (conditiona
 
 RF1000 hotend-only case stopped at the strict USART model's EmptyCompletionStore, UDR write at cycle 2294720, byte 10; this is a model ambiguity at empty TX frame completion, not a demonstrated production failure. Preserve failed job 145757846932. Use the existing Task0032 UsartTx.tied_store adapter for both exact outcomes, keeping all other ties rejected, no modification to the shared model or production code.
 
-## Active targeted reservation wrap
+## Targeted reservation wrap completed
 
-Use actual no-wrap per-channel reserve/retire midpoint of prior partial PWM trace, rounded to the closest timer quantum. Across every fitted channel (2/3/3/2), require wrap strictly between that channel's second actual reserve and retire, actual ReservationPrevious bit before consume and cleared after, actual distinct grants and all prior health assertions. This is a new connected handshake witness, not a claim about all relative timer phases. Also resolve both original RF1000 TX tie outcomes. Pending new CI results.
+Use actual no-wrap per-channel reserve/retire midpoint of prior partial PWM trace, rounded to the closest timer quantum. Across every fitted channel (2/3/3/2), require wrap strictly between that channel's second actual reserve and retire, actual ReservationPrevious bit before consume and cleared after, actual distinct grants and all prior health assertions. This is a new connected handshake witness, not a claim about all relative timer phases. Also resolve both original RF1000 TX tie outcomes. All 12 follow-up replays passed; details below.
+
+### Follow-up exact-image results
+
+[CI 47547505446](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47547505446), archive commit f492a278e88f86a169925f35de92f86c35d1df12. All four jobs green, ten per-channel wrap witnesses and both modeled RF1000 TX tie outcomes. Actual linked execution on #1950 / 69cfd090, conditional healthy warm dense panel ZOS, all heaters partial except single-hotend TX tie case, full RX ring. In each targeted wrap witness actual T3 wrap occurs strictly between second reserve and retire, actual TOV3 cleared before consume, ReservationPrevious bit 64 set before retirement and cleared on consume, two distinct positive grants per selected channel and two progress renewals. RF2000 channel 2 also preserves the newly published sample's fresh bit (111 -> 39), other targeted cases retire the reserved previous-epoch sample (125 -> 37). Actual age uses the reserved stamp modulo 65536, not a newer global sample. No enabled T3/T5 compare expiry, no TX blocking failure or RX loss; exact residual FIFO. Both RF1000 TX orders use the exact observed cycle/value, retain strict rejection of all other MMIO ties and match thermal endpoint timings. This closes the original finite 20-case partial-power matrix and adds ten targeted channel cases; 31 successful raw reports including both tie-order traces. These are finite modeled witnesses, not a universal proof of timer phase, thermal tuning or hardware behavior.
+
+| Board | Partial PWM first-series max reserve clocks | Max age (Timer3 ticks) including follow-up | Targeted channels |
+|---|---:|---:|---:|
+| RF1000 | 760336 | 1155 | 0,1 |
+| RF2000 | 854757 | 2606 | 0,1,2 |
+| RF2000v2 | 851032 | 2591 | 0,1,2 |
+| RF2000-X44 | 761071 | 1733 | 0,1 |
+
+Global largest reserve endpoint remains 854757 cycles (53.4223125ms), conditional #1949/#1950 budget 1019525, observed difference 164768 cycles (10.298ms). Maximum observed reserved age 2606 ticks, 41.696ms. Full raw reports preserved in [reservation-wrap-reports](reservation-wrap-reports/) with gzip/base64, original byte counts and hashes; manifest links exact executed commit and jobs.
+
+## Resume
+
+Latest observed main 52a7fe0366c1f42452274caff6aae19ecb1bd30c, Repetier subtree 10aeb310bf944fa61bea745984499ef5890b650a. Production remains identical; #1951 test-only Task0032 chronology follow-up does not invalidate these #1950 witnesses. Do not assert exact #1951 binary identity before comparing the qualified artifact. Task0032 owns its UART/ADC wrap diagnosis. Continue the general stationary outer-foreground budget and moving-to-stationary chronology rather than repeating these finite partial PWM and powered wrap cases. All-off wrap, fault behavior and arbitrary phase proof remain distinct; no production modification, hardware experiment, or release authorization. releaseProof=false.
