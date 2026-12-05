@@ -1,5 +1,12 @@
 # ZScan current #137 integration rebind
 
+## Active checkpoint — #1984
+
+- **Goal/open acceptance:** actual healthy outer service interval to ADC reservation and complete grants during Z-scan; generic parser/transport and production checkpoint changes belong to Task0032.
+- **Qualified reference:** integration 157251bf1d01988f58a43f5f9a2b301d6e75ff38 / #1984, all three push gates green. [Rebind and evidence](REBIND-1984.md); [CI 47580401662](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47580401662) re-established stationary, numerical fit, re-entry, thermal response/authorization and conditional all-off recovery; 28 actual #1984 all-off cases and 90 paired grants independently verified.
+- **Current work:** no production changes; analytical bounds unchanged. Preserve 9-clock ADC-ready margin on RF2000 family. Host/formatter input costs still need exact #1984 binding. No unrestricted motion/host/hardware/release proof.
+- **Next:** rebind host/formatter costs and actual connected fit/host/thermal entry observation, then distinguish remaining caller proof from any production partition requiring Task0032. Recheck main before each new image qualification.
+
 Owner requested refresh from Task0032/main. Actual integration 081c0422d16bba5119c3ca2b09a934d7e8b7cd8a, whole tree b8581a0043d519085222e4a20aab85071284cc57, production 10aeb310bf944fa61bea745984499ef5890b650a. Sole production owner remains Task0032. The archive branch deliberately does not merge production sources; current CI checks out exactly that integration revision. No firmware or hardware change.
 
 Previous [#1939 checkpoint](../thermal-host-1939/README.md) contains 41 connected replays and prior numerical/ADC contracts. PR #137 changes fan PWM body, healthy thermal function code, LCD row invalidation and homing/queue modes, including scan XY admission. The interpreter now passes PC to peripheral read/write; the replay adapter was updated accordingly.

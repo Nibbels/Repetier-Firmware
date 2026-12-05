@@ -12,4 +12,17 @@ Use same alloff-restart.py fixture parameterized with exact #1984 baseline. 28 c
 
 ## Current rebind work
 
-Re-run the actual stationary/carry/ADC graphs and recovery certificate on #1984; verify 174 prepared Git blobs per board and fit relocation equivalence; recover prior scripts with exact input SHA pins, recalculate and compare all consequential timing/recurrence budgets. Recompute sparse thermal composition, authorization, and all-off recovery from the new exact reports, not from unchanged source alone. Old reports remain immutable. Hosted CI staged; no new result claimed yet. Outer scenarios still conditional on explicit old fit/preview/formatter input bounds; those host/formatter certificates require their own rebind before treating composition as current outer-path evidence.
+Re-run the actual stationary/carry/ADC graphs and recovery certificate on #1984; verify 174 prepared Git blobs per board and fit relocation equivalence; recover prior scripts with exact input SHA pins, recalculate and compare all consequential timing/recurrence budgets. Recompute sparse thermal composition, authorization, and all-off recovery from the new exact reports, not from unchanged source alone. Old reports remain immutable. Hosted CI completed, see below. Outer scenarios still conditional on explicit old fit/preview/formatter input bounds; those host/formatter certificates require their own rebind before treating composition as current outer-path evidence.
+
+## Stationary, fit and thermal rebind completed
+
+[Hosted run 47580401662](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47580401662), job 145863297457, exact archive commit e014fe92476a0c3b6e5fb4de82ed6e1e3d58e19b, green. [Reproduction script](rebind1984.py) reconstructs the exact earlier reviewed source and loop contracts; only exact image/report pins changed. Checks all 696 prepared source instances against integration Git blobs (only Communication.cpp and TemperatureControl.cpp differ from #1953), 2290 reachable fit instructions relocation-equivalent on each image. Stationary path/ADC graphs and recurrence recomputed, not inferred from source; all consequential old scalar budgets and recurrence numbers match. Detailed witness addresses are new. Re-entry, regular thermal path response, authorization and conditional all-off recovery arithmetic recomputed from actual new reports. Full six compressed reports and SHA256 manifest in [reentry-1984-reports](reentry-1984-reports/), reconstructed from contiguous original CI log chunks; raw output provenance retained.
+
+| Board | T1 normalization clocks | ADC ordinary ready slack clocks | Reserve budget clocks | Separation fresh ADC to first DMS start clocks | All-off publication recovery clocks | Full grant recovery clocks |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 9694 | 293 | 1306773 | 871531 | 802622 | 3770986 |
+| RF2000 | 11244 | 9 | 1019525 | 343389 | 1328494 | 4025666 |
+| RF2000v2 | 11244 | 9 | 1019525 | 343389 | 1328494 | 4025666 |
+| X44 | 10242 | 223 | 1167340 | 607947 | 1065273 | 3907884 |
+
+Same conditional healthy stationary/clean validation, positive grant, clock and sample assumptions; accepted regular thermal service entry requirement after actual post remains <=823491 clocks (51.4681875ms) RF2000/v2. Max conditional all-off recovery 251.604125ms, not a lease extension. No current-image bound on actual caller entry; sparse outer-work scenarios still use previous preview/format input bounds until those certificates are rebound. Latest checked main 157251bf1d01988f58a43f5f9a2b301d6e75ff38. No production edits or release claim.

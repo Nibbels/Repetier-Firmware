@@ -1,0 +1,63 @@
+{
+  "run": 47580401662,
+  "job": 145863297457,
+  "executed_commit": "e014fe92476a0c3b6e5fb4de82ed6e1e3d58e19b",
+  "source": "157251bf1d01988f58a43f5f9a2b301d6e75ff38",
+  "artifact": 15957100340,
+  "reports": [
+    {
+      "name": "alloff-recovery.json",
+      "raw_bytes": 1007,
+      "raw_sha256": "b136b357578f917daa31a465ec88a72dd55905d9edc4b409d5418566b23b5e49",
+      "xz_bytes": 480,
+      "xz_sha256": "fd42ea4731795fbe86b40eb2ac9d2d5fa4677b9a7544c8c1e1aa470e96fa03ce",
+      "blob": "2a252beee0e14586e130d854aefb7134ae7d986a"
+    },
+    {
+      "name": "fit-source-rebind.json",
+      "raw_bytes": 6721,
+      "raw_sha256": "be4caacc6b3755907ef6d816a4103ad46a3a20d213029e5591ba02563e486876",
+      "xz_bytes": 1960,
+      "xz_sha256": "f15944987b8c9dc4cdb02bc6065223c43c11fd57d59f2b95b9798c6eac102719",
+      "blob": "ac1763d9be6a5d961e249a432621e2dc5b485a12"
+    },
+    {
+      "name": "stationary-rebind.json",
+      "raw_bytes": 914530,
+      "raw_sha256": "ce8f79a13672d6c52aa9256fba969a56fcbb70644349b0e43b4bad58c92c79e6",
+      "xz_bytes": 21308,
+      "xz_sha256": "ebc5cb8388e91ad9d7c5ce4a126c460feaee72aa67a2337c065d2df1c00531a6",
+      "blob": "85e8cf7b144feaf7381b2a6885357cb6c6728c54"
+    },
+    {
+      "name": "stationary-reentry.json",
+      "raw_bytes": 6075,
+      "raw_sha256": "0de06b8062771a080a7adc005d457b934b3a2c6d137d2a6abfff40b198c36415",
+      "xz_bytes": 1676,
+      "xz_sha256": "0122d3f4fe93ceb7b2c1293489175bd81a3189c2ae11d6bf15493cc579369680",
+      "blob": "22b262c72bfab8c6a56334cc61b92201a2a5cd36"
+    },
+    {
+      "name": "thermal-authorization.json",
+      "raw_bytes": 6979,
+      "raw_sha256": "a2413f5261743fdd65228ef8620212b77c217aa55abd36b583872f51d32bb32e",
+      "xz_bytes": 1488,
+      "xz_sha256": "5b27910b9c5cd37933aee88cc61df4d9fee72f87cf0c1ba0878352f2f9ee764c",
+      "blob": "5660f51bc92ce99204748c74da91d1b50336d826"
+    },
+    {
+      "name": "thermal-composition.json",
+      "raw_bytes": 46959,
+      "raw_sha256": "cec2d97bac3fdf0cdd2c676d8fffaa77a8794381b6b3021ea4475d53729b44ff",
+      "xz_bytes": 2092,
+      "xz_sha256": "6f1f79c6143139e5d6e9b0a9b2d1d3730b0c995bc530f47f9e02bc7962ffa55d",
+      "blob": "b456065c71c6c536776af10e5e2cae0725627487"
+    }
+  ],
+  "generated_source_sha256": {
+    "stationary_rebind.py": "91ea420a412c85369ee9d9f69ee8ccf55f29c33060e097a1337d2b25f54983d6",
+    "stationary_reentry.py": "8e90282b909f57c8da06140f1ad6e557bde69ddb0c1df9f6e18e4fd8da76e45b",
+    "thermal-compose-1984.py": "db36c1817e9f7d969d1396a12c3401e38dcf968599e6d264d0bbfccf678a2c54",
+    "thermal-authorization-1984.py": "9a59760f789081c72363b12e2802b9bf128097c1fa9f20f5986038fcb8ffda96"
+  }
+}
