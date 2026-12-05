@@ -1,0 +1,9 @@
+# ZScan current handoff to Task0032
+
+Production baseline: acbca7e8a2a9438274995afefa1d8274ec37ad54, Repetier subtree 7512d86748562234ac07e8eb643c5f322fee8bad, canonical #1953 / native #389 / supplemental #909 green. No competing production patch.
+
+- [REENTRY.md](REENTRY.md): #1953 exact stationary and numerical rebind passed, including three bounded carry admissions. Conditional clean final-validation -> normalized T1 -> arbitrary-old-B/OVF phase recovery -> fresh full ADC batches complete <=1,458,787 clocks after validation return, first accepted DMS conversion start floor 1,802,176 clocks after arm, separation >=343,389 clocks (21.4618125ms). Earlier moving service continuity, guard entry and actual thermal grants still need integrated proof.
+- [M360-CHECKPOINT.md](M360-CHECKPOINT.md): exact-image bound on report nonpoll work and generic byte length (<=32994 cycles and <=53 bytes per complete line), all four independently reproduced. Full blocking report remains outside current sufficient aggregate budget; no measured failure. Preferred owner candidate if needed: existing thermal-only service at each completed report line, no byte-counter, generic byte hook, recursive full periodic service, or wider heater deadlines. Preserve cancellation/terminal ownership and output/ACK behavior. Worst RF2000/v2 conditional residual 168574 clocks after report own/poll and model IRQ demand, with entire fit remainder, one receive visit and **assumed 64 other foreground TX bytes**. That is a requirement for remaining work, not spare-time proof.
+- Next close outer tick-to-reserve/each-grant accounting on actual shared foreground path; use this report-side bound rather than duplicate formatting analysis. Integrate with Task0032's transport/printing proof, no normal-motion liveness or release claim from local ZScan evidence. Rebind exact image after any production change.
+
+All independent runs and raw hash manifests linked above. ReleaseProof=false.

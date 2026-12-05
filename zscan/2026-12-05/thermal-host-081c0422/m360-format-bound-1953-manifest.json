@@ -1,0 +1,12 @@
+{
+  "run": 47558629283,
+  "job": 145794520603,
+  "executed_commit": "f825438eae0aa3f73c952e0afa0c79715b1d69ab",
+  "source": "acbca7e8a2a9438274995afefa1d8274ec37ad54",
+  "artifact": 15947925526,
+  "raw_bytes": 360451,
+  "raw_sha256": "73910c6f636a7a0b7ee0a9b827dd75fe7499ba054647112653707963ad5a31ff",
+  "xz_bytes": 9868,
+  "xz_sha256": "67970897c7f201a9c73690b872b8fa0bdb7eaaf6e8031548da39e06bf3e50822",
+  "blob": "741f0f2b134afec2e4a489ab41f413fa3590f22a"
+}
