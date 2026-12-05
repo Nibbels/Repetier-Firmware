@@ -1,0 +1,275 @@
+{
+  "revisions": [
+    {
+      "slot": 93,
+      "sha": "2d3b164321a34e41ec2d3a1ee325ec5fda55a82e",
+      "canonical": 47463169630,
+      "artifact": 15908960699,
+      "archiveSha256": "69049d27e2d053f6418c48c578d7f27b36601dfcb3b8b6f695f0a2e0d77369e6",
+      "native": 47463169689,
+      "supplemental": 47463169690
+    },
+    {
+      "slot": 85,
+      "sha": "4059e4dfcd00eac86922dc2ba0a830997c2e0aca",
+      "canonical": 47468501505,
+      "artifact": 15911142830,
+      "archiveSha256": "64d19d2d8fa2dd410587bf175090a58b172c07d8de7d097f51ac73c5309f8c7f",
+      "native": 47468501511,
+      "supplemental": 47468501500
+    },
+    {
+      "slot": 69,
+      "sha": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+      "canonical": 47506854311,
+      "artifact": 15927483822,
+      "archiveSha256": "042b43e50d66724116c1af217af30ba7ccaf8dfbe74bd20241197acdb27ac7b9",
+      "a73InputSha256": "6bd9d8c5004276b33b7b62a6c1390cc3356d1875a192a33852effbf66b3ed5e4",
+      "native": 47506854315,
+      "supplemental": 47506854313
+    }
+  ],
+  "arraysInRevisionOrder": true,
+  "allThreePushWorkflowsPassed": true,
+  "stagedSourcePinsVerified": 44,
+  "releaseProof": false,
+  "serviceScope": "Conditional continuously eligible aligned fixed-sign busy epoch with stable period, explicit direction/carry charge (1 each) and independent minimum nominal first-store gap. No claim for general Advance transitions, cancellation age, actual publication spacing, global CPU or Timer0 overflow. Ratio=0 or Q23 regular 419430; slope is not a selected firmware cap.",
+  "boards": [
+    {
+      "board": "RF1000",
+      "flash": [
+        246670,
+        246618,
+        246364
+      ],
+      "ram": [
+        6035,
+        5835,
+        5435
+      ],
+      "foreground": 1564,
+      "irq": 129,
+      "free": [
+        464,
+        664,
+        1064
+      ],
+      "Eown": 265,
+      "R": 5243,
+      "PWM": 1518,
+      "mask": 924,
+      "T1": [
+        3089,
+        3089,
+        3087
+      ],
+      "elf": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "steps": 280,
+      "B": 7940,
+      "L": 32272,
+      "P": [
+        7940,
+        8337
+      ],
+      "debt": [
+        7,
+        8
+      ],
+      "service": [
+        {
+          "ratio": 0,
+          "nominalPeriod": 7940,
+          "nominalRate": 2015.1133501259446,
+          "eligibleSupplyRate": 2015.1133501259446,
+          "pendingUpper": 7,
+          "pendingFilamentMM": 0.025
+        },
+        {
+          "ratio": 419430,
+          "nominalPeriod": 8337,
+          "nominalRate": 1919.1555715485188,
+          "eligibleSupplyRate": 2015.1133501259446,
+          "pendingUpper": 8,
+          "pendingFilamentMM": 0.02857142857142857
+        }
+      ]
+    },
+    {
+      "board": "RF2000",
+      "flash": [
+        253530,
+        253478,
+        253224
+      ],
+      "ram": [
+        6001,
+        5801,
+        5401
+      ],
+      "foreground": 1466,
+      "irq": 131,
+      "free": [
+        594,
+        794,
+        1194
+      ],
+      "Eown": 283,
+      "R": 5804,
+      "PWM": 1799,
+      "mask": 1197,
+      "T1": [
+        3359,
+        3359,
+        3357
+      ],
+      "elf": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "steps": 280,
+      "B": 8519,
+      "L": 34588,
+      "P": [
+        8519,
+        8945
+      ],
+      "debt": [
+        7,
+        8
+      ],
+      "service": [
+        {
+          "ratio": 0,
+          "nominalPeriod": 8519,
+          "nominalRate": 1878.154712994483,
+          "eligibleSupplyRate": 1878.154712994483,
+          "pendingUpper": 7,
+          "pendingFilamentMM": 0.025
+        },
+        {
+          "ratio": 419430,
+          "nominalPeriod": 8945,
+          "nominalRate": 1788.7087758524315,
+          "eligibleSupplyRate": 1878.154712994483,
+          "pendingUpper": 8,
+          "pendingFilamentMM": 0.02857142857142857
+        }
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "flash": [
+        253534,
+        253482,
+        253228
+      ],
+      "ram": [
+        6119,
+        5919,
+        5519
+      ],
+      "foreground": 1466,
+      "irq": 131,
+      "free": [
+        476,
+        676,
+        1076
+      ],
+      "Eown": 283,
+      "R": 5804,
+      "PWM": 1799,
+      "mask": 1197,
+      "T1": [
+        3359,
+        3359,
+        3357
+      ],
+      "elf": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "steps": 256,
+      "B": 8775,
+      "L": 35100,
+      "P": [
+        8775,
+        9214
+      ],
+      "debt": [
+        7,
+        7
+      ],
+      "service": [
+        {
+          "ratio": 0,
+          "nominalPeriod": 8775,
+          "nominalRate": 1823.3618233618233,
+          "eligibleSupplyRate": 1823.3618233618233,
+          "pendingUpper": 7,
+          "pendingFilamentMM": 0.02734375
+        },
+        {
+          "ratio": 419430,
+          "nominalPeriod": 9214,
+          "nominalRate": 1736.4879531148254,
+          "eligibleSupplyRate": 1823.3618233618233,
+          "pendingUpper": 7,
+          "pendingFilamentMM": 0.02734375
+        }
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "flash": [
+        249250,
+        249198,
+        248944
+      ],
+      "ram": [
+        6019,
+        5819,
+        5419
+      ],
+      "foreground": 1449,
+      "irq": 129,
+      "free": [
+        595,
+        795,
+        1195
+      ],
+      "Eown": 262,
+      "R": 5380,
+      "PWM": 1608,
+      "mask": 998,
+      "T1": [
+        3065,
+        3065,
+        3063
+      ],
+      "elf": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "steps": 280,
+      "B": 8074,
+      "L": 32808,
+      "P": [
+        8074,
+        8478
+      ],
+      "debt": [
+        7,
+        8
+      ],
+      "service": [
+        {
+          "ratio": 0,
+          "nominalPeriod": 8074,
+          "nominalRate": 1981.6695566014366,
+          "eligibleSupplyRate": 1981.6695566014366,
+          "pendingUpper": 7,
+          "pendingFilamentMM": 0.025
+        },
+        {
+          "ratio": 419430,
+          "nominalPeriod": 8478,
+          "nominalRate": 1887.237556027365,
+          "eligibleSupplyRate": 1981.6695566014366,
+          "pendingUpper": 8,
+          "pendingFilamentMM": 0.02857142857142857
+        }
+      ]
+    }
+  ]
+}
