@@ -67,6 +67,57 @@ def admission_blocked_states(graph, instructions):
 
 
 
+def pending_e_resume_paths(graph, instructions, gates, gate_cli):
+    """Own-cycle bounds from each interrupted context to admission or RETI."""
+    blocked = admission_blocked_states(graph, instructions)
+    def charge(state):
+        return cost(instructions[state[0]][1])
+
+    through_open = {}
+    through_return = {}
+
+    def endpoints(state):
+        successors = list(graph.successors(state))
+        if not successors:
+            assert instructions[state[0]][1] == "reti"
+            return None, charge(state)
+        opening = [0 for nxt in successors if nxt not in blocked]
+        opening.extend(through_open[nxt] for nxt in successors if nxt in through_open)
+        returns = [through_return[nxt] for nxt in successors if nxt in through_return]
+        assert opening or returns
+        return (charge(state) + max(opening) if opening else None,
+                charge(state) + max(returns) if returns else None)
+
+    # Refuse masked cycles, including cycles formed by delayed enables.
+    for state in reversed(list(nx.topological_sort(graph.subgraph(blocked)))):
+        opened, returned = endpoints(state)
+        if opened is not None:
+            through_open[state] = opened
+        if returned is not None:
+            through_return[state] = returned
+
+    def limits(states):
+        # Charge the initial instruction even at an open boundary: a
+        # nested RETI requires this instruction before normal arbitration.
+        costs = [endpoints(state) for state in states]
+        return dict(states=len(costs),
+                    toOpen=max(a for a, b in costs if a is not None),
+                    toReti=max(b for a, b in costs if b is not None))
+
+    after_gate = set(gates)
+    for state in gates:
+        after_gate.update(nx.descendants(graph, state))
+    # Including delayed I=1 states intentionally overapproximates resume PCs.
+    resumable = {s for s in graph if s[-1]}
+    assert resumable <= after_gate
+    # The checked, exclusive pending-E gate permits only Compare A at
+    # its CLI resume PC. A lower vector cannot reach this boundary.
+    non_e = {s for s in resumable if s[0] != gate_cli}
+    assert resumable - non_e
+    return dict(maskedStates=len(blocked), afterGate=limits(after_gate),
+                afterE=limits(resumable), afterLower=limits(non_e))
+
+
 def pending_advance_gate(z, prefix, graph, root, ins):
     """Additional normal-Timer1 pending-Advance admission certificate.
 
@@ -127,6 +178,10 @@ def pending_advance_gate(z, prefix, graph, root, ins):
             assert len(succ)==1
             state=succ[0]
             assert bool(state[-1])==(i<4)
+    # Rule out alternate entrances to the E-only operand/gate tail.
+    for previous, current in ((0, 1), (1, 3), (3, 5), (5, 6), (6, 7)):
+        parents = {p[0] for s in graph if s[0] == seq[current] for p in graph.predecessors(s)}
+        assert parents == {seq[previous]}, (hex(seq[current]), parents)
     gates = {s for s in graph if s[0] == seq[0]}
     assert gates and all(not s[-1] and not s[1] for s in gates)
 
@@ -169,6 +224,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
             "entryBeforeGateUpperCycles":prefix_cycles,
             "pendingGateThroughNopUpperCycles":pending_gate_cycles,
             "bodyToPendingAdmissionUpperCycles":prefix_cycles+pending_gate_cycles,
+            "resumePaths":pending_e_resume_paths(graph, ins, gates, seq[-1]),
             "prefixStates":len(pre), "gateStates":len(gates),
             "abnormalBypassStates":len(bypass),
             "premises":["normal nonterminal nonmechanical-block Timer1 path",

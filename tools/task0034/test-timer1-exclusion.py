@@ -52,6 +52,26 @@ class AdmissionBoundaryTest(unittest.TestCase):
         ]
         self.assertEqual(fn(graph,instructions), {states[i] for i in (0,1,2,4,5)})
 
+    def test_nested_return_into_cli(self):
+        import runpy
+        from pathlib import Path
+        report = runpy.run_path(str(Path(__file__).with_name("irq-mask-cfg.py")))
+        states = [(pc, int(pc in (2, 3, 8, 9, 10))) for pc in range(13)]
+        opcodes = ["nop", "sei", "nop", "cli", "nop", "nop", "reti",
+                   "sei", "nop", "nop", "cli", "nop", "reti"]
+        instructions = [(2, op, "") for op in opcodes]
+        graph = nx.DiGraph()
+        graph.add_edges_from(zip(states[:6], states[1:7]))
+        graph.add_edge(states[0], states[7])
+        graph.add_edges_from(zip(states[7:12], states[8:13]))
+        paths = report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
+        self.assertEqual(paths["afterE"]["toReti"], 8)
+        self.assertEqual(paths["afterLower"]["toReti"], 7)
+        self.assertEqual(paths["afterLower"]["toOpen"], 1)
+        graph.add_edge(states[4], states[4])
+        with self.assertRaises(nx.NetworkXUnfeasible):
+            report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
+
 
 if __name__ == "__main__":
     unittest.main()
