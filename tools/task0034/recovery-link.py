@@ -229,14 +229,14 @@ def proven_parser_tables(instructions):
             count=imm(w[1])
         elif ins[4]=="dispatchScanWork(bool)":
             # HeatBedScan::step() inlined into the dispatcher: load an
-            # 8-bit phase, subtract one, reject indices >=40, zero extend,
+            # 8-bit phase, subtract one, check the 21- or 40-entry table, zero extend,
             # then use the same far-flash word-table helper. Unlike the
             # parser the default path may precede the table.
             seq=instructions[i-10:i+1]
             if len(seq)!=11 or any(x[4]!=ins[4] for x in seq):continue
             w=[word(x) for x in seq]
             if len(seq[0][1])!=4 or int.from_bytes(seq[0][1][:2],"little")!=0x91e0:continue
-            if w[1:4]!=[0x50e1,0x32e8,0xf008] or (w[4]&0xf000)!=0xc000:continue
+            if w[1]!=0x50e1 or w[2] not in (0x31e5,0x32e8) or w[3]!=0xf008 or (w[4]&0xf000)!=0xc000:continue
             if w[5:7]!=[0xe0f0,0x2788]:continue
             check,branch,default,inside=seq[2:6]
             count=imm(w[2])
@@ -321,6 +321,7 @@ def proven_parser_tables(instructions):
                 m=re.search(r"(?:^|;\s*)0x([0-9a-f]+)\b",operands)
                 if m:
                     dest=int(m[1],16)
+                    assert not any(lo<=dest<hi for lo,hi in tables), (addr,op,operands,fn)
                     assert not a<dest<b or (addr==guard and dest==inside), (addr,op,operands,fn)
     return tables
 
