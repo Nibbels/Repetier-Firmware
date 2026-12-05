@@ -1,0 +1,78 @@
+{
+  "sha": "2d3b164321a34e41ec2d3a1ee325ec5fda55a82e",
+  "artifactSha256": "69049d27e2d053f6418c48c578d7f27b36601dfcb3b8b6f695f0a2e0d77369e6",
+  "reports": {
+    "task0032/linked-advance-debt.json": {
+      "uncompressedBytes": 332869679,
+      "memberSha256": "3acded6d863784e01498751003bdf1362f9f0452243a65b72aa96e20b0282328",
+      "boards": {
+        "RF1000": {
+          "elfSha256": "ce9ed6fa36115d1160347b8c7719a97ff2c59bd600f7a3096e3559dc67699b33",
+          "jointForegroundCases": 8,
+          "jointTxCases": 2,
+          "jointCommandCases": 2,
+          "jointPlannerCases": 2,
+          "jointPlannerExtrusionCases": 4
+        },
+        "RF2000": {
+          "elfSha256": "a537904206478daf1cb4ae36e0c59c49f8394ba9b06b66c569487d334192d6ee",
+          "jointForegroundCases": 8,
+          "jointTxCases": 2,
+          "jointCommandCases": 2,
+          "jointPlannerCases": 2,
+          "jointPlannerExtrusionCases": 4
+        },
+        "RF2000v2": {
+          "elfSha256": "d233a72c5982d8ec2104edee611064e9a0fe96f038faa55f9ccd164ff1cce329",
+          "jointForegroundCases": 8,
+          "jointTxCases": 2,
+          "jointCommandCases": 2,
+          "jointPlannerCases": 2,
+          "jointPlannerExtrusionCases": 4
+        },
+        "RF2000-X44": {
+          "elfSha256": "441f0bb03623b1c9876741eaeb2ba0c4c583319f8c5ba2b97c222ce144eb761c",
+          "jointForegroundCases": 8,
+          "jointTxCases": 2,
+          "jointCommandCases": 2,
+          "jointPlannerCases": 2,
+          "jointPlannerExtrusionCases": 4
+        }
+      }
+    },
+    "task0032/joint-chain-window.json": {
+      "uncompressedBytes": 13068930,
+      "memberSha256": "63cbed6a3d6f3e31c7cb3c092012e4e60aad078bb8d1b56c19388ed59e77f891",
+      "boards": {
+        "RF2000v2": {
+          "elfSha256": "d233a72c5982d8ec2104edee611064e9a0fe96f038faa55f9ccd164ff1cce329",
+          "cases": 18,
+          "nestedCases": 8,
+          "stableCmpCases": 8,
+          "conditionalAckOnlyUartWindows": 15
+        },
+        "RF1000": {
+          "elfSha256": "ce9ed6fa36115d1160347b8c7719a97ff2c59bd600f7a3096e3559dc67699b33",
+          "cases": 18,
+          "nestedCases": 8,
+          "stableCmpCases": 8,
+          "conditionalAckOnlyUartWindows": 15
+        },
+        "RF2000": {
+          "elfSha256": "a537904206478daf1cb4ae36e0c59c49f8394ba9b06b66c569487d334192d6ee",
+          "cases": 18,
+          "nestedCases": 8,
+          "stableCmpCases": 8,
+          "conditionalAckOnlyUartWindows": 15
+        },
+        "RF2000-X44": {
+          "elfSha256": "441f0bb03623b1c9876741eaeb2ba0c4c583319f8c5ba2b97c222ce144eb761c",
+          "cases": 18,
+          "nestedCases": 8,
+          "stableCmpCases": 8,
+          "conditionalAckOnlyUartWindows": 15
+        }
+      }
+    }
+  }
+}
