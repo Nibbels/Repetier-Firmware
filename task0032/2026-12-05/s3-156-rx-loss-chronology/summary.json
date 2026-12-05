@@ -1,0 +1,57 @@
+{
+  "old": "081c0422d16bba5119c3ca2b09a934d7e8b7cd8a",
+  "head": "69cfd0908e7cef870f4c5d36960b38db72ad66d6",
+  "oldArtifactSha256": "c09b8622088f30f593cb9e12136af735e3797262a965d3018c2ce8dbcc847dd0",
+  "artifactSha256": "1b447b93efad6029e09b0517d035f4f35c9a5c0718259d2463be66d26d644e6c",
+  "identicalBinaryMembers": 24,
+  "identicalPriorBoardReports": true,
+  "boards": {
+    "RF1000": {
+      "newCases": 2,
+      "read": 95,
+      "lost": [
+        16
+      ],
+      "lossFlags": 8,
+      "maxLag": 1472,
+      "minSlack": -192,
+      "pwm": [
+        250402,
+        250689
+      ],
+      "delayedRead": 251184
+    },
+    "RF2000": {
+      "newCases": 4,
+      "read": 96,
+      "lost": [],
+      "lossFlags": 0,
+      "maxLag": 868,
+      "minSlack": 412
+    },
+    "RF2000v2": {
+      "newCases": 4,
+      "read": 95,
+      "lost": [
+        16
+      ],
+      "lossFlags": 8,
+      "maxLag": 1345,
+      "minSlack": -65,
+      "pwm": [
+        250297,
+        250564
+      ],
+      "delayedRead": 251057
+    },
+    "RF2000-X44": {
+      "newCases": 2,
+      "read": 96,
+      "lost": [],
+      "lossFlags": 0,
+      "maxLag": 991,
+      "minSlack": 289
+    }
+  },
+  "releaseProof": false
+}
