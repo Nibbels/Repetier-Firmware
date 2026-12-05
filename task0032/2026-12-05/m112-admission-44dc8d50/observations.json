@@ -1,0 +1,43 @@
+{
+  "baseCommit": "44dc8d50902e4fa9a407a44ef7a8fd157806455e",
+  "candidatePatchSHA256": "e2c1d84305f14d3def881be30f91b77e75141ddeb8e56b8f52320faabb6e5866",
+  "scope": "Healthy numbered ASCII. FIFO and outer admission run from production sources. M3900 dispatch marks a modeled active scan and host reset is observed as an exception. Visit counts describe event order.",
+  "series": {
+    "baseline": [
+      {
+        "additionalOrdinaryFramesInRx": 0,
+        "rxBytesOnArrival": 11,
+        "admittedG1BeforeArrival": 2,
+        "outerVisitsWhileScanActive": 128,
+        "resetWhileScanActive": false,
+        "g1DispatchedBeforeReset": 1
+      },
+      {
+        "additionalOrdinaryFramesInRx": 1,
+        "rxBytesOnArrival": 23,
+        "admittedG1BeforeArrival": 2,
+        "outerVisitsWhileScanActive": 128,
+        "resetWhileScanActive": false,
+        "g1DispatchedBeforeReset": 2
+      }
+    ],
+    "candidate": [
+      {
+        "additionalOrdinaryFramesInRx": 0,
+        "rxBytesOnArrival": 11,
+        "admittedG1BeforeArrival": 2,
+        "outerVisitsWhileScanActive": 1,
+        "resetWhileScanActive": true,
+        "g1DispatchedBeforeReset": 0
+      },
+      {
+        "additionalOrdinaryFramesInRx": 1,
+        "rxBytesOnArrival": 23,
+        "admittedG1BeforeArrival": 2,
+        "outerVisitsWhileScanActive": 128,
+        "resetWhileScanActive": false,
+        "g1DispatchedBeforeReset": 1
+      }
+    ]
+  }
+}

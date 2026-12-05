@@ -1,0 +1,7 @@
+# Serial M112 priority and the RX frontier
+
+The source baseline is `44dc8d50902e4fa9a407a44ef7a8fd157806455e`. The candidate patch targets that baseline. The host model executes the original USART RX interrupt, normal G-code receiver, two-slot FIFO and outer command loop. The M3900 dispatch sets a modeled active scan. A thrown exception observes the firmware’s emergency-reset entry. Test visits measure event order.
+
+The firmware has admitted two numbered G1 commands when M112 arrives during the scan. The two controls differ in whether the wire already contains a third complete G1 immediately before M112. The observation table in `observations.json` records all four outcomes. Before the modeled scan completes, the candidate handles M112 at the first visit with zero intervening frames. The extra G1 consumes twelve bytes and keeps M112 unreachable for all 128 visits.
+
+To reproduce with Python 3, Git and a C++11 compiler, pass a checkout of the baseline to `reproduce.py` as its sole argument. It copies the baseline into temporary trees, verifies input hashes, applies `candidate.patch` to one tree and prints the observations as JSON. On the same candidate, the optional `host-tests.patch` applied after `candidate.patch` extends `tests/serial-protocol.py` with 15 scenarios. These cover split and wrapped input, a borrowed M117 frame, G4 and M116 wait loops, normal FIFO order, malformed packets, text payloads, recovery and a previously terminal thermal state.
