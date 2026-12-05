@@ -31,7 +31,7 @@ Compared #1939 with #1948 (same images as #1949): PWM vector phase-restricted pe
 
 Recovered nine Python sources from the three pinned old proof bundles in [CI 47544416017](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47544416017), artifact 15942333460, SHA256 d4266ffc6d5c40badb62f1c4e5544636d4bd13628388a3447ffba64ec2c7355c. `recover-stationary.py` reproduces this from archive sources. New wrapper `stationary_rebind.py.xz` (compressed SHA256 cc3d3a8e486c077f988aa094c8a1b7048704bb32df45e6e8724eb81e9eec1a42; decompressed SHA256 6d945583aa68e5b14004bf9b6d43bafa0a7021636ea40c0bbdad04111a0ce99d) uses original pinned proof code plus independent exact-byte instruction reader, rechecks paths, ADC prefixes and recurrence. Old #1939 six checkpoint numbers per board reproduced exactly before accepting #1949. First local wrapper attempt failed on an unowned instruction address (PC zero); corrected reader to explicitly allow no owner, reran all checks. No production change.
 
-Local execution passed for exact #1939 and #1949. Hosted reproduction pending. Raw JSON 1827560 bytes SHA256 71cb0a52214b959e133001b411081eadfaa40ee15b2dbd219a3b49a86a9bfa16.
+Local execution and independent [hosted reproduction 47545510731](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47545510731) both passed for exact #1939 and #1949, at archive commit 30494c225b2c8865d66b23a60fd934c12c799640. Hosted raw report SHA256 exactly matches local output. Complete [compressed report](stationary-rebind.json.xz), 37968 bytes SHA256 db1e1b715b2bb08f9e0969cac8985056c066589a6fe03aaa1cfc23c585e620f0, reconstructed from all 25 contiguous CI log chunks. Raw JSON 1827560 bytes SHA256 71cb0a52214b959e133001b411081eadfaa40ee15b2dbd219a3b49a86a9bfa16.
 
 | Board | PWM rearm slack clocks | Timer0 OVF to ACK upper | ADC ordinary ready slack | Reserve budget | Consume budget | Transition normalization upper |
 |---|---:|---:|---:|---:|---:|---:|
@@ -46,4 +46,4 @@ Timer1 idle/validation/carry own path bounds 721/762/655 on all four. Healthy cl
 
 ## Resume
 
-Work on latest production images only after checking integration HEAD. Joint finite-window fit/host/thermal foreground proof remains open, as do general moving-entry chronology, partial PWM, wrap/fault cases, hardware acceptance and release. No firmware modifications. releaseProof=false.
+Last checked main 69cfd0908e7cef870f4c5d36960b38db72ad66d6 changes Task0032 test and task note only; production tree remains 10aeb310bf944fa61bea745984499ef5890b650a. Task0032 owns its new UART/ADC/Timer3 wrap experiment; do not duplicate it. Work on latest production images only after checking integration HEAD. Joint finite-window fit/host/thermal foreground proof remains open, as do general moving-entry chronology, partial PWM, wrap/fault cases, hardware acceptance and release. No firmware modifications. releaseProof=false.
