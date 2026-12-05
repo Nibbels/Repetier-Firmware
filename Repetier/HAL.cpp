@@ -955,26 +955,32 @@ ISR(TIMER1_COMPA_vect) {
         asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
         delay = remaining - 1U;
     } else {
-        bool cmpWait = false;
-        if (!PrintLine::hasActiveQueuedMove() && !PrintLine::directMoveActive()) {
-            StepExecutor::stepSlowedZCompensation();
-            cmpWait = StepExecutor::needCmpWait();
-        }
-        if (!cmpWait) {
-            if (!Printer::blockAll &&
-                (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
-                StepExecutor::queuedMotionMoving()) {
-                // Pending direct/pause is not yet a physical owner: finish
-                // the admitted boundary and brake the queue first.
-                delay = StepExecutor::performQueueMove();
-            } else if (PrintLine::directMoveActive()) {
-                StepExecutor::suspendQueuedEnergy();
-                delay = StepExecutor::performDirectMove();
-            } else if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())
-                delay = StepExecutor::performQueueMove();
-            else {
-                StepExecutor::suspendQueuedEnergy();
-                Printer::extrusionOutput.onIdleTick();
+        // The idle CMP transaction cannot publish a queue activation or
+        // direct request. Decide the active motion owners before it, while
+        // Timer1 is self-masked and interrupts are still closed.
+        const bool directActive = PrintLine::directMoveActive();
+        if (!Printer::blockAll &&
+            (Printer::printJob.stopBraking() || directActive || !Printer::pause.allowsQueueAdvance()) &&
+            StepExecutor::queuedMotionMoving()) {
+            // Pending direct/pause is not yet a physical owner: finish
+            // the admitted boundary and brake the queue first.
+            delay = StepExecutor::performQueueMove();
+        } else if (directActive) {
+            StepExecutor::suspendQueuedEnergy();
+            delay = StepExecutor::performDirectMove();
+        } else {
+            bool cmpWait = false;
+            if (!PrintLine::hasActiveQueuedMove()) {
+                StepExecutor::stepSlowedZCompensation();
+                cmpWait = StepExecutor::needCmpWait();
+            }
+            if (!cmpWait) {
+                if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())
+                    delay = StepExecutor::performQueueMove();
+                else {
+                    StepExecutor::suspendQueuedEnergy();
+                    Printer::extrusionOutput.onIdleTick();
+                }
             }
         }
     }
