@@ -1,0 +1,46 @@
+# Jerk lower bound: provenance, verified defect and isolated replacement
+
+**Status: research candidate; source replays and four AVR recovery builds PASS. Not integration-qualified. No direct writes to ai-firmware-review, no hardware experiment or release authorization. Task0032 owns integration.**
+
+## Exact source and evidence
+
+- Baseline defect witness: original firmware `acbca7e8a2a9438274995afefa1d8274ec37ad54`, diagnostic head [6dd5701c](https://github.com/Nibbels/Repetier-Firmware/commit/6dd5701c2840cf874b01bc2961c95fc5a341b2e1), [four-board UBSan replay](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47575449484/job/145847596892). The relevant production motion/settings files were unchanged at candidate base.
+- Candidate base `157251bf1d01988f58a43f5f9a2b301d6e75ff38` (PID autotune merge #144); production replacement [634ef72b](https://github.com/Nibbels/Repetier-Firmware/commit/634ef72b839cedd9a568d62b067ae33d468077a1).
+- Tested head `8b01f87365c2b37d9066c6abb04047e20365ea2e`; [focused source/EEPROM/guard replay](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576976945/job/145852427556), [standard recovery four-AVR diagnostic](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576976945/job/145852427758). Both jobs PASS.
+- [AVR evidence archive](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576976945/artifacts/15957265113), SHA256 `13dcc1b9c98be67a84dde659641a5569d82a299c16808f14f59bb9907d9071b4`, 32389034 bytes. [Captured logs](replay-transcript.txt), [baseline build summary](baseline-build.json), [candidate build summary](candidate-build.json). Baseline comparison: exact push [Canonical #1984](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47575478298/job/145847684421) four-build summary, not a claim about its later linked steps.
+- The initial diagnostic host compile hit a GCC optimized-path stringop-overflow warning in the generic EEPROM Session hostEdit; diagnostic build switched to -O0 with UBSan/bounds (no production change). First candidate settings test had a Python source-assembly NameError, corrected by 8b01f873. All final focused tests and builds passed; no physical validation claimed.
+
+## Original intent and mathematics
+
+Upstream Repetier [e76875ec, 2017-11-05, "M18 added, min speed handling adjusted, bug fixes"](https://github.com/repetier/RepetierFirmware/commit/e76875ec2d04bd0dbfdd9a157270ee03f4731d5f) explicitly attributes the lower bound to numerical stability of the old explicit speed integration. It introduced the 1.41 diagonal factor for XY; it is not a mechanical minimum. The preceding implementation already clamped Z. The inherited RF code mutates the nominal maximum jerk based on acceleration and steps/mm. Stock Z uses sqrt(2*100/1280) = 0.395285 mm/s despite stored 0.30. Menu writes bypassed the clamp; boot and M206 publication applied it. Decreasing acceleration never restored a previously raised runtime value until reload. Numerically admitted extreme resolutions even produced runtime XY jerk 69.075607 / Z jerk 3.922323, exceeding persisted maxima 33.3/2.0. No hardware calibration recommendation.
+
+The remaining guarded time-domain ramp uses a full nominal period proportional to 1/v for its velocity update; at small v the explicit update overshoots. At stock Z acceleration 128000 steps/s², the original floor case v=252 advances to 759 steps/s (energy increment 2.0023 × 2a); the menu-low case v=32 advances to 4031 (63.4685 × 2a). The distance-domain reference gives 565 and 506, respectively. These are first armed-boundary source replays, not measured motor speed or a full AVR trace. The correct energy law is v_next² = v_current² + 2aΔs, with an independent stopping envelope and exact root. Zero integer boundary is allowed.
+
+## Replacement and deliberate decisions
+
+- Remove automatic XY/Z jerk enlargement from Printer::updateDerivedParameter, including diagnostics; remove the direct safeSpeed upward max that could override another component's bound. Keep existing positive setting domain (XY 1..33.3, Z 0.05..2) and factory values; do not introduce a new zero-jerk user setting or change EEPROM schema. Zero quantized boundary remains valid.
+- M3028 guarded ramp preparation uses the existing PreparedDirectProfile and armDirectStep; no new parallel ramp solver. Keep the same physical stop mode, per-pulse three-read switch check, cancellation/reference checks, step ledgers, final switch observation and ordinary direct stop policy. The final switch sample is delayed by the previous armed period, not another step. It is not yet a linked timing or mechanical equivalence claim.
+- Z-scan and mechanical retreat retain fixed-rate behavior. Precompute the exact old CPUDivU2 interpolation once in foreground and publish its period, then reuse it in Timer1. Remove all lookup tables (26624 source bytes) and old time-domain ramp dispatcher. All 65536 original period mappings, including low rates, are identical in the host oracle. Exact actual compare/ADC phase and switch-cancel latency still require linked qualification; no scan mechanics change authorized.
+- Direct interval bound expands from 0xffffff to mathematically bounded 32M clocks for a one-step/s rest triangle; signed split scheduler can represent it, including a 16-bit phase anchor. Need linked long-wait, cancellation and nested IRQ proof before integration. No inference from a host arm test to actual end-to-end delay.
+- Retain fAcceleration field / Q18 validation temporarily to avoid changing all queue offsets during this research candidate. It no longer feeds a production time ramp. Before final integration, review and remove unused ComputeV, RampArithmetic and fAcceleration (potential 25×4 B of slot storage) only with migrated layout, domain and replay proofs. No dormant second executor should ship. This research branch is not a second production stream.
+
+## Observed results
+
+| Board | baseline Flash [B] | candidate Flash [B] | difference [B] | global SRAM [B] |
+|---|---:|---:|---:|---:|
+| RF1000 | 246342 | 217646 | -28696 | 5462 → 5462 |
+| RF2000 | 253324 | 224608 | -28716 | 5432 → 5432 |
+| RF2000v2 | 253326 | 224610 | -28716 | 5550 → 5550 |
+| RF2000-X44 | 248968 | 220272 | -28696 | 5445 → 5445 |
+
+Actual recovery builds on four boards, not a source-size estimate. Global SRAM unchanged; summary files preserve image hashes and recovery information. Candidate host settings replay: factory XY 13/Z 0.30, lower menu XY 1/Z 0.05, reload same, host Z 0.10 then 0.05, lower acceleration and low admitted resolution preserve values, upper menu XY 33.3/Z 2, invalid/nonfinite host fields rejected. Uses production menu cases, EEPROM session/validation, getters and derived body with a modeled device and unrelated geometry publication. Does not emulate full boot or wire transport.
+
+Guarded pulse/energy replay: 37,442 armed boundaries per fixture execution, four model labels (X44 shares RF2000 GPIO model); 149,768 assertions across runs. Includes start/end zero, rate 1/250/5000, acceleration 62/128000, short/long distance, triangular braking, switch at exact final step, pre-contact and every cancellation index, scan/retreat and queue-state isolation. Uses production executor bodies, prepared profile and physical ledgers with simulated GPIO; not actual AVR ISR/ADC timing. Host integer square root fixture now matches floor root contract. The scan-period regression exhaustively compares all 65536 former periods.
+
+## Integration handover (Task0032, in coordination with panel-jog and Z-scan)
+
+1. Review candidate versus latest main and active PR #138; keep only one production motion owner. M360/M119 PR #142 must use actual 0.30 factory JerkZ after migration (its historical 0.40 witness remains valid on old base). Adapt its extraction to full derived update; do not reintroduce floor.
+2. Migrate existing Task0032 refill-arrival source digest gates after checking semantic changes; migrate current-ramp-linked and current-direct-energy-linked, which expect GuardedRamp/prepareStepProfile/elapsed-time gain symbols, and any other old symbol/layout assertions. Preserve queue ETA/unfittedRampSteps and quantization/stopping tests; archive historical time-ramp evidence rather than weakening checks. Retire obsolete proof-only paths only after mapping the replacement coverage. Review actual safeSpeed component bounds in parallel panel-jog use.
+3. Prove linked M3028 preparation and actual Timer1 guard paths at low/zero integer endpoint, contact on final step, directional limit, cancellation before/after wake and long waits (including 32M ticks), nested IRQ, E debt and suspended queue independence. Preserve scan/retreat exact linked step periods, ADC/Timer1 phase, driver/reference-loss and cancellation, including final pulse. Check ISR/foreground budget and actual compare anchoring on exact final four images; no compensation or safety guard relaxation. Requalify canonical, native/CMake/pair, supplemental and required release gates. Measure Flash/SRAM/stack on combined build.
+4. Only after these checks may the integrator merge. Research workflow retired in follow-up archive commit; no background promise. Existing fixed positive jerk menu domain remains deliberate pending an explicit zero-setting decision.
+

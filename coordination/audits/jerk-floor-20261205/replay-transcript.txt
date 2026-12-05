@@ -1,0 +1,104 @@
+BASELINE (acbca7e8, actual job log, timestamps removed)
+RF1000
+factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+PASS: known baseline defects reproduced
+RF2000
+factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+PASS: known baseline defects reproduced
+RF2000v2
+factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+PASS: known baseline defects reproduced
+RF2000-X44
+factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+PASS: known baseline defects reproduced
+
+CANDIDATE (8b01f873, actual job log, timestamps removed)
+RF1000
+factory-load XY live=13.000000 saved=13.000000; Z live=0.300000 saved=0.300000
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+host-0.1 XY live=1.000000 saved=1.000000; Z live=0.100000 saved=0.100000
+lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+accepted-low-resolution XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-upper XY live=33.299999 saved=33.299999; Z live=2.000000 saved=2.000000
+PASS: live and persistent jerk limits agree
+RF2000
+factory-load XY live=13.000000 saved=13.000000; Z live=0.300000 saved=0.300000
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+host-0.1 XY live=1.000000 saved=1.000000; Z live=0.100000 saved=0.100000
+lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+accepted-low-resolution XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-upper XY live=33.299999 saved=33.299999; Z live=2.000000 saved=2.000000
+PASS: live and persistent jerk limits agree
+RF2000v2
+factory-load XY live=13.000000 saved=13.000000; Z live=0.300000 saved=0.300000
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+host-0.1 XY live=1.000000 saved=1.000000; Z live=0.100000 saved=0.100000
+lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+accepted-low-resolution XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-upper XY live=33.299999 saved=33.299999; Z live=2.000000 saved=2.000000
+PASS: live and persistent jerk limits agree
+RF2000-X44
+factory-load XY live=13.000000 saved=13.000000; Z live=0.300000 saved=0.300000
+menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+host-0.1 XY live=1.000000 saved=1.000000; Z live=0.100000 saved=0.100000
+lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+reload-lower-acceleration XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+accepted-low-resolution XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+menu-upper XY live=33.299999 saved=33.299999; Z live=2.000000 saved=2.000000
+PASS: live and persistent jerk limits agree
+All 65536 legacy period values preserved without the lookup tables
+37442 actual armed energy/period boundaries, all guard and scan assertions PASS
+RF1000 guarded drive replay passed
+37442 actual armed energy/period boundaries, all guard and scan assertions PASS
+RF2000 guarded drive replay passed
+37442 actual armed energy/period boundaries, all guard and scan assertions PASS
+RF2000v2 guarded drive replay passed
+37442 actual armed energy/period boundaries, all guard and scan assertions PASS
+RF2000-X44 guarded drive replay passed
+Repetier/HAL.cpp:383:int32_t HAL::CPUDivU2(unsigned int divisor) {
+Repetier/HAL.cpp:390:} // CPUDivU2
+Repetier/HAL.h:359:    static int32_t CPUDivU2(unsigned int divisor);
+Repetier/Motion.cpp:331:    const uint32_t scanPeriod = HAL::CPUDivU2(rate);
