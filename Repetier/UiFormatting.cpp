@@ -230,17 +230,6 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
         {
             if (c2 == 's') { // %Fs : Fan speed in Percent
                 addFloat(Printer::getFanSpeed(false) / 2.55f, 3, 1);
-            } else if (c2 == 'h') { // %Fh : Fan frequency in Hz/Teiler
-                addFloat(15.3f / HAL::partFanDivisor(), 2, 1);
-            } else if (c2 == 'm') { // %Fm : Fan modulation type PWM or PDM
-                if (HAL::partFanMode() == PART_FAN_MODE_PDM)
-                    addStringP(PSTR("PDM"));
-                else
-                    addStringP(PSTR("PWM"));
-            } else if (c2 == 'U') { // %FU : Fan modulation minimum = 1% FanSpeed
-                addInt(HAL::partFanMinDuty(), 3);
-            } else if (c2 == 'O') { // %FO : Fan modulation maximum = 100% FanSpeed
-                addInt(HAL::partFanMaxDuty(), 3);
             }
             if (c2 == 'H') // %FH : Digit Homing to Zero ON/OFF
             {

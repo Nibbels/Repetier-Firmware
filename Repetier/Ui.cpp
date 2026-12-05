@@ -18,6 +18,7 @@
 // LCD transport, startup screen, key sampling and menu navigation; see UiFormatting, UiSettings and UiActions.
 
 #include "Repetier.h"
+#include "PartFanSetup.h"
 #include "GCodeInput.h"
 #include "UiMenus.h"
 #include "UiMenu.h"
@@ -656,6 +657,7 @@ void UIDisplay::refreshEmergencyPage() {
 }
 
 void UIDisplay::serviceDisplay() {
+    cancelPartFanSetupIfBlocked();
     if (!emergencyPage_ && Printer::printJob.emergencyLocked()) {
         emergencyPage_ = true;
         nextRow_ = transmitColumn_ = 0; // discard an unfinished normal row
@@ -723,6 +725,7 @@ __attribute__((noinline)) void UIDisplay::renderEmergencyRow(uint8_t row) {
 } // renderEmergencyRow
 
 __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
+    if (renderPartFanSetupRow(row)) return;
     adjustMenuPos();
     UIMenu* men = menuLevel == 0
         ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
@@ -768,6 +771,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
 } // renderNormalRow
 
 void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
+    PartFanControl::cancelSetup();
     messageLine1 = line1;
     messageLine2 = line2;
     messageLine3 = line3;
@@ -1057,6 +1061,8 @@ void UIDisplay::nextPreviousAction(int8_t next) {
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
+    const bool wasFanSetup = PartFanControl::setup().step() != PartFanControl::Step::Idle;
+    if (wasFanSetup) cancelPartFanSetupIfBlocked();
     if(Printer::printJob.emergencyLocked())return;
     if (Printer::blockAll) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
@@ -1068,6 +1074,11 @@ void UIDisplay::executeAction(int action) {
         return;
     }
 
+    if (wasFanSetup) {
+        handlePartFanSetupAction(action);
+        autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
+        return;
+    }
     if (action & UI_ACTION_TOPMENU) // Go to start menu
     {
         action -= UI_ACTION_TOPMENU;
@@ -1197,6 +1208,7 @@ void UIDisplay::fastAction() {
 } // fastAction
 
 void UIDisplay::exitmenu() {
+    PartFanControl::cancelSetup();
     confirmationRows_ = 0;
     if (menuPos[0] == 1 || menuPos[0] > 3)
         menuPos[0] = 0;
@@ -1206,3 +1218,115 @@ void UIDisplay::exitmenu() {
     invalidatePage();
 } // unlock
 
+
+void UIDisplay::cancelPartFanSetupIfBlocked() {
+    if (PartFanControl::setup().step() != PartFanControl::Step::Idle && !EEPROM::partFanSetupAllowed()) {
+        PartFanControl::cancelSetup();
+        confirmationRows_ = 0;
+        invalidatePage();
+    }
+}
+
+void UIDisplay::startPartFanSetup() {
+    if (!EEPROM::partFanSetupAllowed()) {
+        UI_STATUS_UPD("Nur im Stillst.");
+        return;
+    }
+    Commands::setFanSpeed(0);
+    if (PartFanControl::setup().begin(HAL::partFanProfile().carrier())) {
+        activeAction = 0;
+        showConfirmation();
+    }
+}
+
+__attribute__((noinline)) bool UIDisplay::handlePartFanSetupAction(int action) {
+    using namespace PartFanControl;
+    auto& session = setup();
+    const Step step = session.step();
+    if (step == Step::Idle) return false;
+    if (action == UI_ACTION_BACK) {
+        cancelSetup();
+        confirmationRows_ = 0;
+        invalidatePage();
+        return true;
+    }
+    if (action == UI_ACTION_NEXT || action == UI_ACTION_PREVIOUS) {
+        session.adjust(action == UI_ACTION_PREVIOUS ? 1 : -1);
+    } else if (!confirmationRows_ && action == UI_ACTION_RIGHT && step == Step::CarrierTest) {
+        if (!session.nextCarrier()) {
+            endSetup();
+            showMessage(PSTR("Kein brauchbarer"), PSTR("Regelbereich"), PSTR("Altes Profil"), PSTR("OK"));
+        } else showConfirmation();
+    } else if (!confirmationRows_ && action == UI_ACTION_OK) {
+        switch (step) {
+        case Step::CarrierTest: session.acceptCarrier(); break;
+        case Step::Minimum: session.stopForStartTest(); break;
+        case Step::WaitStopped: session.restartMinimum(); break;
+        case Step::Starting: session.acceptMinimum(); break;
+        case Step::Maximum: {
+            Profile result{};
+            if (session.save(result)) {
+                endSetup();
+                const bool pdm = result.carrier == Carrier::Pdm;
+                const StoredProfile stored{uint8_t(pdm ? 3 : 2),
+                    pdm ? HAL::partFanProfile().divisor : uint8_t(result.carrier),
+                    result.minimum, result.maximum};
+                const bool saved = EEPROM::storePartFanProfile(stored);
+                if (!Printer::printJob.emergencyLocked() && !Printer::blockAll)
+                    showMessage(PSTR("Luefterprofil"), saved ? PSTR("Gespeichert") : PSTR("Nicht gespeich."),
+                                PSTR("Luefter aus"), PSTR("OK"));
+            }
+            break;
+        }
+        default: break;
+        }
+    } else if (action != UI_ACTION_OK && action != UI_ACTION_RIGHT) {
+        cancelSetup();
+        confirmationRows_ = 0;
+    }
+    if (session.step() != step && session.step() != Step::Idle) showConfirmation();
+    invalidatePage();
+    return true;
+}
+
+__attribute__((noinline)) bool UIDisplay::renderPartFanSetupRow(uint8_t row) {
+    using namespace PartFanControl;
+    const auto& session = setup();
+    const Step step = session.step();
+    if (step == Step::Idle) return false;
+    col = 0;
+    printCols[0] = 0;
+    PGM_P line = nullptr;
+    if (row == 0) {
+        switch (step) {
+        case Step::CarrierTest: line = PSTR("2 Stufen stabil?"); break;
+        case Step::Minimum: line = PSTR("Minimum setzen"); break;
+        case Step::WaitStopped: line = PSTR("Alle stehen?"); break;
+        case Step::Starting: line = PSTR("Alle laufen?"); break;
+        case Step::Maximum: line = PSTR("Maximum setzen"); break;
+        default: break;
+        }
+    } else if (row == 1) {
+        if (step == Step::WaitStopped) line = PSTR("Stillstand abw.");
+        else {
+            addStringP(PSTR("+/- Stufe: "));
+            addInt(session.level(), 3);
+            printCols[col] = 0;
+        }
+    } else if (row == 2) {
+        switch (step) {
+        case Step::CarrierTest:
+        case Step::Starting: line = PSTR("OK: Passt"); break;
+        case Step::Minimum: line = PSTR("OK: Aus"); break;
+        case Step::WaitStopped: line = PSTR("OK: Start"); break;
+        case Step::Maximum: line = PSTR("OK: Speichern"); break;
+        default: break;
+        }
+    } else {
+        line = step == Step::CarrierTest ? PSTR("Rechts: Andere") :
+            step == Step::Starting ? PSTR("+/-: Korrigieren") : PSTR("Zurueck: Abbruch");
+    }
+    if (line) addStringP(line);
+    printCols[col] = 0;
+    return true;
+}

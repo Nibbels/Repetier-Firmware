@@ -118,8 +118,6 @@
 #define UI_TEXT_ACTION_ZOFFSET "Z:%z0 um"
 #define UI_TEXT_ACTION_EPOSITION_FAST2a "E:%x6 mm"
 #define UI_TEXT_ACTION_EPOSITION_FAST2b "1 click = 1 mm"
-#define UI_TEXT_FANSPEED "Fan Speed"
-#define UI_TEXT_FAN_OFF "Turn Fan off"
 #define UI_TEXT_STEPPER_OFF "Stepper off"
 #define UI_TEXT_STEPPER "Stepper"
 #define UI_TEXT_STEPPER_OFF2_a "[s]: %is"
@@ -216,11 +214,11 @@
 #define UI_TEXT_MOTOR_Z "I_z: %MZ"
 #define UI_TEXT_MOTOR_E1 "I_e1: %M1"
 
-#define UI_TEXT_FAN_CONF_MENU "Part Fan"
-#define UI_TEXT_FAN_MODE "Modulation: %Fm"
-#define UI_TEXT_FAN_HZ "PWM Frq: %FhHz"
-#define UI_TEXT_FAN_PART_FAN_PWM_MIN "%Fm 1%%%:   %FU"
-#define UI_TEXT_FAN_PART_FAN_PWM_MAX "%Fm 99%%%:  %FO"
+#if MOTHERBOARD == DEVICE_TYPE_RF1000
+#define UI_TEXT_FAN_SETUP "Luefter einr."
+#else
+#define UI_TEXT_FAN_SETUP "Luefter einrichten"
+#endif
 
 #define UI_TEXT_FLOW_MENU "Digit Flow CMP"
 #define UI_TEXT_FLOW_MIN "Digit Min:%CU"
@@ -267,8 +265,7 @@
     #define UI_TEXT_230V_OUTPUT "230V Output: %ou"
     #define UI_TEXT_FET1_OUTPUT "X42 Mosfet1: %ol"
     #define UI_TEXT_FET2_OUTPUT "X44 Mosfet2: %on"
-    #define UI_TEXT_ACTION_FANSPEED "Fan Speed:%Fs%%%"
-    #define UI_TEXT_FAN_FULL "Fan to    100%%%"
+    #define UI_TEXT_ACTION_FANSPEED "Luefter:%Fs%%%"
     #define UI_TEXT_PAGE_EXTRUDER1 "E0:%e0/%E0\002C->%o0"
     #define UI_TEXT_PAGE_EXTRUDER2 "E1:%e1/%E1\002C->%o1"
     #define UI_TEXT_PAGE_BED "B: %eb/%Eb\002C->%ob"
@@ -318,8 +315,7 @@
     #define UI_TEXT_STRAIN_GAUGE "P:%s1 L:%Fs%%%"
     #define UI_TEXT_STRAIN_GAUGE_SPEED "P: %s1  V:%om%%%"
     #define UI_TEXT_MIN_REACHED_UNHOMED "Min reached uho."
-    #define UI_TEXT_ACTION_FANSPEED "FanSpeed:%Fs%%%"
-    #define UI_TEXT_FAN_FULL "Fan to 100%%%"
+    #define UI_TEXT_ACTION_FANSPEED "Luefter:%Fs%%%"
     #define UI_TEXT_PAGE_EXTRUDER1 "E0:%e0/%E0\002C\176%o0"
     #define UI_TEXT_PAGE_EXTRUDER2 "E1:%e1/%E1\002C\176%o1"
     #define UI_TEXT_PAGE_BED "B: %eb/%Eb\002C\176%ob"
