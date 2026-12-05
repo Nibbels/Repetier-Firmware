@@ -32,8 +32,8 @@ def recover_table_boundary(ins, raw, base, end, board):
     """Split the final table word from a misaligned linear objdump record.
 
     Decode the actual instruction word, not the mnemonic assigned to its
-    preceding table entry. Support the witnessed LDI and the full-width
-    direct SRAM access class. Unknown opcodes or further desynchronization
+    preceding table entry. Support MOVW, LDI and the full-width direct
+    SRAM access class. Unknown opcodes or further desynchronization
     fail closed. Keep direct MMIO accesses outside this recovery contract.
     """
     assert end-2 >= base and ins.get(end-2, (0,))[0] == 4
@@ -43,6 +43,12 @@ def recover_table_boundary(ins, raw, base, end, board):
         reg = 16+((word>>4)&15)
         imm = ((word>>4)&0xf0)|(word&15)
         ins[end] = (2, "ldi", f"r{reg}, 0x{imm:02X}")
+    elif word & 0xff00 == 0x0100:
+        # MOVW copies one register pair. Both encoded fields name even
+        # register numbers divided by two. The next word remains an instruction.
+        dst = 2 * ((word >> 4) & 15)
+        src = 2 * (word & 15)
+        ins[end] = (2, "movw", f"r{dst}, r{src}")
     elif word & 0xfe0f in (0x9000, 0x9200):
         # ATmega2560 LDS/STS k16: same width and register field.
         assert ins[end+2][0] == 2 and end+4 in ins, (board, hex(end), "direct-memory boundary")
@@ -68,13 +74,16 @@ def table_boundary_self_test():
     for word, address, expected in (
             (0x9120, 0x0290, (4,"lds","r18, 0x0290")),
             (0x9210, 0x186d, (4,"sts","0x186D, r1")),
+            (0x01f7, 0xa162, (2,"movw","r30, r14")),
+            (0x010f, 0x0000, (2,"movw","r0, r30")),
+            (0x01f0, 0x0000, (2,"movw","r30, r0")),
             (0xe42a, 0x0000, (2,"ldi","r18, 0x4A"))):
         ins, raw = fixture(word, address)
         assert recover_table_boundary(ins,raw,0x100,0x102,"fixture") == expected
         assert (0x104 in ins) == (expected[0] == 2)
     for word, address, width in ((0x9120,0x00c1,2), (0x9210,0x005f,2),
                                   (0x9120,0x2200,2), (0x9120,0x0290,4),
-                                  (0x940e,0x0290,2)):
+                                  (0x940e,0x0290,2), (0x00ff,0,2), (0x0200,0,2)):
         ins, raw = fixture(word, address, width)
         try:
             recover_table_boundary(ins,raw,0x100,0x102,"fixture")
