@@ -124,34 +124,8 @@ void Printer::updateDerivedParameter() {
         maxTravelAccelerationStepsPerSquareSecond_[axis] = uint32_t(maxTravelAccelerationMMPerSquareSecond_[axis] * axisStepsPerMM_[axis]);
     }
 
-    // 07 11 2017 https://github.com/repetier/Repetier-Firmware/commit/e76875ec2d04bd0dbfdd9a157270ee03f4731d5f#diff-dbe11559ff43e09563388a4968911e40L1973
-    // For numeric stability we need to start accelerations at a minimum speed and hence ensure that the
-    // jerk is at least 2 * minimum speed.
-
-    // For xy moves the minimum speed is multiplied with 1.41 to enforce the condition also for diagonals since the
-    // driving axis is the problematic speed.
-
-    float accel;
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[X_AXIS], maxTravelAccelerationMMPerSquareSecond_[X_AXIS]);
-
-    float minimumSpeed = 1.41 * accel * sqrt(2.0f / (axisStepsPerMM_[X_AXIS] * accel));
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[Y_AXIS], maxTravelAccelerationMMPerSquareSecond_[Y_AXIS]);
-    float minimumSpeed2 = 1.41 * accel * sqrt(2.0f / (axisStepsPerMM_[Y_AXIS] * accel));
-    if (minimumSpeed2 > minimumSpeed) {
-        minimumSpeed = minimumSpeed2;
-    }
-
-    if (maxXYJerk_ < 2 * minimumSpeed) { // Enforce minimum start speed if target is faster and jerk too low
-        maxXYJerk_ = 2 * minimumSpeed;
-        Com::printFLN(PSTR("XY jerk was too low, setting to "), maxXYJerk_);
-    }
-
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[Z_AXIS], maxTravelAccelerationMMPerSquareSecond_[Z_AXIS]);
-    float minimumZSpeed = 0.5 * accel * sqrt(2.0f / (axisStepsPerMM_[Z_AXIS] * accel));
-    if (maxZJerk_ < 2 * minimumZSpeed) {
-        maxZJerk_ = 2 * minimumZSpeed;
-        Com::printFLN(PSTR("Z jerk was too low, setting to "), maxZJerk_);
-    }
+    // Jerk is the configured maximum velocity jump, not a required
+    // minimum start rate. All accelerated motion uses distance/energy.
 } // updateDerivedParameter
 
 /** \brief Stop heater and stepper motors. Disable power,if possible. */

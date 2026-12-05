@@ -326,7 +326,10 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         return {GuardedMoveStatus::Denied, origin};
     const uint16_t rate = maxRate < nominalRate ? static_cast<uint16_t>(maxRate) : nominalRate;
     const float feedrate = rate / scale;
-    asm volatile("" : : "m"(feedrate), "m"(rate));
+    // Preserve the established scan period exactly; calculate it once
+    // in the foreground rather than in every Timer1 pulse.
+    const uint32_t scanPeriod = HAL::CPUDivU2(rate);
+    asm volatile("" : : "m"(feedrate), "m"(rate), "m"(scanPeriod));
     {
         InterruptProtectedBlock lock;
         if (cancelled() || hasLines() || directMoveActive() || !Printer::zStepperEnabled() ||
@@ -348,8 +351,8 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.setAxisSteps(Z_AXIS, steps);
         direct.primaryAxis = Z_AXIS;
         direct.stepsRemaining = direct.delta[Z_AXIS];
-        // Fixed stores instead of the compiler's aggregate-clear loop.
-        direct.guardedRamp.accelSteps = direct.guardedRamp.decelSteps = 0;
+        // A fixed-rate scan consumes only this member of the direct profile.
+        direct.directProfile.plateauTicks = scanPeriod;
         direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
@@ -427,17 +430,15 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         return;
     }
     const uint32_t primaryAcceleration = direct.lookahead.accelerationPrim;
-    MotionPlanner::prepareStepProfile(direct);
-    if (guard == GuardedStop::Normal) {
-        const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
-        direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
-        direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
-        direct.stepProfile.vMax = maximum;
-        // Compute exact stopping horizon before the publication mask.
-        const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
-                                                         primaryAcceleration);
-        direct.directProfile=limits;
-    }
+    const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+    direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
+    direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
+    direct.stepProfile.vMax = maximum;
+    // Guarded repeatability uses the same energy ramp. The switch
+    // and cancellation checks remain in the physical pulse owner.
+    direct.directProfile=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
+                                                        primaryAcceleration);
+    direct.markStepProfileReady();
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll

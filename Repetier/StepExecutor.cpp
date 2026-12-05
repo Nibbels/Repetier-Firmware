@@ -376,7 +376,8 @@ long StepExecutor::performDirectMove() {
         // its reference or command admission while waiting for motor wake.
         // Never energize a stale request just to cancel it at the next pulse.
         const bool guardedStartup = direct.flags & FLAG_GUARDED_STOP_MASK;
-        if (!guardedStartup && !direct.directProfile.valid) {
+        const bool scanStartup = direct.flags & FLAG_SCAN_PATH;
+        if (!scanStartup && !direct.directProfile.valid) {
             HAL::allowInterrupts();
             finishMove(direct,false);
             return 1000;
@@ -409,36 +410,28 @@ long StepExecutor::performDirectMove() {
         directPrimarySteps = direct.delta[direct.primaryAxis];
         stepErrors[FOR_DIRECT].start(directPrimarySteps);
         stepClocks[FOR_DIRECT].start(direct.stepProfile.vStart);
-        if (direct.flags & FLAG_GUARDED_STOP_MASK) {
-            // Guarded direct moves have their own time clock; never
-            // overwrite the suspended queued period or selected group.
-            const speed_t start = direct.stepProfile.vStart ? direct.stepProfile.vStart : 1;
-            // The interval lookup reads immutable Flash only. Timer1's own
-            // vector is already excluded; neither Advance nor thermal/UART
-            // IRQs read or write this interval. Let them run during lookup.
+        if (scanStartup) {
+            // Fixed scan rate was prepared outside the publication mask.
             HAL::allowInterrupts();
-            const uint32_t interval = HAL::CPUDivU2(start);
+            const uint32_t interval = direct.directProfile.plateauTicks;
             asm volatile("" : : "g"(interval) : "memory");
             HAL::forbidInterrupts();
             guardedIntervalTicks = interval < minimumStepIntervalTicks ? minimumStepIntervalTicks : interval;
+            updateAdvanceSteps(direct, direct.stepProfile.vStart);
+            return guardedIntervalTicks >> 1;
         }
 
-        if (!guardedStartup) {
-            auto& clock=stepClocks[FOR_DIRECT];
-            clock.ticks=uint32_t(clock.peak)*clock.peak;
-            HAL::allowInterrupts();
-            const uint32_t delay=armDirectStep(direct);
-            if (!delay) {
-                finishMove(direct,false);
-                return 1000;
-            }
-            // No Advance lead before a cancellable first nominal step.
-            // The first completed boundary publishes its actual rate.
-            return delay;
+        auto& clock=stepClocks[FOR_DIRECT];
+        clock.ticks=uint32_t(clock.peak)*clock.peak;
+        HAL::allowInterrupts();
+        const uint32_t delay=armDirectStep(direct);
+        if (!delay) {
+            finishMove(direct,false);
+            return 1000;
         }
-        updateAdvanceSteps(direct, direct.stepProfile.vStart);
-
-        return (guardedIntervalTicks >> 1); // Wait 50% to next interrupt.
+        if (guardedStartup) guardedIntervalTicks=delay;
+        // No Advance lead before a cancellable first nominal step.
+        return delay;
     }
 
     if (directionOwner != DirectionOwner::Direct) {
@@ -508,7 +501,10 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
             stopping=true;
             continue;
         }
-        if (!ticks || ticks>0xffffffUL) return 0;
+        // The slowest rest-to-rest slot has denominator one and takes
+        // 32M clocks. The split compare scheduler has a signed 32-bit
+        // delay (plus at most one 16-bit phase anchor), not a 24-bit one.
+        if (!ticks || ticks>32000000UL) return 0;
         clock.ticks=end;
         clock.peak=nextRoot;
         return ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : ticks;
@@ -656,36 +652,6 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     return delay;
 }
 
-// Share the actual elapsed-time and gain publication between ramp phases.
-// Cruise and the first deceleration publication need no multiplication.
-__attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
-    const auto& stepProfile = move.stepProfile;
-    clock.steps += pulses;
-    const bool accelerating = clock.steps <= move.guardedRamp.accelSteps;
-    if (!accelerating) {
-        if (move.stepsRemaining > static_cast<int32_t>(move.guardedRamp.decelSteps))
-            return move.guardedRamp.accelSteps ? clock.peak : stepProfile.vMax;
-
-        if (!(move.flags & FLAG_DECELERATING)) {
-            clock.ticks = 0;
-            clock.epochs = 0;
-            move.flags |= FLAG_DECELERATING;
-            // gain(0, acceleration, 0) is identically zero.
-            return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, 0);
-        }
-    }
-
-    // Nominal period <=16000000 ticks and <=20 completed slots:
-    // this product fits uint32_t before the single epoch update.
-    RampArithmetic::advance(clock.ticks, clock.epochs,
-        RampArithmetic::periodProduct(interval, pulses));
-    const auto increment = RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs);
-    if (!accelerating)
-        return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, increment);
-    clock.peak = RampArithmetic::accelerate(stepProfile.vStart, stepProfile.vMax, increment);
-    return clock.peak;
-}
-
 // Isolate completion from step scheduling.
 inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
     move.dir &= ~240;
@@ -767,9 +733,9 @@ long StepExecutor::performMove(PrintLine* move) {
     const auto guard = forQueue ? GuardedStop::Normal :
         static_cast<GuardedStop>(move->flags & FLAG_GUARDED_STOP_MASK);
     const bool guarded = guard != GuardedStop::Normal;
-    const bool energyDirect = !forQueue && !guarded;
-    constexpr bool energyQueued = forQueue == FOR_QUEUE;
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
+    const bool energyDirect = !forQueue && !scan;
+    constexpr bool energyQueued = forQueue == FOR_QUEUE;
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
         // Timer1 is the only pulse owner. Check the requested home switch
@@ -994,6 +960,12 @@ long StepExecutor::performMove(PrintLine* move) {
         clock.steps+=completed;
         // This is the completed armed boundary, not the next planned one.
         updateAdvanceSteps(*move,clock.peak);
+        // The requested switch may have changed on the last allowed
+        // physical pulse. Observe it on a separate tick without arming
+        // another pulse, just as on the previous guarded path.
+        if (guarded && guard != GuardedStop::Distance &&
+            move->stepsRemaining<=0 && !move->isNoMove())
+            return guardedIntervalTicks;
         uint32_t delay=0;
         if (!move->isNoMove() && move->stepsRemaining>0) {
             const auto& limits=move->directProfile;
@@ -1002,7 +974,7 @@ long StepExecutor::performMove(PrintLine* move) {
             // multiplication or generic planner call on this path.
             if (limits.valid && clock.ticks==limits.ceiling &&
                 uint32_t(move->stepsRemaining)>limits.horizon &&
-                limits.plateauTicks && limits.plateauTicks<=0xffffffUL &&
+                limits.plateauTicks &&
                 !PrintLine::directStopping(move->task)) {
                 delay=limits.plateauTicks<minimumStepIntervalTicks
                     ? minimumStepIntervalTicks : limits.plateauTicks;
@@ -1014,6 +986,7 @@ long StepExecutor::performMove(PrintLine* move) {
             finishMove(*move,false);
             return 1000;
         }
+        if (guarded) guardedIntervalTicks=delay;
         // The next Timer1 rising edge cannot precede the unconditional
         // interrupt prologue. A linked check on all four final images must
         // establish at least this many cycles before any branch or GPIO.
@@ -1062,25 +1035,14 @@ long StepExecutor::performMove(PrintLine* move) {
         // linked deadline gates, not permission to increase speed.
         return delay+directAnchor;
     }
-    // The only remaining time-domain path is guarded calibration/scan
-    // motion. It must retain its per-pulse switch and cancellation
-    // semantics until a separately qualified distance replacement exists.
-    const speed_t v = nextStepSpeed(*move, stepClocks[FOR_DIRECT], completed, guardedIntervalTicks);
-    updateAdvanceSteps(*move, v);
-    const uint32_t rawPeriod = HAL::CPUDivU2(v);
-    guardedIntervalTicks = rawPeriod < minimumStepIntervalTicks
-        ? minimumStepIntervalTicks : rawPeriod;
+    // The remaining path is a fixed-rate scan, not a ramp integrator.
+    // Preserve its nominal period, guard checks and final settled tick.
+    stepClocks[FOR_DIRECT].steps+=completed;
+    updateAdvanceSteps(*move,move->stepProfile.vMax);
     uint32_t interval = guardedIntervalTicks;
-
-    // A guarded switch or scan move gets one final settled validation at
-    // the next timer tick, even if its last allowed pulse used up the
-    // distance. Scan completion must still observe cancellation, driver
-    // disable and reference loss before publishing the idle slot.
-    if (move->isNoMove() || (move->stepsRemaining <= 0 &&
-        (!guarded || (!scan && guard == GuardedStop::Distance)))) {
-        finishMove(*move, forQueue);
-        interval >>= 1; // The two half-intervals allow time to set up the next move.
+    if (move->isNoMove()) {
+        finishMove(*move, false);
+        interval >>= 1;
     }
-
     return interval;
 } // performMove

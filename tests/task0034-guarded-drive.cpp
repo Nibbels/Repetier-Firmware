@@ -76,11 +76,17 @@ void forbidInterrupts() { assert(!pulseBoundaryPending); interruptsEnabled = fal
 void delayMicroseconds(int) { assert(false); }
 bool heaterLeaseFault() { return false; }
 uint32_t timeInMilliseconds() { return 0; }
-uint32_t CPUDivU2(uint16_t v) { assert(v && interruptsEnabled); return 16000000UL / v; }
+uint32_t CPUDivU2(uint16_t v) {
+    assert(v && interruptsEnabled);
+    if(v<512) return 16000000UL/v;
+    const uint32_t width=v<8192?32:4096, base=v/width*width;
+    const uint32_t a=16000000UL/base, b=16000000UL/(base+width);
+    return a-(a-b)*(v-base)/width;
+}
 uint16_t ComputeV(uint32_t, uint32_t) { return 0; }
 uint16_t integerSqrt(int32_t x) {
     assert(interruptsEnabled && x>0);
-    return uint16_t(sqrt(double(x))+0.5);
+    return uint16_t(sqrt(double(x)));
 }
 }
 
@@ -267,10 +273,8 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     m.primaryAxis = axis;
     m.stepProfile = {};
     m.stepProfile.vStart = m.stepProfile.vEnd = m.stepProfile.vMax = 5000;
-    if (guard == GuardedStop::Normal) {
-        m.directProfile = PreparedDirectProfile::prepare(5000,5000,128000);
-        assert(m.directProfile.valid);
-    }
+    m.directProfile = PreparedDirectProfile::prepare(5000,5000,128000);
+    assert(m.directProfile.valid);
     m.task = DIRECT_PREPARED;
     if (axis == Z_AXIS) Printer::zMotion.requestDirectMove(distance);
     else Printer::xyMotion.requestDirect(axis,distance);

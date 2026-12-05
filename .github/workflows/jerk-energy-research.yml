@@ -1,0 +1,14 @@
+name: Jerk energy research
+on:
+  push:
+    branches: [research/jerk-energy-20261205]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 tests/task0025-period-table.py
+      - run: python3 tests/task0034-guarded-drive.py
+      - run: git grep -n -E 'CPUDivU2|nextStepSpeed|guardedRamp|prepareStepProfile' -- Repetier
