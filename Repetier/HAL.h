@@ -25,6 +25,7 @@
 */
 
 #include "BoardConfiguration.h"
+#include "PartFanProfile.h"
 #include <avr/pgmspace.h>
 #include <avr/io.h>
 #include "UsbSerial.h"
@@ -512,13 +513,8 @@ public:
     static void setBoardFan(bool enabled);
     static uint8_t partFanSpeed();
     static void setPartFanSpeed(uint8_t speed);
-    static uint8_t partFanDivisor();
-    static void setPartFanDivisor(uint8_t divisor);
-    static uint8_t partFanMode();
-    static void setPartFanMode(uint8_t mode);
-    static uint8_t partFanMinDuty();
-    static uint8_t partFanMaxDuty();
-    static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);
+    static PartFanControl::StoredProfile partFanProfile();
+    static bool applyPartFanProfile(const PartFanControl::StoredProfile& profile);
     static void showStartReason();
     static int getFreeRam();
     static void resetHardwareLocked() __attribute__((noreturn));

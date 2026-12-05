@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-namespace PartFan {
+namespace PartFanControl {
 enum class Carrier : uint8_t { Pdm, Pwm1, Pwm2, Pwm3, Pwm4, Pwm5, Pwm6, Pwm7 };
 
 // X24's established adjustable raw domain excludes continuous HIGH (255).

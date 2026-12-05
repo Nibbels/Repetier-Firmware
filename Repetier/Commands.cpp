@@ -18,6 +18,7 @@
 // Foreground command loop, periodic services and waits; GCodeCommands.cpp dispatches command handlers.
 
 #include "Repetier.h"
+#include "PartFanSetup.h"
 #include "GCodeInput.h"
 #include "DiagnosticHistory.h"
 #include "ScanProbe.h"
@@ -300,6 +301,7 @@ void Commands::changeFlowrateMultiply(int32_t percent) {
 } // changeFlowrateMultiply
 
 void Commands::setFanSpeed(uint8_t speed) {
+    if (PartFanControl::cancelSetup()) uid.refreshPage();
     if (HAL::partFanSpeed() == speed)
         return;
 
@@ -307,15 +309,6 @@ void Commands::setFanSpeed(uint8_t speed) {
     // Repetier-Host rounds a reported value of 1 down to zero percent.
     Com::printFLN(Com::tFanspeed, speed == 1 ? 2 : speed);
     HAL::setPartFanSpeed(speed);
-}
-
-void Commands::adjustFanFrequency(uint8_t speed_divisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) {
-    HAL::setPartFanDivisor(speed_divisor);
-}
-
-void Commands::adjustFanMode(uint8_t output_mode) {
-    HAL::setPartFanMode(output_mode);
-    Printer::setMenuMode(MENU_MODE_FAN_MODE_PDM, HAL::partFanMode() == PART_FAN_MODE_PDM);
 }
 
 void Commands::emergencyStop() {

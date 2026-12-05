@@ -3,7 +3,7 @@
 
 #include "PartFanProfile.h"
 
-namespace PartFan {
+namespace PartFanControl {
 
 enum class Step : uint8_t { Idle, CarrierTest, Minimum, WaitStopped, Starting, Maximum };
 
@@ -135,6 +135,11 @@ private:
     uint8_t rank_ = 0, level_ = 0, minimum_ = 0;
 };
 
-} // namespace PartFan
+struct PreviewPort { void preview(Carrier carrier, uint8_t raw); };
+using SetupSession = FanSetup<PreviewPort>;
+SetupSession& setup();
+bool cancelSetup();
+void endSetup();
+} // namespace PartFanControl
 
 #endif

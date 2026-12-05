@@ -3,7 +3,7 @@
 #include <cassert>
 #include <cstdio>
 
-using namespace PartFan;
+using namespace PartFanControl;
 
 struct TestPort {
     Carrier carrier = Carrier::Pdm;

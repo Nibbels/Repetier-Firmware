@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "PartFanSetup.h"
 #include "TemperatureReading.h"
 #include "HotendCoolers.h"
 #include "ExtruderEnablePins.h"
@@ -1009,8 +1010,12 @@ uint8_t requestedFanSpeed = 0;
 volatile uint8_t fanKickstart = 0;
 volatile uint8_t fanMode = PART_FAN_MODE_PWM;
 volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
-uint8_t fanMaxDuty = PART_FAN_PWM_MAX;
-uint8_t fanMinDuty = PART_FAN_PWM_MIN;
+PartFanControl::StoredProfile fanProfile{0, PART_FAN_DEFAULT_PWM_SPEED_DIVISOR, PART_FAN_PWM_MIN, PART_FAN_PWM_MAX};
+volatile uint8_t fanPulseState = 0, pwm_count_part_fan = 0, counterSpeed15_3Div = 0;
+constexpr uint8_t fanCeilings[8] = {PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling, PartFanControl::PreviewCeiling};
+PartFanControl::PreviewPort fanPreviewPort;
+PartFanControl::SetupSession fanSetup(fanPreviewPort, fanCeilings);
+
 // Non-release candidate: /256, 16us/tick, nominal 200ms lease.
 // Deadline and guard require full-system timing qualification.
 constexpr uint16_t heaterLeaseDuration = 12500;
@@ -1263,47 +1268,67 @@ void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
     TIMSK3 |= compareBit;
 }
 void HAL::setBoardFan(bool enabled) { requestedDuty[boardFanChannel] = enabled ? 255 : 0; }
+// Caller holds the interrupt guard: output OFF precedes changing the carrier.
+static void resetPartFanLocked(PartFanControl::Carrier carrier) {
+    requestedDuty[partFanChannel] = 0;
+    fanKickstart = 0;
+    WRITE(FAN_PIN, LOW);
+    fanPulseState = pwm_count_part_fan = counterSpeed15_3Div = 0;
+    fanMode = carrier == PartFanControl::Carrier::Pdm ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
+    fanDivisor = carrier == PartFanControl::Carrier::Pdm ? PART_FAN_DEFAULT_PWM_SPEED_DIVISOR : uint8_t(carrier);
+}
+
+void PartFanControl::PreviewPort::preview(Carrier carrier, uint8_t raw) {
+    if (!raw) {
+        InterruptProtectedBlock lock;
+        resetPartFanLocked(carrier);
+    } else {
+        requestedDuty[partFanChannel] = raw;
+    }
+}
+
+PartFanControl::SetupSession& PartFanControl::setup() { return fanSetup; }
+
+void PartFanControl::endSetup() {
+    fanSetup.cancel();
+    InterruptProtectedBlock lock;
+    resetPartFanLocked(fanProfile.carrier());
+}
+
+bool PartFanControl::cancelSetup() {
+    if (fanSetup.step() == Step::Idle) return false;
+    endSetup();
+    return true;
+}
+
 uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }
-uint8_t HAL::partFanDivisor() { return fanDivisor; }
-uint8_t HAL::partFanMode() { return fanMode; }
-uint8_t HAL::partFanMinDuty() { return fanMinDuty; }
-uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
+PartFanControl::StoredProfile HAL::partFanProfile() { return fanProfile; }
 
-static uint8_t scaledPartFanDuty(uint8_t speed) {
-    if (speed == 0 || speed == 255)
-        return speed;
-    return long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
-}
-
-void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
-    fanMinDuty = minimum;
-    fanMaxDuty = maximum;
-    requestedDuty[partFanChannel] = scaledPartFanDuty(requestedFanSpeed);
-}
-
-void HAL::setPartFanDivisor(uint8_t divisor) {
-    // Single foreground writer, ISR byte reader: no read/modify/write.
-    // Normalize before the one atomic volatile uint8_t publication.
-    if (!divisor)
-        divisor = 1;
-    fanDivisor = divisor <= PART_FAN_MODE_MAX ? divisor : PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
-}
-
-void HAL::setPartFanMode(uint8_t mode) {
-    fanMode = mode ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
+bool HAL::applyPartFanProfile(const PartFanControl::StoredProfile& profile) {
+    if (!profile.valid()) return false;
+    PartFanControl::cancelSetup();
+    const uint8_t duty = profile.duty(requestedFanSpeed);
+    const bool reset = profile.carrier() != fanProfile.carrier() || profile.learned() != fanProfile.learned();
+    fanProfile = profile;
+    InterruptProtectedBlock lock;
+    if (reset) resetPartFanLocked(profile.carrier());
+    requestedDuty[partFanChannel] = duty;
+    return true;
 }
 
 void HAL::setPartFanSpeed(uint8_t speed) {
+    PartFanControl::cancelSetup();
     requestedFanSpeed = speed;
-    const uint8_t duty = scaledPartFanDuty(speed);
+    const uint8_t duty = fanProfile.duty(speed);
     InterruptProtectedBlock lock;
-    if (!speed)
+    if (!speed) {
         fanKickstart = 0;
-    else if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
+        if (fanProfile.learned()) resetPartFanLocked(fanProfile.carrier());
+    } else if (!fanProfile.learned() && !fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD) {
         fanKickstart = PART_FAN_KICKSTART_TIME_BOOST / 10;
+    }
     requestedDuty[partFanChannel] = duty;
 }
-
 
 #define pulseDensityModulate(pin, density, error, invert) \
     { \
@@ -1321,7 +1346,6 @@ ISR(PWM_TIMER_VECTOR) {
     expirePendingHeaterLease();
     static uint8_t pwm_count_heater = 0;
     static uint8_t pwm_count_cooler = 0;
-    static uint8_t pwm_count_part_fan = 0;
 
     static uint8_t pwm_pos_set[NUM_EXTRUDER + 3];
     PWM_OCR += 64;
@@ -1405,10 +1429,9 @@ ISR(PWM_TIMER_VECTOR) {
     PART FAN SPEED CONTROL
     */
     if (fanMode == PART_FAN_MODE_PDM) {
-        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), pwm_pos_set[partFanChannel], false);
+        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), fanPulseState, false);
     } else {
         // divide part fan 15.3Hz PWM by factor:
-        static int counterSpeed15_3Div = 0;
         if (++counterSpeed15_3Div >= fanDivisor) {
             counterSpeed15_3Div = 0;
             const uint8_t duty = requestedDuty[partFanChannel];
@@ -1417,12 +1440,12 @@ ISR(PWM_TIMER_VECTOR) {
                 // count = 0 -> AN, wenn Powerlevel über Minimum
                 // Je nach PWM-Mask zählen nur obere bits!
                 // Je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
-                pwm_pos_set[partFanChannel] = duty & partFanPwmMask;
-                if (pwm_pos_set[partFanChannel] > 0)
+                fanPulseState = duty & partFanPwmMask;
+                if (fanPulseState > 0)
                     WRITE(FAN_PIN, 1); //AN
             }
             // count = powerlevel, aber nicht powerlevel == max. -> AUS
-            const uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[partFanChannel];
+            const uint8_t powerlevel = fanKickstart ? 255 : fanPulseState;
             // A stop can arrive after this frame's falling edge has passed.
             if (!duty || (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask))
                 WRITE(FAN_PIN, 0); //AUS
