@@ -5,8 +5,6 @@ import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parents[1]
-src=(root/"Repetier/Motion.cpp").read_text()
-body=src[src.index("void PrintLine::fitRampToRemainingSteps("):src.index("/** \\brief Check if move is new.")]
 harness=r'''
 #include <algorithm>
 #include <cassert>
@@ -17,9 +15,9 @@ namespace RMath { using std::min; }
 struct PrintLine {
     int32_t stepsRemaining;
     struct {uint32_t accelSteps,decelSteps;} stepProfile;
-    void fitRampToRemainingSteps();
+
 };
-''' + body + r'''
+
 static unsigned long cases;
 static void check(uint32_t a,uint32_t d,int32_t remaining,bool refit){
     PrintLine p{remaining,{a,d}}, expected=p;
@@ -38,7 +36,7 @@ static void check(uint32_t a,uint32_t d,int32_t remaining,bool refit){
     }
     if(p.stepsRemaining>32){
         p.stepsRemaining=32;
-        if(refit)p.fitRampToRemainingSteps();
+        if(refit)MotionNumericDomain::fitRamps(p.stepProfile.accelSteps,p.stepProfile.decelSteps,uint32_t(p.stepsRemaining));
     }
     assert(p.stepsRemaining==expected.stepsRemaining);
     assert(p.stepProfile.accelSteps==expected.stepProfile.accelSteps);

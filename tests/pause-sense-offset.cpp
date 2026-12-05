@@ -492,10 +492,12 @@ struct PrintLine {
     int32_t delta[4] = {};
     int32_t stepsRemaining = 0;
 #include "step-profile-firmware.inc"
-    LookaheadData lookahead{};
-    PreparedDirectProfile::Limits directProfile{};
+    union {
+        LookaheadData lookahead{};
+        PreparedDirectProfile::Limits directProfile;
+        GuardedRamp guardedRamp;
+    };
     StepProfile stepProfile{};
-    void fitRampToRemainingSteps();
     float fullSpeed = 0;
     double timeInTicks = 0; // Test-only observed planner duration; not a firmware slot field.
     uint8_t primaryAxis = 0;
@@ -3304,8 +3306,8 @@ void stepClock() {
     StepExecutor::StepClock queued, direct;
     queued.start(100);
     direct.start(125);
-    move.stepProfile.accelSteps = 2;
-    move.stepProfile.decelSteps = 3;
+    move.guardedRamp.accelSteps = 2;
+    move.guardedRamp.decelSteps = 3;
     move.stepsRemaining = 90;
     move.stepProfile.fAcceleration = 1024;
     move.stepProfile.vStart = 100;
@@ -3418,8 +3420,6 @@ void moveReserve() {
     travel.stepProfile.vStart = 4000;
     travel.stepProfile.vEnd = 8000;
     travel.stepProfile.vMax = 16000;
-    travel.stepProfile.accelSteps = 1200;
-    travel.stepProfile.decelSteps = 960;
     queue.publish(true);
     assert(queue.writeIndex() == 0);
 
@@ -3458,7 +3458,7 @@ void moveReserve() {
     const float mixedDistances[] = {3, 4, 0, 10};
     mixed.setSegmentGeometry(mixedDistances);
     assert(MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue));
-    MotionPlanner::prepareStepProfile(mixed);
+    MotionPlanner::updateLookahead(queue);
     queue.publish(true);
     const auto reserve = queue.remainingMotion();
     assert(std::abs(reserve.xyzMm - 5) < 0.001f);
@@ -3477,7 +3477,6 @@ void moveReserve() {
     triangle.lookahead.accelerationPrim=1000;
     triangle.stepProfile.vMax=1000;
     triangle.stepProfile.vStart=triangle.stepProfile.vEnd=0;
-    triangle.stepProfile.accelSteps=triangle.stepProfile.decelSteps=UINT32_MAX;
     queue.publish(true);
     check(1.0f,0.0f,0.2f);
     assert(queue.activateFront()==&triangle);
@@ -3695,8 +3694,9 @@ void lookaheadMoves() {
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
             auto p = move.stepProfile;
-            MotionPlanner::unfittedRampSteps(move,p.accelSteps,p.decelSteps);
-            MotionNumericDomain::fitRamps(p.accelSteps,p.decelSteps,uint32_t(move.stepsRemaining));
+            PrintLine::GuardedRamp lengths;
+            MotionPlanner::unfittedRampSteps(move,lengths.accelSteps,lengths.decelSteps);
+            MotionNumericDomain::fitRamps(lengths.accelSteps,lengths.decelSteps,uint32_t(move.stepsRemaining));
             const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
             const uint32_t vmax2 = uint32_t(p.vMax)*p.vMax;
             const uint32_t a = p.vStart==p.vMax ? 0 : (vmax2-uint32_t(p.vStart)*p.vStart)/a2+1;
@@ -3705,14 +3705,15 @@ void lookaheadMoves() {
             const uint64_t n=move.stepsRemaining;
             const uint64_t excess=uint64_t(a)+d>n?uint64_t(a)+d-n:0;
             const uint64_t ra=std::max(excess>d?excess-d:0,std::min<uint64_t>(a,(excess+1)/2));
-            assert(p.accelSteps==a-ra && p.decelSteps==d-(excess-ra));
-            assert(uint64_t(p.accelSteps)+p.decelSteps<=n);
+            assert(lengths.accelSteps==a-ra && lengths.decelSteps==d-(excess-ra));
+            assert(uint64_t(lengths.accelSteps)+lengths.decelSteps<=n);
             // Preserve the original continuous-lookahead trace using
             // its original endpoints and independent old floor-half
             // refit. Never derive the historical oracle from new rates.
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
+                PrintLine::GuardedRamp lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
                     p.vStart=profile==&previous?500:join;
@@ -3721,13 +3722,13 @@ void lookaheadMoves() {
                     const uint32_t hd=(vmax2-uint32_t(p.vEnd)*p.vEnd)/a2+1;
                     const uint64_t excess=uint64_t(ha)+hd>n?uint64_t(ha)+hd-n:0;
                     const uint32_t oldReduction=excess/2;
-                    p.accelSteps=ha-std::min(ha,oldReduction);
-                    p.decelSteps=hd-std::min(hd,oldReduction);
+                    lengths.accelSteps=ha-std::min(ha,oldReduction);
+                    lengths.decelSteps=hd-std::min(hd,oldReduction);
                     uint32_t aa=ha,dd=hd;
                     MotionNumericDomain::fitRamps(aa,dd,uint32_t(n));
                     const uint64_t ra=std::max(excess>hd?excess-hd:0,std::min<uint64_t>(ha,(excess+1)/2));
                     assert(aa==ha-ra && dd==hd-(excess-ra));
-                    changedProfiles += aa!=p.accelSteps || dd!=p.decelSteps;
+                    changedProfiles += aa!=lengths.accelSteps || dd!=lengths.decelSteps;
                 }
                 StepExecutor::StepClock clock;
                 clock.start(p.vStart);
@@ -3736,7 +3737,7 @@ void lookaheadMoves() {
                 uint32_t done=0;
                 uint16_t peak=p.vStart;
                 bool braking=false;
-                const uint32_t accel=p.accelSteps, decel=p.decelSteps;
+                const uint32_t accel=lengths.accelSteps, decel=lengths.decelSteps;
                 while (actual.stepsRemaining>0) {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
@@ -4485,28 +4486,35 @@ void directRamp() {
     PrintLine::prepareDirectMove(steps, true, false);
     assert(interruptsEnabled && move.task == DIRECT_PREPARED_STOPPABLE);
     assert(move.isStepProfileReady() && move.stepsRemaining == 161);
-    assert(move.stepProfile.vStart == move.stepProfile.vEnd &&
-        move.stepProfile.decelSteps >= move.stepProfile.accelSteps &&
-        move.stepProfile.decelSteps - move.stepProfile.accelSteps <= 1 && move.stepProfile.accelSteps > 16);
+    assert(move.stepProfile.vStart == move.stepProfile.vEnd);
     const auto prepared=move.directProfile;
-    assert(prepared.valid && prepared.drop==2*move.lookahead.accelerationPrim);
+    assert(prepared.valid && prepared.drop==2*Printer::accelerationSteps(false)[X_AXIS]);
     assert(prepared.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
     assert(prepared.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
 
-    // Keep generic planner's symmetric short-segment refit covered.
-    // The ordinary direct executor no longer uses that as its stop tail.
-    PrintLine legacyStop = move;
-    legacyStop.stepsRemaining = 32;
-    legacyStop.invalidateStepProfile();
-    MotionPlanner::prepareStepProfile(legacyStop);
-    assert(legacyStop.stepProfile.accelSteps==16 && legacyStop.stepProfile.decelSteps==16);
-    const auto initialRamp=move.stepProfile;
+    // Exercise real direct preparation for the guarded and ordinary alternatives.
+    // Check the short guard at the same configured feedrate as ordinary X motion.
+    const float testFeed=move.fullSpeed;
+    reserve();
+    PrintLine::prepareDirectMove(steps, true, false, testFeed, GuardedStop::Distance);
+    assert(move.guardedRamp.decelSteps>=move.guardedRamp.accelSteps);
+    assert(move.guardedRamp.decelSteps-move.guardedRamp.accelSteps<=1 && move.guardedRamp.accelSteps>16);
+    PrintLine shortGuard{};
+    shortGuard.stepProfile.vMax=1000;
+    shortGuard.lookahead.accelerationPrim=1000;
+    shortGuard.lookahead.invFullSpeed=1;
+    shortGuard.stepsRemaining=32;
+    MotionPlanner::prepareStepProfile(shortGuard);
+    assert(shortGuard.guardedRamp.accelSteps==16 && shortGuard.guardedRamp.decelSteps==16);
+    reserve();
+    PrintLine::prepareDirectMove(steps,true,false,testFeed,GuardedStop::Distance);
+    const auto initialRamp=move.guardedRamp;
     {
         InterruptProtectedBlock lock;
         PrintLine::stopDirectMove();
     }
     assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
-    assert(move.stepProfile.accelSteps==initialRamp.accelSteps && move.stepProfile.decelSteps==initialRamp.decelSteps);
+    assert(move.guardedRamp.accelSteps==initialRamp.accelSteps && move.guardedRamp.decelSteps==initialRamp.decelSteps);
 
     reserve();
     interruptBeforeLock = 1;

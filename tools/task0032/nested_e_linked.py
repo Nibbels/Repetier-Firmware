@@ -9,6 +9,7 @@ T1 retains the single-slot queue and self-mask. Separate TX cases execute
 the actual UDRE consumer. Powered heater leases and general response
 bounds remain outside these finite experiments.
 """
+import printline_layout as pl
 from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   MotionPathCharge, signed_epoch_trace, other_queue_reason,
@@ -805,8 +806,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         before_pending=c.symget(OUTPUT,2,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
         old_active=c.get(q,2);old_count=c.get(q+4)
-        idx=(old_active-base)//93 if old_active else None
-        left=c.get(old_active+88,4) if old_active else None
+        idx=(old_active-base)//pl.SLOT_SIZE if old_active else None
+        left=c.get(old_active+pl.REMAINING,4) if old_active else None
         period=c.symget("StepExecutor::stepIntervalTicks",4)
         wait=c.symget("stepperWait",4)
         before_errors=bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])
@@ -861,7 +862,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             assert len(cmp_rises)<=abs(cmp_target)
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
-            count=left-c.get(old_active+88,4) if old_active else 0
+            count=left-c.get(old_active+pl.REMAINING,4) if old_active else 0
             assert count in (0,1)
             assert sum(name=="X" and value for name,value,_ in c.edges)==count
             base_add=0
@@ -886,15 +887,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 assert old_active and new_count==old_count-1 and slots[idx]==segments[idx][0]
                 if idx+1<len(segments):
                     if not planner_move:
-                        assert new_active==old_active+93
+                        assert new_active==old_active+pl.SLOT_SIZE
                         assert c.symget("StepExecutor::queuedRate",2)==1000
                     elif new_active:
-                        assert new_active==old_active+93
-                        assert c.symget("StepExecutor::queuedRate",2)==c.get(new_active+82,2)
+                        assert new_active==old_active+pl.SLOT_SIZE
+                        assert c.symget("StepExecutor::queuedRate",2)==c.get(new_active+pl.V_START,2)
                     else:
-                        assert c.get(old_active+84,2)==0, 'unreserved nonzero join'
+                        assert c.get(old_active+pl.V_END,2)==0, 'unreserved nonzero join'
                 else:assert not new_active
-            expected_lead=(segments[(new_active-base)//93][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
+            expected_lead=(segments[(new_active-base)//pl.SLOT_SIZE][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
             assert lead==expected_lead
             lead_add=lead-before_lead
             if count:observed_slot_leads.append(lead)

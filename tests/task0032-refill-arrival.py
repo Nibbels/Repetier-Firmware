@@ -36,16 +36,19 @@ UNIT = 1 << 23
 # recompute the existing travel limits outside the queued publication path.
 # Polling for M112 while synchronously draining Z correction observes RX only.
 # It can terminate through reset but cannot publish a move or an E request.
+# Guarded ramp lengths now occupy direct planner scratch only after all input
+# reads. Queue endpoint energy, slot count, nominal base publications
+# and readiness ordering do not read or write this direct-only alternative.
 # These source digests do not certify final-image timing.
 PINS = {
     'Repetier/Printer.cpp': 'b5487aa5a964d4645233deb9df57536be5feecf3e7e1cc8b6f9940e67a79d5ba',
     'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': '02ee794cb5a73347338b797b22f9ac9a4159d8697d020de52439c9390c43cc58',
+    'Repetier/Motion.h': 'd1892944458192195e9cce15e7e6286e044f9b97cd6e66d3412b837fbda1b38b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': '7966117e474908f4b5e92ac51600da50e2b0296df898699263ddd601b2ef502d',
-    'Repetier/MotionPlanner.cpp': 'a4b4f820d1c58325b736ae97a1c7f5f063b1da7e3b64c346147da5a83b9e0bfa',
+    'Repetier/Motion.cpp': 'db0d142d33e96b18e0dddda301a2db6dfc12bf12ede605858796524b5708bb1d',
+    'Repetier/MotionPlanner.cpp': '330dbf85fd0fe953676f1c8ff13e12dae84ead760fdb1c58eadadf677ec2a1f4',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '597d67611206462121786b1479158537458055ab99756e60561db91733c54634',
+    'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
     'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

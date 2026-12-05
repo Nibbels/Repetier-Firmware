@@ -4,6 +4,7 @@ No service calls, firmware writes, clock increments or bus events originate
 here. Entry/return arguments and completed stores connect independent TWI
 bytes to the actual publication and subsequent pressure-feature consumer.
 """
+import printline_layout as pl
 import struct
 
 
@@ -29,7 +30,7 @@ class DmsForeground:
         self.pressure=self.c.img.addr('Printer::pressureProtection')
         self.digit=self.c.img.addr('Printer::digitCompensation')
         self.sense=self.c.img.addr('Printer::senseOffsetControl')
-        self.queue=self.c.img.addr('PrintLine::queue')+24*93
+        self.queue=self.c.img.addr('PrintLine::queue')+pl.QUEUE_METADATA
         self.kinds={self.c.img.find(token):kind for token,kind in (
             ('StrainGauge::service(', 'gauge'),('TwiTransfer::service(', 'transfer'),
             ('StrainGauge::latest(', 'latest'),('updateDigitCompensation(', 'digit'),

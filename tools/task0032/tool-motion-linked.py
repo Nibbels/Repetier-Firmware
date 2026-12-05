@@ -8,6 +8,7 @@ The stop check is cancellation after real startup and before the first
 logical step, not moving deceleration or a wall-time stop-latency certificate.
 The Z withdrawal check observes the four 5 mm arguments at Calibration::moveZ entry.
 """
+import printline_layout as pl
 import argparse
 import hashlib
 import importlib.util
@@ -24,10 +25,8 @@ sys.dont_write_bytecode = True
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 CACHE = 'Extruder::motionJerk_'
 LAYOUT = {
-    'PrintLine': (93, {'joinFlags':0, 'flags':1, 'primaryAxis':2, 'dir':3,
-        'delta':4, 'fullSpeed':20, 'stepProfile':68, 'stepsRemaining':88, 'task':92}),
-    'StepProfile': (20, {'accelSteps':0, 'decelSteps':4, 'fAcceleration':8,
-        'vMax':12, 'vStart':14, 'vEnd':16, 'advanceL':18}),
+    'PrintLine': pl.PRINT_LINE,
+    'StepProfile': pl.STEP_PROFILE,
     'StepClock': (11, {'ticks':0, 'steps':4, 'peak':8, 'epochs':10}),
     'Extruder': (100, {'stepsPerMM':9, 'maxFeedrate':13, 'maxAcceleration':17,
         'maxEJerk':21, 'advanceL':25}),
@@ -76,7 +75,7 @@ def configure(c, tool, steps, feed, acceleration, jerk):
 
 def profile(c, direct):
     return {name:c.get(direct+off, 2) for name, off in
-            (('vMax',80), ('vStart',82), ('vEnd',84))}
+            (('vMax',pl.V_MAX), ('vStart',pl.V_START), ('vEnd',pl.V_END))}
 
 
 def result32(c):
@@ -106,7 +105,7 @@ def fresh(mod, img, snap, prepare_chain):
     init = snap.initialize_planner(c, mod)
     # Explicit fixture prehistory is discarded before this isolated component.
     # No prepared-prefix instructions or physical steps are executed.
-    c.mem[base:base+2237] = bytes(2237)
+    c.mem[base:base+pl.QUEUE_SIZE] = bytes(pl.QUEUE_SIZE)
     assert c.symget('Printer::extrusionOutput',2) == 0
     assert c.symget('Printer::extrusionOutput',2,2) == 0
     return c, init
@@ -133,7 +132,7 @@ def pressure_only_wake(mod, img, snap, prepare_chain, tool):
 
     assert enable() == 1  # genuine travel needs only X
     assert c.symget(output, 1, 16) == 12 and c.symget('motorWake', 1, 4) == 1
-    c.put(move + 86, 143, 2)
+    c.put(move + pl.ADVANCE, 143, 2)
     assert enable() == 0
     active = 1 | (8 << tool)
     assert c.symget('motorWake', 1, 4) == active and c.symget('motorWake', 1, 5) == 1
@@ -166,8 +165,8 @@ def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
     assert fget(c, selected(c)+21) == expected_jerk
 
     direct = img.addr('PrintLine::direct')
-    c.mem[direct:direct+93] = bytes(93)
-    c.put(direct+92, 2)  # admitted ordinary direct reservation, declared prehistory
+    c.mem[direct:direct+pl.SLOT_SIZE] = bytes(pl.SLOT_SIZE)
+    c.put(direct+pl.TASK, 2)  # admitted ordinary direct reservation, declared prehistory
     assert img.sizes['Printer::extruderDirect']==8
     c.symput('Printer::extruderDirect',0,4)
     c.symput('Printer::extruderDirect',8,4,4)  # same admitted requested displacement
@@ -180,14 +179,14 @@ def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
     for r in range(14,20):
         c.r[r]=0  # explicitFeedrate unused, GuardedStop::Normal
     prep = snap.run_call(c, symbol(img, 'PrintLine::prepareDirectMove('))
-    assert c.get(direct+92)==5 and c.get(direct+40)==1 and c.get(direct+88,4)==8
+    assert c.get(direct+pl.TASK)==5 and c.get(direct+40)==1 and c.get(direct+pl.REMAINING,4)==8
     generated = profile(c,direct)
     assert generated == dict(vMax=1,vStart=1,vEnd=1), generated
 
     # Real startup owns the energy and Bresenham clock initialization.
     # The fixture already declares the existing motor channels settled.
     start = timer1(c,snap)
-    assert c.get(direct+92)==7
+    assert c.get(direct+pl.TASK)==7
     assert start['remainingWait']+start['ocr1a']==16000000, start
     clock = img.addr('StepExecutor::stepClocks')
     assert c.get(clock,4)==1 and c.get(clock+4,4)==0 and c.get(clock+8,2)==1
@@ -202,15 +201,15 @@ def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
     assert not c.edges
     # Exercise cancellation at the generated first arm in every selected case.
     request = snap.run_call(c,'PrintLine::stopDirectMove()')
-    assert c.get(direct+92)==9
+    assert c.get(direct+pl.TASK)==9
     serial_vectors=[]
     for _ in range(600):
         serial_vectors.append(timer1(c,snap))
-        if c.get(direct+92)==0:
+        if c.get(direct+pl.TASK)==0:
             break
     else:
         raise AssertionError('first-slot stop did not retire in 600 isolated Timer1 calls')
-    assert c.get(direct+92)==0 and c.get(direct+88,4)==0
+    assert c.get(direct+pl.TASK)==0 and c.get(direct+pl.REMAINING,4)==0
     assert c.get(clock+4,4)==0 and not c.edges
     assert c.symget('Printer::extrusionOutput',2)==0
     assert c.symget('Printer::extruderDirect',4)==0

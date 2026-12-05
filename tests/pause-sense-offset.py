@@ -183,11 +183,11 @@ def main():
             + "\n" + section(executor_header, "    struct StepClock {", "    enum class DirectionOwner"), encoding="utf-8",
         )
         (build / "step-profile-firmware.inc").write_text(
-            section(motion, "    struct LookaheadData {", "    // Only ordinary direct moves replace"), encoding="utf-8",
+            section(motion, "    struct LookaheadData {", "    // Queued moves retain lookahead."), encoding="utf-8",
         )
         (build / "lookahead-flags-firmware.inc").write_text(
             section(motion, "#define FLAG_WARMUP", "\nenum DirectMovePhase")
-            + section(motion, "    inline bool isStepProfileReady()", "    void fitRampToRemainingSteps();")
+            + section(motion, "    inline bool isStepProfileReady()", "    static bool directStopping(")
             + section(motion, "    inline void setStartSpeedFixed(", "    inline uint8_t getWaitForXLinesFilled()")
             + section(motion, "    inline void block()", "\n    // If we reach endstops")
             + section(motion, "    inline bool isNominalMove()", "    inline bool isXPositiveMove()"), encoding="utf-8",

@@ -4,6 +4,7 @@
 Vary admitted pack size independently of legacy threshold. No assertion
 that a CPU-feasible pack is mechanically or electrically suitable.
 """
+import printline_layout as pl
 import argparse
 import importlib.util
 import itertools
@@ -65,7 +66,7 @@ def main():
                     # this isolated admission/cost test. E output is debt.
                     c,pc,addr,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=n,
                         phase=phase,advance=advance,ratio=ratio,zcor=zcor,negative=negative,remaining=100)
-                    assert o == -10 and img.sizes["PrintLine::queue"]==2237
+                    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
                     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
                     # Seed a reachable armed endpoint, not the old time integrator.
                     accel=228570;drop=2*accel;ceiling=rate**2

@@ -98,7 +98,6 @@ private:
         joinFlags |= FLAG_JOIN_STEP_PROFILE_READY;
     } // markStepProfileReady
 
-    void fitRampToRemainingSteps();
     static bool directStopping(char phase) {
         return phase==DIRECT_RUNNING_STOPPING || phase==DIRECT_RUNNING_STOPPABLE_STOPPING;
     }
@@ -130,10 +129,13 @@ private:
         uint32_t accelerationPrim;
     };
 
-    // Timer1 consumes this profile in motor steps and timer ticks.
+    // Guarded time-domain execution needs these lengths after planning.
+    struct GuardedRamp {
+        uint32_t accelSteps;
+        uint32_t decelSteps;
+    };
+    // Common prepared fields read by Timer1.
     struct StepProfile {
-        uint32_t accelSteps; ///< Time-domain direct acceleration length.
-        uint32_t decelSteps; ///< Time-domain direct braking ramp.
         uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
         speed_t vMax;
         speed_t vStart;
@@ -142,16 +144,16 @@ private:
         uint16_t advanceL;
     };
 #ifdef __AVR__
-    static_assert(sizeof(StepProfile)==20, "Compact active step profile");
+    static_assert(sizeof(StepProfile)==12, "Compact active step profile");
 #endif
 
-    // Only ordinary direct moves replace planner scratch with immutable
-    // execution limits, after all planner reads and before publication.
-    // Queued and guarded moves retain the existing lookahead/profile ABI.
+    // Queued moves retain lookahead. The direct owner publishes either
+    // the distance-domain limits or the fitted time-domain ramp lengths.
     static_assert(sizeof(PreparedDirectProfile::Limits)<=sizeof(LookaheadData), "Direct profile must not enlarge queue slots");
     union {
         LookaheadData lookahead;
         PreparedDirectProfile::Limits directProfile;
+        GuardedRamp guardedRamp;
     };
     StepProfile stepProfile;
 

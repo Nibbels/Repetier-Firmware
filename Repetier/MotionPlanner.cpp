@@ -280,8 +280,10 @@ void MotionPlanner::prepareStepProfile(PrintLine& move) {
     stepProfile.vStart = MotionNumericDomain::quantizedProfileRate(lookahead.startSpeed,invFullSpeed,stepProfile.vMax);
     stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(lookahead.endSpeed,invFullSpeed,stepProfile.vMax);
 
-    unfittedRampSteps(move, stepProfile.accelSteps, stepProfile.decelSteps);
-    move.fitRampToRemainingSteps();
+    PrintLine::GuardedRamp lengths;
+    unfittedRampSteps(move, lengths.accelSteps, lengths.decelSteps);
+    MotionNumericDomain::fitRamps(lengths.accelSteps, lengths.decelSteps, uint32_t(move.stepsRemaining));
+    move.guardedRamp = lengths;
     move.markStepProfileReady();
 }
 

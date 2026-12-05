@@ -349,7 +349,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.primaryAxis = Z_AXIS;
         direct.stepsRemaining = direct.delta[Z_AXIS];
         // Fixed stores instead of the compiler's aggregate-clear loop.
-        direct.stepProfile.accelSteps = direct.stepProfile.decelSteps = 0;
+        direct.guardedRamp.accelSteps = direct.guardedRamp.decelSteps = 0;
         direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
@@ -426,6 +426,7 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         direct.task = DIRECT_IDLE;
         return;
     }
+    const uint32_t primaryAcceleration = direct.lookahead.accelerationPrim;
     MotionPlanner::prepareStepProfile(direct);
     if (guard == GuardedStop::Normal) {
         const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
@@ -434,7 +435,7 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         direct.stepProfile.vMax = maximum;
         // Compute exact stopping horizon before the publication mask.
         const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
-                                                         direct.lookahead.accelerationPrim);
+                                                         primaryAcceleration);
         direct.directProfile=limits;
     }
 
@@ -469,10 +470,6 @@ void PrintLine::stopDirectMove() {
     }
     if(phase==DIRECT_PREPARED || phase==DIRECT_PREPARED_STOPPABLE)
         direct.task=DIRECT_PREPARED_CANCELLED;
-}
-
-void PrintLine::fitRampToRemainingSteps() {
-    MotionNumericDomain::fitRamps(stepProfile.accelSteps, stepProfile.decelSteps, uint32_t(stepsRemaining));
 }
 
 /** \brief Check if move is new. If it is insert some dummy moves to allow the path optimizer to work since it does

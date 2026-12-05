@@ -324,9 +324,16 @@ def landmarks(graph, ins, labels, name, dump, symbols):
         suffix="" if not offset else "+0x%x"%offset
         m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
         return bool(m and int(m[2],16)==0x800000+int(m[1],16))
+    # Only the documented shared profile and its guarded-ramp successor
+    # have these member displacements. Require the actual object size.
+    sizes=re.findall(r"^[0-9a-fA-F]+ ([0-9a-fA-F]+) [bB] PrintLine::direct$",symbols,re.M)
+    assert len(sizes)==1 and int(sizes[0],16) in (85,93),sizes
+    ramp_bytes=93-int(sizes[0],16)
     for key,pattern,offset,absolute_offset in (
         ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
         ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
+        offset-=ramp_bytes
+        absolute_offset-=ramp_bytes
         found={pc for pc in annotated(pattern) if pc in reached and
                name(pc).startswith("StepExecutor::nextStepSpeed(") and
                ((ins[pc][1]=="ldd" and

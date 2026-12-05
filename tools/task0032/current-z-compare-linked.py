@@ -7,6 +7,7 @@ Compare-A vectors between isolated Timer1 entries; this is not a joint IRQ
 schedule. Timer1 time metrics exclude inserted E service. Verify CTC chronology and every admitted energy
 boundary. No legacy packing cursor, threshold, or time-domain queue clock.
 """
+import printline_layout as pl
 import argparse
 import hashlib
 import importlib.util
@@ -50,7 +51,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c,pc,move,errors,o=mod.setup(img,owner=1,delta=delta,rate=rate,n=1,
         phase="cruise",advance=advance,ratio=ratio,zcor=correction,
         negative=negative,remaining=remaining)
-    assert o == -10 and img.sizes["PrintLine::queue"]==2237
+    assert o == -18 and img.sizes["PrintLine::queue"]==pl.QUEUE_SIZE
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes
     assert img.sizes["StepExecutor::stepClocks"]==22
     assert [s for n,s in img.sizes.items() if "ZMotion::physicalClock_" in n]==[5]

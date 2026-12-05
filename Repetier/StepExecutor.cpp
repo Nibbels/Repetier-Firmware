@@ -661,10 +661,10 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
 __attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
     const auto& stepProfile = move.stepProfile;
     clock.steps += pulses;
-    const bool accelerating = clock.steps <= stepProfile.accelSteps;
+    const bool accelerating = clock.steps <= move.guardedRamp.accelSteps;
     if (!accelerating) {
-        if (move.stepsRemaining > static_cast<int32_t>(stepProfile.decelSteps))
-            return stepProfile.accelSteps ? clock.peak : stepProfile.vMax;
+        if (move.stepsRemaining > static_cast<int32_t>(move.guardedRamp.decelSteps))
+            return move.guardedRamp.accelSteps ? clock.peak : stepProfile.vMax;
 
         if (!(move.flags & FLAG_DECELERATING)) {
             clock.ticks = 0;
