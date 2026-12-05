@@ -1,11 +1,12 @@
 # ZScan current #137 integration rebind
 
-## Active checkpoint — #1984
+## Active checkpoint — #1984 / #1995 synchronization
 
-- **Goal/open acceptance:** actual healthy outer service interval to ADC reservation and complete grants during Z-scan; generic parser/transport and production checkpoint changes belong to Task0032.
-- **Qualified reference:** integration 157251bf1d01988f58a43f5f9a2b301d6e75ff38 / #1984, all three push gates green. [Rebind and evidence](REBIND-1984.md); [CI 47580401662](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47580401662) re-established stationary, numerical fit, re-entry, thermal response/authorization and conditional all-off recovery; 28 actual #1984 all-off cases and 90 paired grants independently verified.
-- **Current work:** no production changes; analytical bounds unchanged. Preserve 9-clock ADC-ready margin on RF2000 family. Host/formatter input costs still need exact #1984 binding. No unrestricted motion/host/hardware/release proof.
-- **Next:** rebind host/formatter costs and actual connected fit/host/thermal entry observation, then distinguish remaining caller proof from any production partition requiring Task0032. Recheck main before each new image qualification.
+- **Goal/open acceptance:** actual healthy outer service interval to ADC reservation and complete grants during Z-scan. General parser/transport and production changes belong to Task0032.
+- **Qualified reference:** integration 157251bf1 / Canonical #1984. [Analytical rebind](REBIND-1984.md) green; [host and format](HOST-REBIND-1984.md) green; [16 connected replays](SERVICE-ENTRY-1984.md), 32 actual accepted service endpoints, no deadline failure. 28 all-off cases and 90 independent grant pairings on #1984. Narrowest measured separation from conservative accepted-entry requirement 1809 clocks, not general headroom.
+- **Current work:** all #1984 analytic and finite reports retained; no production edits. Independent decoding of 16 connected bundles still open. Main 0afc391aa42777429463150e60e5a7ded05bd1a3 (PR #141 pause reheat), new production add8985aa8c132370862d843abed3bbab0c2b217. #1995/#431 running, #951 green at start of session. Do not infer new timing qualification.
+- **Next:** verify connected report payloads, bind #1995 if green, provide concrete shared service ownership/remaining caller evidence. Do not keep repeating already closed scan-specific experiments or alter safety intervals.
+
 
 Owner requested refresh from Task0032/main. Actual integration 081c0422d16bba5119c3ca2b09a934d7e8b7cd8a, whole tree b8581a0043d519085222e4a20aab85071284cc57, production 10aeb310bf944fa61bea745984499ef5890b650a. Sole production owner remains Task0032. The archive branch deliberately does not merge production sources; current CI checks out exactly that integration revision. No firmware or hardware change.
 
