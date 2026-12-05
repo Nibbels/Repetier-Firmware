@@ -163,3 +163,7 @@ See [THERMAL-COMPOSE.md](THERMAL-COMPOSE.md). New event-sparse pass duration bou
 ## Current conditional thermal authorization
 
 [THERMAL-AUTHORIZATION.md](THERMAL-AUTHORIZATION.md): numeric freshness, lease and local guard prerequisites at the conditional entry limit, for an already continuously powered healthy stationary epoch. All four boards pass local calculation; minimum headroom beyond guard 900 lease ticks, diagnostic age <=39ms. Does not prove actual grant sequence, service admission or all-off recovery. [Hosted reproduction 47573713433](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47573713433) green, SHA256-identical raw result; [compressed result](thermal-authorization-1953.json.xz).
+
+## Current #1953 all-off wrap and restart
+
+[ALLOFF-RESTART.md](ALLOFF-RESTART.md): [CI 47576054660](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47576054660), 28/28 actual linked finite component cases passed on all four boards. Old reservations invalidated after unwitnessed wrap, even with newer publication; actual first straddling ADC batch cannot authorize. Three regular thermal passes per case, fresh partial-duty grants/actual PWM and WDR, no expiry or coalescing. Largest measured restart 110.6084375ms. Raw bundles archived. No global proof or firmware change; next conditional recovery arithmetic and exact report pairing.
