@@ -1,0 +1,27 @@
+RFx000 FAN-Audit · 5. Dezember 2026
+Firmware 69cfd0908e7cef870f4c5d36960b38db72ad66d6
+
+LCD/EEPROM (menu_replay.py)
+RF1000 startMax=254 validPlusBeforeFault=0 liveMax=255 storedMax=254 blockAll=1 locked=1 target=0 faultWriteCount=0 PASS
+RF2000 startMax=160 validPlusBeforeFault=94 liveMax=255 storedMax=254 blockAll=1 locked=1 target=0 faultWriteCount=0 PASS
+RF2000v2 startMax=193 validPlusBeforeFault=61 liveMax=255 storedMax=254 blockAll=1 locked=1 target=0 faultWriteCount=0 PASS
+RF2000-X44 startMax=160 validPlusBeforeFault=94 liveMax=255 storedMax=254 blockAll=1 locked=1 target=0 faultWriteCount=0 PASS
+
+Timer/PWM/PDM (pwm_replay.py)
+Reading committed blobs at 69cfd0908e7cef870f4c5d36960b38db72ad66d6
+RF2000v2: 52 duties x 49920 phases, 2595840 starts, 963056640 paired ticks, 0 differing starts
+PWM d=1 S=1: HIGH at tick 1, LOW at 514, first HIGH 131.328 ms, kick ends tick 390
+PWM d=3 S=1: HIGH at tick 3, LOW at 774, first HIGH 197.376 ms, kick ends tick 390
+PWM d=7 S=1: HIGH at tick 7, LOW at 1806, first HIGH 460.544 ms, kick ends tick 390
+PDM S=255: 255 HIGH and 1 LOW per 256 ticks in both windows
+d=1 duty=128: 127 upcoming PWM HIGH ticks, 383 upon returning after one PDM tick
+
+RC-Ersatzmodell (rc_model.py)
+n = 32         Mittel [V]    Min [V]    Max [V]
+PWM · Teiler 1   5.70032    1.35593  11.90083
+PWM · Teiler 3   3.07006    0.01760  11.90083
+PWM · Teiler 7   2.16681    0.00000  11.90083
+PDM             11.18698   10.80231  11.56102
+
+Vorhandener Repository-Test tests/eeprom-storage.py
+Exitstatus 0. RF1000, RF2000, RF2000v2 und RF2000-X44: zoned factory, session and actual owner roundtrip PASS.
