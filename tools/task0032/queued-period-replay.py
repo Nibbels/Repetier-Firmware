@@ -43,7 +43,8 @@ struct HAL {
     static void forbidInterrupts(){} static void allowInterrupts(){}
 };
 struct PrintLine {
-    struct {uint16_t vStart=0,vMax=0,vEnd=0;uint32_t accelSteps=0,decelSteps=0,fAcceleration=0;} stepProfile;
+    struct {uint16_t vStart=0,vMax=0,vEnd=0;uint32_t fAcceleration=0;} stepProfile;
+    struct {uint32_t accelSteps=0,decelSteps=0;} guardedRamp;
     int32_t stepsRemaining=100000;
     uint8_t flags=0,primaryAxis=0;
     float fullSpeed=0;
@@ -79,12 +80,12 @@ struct WideClock {
 static uint16_t referenceRamp(PrintLine& m,WideClock& c,uint8_t count,uint32_t period){
     c.steps+=count;
     const auto& p=m.stepProfile;
-    if(c.steps<=p.accelSteps){
+    if(c.steps<=m.guardedRamp.accelSteps){
         c.ticks+=uint64_t(period)*count;
         c.peak=std::min<uint64_t>(p.vMax,p.vStart+(((c.ticks>>8)*p.fAcceleration)>>10));
         return c.peak;
     }
-    if(m.stepsRemaining>int32_t(p.decelSteps))return p.accelSteps?c.peak:p.vMax;
+    if(m.stepsRemaining>int32_t(m.guardedRamp.decelSteps))return m.guardedRamp.accelSteps?c.peak:p.vMax;
     if(!(m.flags&FLAG_DECELERATING)){
         c.ticks=0;m.flags|=FLAG_DECELERATING;
     }else c.ticks+=uint64_t(period)*count;
@@ -93,7 +94,7 @@ static uint16_t referenceRamp(PrintLine& m,WideClock& c,uint8_t count,uint32_t p
 }
 static void compareLiveClock(const PrintLine& m,const Probe::StepClock& c,const WideClock& ref){
     assert(c.steps==ref.steps&&c.peak==ref.peak);
-    if(c.steps<=m.stepProfile.accelSteps||m.stepsRemaining<=int32_t(m.stepProfile.decelSteps))
+    if(c.steps<=m.guardedRamp.accelSteps||m.stepsRemaining<=int32_t(m.guardedRamp.decelSteps))
         assert(c.ticks==uint32_t(ref.ticks)&&c.epochs==std::min<uint64_t>(4,ref.ticks>>32));
 }
 int main(){
@@ -116,7 +117,7 @@ int main(){
     P::stepClocks[FOR_QUEUE].start(2345);
     P::stepClocks[FOR_QUEUE].ticks=123456;
     m.stepProfile.vStart=990;m.stepProfile.vEnd=990;m.stepProfile.vMax=15238;
-    m.stepProfile.accelSteps=45;m.stepProfile.decelSteps=45;m.stepProfile.fAcceleration=228570;
+    m.guardedRamp.accelSteps=45;m.guardedRamp.decelSteps=45;m.stepProfile.fAcceleration=228570;
     m.stepsRemaining=200;m.flags=0;P::guardStart(m);P::stepClocks[FOR_DIRECT].start(990);
     PrintLine ref=m;WideClock refClock;refClock.start(m.stepProfile.vStart);
     uint32_t period=P::guardedIntervalTicks;
@@ -145,7 +146,7 @@ int main(){
                 for(uint8_t n=1;n<=20;++n){
                     PrintLine a,b;
                     a.stepProfile.vStart=990;a.stepProfile.vEnd=790;a.stepProfile.vMax=15238;
-                    a.stepProfile.accelSteps=acc;a.stepProfile.decelSteps=dec;
+                    a.guardedRamp.accelSteps=acc;a.guardedRamp.decelSteps=dec;
                     a.stepProfile.fAcceleration=228570;a.stepsRemaining=distance;b=a;
                     P::StepClock ac;WideClock bc;ac.start(a.stepProfile.vStart);bc.start(a.stepProfile.vStart);
                     uint32_t period=P::raw(a.stepProfile.vStart);
@@ -170,8 +171,8 @@ int main(){
                 for(bool braking:{false,true}) {
                     PrintLine m1,m2;
                     m1.stepProfile.vStart=10;m1.stepProfile.vEnd=10;m1.stepProfile.vMax=31250;
-                    m1.stepProfile.fAcceleration=a;m1.stepProfile.accelSteps=braking?0:100;
-                    m1.stepProfile.decelSteps=braking?100:0;m1.stepsRemaining=100;
+                    m1.stepProfile.fAcceleration=a;m1.guardedRamp.accelSteps=braking?0:100;
+                    m1.guardedRamp.decelSteps=braking?100:0;m1.stepsRemaining=100;
                     if(braking)m1.flags|=FLAG_DECELERATING;
                     m2=m1;P::StepClock ac;WideClock bc;
                     ac.start(braking?31250:10);bc.start(ac.peak);
