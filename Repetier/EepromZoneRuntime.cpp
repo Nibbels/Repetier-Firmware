@@ -254,6 +254,13 @@ void EEPROM::update(GCode* com) {
     LiveSettings live;
     auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count){
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
+        // Learned profiles are a single calibration result, not independent
+        // host-editable settings. Legacy M206 fields retain their old contract.
+        if (id == PartFan) {
+            if (HAL::partFanProfile().learned()) return false;
+            for (uint8_t i = 0; i < count; ++i)
+                if (edits[i].pos == address(Field::F_RF_FAN_MODE) && edits[i].bits > 1) return false;
+        }
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
         if(id==Geometry && !invalidateMeshes())return false;
@@ -388,7 +395,19 @@ void EEPROM::storeZJogSteps(uint16_t steps){persist(Patch::word(Field::F_RF_MOD_
 void EEPROM::storeJogCoordinates(bool gcode){persist(Patch::byte(Field::F_RF_MOVE_MODE_XY_KOSYS,gcode));}
 void EEPROM::storeJogFeedrate(bool configured){persist(Patch::byte(Field::F_RF_MOVE_POSITION_FEEDRATE,configured));}
 void EEPROM::storeZDisplayMode(uint8_t mode){persist(Patch::byte(Field::F_RF_Z_MODE,mode));}
-void EEPROM::storeFanMode(uint8_t mode){persist(Patch::byte(Field::F_RF_FAN_MODE,mode));}
+bool EEPROM::partFanSetupAllowed() { return settingsReady() && idle() && heatersOff(); }
+
+__attribute__((noinline)) bool EEPROM::storePartFanProfile(const PartFanControl::StoredProfile& profile) {
+    if (!partFanSetupAllowed() || !profile.learned() || !profile.valid()) return false;
+    const Patch edits[] = {
+        Patch::byte(Field::F_RF_FAN_MODE, profile.mode),
+        Patch::byte(Field::F_RF_PART_FAN_SPEED, profile.divisor),
+        Patch::byte(Field::F_RF_PART_FAN_PWM_MIN, profile.minimum),
+        Patch::byte(Field::F_RF_PART_FAN_PWM_MAX, profile.maximum)
+    };
+    if (!persist(edits, 4) || !partFanSetupAllowed()) return false;
+    return HAL::applyPartFanProfile(profile);
+}
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeSenseAutoStart(bool on){persist(Patch::byte(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,on));}
@@ -398,8 +417,6 @@ void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {
     if(saveY)p[n++]=Patch::byte(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,y);
     if(n)persist(p,n);
 }
-void EEPROM::storeFanDivisor(uint8_t divisor){persist(Patch::byte(Field::F_RF_PART_FAN_SPEED,divisor));}
-void EEPROM::storeFanDuty(bool maximum,uint8_t duty){persist(Patch::byte(maximum?Field::F_RF_PART_FAN_PWM_MAX:Field::F_RF_PART_FAN_PWM_MIN,duty));}
 #if NUM_EXTRUDER > 1
 void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
     persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));
