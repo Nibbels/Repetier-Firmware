@@ -1,0 +1,202 @@
+{
+  "testedMerge": "f92f669bb8194ec1ef8c6edde355e3cec989eee9",
+  "productionTree": "2028146ad51ed09c168a3e4a4c394c0505256ef7",
+  "baseline": "c1fa872292ca88d0ef89d77e0901229466b3e370",
+  "arraysInBaselineThenMergedOrder": true,
+  "canonical": {
+    "run": 1939,
+    "id": 47524745637,
+    "artifact": 15935388228,
+    "sha256": "2e02bd5350b560e31efb1cb41bbc6c2f491f5ed4f41b0f22dd36e43be7d4e0e8"
+  },
+  "native": {
+    "run": 375,
+    "id": 47524745593
+  },
+  "supplemental": {
+    "run": 895,
+    "id": 47524745590
+  },
+  "allThreePushWorkflowsPassed": true,
+  "a73InputSha256": "a5096740bc281452010d70f069475c8d9c3ea4e572bdc0b01c82c545adeed6c0",
+  "checkedReportAndElfIdentities": true,
+  "offlineEndpointComparisonSha256": "b981eb1b22c5f11a39b59ab784a5df7ec9ade5d5701464b358becc087083ac68",
+  "offlineEndpointCurvesSha256": "f409400f3adb01b12918dda09efc0bb44463fab809cec6f35b89667d232f08ab",
+  "offlineEndpointMatchesExactStagedModulesAndIndependentOracle": true,
+  "scope": "Exact linked diagnostics; no all-workload arrival envelope, general foreground completion bound or hardware approval. #1939 is reference production tree after PR #136; old comparison only. S3.151 remains proof-only and requires exact hosted qualification.",
+  "boards": [
+    {
+      "board": "RF1000",
+      "elfSha256": "790915c3c9477c2940aa2c36e219857440501ba635504ed15a64ec3515e301c1",
+      "flashBytes": [
+        246358,
+        246050
+      ],
+      "staticSramBytes": [
+        5435,
+        5458
+      ],
+      "foregroundStackDiagnosticBytes": [
+        1564,
+        1465
+      ],
+      "interruptStackDiagnosticBytes": 129,
+      "conditionalFreeBytes": [
+        1064,
+        1140
+      ],
+      "timer1ContiguousMaskBodyCycles": 2054,
+      "timer1FullOwnIncludingEntry": 11662,
+      "timer1TotalBlockedOwnIncludingEntry": 4680,
+      "foregroundContinuousMaskIncludingInFlight": 924,
+      "foregroundCumulativeAt63OpenInstructions": [
+        2148,
+        2135
+      ],
+      "pendingESelectionUpperCycles": 3565,
+      "pwmOwnBodyCycles": 1518,
+      "conditionalLeaseResponseFromEqualityCycles": 22870,
+      "conditionalSettledMixedXYRegularFadeTwoGroupWrapToAck": 11054,
+      "offlineEndpointMaximumResponseImprovementCycles": 831,
+      "offlineEndpointConditionalMaxCOMPAForT1Counts0to6": [
+        10,
+        10,
+        10,
+        10,
+        8,
+        0,
+        null
+      ]
+    },
+    {
+      "board": "RF2000",
+      "elfSha256": "fe75e255cce3a628d118c22f65c424946ba9dce96942165064b13bee06ceba67",
+      "flashBytes": [
+        253220,
+        252974
+      ],
+      "staticSramBytes": [
+        5401,
+        5428
+      ],
+      "foregroundStackDiagnosticBytes": [
+        1466,
+        1532
+      ],
+      "interruptStackDiagnosticBytes": 131,
+      "conditionalFreeBytes": [
+        1194,
+        1101
+      ],
+      "timer1ContiguousMaskBodyCycles": 2060,
+      "timer1FullOwnIncludingEntry": 11986,
+      "timer1TotalBlockedOwnIncludingEntry": 4990,
+      "foregroundContinuousMaskIncludingInFlight": 1197,
+      "foregroundCumulativeAt63OpenInstructions": [
+        2724,
+        2711
+      ],
+      "pendingESelectionUpperCycles": 4121,
+      "pwmOwnBodyCycles": 1799,
+      "conditionalLeaseResponseFromEqualityCycles": 23713,
+      "conditionalSettledMixedXYRegularFadeTwoGroupWrapToAck": 11788,
+      "offlineEndpointMaximumResponseImprovementCycles": 672,
+      "offlineEndpointConditionalMaxCOMPAForT1Counts0to6": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ]
+    },
+    {
+      "board": "RF2000v2",
+      "elfSha256": "eb6c5e217f6aa7957045389d744283a6c1ba9c000607de3758d1e75915031d3b",
+      "flashBytes": [
+        253222,
+        252978
+      ],
+      "staticSramBytes": [
+        5519,
+        5546
+      ],
+      "foregroundStackDiagnosticBytes": [
+        1466,
+        1532
+      ],
+      "interruptStackDiagnosticBytes": 131,
+      "conditionalFreeBytes": [
+        1076,
+        983
+      ],
+      "timer1ContiguousMaskBodyCycles": 2060,
+      "timer1FullOwnIncludingEntry": 11986,
+      "timer1TotalBlockedOwnIncludingEntry": 4990,
+      "foregroundContinuousMaskIncludingInFlight": 1197,
+      "foregroundCumulativeAt63OpenInstructions": [
+        2724,
+        2711
+      ],
+      "pendingESelectionUpperCycles": 4121,
+      "pwmOwnBodyCycles": 1799,
+      "conditionalLeaseResponseFromEqualityCycles": 23713,
+      "conditionalSettledMixedXYRegularFadeTwoGroupWrapToAck": 11788,
+      "offlineEndpointMaximumResponseImprovementCycles": 672,
+      "offlineEndpointConditionalMaxCOMPAForT1Counts0to6": [
+        10,
+        10,
+        10,
+        10,
+        5,
+        null,
+        null
+      ]
+    },
+    {
+      "board": "RF2000-X44",
+      "elfSha256": "6eed663f62bf1976693d1a88b2ae35f5e0dead13257ee760f34759c133c5e64f",
+      "flashBytes": [
+        248938,
+        248688
+      ],
+      "staticSramBytes": [
+        5419,
+        5441
+      ],
+      "foregroundStackDiagnosticBytes": [
+        1449,
+        1528
+      ],
+      "interruptStackDiagnosticBytes": 129,
+      "conditionalFreeBytes": [
+        1195,
+        1094
+      ],
+      "timer1ContiguousMaskBodyCycles": 2035,
+      "timer1FullOwnIncludingEntry": 11614,
+      "timer1TotalBlockedOwnIncludingEntry": 4632,
+      "foregroundContinuousMaskIncludingInFlight": 998,
+      "foregroundCumulativeAt63OpenInstructions": [
+        2199,
+        2186
+      ],
+      "pendingESelectionUpperCycles": 3722,
+      "pwmOwnBodyCycles": 1608,
+      "conditionalLeaseResponseFromEqualityCycles": 23100,
+      "conditionalSettledMixedXYRegularFadeTwoGroupWrapToAck": 11210,
+      "offlineEndpointMaximumResponseImprovementCycles": 827,
+      "offlineEndpointConditionalMaxCOMPAForT1Counts0to6": [
+        10,
+        10,
+        10,
+        10,
+        7,
+        null,
+        null
+      ]
+    }
+  ],
+  "releaseProof": false
+}
