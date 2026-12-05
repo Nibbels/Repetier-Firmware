@@ -30,3 +30,7 @@ Compared #1939 with #1948 (same images as #1949): PWM vector phase-restricted pe
 ## Resume
 
 Use exact #1949 artifact for new analyses. Rebind prior stationary T1/COMPB/OVF/ADC prefix and sparse-skip bounds, including updated foreground open-credit graph, then the joint finite-window fit/host/thermal path. Prior 41 historical tests preserved, 20 new connected tests valid on latest matched production; additional host owner, partial PWM, wrap and motion-to-idle cases still require qualification. No production modification; releaseProof=false.
+
+## Active stationary script recovery
+
+Prior archive bundles contain the actual earlier stationary/ADC/transition scripts, with complete package SHA256 pins. Recover only .py source, check archive hashes and compile syntax; do not execute or silently change old image pins. Review and rebind against #1949 after recovery. Reuse the task-private workflow file (prior 20-case execution remains pinned to 08ef1416). No production change.
