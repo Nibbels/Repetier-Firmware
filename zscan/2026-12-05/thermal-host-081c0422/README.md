@@ -151,3 +151,7 @@ See [PREVIEW-BOUND.md](PREVIEW-BOUND.md). Own-work upper 106744 clocks (empty pa
 ## Current resume: service partition
 
 [Service interval interface for Task0032](SERVICE-INTERFACE.md) composes the generic M360 line and new preview bounds on exact #1953. Keeping the same conservative interval charges, fit+one full preview leaves 26328 clocks, fit+two leaves -115918 (not a failure witness), no fit+two leaves 166706. Shared ordinary parser and actual thermal/caller bounds belong to Task0032; a safe service partition and exact-image qualification remain open. No production changes. Main still acbca7e8.
+
+## Current regular thermal own-work bound
+
+[THERMAL-PASS-BOUND.md](THERMAL-PASS-BOUND.md): recovered interrupted proof, local identical rerun. RF2000/v2 last-reservation prefix <=92981 own clocks, whole nonterminal thermal pass <=138148. Coarse wall bounds <=341136/470207; healthy stationary no-parser/no-new-TX scope. Hosted reproduction pending; successful grant and outer service-gap induction remain open.
