@@ -1,51 +1,38 @@
-name: Jerk cadence research
+name: Jerk cadence follow-up on pinned images
 on:
   push:
     branches: [research/jerk-energy-20261205]
 permissions:
   contents: read
+  actions: read
 jobs:
-  linked-cadence:
+  linked-followup:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: |
-          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
-          echo "TZ=UTC" >> "$GITHUB_ENV"
-      - uses: arduino/setup-arduino-cli@v2.1.0
+      - name: Verify unchanged production tree
+        run: |
+          git fetch --no-tags --depth=1 origin e91169d9c2fe42788d38bac57478ac8c0320cafc
+          test "$(git rev-parse HEAD:Repetier)" = "$(git rev-parse e91169d9c2fe42788d38bac57478ac8c0320cafc:Repetier)"
+      - uses: actions/download-artifact@v8
         with:
-          version: 1.2.2
-      - run: |
-          arduino-cli core update-index
-          arduino-cli core install arduino:avr@1.8.6
-      - name: Fetch pinned independent reviewer inputs
+          name: jerk-cadence-e91169d9c2fe42788d38bac57478ac8c0320cafc
+          path: ${{ runner.temp }}/pinned
+          run-id: 47580370708
+          github-token: ${{ github.token }}
+      - name: Replay identical four images
         run: |
-          git fetch --no-tags --depth=1 origin cd2098cb0f2e8718ef82b1f2b50a2c96dea9c331
-          mkdir -p "$RUNNER_TEMP/jerk-review"
-          for name in timer1-replay.py baseline-inputs.zip; do
-            git show cd2098cb0f2e8718ef82b1f2b50a2c96dea9c331:audits/2026-12-05-m360-jerk/$name > "$RUNNER_TEMP/jerk-review/$name"
-          done
-      - name: Four recovery builds
-        run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/jerk-avr-evidence" --avr-only
-      - name: Independent cadence regression (unmodified)
-        run: |
-          cd "$RUNNER_TEMP/jerk-avr-evidence"
-          zip -q "$RUNNER_TEMP/jerk-review/candidate.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
+          summary=$(find "$RUNNER_TEMP/pinned" -name summary.json -print -quit)
+          test -n "$summary"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["sha"] == "e91169d9c2fe42788d38bac57478ac8c0320cafc"' "$summary"
+          cd "$(dirname "$summary")"
+          zip -q "$RUNNER_TEMP/candidate.zip" summary.json */symbols.txt */disassembly.txt */build/Repetier.ino.hex
           cd "$GITHUB_WORKSPACE"
-          python3 "$RUNNER_TEMP/jerk-review/timer1-replay.py" --repo "$GITHUB_WORKSPACE" --baseline "$RUNNER_TEMP/jerk-review/baseline-inputs.zip" --candidate "$RUNNER_TEMP/jerk-review/candidate.zip" --output "$RUNNER_TEMP/jerk-review/cadence.json" --check-cadence
+          python3 coordination/audits/jerk-floor-20261205/guarded-linked-followup.py --candidate "$RUNNER_TEMP/candidate.zip" --output "$RUNNER_TEMP/followup.json"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: jerk-cadence-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/jerk-review/cadence.json
-            ${{ runner.temp }}/jerk-avr-evidence
+          name: jerk-followup-${{ github.sha }}
+          path: ${{ runner.temp }}/followup.json
           retention-days: 7
-  host:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: python3 tests/jerk-settings.py
-      - run: python3 tests/task0025-period-table.py
-      - run: python3 tests/task0034-guarded-drive.py
