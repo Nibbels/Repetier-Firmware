@@ -1,0 +1,45 @@
+{
+  "gated": {
+    "abort": 22,
+    "completed": 0,
+    "false_accepts": 0,
+    "moves": 0,
+    "original_and_traced_stdout_identical": true,
+    "predicate_events": [],
+    "preflight_ms": 600000.0,
+    "raw_stdout_sha256": "35944ee551ec6be8029bf568710ac28fca220f7bfacebf237245f0019733c9fe",
+    "retry": false,
+    "status": "preflight-failed",
+    "window_counts": {
+      "slope_0_span_0": 1,
+      "slope_0_span_1": 0,
+      "slope_1_span_0": 573,
+      "slope_1_span_1": 0
+    },
+    "window_evaluations": 574,
+    "window_slope_magnitude_bounds_millidigits_per_s": [
+      0.0,
+      588.316711
+    ],
+    "window_span_bounds_digits": [
+      10,
+      15
+    ]
+  },
+  "ungated": {
+    "abort": 0,
+    "completed": 1,
+    "false_accepts": 0,
+    "moves": 46,
+    "original_and_traced_stdout_identical": true,
+    "predicate_events": [
+      "fit 1 -640 -691 -639",
+      "plateau_mean 502 492 502",
+      "failure 379 4"
+    ],
+    "preflight_ms": 0.0,
+    "raw_stdout_sha256": "2ff209d34760a0d6704edfc98226686d350ca1eeca102171ac892392767bbb8b",
+    "retry": true,
+    "status": "measure-failed"
+  }
+}
