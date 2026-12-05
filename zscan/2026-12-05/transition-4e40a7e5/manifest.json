@@ -1,0 +1,41 @@
+{
+  "tested_sha": "4e40a7e5491b2d8957f4816e7e7e4cb04401e89d",
+  "artifact": 15933683543,
+  "archive_sha256": "a47ddfdf5e459f0472ec918be43ec06f1fa098fb98c510c6235fd88e9c3abf37",
+  "source_bundle_sha256": "cfefb77488763a6cdb72a002232f980df5181ce854a7ae4db2167d4f5b426101",
+  "full_conversation_bundle": {
+    "name": "zscan-transition-4e40a7e5-proof.tar.xz",
+    "bytes": 68248,
+    "sha256": "e0a5fe07383db19a2b9d877a6524f27d575620102839ed064487c0975df5924d"
+  },
+  "files_sha256": {
+    "adc.json": "18c47bc31d3aee98d65e22e683e2682ebd67271f58714129e2466e34c27cc715",
+    "adc_cadence.py": "eb31980f9cbc6fe48551ff3af38f17a77e31b13c0276a01b21608dd862f1e649",
+    "adc_restart_prefix.py": "ca2eebdc73f3e0649f5569509b09fe68d1d0159d54659aa7cd2fb1738a49ffb3",
+    "adc_skip_bound.py": "8f2212ef4c2ca441e7942fd2e370e0e88902bc10e1d3ca656aa685940f40c4be",
+    "build-compare.json": "f109f07aba645e95210bb136e6467ecb3f727255677b69dc427bd3760a4f0585",
+    "compare_build_inputs.py": "2a3c56410851c58c52e0865f67ff4519bbd5f0fa06c57eee7dfe75453f113b7e",
+    "compose.py": "e70f1a54f62a2355065d54c989f835e154dc5b24271d1a8659db835db31fc37e",
+    "compose_transition.py": "255b1b0121405bb97b2068b8b5f752e88e5164ca78a60d22a2c2e1117f76224f",
+    "composition.json": "7093ee7a43218121947143779ae334490981b98ac582d650ca44fa3ec050d7c6",
+    "fit-equivalence.json": "9ff2b9710a842171bf8d2f23cb5722fa243a1996dac84cd112f34a06fc682b7b",
+    "fit_equivalence.py": "d97530b8069ab6eab615eadf28e4d2b01d65e7a2029ecb01f3c6a4896975b434",
+    "idle-carry.json": "5ac00495d64433e50629f04322a7cab8fd1f87011f296ded8bfe3eca88374bb3",
+    "idle.json": "9792113153a08b15227a10a3fd9b7afc766b2ce042f6e98c00354e6e456930c6",
+    "idle_bound.py": "12156813f1b457c06e1e6722f2e4d84d1737535edd0697df45d0a9e74fa4547c",
+    "idle_carry_bound.py": "6d63618814231387014ce0b6ce846a04226da46ace02a02bbc9a7f229c7464ad",
+    "linked_motion.py": "d7f5eeda5bfd7d311f51c1794c00833e58a213e48ec553d8355b042ae3bf3910",
+    "prefix.json": "1ed3a53cedfb5d72cb9059d9888ca7c5b5c692f7740f7bfa37061c243bede0ad",
+    "rearm.json": "172fe3821a246e918d2a582ce4091e7e1d16a269af64dc2826e9cdcf0b6cb3df",
+    "rearm.py": "dee10da7988d65dbfb3c687350703c0f0593a433071d00c71f67fb810c6570b8",
+    "skip.json": "736668144c42ef17420be88c4a75265cfeb99b44bc5ffcfba6ba80c120fa1594",
+    "stationary.json": "ae871a4d45c39bc3e0104d9909cb78ea7119eb966d6df94ec4b3f8eb2aafef2c",
+    "stationary_service.py": "151475a796cd2cb38b58a1e98c4391ad378b89393bc0a76c070a95678ec0a73a",
+    "thermal-masks.json": "ce1fb98ba0f5ce570506b961a32ba23b2cfeadc8e13a904d872e29a7b4b9309d",
+    "thermal_masks.py": "e01e1372a7294318dfb39d224109e0e7d760783a45cdd45d7d01ab857ac83fd8",
+    "transition-composed.json": "12df69a1777d13af0bf12ca5256c929c3f2376cc77a53b46e03eb32624b44e9d",
+    "transition-replay.json": "9608ca5f896fc06e4552c87aea7ef931dd31ba7c5b00f4ce67817b3c6880eb7f",
+    "transition_replay.py": "4d6253d2562184264293f3d20cdd788b305e17fc86ccb8c7138d9e6c041d0617"
+  },
+  "releaseProof": false
+}
