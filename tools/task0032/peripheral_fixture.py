@@ -133,7 +133,8 @@ class WarmPeripherals:
                             channelInput10bit=512, adcState='first useful conversion requested; dummy discarded',
                             gpio={hex(p): dict(input=c.mem[p], direction=c.mem[p+1], output=c.mem[p+2])
                                   for p in PIN}, watchdogPermissionTicks=12500)
-        self.initial['timer16ReadOrder']=timer_read_order
+        if foreground or timer_read_order != 'reject':
+            self.initial['timer16ReadOrder']=timer_read_order
         if foreground:
             self.initial['powerScope']='heaters off; actual cooler control allowed'
 
@@ -401,7 +402,8 @@ class WarmPeripherals:
                     finalGpio={hex(p): dict(direction=self.c.mem[p+1],output=self.c.mem[p+2]) for p in PIN},
                     finalCpuAndSramSha256=hashlib.sha256(final_state).hexdigest(),
                     scope='Finite warm heater/fan-off fixture; actual ISR time/sample/tick state, no boot, foreground, thermal or global response proof')
-        result['timer16ReadCoincidences']=self.timer_read_ties
+        if self.foreground or self.timer_read_order != 'reject':
+            result['timer16ReadCoincidences']=self.timer_read_ties
         if not self.foreground and self.timer_read_order!='reject':
             result['finalCpuAndSramWithEarlyStampSha256']=self.compare_batch_stamp(final_state)
         if self.foreground:
