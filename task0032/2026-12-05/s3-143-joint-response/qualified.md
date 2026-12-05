@@ -1,0 +1,13 @@
+# Qualified S3.143 exact-image results
+
+All three push workflows passed for 62893332. The 20 production image members match the 69-byte #1923 canonical artifact byte-for-byte; the exact four linked images and full reports remain in the canonical artifact identified by qualification.json.
+
+The shared instruction-budget proof increases D0/D1 domains to 63 and preserves the old covers. The ready settled pure-E two-group period ranges are widened on all four boards, and wrap response is sharpened. None of the 23 existing independent fixed-profile rows per board per target (PWM rearm, OVF, tagged RX) closes either the old or the new sufficient cover. This is failure to certify with these envelopes, not a measured missed deadline or grounds to weaken the gate. The general count frontier remains conditional on independently established arrival counts, not selected production settings.
+
+## Independent longest-mask diagnostic
+
+A local walk specialized to the non-constant Timer1 graph on actual #1925 canonical artifact 15929134798 reproduced each canonical graph's state count and maximum masked cost. It tracks saved SREG.I through the register/stack and call/return paths using the existing instruction costs. D1(0) matches again on #1926. On RF2000, the longest 2432-cycle conservative path contains both idle Z correction and Direct dispatch, plus the final CMP deadline calculation. It also traverses the heater-expiry call. This is a conservative graph path, not demonstrated feasible data chronology.
+
+On RF2000, aggregate owner charges along that single path include vector-local 625, stepSlowedZCompensation 317, performMove<0> 204, correctionLimited 200, correctionDeadline 195, CmpCadence::level 142, finishMove 142 and ensureMotorsReady 130 cycles. The remaining small owner spans account for the remainder. Relevant source: HAL.cpp normal-vector dispatch tests that no active direct exists before idle correction, then separately re-reads directMoveActive before dispatch. Direct phase publication cannot originate in the foreground while a non-nesting, masked Timer1 path runs. A source-backed ownership correlation or structural single dispatch may remove impossible combinations, but prove all writer/terminal interactions before using it. Actual mask shortening, where justified, is preferable to a mere proof refinement. S3.144 retains the full machine witness from the authoritative existing CFG rather than maintaining a second production analyzer.
+
+The maximum blackout is far longer than a contiguous 640-clock RX frame. It is not alone a proof that hardware receives an overrun: the FIFO, entry, carry and arrival conditions matter. Targeted review required. No production grouping/rate change, no flash.

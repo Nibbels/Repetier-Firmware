@@ -1,0 +1,245 @@
+{
+  "sha": "62893332cb7c67c4d8d454f84419ef7ac48544f0",
+  "canonical": {
+    "run": 1926,
+    "id": 47513660453,
+    "artifact": 15930372994,
+    "sha256": "9c8d4acfe8306295510cb1318a54a8b3afe1d827fb7d431f3af5a29a9c2dec25"
+  },
+  "native": {
+    "run": 362,
+    "id": 47513660450
+  },
+  "supplemental": {
+    "run": 882,
+    "id": 47513660371
+  },
+  "a73InputSha256": "52606b7452ee03bacf22a101374f49b07738e13d4b8dd3a915c872f957b92e80",
+  "allThreePushWorkflowsPassed": true,
+  "compare": {
+    "baseline": "33788c6916c447844ebb0a6ed55d0420b091f9e3",
+    "artifact": 15927483822,
+    "identicalFiles": 20
+  },
+  "fullReportsInArtifact": [
+    "a73-linked.json",
+    "task0032/irq-cpu.json",
+    "task0032/slow-e-overflow.json",
+    "task0032/joint-chain-window.json"
+  ],
+  "releaseProof": false,
+  "boards": [
+    {
+      "board": "RF1000",
+      "elfSha256": "3089f2eccd1126f71c93e1c9108f8f930cea85b80ffc2833103eaf6cb60cc5e6",
+      "foregroundOpenPathCycles": {
+        "zero": 919,
+        "sixtyThree": 2148
+      },
+      "timer1OpenPathCycles": {
+        "zero": 2429,
+        "sixtyThree": 3601
+      },
+      "minimumNormalHorizon": 15979,
+      "settledPureETwoGroupPeriodCycles": [
+        16108,
+        49300
+      ],
+      "settledPureETwoGroupWrapToAckUpper": 11282,
+      "generalConditionalMaxCOMPAByT1Count0to6": [
+        10,
+        10,
+        10,
+        10,
+        4,
+        null,
+        null
+      ],
+      "fixedProfileDeadlineRowsPerTarget": 23,
+      "fixedProfileDeadlineRowsFittingOldOrNew": [
+        0,
+        0,
+        0
+      ],
+      "fixedProfileTargetOrder": [
+        22,
+        23,
+        25
+      ],
+      "oldMinimumCoverCycles": [
+        33639,
+        59312,
+        39769
+      ],
+      "newMinimumCoverCycles": [
+        19827,
+        29295,
+        21365
+      ],
+      "independentMaskDiagnostic": {
+        "states": 20407,
+        "blockedStates": 10376,
+        "blackoutCycles": 2429
+      }
+    },
+    {
+      "board": "RF2000",
+      "elfSha256": "e8b81c89e7ba9fc786ab354944a452cd8088a95a4bab808b4e09842f63721e30",
+      "foregroundOpenPathCycles": {
+        "zero": 1192,
+        "sixtyThree": 2724
+      },
+      "timer1OpenPathCycles": {
+        "zero": 2432,
+        "sixtyThree": 3607
+      },
+      "minimumNormalHorizon": 18875,
+      "settledPureETwoGroupPeriodCycles": [
+        19004,
+        46404
+      ],
+      "settledPureETwoGroupWrapToAckUpper": 11992,
+      "generalConditionalMaxCOMPAByT1Count0to6": [
+        10,
+        10,
+        10,
+        9,
+        1,
+        null,
+        null
+      ],
+      "fixedProfileDeadlineRowsPerTarget": 23,
+      "fixedProfileDeadlineRowsFittingOldOrNew": [
+        0,
+        0,
+        0
+      ],
+      "fixedProfileTargetOrder": [
+        22,
+        23,
+        25
+      ],
+      "oldMinimumCoverCycles": [
+        39662,
+        69991,
+        47171
+      ],
+      "newMinimumCoverCycles": [
+        21755,
+        30965,
+        23307
+      ],
+      "independentMaskDiagnostic": {
+        "states": 21206,
+        "blockedStates": 11182,
+        "blackoutCycles": 2432
+      }
+    },
+    {
+      "board": "RF2000v2",
+      "elfSha256": "3db185273a3ad5eadc936089fd611543bc5dfce4f696188b917a4edd7683a863",
+      "foregroundOpenPathCycles": {
+        "zero": 1192,
+        "sixtyThree": 2724
+      },
+      "timer1OpenPathCycles": {
+        "zero": 2432,
+        "sixtyThree": 3607
+      },
+      "minimumNormalHorizon": 18875,
+      "settledPureETwoGroupPeriodCycles": [
+        19004,
+        46404
+      ],
+      "settledPureETwoGroupWrapToAckUpper": 11992,
+      "generalConditionalMaxCOMPAByT1Count0to6": [
+        10,
+        10,
+        10,
+        9,
+        1,
+        null,
+        null
+      ],
+      "fixedProfileDeadlineRowsPerTarget": 23,
+      "fixedProfileDeadlineRowsFittingOldOrNew": [
+        0,
+        0,
+        0
+      ],
+      "fixedProfileTargetOrder": [
+        22,
+        23,
+        25
+      ],
+      "oldMinimumCoverCycles": [
+        39662,
+        68506,
+        47171
+      ],
+      "newMinimumCoverCycles": [
+        21755,
+        30672,
+        23307
+      ],
+      "independentMaskDiagnostic": {
+        "states": 21206,
+        "blockedStates": 11182,
+        "blackoutCycles": 2432
+      }
+    },
+    {
+      "board": "RF2000-X44",
+      "elfSha256": "810595361f4e03c77639a9b5c19b5b78a71fc448977dd9f5783220aa8af0d77e",
+      "foregroundOpenPathCycles": {
+        "zero": 993,
+        "sixtyThree": 2199
+      },
+      "timer1OpenPathCycles": {
+        "zero": 2407,
+        "sixtyThree": 3566
+      },
+      "minimumNormalHorizon": 17679,
+      "settledPureETwoGroupPeriodCycles": [
+        17808,
+        47600
+      ],
+      "settledPureETwoGroupWrapToAckUpper": 11435,
+      "generalConditionalMaxCOMPAByT1Count0to6": [
+        10,
+        10,
+        10,
+        10,
+        3,
+        null,
+        null
+      ],
+      "fixedProfileDeadlineRowsPerTarget": 23,
+      "fixedProfileDeadlineRowsFittingOldOrNew": [
+        0,
+        0,
+        0
+      ],
+      "fixedProfileTargetOrder": [
+        22,
+        23,
+        25
+      ],
+      "oldMinimumCoverCycles": [
+        34787,
+        61874,
+        41326
+      ],
+      "newMinimumCoverCycles": [
+        19865,
+        29415,
+        21442
+      ],
+      "independentMaskDiagnostic": {
+        "states": 20313,
+        "blockedStates": 10308,
+        "blackoutCycles": 2407
+      }
+    }
+  ]
+}
