@@ -1,0 +1,77 @@
+name: Z-scan exact stack and host evidence (archive only)
+on:
+  push:
+    branches: [archive/ci-evidence]
+    paths:
+      - 'zscan/2026-12-05/stationary-timer1-rebind/stack-and-masks.py'
+      - '.github/workflows/zscan-stack-host-evidence.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [stack, host]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: evidence
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 2d3b164321a34e41ec2d3a1ee325ec5fda55a82e
+          path: source
+      - name: Fetch pinned successful canonical artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Nibbels/Repetier-Firmware/actions/artifacts/15908960699/zip > "$RUNNER_TEMP/canonical.zip"
+          echo "69049d27e2d053f6418c48c578d7f27b36601dfcb3b8b6f695f0a2e0d77369e6  $RUNNER_TEMP/canonical.zip" | sha256sum -c
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pyelftools==0.32 networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/zscan-result"
+      - name: Exact A73 fit and M112 preview contextual stack
+        if: matrix.scope == 'stack'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" evidence/zscan/2026-12-05/stationary-timer1-rebind/stack-and-masks.py "$PWD/source" "$RUNNER_TEMP/canonical.zip" "$RUNNER_TEMP/zscan-result/stack-and-masks.json"
+      - name: Rebind actual host frames arriving during first fit
+        if: matrix.scope == 'host'
+        run: |
+          set -euo pipefail
+          p=evidence/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service
+          unzip -p "$RUNNER_TEMP/canonical.zip" RF2000v2/build/Repetier.ino.elf > "$RUNNER_TEMP/board.elf"
+          "$RUNNER_TEMP/venv/bin/python" "$p/host/post-fit-host.py" --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host "M117 After first fit" --out "$RUNNER_TEMP/zscan-result/m117.json" &
+          a=$!
+          "$RUNNER_TEMP/venv/bin/python" "$p/host/post-fit-host.py" --repo "$PWD/source" --image "$RUNNER_TEMP/canonical.zip" --elf "$RUNNER_TEMP/board.elf" --points "$p/lcd/capture.json" --host M360 --out "$RUNNER_TEMP/zscan-result/m360.json" &
+          b=$!
+          rc=0
+          wait "$a" || rc=1
+          wait "$b" || rc=1
+          exit "$rc"
+      - name: Preserve complete reproducible report in job log
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, hashlib, os, pathlib, json
+          for p in sorted((pathlib.Path(os.environ['RUNNER_TEMP'])/'zscan-result').glob('*.json')):
+              data=p.read_bytes()
+              if p.name in ('m117.json','m360.json'):
+                  j=json.loads(data)
+                  print('HOST SUMMARY',p.name,j['heater_commit_interval_cycles'],j['heater_commit_after_fit_return_cycles'],j['progress_commit_interval_cycles'],j['rx_accepted'])
+              encoded=base64.b64encode(gzip.compress(data,mtime=0)).decode()
+              print('REPORT',p.name,len(data),hashlib.sha256(data).hexdigest())
+              for i in range(0,len(encoded),2048):
+                  print('REPORT64',p.name,i,encoded[i:i+2048])
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: zscan-2d3b1643-${{ matrix.scope }}
+          path: ${{ runner.temp }}/zscan-result
+          retention-days: 7
