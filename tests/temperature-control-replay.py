@@ -271,6 +271,7 @@ namespace Com {
     #include "com.inc"
     constexpr int tTargetBedColon = 0;
     static unsigned fields[FieldCount];
+    static int rawValues[NUM_TEMPERATURE_LOOPS], rawChannel=-1;
     static bool capturing;
     template<class... T> void printErrorFLN(T...) {}
     template<class... T> void printInfoFLN(T...) {}
@@ -283,6 +284,17 @@ namespace Com {
     template<class... T> void printF(T...) {}
     template<class... T> void printF(int token,T...) {
         if (capturing) { assert(token>=0 && token<FieldCount); ++fields[token]; }
+    }
+    void printF(int token,int value) {
+        if (!capturing) return;
+        assert(token>=0 && token<FieldCount); ++fields[token];
+        if (rawChannel>=0) {
+            assert(token==tColon);
+            rawValues[rawChannel]=value; rawChannel=-1;
+        } else if (token==tSpaceRaw) {
+            assert(value>=0 && value<NUM_TEMPERATURE_LOOPS);
+            rawChannel=value;
+        }
     }
     template<class... T> void printFLN(T...) {}
     void printFLN(const char* msg) {
@@ -618,6 +630,9 @@ int main(int argc, char** argv) {
     } else if (!std::strcmp(name,"lcd-reset-sensors")) {
         resetDisplayWithHeatAndGauge();
     } else if (!std::strcmp(name,"temperature-report-freshness")) {
+        for (unsigned i=0; i<NUM_TEMPERATURE_LOOPS; ++i)
+            temperatureAdcValues[tempController[i]->sensorPin] = 102 + 8*i;
+        std::fill(Com::rawValues,Com::rawValues+NUM_TEMPERATURE_LOOPS,-1);
         now=2000;
         service();
         now+=125; // Control has expired, but host temperature fields stay continuous.
@@ -626,8 +641,12 @@ int main(int argc, char** argv) {
         Commands::printTemperatures(true);
         assert(Com::fields[Com::tTColon]==1 && Com::fields[Com::tSpaceBColon]==1);
         assert(Com::fields[Com::tSpaceRaw]==(NUM_EXTRUDER>1 ? NUM_EXTRUDER+1 : 1));
+        assert(Com::rawChannel==-1);
+        for (unsigned i=0; i<NUM_TEMPERATURE_LOOPS; ++i)
+            assert(Com::rawValues[i]==(i==NUM_EXTRUDER || NUM_EXTRUDER>1 ? 3990-int(8*i) : -1));
         assert(Com::fields[Com::tF]==0);
         std::memset(Com::fields,0,sizeof(Com::fields));
+        std::fill(Com::rawValues,Com::rawValues+NUM_TEMPERATURE_LOOPS,-1);
         now+=1001;
         stalledChannel=c.sensorPin;
         service();
@@ -636,6 +655,9 @@ int main(int argc, char** argv) {
         Commands::printTemperatures(true);
         assert(Com::fields[Com::tTColon]==0 && Com::fields[Com::tSpaceBColon]==1);
         assert(Com::fields[Com::tSpaceRaw]==(NUM_EXTRUDER>1 ? NUM_EXTRUDER : 1));
+        assert(Com::rawChannel==-1 && Com::rawValues[0]==-1);
+        for (unsigned i=1; i<NUM_TEMPERATURE_LOOPS; ++i)
+            assert(Com::rawValues[i]==3990-int(8*i));
         assert(Com::fields[Com::tSpaceAtColon]==2 && Com::fields[Com::tF]==1);
     } else if (!std::strcmp(name,"reading-freshness")) {
         assert(!c.readingFresh() && !c.displayReadingFresh()); // Raw alone cannot supply °C.
