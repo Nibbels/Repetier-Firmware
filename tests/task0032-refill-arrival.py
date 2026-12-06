@@ -87,12 +87,14 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
+# Motion.cpp now asserts the same required pin assignments at compile time.
+# The rest of the file is byte-identical to the reviewed arrival source.
 PINS = {
     'Repetier/Printer.cpp': '4db3d3f061f950667fd93da2a51652e506db46cbd424b72aa117e85c3f779c81',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
-    'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
+    'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
     'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
