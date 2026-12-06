@@ -1,5 +1,4 @@
-#ifndef Z_MOTION_H
-#define Z_MOTION_H
+#pragma once
 
 #include "DirectPosition.h"
 #ifdef __AVR__
@@ -208,4 +207,3 @@ private:
     volatile char compensationEnabled_ = false;
 };
 
-#endif // Z_MOTION_H
