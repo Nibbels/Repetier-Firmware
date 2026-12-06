@@ -375,12 +375,16 @@ def review_prepared_queue_source(root):
          "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
         ("StepExecutor.cpp","        // Lookahead holds a block",
          "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
+        # Shared exact period replaces the standalone fallback on the
+        # cold/rest and low-rate queue paths. All values remain exact;
+        # the unchanged plateau, join and signed-E publication premises
+        # use fresh linked path costs, not the predecessor's timings.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Share the actual elapsed-time","5d2d56662367a902a6bec3555fe6c6be2c70439e3f4997c055f48179fb364071"),
+         "\n// Isolate completion from step scheduling.","bd110ade9e50fd20971c28f187f726752361604afe7b4ef5bfaa845e0431300b"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
+         "\n    // The remaining path is a fixed-rate scan","4e74e801b26f6528f66b1380cf4758929f3343d1e556c3e94106da076c4c8c78"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
         # the nonzero-remainder continuation, before the Z transaction.
         # Ordinary slot ownership and compare commits are unchanged;
@@ -396,7 +400,7 @@ def review_prepared_queue_source(root):
          "\n} // namespace PreparedQueuedProfile","c618015cef9f9879fecacad06c526c0bffc14ad51377436010d9332611bc6c2f"),
         ("PreparedDirectProfile.h","static inline uint32_t ceilEnergyPeriod",
          "\nstruct Limits","9b528d73b4ce11b82911fd2d017a78b306e2b2a6b7aaa3368314295ad9033459"),
-        ("ExactQueuedPeriod.h",None,None,"23cea00a6cccf4d149a41be4d6b7663e134b3fd0af5876826d794d9612af21d3"),
+        ("ExactQueuedPeriod.h",None,None,"86925ed7ff344e6d1071fdfd0bf3112c6ab138463b354ef0d127690bdc0d6d5a"),
         # The second resetClock can extend a reset's short cooldown to 40
         # ticks. The fixed-sign prepared epoch below excludes reset, terminal
         # and interval changes. Ordinary debt admission and pulse service
@@ -404,15 +408,17 @@ def review_prepared_queue_source(root):
         ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
                                         "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92")),
         ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
-        ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
-        # The original two complete ZMotion.h variants differ only in the
-        # comment above compensationEnabled(). Panel-jog adds the settled
-        # direct-to-nominal ledger transfer outside this immutable queued
-        # epoch. No new fields, CMP cadence or stepPath behavior change.
-        ("ZMotion.h",None,None,("27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207",
-                                "9bc5984a349e2e19a0bee993ed09f97787190258f5c05c633beaafbe03928faf",
-                                "59e8d70c08ee302f16beec83cea2b916c3ed565a84771824b45bc5fd5dda503b")),
-        ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
+        ("ComparePhaseClock.h",None,None,"40a937cb98a0cc44517e4435897969cfd0ebd3fe6837ae366e8eeb6b960acc89"),
+        # Unified-jerk source epoch: the new guarded STEP deadline is
+        # exclusive to guarded direct motion. In the queue instantiation
+        # guardedAxis is false: the original checkQueuedStep/startPulse
+        # and ledger path execute. The added ComparePhaseClock accessor
+        # does not change age/retry semantics or state. XY correction
+        # remains the original !guarded branch for every queue slot.
+        # These exclusions are conditional, not a proof of the direct
+        # guard or of the global arrival envelope.
+        ("ZMotion.h",None,None,"8313804df615344860a2061b469a682457177451f29d99f2bc09819ca5afac21"),
+        ("ZMotion.cpp",None,None,"a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
