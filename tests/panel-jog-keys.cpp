@@ -28,7 +28,6 @@ namespace Commands { void emergencyStop(){assert(false);} }
 namespace TemperatureController { uint8_t commissionedBedCutoff(){return 0;} }
 namespace BedTemperatureLimit { constexpr int DefaultC=100; }
 static int ui_menu_maintenance, ui_menu_bed_cutoff_edit, ui_menu_message, menuRoot;
-static constexpr uint32_t menuAutoReturnDelayMs=120000;
 struct Move { int x,y,z; bool held; };
 namespace Printer {
     bool moving=false, blocked=false, blockAll=false, idle=true, paused=false, extruding=false;
@@ -58,6 +57,10 @@ struct UIDisplay {
     bool maintenanceFromPause_=false;
     int lastButtonAction=0,lastAction=0,repeatDuration=0,activeAction=0;
     uint8_t flags=0,menuLevel=0,menuTop[MAX_MENU_LEVELS]={},menuPos[MAX_MENU_LEVELS]={},confirmationRows_=0,bedCutoffCandidate_=0;
+private:
+#include "menu-delay.inc"
+    static_assert(menuAutoReturnDelayMs == 120000u, "unchanged menu return delay");
+public:
     millis_t lastButtonStart=0,acceptedButtonStart_=0,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
     bool autoReturnMessage_=false;
     void* menu[MAX_MENU_LEVELS]={};

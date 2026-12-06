@@ -32,7 +32,7 @@ def preprocessing():
              "MENU_MODE_PRINTING", "Z_VALUE_MODE_Z_MIN", "Z_VALUE_MODE_LAYER",
              "fastApproachMm", "fastRetreatMm", "slowRetreatMm",
              "channelCount", "defaultLiftMm", "defaultIndex", "maxManualMicrometers",
-             "guardedCalibrationNominalRate"}
+             "guardedCalibrationNominalRate", "menuAutoReturnDelayMs"}
     for header in ("Ui.h", "RF.h", "Extruder.h"):
         names.update(re.findall(
             r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",

@@ -369,6 +369,7 @@ private:
     const void* messageLine2;
     const void* messageLine3;
     const void* messageLine4;
+    static constexpr millis_t menuAutoReturnDelayMs = 120000;
     millis_t autoReturnTime_ = 0;
     bool autoReturnMessage_ = false;
     char confirmation_ = 0;
