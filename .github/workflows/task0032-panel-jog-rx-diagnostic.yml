@@ -40,9 +40,17 @@ jobs:
               root=ev/board/'build/sketch'
               for p in Path('Repetier').rglob('*'):
                   if p.is_file() and p.suffix in ('.h','.cpp','.c','.S','.ino'):
-                      a=(root/p.relative_to('Repetier')).read_bytes()
+                      rel=p.relative_to('Repetier')
                       b=p.read_bytes()
-                      assert a==b or (a.startswith(b'#line 1 "') and a.split(b'\n',1)[1]==b),(board,str(p))
+                      if p.suffix=='.ino':
+                          a=(root/(str(rel)+'.cpp')).read_bytes()
+                          include,origin,body=a.split(b'\n',2)
+                          assert include==b'#include <Arduino.h>'
+                          assert origin.startswith(b'#line 1 "') and origin.endswith(('/Repetier/'+str(rel)+'"').encode())
+                          assert body in (b,b+b'\n'),(board,str(p),'generated sketch')
+                      else:
+                          a=(root/rel).read_bytes()
+                          assert a==b or (a.startswith(b'#line 1 "') and a.split(b'\n',1)[1]==b),(board,str(p))
           print('Verified actual archived ELF hashes and production source members')
           PY
       - name: Install pinned analyzer dependency
