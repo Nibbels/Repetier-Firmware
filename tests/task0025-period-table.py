@@ -1,4 +1,4 @@
-"""Exhaustive check of the actual flash period table source against the exact low-rate and legacy upper intervals."""
+"""Exhaustive check that foreground scan preparation preserves the old period table values."""
 import os
 from pathlib import Path
 import subprocess
@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 source = (root / "Repetier" / "HAL.cpp").read_text()
-start = source.index("// Task0025 period tables:")
+start = source.index("int32_t HAL::CPUDivU2(")
 end = source.index("} // CPUDivU2", start) + len("} // CPUDivU2")
 harness = r"""
 #include <cstdint>
@@ -40,11 +40,7 @@ int main() {
         }
         prev = got;
     }
-    static_assert(sizeof(lowPeriods) == 2048, "Unexpected low table size");
-    static_assert(sizeof(midPeriods) == 15360, "Unexpected mid table size");
-    static_assert(sizeof(high4Periods)+sizeof(high8Periods)+sizeof(high16Periods)==9216,
-                  "Unexpected packed table size");
-    std::puts("All 65536 prepared period values and monotonicity verified");
+    std::puts("All 65536 legacy period values preserved without the lookup tables");
 }
 """
 with TemporaryDirectory() as tmp:

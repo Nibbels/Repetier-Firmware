@@ -11,7 +11,11 @@ TWO=set("adiw sbiw ld ldd lds st std sts push pop mul muls mulsu fmul fmuls fmul
 THREE={"lpm","elpm"}
 SKIP={"cpse","sbrc","sbrs","sbic","sbis"}
 
-def acyclic_bounds(img,symbol,fallback=None):
+def acyclic_bounds(img,symbol,fallback=None,required_branches=None):
+    # Only use a constrained branch after the caller has independently
+    # established its actual instruction/operand and input-domain guard.
+    required_branches=required_branches or {}
+    observed_branches=set()
     start=img.symbols[symbol];size=img.sizes[symbol]
     code={a:(n,op,args) for a,(n,op,args,_) in img.code.items() if start<=a<start+size}
     assert sum(n for n,_,_ in code.values())==size,(img.board,symbol,size)
@@ -32,7 +36,12 @@ def acyclic_bounds(img,symbol,fallback=None):
             result={"fallback" if used else "fast":5}
         elif op.startswith("br"):
             assert len(args)>=1 and args[-1].startswith(".")
-            result=merge(follow(nextpc,1),follow(nextpc+int(args[-1][1:]),2))
+            target=nextpc+int(args[-1][1:])
+            if pc in required_branches:
+                observed_branches.add(pc)
+                result=follow(target,2) if required_branches[pc] else follow(nextpc,1)
+            else:
+                result=merge(follow(nextpc,1),follow(target,2))
         elif op in SKIP:
             assert nextpc in code
             width=code[nextpc][0]
@@ -51,4 +60,6 @@ def acyclic_bounds(img,symbol,fallback=None):
             result=follow(nextpc,1 if op in ONE else 2 if op in TWO else 3)
         active.remove(state)
         return result
-    return walk(start,False)
+    result=walk(start,False)
+    assert observed_branches==set(required_branches),(img.board,symbol,required_branches,observed_branches)
+    return result

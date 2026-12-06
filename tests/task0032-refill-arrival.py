@@ -52,17 +52,30 @@ UNIT = 1 << 23
 # nominal base stores, or E geometry of an already admitted manifest. The
 # jog reference changes the conversion of a later coordinate request before
 # admission. An already committed manifest still fixes all integer endpoints.
+# The jerk/guarded energy integration removes the derived jerk increase
+# and direct-only safe-speed floor. These can change future admitted
+# profiles, not the fixed geometry/vMax envelope of an admitted manifest.
+# Direct and scan use prepared limits; the removed GuardedRamp union
+# alternative never owned queued data. Queued X/Y/Z/E paths use Normal
+# guard, no guarded-axis branch, and retain nominal phase publication.
+# Z stepPath's new retry has guardedPeriod=0 for queued moves. The shared
+# exact reciprocal (see energy-period-exact.py, all 65536 denominators)
+# preserves ceil(32000000/d), including the queued rest-period helper.
+# No assumption about ISR execution time or the new physical clock gates.
 # These source digests do not certify final-image timing.
+# Direct-wait cancellation adds only a direct-owner admission predicate,
+# outside ordinary queued planner/refill work. No queue publication,
+# parser, lookahead or stationary queued arm rule is altered.
 PINS = {
-    'Repetier/Printer.cpp': '70bc0465a5c520c30af41448a57cdc1a911449de5b9e1be78eb2e1b762eb6f0d',
-    'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': 'e3f62acf301c90d917ce0bdcfa4f5de743db237b8f593c85f319cb45577d8914',
+    'Repetier/Printer.cpp': '4fea44c7526024fee4d7ef8ef8204f46ddaa91eddbdd18e8aaa863af77cc5547',
+    'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
+    'Repetier/Motion.h': 'db680bdeaeaf0a0d477f031d199ecd21edb49eb9246fc37e19ec32c408b83684',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': '37cd411d71e072a0b56fcac84fc8f11e14dbec3112942ad7841307b07b8e3497',
-    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
+    'Repetier/Motion.cpp': 'aca5d4dcaa4665d3743ea944b335950bdd765a84669f368975209d835b96334a',
+    'Repetier/MotionPlanner.cpp': '85091aa1d3b41c377d3144e7fb68fe051d38382146ec653db8e11e595b5442b5',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': 'b4d92f4f01e855b4c80c36e3cf53e904ff07487e6f1151a3f118acb744a3d6f4',
-    'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
+    'Repetier/StepExecutor.cpp': '6314da8fef3cd5b6a2bd64c772e45d3401548ad7a5813ba8e20b63e608fcb4ce',
+    'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',
 }

@@ -221,7 +221,7 @@ def nominal_z_reset_site(graph, ins, name, symbols):
     return pc
 
 
-def landmarks(graph, ins, labels, name, dump, symbols):
+def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
     reached = {x[0] for x in graph}
     tags = {}
     sites = {}
@@ -299,57 +299,67 @@ def landmarks(graph, ins, labels, name, dump, symbols):
         nominal_y.add(pc+6)
     assert len(nominal_y)==1,nominal_y
     add("queueNominalY",nominal_y)
-    # Only guarded direct moves retain the old elapsed-time ramp.
-    # Require its actual reached direct context and a real linked gain call.
-    ramp=entries("StepExecutor::nextStepSpeed(")
-    assert len(ramp)==1,ramp
-    add("rampClock",ramp)
-    callers={name(x[1][-1]) for x in graph if x[0]==ramp[0] and x[1]}
-    assert callers and all("performMove<(unsigned char)0>" in caller for caller in callers),callers
-    gain=entries("RampArithmetic::gain(")
-    assert len(gain)==1,gain
-    add("rampGain",gain)
-    gaincalls={pc for pc in reached if name(pc).startswith("StepExecutor::nextStepSpeed(")
-               and ins[pc][1] in ("call","rcall") and "RampArithmetic::gain(" in ins[pc][2]}
-    assert len(gaincalls)==1,gaincalls
-    # The two tags describe the actual post-gain phase-specific loads.
-    # Keep entry/exit connectivity and every data branch; do not treat
-    # these tags as proof that any combination is semantically feasible.
-    # LTO may specialize the sole guarded direct caller to its static
-    # PrintLine/StepClock objects. In that case require the exact absolute
-    # symbol and consecutive byte operands, not an arbitrary LDS/STS.
-    def absolute(pc, op, symbol, offset):
-        if pc not in ins or ins[pc][1]!=op:return False
-        arg=ins[pc][2]
-        suffix="" if not offset else "+0x%x"%offset
-        m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
-        return bool(m and int(m[2],16)==0x800000+int(m[1],16))
-    # Only the documented shared profile and its guarded-ramp successor
-    # have these member displacements. Require the actual object size.
-    sizes=re.findall(r"^[0-9a-fA-F]+ ([0-9a-fA-F]+) [bB] PrintLine::direct$",symbols,re.M)
-    assert len(sizes)==1 and int(sizes[0],16) in (69,85,93),sizes
-    slot_size=int(sizes[0],16)
-    for key,pattern,offset,absolute_offset in (
-        ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
-        ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
-        # The time-domain profile dropped 8 bytes at 85; the 69-byte layout
-        # also moved the whole profile 16 bytes earlier within the slot.
-        if slot_size <= 85: offset-=8
-        absolute_offset-=93-slot_size
-        found={pc for pc in annotated(pattern) if pc in reached and
-               name(pc).startswith("StepExecutor::nextStepSpeed(") and
-               ((ins[pc][1]=="ldd" and
-                 re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip()))
-                or (absolute(pc,"lds","PrintLine::direct",absolute_offset)
-                    and absolute(pc+4,"lds","PrintLine::direct",absolute_offset+1)))}
-        assert len(found)==1,(key,found)
-        add(key,found)
-    first_brake={pc for pc in annotated(r"clock\.ticks = 0;") if pc in reached and
-                 name(pc).startswith("StepExecutor::nextStepSpeed(") and
-                 ((ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1")
-                  or all(absolute(pc+4*i,"sts","StepExecutor::stepClocks",i) for i in range(4)))}
-    assert len(first_brake)==1,first_brake
-    add("brakingStart",first_brake)
+    if unified_energy:
+        # The elapsed-time ramp is not a classification of the new code.
+        # Prove absence in the actual context-sensitive graph; direct
+        # energy work is already tagged at its reached armDirectStep entry.
+        # No branch is pruned and no charge is removed.
+        assert not entries("StepExecutor::nextStepSpeed(")
+        assert not entries("RampArithmetic::gain(")
+        assert not any(name(pc).startswith(('StepExecutor::nextStepSpeed(',
+            'RampArithmetic::gain(')) for pc in reached)
+    else:
+        # Only guarded direct moves retain the old elapsed-time ramp.
+        # Require its actual reached direct context and a real linked gain call.
+        ramp=entries("StepExecutor::nextStepSpeed(")
+        assert len(ramp)==1,ramp
+        add("rampClock",ramp)
+        callers={name(x[1][-1]) for x in graph if x[0]==ramp[0] and x[1]}
+        assert callers and all("performMove<(unsigned char)0>" in caller for caller in callers),callers
+        gain=entries("RampArithmetic::gain(")
+        assert len(gain)==1,gain
+        add("rampGain",gain)
+        gaincalls={pc for pc in reached if name(pc).startswith("StepExecutor::nextStepSpeed(")
+                   and ins[pc][1] in ("call","rcall") and "RampArithmetic::gain(" in ins[pc][2]}
+        assert len(gaincalls)==1,gaincalls
+        # The two tags describe the actual post-gain phase-specific loads.
+        # Keep entry/exit connectivity and every data branch; do not treat
+        # these tags as proof that any combination is semantically feasible.
+        # LTO may specialize the sole guarded direct caller to its static
+        # PrintLine/StepClock objects. In that case require the exact absolute
+        # symbol and consecutive byte operands, not an arbitrary LDS/STS.
+        def absolute(pc, op, symbol, offset):
+            if pc not in ins or ins[pc][1]!=op:return False
+            arg=ins[pc][2]
+            suffix="" if not offset else "+0x%x"%offset
+            m=re.fullmatch(r"r\d+, 0x([0-9a-fA-F]+)\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg) if op=="lds" else re.fullmatch(r"0x([0-9a-fA-F]+), r1\s*;\s*0x([0-9a-fA-F]+) <"+re.escape(symbol+suffix)+r">",arg)
+            return bool(m and int(m[2],16)==0x800000+int(m[1],16))
+        # Only the documented shared profile and its guarded-ramp successor
+        # have these member displacements. Require the actual object size.
+        sizes=re.findall(r"^[0-9a-fA-F]+ ([0-9a-fA-F]+) [bB] PrintLine::direct$",symbols,re.M)
+        assert len(sizes)==1 and int(sizes[0],16) in (69,85,93),sizes
+        slot_size=int(sizes[0],16)
+        for key,pattern,offset,absolute_offset in (
+            ("acceleration",r"clock\.peak = RampArithmetic::accelerate\(stepProfile\.vStart, stepProfile\.vMax, increment\);",12,80),
+            ("braking",r"return RampArithmetic::decelerate\(clock\.peak, stepProfile\.vEnd, increment\);",16,84)):
+            # The time-domain profile dropped 8 bytes at 85; the 69-byte layout
+            # also moved the whole profile 16 bytes earlier within the slot.
+            if slot_size <= 85: offset-=8
+            absolute_offset-=93-slot_size
+            found={pc for pc in annotated(pattern) if pc in reached and
+                   name(pc).startswith("StepExecutor::nextStepSpeed(") and
+                   ((ins[pc][1]=="ldd" and
+                     re.fullmatch(r"r\d+, Z\+"+str(offset),ins[pc][2].split(";")[0].strip()))
+                    or (absolute(pc,"lds","PrintLine::direct",absolute_offset)
+                        and absolute(pc+4,"lds","PrintLine::direct",absolute_offset+1)))}
+            assert len(found)==1,(key,found)
+            add(key,found)
+        first_brake={pc for pc in annotated(r"clock\.ticks = 0;") if pc in reached and
+                     name(pc).startswith("StepExecutor::nextStepSpeed(") and
+                     ((ins[pc][1]=="st" and ins[pc][2].split(";")[0].strip()=="Z, r1")
+                      or all(absolute(pc+4*i,"sts","StepExecutor::stepClocks",i) for i in range(4)))}
+        assert len(first_brake)==1,first_brake
+        add("brakingStart",first_brake)
 
     for i,(key,pcs) in enumerate(sites.items()):
         for pc in pcs:
@@ -357,14 +367,14 @@ def landmarks(graph, ins, labels, name, dump, symbols):
     return tags,sites
 
 
-def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocked, symbols):
+def analyze(graph, ins, labels, name, dump, cuts, cost, coarse, admission_blocked, symbols, unified_energy=False):
     self_test()
     roots = [x for x in graph if graph.in_degree(x)==0]
     assert len(roots)==1 and roots[0][0]==labels["__vector_17"]
     root = roots[0]
     terminals = [x for x in graph if graph.out_degree(x)==0]
     assert terminals and all(ins[x[0]][1]=="reti" for x in terminals)
-    tags,sites = landmarks(graph,ins,labels,name,dump,symbols)
+    tags,sites = landmarks(graph,ins,labels,name,dump,symbols,unified_energy)
     charges = {x:cost(ins[x[0]][1]) for x in graph}
     assert set(admission_blocked)<=set(graph) and root in admission_blocked
     blocked_charges={x:charges[x] if x in admission_blocked else 0 for x in graph}

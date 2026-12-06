@@ -56,6 +56,13 @@ public:
         return uint32_t(age > maxAge ? maxAge : age);
     }
 
+    // Earliest phase for a physical edge, measured against the last
+    // conservative edge timestamp. Only the closed Timer1 transaction
+    // may use it, and must independently reject an ambiguous compare.
+    int32_t edgeDeadline(uint16_t minimumTicks) const {
+        return int32_t(minimumTicks) - ageAtEpoch_;
+    }
+
     // Earliest compare-relative phase that can be admitted using the
     // same lower bound, without a clamp/add/subtract round trip.
     // In the ambiguous negative-age case this includes the outstanding
