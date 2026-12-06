@@ -1,0 +1,134 @@
+{
+  "scope": "Exact green main and PR candidates, not current main push or release approval. Six downloaded ZIP SHA256s independently verified; all six summaries carry exact tested SHA and empty failures. All nine workflow outcomes green, native pair gate passed; no ELF byte identity claim.",
+  "inputs": [
+    {
+      "stage": "main",
+      "tested": "341efb4f2630f1b415f8f5e5ee99c50d60d30c02",
+      "canonical": [
+        2031,
+        47656054679,
+        15991562579,
+        "e06035575663d749e3ee94a100f385f0dcfce405e2bfd10d5e21c97091f82f09",
+        "c7e269b1493d719f7515619904cda078ec106536167a95c072febce1a845f29f"
+      ],
+      "native": [
+        467,
+        47656054683,
+        15991508029,
+        "369fe923d7d183e8562bda82547fbe7dbf86b385fd1558cdc6048f6e35711b0b",
+        "208572994a6b1601d7bf03dfb01c3c610fe7c1ed4935855818d6fd9a59a5ed31"
+      ],
+      "supplemental": [
+        987,
+        47656054719
+      ]
+    },
+    {
+      "stage": "PR142",
+      "head": "148e4542415f396dc18e917feef23fbeeb6b9008",
+      "tested": "bb5f347f9e4a4a7afd1ae3cbd704619fd844b541",
+      "tree": "dd572f20144c5f6a880ebc50ba8570f9de44d17d",
+      "actualMerge": "91957a22da684a279b71e228027943d6fa192471",
+      "canonical": [
+        2033,
+        47656240883,
+        15990879899,
+        "d16ab1a40b758e7af777b3a2c324974300b5da7c24fe65b19dcdcec992c1ce93",
+        "0f6c2127952fe6709de3b5edf56aea250fe550820536a0b1287a1716951851d9"
+      ],
+      "native": [
+        469,
+        47656240882,
+        15991138367,
+        "7de2dca8c4d17368f8e8e08996b1d81230e5b9fe89a853e6a2e32b6139d29a67",
+        "b161aeb89a2d4495610e4c903dcc49456e6c98e91a6cfc76cd6a9fecd41e6bd7"
+      ],
+      "supplemental": [
+        989,
+        47656240892
+      ]
+    },
+    {
+      "stage": "PR143",
+      "head": "09de75ee92ff94904ed6fbb2b35fa6cf723a84eb",
+      "tested": "d15be417fe098cf3af739abcb4bed963478029b9",
+      "tree": "8e690922519e8f5809c68a1e5f2e4c71c30dd6ac",
+      "canonical": [
+        2032,
+        47656220252,
+        15991670595,
+        "26a4df1a39555fae2d8cef5e16a38233d3dc64874c396a88e3060f16a09cece7",
+        "aa9f95dd4291285d6a1981a31ec5ae0a41ef06c478049c8af3ceee97707e9f57"
+      ],
+      "native": [
+        468,
+        47656220250,
+        15990733641,
+        "c9ad1a797900678d69280a7744427295d0081ad939974f4ddb3e8bbbe83a8c4a",
+        "5e063786f4040b13e5cebc94852e871589da0bf379bf0f34d2e0fda141a4cc72"
+      ],
+      "supplemental": [
+        988,
+        47656220327
+      ]
+    }
+  ],
+  "arrayFields": {
+    "canonical": [
+      "number",
+      "runId",
+      "artifactId",
+      "zipSha256",
+      "summarySha256"
+    ],
+    "native": [
+      "number",
+      "runId",
+      "artifactId",
+      "zipSha256",
+      "summarySha256"
+    ],
+    "supplemental": [
+      "number",
+      "runId"
+    ]
+  },
+  "retainedTranscript": {
+    "file": "start-line-motion.txt",
+    "source": "host/start-line-motion.txt",
+    "sha256": "72c1776c7fcd6a5c9f9a57f8e7bc2598719d942203d9b81fe2220dd0ab2aba6f",
+    "gitBlob": "ee769877b86fa8b00a5dc6bf342e77b448fc0e4e",
+    "bytes": 2051
+  },
+  "serialProtocolSourceSha256": "2cb76b54c61cc369c7531fbfdfad4c02f00ad78afd5639fd53dc1690b4ca25f2",
+  "boards": [
+    {
+      "board": "RF1000",
+      "mainFlash": 219762,
+      "hostFlash": 219790,
+      "primeFlash": 219848,
+      "sram": 5479
+    },
+    {
+      "board": "RF2000",
+      "mainFlash": 226560,
+      "hostFlash": 226588,
+      "primeFlash": 226652,
+      "sram": 5449
+    },
+    {
+      "board": "RF2000v2",
+      "mainFlash": 226564,
+      "hostFlash": 226594,
+      "primeFlash": 226656,
+      "sram": 5567
+    },
+    {
+      "board": "RF2000-X44",
+      "mainFlash": 222282,
+      "hostFlash": 222312,
+      "primeFlash": 222350,
+      "sram": 5462
+    }
+  ]
+}
