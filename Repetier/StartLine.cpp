@@ -38,6 +38,26 @@ Settings readSettings(GCode& command) {
     return settings;
 }
 
+// Absolute machine millimetres, independent of the host's coordinate modes.
+// Omitted axes retain their complete target state and existing XY correction.
+enum PrimeAxes : uint8_t {
+    PrimeX = 1u << X_AXIS,
+    PrimeY = 1u << Y_AXIS,
+    PrimeZ = 1u << Z_AXIS,
+    PrimeE = 1u << E_AXIS
+};
+void queuePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, float feedrate) {
+    if (!PrintLine::waitForXFreeLines(1) || Printer::startLine.skipRequested()) return;
+    MoveTarget draft=Printer::moveTarget;
+    if (axes & PrimeX) draft.setMachineMM(X_AXIS,x);
+    if (axes & PrimeY) draft.setMachineMM(Y_AXIS,y);
+    if (axes & PrimeZ) draft.setMachineMM(Z_AXIS,z);
+    if (axes & PrimeE) draft.setMachineMM(E_AXIS,e);
+    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))
+        != QueueMoveResult::Rejected)
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+}
+
 void queueLines(const Settings& settings) {
     if (Printer::printJob.commandsBlocked() || Printer::startLine.skipRequested())
         return;
@@ -49,8 +69,8 @@ void queueLines(const Settings& settings) {
     float x = xMargin;
     float y = settings.y;
     float e = 0.0f;
-    Printer::queueFloatCoordinates(x, y, startZ, IGNORE_COORDINATE,
-                                   RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)));
+    queuePrimeCoordinates(PrimeX | PrimeY | PrimeZ, x, y, startZ, 0.0f,
+                          RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)));
 
     for (uint8_t line = 0; line < settings.lines && !Printer::printJob.commandsBlocked() && !Printer::startLine.skipRequested(); ++line) {
         const float startX = x, startY = y, startE = e;
@@ -70,17 +90,17 @@ void queueLines(const Settings& settings) {
                 return;
 
             // Short segments let the DMS brake respond to nozzle load.
-            Printer::queueFloatCoordinates(startX + (x - startX) * progress,
-                                           startY + (y - startY) * progress,
-                                           IGNORE_COORDINATE,
-                                           startE + (e - startE) * progress, settings.speed);
+            queuePrimeCoordinates(PrimeX | PrimeY | PrimeE,
+                                  startX + (x - startX) * progress,
+                                  startY + (y - startY) * progress,
+                                  0.0f, startE + (e - startE) * progress, settings.speed);
         }
         if (Printer::printJob.commandsBlocked() || Printer::startLine.skipRequested())
             return;
 
         y += 1.5f;
         y += float(NUM_EXTRUDER - 1);
-        Printer::queueFloatCoordinates(IGNORE_COORDINATE, y, IGNORE_COORDINATE, IGNORE_COORDINATE, Printer::axisHomingFeedrate(Y_AXIS));
+        queuePrimeCoordinates(PrimeY, 0.0f, y, 0.0f, 0.0f, Printer::axisHomingFeedrate(Y_AXIS));
     }
 }
 
