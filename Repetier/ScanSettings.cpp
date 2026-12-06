@@ -20,10 +20,13 @@
 #include "GCodeCommands.h"
 
 namespace {
-constexpr float heatBedScanUpFastMm = -0.02f;
-constexpr float heatBedScanDownSlowMm = 0.004f;
+// Probe travel in mm: approach is negative, retreat is positive.
+constexpr float fastApproachMm = -0.02f;
+// RF2000 (also X44) uses the smaller factory fast retreat.
+constexpr float fastRetreatMm = MOTHERBOARD == DEVICE_TYPE_RF2000 ? 0.1f : 0.2f;
+constexpr float slowRetreatMm = 0.004f;
 
-ScanSettings scanSettings(defaultHeatBedScanLiftMm);
+ScanSettings scanSettings(ScanSettings::defaultLiftMm);
 }
 
 float scanStartLiftMm() { return scanSettings.startLiftMm; }
@@ -32,7 +35,7 @@ void setScanStartLiftMm(float liftMm) { scanSettings.startLiftMm = liftMm; }
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 
 short Calibration::fastApproachStepsAt(float stepsPerMm) {
-    return short(stepsPerMm * heatBedScanUpFastMm);
+    return short(stepsPerMm * fastApproachMm);
 }
 
 void Calibration::refreshScanGeometry() {
@@ -46,8 +49,8 @@ void Calibration::refreshScanGeometry() {
 
     const float zStepsPerMm = Printer::stepsPerMm(Z_AXIS);
     scanSettings.fastApproachSteps = fastApproachStepsAt(zStepsPerMm);
-    scanSettings.fastRetreatSteps = short(zStepsPerMm * heatBedScanDownFastMm);
-    scanSettings.slowRetreatSteps = short(zStepsPerMm * heatBedScanDownSlowMm);
+    scanSettings.fastRetreatSteps = short(zStepsPerMm * fastRetreatMm);
+    scanSettings.slowRetreatSteps = short(zStepsPerMm * slowRetreatMm);
     // The calibrated overtravel can exceed INT16_MAX. The probe also limits
     // contact coordinates to the signed mesh domain before approaching.
     scanSettings.maxTravelSteps = uint16_t(Z_ENDSTOP_DRIVE_OVER * zStepsPerMm);

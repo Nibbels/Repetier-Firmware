@@ -17,8 +17,7 @@ def section(source, first, last):
 scope = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
 slow = section(ui, "void UIDisplay::slowAction() {", "} // slowAction") + "}\n"
 fast = section(ui, "bool UIDisplay::needsFastKeyService(", "} // fastAction") + "}\n"
-config = (SRC / "Configuration.h").read_text()
-key_timing = "\n".join(re.findall(r"^#define UI_KEY_\w+\s+\d+", config, re.M))
+panel_timing = section(ui, "// Panel input and status-page timing.", "bool UIMenuEntry::showEntry()")
 assert "accessPanel" not in system
 assert "executeRemoteAction" not in header
 
@@ -30,8 +29,10 @@ source = r'''
 using millis_t = uint32_t;
 constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING = 4;
 constexpr uint8_t OTHER_TEST_FLAG = 8;
-''' + key_timing + r'''
-constexpr unsigned UI_PAGES_DURATION = 5000;
+''' + panel_timing + r'''
+static_assert(statusPageRedrawMs == 4000 && keyDebounceMs == 10 &&
+              keyFirstRepeatMs == 500 && keyRepeatReductionMs == 50 && keyMinRepeatMs == 50,
+              "unchanged panel timing policy");
 constexpr int UI_COLS=20;
 static bool irq = true;
 struct InterruptProtectedBlock {
@@ -118,6 +119,17 @@ static void repeatKeys(millis_t start) {
     assert(!u.needsFastKeyService(start+42001));
 }
 
+static void statusPageTiming() {
+    UIDisplay u;
+    u.lastButtonAction=0;
+    u.lastSwitch=1000;
+    u.lastRefresh=5000;
+    HAL::now=5000; u.slowAction(); assert(!u.refreshes);
+    HAL::now=5001; u.slowAction(); assert(u.refreshes==1 && u.lastSwitch==5001);
+    HAL::now=6000; u.slowAction(); assert(u.refreshes==1);
+    HAL::now=6001; u.slowAction(); assert(u.refreshes==2);
+}
+
 int main() {
     for (bool enabled : {false,true}) {
         irq=enabled;
@@ -159,6 +171,7 @@ int main() {
     irq=true;
     repeatKeys(100);
     repeatKeys(UINT32_MAX-400);
+    statusPageTiming();
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
@@ -189,10 +202,10 @@ jog_bodies = (
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     (work / "panel-jog-production.inc").write_text(jog_bodies)
-    defs = header + "\n" + (SRC / "RF.h").read_text() + "\n" + config
-    labels = re.findall(r"^#define (?:UI_KEY_\w+|UI_PAGES_DURATION)\s+[^\n]+", defs, re.M)
-    labels += re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", defs, re.M)
-    (work / "panel-jog-defs.inc").write_text("\n".join(labels) + "\n")
+    (work / "menu-delay.inc").write_text(section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_"))
+    defs = header + "\n" + (SRC / "RF.h").read_text()
+    labels = re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", defs, re.M)
+    (work / "panel-jog-defs.inc").write_text(panel_timing + "\n".join(labels) + "\n")
     exe = work / "jog"
     subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-I", str(SRC), "-I", str(work), str(Path(__file__).with_name("panel-jog-keys.cpp")),

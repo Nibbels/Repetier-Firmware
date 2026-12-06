@@ -40,9 +40,8 @@ Overflow in Z mesh: >12.7f
 // ##   main hardware configuration
 // ##########################################################################################
 
-#if NUM_EXTRUDER < 1 || NUM_EXTRUDER > 2
-#error RFx000 firmware supports one or two extruders.
-#endif
+static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
+              "RFx000 firmware supports one or two extruders");
 
 #define DEFAULT_HOTEND_PROFILE HotendProfiles::v2
 #define DEFAULT_HOTEND_SENSOR_TYPE 3
@@ -283,7 +282,6 @@ if you are printing many very short segments at high speed.*/
 
 // For configuration of speed vs. cpu RF_MICRO_STEPS_ @ CONFIGURATION.h as well!
 
-// Model-specific movement for the bed scan and print pause.
-constexpr float heatBedScanDownFastMm = 0.2f;
+// Default Z lift during print pause.
 #define DEFAULT_PAUSE_MM_Z_PRINT 10     // [mm]
 

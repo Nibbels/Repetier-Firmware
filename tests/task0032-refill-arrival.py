@@ -80,6 +80,8 @@ UNIT = 1 << 23
 # queued geometry, publication, vMax and E stores do not use that constant.
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
+# Printer status cleanup: Printer::setup changes only the spelling of the
+# private stepper-disabled int mask (still 1); the flag0 store is unchanged.
 # M3912's local axis mask replaces only the prime producer's historical
 # sentinel staging; admitted integer manifests and their arrival bounds
 # are unchanged. Explicit Y99999 is no longer silently omitted (the
@@ -87,14 +89,16 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
+# Motion.cpp now asserts the same required pin assignments at compile time.
+# The rest of the file is byte-identical to the reviewed arrival source.
 # Printer::setup uses the same fixed heater/fan GPIO values through
 # canonical connector names; the queue/geometry/arrival premise is unchanged.
 PINS = {
-    'Repetier/Printer.cpp': '38d4df00136be5d969eff15ad09c634df05fd1fc08cb9b04aedcb60c17057180',
+    'Repetier/Printer.cpp': '21fe6c2cf0c70e86bfd861221bdb658ec344d3168dc5e85bd017002c6917dd57',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
-    'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
+    'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
     'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',

@@ -81,7 +81,7 @@ void assertXStepper() { assert(false); }
 void assertYStepper() { assert(false); }
 void assertZStepper() { assert(false); }
 void latchMotionFault() { assert(false && "production executor motion fault"); }
-''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isLargeMachine()'))
+''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isAxisHomed('))
     cpp = replace(cpp, '    int deliveredSteps = 0;',
                   '    int deliveredSteps = 0;\n    unsigned forwardPulses = 0, reversePulses = 0;')
     cpp = replace(cpp, '        current->deliveredSteps += current->stepperDirection;',
@@ -194,6 +194,8 @@ int main(int argc, char** argv) {
                      + between(ui_header, 'constexpr int UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
                      + full_executor)
     full_executor += '\nbool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }\n'
+    full_executor += '\n' + between(ui, '// Panel input and status-page timing.', 'bool UIMenuEntry::showEntry()')
+    full_executor += '\nstatic_assert(keyDebounceMs == 10, "unchanged debounce");\n'
     full_executor += '\n' + between(ui, 'void UIDisplay::slowAction() {', '} // slowAction') + '}\n'
     full_executor += ('\nvoid UIDisplay::executeAction(int action) {\n'
                       '    assert(!Printer::blockAll && !Printer::printJob.emergencyLocked());\n'
@@ -233,6 +235,7 @@ int main(int argc, char** argv) {
         (overlay / "start-line-motion-case.inc").write_text(
             (tests / "start-line-motion-case.inc").read_text(encoding="utf-8"), encoding="utf-8")
         (overlay / "run.py").write_text(py, encoding="utf-8")
+        (overlay / "scan_settings_variant.py").symlink_to(tests / "scan_settings_variant.py")
         subprocess.run([sys.executable, overlay / "run.py"], check=True)
 
 

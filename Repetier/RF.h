@@ -25,6 +25,7 @@
 
 #include "CalibrationScan.h"
 #include "Lighting.h"
+#include "Drv8711.h"
 
 // ##########################################################################################
 // ##   RF specific UI Actions
@@ -200,8 +201,6 @@ constexpr int UI_ACTION_RF_MAX_SINGLE = 1600;
 // zMotion.nominalSteps(). Each direct position tracks its own displacement.
 // ZMotion also accounts for scan travel, applied correction and actual pulses.
 
-#define DRV8711_NUM_CHANNELS 5
-
 extern const char ui_text_error[] PROGMEM;
 extern const char ui_text_warning[] PROGMEM;
 extern const char ui_text_set_origin[] PROGMEM;
@@ -237,15 +236,9 @@ constexpr int heatBedScanYStartMm = 30;
 constexpr int heatBedScanYEndMm = 5;
 // Fixed XY spacing for both scan traversal and working-mesh capacity.
 constexpr int heatBedScanStepMm = 20;
-constexpr float defaultHeatBedScanLiftMm = 1.0f;
-constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based mesh index, for both X and Y.
-
-constexpr int32_t maxManualZOffsetMicrometers = 10000;
-
 // Factory scan span plus coordinate headers and both edge-padding cells.
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanStepMm + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanStepMm + 4)
-#define COMPENSATION_MESH_SIZE long(COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y * 2 + EEPROM_OFFSET_MESH_START) // [bytes]
 
 
 float scanStartLiftMm();
@@ -301,22 +294,6 @@ void initializeCaseLight();
 } // namespace AccessoryOutputs
 
 extern void queueTask(QueueTask task);
-
-namespace Drv8711 {
-// Zero-based axis indices (X, Y, Z, E0, E1); foreground only.
-uint8_t configuredCurrent(uint8_t axis);
-uint8_t effectiveCurrent(uint8_t axis);
-void setConfiguredCurrent(uint8_t axis, uint8_t level);
-void setExtruderStandby(bool standby);
-// Z always reports the fixed physical mode and cannot be reprogrammed here.
-uint8_t microstepMode(uint8_t axis);
-void setMicrostepMode(uint8_t axis, uint8_t mode);
-}
-
-// adjust/set Microsteps()
-extern unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue);
-
-extern void drv8711Init(void);
 
 extern void cleanupEPositions(void);
 

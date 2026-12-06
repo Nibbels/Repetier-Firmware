@@ -73,9 +73,8 @@
 /** \brief Auto-Retract within hardcoded scripts: Pause / Output_Object / ... Vom Hotend abhängig! V2: 10mm, E3D: 1-2mm (?) */
 #define SCRIPT_RETRACT_MM                   1                                                    //[mm] Firmwares E-Retract */
 
-// Default SenseOffset limit in µm and sampling interval in ms.
+// Default SenseOffset limit in µm.
 #define SENSIBLE_PRESSURE_MAX_OFFSET        180
-#define SENSIBLE_PRESSURE_INTERVAL          50
 
 
 // ##########################################################################################
@@ -159,43 +158,43 @@ Overridden if EEPROM activated. */
 
 /** \brief X, Y, Z max acceleration in mm/s^2 for printing moves or retracts. Make sure your printer can go that high!
 Overridden if EEPROM activated. */
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X                  1500
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y                  1500
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z                  100
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X{1500};
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y{1500};
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z{100};
 
 /** \brief X, Y, Z max acceleration in mm/s^2 for travel moves.  Overridden if EEPROM activated. */
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X           1500
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y           1500
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z           100
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X{1500};
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y{1500};
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z{100};
 
 /** \brief X, Y, Z acceleration limits */
-#define ACCELERATION_MAX_XY										6000
-#define ACCELERATION_MIN_XY										100
-#define ACCELERATION_MAX_Z                                      100
-#define ACCELERATION_MIN_Z                                      5
+constexpr int ACCELERATION_MAX_XY{6000};
+constexpr int ACCELERATION_MIN_XY{100};
+constexpr int ACCELERATION_MAX_Z{100};
+constexpr int ACCELERATION_MIN_Z{5};
 
 /** \brief X, Y, Z acceleration menu change step size */
-#define ACCELERATION_MENU_CHANGE_XY								100
-#define ACCELERATION_MENU_CHANGE_Z                              5
+constexpr int ACCELERATION_MENU_CHANGE_XY{100};
+constexpr int ACCELERATION_MENU_CHANGE_Z{5};
 
-#if ACCELERATION_MAX_XY < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X < ACCELERATION_MIN_XY
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y < ACCELERATION_MIN_XY
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_Z < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z < ACCELERATION_MIN_Z
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X < ACCELERATION_MIN_XY
-#error Please respect the given x travel acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y < ACCELERATION_MIN_XY
-#error Please respect the given y travel acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_Z < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z < ACCELERATION_MIN_Z
-#error Please respect the given z travel acceleration limits or change them according your needs within Configuration.h
-#endif
+static_assert(ACCELERATION_MIN_XY <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X <= ACCELERATION_MAX_XY,
+              "X print acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y <= ACCELERATION_MAX_XY,
+              "Y print acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_Z <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z <= ACCELERATION_MAX_Z,
+              "Z print acceleration must be within the Z acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X <= ACCELERATION_MAX_XY,
+              "X travel acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y <= ACCELERATION_MAX_XY,
+              "Y travel acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_Z <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z <= ACCELERATION_MAX_Z,
+              "Z travel acceleration must be within the Z acceleration limits");
 
 // E-ACCELERATION is extruder configuration and has no strict limits rightnow.
 
@@ -255,12 +254,6 @@ Overridden if EEPROM activated. */
 #define EMERGENCY_PAUSE_DIGITS_MIN          -11000                                 // [digits]
 #define EMERGENCY_PAUSE_DIGITS_MAX           11000                                 // [digits]
 
-/** \brief Specifies the interval at which the pressure check shall be performed, in [ms] */
-#define EMERGENCY_PAUSE_INTERVAL            100
-
-/** \brief Specifies the number of pressure values which shall be averaged. The emergency pause can be detected each EMERGENCY_PAUSE_INTERVAL * EMERGENCY_PAUSE_CHECKS [ms] */
-#define EMERGENCY_PAUSE_CHECKS              10
-
 // ##########################################################################################
 // ##   configuration of the emergency stop functionality
 // ##########################################################################################
@@ -275,12 +268,6 @@ Overridden if EEPROM activated. */
  */
 #define EMERGENCY_STOP_DIGITS_MIN           -12500                                 // [digits]
 #define EMERGENCY_STOP_DIGITS_MAX            12500                                 // [digits]
-
-/** \brief Specifies the interval at which the pressure check shall be performed, in [ms] */
-#define EMERGENCY_STOP_INTERVAL             10
-
-/** \brief Specifies the number of pressure values which shall be averaged. The emergency stop can be detected each EMERGENCY_STOP_INTERVAL * EMERGENCY_STOP_CHECKS [ms] */
-#define EMERGENCY_STOP_CHECKS               3
 
 // ##########################################################################################
 // ##   sensor heater decoupling
@@ -318,21 +305,6 @@ Overridden if EEPROM activated. */
 // ##   Values for menu settings
 // ###############################################################################
 
-/** \brief Periodic redraw interval for the selected status page.*/
-#define UI_PAGES_DURATION                   4000
-
-/** \brief bounce time of keys in milliseconds */
-#define UI_KEY_BOUNCETIME                   10
-
-/** \brief First time in ms until repeat of action. */
-#define UI_KEY_FIRST_REPEAT                 500
-
-/** \brief Reduction of repeat time until next execution. */
-#define UI_KEY_REDUCE_REPEAT                50
-
-/** \brief Lowest repeat time. */
-#define UI_KEY_MIN_REPEAT                   50
-
 /** \brief Factory values for the editable preheat profiles */
 #define PREHEAT_A_BED_C                      60
 #define PREHEAT_A_HOTEND_C                   180
@@ -348,62 +320,6 @@ Overridden if EEPROM activated. */
 #define SPEED_MIN_MILLIS                    300
 #define SPEED_MAX_MILLIS                    50
 #define SPEED_MAGNIFICATION                 100.0f
-
-// ##########################################################################################
-// ##   general external EEPROM configuration
-// ##########################################################################################
-
-#define EEPROM_DELAY                        10                                                  // [ms]
-
-
-// ##########################################################################################
-// ##   external EEPROM which is used for the z-compensation (32.768 bytes)
-// ##########################################################################################
-/*
-Each sector is 1536 bytes.
-
-Sector 0 holds the EEPROM format at byte 0 and the active heat-bed sector at byte 4.
-Bytes 2 and 3 and sectors starting at sector 10 are reserved for legacy data.
-Sector 0 stages a manual-offset fold using dimensions at 6/8, format at 10
-and the normal payload at 28. A fixed commit marker at 12 publishes the
-separate target at 14. It is cleared only after the mesh, global manual
-offset and selector (0 = Off, 1..9 = user mesh) are all durable.
-
-Sectors 1 through 9 hold heat-bed meshes. Each starts with the format at byte 0,
-followed by X and Y dimensions at bytes 2 and 4. Bytes 6 through 27 are reserved.
-The mesh starts at byte 28. Format 9 stores depths in fixed-resolution Z steps.
-*/
-
-#define EEPROM_OFFSET_SECTOR_FORMAT                 0
-#define EEPROM_OFFSET_DIMENSION_X                   2
-#define EEPROM_OFFSET_DIMENSION_Y                   4
-#define EEPROM_OFFSET_MESH_START                  28
-
-#define EEPROM_SECTOR_SIZE                          1536                                        // [bytes]
-#define EEPROM_MAX_HEAT_BED_SECTORS                 9
-
-#define EEPROM_OFFSET_HEADER_FORMAT                 0                                           // [bytes]
-#define EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH      4                                           // [bytes]
-
-#define EEPROM_FORMAT                               9
-
-
-// ##########################################################################################
-// ##   external EEPROM which is used for the type information (32.768 bytes)
-// ##########################################################################################
-/*
-we use blocks of 2 kByte size for the structure of our EEPROM
-
-00000 ... 02047 bytes [2 kBytes] = general information
-  00000 [2 bytes] EEPROM format
-  00002 [2 bytes] board type
-*/
-
-#define TYPE_EEPROM_OFFSET_HEADER_FORMAT    0                                                   // [bytes]
-#define TYPE_EEPROM_OFFSET_BOARD_TYPE       2                                                   // [bytes]
-
-#define TYPE_EEPROM_FORMAT                  1
-
 
 // ##########################################################################################
 // ##   miscellaneous configurations

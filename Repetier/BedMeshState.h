@@ -9,7 +9,7 @@ class WorkingBedMesh {
 public:
     uint8_t activeSlot() const { return slot_; }
     short format() const { return cells_[0][0]; }
-    bool available() const { return format() == EEPROM_FORMAT; }
+    bool available() const { return format() == BedMesh::Storage::formatVersion; }
     int32_t highestZSteps() const { return highestZSteps_; }
     short lowestZSteps() const { return lowestZSteps_; }
 
@@ -42,7 +42,7 @@ public:
     bool saveScannedGrid();
 
 private:
-    static unsigned int slotAddress(uint8_t slot) { return EEPROM_SECTOR_SIZE * slot; }
+    static unsigned int slotAddress(uint8_t slot) { return BedMesh::Storage::sectorSize * slot; }
     unsigned int activeAddress() const { return slotAddress(activeSlot()); }
     bool writeSlotSelection(uint8_t slot);
     bool finishFold(uint8_t slot);

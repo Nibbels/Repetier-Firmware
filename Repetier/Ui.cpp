@@ -23,9 +23,14 @@
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
-constexpr millis_t menuAutoReturnDelayMs = 120000;
-
-
+// Panel input and status-page timing.
+namespace {
+constexpr uint32_t statusPageRedrawMs = 4000;
+constexpr uint8_t keyDebounceMs = 10;
+constexpr int keyFirstRepeatMs = 500;
+constexpr int keyRepeatReductionMs = 50;
+constexpr int keyMinRepeatMs = 50;
+}
 
 bool UIMenuEntry::showEntry() const {
     bool ret = true;
@@ -705,7 +710,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     UIMenu* men = menuLevel == 0
         ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
         : (UIMenu*)menu[menuLevel];
-    const uint16_t count = pgm_read_word(&men->numEntries);
+    const uint8_t count = pgm_read_byte(&men->numEntries);
     const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
     col = 0;
     printCols[0] = 0;
@@ -716,7 +721,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     } else {
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&men->entries);
         uint8_t skip = row;
-        for (uint16_t pos = first; pos < count; ++pos) {
+        for (uint8_t pos = first; pos < count; ++pos) {
             UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&entries[pos]);
             if (!ent->showEntry())
                 continue;
@@ -945,7 +950,7 @@ void UIDisplay::adjustMenuPos() {
             return;
 
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-        const uint8_t count = (uint8_t)pgm_read_word(&(men->numEntries));
+        const uint8_t count = pgm_read_byte(&(men->numEntries));
         uint8_t& position = menuPos[menuLevel];
         const uint8_t previous = position;
         if (count && position >= count)
@@ -1038,7 +1043,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
         return;
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
-    uint8_t nr = (uint8_t)pgm_read_word(&(men->numEntries));
+    uint8_t nr = pgm_read_byte(&(men->numEntries));
     uint8_t mtype = HAL::readFlashByte((const prog_char*)&(men->menuType));
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
@@ -1211,21 +1216,21 @@ void UIDisplay::slowAction() {
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
-            } else if (HAL::timeInMilliseconds() - buttonStart > UI_KEY_BOUNCETIME)
+            } else if (HAL::timeInMilliseconds() - buttonStart > keyDebounceMs)
             {
                 acceptedButtonStart_ = buttonStart;
                 lastAction = buttonAction;
                 executeAction(lastAction);
-                nextRepeat = time + UI_KEY_FIRST_REPEAT;
-                repeatDuration = UI_KEY_FIRST_REPEAT;
+                nextRepeat = time + keyFirstRepeatMs;
+                repeatDuration = keyFirstRepeatMs;
             }
         } else if (lastAction < 1000 && lastAction && !maintenanceOpen()) // Repeatable menu key
         {
             if (static_cast<int32_t>(time - nextRepeat) >= 0) {
                 executeAction(lastAction);
-                repeatDuration -= UI_KEY_REDUCE_REPEAT;
-                if (repeatDuration < UI_KEY_MIN_REPEAT)
-                    repeatDuration = UI_KEY_MIN_REPEAT;
+                repeatDuration -= keyRepeatReductionMs;
+                if (repeatDuration < keyMinRepeatMs)
+                    repeatDuration = keyMinRepeatMs;
                 nextRepeat = time + repeatDuration;
             }
         }
@@ -1245,7 +1250,7 @@ void UIDisplay::slowAction() {
     }
 
     if (menuLevel == 0 && time > 4000) {
-        if (time - lastSwitch > UI_PAGES_DURATION) {
+        if (time - lastSwitch > statusPageRedrawMs) {
             lastSwitch = time;
             refresh = 1;
         } else if (time - lastRefresh >= 1000)
@@ -1281,7 +1286,7 @@ void UIDisplay::fastAction() {
     if (lastButtonAction != nextAction) {
         const millis_t now = HAL::timeInMilliseconds();
         if (jogKeys_.watching())
-            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, UI_KEY_BOUNCETIME);
+            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, keyDebounceMs);
         lastButtonStart = now;
         lastButtonAction = nextAction;
     }

@@ -110,13 +110,35 @@ class NormalTimer:
                 self.retained_matches[flag] = self.retained_matches.get(flag, 0) | 2
         self.ocr[index] = value
 
-    def clear(self, mask, cycle, reason):
+    def clear(self, mask, cycle, reason, *, masked_start_order='reject'):
         self.advance(cycle)
         assert not mask & ~sum(self.events)
+        assert masked_start_order in ('reject', 'clear-wins', 'event-wins')
+        if masked_start_order != 'reject':
+            # Only the natural Timer0A match at the first masked-start W1C.
+            # The linked adapter must establish nonobservation and convergence
+            # before using this local ordering alternative.
+            assert (self.modulus, self.prescale, mask, reason) == (256, 64, 2, 'W1C')
+            assert cycle > 0 and self.events[2] and self.events[2][-1] == cycle
+            assert self.ocr[0] == self.counter_at(cycle - 1)
+            assert self.counter == (self.ocr[0] + 1) & 255
         for bit, occurrences in self.events.items():
             if mask & bit:
-                assert not occurrences or occurrences[-1] != cycle, (
+                tied = bool(occurrences and occurrences[-1] == cycle)
+                assert not tied or masked_start_order != 'reject', (
                     'coincident same-bit event/clear outside model', cycle, bit, reason)
+                if tied and masked_start_order == 'event-wins':
+                    # A clear before the edge removes any older sticky flag;
+                    # the newly set flag has this occurrence as its origin.
+                    assert bit == 2 and self.flags & bit
+                    previous = self.pending[bit]
+                    if previous < cycle:
+                        self.clears.append(dict(bit=bit, firstPending=previous,
+                                                cycle=cycle, reason=reason))
+                        assert self.coalesced[bit] > 0
+                        self.coalesced[bit] -= 1
+                    self.pending[bit] = cycle
+                    continue
                 if self.flags & bit:
                     self.clears.append(dict(bit=bit, firstPending=self.pending.pop(bit),
                                             cycle=cycle, reason=reason))

@@ -5,12 +5,12 @@ namespace GCodeCommands {
 namespace Calibration {
 
 void selectBedMesh(GCode* cmd) {
-    if (!cmd->hasOnlyMFields(GCode::SField)) {
+    if (!cmd->hasOnlyMFields(GCodeFields::SField)) {
         showInvalidSyntax(cmd->M);
         return;
     }
     if (cmd->hasS()) {
-        if (cmd->S != -1 && (cmd->S < 1 || cmd->S > EEPROM_MAX_HEAT_BED_SECTORS)) {
+        if (cmd->S != -1 && (cmd->S < 1 || cmd->S > BedMesh::maxSlots)) {
             showInvalidSyntax(cmd->M);
             return;
         }
@@ -24,9 +24,9 @@ void selectBedMesh(GCode* cmd) {
 }
 
 void reportBedMesh(GCode* cmd) {
-    if (!cmd->hasOnlyMFields(GCode::SField | GCode::PField)
+    if (!cmd->hasOnlyMFields(GCodeFields::SField | GCodeFields::PField)
         || (cmd->hasP() && cmd->P != 0 && cmd->P != 1)
-        || (cmd->hasS() && (cmd->S < 1 || cmd->S > EEPROM_MAX_HEAT_BED_SECTORS))) {
+        || (cmd->hasS() && (cmd->S < 1 || cmd->S > BedMesh::maxSlots))) {
         showInvalidSyntax(cmd->M);
         return;
     }
@@ -42,9 +42,9 @@ void reportBedMesh(GCode* cmd) {
 }
 
 void adjustBedMesh(GCode* cmd) {
-    if (!cmd->hasOnlyMFields(GCode::SField | GCode::ZField)
+    if (!cmd->hasOnlyMFields(GCodeFields::SField | GCodeFields::ZField)
         || !cmd->hasZ() || cmd->Z != 0.0f
-        || (cmd->hasS() && (cmd->S < 1 || cmd->S > EEPROM_MAX_HEAT_BED_SECTORS))) {
+        || (cmd->hasS() && (cmd->S < 1 || cmd->S > BedMesh::maxSlots))) {
         showInvalidSyntax(cmd->M);
         return;
     }

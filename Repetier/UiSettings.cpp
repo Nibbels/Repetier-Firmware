@@ -18,6 +18,7 @@
 // Panel setting edits, confirmation and value validation; navigation and rendering are separate.
 
 #include "Repetier.h"
+#include "BedMesh.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
@@ -189,7 +190,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_ZOFFSET: {
         if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
-        INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
+        INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
         Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
         EEPROM::storeManualZOffset();
         break;
@@ -284,7 +285,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
         const uint8_t current = activeBedMeshSlot();
         uint8_t slot = current;
-        INCREMENT_MIN_MAX(slot, 1, 0, EEPROM_MAX_HEAT_BED_SECTORS);
+        INCREMENT_MIN_MAX(slot, 1, 0, BedMesh::maxSlots);
         if (slot != current && !switchActiveHeatBed(slot))
             showError(ui_text_z_compensation, ui_text_operation_denied);
         break;

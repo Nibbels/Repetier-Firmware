@@ -81,6 +81,22 @@ int main() {
     stopComplete(adc);
     assert(adc.succeeded() && adc.byteAt(0) == 0xfe && adc.byteAt(1) == 0xdc && adc.byteAt(2) == 0x1c);
 
+    // A one-byte caller may go out of scope immediately after write().
+    // The later bus events must use the owned buffer, not the caller address.
+    {
+        uint8_t command = 0x9c;
+        assert(adc.write(0x49, &command, 1, 0));
+        command = 0;
+        assert(command == 0);
+    }
+    event(adc, TW_START);
+    assert(TWDR == 0x92);
+    event(adc, TW_MT_SLA_ACK);
+    assert(TWDR == 0x9c);
+    event(adc, TW_MT_DATA_ACK);
+    stopComplete(adc);
+    assert(adc.succeeded());
+
     const uint8_t bytes[] = {0x12, 0x34, 0x56};
     assert(eeprom.write(0x50, bytes, sizeof(bytes), 0));
     event(eeprom, TW_START);

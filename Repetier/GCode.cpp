@@ -21,7 +21,7 @@
 
 char GCode::extensionLetter(uint8_t index) {
     static const char letters[] PROGMEM = "IJRDCHABKLO";
-    static_assert(sizeof(letters) == extensionCount + 1, "extended G-code letters");
+    static_assert(sizeof(letters) == GCodeFields::extensionCount + 1, "extended G-code letters");
     return HAL::readFlashByte(letters + index);
 }
 

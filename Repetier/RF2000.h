@@ -38,11 +38,10 @@
 #define EXT1_X_OFFSET_MM 33.6f
 #define EXT1_Y_OFFSET_MM 0.0f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 34.0
 #define HEATED_BED_PID_IGAIN 0.015
 #define HEATED_BED_PID_DGAIN 110.0
-constexpr float heatBedScanDownFastMm = 0.2f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 7
@@ -67,11 +66,10 @@ constexpr float heatBedScanDownFastMm = 0.2f;
 #define EXT1_X_OFFSET_MM 33.9f
 #define EXT1_Y_OFFSET_MM 0.1f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 53.74
 #define HEATED_BED_PID_IGAIN 7.48
 #define HEATED_BED_PID_DGAIN 96.52
-constexpr float heatBedScanDownFastMm = 0.1f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
@@ -88,9 +86,8 @@ constexpr float heatBedScanDownFastMm = 0.1f;
 // ##   main hardware configuration
 // ##########################################################################################
 
-#if NUM_EXTRUDER < 1 || NUM_EXTRUDER > 2
-#error RFx000 firmware supports one or two extruders.
-#endif
+static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
+              "RFx000 firmware supports one or two extruders");
 
 // ##########################################################################################
 // ##   Calibration

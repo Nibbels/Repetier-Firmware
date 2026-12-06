@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -41,9 +41,8 @@ def main():
     # Both character ROMs (only the cursor glyphs are relevant).
     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
     # Keep the actual source condition rather than assigning UI_COLS directly.
-    macros += "\n" + re.search(r"^constexpr millis_t menuAutoReturnDelayMs[^\n]+", ui, re.M)[0] + "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
+    macros += "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
     macros += "\n" + section(header, "#if UI_COLS == 16", "\n#define UI_STATUS(status)") + "\n"
-    macros += "\n" + re.search(r"^constexpr int32_t maxManualZOffsetMicrometers[^\n]+", read("RF.h"), re.M)[0] + "\n"
     # Exactly two tune actions, shared menu mapped to the selected heater in settings.
     pid_menu = next(line for line in menu.splitlines() if line.startswith("#define UI_MENU_PID_CHOOSE "))
     assert pid_menu.count('ui_menu_pid_choose_robust') == 1
@@ -61,9 +60,9 @@ def main():
         match = re.search(r"^#define " + name + r" \{(?:\\\n|[^\n])+", menu, re.M)[0]
         for entry in entries:
             assert entry in match.replace("\\\n", ""), (name, entry)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
@@ -128,10 +127,28 @@ def main():
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
     menu_defs += "\n#define QUICK_WINDOW {&ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b}\nUI_MENU(quick_window, QUICK_WINDOW)\n"
+    # Compile the actual count helper at the inclusive limit and reject 256.
+    count_helper = section(menu, "template<typename Entry, size_t Count>", "#define UI_TEXT4(")
+    count_source = "#include <stdint.h>\n#include <stddef.h>\n" + count_helper
+    count_cmd = [os.environ.get("CXX", "c++"), "-std=c++11", "-x", "c++", "-fsyntax-only", "-"]
+    subprocess.run(count_cmd, input=count_source +
+                   "\nconstexpr uint8_t entries[255] = {};\n"
+                   "static_assert(uiMenuEntryCount(entries) == 255, \"inclusive limit\");\n",
+                   text=True, check=True)
+    oversized = subprocess.run(count_cmd, input=count_source +
+                               "\nconstexpr uint8_t entries[256] = {};\n"
+                               "constexpr auto count = uiMenuEntryCount(entries);\n",
+                               text=True, capture_output=True)
+    assert oversized.returncode != 0 and "Menu entry count must be 1..255" in oversized.stderr
+    # Use the actual production record layout, not a duplicate host count field.
+    menu_data = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
         guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
-        for name, text in (("panel-guard.inc", guard), ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
+        delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
+        for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
+                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
+                           ("menu-data.inc", menu_data)):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -173,6 +190,7 @@ using std::fabs;
 #include "Constants.h"
 using millis_t = uint32_t;
 #include "defs.inc"
+#include "BedMesh.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
@@ -389,7 +407,8 @@ std::string status;
 #define UI_STATUS_UPD(x) status=x
 typedef struct { const char* text; uint8_t menuType; uintptr_t action;
     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
-typedef struct { uint8_t menuType; int id,numEntries; const void* entries; } const UIMenu;
+#include "menu-data.inc"
+static_assert(sizeof(((UIMenu*)nullptr)->numEntries) == 1, "one-byte menu count");
 #include "menus.inc"
 const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
     assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
@@ -418,6 +437,10 @@ struct UIDisplay {
 #include "panel-guard.inc"
     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
     int activeAction=0;
+private:
+#include "menu-delay.inc"
+    static_assert(menuAutoReturnDelayMs == 120000u, "unchanged menu return delay");
+public:
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
@@ -517,12 +540,12 @@ void meshSelection(){
     assert(selectedSlot==0 && shown()=="Off");
     turn(-1);
     assert(slotAttempts==1);
-    for(int i=1;i<=EEPROM_MAX_HEAT_BED_SECTORS;++i){
+    for(int i=1;i<=BedMesh::maxSlots;++i){
         turn(1);
         assert(selectedSlot==i && shown()==std::to_string(i));
     }
     turn(1);
-    assert(slotAttempts==1+EEPROM_MAX_HEAT_BED_SECTORS);
+    assert(slotAttempts==1+BedMesh::maxSlots);
     slotBusy=true;
     turn(-1);
     assert(selectedSlot==9 && deniedEdits==1);
@@ -775,9 +798,9 @@ void offset() {
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
-    set(maxManualZOffsetMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
+    set(ZOffset::maxManualMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
     assert(HAL::writes.empty()); press(UI_ACTION_RF_HEAT_BED_UP);
-    assert(z.manualMicrometers()==maxManualZOffsetMicrometers && z.senseMicrometers()==15);
+    assert(z.manualMicrometers()==ZOffset::maxManualMicrometers && z.senseMicrometers()==15);
     // Outside the Mod and maintenance pages the bed keys do not alter offsets.
     set(50,25); const auto saved=HAL::eeprom;
     for(int page : {0,2}) {
@@ -809,7 +832,7 @@ void navigation() {
     uid.activeAction=UI_ACTION_PREHEAT_A_BED;
     const int old=HAL::eprGetInt16(preheatPos);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && HAL::eprGetInt16(preheatPos)==old-1);
-    assert(uid.autoReturnTime_==5+menuAutoReturnDelayMs);
+    assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
     assert(!Printer::uiError && HAL::eprGetInt16(preheatPos)==old-1);
     uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
@@ -824,7 +847,7 @@ void navigation() {
 void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
     if (!seen.insert(menu).second) return;
     if (menu->menuType != UI_MENU_TYPE_SUBMENU) return;
-    assert(menu->numEntries>0 && menu->numEntries<=255);
+    assert(menu->numEntries>0); // Upper bound is enforced by uiMenuEntryCount.
     bool unconditional=false;
     for(int i=0;i<menu->numEntries;++i) {
         auto e=menuEntry(menu,i);
