@@ -1,0 +1,85 @@
+{
+  "scope": "Historical exact candidate proof, not integrated main, release or hardware approval",
+  "base": "1bcaaa09e5a76e73274875c759f87063fb359947",
+  "head": "3198bbf6feeb4c0f0184adf9312b0a4be8945296",
+  "testedMerge": "ea7abd851b00f75242888c5e1de279d19c561539",
+  "tree": "a8effc67a50ef98d29ac9b2585841112d6cd5d69",
+  "runs": {
+    "canonical": {
+      "number": 2015,
+      "id": 47644173484,
+      "artifact": 15987105360,
+      "archiveSha256": "12a1188b3c4b548ba896da8d5db0c02a57965b92bc3dcbacdf185e2bddd1a34e",
+      "summarySha256": "5802bbe8cf141ea5e4e8fe96a745368a8cc6cd48b022b622a9d8698217464fce"
+    },
+    "native": {
+      "number": 451,
+      "id": 47644173489,
+      "artifact": 15986448639,
+      "archiveSha256": "32eba7367c365c3f4163c1f37f8643aab9dca288958cf14b44da470b77973865",
+      "summarySha256": "1242ec75c4ca85fc52edd5c803ac383a77c340419e4537d29a7603738b2db070",
+      "pairReportSha256": "c78f7df9011d7511b91917eafd1295c6fbde8dd20cbb8b4d70c9d719dabd6664"
+    },
+    "supplemental": {
+      "number": 971,
+      "id": 47644173488,
+      "artifacts": [
+        15985616514,
+        15985256462
+      ]
+    }
+  },
+  "verification": "All three hosted runs passed. Canonical and native ZIP hashes independently verified; both summaries bind exact tested merge and contain no failures. Pair report binds exact tested merge; no byte-identity claim. Full linked reports remain in hosted artifacts (retention applies).",
+  "retainedLongWaitCases": {
+    "file": "long-first-wait-cases.json.gz",
+    "gitBlobSha": "58d8a440fb48c6e0347ac3f3222b878ba2cca965",
+    "gzipSha256": "f7f8e940d959eb9cc66b441ea8584dc64a045d76f51fd8fc9138ec0cc98144ad",
+    "jsonSha256": "675c073e86d51dee670dfba7f74f1edc54096945f83db7d3a80736e8be41e7fb",
+    "sourceMember": "task0032/linked-energy.json",
+    "sourceMemberSha256": "9221e4aee3ed2fc90f4697d2b79bfc4a652142066e7c98edb3a94ffdd9219787",
+    "extraction": "All rows with longFirstWait=true, with original fields unchanged, grouped by board and original ELF SHA256. JSON normalized with sorted keys and compact separators, LF. Not the entire source report.",
+    "caseCount": 60,
+    "completions": 24,
+    "cancellations": 36,
+    "unexpectedPulses": 0,
+    "maxObservedCancellationCycles": 33076,
+    "scope": "Non-nested linked direct-motion fixture. Not a global IRQ response bound."
+  },
+  "hostDispatch": {
+    "sourceMember": "host/task0032-long-wait.txt",
+    "sha256": "d1e8e6b41ebd69966f7c18f370559766829c6121fc571ed25e2d1cf129b1ead3",
+    "stationaryDirectAndExclusionCases": 32,
+    "dispatchCases": 1024,
+    "uninterruptedVectors": 61670
+  },
+  "boards": [
+    {
+      "board": "RF1000",
+      "flashBytes": 219770,
+      "globalSramBytes": 5479,
+      "canonicalElfSha256": "e437c453765cd9ba099d7c572100b52f3da366cf0d6cef87a395c0330546445f",
+      "nativeElfSha256": "a09b1d9eb5d06f475630d749dbeefa0971de13806b5f0efe84ffbad0c2fd3a11"
+    },
+    {
+      "board": "RF2000",
+      "flashBytes": 226568,
+      "globalSramBytes": 5449,
+      "canonicalElfSha256": "0e961bbf06e81d6d67d829d5daf6e3ee1548001020e2a02b4dc899194caf21ef",
+      "nativeElfSha256": "5f64aa1990a403c91160164fd0a8c21d9ad4642fbd10c1814eec29eb382534f2"
+    },
+    {
+      "board": "RF2000v2",
+      "flashBytes": 226570,
+      "globalSramBytes": 5567,
+      "canonicalElfSha256": "c29d94bbce15a47e113c5648518f4e59361cba939e4fe68f6e31cc8dd33282b3",
+      "nativeElfSha256": "2acd039e674e9b4f724525445cd6ae5ce67d05583f0df5a11f9e2200bebe686f"
+    },
+    {
+      "board": "RF2000-X44",
+      "flashBytes": 222290,
+      "globalSramBytes": 5462,
+      "canonicalElfSha256": "0d830e3b1b905c33be2058f3065319b92adde2c7c2fe8a51ee5954acf5476ea4",
+      "nativeElfSha256": "efb9a44e6c6c8825ebb7d47fd1b5b023dff5f6399c22d54ac19fea57382045aa"
+    }
+  ]
+}
