@@ -65,9 +65,8 @@ constexpr uint8_t HIGH = 1;
 #define abs(x) ((x) > 0 ? (x) : -(x))
 #define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
-#define _STEP_WITH_COUNT(IO, pending, remaining) \
-    HAL::stepWithCount(_SFR_IO_ADDR(DIO ## IO ## _WPORT), DIO ## IO ## _PIN, pending, remaining)
-#define STEP_WITH_COUNT(IO, pending, remaining) _STEP_WITH_COUNT(IO, pending, remaining)
+#define STEP_WITH_COUNT(IO, pending, remaining) \
+    HAL::stepWithCount(Gpio::Pin<(IO)>::ioAddress, Gpio::Pin<(IO)>::bit, pending, remaining)
 
 #ifndef WATCHDOG_PIN
 #error Watchdog pin not defined. We really need some Watchdog pin with a working watchdogtimer!
