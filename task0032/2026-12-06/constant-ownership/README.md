@@ -26,3 +26,7 @@ Move `menuAutoReturnDelayMs` (unchanged `millis_t`, 120000) from file scope in U
 ## #2058 integration regression and repair
 
 Exact candidate 6edd5dc6, tested merge fb09dc6ee0aa8ffdbc3325d92277af06a26c748a, canonical #2058 red, native #494 red, supplemental #1014 green. Artifact 16009572034 SHA256 b7098028697839a744a883a2f4ecc3937799b3dbdd2b72752cde6cb6dcade89a. Failure: the integrator's multiline closing-guard regex could match an internal #endif instead of the absolute end of the header. Reconstruct the changed headers from the original owner-approved cleanup 63b9d065, converting only the actual opening guard and absolute EOF closing directive. Confirm every inner preprocessor line is byte-identical and nested conditionals are balanced. No change to the original owner-requested runtime or test policy. Full exact candidate and actual push qualification required; do not infer green from this source correction.
+
+## #2059 replay extraction repair
+
+Exact head 74bc612f, test merge 9958e346, canonical #2059 and native #495 failed, supplemental #1015 passed. Canonical failure artifact 16008944709 (SHA256 0668c98e154c69e4942365435dce6d487ff9ad546b8a59cad64420c4c9b66992) identifies the sole failing host test `start-line-motion`: its GPIO helper extraction used removed `isLargeMachine()` as the end anchor. Replace that anchor by `isAxisHomed(`. Compared the old extracted span at integrated #154 and the new extracted span at 74bc612f byte for byte: identical. This is a replay adaptation, not a production or assertion change. All CI gates must rerun.
