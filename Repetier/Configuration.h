@@ -289,11 +289,7 @@ Overridden if EEPROM activated. */
 // then you have 3 seconds of increased heating to reach 1°C.
 #define DECOUPLING_TEST_MIN_TEMP_RISE              1                   //°C
 
-// Time in ms between a heater action and test of success. Must be more then time between turning heater on and first temp. rise! 
-// 0 will disable decoupling test 
-#define EXT0_DECOUPLE_TEST_PERIOD                  12000
-#define EXT1_DECOUPLE_TEST_PERIOD                  12000
-#define BED_DECOUPLE_TEST_PERIOD                   12000
+// The common, always-enabled test interval is owned by TemperatureController.
 
 // ##########################################################################################
 // ##   Manual extrusion

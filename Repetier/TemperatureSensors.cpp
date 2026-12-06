@@ -212,7 +212,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
                          ThermalEmergency::SensorObservation* observation) {
     if(observation) *observation=ThermalEmergency::SensorObservation{};
     const uint8_t type = sensor.sensorType;
-    const uint8_t sensorPin = sensor.sensorPin;
+    const uint8_t sensorPin = sensor.adcIndex();
     int16_t& currentTemperature = sensor.currentTemperature;
     float& currentTemperatureC = sensor.currentTemperatureC;
     bool sampleFresh = true; // Type 0 is the existing non-measuring sentinel.
@@ -332,7 +332,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
 #ifdef X35_ADC_CHANNEL
 struct OptionalSensorReading {
     static constexpr uint8_t sensorType = RESERVE_ANALOG_SENSOR_TYPE;
-    static constexpr uint8_t sensorPin = ChamberAdcIndex;
+    static constexpr uint8_t adcIndex() { return ChamberAdcIndex; }
     int16_t currentTemperature;
     float currentTemperatureC;
 };
