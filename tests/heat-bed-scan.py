@@ -14,7 +14,7 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
-    start = source.index("constexpr int heatBedScanDelayMs")
+    start = source.rindex("namespace {", 0, source.index("class HeatBedScan"))
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
         (build / "heat-bed-scan-firmware.inc").write_text(source[start:], encoding="utf-8")
